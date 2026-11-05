@@ -1,0 +1,59 @@
+namespace Cuetra.Core.Recipes.Steps;
+
+/// <summary>A step kind. Validate runs when recipes load, so mistakes show up before go-live.</summary>
+public interface IStepHandler
+{
+    string Kind { get; }
+
+    /// <summary>One plain sentence for the step gallery, for example "Reply in chat".</summary>
+    string Summary { get; }
+
+    IEnumerable<string> Validate(Step step);
+
+    Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx);
+}
+
+public sealed class StepRegistry
+{
+    readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
+
+    public static StepRegistry CreateDefault()
+    {
+        var r = new StepRegistry();
+        foreach (var h in BuiltInSteps.All()) r.Register(h);
+        return r;
+    }
+
+    public void Register(IStepHandler handler) => _handlers[handler.Kind] = handler;
+
+    public IStepHandler? Find(string kind) => _handlers.TryGetValue(kind, out var h) ? h : null;
+
+    public IReadOnlyCollection<IStepHandler> All => _handlers.Values.OrderBy(h => h.Kind).ToArray();
+
+    /// <summary>Walks a step tree and returns human-readable problems. Empty means valid.</summary>
+    public IReadOnlyList<string> Validate(IEnumerable<Step> steps, string path = "steps")
+    {
+        var problems = new List<string>();
+        var i = 0;
+        foreach (var step in steps)
+        {
+            var here = $"{path}[{i++}]";
+            if (string.IsNullOrWhiteSpace(step.Kind))
+            {
+                problems.Add($"{here}: step has no kind.");
+                continue;
+            }
+            var h = Find(step.Kind);
+            if (h is null)
+            {
+                problems.Add($"{here}: unknown step kind '{step.Kind}'. Known kinds: {string.Join(", ", _handlers.Keys.OrderBy(k => k))}.");
+                continue;
+            }
+            problems.AddRange(h.Validate(step).Select(p => $"{here} ({step.Kind}): {p}"));
+            if (step.Then is { } t) problems.AddRange(Validate(t, here + ".then"));
+            if (step.Else is { } e) problems.AddRange(Validate(e, here + ".else"));
+            if (step.Steps is { } s) problems.AddRange(Validate(s, here + ".steps"));
+        }
+        return problems;
+    }
+}

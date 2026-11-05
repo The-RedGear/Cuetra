@@ -1,0 +1,163 @@
+# Recipe format
+
+Each recipe is one `.json` file in `UserData/Recipes`. You can add or edit files while Cuetra is open: press **Reload** in the top bar and they are picked up (along with timers, currencies and Twitch settings). The file name does not matter, the `id` does. Comments (`//`) and trailing commas are allowed. After editing, press **Reload** on the Recipes page (or type `reload` in the runner). Problems are listed on the Recipes page and in Activity with the file name.
+
+Changing a recipe in the app (on/off, Edit, group, queue) rewrites its file, which drops any `//` comments in it.
+
+Right-click a recipe or a group header on the Recipes page for everything you can do with it. Add makes a new file that starts turned off; Duplicate makes a turned-off copy; Delete moves the file to `UserData/Backups/Deleted`.
+
+Icons: `bolt`, `chat`, `wave`, `coin`, `shop`, `star`, `trophy`, `heart`, `users`, `user`, `timer`, `clock`, `calendar`, `bell`, `mail`, `music`, `volume`, `camera`, `video`, `game`, `shield`, `flag`, `pin`, `link`, `globe`, `search`, `lock`, `home`, `play`, `pause`, `stop`, `refresh`, `code`, `settings`. Other names show as `bolt`.
+
+To add your own icon: Edit recipe > **Import icon**. Find one at [icones.js.org](https://icones.js.org/), open it, press Copy SVG and paste the code. It is saved as `UserData/Icons/<name>.svg` and recipes use it as `"icon": "custom:<name>"`. Icons are drawn in one color. Exported recipes take their imported icons with them.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `alwaysRun` | Runs even when its queue is paused (right-click a queue on the Queues page to pause it). On a paused blocking queue it skips the line |
+| `random` | Runs one of its top-level steps, picked at random. Activity says which |
+| `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
+| `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
+
+Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A group named in a recipe but missing there still shows up.
+
+```jsonc
+{
+  "id": "hydrate",                    // letters, digits, - and _
+  "name": "Buy a hydrate reminder",
+  "enabled": true,
+  "queue": "default",                 // see Queues
+  "triggers": [
+    { "kind": "command", "command": "!hydrate", "aliases": ["!water"] }
+  ],
+  "cooldown": { "globalSeconds": 120, "userSeconds": 0, "modsBypass": true },
+  "steps": [
+    { "kind": "points.spend", "args": { "currency": "cogCoins", "amount": 50 } },
+    {
+      "kind": "if",
+      "args": { "left": "%spent%", "op": "isTrue" },
+      "then": [ { "kind": "chat.send", "args": { "text": "%user% spent 50 Cog Coins: drink some water!" } } ],
+      "else": [ { "kind": "chat.send", "args": { "text": "You need 50, you have %balance%.", "reply": true } } ]
+    }
+  ],
+  "group": "Points",                  // optional, the group it is listed under
+  "icon": "heart",                    // optional, display only (names below)
+  "color": "#3BA7FF",                 // optional, display only
+  "logSkips": true,                   // false for recipes that fire on every message
+  "alwaysRun": false,                 // run even while its queue is paused
+  "random": false,                    // run one top-level step, picked at random
+  "concurrent": false,                // start all top-level steps at once
+  "excludeFromHistory": false         // keep its runs out of Run History
+}
+```
+
+## Triggers
+
+| Field | Meaning |
+|---|---|
+| `kind` | `command`, `event` or `timer` |
+| `command`, `aliases` | Command triggers: matches the first word of a chat message, ignoring case |
+| `source` | Platform, for example `twitch`. Empty or `*` means any |
+| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, or `*` |
+| `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
+| `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
+| `textContains` | Only fire when the message contains this text |
+| `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
+
+A recipe with no triggers is allowed. It runs from the Test button or from another recipe's `run` step.
+
+## Steps
+
+All `args` values may use `%variables%`. Numbers and true/false can be written without quotes.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `chat.send` | `text`, optional `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%` |
+| `log` | `message` | |
+| `wait` | `ms` (up to 600000) | |
+| `set` | `name`, `value` | `%name%` |
+| `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
+| `group` | `steps` list | |
+| `stop` | | ends the recipe (not an error) |
+| `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
+| `points.add` | `currency`, `amount` | `%balance%` |
+| `points.remove` | `currency`, `amount` (stops at zero) | `%balance%` |
+| `points.spend` | `currency`, `amount`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
+| `points.get` | `currency`, optional `into` | `%balance%` or `%into%` |
+| `timer.start` | `timer` (id). Starts, or resumes a paused timer | `%timerDisplay%` |
+| `timer.pause` | `timer` (id) | `%timerDisplay%` |
+| `timer.reset` | `timer` (id). Back to the start, stopped | `%timerDisplay%` |
+| `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
+| `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
+| `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |
+| `viewer.set` | `name`, `value`. For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
+| `viewer.add` | `name`, `amount` | `%value%`, `%viewer.name%` |
+
+`if` ops: `equals`, `notEquals`, `contains`, `startsWith` (text, ignoring case); `greaterThan`, `lessThan`, `atLeast`, `atMost` (numbers); `isEmpty`, `notEmpty`, `isTrue`.
+
+Points and viewer steps act on the viewer who triggered the recipe. Simulated runs only log what they would change.
+
+## Variables
+
+| Variable | Value |
+|---|---|
+| `%user%`, `%displayName%` | Display name |
+| `%userName%` | Login (lowercase) |
+| `%userId%`, `%platform%`, `%channel%` | Identity and where it happened |
+| `%isMod%`, `%isVip%`, `%isSub%`, `%isBroadcaster%` | true or false |
+| `%message%`, `%msgId%` | The chat message and its id |
+| `%command%`, `%rawInput%` | For commands: the command word and everything after it |
+| `%input0%`, `%input1%`, ..., `%inputCount%` | Words after the command |
+| `%targetUser%` | First word after the command without the `@` |
+| `%eventType%`, `%eventSource%`, `%simulated%`, `%runId%`, `%recipeName%` | About this run |
+| `%viewers%` | Raids: viewer count |
+| `%months%`, `%tier%` | Subs and resubs |
+| `%recipient%` | Gift subs |
+| `%timerId%`, `%timerName%`, `%timerDuration%` | Timer triggers |
+
+Write `%%` for a literal percent sign. A misspelled variable is left as written in the output and Activity warns about it.
+
+### Global and viewer variables
+
+Run variables (above) last for one run. Two other kinds last longer:
+
+- `%global.name%`: one value every recipe shares, like a death counter. Set with `global.set` or `global.add`. Remembered after a restart unless `remember` is false. Saved in `UserData/Variables/globals.json`.
+- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Always saved, in `UserData/Variables/viewers.json`.
+
+A global or viewer variable that was never set is empty, not an error. Names use letters, digits, `_` and `-`. The **Variables** window (top bar) shows and edits all of them.
+
+```jsonc
+// !death adds one and says the total
+{ "kind": "global.add", "args": { "name": "deaths", "amount": 1 } },
+{ "kind": "chat.send", "args": { "text": "Deaths: %global.deaths%" } }
+```
+
+## Timers
+
+Make timers on the Timers page (Services > Timers). They are saved in `UserData/Timers/timers.json`.
+
+- **Countdown**: fires a `timer` trigger when it reaches zero. With Repeat on it starts over by itself.
+- **Stopwatch**: counts up until you pause or reset it.
+- **Schedule**: fires a `timer` trigger at a time of day (this PC's time zone), every day or on the days you pick. `timer.start` turns a schedule on, `timer.pause` turns it off. Schedules stay on after a restart; fires missed while Cuetra was closed are not made up.
+
+Running countdowns and stopwatches do not survive closing Cuetra.
+
+```jsonc
+{ "id": "drop", "name": "Nightly drop", "mode": "schedule", "at": "18:00", "days": [ "monday", "friday" ] }   // in timers.json
+{ "kind": "timer", "timer": "brb" }        // trigger: the BRB countdown finished
+{ "kind": "timer.start", "args": { "timer": "brb" } }   // step
+```
+
+## Queues
+
+`UserData/Recipes/_queues.json`:
+
+```json
+[ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true } ]
+```
+
+Recipes on a blocking queue run one at a time in the order they were triggered (good for alerts that must not overlap). Others start right away. A queue not listed is non-blocking.
+
+## Currencies
+
+`UserData/Currencies/currencies.json` lists currencies (`id`, `name`, `pluralName`, optional `allowNegative`). Balances come from `ledger.jsonl`, which records every change with its reason and run id. Do not edit the ledger by hand.

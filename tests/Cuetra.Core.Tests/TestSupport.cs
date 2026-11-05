@@ -1,0 +1,79 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>A throwaway UserData folder per test.</summary>
+public sealed class TempUserData : IDisposable
+{
+    public TempUserData() => Paths = new UserDataPaths(Path.Combine(Path.GetTempPath(), "cuetra-tests", Guid.NewGuid().ToString("n"))).EnsureCreated();
+    public UserDataPaths Paths { get; }
+    public void Dispose()
+    {
+        try { Directory.Delete(Paths.Root, recursive: true); } catch { }
+    }
+}
+
+public sealed class ManualTime : TimeProvider
+{
+    DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan by) => _now += by;
+}
+
+/// <summary>A chat connection that records what recipes send instead of talking to a platform.</summary>
+public sealed class FakeConnection(string platform = "twitch") : IChatConnection
+{
+    public string Platform { get; } = platform;
+    public ConnectionStatus Status { get; } = new(platform, ConnectionState.Connected, "fake", "chan", "bot");
+    public event Action<ConnectionStatus>? StatusChanged { add { } remove { } }
+    public List<(string Channel, string Text, string? ReplyTo)> Sent { get; } = new();
+
+    public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct)
+    {
+        lock (Sent) Sent.Add((channel, text, replyToMessageId));
+        return Task.FromResult(SendResult.Success);
+    }
+}
+
+public static class Make
+{
+    public static Actor Viewer(string login, params string[] roles) => new("twitch", "id-" + login, login, char.ToUpperInvariant(login[0]) + login[1..], roles);
+
+    public static ChatMessage Chat(string login, string text, params string[] roles) =>
+        new(Guid.NewGuid().ToString("n"), "twitch", "chan", Viewer(login, roles), text, DateTimeOffset.UtcNow);
+
+    public static ShowEvent ChatEvent(string login, string text, params string[] roles) => new()
+    {
+        Source = "twitch",
+        Type = EventTypes.ChatMessage,
+        Actor = Viewer(login, roles),
+        Channel = "chan",
+        Text = text,
+    };
+
+    public static Step Step(string kind, params (string Key, string Value)[] args)
+    {
+        var s = new Step { Kind = kind };
+        foreach (var (k, v) in args) s.Args[k] = v;
+        return s;
+    }
+
+    public static Recipe Command(string id, string command, params Step[] steps) => new()
+    {
+        Id = id,
+        Name = id,
+        Triggers = { new Trigger { Kind = TriggerKind.Command, Command = command } },
+        Steps = steps.ToList(),
+    };
+
+    public static void WriteRecipe(UserDataPaths paths, string fileName, string json) =>
+        File.WriteAllText(Path.Combine(paths.Recipes, fileName), json);
+
+    public static bool HasActivity(ActivityLog log, string contains) =>
+        log.Snapshot().Any(e => e.Message.Contains(contains, StringComparison.OrdinalIgnoreCase));
+}

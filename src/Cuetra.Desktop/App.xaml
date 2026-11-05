@@ -1,0 +1,21 @@
+<Application x:Class="Cuetra.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Cuetra.Desktop"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Index 0 is the theme. App.SetTheme swaps it. -->
+                <ResourceDictionary Source="Themes/Dark.xaml" />
+                <ResourceDictionary Source="Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisible" />
+            <local:InverseBoolToVisibleConverter x:Key="InverseBoolToVisible" />
+            <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
+            <local:HexToBrushConverter x:Key="HexToBrush" />
+            <local:IndexToBoolConverter x:Key="IndexToBool" />
+            <local:IndexToVisibleConverter x:Key="IndexToVisible" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

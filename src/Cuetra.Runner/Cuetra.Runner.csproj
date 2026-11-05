@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>cuetra-runner</AssemblyName>
+    <RootNamespace>Cuetra.Runner</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
+    <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
+  </ItemGroup>
+</Project>

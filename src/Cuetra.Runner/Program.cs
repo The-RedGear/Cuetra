@@ -1,0 +1,90 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Storage;
+using Cuetra.Twitch;
+
+// Cuetra headless runner: the same host as the desktop app, driven from a terminal.
+// Good for checking that recipes work, for a second PC, or for running without the UI.
+
+string? userData = null, channel = null;
+var connect = true;
+for (var i = 0; i < args.Length; i++)
+{
+    switch (args[i])
+    {
+        case "--userdata" when i + 1 < args.Length: userData = args[++i]; break;
+        case "--channel" when i + 1 < args.Length: channel = args[++i]; break;
+        case "--offline": connect = false; break;
+        case "-h" or "--help":
+            Console.WriteLine("cuetra-runner [--channel name] [--userdata path] [--offline]\nType help once it is running.");
+            return 0;
+    }
+}
+
+var paths = UserDataPaths.Resolve(userData);
+await using var host = new ShowHost(paths);
+host.Activity.Added += Print;
+foreach (var e in host.Activity.Snapshot()) Print(e);
+
+await using var twitch = new TwitchIntegration(host);
+if (channel is not null)
+{
+    var s = twitch.Settings;
+    twitch.SaveSettings(new TwitchSettings { Channel = channel, ClientId = s.ClientId, AutoConnect = s.AutoConnect, BotLogins = s.BotLogins });
+}
+
+host.Chat.MessageReceived += m =>
+{
+    Console.ForegroundColor = m.IsSelf ? ConsoleColor.Cyan : ConsoleColor.White;
+    Console.WriteLine($"{m.At.ToLocalTime():HH:mm:ss} {m.Author.DisplayName}{(m.Simulated ? " [sim]" : "")}: {m.Text}");
+    Console.ResetColor();
+};
+
+var commands = new ConsoleCommands(host);
+commands.Add("login", "login", "Sign in your Twitch account.", _ => SignIn(TwitchRole.Streamer));
+commands.Add("loginbot", "loginbot", "Sign in a second account that sends recipe messages.", _ => SignIn(TwitchRole.Bot));
+commands.Add("logout", "logout [bot]", "Sign out (add 'bot' for the bot account).", async a =>
+{
+    await twitch.SignOutAsync(a.Trim() == "bot" ? TwitchRole.Bot : TwitchRole.Streamer);
+    return new[] { "Signed out." };
+});
+
+if (connect && twitch.EffectiveChannel.Length > 0)
+{
+    try { await twitch.ConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+else if (connect)
+    Console.WriteLine("No Twitch channel yet. Type login, start with --channel <name>, or use sim to test recipes offline.");
+
+Console.WriteLine("Type help for commands.");
+while (Console.ReadLine() is { } line)
+{
+    if (line.Trim() is "quit" or "exit") return 0;
+    foreach (var output in await commands.ExecuteAsync(line)) Console.WriteLine(output);
+}
+return 0;
+
+async Task<IReadOnlyList<string>> SignIn(TwitchRole role)
+{
+    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+    var code = await twitch.BeginSignInAsync(role, cts.Token);
+    Console.WriteLine(role == TwitchRole.Bot
+        ? $"Open this link in a browser where the BOT account is logged in (a private window works): {code.VerificationUri}"
+        : $"Open {code.VerificationUri} and approve code {code.UserCode}.");
+    var acct = await twitch.CompleteSignInAsync(code, role, cts.Token);
+    return new[] { $"Signed in as {acct.Login}." };
+}
+
+static void Print(ActivityEntry e)
+{
+    Console.ForegroundColor = e.Level switch
+    {
+        ActivityLevel.Error => ConsoleColor.Red,
+        ActivityLevel.Warning => ConsoleColor.Yellow,
+        _ => ConsoleColor.DarkGray,
+    };
+    var run = e.RunId is null ? "" : $" [{e.RunId[..6]}]";
+    Console.WriteLine($"{e.At:HH:mm:ss} {e.Category}{run} {e.Message}");
+    Console.ResetColor();
+}

@@ -1,0 +1,255 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Storage;
+using Cuetra.Presentation;
+
+namespace Cuetra.Desktop;
+
+public partial class App : Application
+{
+    AppSession? _session;
+    WpfShellServices? _services;
+
+    public static bool IsDark { get; private set; } = true;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += OnUnhandled;
+
+        ShowHost host;
+        try
+        {
+            host = new ShowHost(UserDataPaths.Resolve(ArgValue(e.Args, "--userdata")));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Cuetra could not open its UserData folder.\n\n{ex.Message}", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
+        _session = new AppSession(host);
+        _services = new WpfShellServices(Dispatcher);
+        var shell = new ShellViewModel(_session, _services);
+        shell.ThemeChanged += SetTheme;
+
+        var window = new MainWindow { DataContext = shell };
+        MainWindow = window;
+        window.Show();
+
+        await _session.StartAsync();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_session is not null)
+        {
+            // Run off the UI thread so nothing can deadlock waiting for the dispatcher we are blocking.
+            var session = _session;
+            Task.Run(async () => await session.DisposeAsync()).Wait(TimeSpan.FromSeconds(5));
+        }
+        base.OnExit(e);
+    }
+
+    void SetTheme(bool dark)
+    {
+        IsDark = dark;
+        var uri = dark ? "pack://application:,,,/Themes/Dark.xaml" : "pack://application:,,,/Themes/Light.xaml";
+        Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(uri, UriKind.Absolute) };
+        foreach (Window w in Windows) DarkTitleBar.Apply(w, dark);
+    }
+
+    void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _session?.Host.Activity.Error("app", $"Unexpected error: {e.Exception.Message}");
+        MessageBox.Show($"Something went wrong, but Cuetra is still running.\n\n{e.Exception.Message}\n\nDetails are in Activity.", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Warning);
+        e.Handled = true;
+    }
+
+    static string? ArgValue(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+}
+
+/// <summary>Asks Windows 10 (20H1+) and 11 to draw a window's title bar dark so it matches the app.</summary>
+static class DarkTitleBar
+{
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    public static void Apply(Window w, bool dark)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var value = dark ? 1 : 0;
+        // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE. Older builds ignore it, which is fine.
+        _ = DwmSetWindowAttribute(hwnd, 20, ref value, sizeof(int));
+    }
+}
+
+/// <summary>
+/// A small modal window around a DialogViewModel: the dialog's own template (from Pages.xaml) on top,
+/// then its error line and Cancel / OK. Enter presses OK, Esc cancels.
+/// </summary>
+sealed class DialogWindow : Window
+{
+    public DialogWindow(DialogViewModel dialog)
+    {
+        Title = dialog.Title;
+        Width = dialog.Width;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        SetResourceReference(BackgroundProperty, "ContentBrush");
+        SetResourceReference(FontFamilyProperty, "UiFont");
+        SetResourceReference(ForegroundProperty, "TextBrush");
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
+        DataContext = dialog;
+
+        var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18), LastChildFill = true };
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var cancel = new Button { Content = "Cancel", Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new Button { Content = dialog.OkText, Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(ok);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), FontSize = 13 };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        error.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)));
+        error.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)) { Converter = new NullToCollapsedConverter() });
+        DockPanel.SetDock(error, Dock.Bottom);
+        root.Children.Add(error);
+
+        // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
+        MaxHeight = SystemParameters.WorkArea.Height - 40;
+        root.Children.Add(new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new ContentControl { Content = dialog, Focusable = false },
+        });
+        Content = root;
+
+        dialog.CloseRequested += Close;
+        Closed += (_, _) => dialog.CloseRequested -= Close;
+        SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        Loaded += (_, _) => MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+    }
+}
+
+/// <summary>A page in its own window (Chat, Activity), so it can live on another monitor.</summary>
+sealed class PopoutWindow : Window
+{
+    public PopoutWindow(object page, string title, double width, double height)
+    {
+        Title = title;
+        Width = width;
+        Height = height;
+        MinWidth = 360;
+        MinHeight = 320;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        SetResourceReference(BackgroundProperty, "ContentBrush");
+        SetResourceReference(FontFamilyProperty, "UiFont");
+        // Same page templates as the main window.
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
+        Content = new ContentControl { Content = page, Focusable = false };
+        SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+    }
+}
+
+sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
+{
+    readonly Dictionary<string, PopoutWindow> _windows = new();
+
+    public void Post(Action action)
+    {
+        if (dispatcher.CheckAccess()) action();
+        else dispatcher.BeginInvoke(action);
+    }
+
+    public void OpenFolder(string path)
+    {
+        Directory.CreateDirectory(path);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+    }
+
+    public void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+    public void OpenFile(string path)
+    {
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // No app is set to open this kind of file: fall back to Notepad.
+            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+    }
+
+    public void CopyText(string text) => Clipboard.SetText(text);
+
+    public string? ReadClipboardText() => Clipboard.ContainsText() ? Clipboard.GetText() : null;
+
+    public IDisposable Every(TimeSpan interval, Action action)
+    {
+        var timer = new DispatcherTimer(interval, DispatcherPriority.Background, (_, _) => action(), dispatcher);
+        timer.Start();
+        return new Stopper(timer);
+    }
+
+    public void ShowWindow(PageViewModel page, string title, double width, double height)
+    {
+        if (_windows.TryGetValue(title, out var existing))
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            return;
+        }
+        var w = new PopoutWindow(page, title, width, height);
+        w.Closed += (_, _) => _windows.Remove(title);
+        _windows[title] = w;
+        w.Show();
+    }
+
+    public void ShowDialog(DialogViewModel dialog)
+    {
+        var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
+        var w = new DialogWindow(dialog);
+        if (owner is not null && owner.IsLoaded) w.Owner = owner;
+        w.ShowDialog();
+    }
+
+    public string? PickOpenFile(string title, string filter)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return d.ShowDialog() == true ? d.FileName : null;
+    }
+
+    public string? PickSaveFile(string title, string filter, string suggestedName)
+    {
+        var d = new Microsoft.Win32.SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, OverwritePrompt = true };
+        return d.ShowDialog() == true ? d.FileName : null;
+    }
+
+    sealed class Stopper(DispatcherTimer timer) : IDisposable
+    {
+        public void Dispose() => timer.Stop();
+    }
+}

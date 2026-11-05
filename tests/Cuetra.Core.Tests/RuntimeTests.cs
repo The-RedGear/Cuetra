@@ -1,0 +1,282 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Points;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Recipes.Steps;
+
+namespace Cuetra.Core.Tests;
+
+public class RuntimeTests : IAsyncLifetime
+{
+    readonly TempUserData _data = new();
+    readonly ManualTime _time = new();
+    ActivityLog _log = null!;
+    ChatHub _chat = null!;
+    PointsLedger _points = null!;
+    RecipeRuntime _runtime = null!;
+    FakeConnection _twitch = null!;
+    ConcurrencyProbe _probe = null!;
+
+    public Task InitializeAsync()
+    {
+        _log = new ActivityLog();
+        var bus = new EventBus(_log);
+        _chat = new ChatHub(bus, _log);
+        _twitch = new FakeConnection();
+        _chat.Register(_twitch);
+        _points = new PointsLedger(_data.Paths.Currencies, _log);
+        _points.UpsertCurrency(new Currency { Id = "coins", Name = "Coin", PluralName = "Coins" });
+        var steps = StepRegistry.CreateDefault();
+        _probe = new ConcurrencyProbe();
+        steps.Register(_probe);
+        _runtime = new RecipeRuntime(_log, _chat, _points, steps, _time);
+        bus.Subscribe("recipes", _runtime.HandleEventAsync);
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _runtime.DisposeAsync();
+        _points.Dispose();
+        _data.Dispose();
+    }
+
+    async Task Chat(string login, string text, params string[] roles)
+    {
+        await _chat.IngestAsync(Make.Chat(login, text, roles));
+        await _runtime.DrainAsync();
+    }
+
+    [Fact]
+    public async Task Command_matches_first_word_only_and_fills_inputs()
+    {
+        _runtime.Load(new[] { Make.Command("so", "!so", Make.Step("chat.send", ("text", "Go follow %targetUser% (%inputCount% args, raw '%rawInput%')"))) });
+
+        await Chat("alice", "hey !so @bob");          // not the first word: no match
+        await Chat("alice", "!SO @bob extra words");   // case-insensitive
+
+        var sent = Assert.Single(_twitch.Sent);
+        Assert.Equal("Go follow bob (3 args, raw '@bob extra words')", sent.Text);
+        Assert.Equal("chan", sent.Channel);
+    }
+
+    [Fact]
+    public async Task Reply_threads_to_the_triggering_message()
+    {
+        _runtime.Load(new[] { Make.Command("hi", "!hi", Make.Step("chat.send", ("text", "hello"), ("reply", "true"))) });
+        var msg = Make.Chat("alice", "!hi");
+        await _chat.IngestAsync(msg);
+        await _runtime.DrainAsync();
+        Assert.Equal(msg.Id, Assert.Single(_twitch.Sent).ReplyTo);
+    }
+
+    [Fact]
+    public async Task Role_filter_skips_and_explains_why()
+    {
+        var recipe = Make.Command("ban", "!nuke", Make.Step("chat.send", ("text", "boom")));
+        recipe.Triggers[0].Roles = new() { Roles.Moderator };
+        _runtime.Load(new[] { recipe });
+
+        await Chat("viewer", "!nuke");
+        Assert.Empty(_twitch.Sent);
+        Assert.True(Make.HasActivity(_log, "skipped for viewer, needs role moderator"));
+
+        await Chat("mod", "!nuke", Roles.Moderator);
+        await Chat("streamer", "!nuke", Roles.Broadcaster); // broadcaster always passes role filters
+        Assert.Equal(2, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task User_cooldown_is_per_viewer_and_expires()
+    {
+        var recipe = Make.Command("cd", "!cd", Make.Step("chat.send", ("text", "%user%")));
+        recipe.Cooldown = new Cooldown { UserSeconds = 30 };
+        _runtime.Load(new[] { recipe });
+
+        await Chat("alice", "!cd");
+        await Chat("alice", "!cd");   // on cooldown
+        await Chat("bob", "!cd");     // different viewer
+        Assert.Equal(new[] { "Alice", "Bob" }, _twitch.Sent.Select(s => s.Text));
+        Assert.True(Make.HasActivity(_log, "on cooldown for 30s more"));
+
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await Chat("alice", "!cd");
+        Assert.Equal(3, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Global_cooldown_blocks_everyone_but_mods_bypass()
+    {
+        var recipe = Make.Command("g", "!g", Make.Step("chat.send", ("text", "x")));
+        recipe.Cooldown = new Cooldown { GlobalSeconds = 60 };
+        _runtime.Load(new[] { recipe });
+
+        await Chat("alice", "!g");
+        await Chat("bob", "!g");
+        await Chat("mod", "!g", Roles.Moderator);
+        Assert.Equal(2, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Bots_are_ignored_by_default()
+    {
+        _runtime.Load(new[] { Make.Command("hi", "!hi", Make.Step("chat.send", ("text", "x"))) });
+        await Chat("nightbot", "!hi");
+        Assert.Empty(_twitch.Sent);
+    }
+
+    [Fact]
+    public async Task Self_messages_never_trigger_recipes()
+    {
+        _runtime.Load(new[] { Make.Command("echo", "!echo", Make.Step("chat.send", ("text", "!echo"))) });
+        var self = Make.Chat("cuetrabot", "!echo") with { IsSelf = true };
+        await _chat.IngestAsync(self);
+        await _runtime.DrainAsync();
+        Assert.Empty(_twitch.Sent);
+    }
+
+    [Fact]
+    public async Task Blocking_queue_runs_one_at_a_time_in_order()
+    {
+        var recipe = Make.Command("slow", "!slow", Make.Step(ConcurrencyProbe.KindName, ("ms", "40"), ("tag", "%rawInput%")));
+        recipe.Queue = "alerts";
+        _runtime.Load(new[] { recipe }, new[] { new QueueDefinition { Name = "alerts", Blocking = true } });
+
+        for (var i = 0; i < 5; i++) await _chat.IngestAsync(Make.Chat("v" + i, "!slow " + i));
+        await _runtime.DrainAsync();
+
+        Assert.Equal(1, _probe.MaxConcurrent);
+        Assert.Equal(new[] { "0", "1", "2", "3", "4" }, _probe.Order);
+    }
+
+    [Fact]
+    public async Task Non_blocking_queue_overlaps_runs()
+    {
+        _runtime.Load(new[] { Make.Command("slow", "!slow", Make.Step(ConcurrencyProbe.KindName, ("ms", "150"), ("tag", "x"))) });
+        for (var i = 0; i < 4; i++) await _chat.IngestAsync(Make.Chat("v" + i, "!slow"));
+        await _runtime.DrainAsync();
+        Assert.True(_probe.MaxConcurrent > 1, $"expected overlap, max was {_probe.MaxConcurrent}");
+    }
+
+    [Fact]
+    public async Task If_else_with_points_spend()
+    {
+        var recipe = Make.Command("buy", "!buy",
+            Make.Step("points.spend", ("currency", "coins"), ("amount", "30")),
+            new Step
+            {
+                Kind = "if",
+                Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%spent%", ["op"] = "isTrue" },
+                Then = new() { Make.Step("chat.send", ("text", "bought, %balance% left")) },
+                Else = new() { Make.Step("chat.send", ("text", "need 30, have %balance%")) },
+            });
+        _runtime.Load(new[] { recipe });
+        _points.Add(new ViewerKey("twitch", "id-alice"), "coins", 50, "seed", "alice");
+
+        await Chat("alice", "!buy");
+        await Chat("alice", "!buy");
+
+        Assert.Equal(new[] { "bought, 20 left", "need 30, have 20" }, _twitch.Sent.Select(s => s.Text));
+        Assert.Equal(20, _points.Get(new ViewerKey("twitch", "id-alice"), "coins"));
+    }
+
+    [Fact]
+    public async Task Stop_ends_the_run_without_failing()
+    {
+        var recipe = Make.Command("s", "!s", Make.Step("stop"), Make.Step("chat.send", ("text", "never")));
+        _runtime.Load(new[] { recipe });
+        var result = await _runtime.RunAsync("s");
+        Assert.True(result.Success);
+        Assert.True(result.Stopped);
+        Assert.Empty(_twitch.Sent);
+    }
+
+    [Fact]
+    public async Task Failed_step_fails_the_run_with_a_readable_reason()
+    {
+        _runtime.Load(new[] { Make.Command("bad", "!bad", Make.Step("wait", ("ms", "%input0%"))) });
+        await Chat("alice", "!bad soon");
+        Assert.True(Make.HasActivity(_log, "bad failed: wait: 'ms' must be a whole number, got \"soon\""));
+    }
+
+    [Fact]
+    public async Task Recipe_that_runs_itself_is_stopped_at_the_depth_limit()
+    {
+        _runtime.Load(new[] { new Recipe { Id = "loop", Name = "loop", Steps = { Make.Step("run", ("recipe", "loop")) } } });
+        var result = await _runtime.RunAsync("loop");
+        Assert.False(result.Success);
+        Assert.Contains("nested more than", result.Error);
+    }
+
+    [Fact]
+    public async Task Simulated_runs_do_not_touch_real_chat_or_balances()
+    {
+        var recipe = Make.Command("earn", "!earn", Make.Step("points.add", ("currency", "coins"), ("amount", "10")), Make.Step("chat.send", ("text", "now %balance%")));
+        _runtime.Load(new[] { recipe });
+
+        await _chat.IngestAsync(Make.Chat("alice", "!earn") with { Simulated = true });
+        await _runtime.DrainAsync();
+
+        Assert.Empty(_twitch.Sent);
+        Assert.Equal(0, _points.Get(new ViewerKey("twitch", "id-alice"), "coins"));
+        Assert.True(Make.HasActivity(_log, "[simulated] twitch/chan: now 10"));
+    }
+
+    [Fact]
+    public async Task Event_trigger_matches_type_and_source()
+    {
+        var recipe = new Recipe
+        {
+            Id = "raid",
+            Name = "raid",
+            Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid" } },
+            Steps = { Make.Step("chat.send", ("text", "raid by %user% with %viewers%")) },
+        };
+        _runtime.Load(new[] { recipe });
+
+        await _runtime.HandleEventAsync(new ShowEvent { Source = "youtube", Type = "raid", Actor = Make.Viewer("x"), Channel = "chan" });
+        await _runtime.HandleEventAsync(new ShowEvent
+        {
+            Source = "twitch", Type = "raid", Actor = Make.Viewer("raider"), Channel = "chan",
+            Data = new Dictionary<string, object?> { ["viewers"] = 42, ["user"] = "should not overwrite" },
+        });
+        await _runtime.DrainAsync();
+
+        Assert.Equal("raid by Raider with 42", Assert.Single(_twitch.Sent).Text);
+    }
+
+    [Fact]
+    public async Task Unknown_variable_is_warned_in_activity()
+    {
+        _runtime.Load(new[] { Make.Command("t", "!t", Make.Step("chat.send", ("text", "hi %usr%"))) });
+        await Chat("alice", "!t");
+        Assert.Equal("hi %usr%", Assert.Single(_twitch.Sent).Text);
+        Assert.True(Make.HasActivity(_log, "Unknown variable(s) %usr%"));
+    }
+
+    /// <summary>Test-only step that measures how many runs are inside it at once.</summary>
+    sealed class ConcurrencyProbe : IStepHandler
+    {
+        public const string KindName = "test.probe";
+        int _current;
+        public int MaxConcurrent;
+        public List<string> Order { get; } = new();
+        public string Kind => KindName;
+        public string Summary => "test";
+        public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+
+        public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+        {
+            var now = Interlocked.Increment(ref _current);
+            lock (Order)
+            {
+                MaxConcurrent = Math.Max(MaxConcurrent, now);
+                Order.Add(ctx.Render(step.Arg("tag")));
+            }
+            await Task.Delay(int.Parse(step.Arg("ms")!));
+            Interlocked.Decrement(ref _current);
+            return StepOutcome.Continue;
+        }
+    }
+}

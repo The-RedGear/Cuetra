@@ -1,2 +1,52 @@
 # Cuetra
+
 Your stream's best friend. Something happens on stream, Cuetra makes the rest happen.
+
+Cuetra is a reaction engine for live shows: an event comes in (a chat command, a raid, a sub), a recipe runs a chain of steps (reply in chat, move points, wait, branch), and Activity shows exactly what happened and why.
+
+## What works today
+
+- **Twitch chat, in and out.** Reads any channel anonymously. Sign in with Twitch (device code, no passwords stored) to send and reply. Reconnects by itself and respects Twitch's rate limits.
+- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Grouped list with icons, colors and right-click menus, and an Edit dialog.
+- **Variables** that last: `%global.deaths%` for everyone, `%viewer.hugs%` per viewer, with a Variables window that explains how they work.
+- **Cog Coins and other currencies.** Append-only ledger, race-safe spending, leaderboards.
+- **Activity.** Every match, skip (with the reason), step, and failure, grouped by run id. Saved to daily log files.
+- **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances.
+- **Timers**: countdowns, stopwatches and schedules ("Fridays at 7:30 PM") that recipes start and react to.
+- **Twitch accounts**: one sign-in for your channel, plus an optional bot account that sends what recipes say.
+- **Simulate, Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
+- **Desktop app** with a top bar, collapsible sidebar, Chat and Activity in their own windows, dark and light themes, and a **headless runner** for the terminal.
+
+The full honest list, including what is not built yet, is in [docs/STATUS.md](docs/STATUS.md).
+
+## Build and run
+
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows.
+
+```bat
+tools\build.ps1                         :: build everything and run the tests
+dotnet run --project src\Cuetra.Desktop :: the app
+dotnet run --project src\Cuetra.Runner -- --channel yourchannel   :: headless
+```
+
+Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
+
+To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/Cuetra.Core` | The engine: events, recipes, steps, queues, cooldowns, points, Activity, storage. No UI, no platform code. |
+| `src/Cuetra.Twitch` | Twitch chat over IRC WebSocket, sign-in, sub and raid events. |
+| `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
+| `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
+| `src/Cuetra.Runner` | Headless host for the terminal. |
+| `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |
+| `docs/` | [Status](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md), [recipe format](docs/recipes.md), [Twitch setup](docs/twitch-setup.md). |
+
+No third-party packages outside the test project. Keep it that way unless there is a strong reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
+
+## Rules for this repo
+
+Read [AGENTS.md](AGENTS.md) before changing anything, including when an AI agent is doing the work. Short version: build one real slice at a time, never mark stubs as done, every feature ships with tests, zero em dashes and en dashes in product text.

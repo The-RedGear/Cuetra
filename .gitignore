@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+publish/
+
+# Show data belongs to the streamer, never to the repo
+UserData/
+*.secret

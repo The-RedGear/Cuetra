@@ -1,0 +1,87 @@
+namespace Cuetra.Presentation;
+
+public sealed record QuickCard(string Glyph, string Title, string Description, NavNode Target);
+
+public sealed record GuideItem(string Glyph, string Title, string Description, RelayCommand Open);
+
+/// <summary>
+/// Home is a front door, not a dashboard: what Cuetra is, the four places you will spend time,
+/// and a short getting-started list. Live state lives on its own pages.
+/// </summary>
+public sealed class HomeViewModel : PageViewModel
+{
+    public HomeViewModel(AppSession s, IShellServices ui, ShellViewModel shell, NavNode recipes, NavNode commands, NavNode twitch, NavNode timers)
+    {
+        Cards = new[]
+        {
+            new QuickCard(Glyphs.Recipes, "Recipes", "What happens when something happens on stream", recipes),
+            new QuickCard(Glyphs.Command, "Commands", "Every chat command your recipes answer", commands),
+            new QuickCard(Glyphs.Platforms, "Platforms", "Connect Twitch and choose who speaks in chat", twitch),
+            new QuickCard(Glyphs.Timer, "Timers", "Countdowns and stopwatches for your show", timers),
+        };
+        Guide = new[]
+        {
+            new GuideItem(Glyphs.Twitch, "Sign in with Twitch", "One sign-in connects your channel. Add a bot account if you want recipes to speak as someone else.",
+                new RelayCommand(() => shell.Go(twitch))),
+            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Fire a fake command, raid, sub or timer and see exactly which recipes react.",
+                new RelayCommand(() => shell.Go(shell.SimulateNode))),
+            new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
+                new RelayCommand(() => shell.Go(shell.UserDataNode))),
+            new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity opens in its own window: every trigger, skip, step and error.",
+                new RelayCommand(() => shell.OpenActivity.Execute(null))),
+        };
+    }
+
+    public override string Title => "Home";
+    public string Version => AppSession.Version;
+    public IReadOnlyList<QuickCard> Cards { get; }
+    public IReadOnlyList<GuideItem> Guide { get; }
+}
+
+public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewModel
+{
+    public override string Title => "About";
+    public string Version => AppSession.Version;
+    public string UserDataPath => s.Host.Paths.Root;
+    public RelayCommand OpenUserData { get; } = new(() => ui.OpenFolder(s.Host.Paths.Root));
+}
+
+public sealed class SettingsViewModel : PageViewModel
+{
+    readonly AppSession _s;
+    readonly ShellViewModel _shell;
+    string? _message;
+
+    public SettingsViewModel(ShellViewModel shell, AppSession s, IShellServices ui)
+    {
+        _shell = shell;
+        _s = s;
+        OpenUserData = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Root));
+        BrowseUserData = new RelayCommand(() => shell.OpenUserData.Execute(null));
+        OpenVariables = new RelayCommand(() => shell.OpenVariables.Execute(null));
+        OpenLogs = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Logs));
+        RestoreStarter = new RelayCommand(() =>
+        {
+            var added = Core.Hosting.StarterContent.InstallMissing(s.Host.Paths);
+            s.Host.ReloadRecipes();
+            Message = added == 0 ? "All starter recipes are already there." : $"Added {added} starter recipe(s).";
+        });
+        shell.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellViewModel.IsDark)) Raise(nameof(DarkMode)); };
+    }
+
+    public override string Title => "Settings";
+
+    public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
+    public string UserDataPath => _s.Host.Paths.Root;
+    public string LogsPath => _s.Host.Paths.Logs;
+    public string Version => AppSession.Version;
+    public string? Message { get => _message; private set => Set(ref _message, value); }
+
+    public RelayCommand OpenUserData { get; }
+    public RelayCommand OpenLogs { get; }
+    public RelayCommand RestoreStarter { get; }
+
+    /// <summary>The in-app User Data browser. It lives here instead of the top bar.</summary>
+    public RelayCommand BrowseUserData { get; }
+    public RelayCommand OpenVariables { get; }
+}

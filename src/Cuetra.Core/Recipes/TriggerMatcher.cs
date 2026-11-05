@@ -1,0 +1,121 @@
+using Cuetra.Core.Events;
+
+namespace Cuetra.Core.Recipes;
+
+/// <summary>Decides whether a trigger matches an event and explains why when it nearly did.</summary>
+internal static class TriggerMatcher
+{
+    public enum Verdict { NoMatch, Match, Filtered }
+
+    public readonly record struct Result(Verdict Verdict, string? Reason)
+    {
+        public static readonly Result No = new(Verdict.NoMatch, null);
+        public static Result Yes => new(Verdict.Match, null);
+        public static Result Filtered(string why) => new(Verdict.Filtered, why);
+    }
+
+    public static Result Match(Trigger trigger, ShowEvent ev, ISet<string> botLogins)
+    {
+        if (!SourceMatches(trigger.Source, ev.Source)) return Result.No;
+
+        switch (trigger.Kind)
+        {
+            case TriggerKind.Command:
+                if (ev.Type != EventTypes.ChatMessage || string.IsNullOrWhiteSpace(trigger.Command) || ev.Text is null) return Result.No;
+                var first = FirstWord(ev.Text);
+                var hit = string.Equals(first, trigger.Command, StringComparison.OrdinalIgnoreCase)
+                          || (trigger.Aliases?.Any(a => string.Equals(first, a, StringComparison.OrdinalIgnoreCase)) ?? false);
+                if (!hit) return Result.No;
+                break;
+
+            case TriggerKind.Timer:
+                if (ev.Source != Timers.TimerService.Source || ev.Type != Timers.TimerService.FinishedType || string.IsNullOrWhiteSpace(trigger.Timer)) return Result.No;
+                if (trigger.Timer != "*" && !string.Equals(trigger.Timer, ev.Data.GetValueOrDefault("timerId")?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                return Result.Yes;
+
+            case TriggerKind.Event:
+                if (string.IsNullOrWhiteSpace(trigger.Type)) return Result.No;
+                if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
+                break;
+
+            default:
+                return Result.No;
+        }
+
+        // From here the trigger "nearly matched": anything that stops it gets a reason.
+        if (trigger.IgnoreBots && ev.Actor is { } bot && botLogins.Contains(bot.Login))
+            return Result.Filtered($"{bot.Login} is on the bot list");
+
+        if (trigger.Roles is { Count: > 0 } roles)
+        {
+            var actor = ev.Actor;
+            var ok = actor is not null && (actor.HasRole(Roles.Broadcaster) || roles.Any(actor.HasRole));
+            if (!ok) return Result.Filtered($"needs role {string.Join(" or ", roles)}");
+        }
+
+        if (!string.IsNullOrEmpty(trigger.TextContains) && !(ev.Text?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
+            return Result.Filtered($"message does not contain \"{trigger.TextContains}\"");
+
+        return Result.Yes;
+    }
+
+    static bool SourceMatches(string? wanted, string actual) =>
+        string.IsNullOrWhiteSpace(wanted) || wanted == "*" || string.Equals(wanted, actual, StringComparison.OrdinalIgnoreCase);
+
+    internal static string FirstWord(string text)
+    {
+        var t = text.TrimStart();
+        var end = 0;
+        while (end < t.Length && !char.IsWhiteSpace(t[end])) end++;
+        return t[..end];
+    }
+
+    /// <summary>The standard argument bag for an event. Same names in every recipe, whatever triggered it.</summary>
+    public static Dictionary<string, object?> BuildVars(ShowEvent ev, Trigger? trigger)
+    {
+        var v = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["eventId"] = ev.Id,
+            ["eventSource"] = ev.Source,
+            ["eventType"] = ev.Type,
+            // No actor (timers, system events): leave platform empty so chat.send uses the joined channel.
+            ["platform"] = ev.Actor?.Platform,
+            ["channel"] = ev.Channel,
+            ["simulated"] = ev.Simulated,
+        };
+
+        if (ev.Actor is { } a)
+        {
+            v["user"] = a.DisplayName;
+            v["displayName"] = a.DisplayName;
+            v["userName"] = a.Login;
+            v["userId"] = a.UserId;
+            v["isBroadcaster"] = a.HasRole(Roles.Broadcaster);
+            v["isMod"] = a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster);
+            v["isVip"] = a.HasRole(Roles.Vip);
+            v["isSub"] = a.HasRole(Roles.Subscriber);
+        }
+
+        if (ev.Text is { } text)
+        {
+            v["message"] = text;
+            v["msgId"] = ev.Id;
+
+            var trimmed = text.Trim();
+            var first = FirstWord(trimmed);
+            var rest = trimmed.Length > first.Length ? trimmed[first.Length..].Trim() : "";
+            if (trigger?.Kind == TriggerKind.Command)
+            {
+                v["command"] = first;
+                v["rawInput"] = rest;
+                var words = rest.Length == 0 ? Array.Empty<string>() : rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                v["inputCount"] = words.Length;
+                for (var i = 0; i < words.Length; i++) v[$"input{i}"] = words[i];
+                v["targetUser"] = words.Length > 0 ? words[0].TrimStart('@') : "";
+            }
+        }
+
+        foreach (var kv in ev.Data) v.TryAdd(kv.Key, kv.Value); // adapter extras never overwrite the standard names
+        return v;
+    }
+}

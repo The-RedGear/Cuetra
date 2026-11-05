@@ -1,0 +1,62 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Data;
+using System.Windows.Media;
+
+namespace Cuetra.Desktop;
+
+public sealed class NullToCollapsedConverter : IValueConverter
+{
+    /// <summary>ConverterParameter=invert shows the element only when the value IS empty.</summary>
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var empty = value is null || (value is string s && s.Length == 0);
+        if (parameter as string == "invert") empty = !empty;
+        return empty ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>"#RRGGBB" to a brush. Falls back to the theme brush named in ConverterParameter.</summary>
+public sealed class HexToBrushConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is string hex && hex.Length > 0)
+        {
+            try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
+            catch (Exception ex) when (ex is FormatException or NotSupportedException) { }
+        }
+        return Application.Current.TryFindResource(parameter as string ?? "TextBrush");
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class InverseBoolToVisibleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? Visibility.Collapsed : Visibility.Visible;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Two-way: true when the int equals ConverterParameter. For segment buttons that pick a tab.</summary>
+public sealed class IndexToBoolConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int i && int.TryParse(parameter as string, out var p) && i == p;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true && int.TryParse(parameter as string, out var p) ? p : Binding.DoNothing;
+}
+
+/// <summary>Visible when the int equals ConverterParameter.</summary>
+public sealed class IndexToVisibleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int i && int.TryParse(parameter as string, out var p) && i == p ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

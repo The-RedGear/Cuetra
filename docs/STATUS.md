@@ -1,0 +1,70 @@
+# Status
+
+The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
+
+Last updated: November 2026, after variables, recipe groups and right-click menus.
+
+## Works
+
+| Area | Details | Tests |
+|---|---|---|
+| Event envelope | `ShowEvent` with actor, roles, channel, text, data, simulated flag | all runtime tests |
+| Event bus | Isolated subscribers: one failing handler is logged and the rest still run | `EventBusTests` |
+| Recipes on disk | One JSON file per recipe in UserData/Recipes, comments and trailing commas allowed, validated on load, every problem reported with its file name, duplicate ids rejected | `RecipeStoreTests` |
+| Triggers | Command (first word, aliases, case-insensitive), event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests` |
+| Cooldowns | Global and per viewer, mods bypass by default, skip reason in Activity | `RuntimeTests` |
+| Queues | Blocking (one at a time, in order) and parallel. Configured in `_queues.json` | `RuntimeTests` |
+| Steps | `chat.send` (with reply), `log`, `wait`, `set`, `if`/`else`, `group`, `stop`, `run`, `points.add`, `points.remove`, `points.spend`, `points.get`, `points.top`, `global.set`, `global.add`, `viewer.set`, `viewer.add` | `RuntimeTests`, `ShowHostTests`, `VariableTests` |
+| Variables | Run variables (`%user%`, `%message%`, `%input0%` and more, see recipes.md), global variables (`%global.name%`, shared, remembered across restarts unless turned off) and viewer variables (`%viewer.name%`, one per viewer, saved). Unset globals are empty; unknown names stay visible and are warned about. Saved in UserData/Variables; a broken file is reported and left alone | `TemplateTests`, `VariableTests` |
+| Variables window | Top bar > Variables: what variables are with a worked example, the three kinds and how long each lives, a "try it" box that renders any text, editable tables for global and per-viewer values with right-click (copy, change, remember, delete), and the built-in list | `VariablesPageTests` |
+| Recipe groups and menus | Recipes list grouped under collapsible header bars (state saved in `_groups.json`), icons and colors per recipe, right-click on recipes (add, edit, duplicate, delete to Backups/Deleted, test, open file, copy id, group, queue, enabled, log skips, add to export, collapse/expand all) and on groups (add here, rename, color, delete, turn all on/off, export) | `RecipeGroupTests`, `RecipeMenuTests` |
+| Edit recipe dialog | Icon and color tile, name and enabled on one line; group, queue, icon picker, color swatches or hex, cooldowns, and the options Always Run, Random, Concurrent, Exclude from History, mods skip cooldown, log skips. Bad input is explained and nothing is saved. Triggers and steps are still edited in the file | `RecipeMenuTests`, `EditorDialogTests` |
+| Recipe options | Always Run (runs while its queue is paused), Random (one step at random), Concurrent (all steps at once, each with its own variables), Exclude from History. Also in the right-click menu | `RecipeOptionTests`, `EditorDialogTests` |
+| Queue pause | Right-click a queue to pause or resume it. Waiting runs are held in order and released on resume; closing Cuetra with a paused queue cancels them cleanly | `RecipeOptionTests`, `EditorDialogTests` |
+| Imported icons | Paste SVG code (icones.js.org link in the dialog); paths, circles, ellipses, rects, lines, polylines, polygons, groups, transforms, fill and stroke are read, nothing else; saved in UserData/Icons; broken files are reported and skipped; delete with right-click; exported recipes carry their icons | `IconLibraryTests`, `EditorDialogTests` |
+| Right-click elsewhere | Timers, Commands, Run History, Activity, Chat, Viewers, Currencies, User Data rows and Twitch account cards | `RecipeMenuTests` |
+| First Words | `chat.first` event for each viewer's first message this session; simulated chat keeps its own list; reset on the Twitch page | `FirstWordsTests` |
+| Points | Multi-currency, append-only ledger replayed at startup, race-safe spend, leaderboard, torn-line recovery | `PointsTests` |
+| Activity | Ring buffer for the UI plus daily JSONL files in UserData/Logs, grouped by run id | throughout |
+| Simulate | Fake chat through real recipes. Sends and point changes are marked simulated and touch nothing real | `RuntimeTests`, `ShowHostTests` |
+| Storage | Backups include Variables and Icons. Atomic writes, readable UserData folders with `_README.txt`, DPAPI-encrypted secrets on Windows | `StorageTests` |
+| Twitch chat | IRC over WebSocket, anonymous read-only or signed in, PING/PONG, RECONNECT, backoff, auth failure stops retrying, replies, rate limit, self echo, `/me` | `IrcParsingTests`, `TwitchConnectionTests` (real socket against a local fake server) |
+| Twitch events | Sub, resub, gift sub, raid (with viewer count) from USERNOTICE | `IrcParsingTests` |
+| Twitch sign-in | OAuth device code flow, token validate and refresh. Needs the built-in Client ID set once in `TwitchApp.cs` (see twitch-setup.md); until then it asks for one under Advanced | not covered: needs live Twitch |
+| Desktop view models | Collapsible sidebar with hub pages, Home, Viewers, Recipes (list, triggers, step outline, enable, Test, edit file), Queues, Run History, Commands, Twitch, Timers, Currencies, Chat (simulate), Activity, Settings (theme, restore starter recipes), About | `PresentationTests` |
+| Desktop app (WPF) | Top bar, collapsible sidebar, dense tables with row lines, settings rows, dark title bar, dark and light themes, Poppins font built in, dark menus and drop-downs | manual only, see below |
+| Timers | Countdowns (with repeat) and stopwatches, Timers page with live display, `timer.start` / `timer.pause` / `timer.reset` steps, timer trigger | `TimerTests`, `TimerRecipeTests`, `PresentationTests` |
+| Run History and Queues | Every run with state, duration, viewer, error; pending, running, completed and failed per queue | `RunHistoryTests`, `PresentationTests` |
+| Timer schedules | Fire at a time of day on chosen days, DST-safe, stay on after restart | `ScheduleTests` |
+| Reload everything | Top-bar Reload re-reads recipes, queues, timers, currencies and Twitch settings without restarting; a broken file never wipes what is loaded | `ReloadTests` |
+| Save and backups | Top-bar Save writes unsaved page edits and zips your show (no secrets, no logs) into Backups/Manual, keeping 20 | `PackageTests`, `ToolPagesTests` |
+| Import and export | `.cuetra` files or `CUETRA1:` text, preview with New / Replaces / Skipped, backup before import, invalid recipes skipped and reported | `PackageTests`, `ToolPagesTests` |
+| Simulate page | Fire chat, sub, resub, gift sub, raid or timer events with any viewer and roles; see which recipes ran, skipped (and why) and what they did; simulated or for real | `ToolPagesTests` |
+| User Data page | Browse every UserData folder in the app with previews; ledgers and logs newest first; backups list their contents; secrets never shown. Opened from Settings > User Data | `ToolPagesTests` |
+| Console | Live Activity, events and raw Twitch traffic (tokens hidden), plus commands (help, sim, say, run, reload, timer, top, status) | `ConsoleCommandTests`, `ToolPagesTests` |
+| Twitch accounts | One sign-in connects your own channel; optional bot account sends recipe messages, with a copyable sign-in link; bot messages never trigger recipes. Account cards show picture, display name and Partner/Affiliate from Helix (a failed profile fetch is reported and never blocks sign-in) | `TwitchAccountsTests` (real sockets against a local fake Twitch), `TwitchProfileTests` |
+| Chat and Activity windows | Open in their own windows; Activity is a feed with icons, kinds and problem highlighting | `PresentationTests` |
+| Headless runner | Same commands as the Console, plus `login`, `loginbot`, `logout` | manual |
+
+## Needs a first manual check on Windows
+
+The WPF project (`src/Cuetra.Desktop`) is built without a Windows machine on the authoring side, so every XAML change needs a look on Windows. The view models behind it are tested. Check: every sidebar page opens, groups fold and unfold, the sidebar collapses, tables scroll, timers count live, and both themes look right. New in this change: text is Poppins everywhere except the Console; right-click menus open (with submenus for Group and Queue); Edit recipe and other dialogs open centered and close with Enter or Esc; Recipes group headers fold; the Variables window opens; Twitch account cards show the avatar after sign-in; imported SVG icons draw crisply in the picker, the Edit recipe tile and the Recipes list.
+
+Twitch sign-in has not been run against live Twitch yet. To verify: set a Client ID, press Sign in, approve the code, and send `!hello` in your channel.
+
+## Not built yet
+
+In rough priority order. Each becomes a slice when it is started, not before.
+
+1. Trigger and step editor in the app (today triggers and steps are edited in the JSON file, then Reload; name, group, queue, icon, color and cooldowns are edited in the app).
+2. Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these). Listed as "Not built yet" on the Twitch page.
+3. OBS WebSocket: scene switch, source toggle steps.
+4. Overlays: local browser-source server and an alert overlay driven by recipes.
+5. People: per-viewer profiles and fields.
+6. Rewards with the Twitch Channel Points or internal currency toggle.
+7. Voice (TTS), Stream Deck plugin, hotkeys.
+8. YouTube and Kick chat.
+9. Execute C# code step.
+10. Streamer.bot import.
+
+Everything else in the original plan (Audience Portal, browser extension, Cloud Relay, multi-PC agents, TikTok, mod marketplace) is deliberately out of scope until the items above work.

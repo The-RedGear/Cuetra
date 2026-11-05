@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Text;
+
+namespace Cuetra.Core.Templating;
+
+/// <summary>
+/// Expands %name% placeholders from a variable map. Names may contain letters, digits, '.', '_'
+/// and '-'. Write %% for a literal percent sign. Unknown names are left as written (so a typo is
+/// visible in chat instead of silently becoming empty) and reported back to the caller.
+/// </summary>
+public static class Template
+{
+    public static string Render(string? template, IReadOnlyDictionary<string, object?> vars) =>
+        Render(template, vars, out _);
+
+    public static string Render(string? template, IReadOnlyDictionary<string, object?> vars, out IReadOnlyList<string> missing) =>
+        Render(template, name => vars.TryGetValue(name, out var v) ? (true, v) : (false, null), out missing);
+
+    /// <summary>Same, with a lookup function so names like global.x can come from somewhere other than a dictionary.</summary>
+    public static string Render(string? template, Func<string, (bool Found, object? Value)> lookup, out IReadOnlyList<string> missing)
+    {
+        var missingList = new List<string>();
+        missing = missingList;
+        if (string.IsNullOrEmpty(template) || template.IndexOf('%') < 0) return template ?? "";
+
+        var sb = new StringBuilder(template.Length + 16);
+        var i = 0;
+        while (i < template.Length)
+        {
+            var c = template[i];
+            if (c != '%') { sb.Append(c); i++; continue; }
+
+            if (i + 1 < template.Length && template[i + 1] == '%') { sb.Append('%'); i += 2; continue; }
+
+            var end = i + 1;
+            while (end < template.Length && IsNameChar(template[end])) end++;
+            if (end < template.Length && template[end] == '%' && end > i + 1)
+            {
+                var name = template.Substring(i + 1, end - i - 1);
+                var (found, value) = lookup(name);
+                if (found)
+                    sb.Append(Format(value));
+                else
+                {
+                    missingList.Add(name);
+                    sb.Append('%').Append(name).Append('%');
+                }
+                i = end + 1;
+            }
+            else
+            {
+                sb.Append('%');
+                i++;
+            }
+        }
+        return sb.ToString();
+    }
+
+    static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c is '.' or '_' or '-';
+
+    public static string Format(object? value) => value switch
+    {
+        null => "",
+        string s => s,
+        bool b => b ? "true" : "false",
+        IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? ""
+    };
+}
