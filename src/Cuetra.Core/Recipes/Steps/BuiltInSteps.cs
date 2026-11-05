@@ -1,0 +1,416 @@
+using System.Globalization;
+
+namespace Cuetra.Core.Recipes.Steps;
+
+internal static class BuiltInSteps
+{
+    public static IEnumerable<IStepHandler> All() => new IStepHandler[]
+    {
+        new ChatSendStep(),
+        new LogStep(),
+        new WaitStep(),
+        new SetStep(),
+        new IfStep(),
+        new GroupStep(),
+        new StopStep(),
+        new RunRecipeStep(),
+        new PointsAddStep(),
+        new PointsRemoveStep(),
+        new PointsSpendStep(),
+        new PointsGetStep(),
+        new PointsTopStep(),
+        new VariableStep("global.set", "Remember a value for every recipe"),
+        new VariableStep("global.add", "Add to a number every recipe can see"),
+        new VariableStep("viewer.set", "Remember a value for this viewer"),
+        new VariableStep("viewer.add", "Add to a number for this viewer"),
+        new TimerControlStep("timer.start", "Start or resume a timer"),
+        new TimerControlStep("timer.pause", "Pause a timer"),
+        new TimerControlStep("timer.reset", "Reset a timer to the start"),
+    };
+
+    internal static IEnumerable<string> Need(Step step, params string[] names) =>
+        names.Where(n => string.IsNullOrWhiteSpace(step.Arg(n))).Select(n => $"missing '{n}'.");
+}
+
+/// <summary>chat.send: text, optional platform/channel (default: where the trigger came from), reply=true to thread it.</summary>
+sealed class ChatSendStep : IStepHandler
+{
+    public string Kind => "chat.send";
+    public string Summary => "Send a message in chat";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "text");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var text = ctx.RequireArg(step, "text");
+        var platform = ctx.OptionalArg(step, "platform") ?? ctx.Vars.GetValueOrDefault("platform")?.ToString();
+        var channel = ctx.OptionalArg(step, "channel") ?? ctx.Vars.GetValueOrDefault("channel")?.ToString();
+        if (string.IsNullOrEmpty(platform) || string.IsNullOrEmpty(channel))
+        {
+            // Not triggered from chat (Test button, timer): use the joined channel, or a simulated one for dry runs.
+            var fallback = ctx.Chat.DefaultTarget ?? (ctx.Simulated ? ("twitch", "simulated") : null);
+            if (fallback is null)
+                throw new StepException("chat.send does not know where to send. Connect to a channel, or set 'platform' and 'channel'.");
+            platform ??= fallback.Value.Platform;
+            channel ??= fallback.Value.Channel;
+            if (string.IsNullOrEmpty(platform)) platform = fallback.Value.Platform;
+            if (string.IsNullOrEmpty(channel)) channel = fallback.Value.Channel;
+        }
+
+        string? replyTo = null;
+        if (string.Equals(ctx.OptionalArg(step, "reply"), "true", StringComparison.OrdinalIgnoreCase))
+            replyTo = ctx.Vars.GetValueOrDefault("msgId")?.ToString();
+
+        var result = await ctx.Chat.SendAsync(platform, channel, text, replyTo, ctx.Simulated, ctx.CancellationToken, ctx.RunId).ConfigureAwait(false);
+        ctx.Vars["sent"] = result.Ok;
+        if (!result.Ok && !string.Equals(step.Arg("optional"), "true", StringComparison.OrdinalIgnoreCase))
+            throw new StepException($"Chat send failed: {result.Error}");
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>log: message. Writes a line to Activity.</summary>
+sealed class LogStep : IStepHandler
+{
+    public string Kind => "log";
+    public string Summary => "Write a note to Activity";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "message");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        ctx.Activity.Info("recipe.log", ctx.RequireArg(step, "message"), ctx.RunId, simulated: ctx.Simulated);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>wait: ms (up to 10 minutes).</summary>
+sealed class WaitStep : IStepHandler
+{
+    const long MaxMs = 10 * 60 * 1000;
+    public string Kind => "wait";
+    public string Summary => "Wait before the next step";
+
+    public IEnumerable<string> Validate(Step step)
+    {
+        foreach (var p in BuiltInSteps.Need(step, "ms")) yield return p;
+        if (step.Arg("ms") is { } ms && !ms.Contains('%') && (!long.TryParse(ms, out var n) || n < 0 || n > MaxMs))
+            yield return $"'ms' must be between 0 and {MaxMs}.";
+    }
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var ms = Math.Clamp(ctx.RequireLong(step, "ms"), 0, MaxMs);
+        if (ms > 0) await Task.Delay(TimeSpan.FromMilliseconds(ms), ctx.CancellationToken).ConfigureAwait(false);
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>set: name, value. Sets a run variable usable as %name% in later steps.</summary>
+sealed class SetStep : IStepHandler
+{
+    public string Kind => "set";
+    public string Summary => "Set a variable";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "name");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var name = ctx.RequireArg(step, "name");
+        ctx.Vars[name] = ctx.OptionalArg(step, "value") ?? "";
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>
+/// if: left, op, right. Runs Then when true, Else otherwise.
+/// ops: equals, notEquals, contains, startsWith, greaterThan, lessThan, atLeast, atMost, isEmpty, notEmpty, isTrue.
+/// Number ops compare as numbers; text ops ignore case.
+/// </summary>
+sealed class IfStep : IStepHandler
+{
+    static readonly HashSet<string> Ops = new(StringComparer.OrdinalIgnoreCase)
+        { "equals", "notEquals", "contains", "startsWith", "greaterThan", "lessThan", "atLeast", "atMost", "isEmpty", "notEmpty", "isTrue" };
+
+    public string Kind => "if";
+    public string Summary => "Do something only when a condition is true";
+
+    public IEnumerable<string> Validate(Step step)
+    {
+        var op = step.Arg("op");
+        if (string.IsNullOrWhiteSpace(op)) yield return "missing 'op'.";
+        else if (!Ops.Contains(op)) yield return $"unknown op '{op}'. Use one of: {string.Join(", ", Ops)}.";
+        if (step.Arg("left") is null) yield return "missing 'left'.";
+        if ((step.Then?.Count ?? 0) == 0 && (step.Else?.Count ?? 0) == 0) yield return "has no 'then' or 'else' steps.";
+    }
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var left = ctx.Render(step.Arg("left"));
+        var right = ctx.Render(step.Arg("right"));
+        var op = step.Arg("op")!;
+        var result = Evaluate(left, op, right);
+        ctx.Activity.Info("recipe", $"if \"{left}\" {op} \"{right}\" is {(result ? "true" : "false")}", ctx.RunId, simulated: ctx.Simulated);
+        var branch = result ? step.Then : step.Else;
+        return branch is null ? StepOutcome.Continue : await ctx.Runtime.ExecuteStepsAsync(branch, ctx).ConfigureAwait(false);
+    }
+
+    internal static bool Evaluate(string left, string op, string right)
+    {
+        static bool Num(string s, out decimal d) => decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out d);
+
+        switch (op.ToLowerInvariant())
+        {
+            case "equals": return string.Equals(left, right, StringComparison.OrdinalIgnoreCase) || (Num(left, out var a) && Num(right, out var b) && a == b);
+            case "notequals": return !Evaluate(left, "equals", right);
+            case "contains": return left.Contains(right, StringComparison.OrdinalIgnoreCase);
+            case "startswith": return left.StartsWith(right, StringComparison.OrdinalIgnoreCase);
+            case "isempty": return string.IsNullOrWhiteSpace(left);
+            case "notempty": return !string.IsNullOrWhiteSpace(left);
+            case "istrue": return left.Equals("true", StringComparison.OrdinalIgnoreCase) || left == "1" || left.Equals("yes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (!Num(left, out var l) || !Num(right, out var r))
+            throw new StepException($"if {op} needs two numbers, got \"{left}\" and \"{right}\".");
+        return op.ToLowerInvariant() switch
+        {
+            "greaterthan" => l > r,
+            "lessthan" => l < r,
+            "atleast" => l >= r,
+            "atmost" => l <= r,
+            _ => throw new StepException($"Unknown op '{op}'.")
+        };
+    }
+}
+
+/// <summary>group: runs its Steps. Useful to disable several steps at once.</summary>
+sealed class GroupStep : IStepHandler
+{
+    public string Kind => "group";
+    public string Summary => "Group steps together";
+    public IEnumerable<string> Validate(Step step) => (step.Steps?.Count ?? 0) == 0 ? new[] { "has no 'steps'." } : Array.Empty<string>();
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) =>
+        step.Steps is null ? Task.FromResult(StepOutcome.Continue) : ctx.Runtime.ExecuteStepsAsync(step.Steps, ctx);
+}
+
+/// <summary>stop: ends the run here. Not an error.</summary>
+sealed class StopStep : IStepHandler
+{
+    public string Kind => "stop";
+    public string Summary => "Stop the recipe here";
+    public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) => Task.FromResult(StepOutcome.Stop);
+}
+
+/// <summary>run: recipe. Runs another recipe's steps inline with the same variables.</summary>
+sealed class RunRecipeStep : IStepHandler
+{
+    public string Kind => "run";
+    public string Summary => "Run another recipe";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "recipe");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var id = ctx.RequireArg(step, "recipe");
+        await ctx.Runtime.RunInlineAsync(id, ctx).ConfigureAwait(false);
+        return StepOutcome.Continue;
+    }
+}
+
+abstract class PointsStepBase : IStepHandler
+{
+    public abstract string Kind { get; }
+    public abstract string Summary { get; }
+    public virtual IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "currency", "amount");
+    public abstract Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx);
+
+    protected static (Points.ViewerKey Key, string? Login) RequireViewer(RunContext ctx, Step step) =>
+        ctx.Viewer ?? throw new StepException($"{step.Kind} needs a viewer. Trigger it from chat or pass platform and userId.");
+
+    protected static string Reason(RunContext ctx) => $"recipe {ctx.Recipe.Name}";
+}
+
+/// <summary>points.add: currency, amount. Sets %balance%.</summary>
+sealed class PointsAddStep : PointsStepBase
+{
+    public override string Kind => "points.add";
+    public override string Summary => "Give the viewer points";
+
+    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var (key, login) = RequireViewer(ctx, step);
+        var amount = ctx.RequireLong(step, "amount");
+        if (ctx.Simulated)
+        {
+            ctx.Vars["balance"] = ctx.Points.Get(key, ctx.RequireArg(step, "currency")) + amount;
+            ctx.Activity.Info("points", $"[simulated] would add {amount} to {login}", ctx.RunId, simulated: true);
+        }
+        else
+            ctx.Vars["balance"] = ctx.Points.Add(key, ctx.RequireArg(step, "currency"), amount, Reason(ctx), login, ctx.RunId);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>points.remove: currency, amount. Removes down to zero. Sets %balance%.</summary>
+sealed class PointsRemoveStep : PointsStepBase
+{
+    public override string Kind => "points.remove";
+    public override string Summary => "Take points from the viewer";
+
+    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var (key, login) = RequireViewer(ctx, step);
+        var amount = ctx.RequireLong(step, "amount");
+        var currency = ctx.RequireArg(step, "currency");
+        ctx.Vars["balance"] = ctx.Simulated
+            ? Math.Max(0, ctx.Points.Get(key, currency) - amount)
+            : ctx.Points.Add(key, currency, -Math.Abs(amount), Reason(ctx), login, ctx.RunId);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>points.spend: currency, amount. Sets %spent% to true or false and %balance%. Nothing changes when the viewer cannot afford it.</summary>
+sealed class PointsSpendStep : PointsStepBase
+{
+    public override string Kind => "points.spend";
+    public override string Summary => "Charge the viewer if they can afford it";
+
+    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var (key, login) = RequireViewer(ctx, step);
+        var amount = ctx.RequireLong(step, "amount");
+        var currency = ctx.RequireArg(step, "currency");
+        bool ok;
+        long balance;
+        if (ctx.Simulated)
+        {
+            balance = ctx.Points.Get(key, currency);
+            ok = balance >= amount;
+            if (ok) balance -= amount;
+        }
+        else ok = ctx.Points.TrySpend(key, currency, amount, Reason(ctx), out balance, login, ctx.RunId);
+        ctx.Vars["spent"] = ok;
+        ctx.Vars["balance"] = balance;
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>points.get: currency. Sets %balance% (or the variable named by 'into').</summary>
+sealed class PointsGetStep : PointsStepBase
+{
+    public override string Kind => "points.get";
+    public override string Summary => "Look up the viewer's balance";
+    public override IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "currency");
+
+    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var (key, _) = RequireViewer(ctx, step);
+        var into = ctx.OptionalArg(step, "into") ?? "balance";
+        ctx.Vars[into] = ctx.Points.Get(key, ctx.RequireArg(step, "currency"));
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>points.top: currency, count (default 5). Sets %top% to "1. name (120), 2. name (90)".</summary>
+sealed class PointsTopStep : PointsStepBase
+{
+    public override string Kind => "points.top";
+    public override string Summary => "Build a leaderboard line";
+    public override IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "currency");
+
+    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var count = step.Arg("count") is null ? 5 : (int)Math.Clamp(ctx.RequireLong(step, "count"), 1, 25);
+        var rows = ctx.Points.Leaderboard(ctx.RequireArg(step, "currency"), count);
+        ctx.Vars[ctx.OptionalArg(step, "into") ?? "top"] = rows.Count == 0
+            ? "nobody yet"
+            : string.Join(", ", rows.Select(r => $"{r.Rank}. {r.Login ?? r.Viewer.UserId} ({r.Balance})"));
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>timer.start / timer.pause / timer.reset: timer (id). Sets %timerDisplay%.</summary>
+sealed class TimerControlStep(string kind, string summary) : IStepHandler
+{
+    public string Kind { get; } = kind;
+    public string Summary { get; } = summary;
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "timer");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var timers = ctx.Runtime.Timers ?? throw new StepException("Timers are not available in this host.");
+        var id = ctx.RequireArg(step, "timer");
+        if (timers.Get(id) is null) throw new StepException($"{Kind}: no timer with id '{id}'. Check the Timers page.");
+        if (ctx.Simulated)
+        {
+            ctx.Activity.Info("timer", $"[simulated] would {Kind[6..]} {id}", ctx.RunId, simulated: true);
+            ctx.Vars["timerDisplay"] = timers.Get(id)!.Display;
+            return Task.FromResult(StepOutcome.Continue);
+        }
+        var snap = Kind switch
+        {
+            "timer.start" => timers.Start(id),
+            "timer.pause" => timers.Pause(id),
+            _ => timers.Reset(id),
+        };
+        ctx.Vars["timerDisplay"] = snap.Display;
+        ctx.Activity.Info("timer", $"{Kind} {id}: {snap.State}, {snap.Display}", ctx.RunId);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>
+/// global.set / global.add: name, value or amount, optional remember (default true).
+/// viewer.set / viewer.add: name, value or amount, for the viewer this run is about.
+/// Sets %value% to the new value.
+/// </summary>
+sealed class VariableStep(string kind, string summary) : IStepHandler
+{
+    public string Kind { get; } = kind;
+    public string Summary { get; } = summary;
+    bool IsAdd => Kind.EndsWith(".add", StringComparison.Ordinal);
+    bool IsViewer => Kind.StartsWith("viewer.", StringComparison.Ordinal);
+
+    public IEnumerable<string> Validate(Step step)
+    {
+        foreach (var p in BuiltInSteps.Need(step, "name")) yield return p;
+        if (IsAdd) foreach (var p in BuiltInSteps.Need(step, "amount")) yield return p;
+        if (step.Arg("name") is { } n && !n.Contains('%') && !Variables.VariableStore.IsValidName(n))
+            yield return $"'{n}' cannot be a variable name. Use letters, digits, _ and -.";
+    }
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var store = ctx.Runtime.Variables ?? throw new StepException("Variables are not available in this host.");
+        var name = ctx.RequireArg(step, "name");
+        bool? remember = ctx.OptionalArg(step, "remember") is { Length: > 0 } r ? !r.Equals("false", StringComparison.OrdinalIgnoreCase) : null;
+
+        decimal amount = 0;
+        if (IsAdd)
+        {
+            var text = ctx.RequireArg(step, "amount");
+            if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out amount))
+                throw new StepException($"{Kind}: 'amount' must be a number, got \"{text}\".");
+        }
+
+        (Points.ViewerKey Key, string? Login) who = default;
+        if (IsViewer)
+            who = ctx.Viewer ?? throw new StepException($"{Kind} needs a viewer. Trigger it from chat or an event with a viewer.");
+
+        if (ctx.Simulated)
+        {
+            var current = IsViewer ? store.GetViewer(who.Key, name)?.Value : store.GetGlobal(name)?.Value;
+            var preview = IsAdd ? (Variables.VariableStore.Num(current) + amount).ToString(CultureInfo.InvariantCulture) : ctx.OptionalArg(step, "value") ?? "";
+            ctx.Vars["value"] = preview;
+            ctx.Activity.Info("variable", $"[simulated] would set {(IsViewer ? "viewer" : "global")}.{name} = {preview}", ctx.RunId, simulated: true);
+            return Task.FromResult(StepOutcome.Continue);
+        }
+
+        ctx.Vars["value"] = (IsViewer, IsAdd) switch
+        {
+            (false, false) => store.SetGlobal(name, ctx.OptionalArg(step, "value") ?? "", remember, ctx.RunId).Value,
+            (false, true) => store.AddGlobal(name, amount, remember, ctx.RunId).ToString(CultureInfo.InvariantCulture),
+            (true, false) => store.SetViewer(who.Key, who.Login, name, ctx.OptionalArg(step, "value") ?? "", ctx.RunId).Value,
+            (true, true) => store.AddViewer(who.Key, who.Login, name, amount, ctx.RunId).ToString(CultureInfo.InvariantCulture),
+        };
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}

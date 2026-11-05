@@ -1,0 +1,153 @@
+using System.Windows.Input;
+
+namespace Cuetra.Presentation;
+
+/// <summary>
+/// One line of a right-click menu. Rows that have a menu implement IHasMenu; the desktop app builds
+/// the menu fresh every time it opens, so checkmarks and group lists are always current.
+/// </summary>
+public sealed class MenuEntry
+{
+    public MenuEntry(string header, ICommand? command = null, string? glyph = null, bool? isChecked = null, IReadOnlyList<MenuEntry>? children = null)
+    {
+        Header = header;
+        Command = command;
+        Glyph = glyph;
+        IsChecked = isChecked;
+        Children = children;
+    }
+
+    MenuEntry() { Header = ""; IsSeparator = true; }
+
+    public static MenuEntry Separator { get; } = new();
+
+    /// <summary>A menu line that runs an action.</summary>
+    public static MenuEntry Do(string header, Action action, string? glyph = null, bool enabled = true) =>
+        new(header, new RelayCommand(action, () => enabled), glyph);
+
+    /// <summary>A menu line with a checkmark that runs an action when clicked.</summary>
+    public static MenuEntry Check(string header, bool isChecked, Action action) =>
+        new(header, new RelayCommand(action), null, isChecked);
+
+    /// <summary>A submenu.</summary>
+    public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
+        new(header, null, glyph, null, children);
+
+    public string Header { get; }
+    public ICommand? Command { get; }
+    public string? Glyph { get; }
+
+    /// <summary>Null means no checkmark column for this line.</summary>
+    public bool? IsChecked { get; }
+    public IReadOnlyList<MenuEntry>? Children { get; }
+    public bool IsSeparator { get; }
+
+    public override string ToString() => IsSeparator ? "---" : Header;
+}
+
+public interface IHasMenu
+{
+    IReadOnlyList<MenuEntry> BuildMenu();
+}
+
+/// <summary>
+/// A page that builds menus for its rows. Used for simple rows (records) that do not know their page:
+/// the app asks the nearest page that implements this for the right-clicked row's menu.
+/// </summary>
+public interface IRowMenus
+{
+    IReadOnlyList<MenuEntry>? MenuFor(object row);
+}
+
+/// <summary>Finds a menu line by its path of headers, for tests ("Group", "Alerts").</summary>
+public static class MenuExtensions
+{
+    public static MenuEntry? Find(this IReadOnlyList<MenuEntry> menu, params string[] path)
+    {
+        IReadOnlyList<MenuEntry>? level = menu;
+        MenuEntry? hit = null;
+        foreach (var name in path)
+        {
+            hit = level?.FirstOrDefault(m => !m.IsSeparator && m.Header == name);
+            if (hit is null) return null;
+            level = hit.Children;
+        }
+        return hit;
+    }
+
+    public static void Click(this IReadOnlyList<MenuEntry> menu, params string[] path)
+    {
+        var entry = menu.Find(path) ?? throw new InvalidOperationException($"No menu entry {string.Join(" > ", path)}. Menu: {string.Join(", ", menu)}");
+        if (entry.Command is null || !entry.Command.CanExecute(null)) throw new InvalidOperationException($"{entry.Header} is not clickable.");
+        entry.Command.Execute(null);
+    }
+}
+
+/// <summary>A small modal window: Edit Recipe, rename, confirm. The app shows it with IShellServices.ShowDialog.</summary>
+public abstract class DialogViewModel : ObservableObject
+{
+    string? _error;
+
+    protected DialogViewModel()
+    {
+        Ok = new RelayCommand(() => { if (TryAccept()) Close(true); });
+        Cancel = new RelayCommand(() => Close(false));
+    }
+
+    public abstract string Title { get; }
+    public virtual string OkText => "Save";
+    public virtual double Width => 460;
+
+    public RelayCommand Ok { get; }
+    public RelayCommand Cancel { get; }
+    public bool Accepted { get; private set; }
+
+    /// <summary>Shown in red above the buttons when Save cannot go ahead.</summary>
+    public string? Error { get => _error; protected set => Set(ref _error, value); }
+
+    public event Action? CloseRequested;
+
+    /// <summary>Check and apply. Return false (and set Error) to keep the dialog open.</summary>
+    protected abstract bool TryAccept();
+
+    void Close(bool accepted)
+    {
+        Accepted = accepted;
+        CloseRequested?.Invoke();
+    }
+}
+
+public sealed class PromptDialog : DialogViewModel
+{
+    readonly Func<string, string?> _validate;
+    string _text;
+
+    /// <param name="validate">Returns an error message, or null when the text is fine.</param>
+    public PromptDialog(string title, string label, string initial, string okText = "Save", Func<string, string?>? validate = null)
+    {
+        Title = title;
+        Label = label;
+        _text = initial;
+        OkText = okText;
+        _validate = validate ?? (t => string.IsNullOrWhiteSpace(t) ? "Type a name first." : null);
+    }
+
+    public override string Title { get; }
+    public override string OkText { get; }
+    public string Label { get; }
+    public string Text { get => _text; set => Set(ref _text, value); }
+
+    protected override bool TryAccept()
+    {
+        Error = _validate(Text.Trim());
+        return Error is null;
+    }
+}
+
+public sealed class ConfirmDialog(string title, string message, string okText) : DialogViewModel
+{
+    public override string Title { get; } = title;
+    public override string OkText { get; } = okText;
+    public string Message { get; } = message;
+    protected override bool TryAccept() => true;
+}

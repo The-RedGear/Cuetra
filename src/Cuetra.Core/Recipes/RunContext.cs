@@ -1,0 +1,101 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Points;
+using Cuetra.Core.Templating;
+
+namespace Cuetra.Core.Recipes;
+
+public enum StepOutcome { Continue, Stop }
+
+public sealed record RunResult(string RunId, string RecipeId, bool Success, bool Stopped, string? Error, TimeSpan Duration, int StepsRun);
+
+/// <summary>Everything a step can see while a recipe runs.</summary>
+public sealed class RunContext
+{
+    internal RunContext(string runId, Recipe recipe, ShowEvent? ev, Dictionary<string, object?> vars, bool simulated,
+        int depth, RecipeRuntime runtime, CancellationToken ct)
+    {
+        RunId = runId;
+        Recipe = recipe;
+        Event = ev;
+        Vars = vars;
+        Simulated = simulated;
+        Depth = depth;
+        Runtime = runtime;
+        CancellationToken = ct;
+    }
+
+    public string RunId { get; }
+    public Recipe Recipe { get; }
+    public ShowEvent? Event { get; }
+
+    /// <summary>The run's variables. Case-insensitive. Steps read and write here.</summary>
+    public Dictionary<string, object?> Vars { get; }
+
+    public bool Simulated { get; }
+    public int Depth { get; }
+    public CancellationToken CancellationToken { get; }
+    internal RecipeRuntime Runtime { get; }
+
+    public ActivityLog Activity => Runtime.Activity;
+    public ChatHub Chat => Runtime.Chat;
+    public PointsLedger Points => Runtime.Points;
+
+    internal int StepsRun { get; set; }
+
+    /// <summary>Expands %variables% and warns in Activity about any name that does not exist.</summary>
+    public string Render(string? template)
+    {
+        var text = Template.Render(template, Lookup, out var missing);
+        if (missing.Count > 0)
+            Activity.Warn("recipe", $"Unknown variable(s) {string.Join(", ", missing.Select(m => $"%{m}%"))} in \"{template}\"", RunId, simulated: Simulated);
+        return text;
+    }
+
+    /// <summary>Run variables first, then %global.name% and %viewer.name% (for the viewer this run is about).</summary>
+    public (bool Found, object? Value) Lookup(string name)
+    {
+        if (Vars.TryGetValue(name, out var v)) return (true, v);
+        var store = Runtime.Variables;
+        if (store is null) return (false, null);
+        // A global or viewer variable that was never set is empty, like a fresh counter. Not an error.
+        if (name.StartsWith("global.", StringComparison.OrdinalIgnoreCase))
+            return (true, store.GetGlobal(name[7..])?.Value ?? "");
+        if (name.StartsWith("viewer.", StringComparison.OrdinalIgnoreCase) && Viewer is { } who)
+            return (true, store.GetViewer(who.Key, name[7..])?.Value ?? "");
+        return (false, null);
+    }
+
+    public string RequireArg(Step step, string name)
+    {
+        var raw = step.Arg(name);
+        if (string.IsNullOrWhiteSpace(raw)) throw new StepException($"{step.Kind} needs '{name}'.");
+        return Render(raw);
+    }
+
+    public string? OptionalArg(Step step, string name) => step.Arg(name) is { } raw ? Render(raw) : null;
+
+    public long RequireLong(Step step, string name)
+    {
+        var text = RequireArg(step, name);
+        if (!long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n))
+            throw new StepException($"{step.Kind}: '{name}' must be a whole number, got \"{text}\".");
+        return n;
+    }
+
+    /// <summary>The viewer this run is about: from the triggering event, or vars platform + userId for manual runs.</summary>
+    public (ViewerKey Key, string? Login)? Viewer
+    {
+        get
+        {
+            var platform = Vars.GetValueOrDefault("platform")?.ToString();
+            var userId = Vars.GetValueOrDefault("userId")?.ToString();
+            if (string.IsNullOrEmpty(platform) || string.IsNullOrEmpty(userId)) return null;
+            return (new ViewerKey(platform, userId), Vars.GetValueOrDefault("userName")?.ToString());
+        }
+    }
+}
+
+/// <summary>A step failed in a way the streamer can fix. The message is shown in Activity as written.</summary>
+public sealed class StepException(string message) : Exception(message);

@@ -1,0 +1,233 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading.Channels;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Twitch;
+
+namespace Cuetra.Core.Tests;
+
+public class IrcParsingTests
+{
+    const string Privmsg =
+        @"@badge-info=subscriber/14;badges=moderator/1,subscriber/12;color=#FF7A59;display-name=Gear\sFan;id=b34ccfc7-4977-403a-8a94-33c6bac34fb8;mod=1;room-id=1337;subscriber=1;tmi-sent-ts=1700000000000;user-id=4242 :gearfan!gearfan@gearfan.tmi.twitch.tv PRIVMSG #theredgear :!hello there @friend";
+
+    [Fact]
+    public void Parses_tags_prefix_command_and_trailing()
+    {
+        var m = IrcMessage.Parse(Privmsg)!;
+        Assert.Equal("PRIVMSG", m.Command);
+        Assert.Equal("gearfan", m.Nick);
+        Assert.Equal("#theredgear", m.Params[0]);
+        Assert.Equal("!hello there @friend", m.Trailing);
+        Assert.Equal("Gear Fan", m.Tag("display-name")); // \s unescaped
+        Assert.Equal("4242", m.Tag("user-id"));
+    }
+
+    [Fact]
+    public void Badges_map_to_roles()
+    {
+        var roles = IrcMessage.Parse(Privmsg)!.Roles();
+        Assert.Contains(Roles.Moderator, roles);
+        Assert.Contains(Roles.Subscriber, roles);
+        Assert.False(roles.Contains(Roles.Vip));
+    }
+
+    [Fact]
+    public void Parses_ping_and_bare_commands()
+    {
+        var ping = IrcMessage.Parse("PING :tmi.twitch.tv")!;
+        Assert.Equal("PING", ping.Command);
+        Assert.Equal("tmi.twitch.tv", ping.Trailing);
+        Assert.Equal("RECONNECT", IrcMessage.Parse(":tmi.twitch.tv RECONNECT")!.Command);
+        Assert.Null(IrcMessage.Parse("   "));
+    }
+
+    [Fact]
+    public void Unescapes_all_tag_sequences()
+    {
+        Assert.Equal("a;b c\\d", IrcMessage.Unescape(@"a\:b\sc\\d"));
+    }
+
+    [Fact]
+    public void Raid_usernotice_becomes_a_raid_event()
+    {
+        var line = @"@badges=;display-name=BigRaider;id=r1;login=bigraider;msg-id=raid;msg-param-viewerCount=87;system-msg=87\sraiders;tmi-sent-ts=1700000000000;user-id=99 :tmi.twitch.tv USERNOTICE #theredgear";
+        var conn = new TwitchChatConnection(new ActivityLog());
+        var ev = conn.ToShowEvent(IrcMessage.Parse(line)!)!;
+        Assert.Equal(EventTypes.Raid, ev.Type);
+        Assert.Equal("bigraider", ev.Actor!.Login);
+        Assert.Equal(87, ev.Data["viewers"]);
+    }
+
+    [Fact]
+    public void Action_messages_lose_the_ctcp_wrapper()
+    {
+        var line = "@display-name=A;user-id=1 :a!a@a.tmi.twitch.tv PRIVMSG #c :\u0001ACTION waves\u0001";
+        var chat = new TwitchChatConnection(new ActivityLog()).ToChatMessage(IrcMessage.Parse(line)!);
+        Assert.Equal("waves", chat.Text);
+    }
+
+    [Theory]
+    [InlineData("TheRedGear", "theredgear")]
+    [InlineData("#theredgear", "theredgear")]
+    [InlineData("@TheRedGear ", "theredgear")]
+    [InlineData("https://www.twitch.tv/theredgear/videos", "theredgear")]
+    public void Channel_input_is_normalized(string input, string expected)
+    {
+        Assert.Equal(expected, TwitchChatConnection.NormalizeChannel(input));
+    }
+}
+
+/// <summary>Runs the real client against a local fake of Twitch's chat server.</summary>
+public class TwitchConnectionTests
+{
+    [Fact]
+    public async Task Reads_chat_runs_a_recipe_and_replies_over_the_socket()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        await using var conn = new TwitchChatConnection(host.Activity, server.Uri);
+        host.Chat.Register(conn);
+        conn.MessageReceived += m => host.Chat.IngestAsync(m);
+
+        var account = new TwitchAccount { Login = "cuetrabot", UserId = "500", AccessToken = "tok" };
+        await conn.StartAsync("TheRedGear", account);
+
+        Assert.Equal("CAP REQ :twitch.tv/tags twitch.tv/commands", await server.NextLineAsync());
+        Assert.Equal("PASS oauth:tok", await server.NextLineAsync());
+        Assert.Equal("NICK cuetrabot", await server.NextLineAsync());
+        Assert.Equal("JOIN #theredgear", await server.NextLineAsync());
+
+        await server.SendAsync(":tmi.twitch.tv 001 cuetrabot :Welcome, GLHF!\r\n@emote-only=0;room-id=1 :tmi.twitch.tv ROOMSTATE #theredgear");
+        await WaitUntil(() => conn.Status.State == ConnectionState.Connected);
+
+        await server.SendAsync("PING :tmi.twitch.tv");
+        Assert.Equal("PONG :tmi.twitch.tv", await server.NextLineAsync());
+
+        await server.SendAsync("@display-name=Alice;id=m-1;user-id=77;badges= :alice!alice@alice.tmi.twitch.tv PRIVMSG #theredgear :!hello");
+        Assert.Equal("@reply-parent-msg-id=m-1 PRIVMSG #theredgear :Hi Alice, welcome in!", await server.NextLineAsync());
+
+        await WaitUntil(() => host.Chat.History.Any(m => m.IsSelf && m.Text == "Hi Alice, welcome in!"));
+    }
+
+    [Fact]
+    public async Task Anonymous_connection_is_read_only()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        var log = new ActivityLog();
+        await using var conn = new TwitchChatConnection(log, server.Uri);
+        await conn.StartAsync("someone", account: null);
+
+        await server.NextLineAsync(); // CAP
+        Assert.StartsWith("NICK justinfan", await server.NextLineAsync());
+        await server.NextLineAsync(); // JOIN
+        await server.SendAsync(":tmi.twitch.tv ROOMSTATE #someone");
+        await WaitUntil(() => conn.Status.State == ConnectionState.ReadOnly);
+
+        var result = await conn.SendAsync("someone", "hi", null, CancellationToken.None);
+        Assert.False(result.Ok);
+        Assert.Contains("read-only", result.Error);
+    }
+
+    [Fact]
+    public async Task Rejected_login_stops_without_retrying()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        await using var conn = new TwitchChatConnection(new ActivityLog(), server.Uri);
+        await conn.StartAsync("x", new TwitchAccount { Login = "bot", AccessToken = "bad" });
+        for (var i = 0; i < 4; i++) await server.NextLineAsync();
+        await server.SendAsync(":tmi.twitch.tv NOTICE * :Login authentication failed");
+        await WaitUntil(() => conn.Status.State == ConnectionState.AuthFailed);
+        await Task.Delay(300);
+        Assert.False(conn.IsRunning);
+    }
+
+    static async Task WaitUntil(Func<bool> condition, int timeoutMs = 5000)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("Condition not met in time.");
+            await Task.Delay(20);
+        }
+    }
+
+    sealed class FakeTwitchServer : IAsyncDisposable
+    {
+        readonly HttpListener _listener = new();
+        readonly Channel<string> _received = Channel.CreateUnbounded<string>();
+        readonly TaskCompletionSource<WebSocket> _socket = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        readonly CancellationTokenSource _cts = new();
+
+        public Uri Uri { get; private set; } = null!;
+
+        public static async Task<FakeTwitchServer> StartAsync()
+        {
+            var s = new FakeTwitchServer();
+            var port = FreePort();
+            s._listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            s._listener.Start();
+            s.Uri = new Uri($"ws://127.0.0.1:{port}/");
+            _ = s.AcceptAsync();
+            await Task.Yield();
+            return s;
+        }
+
+        static int FreePort()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            var p = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return p;
+        }
+
+        async Task AcceptAsync()
+        {
+            try
+            {
+                var ctx = await _listener.GetContextAsync();
+                var ws = (await ctx.AcceptWebSocketAsync(null)).WebSocket;
+                _socket.TrySetResult(ws);
+                var buf = new byte[8192];
+                var sb = new StringBuilder();
+                while (ws.State == WebSocketState.Open)
+                {
+                    var r = await ws.ReceiveAsync(buf, _cts.Token);
+                    if (r.MessageType == WebSocketMessageType.Close) break;
+                    sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
+                    if (!r.EndOfMessage) continue;
+                    foreach (var line in sb.ToString().Split("\r\n", StringSplitOptions.RemoveEmptyEntries))
+                        await _received.Writer.WriteAsync(line);
+                    sb.Clear();
+                }
+            }
+            catch { }
+        }
+
+        public async Task<string> NextLineAsync()
+        {
+            using var timeout = new CancellationTokenSource(5000);
+            return await _received.Reader.ReadAsync(timeout.Token);
+        }
+
+        public async Task SendAsync(string lines)
+        {
+            var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await ws.SendAsync(Encoding.UTF8.GetBytes(lines + "\r\n"), WebSocketMessageType.Text, true, CancellationToken.None);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _cts.Cancel();
+            try { _listener.Stop(); _listener.Close(); } catch { }
+            return ValueTask.CompletedTask;
+        }
+    }
+}

@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="ChromeBrush" Color="#EEEBED" />
+    <SolidColorBrush x:Key="ContentBrush" Color="#F8F6F7" />
+    <SolidColorBrush x:Key="RowBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="RowHoverBrush" Color="#EEE9EC" />
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#E4E0E2" />
+    <SolidColorBrush x:Key="NavSelectedBrush" Color="#DEDADC" />
+    <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="LineBrush" Color="#CFC8CC" />
+    <SolidColorBrush x:Key="TextBrush" Color="#1D191B" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#5C5459" />
+    <SolidColorBrush x:Key="FaintBrush" Color="#9C9398" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#E0482A" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#C73C20" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#FBE6E0" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="OkBrush" Color="#1E8E5A" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#A87A0C" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#C93535" />
+    <SolidColorBrush x:Key="SelfBrush" Color="#2F6FD6" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C6BFC3" />
+    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#E6E2E4" />
+    <SolidColorBrush x:Key="SelectedRowBrush" Color="#FBE0D8" />
+    <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PanelLineBrush" Color="#DCD6D9" />
+    <SolidColorBrush x:Key="ToggleOffBrush" Color="#C6BFC3" />
+
+    <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FBE3DC" Offset="0" />
+        <GradientStop Color="#F1E6EE" Offset="0.55" />
+        <GradientStop Color="#E3EAF3" Offset="1" />
+    </LinearGradientBrush>
+</ResourceDictionary>

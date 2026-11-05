@@ -1,0 +1,46 @@
+# Architecture
+
+## The spine
+
+```
+Platform adapter            Core                                         Effects
+(Twitch IRC, simulator) --> ChatHub --> EventBus --> RecipeRuntime --> steps --> ChatHub.SendAsync --> adapter
+                                                         |                 \--> PointsLedger
+                                                         +--> ActivityLog (every decision, by run id)
+```
+
+If this loop is not reliable, nothing else matters. Everything else feeds it or steers it.
+
+## Projects
+
+- **Cuetra.Core** owns all rules. `ShowHost` is the composition root that every surface creates: desktop app, runner, tests.
+- **Cuetra.Twitch** turns Twitch IRC into `ChatMessage`s and `ShowEvent`s and implements `IChatConnection` for sending. `TwitchIntegration` wires it into a `ShowHost` and owns settings and sign-in.
+- **Cuetra.Presentation** holds view models with no WPF types. `IShellServices` is the only thing the UI provides (dispatch to the UI thread, open folder, open URL, copy).
+- **Cuetra.Desktop** is XAML plus glue.
+- **Cuetra.Runner** is the same host in a terminal.
+
+## Key decisions
+
+**One envelope.** Every input becomes a `ShowEvent { Source, Type, Actor, Channel, Text, Data, Simulated }`. Recipes match on Source and Type. Adapter extras go in `Data` and become variables, but never overwrite the standard names (`user`, `userId`, `message`, and so on).
+
+**Matching never waits for runs.** `HandleEventAsync` decides, stamps cooldowns under a lock, enqueues, and returns. A slow recipe cannot delay chat ingest or other recipes.
+
+**Queues.** A blocking queue has a single consumer, so its runs never overlap and keep arrival order. Everything else starts immediately. Each run has a timeout (2 minutes by default) and is cancelled on shutdown.
+
+**Recipes are files.** One JSON file per recipe, so they can be read, diffed, shared and fixed in a text editor. Load validates everything and reports problems by file; a broken file never takes the others down. `Load` swaps the whole set atomically; runs in progress finish on the old definitions.
+
+**The ledger is the truth for points.** Each change is one appended JSON line, flushed to disk before the in-memory balance changes. Balances are rebuilt by replaying the ledger at startup. One lock covers check and spend, so two redeems at once cannot overdraw.
+
+**Self messages never trigger recipes.** Our own sends are shown in chat (Twitch does not echo them) but are not published as events, which makes reply loops impossible.
+
+**Simulated means simulated.** Simulated events run the real recipes, but `chat.send` and the points steps detect the flag and only log what they would have done.
+
+**Nothing fails silently.** Unknown step kinds and missing args are caught at load. Unknown variables are left visible in the output and warned about. Every failure is an Activity error naming the recipe and the reason.
+
+## Adding a step
+
+Implement `IStepHandler` (Kind, Summary, Validate, ExecuteAsync) and register it in `BuiltInSteps.All()` or at runtime with `StepRegistry.Register`. Validate catches mistakes at load time. Throw `StepException` with a message a streamer can act on. Check `ctx.Simulated` before any side effect outside Cuetra. Add tests.
+
+## Adding a platform
+
+Implement `IChatConnection`, push incoming messages into `ChatHub.IngestAsync`, publish other events on the `EventBus`, register the connection with `ChatHub.Register`. Test it against a local fake server the way `TwitchConnectionTests` does.

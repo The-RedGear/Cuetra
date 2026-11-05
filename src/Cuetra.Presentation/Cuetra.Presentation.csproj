@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- View models for the desktop app. Plain net8.0 with no UI framework types, so they build and test anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Cuetra.Presentation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
+    <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cuetra.Core.Tests" />
+  </ItemGroup>
+</Project>

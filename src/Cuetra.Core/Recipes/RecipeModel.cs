@@ -1,0 +1,182 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Cuetra.Core.Recipes;
+
+/// <summary>
+/// A recipe: when one of its triggers matches, run its steps on its queue.
+/// Stored as one JSON file per recipe in UserData/Recipes.
+/// </summary>
+public sealed class Recipe
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Queue name. Recipes on a blocking queue run one at a time in arrival order.</summary>
+    public string Queue { get; set; } = "default";
+
+    public List<Trigger> Triggers { get; set; } = new();
+    public List<Step> Steps { get; set; } = new();
+    public Cooldown? Cooldown { get; set; }
+
+    /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
+    public bool LogSkips { get; set; } = true;
+
+    /// <summary>Run even while its queue is paused.</summary>
+    public bool AlwaysRun { get; set; }
+
+    /// <summary>Run one of its top-level steps, picked at random, instead of all of them.</summary>
+    public bool Random { get; set; }
+
+    /// <summary>Start all top-level steps at once instead of one after another.</summary>
+    public bool Concurrent { get; set; }
+
+    /// <summary>Leave its runs out of Run History and the queue counts. Activity still shows them.</summary>
+    public bool ExcludeFromHistory { get; set; }
+
+    /// <summary>Group shown in the Recipes list, like "Chat commands". Empty means "No group". Display only.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Icon name from RecipeIcons, for example "bolt", or "custom:name" for an imported icon. Display only.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Highlight color as #RRGGBB. Display only.</summary>
+    public string? Color { get; set; }
+
+    [JsonIgnore] public string? SourceFile { get; set; }
+}
+
+/// <summary>A folder in the Recipes list. Saved in Recipes/_groups.json so empty groups and colors survive.</summary>
+public sealed class RecipeGroup
+{
+    public string Name { get; set; } = "";
+    public string? Icon { get; set; }
+    public string? Color { get; set; }
+    public bool Collapsed { get; set; }
+}
+
+/// <summary>The icons a recipe or group can show. The app maps each name to a glyph.</summary>
+public static class RecipeIcons
+{
+    public static readonly IReadOnlyList<string> All = new[]
+    {
+        "bolt", "chat", "wave", "coin", "shop", "star", "trophy", "heart", "users", "user",
+        "timer", "clock", "calendar", "bell", "mail", "music", "volume", "camera", "video", "game",
+        "shield", "flag", "pin", "link", "globe", "search", "lock", "home", "play", "pause",
+        "stop", "refresh", "code", "settings",
+    };
+
+    public static bool IsKnown(string? name) => name is not null && All.Contains(name, StringComparer.OrdinalIgnoreCase);
+}
+
+public enum TriggerKind
+{
+    /// <summary>A chat command like !hello. Matches the first word of a chat message.</summary>
+    Command,
+
+    /// <summary>Any ShowEvent by Source and Type, for example twitch/raid.</summary>
+    Event,
+
+    /// <summary>A timer finished. Set Timer to the timer id, or "*" for any timer.</summary>
+    Timer,
+}
+
+public sealed class Trigger
+{
+    public TriggerKind Kind { get; set; } = TriggerKind.Command;
+
+    /// <summary>For Command triggers: "!hello". Aliases also match.</summary>
+    public string? Command { get; set; }
+    public List<string>? Aliases { get; set; }
+
+    /// <summary>Platform filter. "*" or empty means any platform.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>For Event triggers: the event type, for example "raid" or "chat.message". "*" means any.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>For Timer triggers: the timer id, or "*" for any.</summary>
+    public string? Timer { get; set; }
+
+    /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
+    public List<string>? Roles { get; set; }
+
+    /// <summary>For chat-based triggers: only match when the message contains this text (case-insensitive).</summary>
+    public string? TextContains { get; set; }
+
+    /// <summary>Ignore events whose actor login is in the host's bot list. Default true.</summary>
+    public bool IgnoreBots { get; set; } = true;
+}
+
+public sealed class Cooldown
+{
+    /// <summary>Seconds before the recipe can fire again for anyone.</summary>
+    public int GlobalSeconds { get; set; }
+
+    /// <summary>Seconds before the same viewer can fire it again.</summary>
+    public int UserSeconds { get; set; }
+
+    /// <summary>Broadcaster and moderators skip cooldowns. Default true.</summary>
+    public bool ModsBypass { get; set; } = true;
+}
+
+/// <summary>
+/// One step. Kind picks the behavior (see StepRegistry). Args values are strings and support
+/// %variables%. Then/Else are used by "if"; Steps by "group".
+/// </summary>
+public sealed class Step
+{
+    public string Kind { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+
+    [JsonConverter(typeof(LenientStringDictionaryConverter))]
+    public Dictionary<string, string> Args { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<Step>? Then { get; set; }
+    public List<Step>? Else { get; set; }
+    public List<Step>? Steps { get; set; }
+
+    public string? Arg(string name) => Args.TryGetValue(name, out var v) ? v : null;
+}
+
+public sealed class QueueDefinition
+{
+    public string Name { get; set; } = "default";
+
+    /// <summary>True: one run at a time, in order. False: runs start immediately and overlap.</summary>
+    public bool Blocking { get; set; }
+}
+
+/// <summary>Lets people write "amount": 5 or "enabled": true in step args without quoting.</summary>
+public sealed class LenientStringDictionaryConverter : JsonConverter<Dictionary<string, string>>
+{
+    public override Dictionary<string, string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Step args must be an object.");
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject) return result;
+            var key = reader.GetString()!;
+            reader.Read();
+            result[key] = reader.TokenType switch
+            {
+                JsonTokenType.String => reader.GetString()!,
+                JsonTokenType.Number => System.Text.Encoding.UTF8.GetString(reader.ValueSpan),
+                JsonTokenType.True => "true",
+                JsonTokenType.False => "false",
+                JsonTokenType.Null => "",
+                _ => throw new JsonException($"Step arg '{key}' must be a string, number or true/false.")
+            };
+        }
+        throw new JsonException("Unterminated step args.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, Dictionary<string, string> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        foreach (var kv in value) writer.WriteString(kv.Key, kv.Value);
+        writer.WriteEndObject();
+    }
+}

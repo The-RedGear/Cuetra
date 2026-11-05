@@ -1,0 +1,794 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Cuetra.Core.Icons;
+using Cuetra.Core.Recipes;
+
+namespace Cuetra.Presentation;
+
+/// <summary>A recipe line in the grouped list.</summary>
+public sealed class RecipeRow : ObservableObject, IHasMenu
+{
+    readonly RecipesViewModel _page;
+    bool _enabled;
+
+    public RecipeRow(Recipe recipe, RecipesViewModel page)
+    {
+        Recipe = recipe;
+        _enabled = recipe.Enabled;
+        _page = page;
+    }
+
+    public Recipe Recipe { get; }
+    public string Id => Recipe.Id;
+    public string Name => Recipe.Name;
+    public string? Color => Recipe.Color;
+    public string Glyph => Glyphs.ForIcon(Recipe.Icon);
+    public IconImage Image => _page.IconFor(Recipe.Icon);
+    public string Group => Recipe.Group ?? "";
+    public string Queue => Recipe.Queue;
+    public int TriggerCount => Recipe.Triggers.Count;
+
+    /// <summary>The first trigger in words, like "!hello" or "raid".</summary>
+    public string TriggerSummary => Recipe.Triggers.Count switch
+    {
+        0 => "No trigger",
+        1 => RecipesViewModel.Describe(Recipe.Triggers[0]).What,
+        var n => $"{RecipesViewModel.Describe(Recipe.Triggers[0]).What} +{n - 1}",
+    };
+
+    public string Cooldown => CooldownText(Recipe.Cooldown);
+
+    public static string CooldownText(Cooldown? cooldown) => cooldown switch
+    {
+        null => "",
+        { GlobalSeconds: > 0, UserSeconds: > 0 } c => $"{c.GlobalSeconds}s / {c.UserSeconds}s each",
+        { GlobalSeconds: > 0 } c => $"{c.GlobalSeconds}s",
+        { UserSeconds: > 0 } c => $"{c.UserSeconds}s each",
+        _ => "",
+    };
+
+    public string FileName => Recipe.SourceFile is { } f ? Path.GetFileName(f) : "";
+
+    public bool Enabled
+    {
+        get => _enabled;
+        set { if (Set(ref _enabled, value)) _page.SetEnabled(this, value); }
+    }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.RowMenu(this);
+}
+
+/// <summary>A group header bar in the Recipes list. Click to fold.</summary>
+public sealed class RecipeGroupRow : ObservableObject, IHasMenu
+{
+    readonly RecipesViewModel _page;
+    bool _collapsed;
+
+    public RecipeGroupRow(string key, RecipeGroup? group, int count, RecipesViewModel page)
+    {
+        Key = key;
+        _page = page;
+        Color = group?.Color;
+        Glyph = Glyphs.ForIcon(group?.Icon ?? "folder");
+        Count = count;
+        _collapsed = group?.Collapsed ?? false;
+        Toggle = new RelayCommand(() => _page.SetCollapsed(this, !IsCollapsed));
+    }
+
+    /// <summary>The group name. Empty for recipes without a group.</summary>
+    public string Key { get; }
+    public string Name => Key.Length == 0 ? "No group" : Key;
+    public string? Color { get; }
+    public string Glyph { get; }
+    public int Count { get; }
+    public string CountText => Count == 1 ? "1 recipe" : $"{Count} recipes";
+    public bool IsCollapsed { get => _collapsed; internal set => Set(ref _collapsed, value); }
+    public RelayCommand Toggle { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.GroupMenu(this);
+}
+
+public sealed record TriggerRow(string Kind, string What, string Source, string Criteria);
+
+/// <summary>A step in the tree, flattened with an indent level so it reads like an outline.</summary>
+public sealed record StepRow(int Depth, string Branch, string Kind, string Summary, bool Enabled)
+{
+    public double Indent => Depth * 18;
+}
+
+public sealed class RecipesViewModel : PageViewModel
+{
+    public static readonly IReadOnlyList<string> Swatches = new[]
+    {
+        "#FF6B4A", "#F2C14E", "#4CC38A", "#3BA7FF", "#9B7BFF", "#FF5FA2", "#2EC4C4", "#A0A0A8",
+    };
+
+    readonly AppSession _s;
+    readonly IShellServices _ui;
+    readonly List<RecipeRow> _all = new();
+    List<RecipeGroup> _groups = new();
+    RecipeRow? _selected;
+    string _filter = "";
+    string? _lastResult;
+
+    public RecipesViewModel(AppSession s, IShellServices ui)
+    {
+        _s = s;
+        _ui = ui;
+        Reload = new RelayCommand(() => _s.Host.ReloadRecipes());
+        OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Recipes));
+        OpenFile = new RelayCommand(() => { if (Selected?.Recipe.SourceFile is { } f) ui.OpenFile(f); });
+        Test = new AsyncCommand(p => TestAsync(p), ex => ui.Post(() => LastResult = ex.Message));
+        Add = new RelayCommand(() => AddRecipe(null));
+        Edit = new RelayCommand(() => { if (Selected is { } r) EditRecipe(r); }, () => Selected is not null);
+        CollapseAll = new RelayCommand(() => SetAllCollapsed(true));
+        ExpandAll = new RelayCommand(() => SetAllCollapsed(false));
+        s.Host.RecipesReloaded += r => ui.Post(() => Fill(r));
+        Fill(s.Host.LastLoad);
+    }
+
+    public override string Title => "Recipes";
+    public override string? Subtitle => "Right-click a recipe or a group for everything you can do with it. Double-click to edit.";
+
+    /// <summary>Recipes that match the filter, in list order (headers left out).</summary>
+    public ObservableCollection<RecipeRow> Items { get; } = new();
+
+    /// <summary>What the list shows: group header rows followed by their recipes (unless folded).</summary>
+    public ObservableCollection<object> Rows { get; } = new();
+
+    public ObservableCollection<TriggerRow> Triggers { get; } = new();
+    public ObservableCollection<StepRow> Steps { get; } = new();
+    public ObservableCollection<string> Problems { get; } = new();
+    public bool HasProblems => Problems.Count > 0;
+    public string Count => _all.Count == 0 ? "" : $"({_all.Count})";
+
+    public string Filter { get => _filter; set { if (Set(ref _filter, value)) Rebuild(); } }
+
+    public RecipeRow? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (!Set(ref _selected, value)) return;
+            ShowDetails();
+            Raise(nameof(HasSelection));
+            Raise(nameof(SelectedRow));
+            Edit.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>The list's selection. Group headers cannot be selected, so they are ignored here.</summary>
+    public object? SelectedRow
+    {
+        get => _selected;
+        set { if (value is RecipeRow r) Selected = r; else Raise(); }
+    }
+
+    public bool HasSelection => _selected is not null;
+    public string? LastResult { get => _lastResult; private set => Set(ref _lastResult, value); }
+
+    public RelayCommand Reload { get; }
+    public RelayCommand OpenFolder { get; }
+    public RelayCommand OpenFile { get; }
+    public AsyncCommand Test { get; }
+    public RelayCommand Add { get; }
+    public RelayCommand Edit { get; }
+    public RelayCommand CollapseAll { get; }
+    public RelayCommand ExpandAll { get; }
+
+    /// <summary>The shell opens Export with these recipe ids picked.</summary>
+    public Action<IReadOnlyList<string>>? ExportRequested { get; set; }
+
+    public IReadOnlyList<string> GroupNames => _groups.Select(g => g.Name).ToList();
+
+    public IReadOnlyList<string> QueueNames =>
+        new[] { "default" }
+            .Concat(_s.Host.Runtime.QueueDefinitions.Select(q => q.Name))
+            .Concat(_all.Select(r => r.Queue))
+            .Where(q => !string.IsNullOrWhiteSpace(q))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(q => q == "default" ? "" : q, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    // ------------------------------------------------------------------ list
+
+    void Fill(RecipeLoadReport report)
+    {
+        var keep = _selected?.Id;
+        _all.Clear();
+        foreach (var r in report.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+            _all.Add(new RecipeRow(r, this));
+        _groups = (report.Groups ?? Array.Empty<RecipeGroup>()).ToList();
+        Problems.Clear();
+        foreach (var p in report.Problems) Problems.Add($"{p.File}: {p.Message}");
+        Raise(nameof(HasProblems));
+        Raise(nameof(Count));
+        Rebuild();
+        Selected = Items.FirstOrDefault(i => i.Id == keep) ?? Items.FirstOrDefault();
+    }
+
+    void Rebuild()
+    {
+        Items.Clear();
+        Rows.Clear();
+        var f = _filter.Trim();
+        var matches = _all.Where(r => f.Length == 0
+                         || r.Name.Contains(f, StringComparison.OrdinalIgnoreCase)
+                         || r.Id.Contains(f, StringComparison.OrdinalIgnoreCase)
+                         || r.Group.Contains(f, StringComparison.OrdinalIgnoreCase)
+                         || r.Recipe.Triggers.Any(t => t.Command?.Contains(f, StringComparison.OrdinalIgnoreCase) == true))
+            .ToList();
+
+        var keys = _groups.Select(g => g.Name).Append("").ToList();
+        foreach (var key in keys)
+        {
+            var inGroup = matches.Where(r => string.Equals(r.Group, key, StringComparison.OrdinalIgnoreCase)).ToList();
+            // While filtering, hide groups with no matches. Otherwise show empty groups so you can add to them.
+            if (inGroup.Count == 0 && (f.Length > 0 || key.Length == 0)) continue;
+            var group = _groups.FirstOrDefault(g => string.Equals(g.Name, key, StringComparison.OrdinalIgnoreCase));
+            var header = new RecipeGroupRow(key, group, inGroup.Count, this);
+            if (f.Length > 0) header.IsCollapsed = false;
+            Rows.Add(header);
+            foreach (var r in inGroup)
+            {
+                Items.Add(r);
+                if (!header.IsCollapsed) Rows.Add(r);
+            }
+        }
+    }
+
+    internal void SetCollapsed(RecipeGroupRow header, bool collapsed)
+    {
+        if (header.Key.Length == 0 && !_groups.Any(g => g.Name.Length == 0))
+        {
+            // "No group" is not a real group; fold it for this session only.
+            header.IsCollapsed = collapsed;
+        }
+        else
+        {
+            var g = EnsureGroup(header.Key);
+            g.Collapsed = collapsed;
+            TrySaveGroups();
+        }
+        var at = Rows.IndexOf(header);
+        if (at < 0) { Rebuild(); return; }
+        header.IsCollapsed = collapsed;
+        var members = Items.Where(r => string.Equals(r.Group, header.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (collapsed) foreach (var m in members) Rows.Remove(m);
+        else for (var i = 0; i < members.Count; i++) if (!Rows.Contains(members[i])) Rows.Insert(at + 1 + i, members[i]);
+    }
+
+    void SetAllCollapsed(bool collapsed)
+    {
+        foreach (var g in _groups) g.Collapsed = collapsed;
+        TrySaveGroups();
+        Rebuild();
+        if (collapsed && Rows.OfType<RecipeGroupRow>().FirstOrDefault(h => h.Key.Length == 0) is { } none) SetCollapsed(none, true);
+    }
+
+    void ShowDetails()
+    {
+        Triggers.Clear();
+        Steps.Clear();
+        if (_selected is null) return;
+        foreach (var t in _selected.Recipe.Triggers) Triggers.Add(Describe(t));
+        AddSteps(_selected.Recipe.Steps, 0, "");
+    }
+
+    void AddSteps(IEnumerable<Step> steps, int depth, string branch)
+    {
+        var first = true;
+        foreach (var step in steps)
+        {
+            Steps.Add(new StepRow(depth, first ? branch : "", step.Kind, Summarize(step), step.Enabled));
+            first = false;
+            if (step.Then is { Count: > 0 } t) AddSteps(t, depth + 1, "then");
+            if (step.Else is { Count: > 0 } e) AddSteps(e, depth + 1, "else");
+            if (step.Steps is { Count: > 0 } g) AddSteps(g, depth + 1, "");
+        }
+    }
+
+    // ------------------------------------------------------------------ right-click menus
+
+    internal IReadOnlyList<MenuEntry> RowMenu(RecipeRow row)
+    {
+        var groups = new List<MenuEntry> { MenuEntry.Check("No group", row.Group.Length == 0, () => MoveToGroup(row, "")) };
+        if (_groups.Count > 0) groups.Add(MenuEntry.Separator);
+        groups.AddRange(_groups.Select(g => MenuEntry.Check(g.Name, string.Equals(row.Group, g.Name, StringComparison.OrdinalIgnoreCase), () => MoveToGroup(row, g.Name))));
+        groups.Add(MenuEntry.Separator);
+        groups.Add(MenuEntry.Do("New group...", () => NewGroupFor(row), Glyphs.Add));
+
+        var queues = QueueNames.Select(q => MenuEntry.Check(q, string.Equals(row.Queue, q, StringComparison.OrdinalIgnoreCase), () => MoveToQueue(row, q))).ToList();
+        queues.Add(MenuEntry.Separator);
+        queues.Add(MenuEntry.Do("New queue...", () => NewQueueFor(row), Glyphs.Add));
+
+        return new[]
+        {
+            MenuEntry.Do("Add recipe...", () => AddRecipe(row.Group), Glyphs.Add),
+            MenuEntry.Do("Edit...", () => EditRecipe(row), Glyphs.Edit),
+            MenuEntry.Do("Duplicate", () => DuplicateRecipe(row), Glyphs.Copy),
+            MenuEntry.Do("Delete...", () => DeleteRecipe(row), Glyphs.Delete),
+            MenuEntry.Separator,
+            MenuEntry.Do("Test (simulated)", () => _ = Test.ExecuteAsync(row), Glyphs.Play),
+            MenuEntry.Do("Open file", () => { if (row.Recipe.SourceFile is { } f) _ui.OpenFile(f); }, Glyphs.Document, row.Recipe.SourceFile is not null),
+            MenuEntry.Do("Copy recipe id", () => { _ui.CopyText(row.Id); LastResult = $"Copied \"{row.Id}\". Use it in a run step: {{ \"kind\": \"run\", \"args\": {{ \"recipe\": \"{row.Id}\" }} }}"; }, Glyphs.Link),
+            MenuEntry.Separator,
+            MenuEntry.Sub("Group", Glyphs.Folder, groups.ToArray()),
+            MenuEntry.Sub("Queue", Glyphs.Queue, queues.ToArray()),
+            MenuEntry.Separator,
+            MenuEntry.Check("Enabled", row.Enabled, () => row.Enabled = !row.Enabled),
+            MenuEntry.Check("Always Run", row.Recipe.AlwaysRun, () => Change(row, r => r.AlwaysRun = !r.AlwaysRun)),
+            MenuEntry.Check("Random", row.Recipe.Random, () => Change(row, r => r.Random = !r.Random)),
+            MenuEntry.Check("Concurrent", row.Recipe.Concurrent, () => Change(row, r => r.Concurrent = !r.Concurrent)),
+            MenuEntry.Check("Exclude from History", row.Recipe.ExcludeFromHistory, () => Change(row, r => r.ExcludeFromHistory = !r.ExcludeFromHistory)),
+            MenuEntry.Check("Log skips to Activity", row.Recipe.LogSkips, () => Change(row, r => r.LogSkips = !r.LogSkips)),
+            MenuEntry.Separator,
+            MenuEntry.Do("Add to export", () => ExportRequested?.Invoke(new[] { row.Id }), Glyphs.Export),
+            MenuEntry.Separator,
+            MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)),
+            MenuEntry.Do("Expand all", () => SetAllCollapsed(false)),
+        };
+    }
+
+    internal IReadOnlyList<MenuEntry> GroupMenu(RecipeGroupRow header)
+    {
+        var real = header.Key.Length > 0;
+        var colors = Swatches.Select(c => MenuEntry.Check(c, string.Equals(header.Color, c, StringComparison.OrdinalIgnoreCase), () => SetGroupColor(header.Key, c))).ToList();
+        colors.Add(MenuEntry.Separator);
+        colors.Add(MenuEntry.Do("No color", () => SetGroupColor(header.Key, null)));
+
+        var list = new List<MenuEntry>
+        {
+            MenuEntry.Do("Add recipe here...", () => AddRecipe(header.Key), Glyphs.Add),
+            MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+        };
+        if (real)
+        {
+            list.Add(MenuEntry.Separator);
+            list.Add(MenuEntry.Do("Rename group...", () => RenameGroup(header.Key), Glyphs.Edit));
+            list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
+            list.Add(MenuEntry.Do("Delete group", () => DeleteGroup(header.Key), Glyphs.Delete));
+            list.Add(MenuEntry.Do("Turn all on", () => SetGroupEnabled(header.Key, true)));
+            list.Add(MenuEntry.Do("Turn all off", () => SetGroupEnabled(header.Key, false)));
+            list.Add(MenuEntry.Do("Add group to export", () => ExportRequested?.Invoke(_all.Where(r => r.Group == header.Key).Select(r => r.Id).ToList()), Glyphs.Export));
+        }
+        list.Add(MenuEntry.Separator);
+        list.Add(MenuEntry.Do(header.IsCollapsed ? "Expand" : "Collapse", () => SetCollapsed(header, !header.IsCollapsed)));
+        list.Add(MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)));
+        list.Add(MenuEntry.Do("Expand all", () => SetAllCollapsed(false)));
+        return list;
+    }
+
+    /// <summary>The list background menu (right-click empty space).</summary>
+    public IReadOnlyList<MenuEntry> ListMenu() => new[]
+    {
+        MenuEntry.Do("Add recipe...", () => AddRecipe(null), Glyphs.Add),
+        MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+        MenuEntry.Separator,
+        MenuEntry.Do("Reload from disk", () => _s.Host.ReloadRecipes(), Glyphs.Reload),
+        MenuEntry.Do("Open Recipes folder", () => _ui.OpenFolder(_s.Host.Paths.Recipes), Glyphs.Folder),
+        MenuEntry.Separator,
+        MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)),
+        MenuEntry.Do("Expand all", () => SetAllCollapsed(false)),
+    };
+
+    // ------------------------------------------------------------------ actions
+
+    void AddRecipe(string? group)
+    {
+        var prompt = new PromptDialog("Add recipe", "Name", "", "Add",
+            t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        Act(() =>
+        {
+            var made = _s.Host.Store.Create(prompt.Text.Trim(), group, _all.Select(r => r.Id));
+            if (!string.IsNullOrEmpty(group)) EnsureGroup(group);
+            TrySaveGroups();
+            _s.Host.ReloadRecipes();
+            Selected = Items.FirstOrDefault(i => i.Id == made.Id);
+            LastResult = $"Added {made.Name}. It starts turned off: add a trigger in its file, then turn it on.";
+        });
+    }
+
+    public void EditRecipe(RecipeRow row)
+    {
+        var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _ui.OpenUrl);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) { _s.Host.ReloadRecipes(); return; }
+        if (!string.IsNullOrEmpty(row.Recipe.Group)) { EnsureGroup(row.Recipe.Group!); TrySaveGroups(); }
+        _s.Host.ReloadRecipes();
+        LastResult = $"Saved {row.Recipe.Name}.";
+    }
+
+    void DuplicateRecipe(RecipeRow row) => Act(() =>
+    {
+        var copy = _s.Host.Store.Duplicate(row.Recipe, _all.Select(r => r.Id));
+        _s.Host.ReloadRecipes();
+        Selected = Items.FirstOrDefault(i => i.Id == copy.Id);
+        LastResult = $"Made {copy.Name}. It starts turned off so it does not fire twice.";
+    });
+
+    void DeleteRecipe(RecipeRow row)
+    {
+        var confirm = new ConfirmDialog("Delete recipe", $"Delete \"{row.Name}\"? Its file moves to UserData/Backups/Deleted, so you can put it back later.", "Delete");
+        _ui.ShowDialog(confirm);
+        if (!confirm.Accepted) return;
+        Act(() =>
+        {
+            _s.Host.Store.Delete(row.Recipe);
+            _s.Host.ReloadRecipes();
+            LastResult = $"Deleted {row.Name}. The file is in Backups/Deleted.";
+        });
+    }
+
+    void MoveToGroup(RecipeRow row, string group)
+    {
+        if (group.Length > 0) { EnsureGroup(group); TrySaveGroups(); }
+        Change(row, r => r.Group = group.Length == 0 ? null : group);
+    }
+
+    void MoveToQueue(RecipeRow row, string queue) => Change(row, r => r.Queue = queue);
+
+    void NewGroupFor(RecipeRow row)
+    {
+        if (NewGroup() is { } name) MoveToGroup(row, name);
+    }
+
+    void NewQueueFor(RecipeRow row)
+    {
+        var prompt = new PromptDialog("New queue", "Queue name", "", "Add", ValidateQueueName);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        var name = prompt.Text.Trim();
+        Act(() =>
+        {
+            var defs = _s.Host.Runtime.QueueDefinitions.ToList();
+            if (!defs.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)))
+                _s.Host.Store.SaveQueues(defs.Append(new QueueDefinition { Name = name, Blocking = false }));
+        });
+        MoveToQueue(row, name);
+    }
+
+    static string? ValidateQueueName(string t) =>
+        t.Length == 0 ? "Type a queue name, like alerts." : t.Any(char.IsWhiteSpace) ? "Queue names cannot contain spaces." : null;
+
+    string? NewGroup()
+    {
+        var prompt = new PromptDialog("New group", "Group name", "", "Add", ValidateGroupName);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return null;
+        var name = prompt.Text.Trim();
+        EnsureGroup(name);
+        TrySaveGroups();
+        Rebuild();
+        return name;
+    }
+
+    string? ValidateGroupName(string t) =>
+        t.Length == 0 ? "Type a group name, like Alerts." : string.Equals(t, "No group", StringComparison.OrdinalIgnoreCase) ? "Pick another name." : null;
+
+    void RenameGroup(string oldName)
+    {
+        var prompt = new PromptDialog("Rename group", "Group name", oldName, "Rename",
+            t => ValidateGroupName(t) ?? (!string.Equals(t, oldName, StringComparison.OrdinalIgnoreCase) && _groups.Any(g => string.Equals(g.Name, t, StringComparison.OrdinalIgnoreCase)) ? "There is already a group with that name." : null));
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        var name = prompt.Text.Trim();
+        Act(() =>
+        {
+            EnsureGroup(oldName).Name = name;
+            TrySaveGroups();
+            foreach (var r in _all.Where(r => string.Equals(r.Group, oldName, StringComparison.OrdinalIgnoreCase)))
+            {
+                r.Recipe.Group = name;
+                _s.Host.Store.Save(r.Recipe);
+            }
+        }, reload: true);
+    }
+
+    void DeleteGroup(string name) => Act(() =>
+    {
+        _groups.RemoveAll(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+        TrySaveGroups();
+        foreach (var r in _all.Where(r => string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            r.Recipe.Group = null;
+            _s.Host.Store.Save(r.Recipe);
+        }
+        LastResult = $"Deleted the group {name}. Its recipes are now under No group.";
+    }, reload: true);
+
+    void SetGroupColor(string name, string? color)
+    {
+        EnsureGroup(name).Color = color;
+        TrySaveGroups();
+        Rebuild();
+    }
+
+    void SetGroupEnabled(string name, bool enabled) => Act(() =>
+    {
+        foreach (var r in _all.Where(r => string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase) && r.Recipe.Enabled != enabled))
+        {
+            r.Recipe.Enabled = enabled;
+            _s.Host.Store.Save(r.Recipe);
+        }
+    }, reload: true);
+
+    internal void SetEnabled(RecipeRow row, bool enabled) => Change(row, r => r.Enabled = enabled);
+
+    /// <summary>Changes one recipe, saves its file and reloads. If saving fails nothing changes.</summary>
+    void Change(RecipeRow row, Action<Recipe> change) => Act(() =>
+    {
+        change(row.Recipe);
+        _s.Host.Store.Save(row.Recipe);
+    }, reload: true);
+
+    void Act(Action action, bool reload = false)
+    {
+        try { action(); }
+        catch (Exception ex) { LastResult = ex.Message; }
+        finally { if (reload) _s.Host.ReloadRecipes(); }
+    }
+
+    RecipeGroup EnsureGroup(string name)
+    {
+        var g = _groups.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (g is null) _groups.Add(g = new RecipeGroup { Name = name });
+        return g;
+    }
+
+    void TrySaveGroups()
+    {
+        try { _s.Host.Store.SaveGroups(_groups); }
+        catch (Exception ex) { LastResult = $"Could not save groups: {ex.Message}"; }
+    }
+
+    internal IconImage IconFor(string? id) => IconImage.Resolve(id, _s.Host.Icons);
+
+    // ------------------------------------------------------------------ text helpers
+
+    internal static TriggerRow Describe(Trigger t)
+    {
+        var criteria = new List<string>();
+        if (t.Roles is { Count: > 0 } r) criteria.Add("roles: " + string.Join(", ", r));
+        if (!string.IsNullOrEmpty(t.TextContains)) criteria.Add($"contains \"{t.TextContains}\"");
+        if (!t.IgnoreBots) criteria.Add("bots allowed");
+        var source = string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : t.Source;
+        return t.Kind switch
+        {
+            TriggerKind.Command => new TriggerRow("Command", string.Join(" ", new[] { t.Command ?? "" }.Concat(t.Aliases ?? new())), source, string.Join("; ", criteria)),
+            TriggerKind.Timer => new TriggerRow("Timer", t.Timer == "*" ? "any timer finished" : $"{t.Timer} finished", "Cuetra", string.Join("; ", criteria)),
+            _ => new TriggerRow("Event", t.Type == Core.Events.EventTypes.FirstWords ? "first words" : t.Type ?? "", source, string.Join("; ", criteria)),
+        };
+    }
+
+    internal static string Summarize(Step s) => s.Kind switch
+    {
+        "chat.send" => $"\"{s.Arg("text")}\"" + (s.Arg("reply") == "true" ? " as a reply" : ""),
+        "log" => s.Arg("message") ?? "",
+        "wait" => $"{s.Arg("ms")} ms",
+        "set" => $"{s.Arg("name")} = {s.Arg("value")}",
+        "global.set" => $"global.{s.Arg("name")} = {s.Arg("value")}",
+        "viewer.set" => $"viewer.{s.Arg("name")} = {s.Arg("value")}",
+        "global.add" => $"global.{s.Arg("name")} + {s.Arg("amount")}",
+        "viewer.add" => $"viewer.{s.Arg("name")} + {s.Arg("amount")}",
+        "if" => $"{s.Arg("left")} {s.Arg("op")} {s.Arg("right")}".Trim(),
+        "run" => s.Arg("recipe") ?? "",
+        "points.add" or "points.remove" or "points.spend" => $"{s.Arg("amount")} {s.Arg("currency")}",
+        "points.get" or "points.top" => s.Arg("currency") ?? "",
+        "timer.start" or "timer.pause" or "timer.reset" => s.Arg("timer") ?? "",
+        _ => string.Join(", ", s.Args.Select(kv => $"{kv.Key}={kv.Value}")),
+    };
+
+    async Task TestAsync(object? parameter)
+    {
+        if ((parameter as RecipeRow ?? Selected) is not { } row) return;
+        LastResult = $"Testing {row.Name}...";
+        var result = await _s.Host.Runtime.RunAsync(row.Id, new Dictionary<string, object?>
+        {
+            ["user"] = "Tester",
+            ["displayName"] = "Tester",
+            ["userName"] = "tester",
+            ["userId"] = "sim-tester",
+            ["platform"] = "twitch",
+        }, simulated: true);
+        LastResult = result.Success
+            ? $"{row.Name}: ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Simulated, nothing was posted."
+            : $"{row.Name} failed: {result.Error}";
+    }
+}
+
+/// <summary>One choice in the icon picker: a built-in glyph or an imported icon.</summary>
+public sealed record IconChoice(string Id, string Name, IconImage Image)
+{
+    public bool IsCustom => Image.Custom is not null;
+}
+
+/// <summary>Edit Recipe: the settings Streamer.bot keeps in its Edit Action window. Triggers and steps stay in the file for now.</summary>
+public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
+{
+    readonly Recipe _recipe;
+    readonly RecipeStore _store;
+    readonly IconLibrary _icons;
+    readonly Action<string> _openUrl;
+    string _name, _group, _queue, _icon, _color, _globalCd, _userCd;
+    bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
+    bool _showImport;
+    string _importName = "", _importSvg = "";
+    string? _importMessage, _importError;
+    IReadOnlyList<IconChoice> _iconChoices = Array.Empty<IconChoice>();
+
+    public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
+        IconLibrary icons, Action<string> openUrl)
+    {
+        _recipe = recipe;
+        _store = store;
+        _icons = icons;
+        _openUrl = openUrl;
+        _name = recipe.Name;
+        _group = recipe.Group ?? "";
+        _queue = recipe.Queue;
+        _icon = RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "bolt";
+        _color = recipe.Color ?? "";
+        _enabled = recipe.Enabled;
+        _logSkips = recipe.LogSkips;
+        _alwaysRun = recipe.AlwaysRun;
+        _random = recipe.Random;
+        _concurrent = recipe.Concurrent;
+        _excludeFromHistory = recipe.ExcludeFromHistory;
+        _globalCd = (recipe.Cooldown?.GlobalSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
+        _userCd = (recipe.Cooldown?.UserSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
+        _modsBypass = recipe.Cooldown?.ModsBypass ?? true;
+        Groups = groups;
+        Queues = queues;
+        LoadIcons();
+        PickColor = new RelayCommand(p => Color = p as string ?? "");
+        PickIcon = new RelayCommand(p => { if (p is IconChoice c) Icon = c.Id; else if (p is string s) Icon = s; });
+        ToggleImport = new RelayCommand(() => ShowImport = !ShowImport);
+        FindIcons = new RelayCommand(() => _openUrl(IconLibrary.FindIconsUrl));
+        ImportIcon = new RelayCommand(DoImport);
+    }
+
+    public override string Title => "Edit recipe";
+    public override double Width => 560;
+
+    public IReadOnlyList<string> Groups { get; }
+    public IReadOnlyList<string> Queues { get; }
+    public IReadOnlyList<IconChoice> Icons { get => _iconChoices; private set => Set(ref _iconChoices, value); }
+    public IReadOnlyList<string> Swatches => RecipesViewModel.Swatches;
+    public RelayCommand PickColor { get; }
+    public RelayCommand PickIcon { get; }
+    public RelayCommand ToggleImport { get; }
+    public RelayCommand FindIcons { get; }
+    public RelayCommand ImportIcon { get; }
+    public string FindIconsSite => "icones.js.org";
+
+    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Group { get => _group; set => Set(ref _group, value); }
+    public string Queue { get => _queue; set => Set(ref _queue, value); }
+
+    public string Icon
+    {
+        get => _icon;
+        set { if (Set(ref _icon, value)) { Raise(nameof(IconImage)); Raise(nameof(SelectedIcon)); } }
+    }
+
+    public IconChoice? SelectedIcon
+    {
+        get => Icons.FirstOrDefault(i => i.Id == _icon);
+        set { if (value is not null) Icon = value.Id; }
+    }
+
+    public IconImage IconImage => IconImage.Resolve(_icon, _icons);
+    public string Color { get => _color; set => Set(ref _color, value); }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public bool LogSkips { get => _logSkips; set => Set(ref _logSkips, value); }
+    public bool AlwaysRun { get => _alwaysRun; set => Set(ref _alwaysRun, value); }
+    public bool Random { get => _random; set => Set(ref _random, value); }
+    public bool Concurrent { get => _concurrent; set => Set(ref _concurrent, value); }
+    public bool ExcludeFromHistory { get => _excludeFromHistory; set => Set(ref _excludeFromHistory, value); }
+    public string GlobalCooldown { get => _globalCd; set => Set(ref _globalCd, value); }
+    public string UserCooldown { get => _userCd; set => Set(ref _userCd, value); }
+    public bool ModsBypass { get => _modsBypass; set => Set(ref _modsBypass, value); }
+
+    // ------------------------------------------------------------------ importing icons
+
+    public bool ShowImport { get => _showImport; set => Set(ref _showImport, value); }
+    public string ImportName { get => _importName; set => Set(ref _importName, value); }
+    public string ImportSvg { get => _importSvg; set => Set(ref _importSvg, value); }
+    public string? ImportMessage { get => _importMessage; private set => Set(ref _importMessage, value); }
+    public string? ImportError { get => _importError; private set => Set(ref _importError, value); }
+
+    void DoImport()
+    {
+        ImportMessage = null;
+        var name = ImportName.Trim().Length > 0 ? ImportName.Trim() : NextFreeName();
+        try
+        {
+            var icon = _icons.Import(name, ImportSvg);
+            LoadIcons();
+            Icon = icon.Id;
+            ImportError = null;
+            ImportMessage = $"Added {icon.Name} and picked it. It is in your icon list for every recipe now.";
+            ImportName = "";
+            ImportSvg = "";
+        }
+        catch (IconException ex) { ImportError = ex.Message; }
+        catch (IOException ex) { ImportError = "Could not save the icon: " + ex.Message; }
+    }
+
+    string NextFreeName()
+    {
+        for (var n = 1; ; n++) if (_icons.Get($"icon-{n}") is null) return $"icon-{n}";
+    }
+
+    void LoadIcons()
+    {
+        var built = RecipeIcons.All.Select(n => new IconChoice(n, n, IconImage.Resolve(n, _icons)));
+        var custom = _icons.All.Select(c => new IconChoice(c.Id, c.Name, IconImage.Resolve(c.Id, _icons)));
+        Icons = built.Concat(custom).ToList();
+        Raise(nameof(SelectedIcon));
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is IconChoice { IsCustom: true } c
+        ? new[]
+        {
+            MenuEntry.Do("Use this icon", () => Icon = c.Id),
+            MenuEntry.Separator,
+            MenuEntry.Do($"Delete icon {c.Name}", () =>
+            {
+                _icons.Delete(c.Name);
+                if (Icon == c.Id) Icon = "bolt";
+                LoadIcons();
+                ImportMessage = $"Deleted {c.Name}. Recipes that used it now show the lightning bolt.";
+            }, Glyphs.Delete),
+        }
+        : null;
+
+    // ------------------------------------------------------------------ save
+
+    protected override bool TryAccept()
+    {
+        if (string.IsNullOrWhiteSpace(Name)) { Error = "Give the recipe a name."; return false; }
+        var color = Color.Trim();
+        if (color.Length > 0 && !color.StartsWith('#')) color = "#" + color;
+        if (color.Length > 0 && !IsHex(color)) { Error = "Color must look like #FF6B4A, or be empty."; return false; }
+        if (!int.TryParse(GlobalCooldown.Trim(), out var g) || g < 0) { Error = "Cooldown for everyone must be a whole number of seconds (0 for none)."; return false; }
+        if (!int.TryParse(UserCooldown.Trim(), out var u) || u < 0) { Error = "Cooldown per viewer must be a whole number of seconds (0 for none)."; return false; }
+        var queue = string.IsNullOrWhiteSpace(Queue) ? "default" : Queue.Trim();
+        if (queue.Any(char.IsWhiteSpace)) { Error = "Queue names cannot contain spaces."; return false; }
+
+        var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
+        _recipe.Name = Name.Trim();
+        _recipe.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
+        _recipe.Queue = queue;
+        _recipe.Icon = Icon;
+        _recipe.Color = color.Length == 0 ? null : color.ToUpperInvariant();
+        _recipe.Enabled = Enabled;
+        _recipe.LogSkips = LogSkips;
+        _recipe.AlwaysRun = AlwaysRun;
+        _recipe.Random = Random;
+        _recipe.Concurrent = Concurrent;
+        _recipe.ExcludeFromHistory = ExcludeFromHistory;
+        _recipe.Cooldown = g == 0 && u == 0 ? null : new Cooldown { GlobalSeconds = g, UserSeconds = u, ModsBypass = ModsBypass };
+        try
+        {
+            _store.Save(_recipe);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Put the recipe back as it was, so a failed save never leaves half an edit in memory.
+            var old = System.Text.Json.JsonSerializer.Deserialize<Recipe>(before, Core.Storage.Json.Pretty)!;
+            _recipe.Name = old.Name; _recipe.Group = old.Group; _recipe.Queue = old.Queue; _recipe.Icon = old.Icon;
+            _recipe.Color = old.Color; _recipe.Enabled = old.Enabled; _recipe.LogSkips = old.LogSkips; _recipe.Cooldown = old.Cooldown;
+            _recipe.AlwaysRun = old.AlwaysRun; _recipe.Random = old.Random; _recipe.Concurrent = old.Concurrent; _recipe.ExcludeFromHistory = old.ExcludeFromHistory;
+            Error = "Could not save: " + ex.Message;
+            return false;
+        }
+    }
+
+    static bool IsHex(string s) =>
+        s.Length == 7 && s[0] == '#' && s[1..].All(Uri.IsHexDigit);
+}

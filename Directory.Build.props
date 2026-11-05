@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Company>RedGear</Company>
+    <Product>Cuetra</Product>
+    <Version>0.1.0</Version>
+    <!-- Cuetra has no third-party package dependencies on purpose. Keep it that way unless there is a strong reason. -->
+  </PropertyGroup>
+</Project>

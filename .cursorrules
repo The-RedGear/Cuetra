@@ -1,0 +1,10 @@
+Read AGENTS.md in the repo root before any change. It is the rulebook for this project. The essentials:
+
+- Build one real end-to-end slice at a time. No placeholder projects, stub services, or docs for features that do not exist.
+- Never mark a todo or plan item complete unless the feature works and has tests. A log line is not an implementation.
+- Unfinished code fails loudly and is listed under "Not built yet" in docs/STATUS.md, which you update in the same change.
+- Every behavior change ships with a test in tests/Cuetra.Core.Tests. tools\build.ps1 must pass.
+- Cuetra.Core: no UI, no platform code. Cuetra.Presentation: no WPF types. Cuetra.Desktop: XAML and thin glue only.
+- User files are written with AtomicFile. Secrets go through SecretStore. Nothing fails silently: errors go to Activity with the file or recipe name.
+- Do not write scripts that generate source code. Do not add NuGet packages without a stated reason.
+- Zero em dashes and zero en dashes in UI text, docs, comments and commit messages.
