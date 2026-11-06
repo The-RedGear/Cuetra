@@ -1452,7 +1452,7 @@
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
-                         Height="40" MinHeight="0" VerticalContentAlignment="Center" />
+                         Height="40" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center" />
                 <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
                           ToolTip="Turn this recipe on or off" />
             </Grid>
@@ -1540,11 +1540,11 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Border Width="1" Height="22" Background="{DynamicResource LineBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
-                <Button Command="{Binding TogglePicker}" Width="30" Height="30" Padding="0" MinHeight="0" ToolTip="Pick any color" VerticalAlignment="Center"
+                <Button Command="{Binding TogglePicker}" Width="34" Height="34" Padding="0" MinHeight="0" ToolTip="Pick any color" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}">
                     <TextBlock Text="&#xE790;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource TextBrush}" />
                 </Button>
-                <TextBox Width="96" Height="30" MinHeight="0" Margin="8,0,0,0" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
                          VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB. Empty for none." />
             </StackPanel>
 

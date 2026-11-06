@@ -139,12 +139,24 @@ sealed class DialogWindow : Window
 
         // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
         MaxHeight = SystemParameters.WorkArea.Height - 40;
+        root.Margin = new Thickness(22, 18, 8, 18);
+        buttons.Margin = new Thickness(0, 16, 14, 0);
+        error.Margin = new Thickness(0, 12, 14, 0);
         root.Children.Add(new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new ContentControl { Content = dialog, Focusable = false },
+            // Room between the contents and the scroll bar.
+            Content = new ContentControl { Content = dialog, Focusable = false, Margin = new Thickness(0, 0, 14, 0) },
         });
         Content = root;
+
+        // Opening a section (Import icon, the color picker) makes the window taller. Keep it on the
+        // screen, above the taskbar: move it up first, and once it reaches full height it scrolls.
+        SizeChanged += (_, _) =>
+        {
+            var area = SystemParameters.WorkArea;
+            if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+        };
 
         dialog.CloseRequested += Close;
         Closed += (_, _) => dialog.CloseRequested -= Close;
