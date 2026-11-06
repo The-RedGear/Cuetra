@@ -7,7 +7,7 @@ Cuetra is a reaction engine for live shows: an event comes in (a chat command, a
 ## What works today
 
 - **Twitch chat, in and out.** Reads any channel anonymously. Sign in with Twitch (device code, no passwords stored) to send and reply. Reconnects by itself and respects Twitch's rate limits.
-- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Built in the app: search or right-click to add triggers and steps, double-click to edit, and a Simulate button with as many scenarios as you like. Grouped list with folders, icons, colors, resizable columns and right-click menus, saved one file per group.
+- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Built in the app: search or right-click to add triggers and steps, double-click to edit, and a Simulate button with as many scenarios as you like. Categories with folders, icons, colors, drag to reorder, sorting, resizable columns and right-click menus, saved one file per category.
 - **Variables** that last: `%global.deaths%` for everyone, `%viewer.hugs%` per viewer, with a Variables window that explains how they work.
 - **First Words** as a service with rules per viewer group and platform, and **Viewer Groups** of your own.
 - **Streamer.bot import**: paste an export string and your actions come over as recipes, with anything Cuetra cannot do yet kept as a clear, turned-off note.
@@ -31,7 +31,7 @@ dotnet run --project src\Cuetra.Desktop :: the app
 dotnet run --project src\Cuetra.Runner -- --channel yourchannel   :: headless
 ```
 
-Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. Recipes are built in the app and saved one file per group. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
+Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. Recipes are built in the app and saved one file per category. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
 
 To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
 

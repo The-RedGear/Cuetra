@@ -876,7 +876,7 @@
 
     <!-- Steps outline: same look as the grouped list, rows double-click to edit. -->
     <Style x:Key="StepList" TargetType="ListBox" BasedOn="{StaticResource GroupedList}">
-        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>

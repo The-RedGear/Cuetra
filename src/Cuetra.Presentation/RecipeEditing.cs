@@ -39,14 +39,15 @@ public sealed class TriggerItem : IHasMenu
 }
 
 /// <summary>
-/// A step line in the outline. Placeholder lines stand for an empty Then, Else or Group, so there
-/// is always something to right-click when adding inside.
+/// A line in the steps outline, like Streamer.bot's: a step; a True result or False result line
+/// under an If / else, which folds like a folder and holds that branch's steps; or a placeholder
+/// that stands for an empty Group, so there is always something to right-click or drop onto.
 /// </summary>
 public sealed class StepItem : IHasMenu
 {
     readonly RecipesViewModel _page;
 
-    public StepItem(Step? step, List<Step> parent, int depth, string branch, RecipesViewModel page, Step? owner = null, string? slot = null)
+    public StepItem(Step? step, List<Step> parent, int depth, string branch, RecipesViewModel page, Step? owner = null, string? slot = null, bool isBranch = false)
     {
         Step = step;
         Parent = parent;
@@ -55,25 +56,40 @@ public sealed class StepItem : IHasMenu
         _page = page;
         Owner = owner;
         Slot = slot;
+        IsBranch = isBranch;
     }
 
     public Step? Step { get; }
+
+    /// <summary>The list this line belongs to. For a True/False line or a placeholder: the list it holds.</summary>
     public List<Step> Parent { get; }
     public int Depth { get; }
+
+    /// <summary>"then" or "else" for the True/False lines, empty otherwise.</summary>
     public string Branch { get; }
 
-    /// <summary>For placeholders: the if or group step the empty list belongs to, and which list.</summary>
+    /// <summary>For True/False lines and placeholders: the step the list belongs to, and which list.</summary>
     public Step? Owner { get; }
     public string? Slot { get; }
 
-    public bool IsPlaceholder => Step is null;
+    /// <summary>A True result or False result line.</summary>
+    public bool IsBranch { get; }
+    public bool IsPlaceholder => Step is null && !IsBranch;
+    public bool IsStep => Step is not null;
+
+    /// <summary>If / else and Group steps, and the True/False lines, fold.</summary>
+    public bool CanFold => IsBranch || (Step is not null && Catalog.Step(Step.Kind)?.Children is StepChildren.ThenElse or StepChildren.Inside);
+    public bool IsCollapsed => CanFold && _page.IsStepCollapsed(this);
+
     public double Indent => Depth * 20;
     public string Kind => Step?.Kind ?? "";
-    public string Title => Step is null ? "" : Catalog.Step(Step.Kind)?.Title ?? Step.Kind;
+    public string Title => IsBranch ? (Branch == "then" ? "True result" : "False result") : Step is null ? "" : Catalog.Step(Step.Kind)?.Title ?? Step.Kind;
+    public string CountText => IsBranch ? $"({Parent.Count})" : "";
     public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
-    public string Summary => Step is null ? $"Empty. Right-click to add a step {(Slot == "steps" ? "inside" : "here")}." : RecipesViewModel.Summarize(Step);
-    public bool Enabled => Step?.Enabled ?? true;
-    public RelayCommand EditCommand => new(() => { if (Step is not null) _page.EditStep(this); });
+    public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step);
+    public bool Enabled => Step?.Enabled ?? Owner?.Enabled ?? true;
+    public RelayCommand EditCommand => new(() => { if (Step is not null) _page.EditStep(this); else if (CanFold) _page.ToggleStep(this); });
+    public RelayCommand Toggle => new(() => _page.ToggleStep(this));
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.StepMenu(this);
 }
 
@@ -88,10 +104,49 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
 
     // ------------------------------------------------------------------ sizes you can drag
 
-    public double ListWidth { get => _listWidth; set => SetSize(ref _listWidth, value, "recipes.list", 380, 1400); }
+    public double ListWidth { get => _listWidth; set { SetSize(ref _listWidth, value, "recipes.list", 300, 1400); RaiseShown(); } }
     public double TriggersHeight { get => _triggersHeight; set => SetSize(ref _triggersHeight, value, "recipes.triggers", 110, 900); }
-    public double TriggerColumnWidth { get => _triggerColumn; set => SetSize(ref _triggerColumn, value, "recipes.col.trigger", 60, 500); }
-    public double QueueColumnWidth { get => _queueColumn; set => SetSize(ref _queueColumn, value, "recipes.col.queue", 50, 400); }
+    public double TriggerColumnWidth { get => _triggerColumn; set { SetSize(ref _triggerColumn, value, "recipes.col.trigger", 60, 500); RaiseShown(); } }
+    public double QueueColumnWidth { get => _queueColumn; set { SetSize(ref _queueColumn, value, "recipes.col.queue", 50, 400); RaiseShown(); } }
+
+    // What actually fits. In a smaller window the list gives way so the details never get cut off,
+    // and the Trigger and Queue columns shrink before the name and the On switch do. Your saved
+    // sizes come back when there is room again.
+    const double DetailsMin = 340, Splitter = 12, NameMin = 130, OnColumn = 66, RowChrome = 30;
+    double _available = double.PositiveInfinity;
+
+    /// <summary>The page's width, reported by the view.</summary>
+    public double AvailableWidth
+    {
+        get => double.IsInfinity(_available) ? 0 : _available;
+        set { if (value <= 0 || Math.Abs(value - _available) < 1) return; _available = value; RaiseShown(); }
+    }
+
+    public double ListWidthShown
+    {
+        get => Math.Max(260, Math.Min(_listWidth, _available - Splitter - DetailsMin));
+        set => ListWidth = value;
+    }
+
+    double ColumnScale
+    {
+        get
+        {
+            var room = ListWidthShown - RowChrome - OnColumn - NameMin;
+            var want = _triggerColumn + _queueColumn;
+            return want <= 0 || room >= want ? 1 : Math.Max(0, room) / want;
+        }
+    }
+
+    public double TriggerColumnShown { get => Math.Floor(_triggerColumn * ColumnScale); set => TriggerColumnWidth = value / Math.Max(0.01, ColumnScale); }
+    public double QueueColumnShown { get => Math.Floor(_queueColumn * ColumnScale); set => QueueColumnWidth = value / Math.Max(0.01, ColumnScale); }
+
+    void RaiseShown()
+    {
+        Raise(nameof(ListWidthShown));
+        Raise(nameof(TriggerColumnShown));
+        Raise(nameof(QueueColumnShown));
+    }
 
     /// <summary>Called when a drag ends, so the file is written once per drag instead of on every pixel.</summary>
     public RelayCommand SaveLayout { get; private set; } = null!;
@@ -110,6 +165,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
         "recipes" => ListMenu(),
+        "recipes.new" => NewMenu(),
+        "recipes.tools" => ToolsMenu(),
         "triggers" => TriggerListMenu(),
         "steps" => StepListMenu(),
         _ => null,
@@ -206,43 +263,64 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         EditScenarios?.NotifyCanExecuteChanged();
         if (_selected is null) { SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
         foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
-        AddStepRows(_selected.Recipe.Steps, 0, "");
+        AddStepRows(_selected.Recipe.Steps, 0);
         foreach (var sc in _selected.Recipe.Scenarios ?? new()) Scenarios.Add(sc);
         SelectedScenario = Scenarios.FirstOrDefault(x => x.Name == keep) ?? Scenarios.FirstOrDefault(x => x.Enabled) ?? Scenarios.FirstOrDefault();
         Raise(nameof(SimulateSummary));
         Raise(nameof(HasScenarios));
     }
 
-    void AddStepRows(List<Step> steps, int depth, string branch)
+    void AddStepRows(List<Step> steps, int depth)
     {
-        var first = true;
         foreach (var step in steps)
         {
-            Steps.Add(new StepItem(step, steps, depth, first ? branch : "", this));
-            first = false;
+            var row = new StepItem(step, steps, depth, "", this);
+            Steps.Add(row);
             switch (Catalog.Step(step.Kind)?.Children)
             {
                 case StepChildren.ThenElse:
-                    Branch(step, step.Then ??= new(), depth + 1, "then");
-                    Branch(step, step.Else ??= new(), depth + 1, "else");
+                    step.Then ??= new();
+                    step.Else ??= new();
+                    if (row.IsCollapsed) break;
+                    Branch(step, step.Then, depth + 1, "then");
+                    Branch(step, step.Else, depth + 1, "else");
                     break;
                 case StepChildren.Inside:
-                    Branch(step, step.Steps ??= new(), depth + 1, "steps");
+                    step.Steps ??= new();
+                    if (row.IsCollapsed) break;
+                    if (step.Steps.Count == 0) Steps.Add(new StepItem(null, step.Steps, depth + 1, "", this, step, "steps"));
+                    else AddStepRows(step.Steps, depth + 1);
                     break;
                 default:
-                    if (step.Then is { Count: > 0 } t) AddStepRows(t, depth + 1, "then");
-                    if (step.Else is { Count: > 0 } e) AddStepRows(e, depth + 1, "else");
-                    if (step.Steps is { Count: > 0 } g) AddStepRows(g, depth + 1, "");
+                    foreach (var kids in new[] { step.Then, step.Else, step.Steps })
+                        if (kids is { Count: > 0 }) AddStepRows(kids, depth + 1);
                     break;
             }
         }
     }
 
+    /// <summary>A True result or False result line, then its steps unless it is folded.</summary>
     void Branch(Step owner, List<Step> list, int depth, string slot)
     {
-        var label = slot == "steps" ? "" : slot;
-        if (list.Count == 0) Steps.Add(new StepItem(null, list, depth, label, this, owner, slot));
-        else AddStepRows(list, depth, label);
+        var header = new StepItem(null, list, depth, slot, this, owner, slot, isBranch: true);
+        Steps.Add(header);
+        if (!header.IsCollapsed) AddStepRows(list, depth + 1);
+    }
+
+    // Folded If / else, Group and True/False lines, for this session. Keyed by the step itself.
+    readonly HashSet<(Step Step, string Slot)> _foldedSteps = new();
+
+    static (Step, string) FoldKey(StepItem item) => item.Step is { } s ? (s, "") : (item.Owner!, item.Slot ?? "");
+
+    internal bool IsStepCollapsed(StepItem item) => (item.Step ?? item.Owner) is not null && _foldedSteps.Contains(FoldKey(item));
+
+    internal void ToggleStep(StepItem item)
+    {
+        if (!item.CanFold) return;
+        var key = FoldKey(item);
+        if (!_foldedSteps.Remove(key)) _foldedSteps.Add(key);
+        Steps.Clear();
+        if (_selected is not null) AddStepRows(_selected.Recipe.Steps, 0);
     }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => null;
@@ -289,6 +367,13 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     {
         if (item.IsPlaceholder)
             return new[] { MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, 0))) };
+        if (item.IsBranch)
+            return new[]
+            {
+                MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, item.Parent.Count))),
+                MenuEntry.Separator,
+                MenuEntry.Do(item.IsCollapsed ? "Expand" : "Collapse", () => ToggleStep(item)),
+            };
 
         var step = item.Step!;
         var list = new List<MenuEntry>
@@ -301,11 +386,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         var kids = Catalog.Step(step.Kind)?.Children;
         if (kids == StepChildren.ThenElse)
         {
-            list.Add(MenuEntry.Sub("Add to Then", null, StepAddMenu(info => AddStep(info, step.Then ??= new(), (step.Then ??= new()).Count))));
-            list.Add(MenuEntry.Sub("Add to Else", null, StepAddMenu(info => AddStep(info, step.Else ??= new(), (step.Else ??= new()).Count))));
+            list.Add(MenuEntry.Sub("Add to True result", null, StepAddMenu(info => AddStep(info, step.Then ??= new(), (step.Then ??= new()).Count))));
+            list.Add(MenuEntry.Sub("Add to False result", null, StepAddMenu(info => AddStep(info, step.Else ??= new(), (step.Else ??= new()).Count))));
         }
         else if (kids == StepChildren.Inside)
             list.Add(MenuEntry.Sub("Add inside", null, StepAddMenu(info => AddStep(info, step.Steps ??= new(), (step.Steps ??= new()).Count))));
+        if (item.CanFold) list.Add(MenuEntry.Do(item.IsCollapsed ? "Expand" : "Collapse", () => ToggleStep(item)));
         var at = item.Parent.IndexOf(step);
         list.AddRange(new[]
         {

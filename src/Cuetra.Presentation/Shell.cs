@@ -121,6 +121,9 @@ public static class Glyphs
     public const string Reload = "";
     public const string Save = "";
     public const string Folder = "";
+    public const string Category = "\uE8EC";   // tag: recipe categories, so they look different from folders
+    public const string NewFolder = "\uE8F4";
+    public const string Sort = "\uE8CB";
     public const string Data = "";         // folder open
     public const string Play = "";
     public const string Simulate = "";
@@ -184,7 +187,7 @@ public static class Glyphs
     };
 }
 
-public sealed class ShellViewModel : ObservableObject
+public sealed class ShellViewModel : ObservableObject, IListMenus
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -380,6 +383,31 @@ public sealed class ShellViewModel : ObservableObject
 
     /// <summary>A short message in the top bar after Save or Reload. Clears itself.</summary>
     public string? Toast { get => _toast; private set => Set(ref _toast, value); }
+
+    /// <summary>The top bar menus, like a desktop app's File and Window menus.</summary>
+    public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
+    {
+        "file" => new[]
+        {
+            new MenuEntry("Save and back up", Save, Glyphs.Save),
+            new MenuEntry("Reload everything from disk", Reload, Glyphs.Reload),
+            MenuEntry.Separator,
+            new MenuEntry("Import...", OpenImport, Glyphs.Import),
+            new MenuEntry("Export...", OpenExport, Glyphs.Export),
+            MenuEntry.Separator,
+            new MenuEntry("User Data", OpenUserData, Glyphs.Data),
+        },
+        "window" => new[]
+        {
+            new MenuEntry("Chat", OpenChat, Glyphs.Chat),
+            new MenuEntry("Activity", OpenActivity, Glyphs.Activity),
+            new MenuEntry("Variables", OpenVariables, Glyphs.Data),
+            MenuEntry.Separator,
+            new MenuEntry("Simulate events", OpenSimulate, Glyphs.Simulate),
+            new MenuEntry("Platforms and connections", OpenConnections, Glyphs.Plug),
+        },
+        _ => null,
+    };
 
     public RelayCommand Navigate { get; }
     public RelayCommand ToggleNav { get; }

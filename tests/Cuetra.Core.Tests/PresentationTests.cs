@@ -138,10 +138,20 @@ public class PresentationTests
             Assert.Equal("Command", trigger.Kind);
             Assert.Equal("!hydrate", trigger.What);
 
-            Assert.Equal(new[] { "points.spend", "if", "chat.send", "chat.send" }, page.Steps.Select(s => s.Kind));
-            Assert.Equal(new[] { 0, 0, 1, 1 }, page.Steps.Select(s => s.Depth));
-            Assert.Equal("then", page.Steps[2].Branch);
-            Assert.Equal("else", page.Steps[3].Branch);
+            // Like Streamer.bot: the If / else holds a True result and a False result line, each with its steps.
+            Assert.Equal(new[] { "points.spend", "if", "", "chat.send", "", "chat.send" }, page.Steps.Select(s => s.Kind));
+            Assert.Equal(new[] { 0, 0, 1, 2, 1, 2 }, page.Steps.Select(s => s.Depth));
+            Assert.Equal(("True result", "(1)"), (page.Steps[2].Title, page.Steps[2].CountText));
+            Assert.Equal(("False result", "else"), (page.Steps[4].Title, page.Steps[4].Branch));
+
+            // They fold like folders: the If / else folds both, a result line folds its own steps.
+            page.Steps[4].Toggle.Execute(null);
+            Assert.Equal(5, page.Steps.Count);
+            Assert.True(page.Steps[4].IsCollapsed);
+            page.Steps[1].Toggle.Execute(null);
+            Assert.Equal(new[] { "points.spend", "if" }, page.Steps.Select(s => s.Kind));
+            page.Steps[1].Toggle.Execute(null);
+            Assert.Equal(5, page.Steps.Count);   // the False result stays folded
 
             page.Filter = "!coin";
             Assert.Equal("coins", Assert.Single(page.Items).Id);

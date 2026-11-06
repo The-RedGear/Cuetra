@@ -116,8 +116,9 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
-                <Border Width="10" Height="10" CornerRadius="5" Margin="2,0,9,0" VerticalAlignment="Center"
-                        Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=FaintBrush}" />
+                <!-- Category: a tag in the category's color, so it never looks like a folder -->
+                <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="1,0,9,0" VerticalAlignment="Center"
+                           Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}" />
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
@@ -140,10 +141,10 @@
             </Button.Template>
             <DockPanel>
                 <views:DragGrip DockPanel.Dock="Left" Width="26" Padding="0,0,6,0" DotsAlignment="Right" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
-                <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource FolderBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
@@ -158,9 +159,9 @@
     <DataTemplate DataType="{x:Type vm:RecipeRow}">
         <Grid x:Name="Row" Height="34" Margin="8,0,8,0" Background="Transparent">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="120" />
-                <ColumnDefinition Width="{Binding DataContext.TriggerColumnWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
-                <ColumnDefinition Width="{Binding DataContext.QueueColumnWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding DataContext.TriggerColumnShown, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
+                <ColumnDefinition Width="{Binding DataContext.QueueColumnShown, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
                 <ColumnDefinition Width="66" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
@@ -187,25 +188,54 @@
     </DataTemplate>
 
     <!-- A step line in the outline. Placeholders mark an empty Then, Else or Group. -->
+    <!-- A step line, like Streamer.bot's outline: If / else and Group fold like folders, with True result
+         and False result lines that hold their branch. The six dots at the far left drag it. -->
     <DataTemplate DataType="{x:Type vm:StepItem}">
         <Grid x:Name="Row" MinHeight="32" Margin="0,0,10,0" Background="Transparent">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <views:DragGrip />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4">
-                <Border Width="{Binding Indent}" />
-                <TextBlock Text="{Binding Branch}" Width="40" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                <Border x:Name="Chip" Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="7,1" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+            <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4">
+                <Border DockPanel.Dock="Left" Width="{Binding Indent}" />
+                <!-- Fold arrow (only for steps that hold steps), or a gap the same size so text lines up -->
+                <Button x:Name="Fold" DockPanel.Dock="Left" Command="{Binding Toggle}" Width="18" Height="20" Focusable="False" Cursor="Hand" Visibility="Hidden"
+                        ToolTip="Fold or unfold">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="Transparent">
+                                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                                    <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <Border x:Name="Chip" DockPanel.Dock="Left" Background="{DynamicResource ChipBrush}" CornerRadius="3" Padding="7,1" VerticalAlignment="Center" Margin="2,0,10,0">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                 </Border>
+                <StackPanel x:Name="BranchHead" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0" Visibility="Collapsed">
+                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="{Binding CountText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                </StackPanel>
                 <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
+            </DockPanel>
         </Grid>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding CanFold}" Value="True">
+                <Setter TargetName="Fold" Property="Visibility" Value="Visible" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Enabled}" Value="False">
                 <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsBranch}" Value="True">
+                <Setter TargetName="Chip" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="BranchHead" Property="Visibility" Value="Visible" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
                 <Setter TargetName="Chip" Property="Visibility" Value="Collapsed" />
@@ -216,7 +246,7 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:RecipesViewModel}">
-        <Grid Margin="24,18,24,18">
+        <Grid Margin="24,18,24,18" views:SizeReport.Width="{Binding AvailableWidth}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -241,7 +271,7 @@
 
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{Binding ListWidth, Converter={StaticResource Px}}" />
+                    <ColumnDefinition Width="{Binding ListWidthShown, Converter={StaticResource Px}}" />
                     <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="*" MinWidth="360" />
                 </Grid.ColumnDefinitions>
@@ -249,55 +279,55 @@
                 <!-- Recipe list -->
                 <Border Style="{StaticResource Panel}" Padding="0">
                     <DockPanel>
+                        <!-- Toolbar: two drop-down buttons keep it small, so nothing overlaps in a smaller window -->
                         <DockPanel DockPanel.Dock="Top" Margin="12,10,12,10">
-                            <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter" Width="160"
-                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
-                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding ToggleSortDirection}" Margin="0,0,6,0"
-                                    ToolTip="Flip the sort direction" Visibility="{Binding HasSortDirection, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="{Binding SortDirectionGlyph}" Style="{StaticResource Glyph}" FontSize="12" />
-                            </Button>
-                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Source={x:Static vm:RecipesViewModel.SortNames}}" SelectedIndex="{Binding SortIndex}"
-                                      Width="140" MinHeight="30" Margin="0,0,6,0" ToolTip="{Binding SortHint}" />
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Recipes" Style="{StaticResource PanelTitle}" />
-                                <TextBlock Text="{Binding Count}" Style="{StaticResource Muted}" Margin="6,0,12,0" VerticalAlignment="Center" />
-                                <Button Command="{Binding Add}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="30" FontSize="13" Margin="0,0,6,0" ToolTip="Add a recipe">
+                                <TextBlock Text="{Binding Count}" Style="{StaticResource Muted}" Margin="6,0,10,0" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="recipes.new" Padding="11,3" MinHeight="30" FontSize="13" Margin="0,0,6,0"
+                                        ToolTip="Add a recipe, a category or a folder">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                        <TextBlock Text="Add" VerticalAlignment="Center" />
+                                        <TextBlock Text="New" VerticalAlignment="Center" />
+                                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" Foreground="{DynamicResource OnAccentBrush}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource IconButton}" Command="{Binding NewFolderCommand}" ToolTip="New folder inside a group">
-                                    <TextBlock Text="&#xE8F4;" Style="{StaticResource Glyph}" FontSize="14" />
-                                </Button>
-                                <Button Style="{StaticResource IconButton}" Command="{Binding Reload}" ToolTip="Reload from UserData/Recipes">
-                                    <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="14" />
-                                </Button>
-                                <Button Style="{StaticResource IconButton}" Command="{Binding OpenFolder}" ToolTip="Open the Recipes folder">
-                                    <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="14" />
-                                </Button>
-                                <Button Style="{StaticResource IconButton}" Command="{Binding CollapseAll}" ToolTip="Collapse all groups">
-                                    <TextBlock Text="&#xE70E;" Style="{StaticResource Glyph}" FontSize="12" />
-                                </Button>
-                                <Button Style="{StaticResource IconButton}" Command="{Binding ExpandAll}" ToolTip="Expand all groups">
-                                    <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="12" />
+                                <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="recipes.tools" Padding="10,3" MinHeight="30" FontSize="13"
+                                        ToolTip="{Binding SortHint}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8CB;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" />
+                                        <TextBlock Text="Tools" VerticalAlignment="Center" />
+                                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" />
+                                    </StackPanel>
                                 </Button>
                             </StackPanel>
+                            <!-- The filter takes what room is left, up to 240, right-aligned -->
+                            <Grid Margin="10,0,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="3*" MaxWidth="240" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="1" Style="{StaticResource SearchBox}" Tag="Filter" MinWidth="70"
+                                         Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                            </Grid>
                         </DockPanel>
+                        <!-- Shown only while sorted, so it is clear why the handles are gone -->
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding SortHint}" Style="{StaticResource Muted}" FontSize="12" Margin="14,0,12,8" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasSortDirection, Converter={StaticResource BoolToVisible}}" />
                         <!-- Column headers: drag the edge after Trigger or Queue to resize -->
                         <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,1">
                             <Grid Height="30" Margin="8,0,8,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" MinWidth="120" />
-                                    <ColumnDefinition Width="{Binding TriggerColumnWidth, Converter={StaticResource Px}}" />
-                                    <ColumnDefinition Width="{Binding QueueColumnWidth, Converter={StaticResource Px}}" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{Binding TriggerColumnShown, Converter={StaticResource Px}}" />
+                                    <ColumnDefinition Width="{Binding QueueColumnShown, Converter={StaticResource Px}}" />
                                     <ColumnDefinition Width="66" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Name" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="18,0,0,0" />
                                 <TextBlock Grid.Column="1" Text="Trigger" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <views:ResizeThumb Grid.Column="1" HorizontalAlignment="Right" Width="8" Margin="0,0,-4,0" Value="{Binding TriggerColumnWidth}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
+                                <views:ResizeThumb Grid.Column="1" HorizontalAlignment="Right" Width="8" Margin="0,0,-4,0" Value="{Binding TriggerColumnShown}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
                                 <TextBlock Grid.Column="2" Text="Queue" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <views:ResizeThumb Grid.Column="2" HorizontalAlignment="Right" Width="8" Margin="0,0,-4,0" Value="{Binding QueueColumnWidth}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
+                                <views:ResizeThumb Grid.Column="2" HorizontalAlignment="Right" Width="8" Margin="0,0,-4,0" Value="{Binding QueueColumnShown}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
                                 <TextBlock Grid.Column="3" Text="On" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
@@ -311,7 +341,7 @@
                 </Border>
 
                 <!-- Drag to resize the list and the details -->
-                <views:ResizeThumb Grid.Column="1" Value="{Binding ListWidth}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
+                <views:ResizeThumb Grid.Column="1" Value="{Binding ListWidthShown}" Completed="{Binding SaveLayout}" ToolTip="Drag to resize" />
 
                 <!-- Selected recipe: triggers on top, steps below, both editable here -->
                 <Grid Grid.Column="2">
@@ -329,16 +359,31 @@
                     <Border Style="{StaticResource Panel}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
                         <Grid>
                             <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <!-- Title, search, then Simulate. A grid, so in a narrow window the parts shrink instead of piling up. -->
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" MinWidth="90" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Triggers" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBox x:Name="TriggerSearchBox" Grid.Column="1" Style="{StaticResource SearchBox}" Tag="Search to add trigger..." MinHeight="32"
+                                             Text="{Binding TriggerSearch, UpdateSourceTrigger=PropertyChanged}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding PickTrigger}" />
+                                            <KeyBinding Key="Escape" Command="{Binding ClearTriggerSearch}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
                                     <!-- Simulate: fires a scenario (or the first trigger) in a fully simulated situation -->
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
-                                        <ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" DisplayMemberPath="Name" Width="150" MinHeight="32"
-                                                  ToolTip="{Binding SimulateSummary}" Visibility="{Binding HasScenarios, Converter={StaticResource BoolToVisible}}" />
+                                    <ComboBox Grid.Column="2" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" DisplayMemberPath="Name" MinHeight="32" Width="130" Margin="10,0,0,0"
+                                              ToolTip="{Binding SimulateSummary}" Visibility="{Binding HasScenarios, Converter={StaticResource BoolToVisible}}" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal">
                                         <Button Style="{StaticResource IconButton}" Command="{Binding EditScenarios}" Margin="4,0,0,0"
                                                 ToolTip="Scenarios: add as many as you like, order them, turn them on and off, pick in order or random">
                                             <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" />
                                         </Button>
-                                        <Button Command="{Binding Simulate}" Style="{StaticResource PrimaryButton}" Padding="14,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
+                                        <Button Command="{Binding Simulate}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
                                                 ToolTip="{Binding SimulateSummary}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
@@ -346,15 +391,7 @@
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
-                                    <TextBlock Text="Triggers" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                    <TextBox x:Name="TriggerSearchBox" Style="{StaticResource SearchBox}" Tag="Search to add trigger..." MinHeight="32"
-                                             Text="{Binding TriggerSearch, UpdateSourceTrigger=PropertyChanged}">
-                                        <TextBox.InputBindings>
-                                            <KeyBinding Key="Enter" Command="{Binding PickTrigger}" />
-                                            <KeyBinding Key="Escape" Command="{Binding ClearTriggerSearch}" />
-                                        </TextBox.InputBindings>
-                                    </TextBox>
-                                </DockPanel>
+                                </Grid>
                                 <DataGrid ItemsSource="{Binding Triggers}" views:RowMenu.List="triggers" views:DragRows.List="True">
                                     <DataGrid.RowStyle>
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -385,7 +422,7 @@
                                 </DataGrid>
                             </DockPanel>
                             <!-- Search results drop down over the table -->
-                            <Border VerticalAlignment="Top" Margin="88,40,190,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="88,40,0,0" MinWidth="240" Width="{Binding ActualWidth, ElementName=TriggerSearchBox}" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="300" Visibility="{Binding HasTriggerMatches, Converter={StaticResource BoolToVisible}}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsControl ItemsSource="{Binding TriggerMatches}">
@@ -414,7 +451,7 @@
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding OpenFile}" Margin="8,0,0,0"
-                                            ToolTip="Open the file this recipe is saved in (its group's file)">
+                                            ToolTip="Open the file this recipe is saved in (its category's file)">
                                         <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="14" />
                                     </Button>
                                     <TextBlock Text="Steps" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
@@ -1477,9 +1514,9 @@
         <StackPanel>
             <TextBlock Text="Folder name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="Like Old alerts" views:FocusOnLoad.Enabled="True" />
-            <TextBlock Text="In group" Style="{StaticResource RowTitle}" Margin="0,14,0,6" />
+            <TextBlock Text="In category" Style="{StaticResource RowTitle}" Margin="0,14,0,6" />
             <ComboBox ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" MinHeight="34" />
-            <TextBlock Text="Folders live inside groups. Pick one, or type a new name to make a group too." Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <TextBlock Text="Folders live inside categories. Pick one, or type a new name to make a category too." Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
     </DataTemplate>
 
@@ -1533,9 +1570,9 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Group" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBlock Text="Category" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                     <ComboBox IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}"
-                              ToolTip="Pick a group, or type a new name" />
+                              ToolTip="Pick a category, or type a new name" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Queue" Style="{StaticResource Muted}" Margin="0,0,0,4" />

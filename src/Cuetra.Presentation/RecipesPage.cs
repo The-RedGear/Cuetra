@@ -84,7 +84,7 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
 
     /// <summary>The group name. Empty for recipes without a group.</summary>
     public string Key { get; }
-    public string Name => Key.Length == 0 ? "No group" : Key;
+    public string Name => Key.Length == 0 ? "No category" : Key;
     public string? Color { get; }
     public string Glyph { get; }
     public int Count { get; }
@@ -156,7 +156,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     }
 
     public override string Title => "Recipes";
-    public override string? Subtitle => "Right-click a recipe or a group for everything you can do with it. Double-click to edit.";
+    public override string? Subtitle => "Right-click a recipe, folder or category for everything you can do with it. Double-click to edit, drag the dots to move.";
 
     /// <summary>Recipes that match the filter, in list order (headers left out).</summary>
     public ObservableCollection<RecipeRow> Items { get; } = new();
@@ -291,7 +291,7 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     internal void SetCollapsed(RecipeGroupRow header, bool collapsed)
     {
-        if (header.Key.Length == 0) _noGroupCollapsed = collapsed;   // "No group" folds for this session only
+        if (header.Key.Length == 0) _noGroupCollapsed = collapsed;   // "No category" folds for this session only
         else
         {
             EnsureGroup(header.Key).Collapsed = collapsed;
@@ -321,6 +321,10 @@ public sealed partial class RecipesViewModel : PageViewModel
     {
         MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
         MenuEntry.Separator,
+        MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
+            .Append(MenuEntry.Separator)
+            .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
+            .ToArray()),
         MenuEntry.Do("Rename folder...", () => RenameFolder(folder), Glyphs.Edit),
         MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete),
         MenuEntry.Do("Turn all on", () => SetFolderEnabled(folder, true)),
@@ -373,11 +377,11 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     internal IReadOnlyList<MenuEntry> RowMenu(RecipeRow row)
     {
-        var groups = new List<MenuEntry> { MenuEntry.Check("No group", row.Group.Length == 0, () => MoveToGroup(row, "")) };
+        var groups = new List<MenuEntry> { MenuEntry.Check("No category", row.Group.Length == 0, () => MoveToGroup(row, "")) };
         if (_groups.Count > 0) groups.Add(MenuEntry.Separator);
         groups.AddRange(_groups.Select(g => MenuEntry.Check(g.Name, string.Equals(row.Group, g.Name, StringComparison.OrdinalIgnoreCase), () => MoveToGroup(row, g.Name))));
         groups.Add(MenuEntry.Separator);
-        groups.Add(MenuEntry.Do("New group...", () => NewGroupFor(row), Glyphs.Add));
+        groups.Add(MenuEntry.Do("New category...", () => NewGroupFor(row), Glyphs.Add));
 
         var group = _groups.FirstOrDefault(g => string.Equals(g.Name, row.Group, StringComparison.OrdinalIgnoreCase));
         var folders = new List<MenuEntry> { MenuEntry.Check("Not in a folder", row.Folder.Length == 0, () => MoveToFolder(row, "")) };
@@ -404,7 +408,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Do("Open file", () => { if (row.Recipe.SourceFile is { } f) _ui.OpenFile(f); }, Glyphs.Document, row.Recipe.SourceFile is not null),
             MenuEntry.Do("Copy recipe id", () => { _ui.CopyText(row.Id); LastResult = $"Copied \"{row.Id}\". Use it in a run step: {{ \"kind\": \"run\", \"args\": {{ \"recipe\": \"{row.Id}\" }} }}"; }, Glyphs.Link),
             MenuEntry.Separator,
-            MenuEntry.Sub("Group", Glyphs.Folder, groups.ToArray()),
+            MenuEntry.Sub("Category", Glyphs.Category, groups.ToArray()),
             MenuEntry.Sub("Folder", Glyphs.Folder, folders.ToArray()),
             MenuEntry.Sub("Queue", Glyphs.Queue, queues.ToArray()),
             MenuEntry.Separator,
@@ -432,18 +436,18 @@ public sealed partial class RecipesViewModel : PageViewModel
         var list = new List<MenuEntry>
         {
             MenuEntry.Do("Add recipe here...", () => AddRecipe(header.Key), Glyphs.Add),
-            MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+            MenuEntry.Do("New category...", () => NewGroup(), Glyphs.Category),
             MenuEntry.Do("New folder...", () => NewFolderWithDialog(header.Key, null), Glyphs.Folder),
         };
         if (real)
         {
             list.Add(MenuEntry.Separator);
-            list.Add(MenuEntry.Do("Rename group...", () => RenameGroup(header.Key), Glyphs.Edit));
+            list.Add(MenuEntry.Do("Rename category...", () => RenameGroup(header.Key), Glyphs.Edit));
             list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
-            list.Add(MenuEntry.Do("Delete group", () => DeleteGroup(header.Key), Glyphs.Delete));
+            list.Add(MenuEntry.Do("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete));
             list.Add(MenuEntry.Do("Turn all on", () => SetGroupEnabled(header.Key, true)));
             list.Add(MenuEntry.Do("Turn all off", () => SetGroupEnabled(header.Key, false)));
-            list.Add(MenuEntry.Do("Add group to export", () => ExportRequested?.Invoke(_all.Where(r => r.Group == header.Key).Select(r => r.Id).ToList()), Glyphs.Export));
+            list.Add(MenuEntry.Do("Add category to export", () => ExportRequested?.Invoke(_all.Where(r => r.Group == header.Key).Select(r => r.Id).ToList()), Glyphs.Export));
         }
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Do(header.IsCollapsed ? "Expand" : "Collapse", () => SetCollapsed(header, !header.IsCollapsed)));
@@ -456,7 +460,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     public IReadOnlyList<MenuEntry> ListMenu() => new[]
     {
         MenuEntry.Do("Add recipe...", () => AddRecipe(null), Glyphs.Add),
-        MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+        MenuEntry.Do("New category...", () => NewGroup(), Glyphs.Category),
         MenuEntry.Do("New folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.Folder),
         MenuEntry.Separator,
         MenuEntry.Sub("Sort by", null, SortNames.Select((n, i) => MenuEntry.Check(n, SortIndex == i, () => SortIndex = i)).ToArray()),
@@ -556,7 +560,7 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     string? NewGroup()
     {
-        var prompt = new PromptDialog("New group", "Group name", "", "Add", ValidateGroupName);
+        var prompt = new PromptDialog("New category", "Category name", "", "Add", ValidateGroupName);
         _ui.ShowDialog(prompt);
         if (!prompt.Accepted) return null;
         var name = prompt.Text.Trim();
@@ -567,12 +571,12 @@ public sealed partial class RecipesViewModel : PageViewModel
     }
 
     string? ValidateGroupName(string t) =>
-        t.Length == 0 ? "Type a group name, like Alerts." : string.Equals(t, "No group", StringComparison.OrdinalIgnoreCase) ? "Pick another name." : null;
+        t.Length == 0 ? "Type a category name, like Alerts." : string.Equals(t, "No category", StringComparison.OrdinalIgnoreCase) ? "Pick another name." : null;
 
     void RenameGroup(string oldName)
     {
-        var prompt = new PromptDialog("Rename group", "Group name", oldName, "Rename",
-            t => ValidateGroupName(t) ?? (!string.Equals(t, oldName, StringComparison.OrdinalIgnoreCase) && _groups.Any(g => string.Equals(g.Name, t, StringComparison.OrdinalIgnoreCase)) ? "There is already a group with that name." : null));
+        var prompt = new PromptDialog("Rename category", "Category name", oldName, "Rename",
+            t => ValidateGroupName(t) ?? (!string.Equals(t, oldName, StringComparison.OrdinalIgnoreCase) && _groups.Any(g => string.Equals(g.Name, t, StringComparison.OrdinalIgnoreCase)) ? "There is already a category with that name." : null));
         _ui.ShowDialog(prompt);
         if (!prompt.Accepted) return;
         var name = prompt.Text.Trim();
@@ -597,7 +601,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             r.Recipe.Group = null;
             _s.Host.Store.Save(r.Recipe);
         }
-        LastResult = $"Deleted the group {name}. Its recipes are now under No group.";
+        LastResult = $"Deleted the category {name}. Its recipes are now under No category.";
     }, reload: true);
 
     void SetGroupColor(string name, string? color)
@@ -642,7 +646,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     void TrySaveGroups()
     {
         try { _s.Host.Store.SaveGroups(_groups); }
-        catch (Exception ex) { LastResult = $"Could not save groups: {ex.Message}"; }
+        catch (Exception ex) { LastResult = $"Could not save categories: {ex.Message}"; }
     }
 
     internal IconImage IconFor(string? id) => IconImage.Resolve(id, _s.Host.Icons);

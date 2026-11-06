@@ -27,6 +27,35 @@ public static class RowMenu
     public static string? GetList(DependencyObject o) => (string?)o.GetValue(ListProperty);
     public static void SetList(DependencyObject o, string? value) => o.SetValue(ListProperty, value);
 
+    /// <summary>
+    /// On a button: clicking opens a drop-down menu under it, built by the page (an IListMenus) for this
+    /// key, like "recipes.new". This is how toolbars stay small: one button, many choices.
+    /// </summary>
+    public static readonly DependencyProperty DropDownProperty = DependencyProperty.RegisterAttached(
+        "DropDown", typeof(string), typeof(RowMenu), new PropertyMetadata(null, OnDropDownChanged));
+
+    public static string? GetDropDown(DependencyObject o) => (string?)o.GetValue(DropDownProperty);
+    public static void SetDropDown(DependencyObject o, string? value) => o.SetValue(DropDownProperty, value);
+
+    static void OnDropDownChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.Primitives.ButtonBase button || e.OldValue is not null) return;
+        button.Click += (_, _) =>
+        {
+            var entries = FindMenus(button)?.ListMenu(GetDropDown(button) ?? "");
+            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, VerticalOffset = 2 };
+            if (!Fill(menu, entries)) return;
+            menu.IsOpen = true;
+        };
+    }
+
+    static IListMenus? FindMenus(DependencyObject start)
+    {
+        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is FrameworkElement { DataContext: IListMenus menus }) return menus;
+        return null;
+    }
+
     static void OnEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement el || e.NewValue is not true) return;

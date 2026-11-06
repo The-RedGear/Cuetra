@@ -90,10 +90,11 @@ public class StepEditingTests
                 e.Ok.Execute(null);
             });
             page.StepListMenu().Click("Add", "Logic", "If / else");
-            var placeholders = page.Steps.Where(s => s.IsPlaceholder).ToList();
-            Assert.Equal(new[] { "then", "else" }, placeholders.Select(p => p.Branch).ToArray());
+            var branches = page.Steps.Where(s => s.IsBranch).ToList();
+            Assert.Equal(new[] { "then", "else" }, branches.Select(p => p.Branch).ToArray());
+            Assert.Equal("(0)", branches[0].CountText);
 
-            page.Steps.Single(s => s.IsPlaceholder && s.Branch == "then").BuildMenu().Click("Add", "Core", "Stop");
+            page.Steps.Single(s => s.IsBranch && s.Branch == "then").BuildMenu().Click("Add", "Core", "Stop");
             var iff = session.Host.Runtime.Find("hello")!.Steps.Last();
             Assert.Equal("stop", iff.Then!.Single().Kind);
 

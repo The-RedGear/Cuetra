@@ -31,6 +31,12 @@ public static class DragRows
     {
         if (d is not ItemsControl list || e.NewValue is not true) return;
         list.AllowDrop = true;
+        // The press is caught here, on the list, before the row, cell or header button sees it.
+        // That is what makes the handle work inside DataGrid cells and on header buttons alike.
+        list.PreviewMouseLeftButtonDown += (_, args) => Press(list, args);
+        list.PreviewMouseMove += (_, args) => MoveWhilePressed(list, args);
+        list.PreviewMouseLeftButtonUp += (_, args) => Release(list, args);
+        list.LostMouseCapture += (_, _) => { if (_pending?.List == list && !_dragging) _pending = null; };
         list.DragOver += (_, args) => Over(list, args, drop: false);
         list.Drop += (_, args) => Over(list, args, drop: true);
         list.DragLeave += (_, _) => ClearAdorner();
@@ -43,10 +49,55 @@ public static class DragRows
         return null;
     }
 
-    internal static void Start(FrameworkElement handle, object row)
+    sealed record Pending(ItemsControl List, DragGrip Grip, object Row, Point Start);
+    static Pending? _pending;
+    static bool _dragging;
+
+    static void Press(ItemsControl list, MouseButtonEventArgs e)
     {
-        try { DragDrop.DoDragDrop(handle, new DataObject(Format, row), DragDropEffects.Move); }
-        finally { ClearAdorner(); }
+        if (FindGrip(e.OriginalSource as DependencyObject) is not { } grip || grip.DataContext is not { } row) return;
+        if (list.DataContext is not IDragRows page || !page.CanDrag(row)) return;
+        _pending = new Pending(list, grip, row, e.GetPosition(list));
+        list.CaptureMouse();
+        e.Handled = true;   // no row selection or header fold from grabbing the handle
+    }
+
+    static void MoveWhilePressed(ItemsControl list, MouseEventArgs e)
+    {
+        if (_pending is not { } p || p.List != list || _dragging) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { _pending = null; list.ReleaseMouseCapture(); return; }
+        var now = e.GetPosition(list);
+        if (Math.Abs(now.X - p.Start.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(now.Y - p.Start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _dragging = true;
+        list.ReleaseMouseCapture();
+        p.Grip.Holding = true;
+        try { DragDrop.DoDragDrop(p.Grip, new DataObject(Format, p.Row), DragDropEffects.Move); }
+        finally
+        {
+            _dragging = false;
+            _pending = null;
+            p.Grip.Holding = false;
+            ClearAdorner();
+        }
+    }
+
+    static void Release(ItemsControl list, MouseButtonEventArgs e)
+    {
+        if (_pending?.List != list) return;
+        _pending = null;
+        list.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    static DragGrip? FindGrip(DependencyObject? d)
+    {
+        for (; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d is DragGrip g) return g;
+            if (d is ItemsControl) return null;
+        }
+        return null;
     }
 
     static void Over(ItemsControl list, DragEventArgs e, bool drop)
@@ -163,8 +214,7 @@ public sealed class DragGrip : Border
         new PropertyMetadata(HorizontalAlignment.Center, (d, e) => ((DragGrip)d)._dots.HorizontalAlignment = (HorizontalAlignment)e.NewValue));
 
     readonly Grid _dots = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0, IsHitTestVisible = false };
-    Point _start;
-    bool _pressed;
+    bool _holding;
 
     public DragGrip()
     {
@@ -204,40 +254,14 @@ public sealed class DragGrip : Border
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        if (!_pressed) Fade(0);
+        if (!_holding) Fade(0);
     }
 
-    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    /// <summary>True while its row is being dragged, so the dots stay visible.</summary>
+    internal bool Holding
     {
-        base.OnPreviewMouseLeftButtonDown(e);
-        if (!Allowed) return;
-        _start = e.GetPosition(this);
-        _pressed = true;
-        CaptureMouse();
-        e.Handled = true;   // no row selection or header fold from grabbing the handle
-    }
-
-    protected override void OnPreviewMouseMove(MouseEventArgs e)
-    {
-        base.OnPreviewMouseMove(e);
-        if (!_pressed || e.LeftButton != MouseButtonState.Pressed) return;
-        var p = e.GetPosition(this);
-        if (Math.Abs(p.X - _start.X) < SystemParameters.MinimumHorizontalDragDistance
-            && Math.Abs(p.Y - _start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        _pressed = false;
-        ReleaseMouseCapture();
-        if (DataContext is { } row) DragRows.Start(this, row);
-        if (!IsMouseOver) Fade(0);
-    }
-
-    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        base.OnPreviewMouseLeftButtonUp(e);
-        if (!_pressed) return;
-        _pressed = false;
-        ReleaseMouseCapture();
-        e.Handled = true;
-        if (!IsMouseOver) Fade(0);
+        get => _holding;
+        set { _holding = value; if (!value && !IsMouseOver) Fade(0); }
     }
 
     void Fade(double to) =>

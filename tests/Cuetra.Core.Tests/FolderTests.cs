@@ -42,7 +42,7 @@ public class FolderTests
             Assert.Equal("Store", session.Host.Runtime.Find("coins")!.Folder);
 
             // Moving to another group leaves the folder behind.
-            Row("coins").BuildMenu().Click("Group", "Alerts");
+            Row("coins").BuildMenu().Click("Category", "Alerts");
             Assert.Null(session.Host.Runtime.Find("coins")!.Folder);
 
             page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Delete folder");

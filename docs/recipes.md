@@ -2,7 +2,7 @@
 
 You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
 
-Recipes are saved **one file per group** in `UserData/Recipes`: `points.json` holds every recipe in the Points group with all its triggers and steps, and `ungrouped.json` holds the ones without a group.
+In the app, recipes are sorted into **categories** (the files call them groups, `"group"`). They are saved **one file per category** in `UserData/Recipes`: `points.json` holds every recipe in the Points category with all its triggers and steps, and `ungrouped.json` holds the ones without a category.
 
 ```jsonc
 {
@@ -14,13 +14,13 @@ Recipes are saved **one file per group** in `UserData/Recipes`: `points.json` ho
 }
 ```
 
-You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its group's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load.
+You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load.
 
-Changing a recipe in the app rewrites its group's file, which drops any `//` comments in it.
+Changing a recipe in the app rewrites its category's file, which drops any `//` comments in it.
 
-Right-click a recipe or a group header for everything you can do with it.
+Right-click a recipe, a folder or a category header for everything you can do with it. Above the list, **New** adds a recipe, a category or a folder, and **Tools** has sorting, collapse and expand all, and the files underneath.
 
-**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another group, or onto a folder; folders and groups move the same way, and so do triggers and steps on the right. The order you make is saved in the group files. The **Sort** box above the list shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
 
 ## Simulate
 
@@ -53,11 +53,11 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
 
-Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed, folders). A group named in a recipe but missing there still shows up.
+Categories are listed in `UserData/Recipes/_groups.json` (name, color, collapsed, folders). A category named in a recipe but missing there still shows up.
 
 ### Folders
 
-A group can have folders, for recipes you want close at hand but out of the way, or just kept together. Press the **New folder** button above the list (or right-click a group header, a recipe or empty space), name it and pick its group; typing a new group name makes the group too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Folders fold like groups. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
+A category can have folders, for recipes you want close at hand but out of the way, or just kept together. Press **New > Folder** above the list (or right-click a category header, a recipe or empty space), name it and pick its category; typing a new category name makes the category too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Move a whole folder with its recipes by dragging it onto another category, or right-click it > **Move to category**. Folders fold like categories. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
 
 ```jsonc
 {
@@ -78,7 +78,7 @@ A group can have folders, for recipes you want close at hand but out of the way,
       "else": [ { "kind": "chat.send", "args": { "text": "You need 50, you have %balance%.", "reply": true } } ]
     }
   ],
-  "group": "Points",                  // optional, the group it is listed under
+  "group": "Points",                  // optional, the category it is listed under
   "icon": "heart",                    // optional, display only (names below)
   "color": "#3BA7FF",                 // optional, display only
   "logSkips": true,                   // false for recipes that fire on every message
@@ -86,7 +86,7 @@ A group can have folders, for recipes you want close at hand but out of the way,
   "random": false,                    // run one top-level step, picked at random
   "concurrent": false,                // start all top-level steps at once
   "excludeFromHistory": false,        // keep its runs out of Run History
-  "folder": "Mods",                   // optional, a folder inside the group
+  "folder": "Mods",                   // optional, a folder inside the category
   "simulateMode": "selected",         // selected, inOrder or random
   "scenarios": [ { "name": "Mod says hi", "enabled": true, "trigger": "command", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]
 }

@@ -40,6 +40,7 @@ public sealed partial class RecipesViewModel : IDragRows
             Raise(nameof(CanReorder));
             Raise(nameof(SortHint));
             Raise(nameof(HasSortDirection));
+            Raise(nameof(SortLabel));
             Rebuild();
         }
     }
@@ -55,6 +56,7 @@ public sealed partial class RecipesViewModel : IDragRows
             _layout?.Set("recipes.sortDesc", value ? 1 : 0);
             _layout?.Save();
             Raise(nameof(SortDirectionGlyph));
+            Raise(nameof(SortLabel));
             Rebuild();
         }
     }
@@ -100,7 +102,7 @@ public sealed partial class RecipesViewModel : IDragRows
         RecipeRow or RecipeFolderRow => CanReorder,
         RecipeGroupRow g => CanReorder && g.Key.Length > 0,
         TriggerItem => true,
-        StepItem s => !s.IsPlaceholder,
+        StepItem s => s.IsStep,
         _ => false,
     };
 
@@ -134,7 +136,10 @@ public sealed partial class RecipesViewModel : IDragRows
                 if (target is not StepItem t2) return null;
                 if (t2.Step is not null && Contains(step, t2.Step)) return null;  // not into itself
                 if (Owns(step, t2.Parent)) return null;
-                return t2.IsPlaceholder ? DropPlace.Into : (wanted == DropPlace.Into ? DropPlace.After : wanted);
+                if (t2.Step is null) return DropPlace.Into;   // a True/False line or an empty group: into it
+                if (wanted == DropPlace.Into)
+                    return Catalog.Step(t2.Step.Kind)?.Children == StepChildren.Inside ? DropPlace.Into : DropPlace.After;
+                return wanted;
         }
         return null;
     }
@@ -188,7 +193,7 @@ public sealed partial class RecipesViewModel : IDragRows
                 _s.Host.Store.Save(row.Recipe);
             }
             _s.Host.Store.Reorder(group.Length == 0 ? null : group, order);
-            if (moved) LastResult = $"Moved {row.Name} to {(group.Length == 0 ? "No group" : group)}{(folder.Length > 0 ? " > " + folder : "")}.";
+            if (moved) LastResult = $"Moved {row.Name} to {(group.Length == 0 ? "No category" : group)}{(folder.Length > 0 ? " > " + folder : "")}.";
         }, reload: true);
     }
 
@@ -246,7 +251,8 @@ public sealed partial class RecipesViewModel : IDragRows
     {
         var step = item.Step!;
         item.Parent.Remove(step);
-        if (target.IsPlaceholder) { target.Parent.Add(step); return; }
+        if (target.Step is null) { target.Parent.Add(step); return; }
+        if (at == DropPlace.Into) { (target.Step.Steps ??= new()).Add(step); return; }
         var i = target.Parent.IndexOf(target.Step!);
         target.Parent.Insert(at == DropPlace.After ? i + 1 : i, step);
     });
@@ -273,7 +279,51 @@ public sealed partial class RecipesViewModel : IDragRows
 
     static bool Same(string? a, string? b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
+    // ------------------------------------------------------------------ toolbar menus
+
+    /// <summary>The + New drop-down above the list.</summary>
+    public IReadOnlyList<MenuEntry> NewMenu() => new[]
+    {
+        MenuEntry.Do("Recipe...", () => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null), Glyphs.Recipes),
+        MenuEntry.Do("Category...", () => NewGroup(), Glyphs.Category),
+        MenuEntry.Do("Folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.NewFolder),
+    };
+
+    /// <summary>The Tools drop-down: sorting, folding, and the files underneath.</summary>
+    public IReadOnlyList<MenuEntry> ToolsMenu()
+    {
+        var sort = SortNames.Select((n, i) => MenuEntry.Check(n, SortIndex == i, () => SortIndex = i)).ToList();
+        sort.Add(MenuEntry.Separator);
+        sort.Add(new MenuEntry("Reverse", new RelayCommand(() => SortDescending = !SortDescending, () => HasSortDirection), null, SortDescending));
+        return new[]
+        {
+            MenuEntry.Sub("Sort by", Glyphs.Sort, sort.ToArray()),
+            MenuEntry.Separator,
+            MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)),
+            MenuEntry.Do("Expand all", () => SetAllCollapsed(false)),
+            MenuEntry.Separator,
+            MenuEntry.Do("Reload recipes from disk", () => _s.Host.ReloadRecipes(), Glyphs.Reload),
+            MenuEntry.Do("Open Recipes folder", () => _ui.OpenFolder(_s.Host.Paths.Recipes), Glyphs.Folder),
+            MenuEntry.Do("Open this recipe's file", () => { if (Selected?.Recipe.SourceFile is { } f) _ui.OpenFile(f); }, Glyphs.Document, Selected?.Recipe.SourceFile is not null),
+        };
+    }
+
+    /// <summary>What the list is sorted by, for the Tools button tooltip and label.</summary>
+    public string SortLabel => SortNames[(int)_sort] + (_sort != RecipeSort.Manual && _sortDescending ? ", reversed" : "");
+
     // ------------------------------------------------------------------ folders
+
+    /// <summary>Moves a folder, and every recipe in it, to another category.</summary>
+    internal void MoveFolderToGroup(RecipeFolderRow folder, string group)
+    {
+        if (Same(folder.Group, group)) return;
+        var to = Rows.OfType<RecipeGroupRow>().FirstOrDefault(g => Same(g.Key, group));
+        if (to is not null) { DropFolder(folder, to, DropPlace.Into); return; }
+        EnsureGroup(group);
+        TrySaveGroups();
+        Rebuild();
+        if (Rows.OfType<RecipeGroupRow>().FirstOrDefault(g => Same(g.Key, group)) is { } made) DropFolder(folder, made, DropPlace.Into);
+    }
 
     /// <summary>Asks for a folder name and the group it goes in. With a recipe, moves it into the new folder.</summary>
     internal void NewFolderWithDialog(string? group, RecipeRow? move)
@@ -321,7 +371,7 @@ public sealed class NewFolderDialog : DialogViewModel
     protected override bool TryAccept()
     {
         Error = Name.Trim().Length == 0 ? "Type a folder name, like Old alerts."
-            : Group.Trim().Length == 0 ? "Pick the group the folder goes in, or type a new group name. Folders live inside groups."
+            : Group.Trim().Length == 0 ? "Pick the category the folder goes in, or type a new category name. Folders live inside categories."
             : _exists(Group.Trim(), Name.Trim()) ? $"{Group.Trim()} already has a folder called {Name.Trim()}."
             : null;
         return Error is null;

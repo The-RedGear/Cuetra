@@ -21,6 +21,13 @@
                 <Setter Property="Padding" Value="10,0,12,0" />
                 <Setter Property="Margin" Value="2,0" />
             </Style>
+            <!-- Top bar menu title: plain text, opens a drop-down -->
+            <Style x:Key="TopBarMenu" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="Margin" Value="1,0" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
             <Style x:Key="TopBarDivider" TargetType="Border">
                 <Setter Property="Width" Value="1" />
                 <Setter Property="Height" Value="22" />
@@ -104,6 +111,10 @@
         </ResourceDictionary>
     </Window.Resources>
 
+    <Window.InputBindings>
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding Save}" />
+    </Window.InputBindings>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="52" />
@@ -137,54 +148,20 @@
                 </StackPanel>
                 <Border Style="{StaticResource TopBarDivider}" />
 
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding Save}" ToolTip="Save any unsaved edits and make a backup of your show">
+                <!-- Menus like a desktop app (File, Window), so the bar fits a smaller window -->
+                <Button Style="{StaticResource TopBarMenu}" views:RowMenu.DropDown="file" Content="File" ToolTip="Save, reload, import, export, User Data" />
+                <Button Style="{StaticResource TopBarMenu}" views:RowMenu.DropDown="window" Content="Window" ToolTip="Chat, Activity, Variables, Simulate" />
+                <Border Style="{StaticResource TopBarDivider}" />
+                <Button Style="{StaticResource TopBarButton}" Command="{Binding Save}" ToolTip="Save any unsaved edits and make a backup of your show (Ctrl+S)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE74E;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
                         <TextBlock Text="Save" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding Reload}" ToolTip="Re-read recipes, timers, currencies and settings from User Data">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Reload" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Border Style="{StaticResource TopBarDivider}" />
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenChat}" ToolTip="Open chat in its own window">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE8F2;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Chat" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenActivity}" ToolTip="Open Activity in its own window">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE9D9;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Activity" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenVariables}" ToolTip="What your recipes remember, and how %variables% work">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE943;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Variables" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenSimulate}" ToolTip="Fire pretend events and see which recipes react">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE7FC;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
                         <TextBlock Text="Simulate" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Border Style="{StaticResource TopBarDivider}" />
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenImport}" ToolTip="Import recipes, timers and currencies">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Import" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenExport}" ToolTip="Export recipes, timers and currencies to share">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Export" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </StackPanel>

@@ -23,6 +23,10 @@
     <SolidColorBrush x:Key="SelfBrush" Color="#7FB4FF" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#5A5A63" />
     <SolidColorBrush x:Key="GroupHeaderBrush" Color="#343439" />
+    <!-- Folders in the Recipes list: a warm folder color, so they stand out from rows and categories -->
+    <SolidColorBrush x:Key="FolderBrush" Color="#E8B64C" />
+    <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
+    <SolidColorBrush x:Key="ChipBrush" Color="#3E3E45" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#43302B" />
     <SolidColorBrush x:Key="MenuBrush" Color="#28282C" />
     <SolidColorBrush x:Key="PanelLineBrush" Color="#3A3A40" />

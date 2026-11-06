@@ -49,11 +49,11 @@ public class RecipeMenuTests
             var page = shell.Recipes;
             RecipeRow Row(string id) => page.Items.Single(r => r.Id == id);
 
-            Row("hello").BuildMenu().Click("Group", "Alerts");
+            Row("hello").BuildMenu().Click("Category", "Alerts");
             Assert.Equal("Alerts", session.Host.Runtime.Find("hello")!.Group);
 
             Type(ui, "Mod tools");
-            Row("hello").BuildMenu().Click("Group", "New group...");
+            Row("hello").BuildMenu().Click("Category", "New category...");
             Assert.Equal("Mod tools", session.Host.Runtime.Find("hello")!.Group);
             Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "Mod tools");
 
@@ -145,7 +145,7 @@ public class RecipeMenuTests
             RecipeGroupRow Header(string n) => page.Rows.OfType<RecipeGroupRow>().Single(h => h.Name == n);
 
             Type(ui, "Economy");
-            Header("Points").BuildMenu().Click("Rename group...");
+            Header("Points").BuildMenu().Click("Rename category...");
             Assert.Equal("Economy", session.Host.Runtime.Find("coins")!.Group);
 
             Header("Economy").BuildMenu().Click("Color", "#4CC38A");
@@ -154,9 +154,9 @@ public class RecipeMenuTests
             Header("Economy").BuildMenu().Click("Turn all off");
             Assert.False(session.Host.Runtime.Find("coins")!.Enabled);
 
-            Header("Economy").BuildMenu().Click("Delete group");
+            Header("Economy").BuildMenu().Click("Delete category");
             Assert.Null(session.Host.Runtime.Find("coins")!.Group);
-            Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "No group");
+            Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "No category");
         }
     }
 

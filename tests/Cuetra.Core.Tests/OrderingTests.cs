@@ -98,7 +98,7 @@ public class OrderingTests
                 dlg.Ok.Execute(null);
             });
             page.ListMenu().Click("New folder...");
-            Assert.Contains("group", error);
+            Assert.Contains("category", error);
             Assert.Contains(page.Rows.OfType<RecipeFolderRow>(), f => f.Group == "Brand new group" && f.Name == "Old");
 
             ui.Answers.Enqueue(dlg => { var f = (NewFolderDialog)dlg; f.Group = "Brand new group"; f.Name = "old"; dlg.Ok.Execute(null); error = f.Error; dlg.Cancel.Execute(null); });
@@ -166,9 +166,9 @@ public class OrderingTests
             page.StepSearch = "If / else";
             page.PickStep.Execute(null);
             var iff = page.Steps.Last(s => s.Kind == "if");
-            var placeholder = page.Steps.First(s => s.IsPlaceholder && s.Owner == iff.Step);
+            var placeholder = page.Steps.First(s => s.IsBranch && s.Owner == iff.Step && s.Branch == "then");
             Assert.Null(page.DropAt(iff, placeholder, DropPlace.Into));
-            var top = page.Steps.First(s => !s.IsPlaceholder && s.Depth == 0);
+            var top = page.Steps.First(s => s.IsStep && s.Depth == 0);
             Assert.Equal(DropPlace.Into, page.DropAt(top, placeholder, DropPlace.Before));
             var kind = top.Kind;
             page.Drop(top, placeholder, DropPlace.Into);
@@ -176,7 +176,92 @@ public class OrderingTests
             var saved = session.Host.Runtime.Find("coins")!;
             var savedIf = saved.Steps.Last(s => s.Kind == "if");
             Assert.Equal(kind, Assert.Single(savedIf.Then!).Kind);
-            Assert.False(page.CanDrag(page.Steps.First(s => s.IsPlaceholder)));
+            Assert.False(page.CanDrag(page.Steps.First(s => s.IsBranch)));
+        }
+    }
+
+    [Fact]
+    public async Task Toolbar_menus_and_moving_a_folder_by_menu()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            Assert.Equal(new[] { "Recipe...", "Category...", "Folder..." }, page.ListMenu("recipes.new")!.Select(m => m.Header));
+
+            page.ListMenu("recipes.tools")!.Click("Sort by", "Name");
+            Assert.Equal(RecipeSort.Name, page.Sort);
+            Assert.Equal("Name", page.SortLabel);
+            page.ListMenu("recipes.tools")!.Click("Sort by", "Reverse");
+            Assert.Equal("Name, reversed", page.SortLabel);
+            page.ListMenu("recipes.tools")!.Click("Sort by", "Your order");
+
+            ui.Answers.Enqueue(dlg => { var f = (NewFolderDialog)dlg; f.Group = "Points"; f.Name = "Shop"; dlg.Ok.Execute(null); });
+            page.ListMenu("recipes.new")!.Click("Folder...");
+            page.Drop(page.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate"), page.Rows.OfType<RecipeFolderRow>().Single(), DropPlace.Into);
+
+            // Right-click a folder > Move to category, including to a brand new one.
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Move to category", "Alerts");
+            Assert.Equal(("Alerts", "Shop"), (session.Host.Runtime.Find("hydrate")!.Group, session.Host.Runtime.Find("hydrate")!.Folder));
+            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Store"; dlg.Ok.Execute(null); });
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Move to category", "New category...");
+            Assert.Equal("Store", session.Host.Runtime.Find("hydrate")!.Group);
+            Assert.Equal("Store", page.Rows.OfType<RecipeFolderRow>().Single().Group);
+
+            // The shell's top bar menus.
+            Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Import...");
+            Assert.Contains(shell.ListMenu("window")!, m => m.Header == "Activity");
+        }
+    }
+
+    [Fact]
+    public async Task Steps_drop_into_result_lines_and_groups()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            page.Selected = page.Items.Single(r => r.Id == "hydrate");   // points.spend, if (then: send, else: send)
+            var spend = page.Steps.First(s => s.Kind == "points.spend");
+            var falseLine = page.Steps.Single(s => s.IsBranch && s.Branch == "else");
+            page.Drop(spend, falseLine, DropPlace.Into);
+            var iff = session.Host.Runtime.Find("hydrate")!.Steps.Single();
+            Assert.Equal(new[] { "chat.send", "points.spend" }, iff.Else!.Select(s => s.Kind));
+
+            // An If / else cannot go into its own result lines.
+            var ifRow = page.Steps.Single(s => s.Kind == "if");
+            Assert.Null(page.DropAt(ifRow, page.Steps.Single(s => s.IsBranch && s.Branch == "then"), DropPlace.Into));
+
+            // Dropping onto the middle of a Group puts the step inside it.
+            page.StepListMenu().Click("Add", "Logic", "Group");
+            var group = page.Steps.Last(s => s.Kind == "group");
+            var send = page.Steps.First(s => s.Kind == "chat.send");
+            Assert.Equal(DropPlace.Into, page.DropAt(send, group, DropPlace.Into));
+            Assert.Equal(DropPlace.After, page.DropAt(send, ifRow, DropPlace.Into));
+            page.Drop(send, group, DropPlace.Into);
+            Assert.Equal("chat.send", session.Host.Runtime.Find("hydrate")!.Steps.Last().Steps!.Single().Kind);
+        }
+    }
+
+    [Fact]
+    public async Task List_gives_way_in_a_small_window()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            page.ListWidth = 900;
+            page.AvailableWidth = 2000;
+            Assert.Equal(900, page.ListWidthShown);
+            Assert.Equal(page.TriggerColumnWidth, page.TriggerColumnShown);
+
+            page.AvailableWidth = 800;   // a small window: the details keep their room
+            Assert.True(page.ListWidthShown <= 800 - 12 - 340);
+            Assert.True(page.TriggerColumnShown + page.QueueColumnShown <= page.ListWidthShown - 30 - 66 - 130 + 1);
+            Assert.Equal(900, page.ListWidth);          // what you chose comes back when there is room
+
+            page.AvailableWidth = 2000;
+            Assert.Equal(900, page.ListWidthShown);
         }
     }
 }
