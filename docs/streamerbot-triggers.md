@@ -8,7 +8,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 - **Cuetra trigger**: what a recipe would put in `triggers`. `event twitch / raid` means `{ "kind": "event", "source": "twitch", "type": "raid" }`.
 - **Status**:
-  - **Works**: Cuetra fires this today.
+  - **Works**: Cuetra fires this today. **(Twitch chat)** comes over the chat connection; **(EventSub, signed in)** comes over Twitch EventSub while you are signed in as the streamer.
   - **Covered differently**: Cuetra does the same job another way, named in the row.
   - **Simulate only**: in Cuetra's trigger list, with its variables, and it runs from Simulate and from anything that publishes its source and type. Cuetra does not receive it from the platform yet, because that connection (Twitch EventSub, YouTube, Kick, OBS and so on) is not built. The app marks these "simulate only".
 - **Variables**: the arguments Streamer.bot gives the action. `shared: TwitchUser` means a set Streamer.bot reuses across many triggers, such as the user's name, id and role. In Cuetra these become `%name%` run variables.
@@ -16,14 +16,14 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## Summary
 
-6 work, 4 are covered differently, 439 are simulate only (in the trigger list, not received live yet).
+108 work, 4 are covered differently, 337 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
-| [Twitch](#twitch) | 126 | 6 | 0 |
+| [Twitch](#twitch) | 126 | 98 | 0 |
 | [YouTube](#youtube) | 24 | 0 | 0 |
 | [Kick](#kick) | 18 | 0 | 0 |
-| [Core (Streamer.bot itself)](#core-streamerbot-itself) | 37 | 0 | 4 |
+| [Core (Streamer.bot itself)](#core-streamerbot-itself) | 37 | 10 | 4 |
 | [OBS Studio](#obs-studio) | 9 | 0 | 0 |
 | [Meld Studio](#meld-studio) | 8 | 0 | 0 |
 | [Streamlabs Desktop](#streamlabs-desktop) | 7 | 0 | 0 |
@@ -37,25 +37,25 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Ad Run | Trigger for a Twitch Ad Run | event `twitch` / `ads.ad-run` | Simulate only | `adLength`, `adLengthMs`, `adScheduled`; shared: TwitchBroadcaster | 0.1.10 |
+| Ad Run | Trigger for a Twitch Ad Run | event `twitch` / `ads.ad-run` | Works (EventSub, signed in) | `adLength`, `adLengthMs`, `adScheduled`; shared: TwitchBroadcaster | 0.1.10 |
 | Upcoming Ad | Trigger for an upcoming Twitch Ad Run | event `twitch` / `ads.upcoming-ad` | Simulate only | `minutes`, `nextAdAt`, `snoozesLeft`, `adLength`; shared: TwitchBroadcaster | 0.2.3 |
 
 ### Channel
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Follow | Trigger for a Twitch Follow | event `twitch` / `channel.follow` | Simulate only | shared: TwitchBroadcaster, TwitchUser |  |
-| Stream Offline | Trigger for when your stream on Twitch is ended | event `twitch` / `channel.stream-offline` | Simulate only | `endedAt`; shared: TwitchBroadcaster | 0.1.17 |
-| Stream Online | Trigger for when your stream on Twitch is started | event `twitch` / `channel.stream-online` | Simulate only | `startedAt`, `game`, `gameId`, `tagCount`, `tag#`, `tags`, `tagsDelimited`; shared: TwitchBroadcaster | 0.1.17 |
-| Viewer Count Update | Trigger for when your Twitch viewer count updates | event `twitch` / `channel.viewer-count-update` | Simulate only | `viewerCount`; shared: TwitchBroadcaster | 0.2.0 |
+| Follow | Trigger for a Twitch Follow | event `twitch` / `channel.follow` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser |  |
+| Stream Offline | Trigger for when your stream on Twitch is ended | event `twitch` / `channel.stream-offline` | Works (EventSub, signed in) | `endedAt`; shared: TwitchBroadcaster | 0.1.17 |
+| Stream Online | Trigger for when your stream on Twitch is started | event `twitch` / `channel.stream-online` | Works (EventSub, signed in) | `startedAt`, `game`, `gameId`, `tagCount`, `tag#`, `tags`, `tagsDelimited`; shared: TwitchBroadcaster | 0.1.17 |
+| Viewer Count Update | Trigger for when your Twitch viewer count updates | event `twitch` / `channel.viewer-count-update` | Works (EventSub, signed in) | `viewerCount`; shared: TwitchBroadcaster | 0.2.0 |
 
 ### Channel goal
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Goal Begin | Trigger for the begin of a Twitch goal | event `twitch` / `channel-goal.goal-begin` | Simulate only | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`; shared: TwitchBroadcaster | 0.1.15 |
-| Goal End | Trigger for the end of a Twitch goal | event `twitch` / `channel-goal.goal-end` | Simulate only | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`, `goal.endedAt`; shared: TwitchBroadcaster | 0.1.15 |
-| Goal Progress | Trigger for the progression of a Twitch goal | event `twitch` / `channel-goal.goal-progress` | Simulate only | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`; shared: TwitchBroadcaster | 0.1.15 |
+| Goal Begin | Trigger for the begin of a Twitch goal | event `twitch` / `channel-goal.goal-begin` | Works (EventSub, signed in) | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`; shared: TwitchBroadcaster | 0.1.15 |
+| Goal End | Trigger for the end of a Twitch goal | event `twitch` / `channel-goal.goal-end` | Works (EventSub, signed in) | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`, `goal.endedAt`; shared: TwitchBroadcaster | 0.1.15 |
+| Goal Progress | Trigger for the progression of a Twitch goal | event `twitch` / `channel-goal.goal-progress` | Works (EventSub, signed in) | `goal.id`, `goal.type`, `goal.description`, `goal.currentAmount`, `goal.targetAmount`, `goal.startedAt`; shared: TwitchBroadcaster | 0.1.15 |
 
 ### Channel power ups
 
@@ -67,55 +67,55 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Automatic Reward Redemption | Trigger for when default channel point rewards or Power-ups have been used | event `twitch` / `channel-reward.automatic-reward-redemption` | Simulate only | `rewardType`, `rewardCost`, `unlockedEmoteId`, `unlockedEmoteName`, `userInput`, `gigantifiedEmoteId`, `gigantifiedEmoteName`, `gigantifiedEmoteUrl`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.2.4 |
-| Reward Redemption | Trigger for a Twitch Reward Redemption | event `twitch` / `channel-reward.reward-redemption` | Simulate only | `redemptionId`, `rewardId`, `rewardName`, `rewardPrompt`, `rewardCost`, `counter`, `userCounter`, `rawInput`, `rawInputEscaped`, `rawInputUrlEncoded`, `skipsQueue`, `requiresUserInput`, `maxPerStream`, `maxPerUserPerStream`, `globalCooldown`, `backgroundColor`; shared: TwitchBroadcaster, TwitchUser | 0.0.30 |
-| Reward Redemption Updated | Trigger for a Twitch Reward Redemption when it's marked as complete or rejected in Twitch Reward Queue. | event `twitch` / `channel-reward.reward-redemption-updated` | Simulate only | `redemptionId`, `rewardId`, `rewardName`, `rewardPrompt`, `rewardCost`, `rewardStatus`, `rawInputEscaped`; shared: TwitchBroadcaster, TwitchUser | 0.2.0 |
+| Automatic Reward Redemption | Trigger for when default channel point rewards or Power-ups have been used | event `twitch` / `channel-reward.automatic-reward-redemption` | Works (EventSub, signed in) | `rewardType`, `rewardCost`, `unlockedEmoteId`, `unlockedEmoteName`, `userInput`, `gigantifiedEmoteId`, `gigantifiedEmoteName`, `gigantifiedEmoteUrl`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.2.4 |
+| Reward Redemption | Trigger for a Twitch Reward Redemption | event `twitch` / `channel-reward.reward-redemption` | Works (EventSub, signed in) | `redemptionId`, `rewardId`, `rewardName`, `rewardPrompt`, `rewardCost`, `counter`, `userCounter`, `rawInput`, `rawInputEscaped`, `rawInputUrlEncoded`, `skipsQueue`, `requiresUserInput`, `maxPerStream`, `maxPerUserPerStream`, `globalCooldown`, `backgroundColor`; shared: TwitchBroadcaster, TwitchUser | 0.0.30 |
+| Reward Redemption Updated | Trigger for a Twitch Reward Redemption when it's marked as complete or rejected in Twitch Reward Queue. | event `twitch` / `channel-reward.reward-redemption-updated` | Works (EventSub, signed in) | `redemptionId`, `rewardId`, `rewardName`, `rewardPrompt`, `rewardCost`, `rewardStatus`, `rawInputEscaped`; shared: TwitchBroadcaster, TwitchUser | 0.2.0 |
 
 ### Charity
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Charity Completed | Trigger for the Twitch charity completed event | event `twitch` / `charity.completed` | Simulate only | `charity.stoppedAt`, `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.14 |
-| Charity Donation | Trigger for the Twitch charity donation event | event `twitch` / `charity.donation` | Simulate only | `charity.amount.value`, `charity.amount.valueMinor`, `charity.amount.currency`, `charity.campaignId`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.14 |
-| Charity Progress | Trigger for the Twitch charity progress event | event `twitch` / `charity.progress` | Simulate only | `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.15 |
-| Charity Started | Trigger for the Twitch charity started event | event `twitch` / `charity.started` | Simulate only | `charity.startedAt`, `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.15 |
+| Charity Completed | Trigger for the Twitch charity completed event | event `twitch` / `charity.completed` | Works (EventSub, signed in) | `charity.stoppedAt`, `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.14 |
+| Charity Donation | Trigger for the Twitch charity donation event | event `twitch` / `charity.donation` | Works (EventSub, signed in) | `charity.amount.value`, `charity.amount.valueMinor`, `charity.amount.currency`, `charity.campaignId`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.14 |
+| Charity Progress | Trigger for the Twitch charity progress event | event `twitch` / `charity.progress` | Works (EventSub, signed in) | `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.15 |
+| Charity Started | Trigger for the Twitch charity started event | event `twitch` / `charity.started` | Works (EventSub, signed in) | `charity.startedAt`, `charity.currentAmount.value`, `charity.currentAmount.valueMinor`, `charity.currentAmount.currency`, `charity.targetAmount.value`, `charity.targetAmount.valueMinor`, `charity.targetAmount.currency`, `charity.id`, `charity.name`, `charity.description`, `charity.logo`, `charity.website`; shared: TwitchBroadcaster | 0.1.15 |
 
 ### Chat
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Bits Badge Tier | Triggered when a user's bit badge tier is upgraded | event `twitch` / `chat.bits-badge-tier` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
+| Bits Badge Tier | Triggered when a user's bit badge tier is upgraded | event `twitch` / `chat.bits-badge-tier` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
 | Bot Whispers | Trigger for a Twitch Bot Whisper | event `twitch` / `chat.bot-whispers` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.1.14 |
 | Chat Message | Trigger for a Twitch Chat Message | event `twitch` / `chat.message` | Works | shared: TwitchChat, TwitchBroadcaster, TwitchUser | 0.0.50 |
-| Cheer | Trigger for a Twitch Cheer | event `twitch` / `chat.cheer` | Simulate only | shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.1.14 |
-| Emote Mode Off | Trigger for when the Twitch Emote Mode is turned Off | event `twitch` / `chat.mode.emote-mode-off` | Simulate only | `emoteMode`; shared: TwitchBroadcaster | 0.2.3 |
-| Emote Mode On | Trigger for when the Twitch Emote Mode is turned On | event `twitch` / `chat.mode.emote-mode-on` | Simulate only | `emoteMode`; shared: TwitchBroadcaster | 0.2.3 |
+| Cheer | Trigger for a Twitch Cheer | event `twitch` / `chat.cheer` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.1.14 |
+| Emote Mode Off | Trigger for when the Twitch Emote Mode is turned Off | event `twitch` / `chat.mode.emote-mode-off` | Works (Twitch chat) | `emoteMode`; shared: TwitchBroadcaster | 0.2.3 |
+| Emote Mode On | Trigger for when the Twitch Emote Mode is turned On | event `twitch` / `chat.mode.emote-mode-on` | Works (Twitch chat) | `emoteMode`; shared: TwitchBroadcaster | 0.2.3 |
 | First Words | Trigger for a Twitch First Words | event `twitch` / `chat.first` | Works | `firstMessage`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.0.32 |
-| Follower Mode Changed | Trigger for when the Twitch Follower Mode is Changed | event `twitch` / `chat.mode.follower-mode-changed` | Simulate only | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
-| Follower Mode Off | Trigger for when the Twitch Follower Mode is turned Off | event `twitch` / `chat.mode.follower-mode-off` | Simulate only | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
-| Follower Mode On | Trigger for when the Twitch Follower Mode is turned On | event `twitch` / `chat.mode.follower-mode-on` | Simulate only | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
+| Follower Mode Changed | Trigger for when the Twitch Follower Mode is Changed | event `twitch` / `chat.mode.follower-mode-changed` | Works (Twitch chat) | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
+| Follower Mode Off | Trigger for when the Twitch Follower Mode is turned Off | event `twitch` / `chat.mode.follower-mode-off` | Works (Twitch chat) | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
+| Follower Mode On | Trigger for when the Twitch Follower Mode is turned On | event `twitch` / `chat.mode.follower-mode-on` | Works (Twitch chat) | `followerMode`, `followerModeDuration`; shared: TwitchBroadcaster | 0.2.3 |
 | Modiversary | Trigger for a Twitch Modiversary | event `twitch` / `chat.modiversary` | Simulate only | shared: TwitchBroadcaster, TwitchChat, TwitchUser | 1.0.7 |
-| Slow Mode Changed | Trigger for when the Twitch Slow Mode is Changed | event `twitch` / `chat.mode.slow-mode-changed` | Simulate only | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
-| Slow Mode Off | Trigger for when the Twitch Slow Mode is turned Off | event `twitch` / `chat.mode.slow-mode-off` | Simulate only | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
-| Slow Mode On | Trigger for when the Twitch Slow Mode is turned On | event `twitch` / `chat.mode.slow-mode-on` | Simulate only | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
-| Subscriber Mode Off | Trigger for when the Twitch Subscriber Mode is turned Off | event `twitch` / `chat.mode.subscriber-mode-off` | Simulate only | `subscriberOnly`; shared: TwitchBroadcaster | 0.2.3 |
-| Subscriber Mode On | Trigger for when the Twitch Subscriber Mode is turned On | event `twitch` / `chat.mode.subscriber-mode-on` | Simulate only | `subscriberOnly`; shared: TwitchBroadcaster | 0.2.3 |
-| Unique Mode Off | Trigger for when the Twitch Unique Mode is turned Off | event `twitch` / `chat.mode.unique-mode-off` | Simulate only | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
-| Unique Mode On | Trigger for when the Twitch Unique Mode is turned On | event `twitch` / `chat.mode.unique-mode-on` | Simulate only | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
-| Watch Streak | Triggers when a user shares their watch streak | event `twitch` / `chat.watch-streak` | Simulate only | `systemMessage`, `watchStreak`, `channelPointsAwarded`, `watchStreakId`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.2.4 |
+| Slow Mode Changed | Trigger for when the Twitch Slow Mode is Changed | event `twitch` / `chat.mode.slow-mode-changed` | Works (Twitch chat) | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
+| Slow Mode Off | Trigger for when the Twitch Slow Mode is turned Off | event `twitch` / `chat.mode.slow-mode-off` | Works (Twitch chat) | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
+| Slow Mode On | Trigger for when the Twitch Slow Mode is turned On | event `twitch` / `chat.mode.slow-mode-on` | Works (Twitch chat) | `slowMode`, `slowModeWaitTime`; shared: TwitchBroadcaster | 0.2.3 |
+| Subscriber Mode Off | Trigger for when the Twitch Subscriber Mode is turned Off | event `twitch` / `chat.mode.subscriber-mode-off` | Works (Twitch chat) | `subscriberOnly`; shared: TwitchBroadcaster | 0.2.3 |
+| Subscriber Mode On | Trigger for when the Twitch Subscriber Mode is turned On | event `twitch` / `chat.mode.subscriber-mode-on` | Works (Twitch chat) | `subscriberOnly`; shared: TwitchBroadcaster | 0.2.3 |
+| Unique Mode Off | Trigger for when the Twitch Unique Mode is turned Off | event `twitch` / `chat.mode.unique-mode-off` | Works (Twitch chat) | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
+| Unique Mode On | Trigger for when the Twitch Unique Mode is turned On | event `twitch` / `chat.mode.unique-mode-on` | Works (Twitch chat) | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
+| Watch Streak | Triggers when a user shares their watch streak | event `twitch` / `chat.watch-streak` | Works (Twitch chat) | `systemMessage`, `watchStreak`, `channelPointsAwarded`, `watchStreakId`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.2.4 |
 | Whispers | Trigger for a Twitch Whisper | event `twitch` / `chat.whispers` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.0.39 |
 
 ### Connections
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Bot Chat Connected | Trigger for when the Chat Client is Connected for the Twitch Bot | event `twitch` / `connections.bot-chat-connected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Bot Chat Disconnected | Trigger for when the Chat Client is Disconnected for the Twitch Bot | event `twitch` / `connections.bot-chat-disconnected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Broadcaster Authenticated | Trigger for when the Twitch Broadcaster is Authenticated | event `twitch` / `connections.broadcaster-authenticated` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Broadcaster Chat Connected | Trigger for when the Chat Client is Connected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-chat-connected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Broadcaster Chat Disconnected | Trigger for when the Chat Client is Disconnected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-chat-disconnected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Broadcaster EventSub Connected | Trigger for when EventSub is Connected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-eventsub-connected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
-| Broadcaster EventSub Disconnected | Trigger for when EventSub is Disconnected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-eventsub-disconnected` | Simulate only | shared: TwitchBroadcaster | 0.2.3 |
+| Bot Chat Connected | Trigger for when the Chat Client is Connected for the Twitch Bot | event `twitch` / `connections.bot-chat-connected` | Works (Twitch chat) | shared: TwitchBroadcaster | 0.2.3 |
+| Bot Chat Disconnected | Trigger for when the Chat Client is Disconnected for the Twitch Bot | event `twitch` / `connections.bot-chat-disconnected` | Works (Twitch chat) | shared: TwitchBroadcaster | 0.2.3 |
+| Broadcaster Authenticated | Trigger for when the Twitch Broadcaster is Authenticated | event `twitch` / `connections.broadcaster-authenticated` | Works (Twitch chat) | shared: TwitchBroadcaster | 0.2.3 |
+| Broadcaster Chat Connected | Trigger for when the Chat Client is Connected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-chat-connected` | Works (Twitch chat) | shared: TwitchBroadcaster | 0.2.3 |
+| Broadcaster Chat Disconnected | Trigger for when the Chat Client is Disconnected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-chat-disconnected` | Works (Twitch chat) | shared: TwitchBroadcaster | 0.2.3 |
+| Broadcaster EventSub Connected | Trigger for when EventSub is Connected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-eventsub-connected` | Works (EventSub, signed in) | shared: TwitchBroadcaster | 0.2.3 |
+| Broadcaster EventSub Disconnected | Trigger for when EventSub is Disconnected for the Twitch Broadcaster | event `twitch` / `connections.broadcaster-eventsub-disconnected` | Works (EventSub, signed in) | shared: TwitchBroadcaster | 0.2.3 |
 
 ### Emotes
 
@@ -130,10 +130,10 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Announcement | Trigger for a Twitch Announcement | event `twitch` / `general.announcement` | Simulate only | `announceColor`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.1.9 |
+| Announcement | Trigger for a Twitch Announcement | event `twitch` / `general.announcement` | Works (Twitch chat) | `announceColor`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.1.9 |
 | Present Viewers | Trigger for the Twitch present viewers event | event `twitch` / `general.present-viewers` | Simulate only | `isTest`, `isLive`, `users`; shared: TwitchBroadcaster | 0.0.50 |
-| Shoutout Received | Trigger for when a Twitch Shoutout is Received | event `twitch` / `general.shoutout-received` | Simulate only | `viewerCount`; shared: TwitchBroadcaster, TwitchUser | 0.1.17 |
-| Stream Update | Trigger for a Twitch Stream Update | event `twitch` / `general.stream-update` | Simulate only | `status`, `gameUpdate`, `statusUpdate`, `gameId`, `gameName`, `oldStatus`, `oldGameId`, `oldGameName`, `gameBoxArt`, `oldGameBoxArt`; shared: TwitchBroadcaster, TwitchUser | 0.0.30 |
+| Shoutout Received | Trigger for when a Twitch Shoutout is Received | event `twitch` / `general.shoutout-received` | Works (EventSub, signed in) | `viewerCount`; shared: TwitchBroadcaster, TwitchUser | 0.1.17 |
+| Stream Update | Trigger for a Twitch Stream Update | event `twitch` / `general.stream-update` | Works (EventSub, signed in) | `status`, `gameUpdate`, `statusUpdate`, `gameId`, `gameName`, `oldStatus`, `oldGameId`, `oldGameName`, `gameBoxArt`, `oldGameBoxArt`; shared: TwitchBroadcaster, TwitchUser | 0.0.30 |
 
 ### Guest star
 
@@ -148,67 +148,67 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Hype Train End | Trigger for when a Twitch Hype Train Ends | event `twitch` / `hype-train.end` | Simulate only | `level`, `startedAt`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster |  |
-| Hype Train Level Up | Trigger for when a Twitch Hype Train levels up | event `twitch` / `hype-train.level-up` | Simulate only | `prevLevel`, `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster, TwitchUser |  |
-| Hype Train Starts | Trigger for when a Twitch Hype Train Starts | event `twitch` / `hype-train.start` | Simulate only | `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `allTimeHighLevel`, `allTimeHighTotal`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster |  |
-| Hype Train Update | Trigger for when a Twitch Hype Train updates its progress | event `twitch` / `hype-train.update` | Simulate only | `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster, TwitchUser |  |
+| Hype Train End | Trigger for when a Twitch Hype Train Ends | event `twitch` / `hype-train.end` | Works (EventSub, signed in) | `level`, `startedAt`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster |  |
+| Hype Train Level Up | Trigger for when a Twitch Hype Train levels up | event `twitch` / `hype-train.level-up` | Works (EventSub, signed in) | `prevLevel`, `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster, TwitchUser |  |
+| Hype Train Starts | Trigger for when a Twitch Hype Train Starts | event `twitch` / `hype-train.start` | Works (EventSub, signed in) | `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `allTimeHighLevel`, `allTimeHighTotal`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster |  |
+| Hype Train Update | Trigger for when a Twitch Hype Train updates its progress | event `twitch` / `hype-train.update` | Works (EventSub, signed in) | `level`, `startedAt`, `expiresAt`, `duration`, `percent`, `percentDecimal`, `isGoldenKappaTrain`, `isTreasureTrain`, `trainType`, `isSharedTrain`, `isInSharedChat`, `isSharedChatHost`, `top.bits.user`, `top.bits.userName`, `top.bits.userId`, `top.bits.total`, `top.subscription.user`, `top.subscription.userName`, `top.subscription.userId`, `top.subscription.total`, `top.other.user`, `top.other.userName`, `top.other.userId`, `top.other.total`, `id`; shared: TwitchBroadcaster, TwitchUser |  |
 
 ### Moderation
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| AutoMod Message Held | Trigger for when an AutoMod message is held | event `twitch` / `moderation.automod-message-held` | Simulate only | `messageId`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| AutoMod Message Updated | Trigger for when an update happens on an AutoMod message | event `twitch` / `moderation.automod-message-updated` | Simulate only | `messageId`, `status`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| AutoMod Message Held | Trigger for when an AutoMod message is held | event `twitch` / `moderation.automod-message-held` | Works (EventSub, signed in) | `messageId`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| AutoMod Message Updated | Trigger for when an update happens on an AutoMod message | event `twitch` / `moderation.automod-message-updated` | Works (EventSub, signed in) | `messageId`, `status`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | Blocked Terms Added | Trigger for when an a blocked term has been added | event `twitch` / `moderation.blocked-terms-added` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
 | Blocked Terms Deleted | Trigger for when an a blocked term has been deleted | event `twitch` / `moderation.blocked-terms-deleted` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
-| Chat Cleared | Trigger for when the Twitch Chat is Cleared | event `twitch` / `moderation.chat-cleared` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
-| Chat Message Deleted | Trigger for when a Twitch Chat Message is Deleted | event `twitch` / `moderation.chat-message-deleted` | Simulate only | `targetMessageId`, `message`; shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
-| Moderator Added | Trigger for when a Twitch moderator has been added | event `twitch` / `moderation.moderator-added` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
-| Moderator Removed | Trigger for when a Twitch moderator has been removed | event `twitch` / `moderation.moderator-removed` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
+| Chat Cleared | Trigger for when the Twitch Chat is Cleared | event `twitch` / `moderation.chat-cleared` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
+| Chat Message Deleted | Trigger for when a Twitch Chat Message is Deleted | event `twitch` / `moderation.chat-message-deleted` | Works (Twitch chat) | `targetMessageId`, `message`; shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
+| Moderator Added | Trigger for when a Twitch moderator has been added | event `twitch` / `moderation.moderator-added` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
+| Moderator Removed | Trigger for when a Twitch moderator has been removed | event `twitch` / `moderation.moderator-removed` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
 | Permitted Terms Added | Trigger for when an a permitted term has been added | event `twitch` / `moderation.permitted-terms-added` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | Permitted Terms Deleted | Trigger for when an a permitted term has been deleted | event `twitch` / `moderation.permitted-terms-deleted` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
-| Shield Mode Begin | Trigger for when a Twitch Shield Mode Begins | event `twitch` / `moderation.shield-mode-begin` | Simulate only | `startedAt`; shared: TwitchBroadcaster | 0.1.15 |
-| Shield Mode End | Trigger for when a Twitch Shield Mode Ends | event `twitch` / `moderation.shield-mode-end` | Simulate only | `endedAt`; shared: TwitchBroadcaster | 0.1.15 |
-| Shoutout Created | Trigger for when a Twitch Shoutout is Created | event `twitch` / `moderation.shoutout-created` | Simulate only | `shoutoutId`, `targetUserId`, `targetUserLogin`, `targetUserDisplayName`, `viewerCount`, `cooldownEndsAt`, `targetCooldownEndsAt`; shared: TwitchBroadcaster, TwitchUser | 0.1.14 |
-| Suspicious User Update | Trigger for when a Twitch user's restriction or monitor mode updates. | event `twitch` / `moderation.suspicious-user-update` | Simulate only | `moderator.userName`, `moderator.login`, `moderator.id`, `lowTrustStatus`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Unban Request Approved | Trigger for when an Unban Request has been approved | event `twitch` / `moderation.unban-request-approved` | Simulate only | `moderator.userName`, `moderator.login`, `moderator.id`, `message`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Unban Request Created | Trigger for when an Unban Request has been created | event `twitch` / `moderation.unban-request-created` | Simulate only | `text`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Unban Request Denied | Trigger for when an Unban Request has been denied | event `twitch` / `moderation.unban-request-denied` | Simulate only | `moderator.userName`, `moderator.login`, `moderator.id`, `message`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| User Banned | Trigger for when a Twitch User is Banned | event `twitch` / `moderation.user-banned` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`; shared: TwitchBroadcaster |  |
-| User Timed Out | Trigger for when a Twitch User is Timed Out | event `twitch` / `moderation.user-timed-out` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`, `duration`; shared: TwitchBroadcaster |  |
-| User Unbanned | Trigger for when a Twitch user is unbanned | event `twitch` / `moderation.user-unbanned` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Shield Mode Begin | Trigger for when a Twitch Shield Mode Begins | event `twitch` / `moderation.shield-mode-begin` | Works (EventSub, signed in) | `startedAt`; shared: TwitchBroadcaster | 0.1.15 |
+| Shield Mode End | Trigger for when a Twitch Shield Mode Ends | event `twitch` / `moderation.shield-mode-end` | Works (EventSub, signed in) | `endedAt`; shared: TwitchBroadcaster | 0.1.15 |
+| Shoutout Created | Trigger for when a Twitch Shoutout is Created | event `twitch` / `moderation.shoutout-created` | Works (EventSub, signed in) | `shoutoutId`, `targetUserId`, `targetUserLogin`, `targetUserDisplayName`, `viewerCount`, `cooldownEndsAt`, `targetCooldownEndsAt`; shared: TwitchBroadcaster, TwitchUser | 0.1.14 |
+| Suspicious User Update | Trigger for when a Twitch user's restriction or monitor mode updates. | event `twitch` / `moderation.suspicious-user-update` | Works (EventSub, signed in) | `moderator.userName`, `moderator.login`, `moderator.id`, `lowTrustStatus`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Unban Request Approved | Trigger for when an Unban Request has been approved | event `twitch` / `moderation.unban-request-approved` | Works (EventSub, signed in) | `moderator.userName`, `moderator.login`, `moderator.id`, `message`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Unban Request Created | Trigger for when an Unban Request has been created | event `twitch` / `moderation.unban-request-created` | Works (EventSub, signed in) | `text`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Unban Request Denied | Trigger for when an Unban Request has been denied | event `twitch` / `moderation.unban-request-denied` | Works (EventSub, signed in) | `moderator.userName`, `moderator.login`, `moderator.id`, `message`, `createdAt`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| User Banned | Trigger for when a Twitch User is Banned | event `twitch` / `moderation.user-banned` | Works (Twitch chat) | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`; shared: TwitchBroadcaster |  |
+| User Timed Out | Trigger for when a Twitch User is Timed Out | event `twitch` / `moderation.user-timed-out` | Works (Twitch chat) | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`, `duration`; shared: TwitchBroadcaster |  |
+| User Unbanned | Trigger for when a Twitch user is unbanned | event `twitch` / `moderation.user-unbanned` | Works (EventSub, signed in) | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | User Untimed Out | Trigger for when a Twitch user is untimed out. | event `twitch` / `moderation.user-untimed-out` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| VIP Added | Trigger for when a Twitch VIP gets added. | event `twitch` / `moderation.vip-added` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
-| VIP Removed | Trigger for when a Twitch VIP gets removed. | event `twitch` / `moderation.vip-removed` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Warned User | Trigger for when a Twitch user is warned | event `twitch` / `moderation.warned-user` | Simulate only | `moderator.userName`, `moderator.login`, `moderator.id`, `reason`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Warning Acknowledged | Triggers when a user acknowledges a warning | event `twitch` / `moderation.warning-acknowledged` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| VIP Added | Trigger for when a Twitch VIP gets added. | event `twitch` / `moderation.vip-added` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
+| VIP Removed | Trigger for when a Twitch VIP gets removed. | event `twitch` / `moderation.vip-removed` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Warned User | Trigger for when a Twitch user is warned | event `twitch` / `moderation.warned-user` | Works (EventSub, signed in) | `moderator.userName`, `moderator.login`, `moderator.id`, `reason`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| Warning Acknowledged | Triggers when a user acknowledges a warning | event `twitch` / `moderation.warning-acknowledged` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 
 ### Polls
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Poll Archived | Trigger for when a Twitch Poll has been archived | event `twitch` / `polls.poll-archived` | Simulate only | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.endedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`; shared: TwitchBroadcaster | 0.2.4 |
-| Poll Completed | Trigger for when a Twitch Poll is completed | event `twitch` / `polls.poll-completed` | Simulate only | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll.endedAt`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Poll Created | Trigger for when a Twitch Poll is Created | event `twitch` / `polls.poll-created` | Simulate only | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Poll Terminated | Trigger for when a Twitch Poll has been terminated | event `twitch` / `polls.poll-terminated` | Simulate only | `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll.endedAt`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Poll Updated | Trigger for when a Twitch Poll is Updated | event `twitch` / `polls.poll-updated` | Simulate only | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Poll Archived | Trigger for when a Twitch Poll has been archived | event `twitch` / `polls.poll-archived` | Works (EventSub, signed in) | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.endedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`; shared: TwitchBroadcaster | 0.2.4 |
+| Poll Completed | Trigger for when a Twitch Poll is completed | event `twitch` / `polls.poll-completed` | Works (EventSub, signed in) | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll.endedAt`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Poll Created | Trigger for when a Twitch Poll is Created | event `twitch` / `polls.poll-created` | Works (EventSub, signed in) | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.id`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Poll Terminated | Trigger for when a Twitch Poll has been terminated | event `twitch` / `polls.poll-terminated` | Works (EventSub, signed in) | `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll.endedAt`, `poll.winningIndex`, `poll.winningChoice.id`, `poll.winningChoice.title`, `poll.winningChoice.votes`, `poll.winningChoice.rewardVotes`, `poll.winningChoice.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Poll Updated | Trigger for when a Twitch Poll is Updated | event `twitch` / `polls.poll-updated` | Works (EventSub, signed in) | `poll.Title`, `poll.Id`, `poll.StartedAt`, `poll.Duration`, `poll.DurationRemaining`, `poll.choices.count`, `poll.choice#.title`, `poll.choice#.votes`, `poll.choice#.rewardVotes`, `poll.choice#.totalVotes`, `poll.votes`, `poll.rewardVotes`, `poll.totalVotes`, `poll._json`; shared: TwitchBroadcaster | 0.0.50 |
 
 ### Predictions
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Prediction Canceled | Trigger for when a Twitch Prediction is Canceled | event `twitch` / `predictions.prediction-canceled` | Simulate only | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Prediction Completed | Trigger for when a Twitch Prediction is Completed | event `twitch` / `predictions.prediction-completed` | Simulate only | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction.winningOutcome.id`, `prediction.winningOutcome.title`, `prediction.winningOutcome.users`, `prediction.winningOutcome.points`, `prediction.winningOutcome.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Prediction Created | Trigger for when a Twitch Prediction is Created | event `twitch` / `predictions.prediction-created` | Simulate only | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Prediction Locked | Trigger for when a Twitch Prediction is Locked | event `twitch` / `predictions.prediction-locked` | Simulate only | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
-| Prediction Updated | Trigger for when a Twitch Prediction is Updated | event `twitch` / `predictions.prediction-updated` | Simulate only | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Prediction Canceled | Trigger for when a Twitch Prediction is Canceled | event `twitch` / `predictions.prediction-canceled` | Works (EventSub, signed in) | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Prediction Completed | Trigger for when a Twitch Prediction is Completed | event `twitch` / `predictions.prediction-completed` | Works (EventSub, signed in) | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction.winningOutcome.id`, `prediction.winningOutcome.title`, `prediction.winningOutcome.users`, `prediction.winningOutcome.points`, `prediction.winningOutcome.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Prediction Created | Trigger for when a Twitch Prediction is Created | event `twitch` / `predictions.prediction-created` | Works (EventSub, signed in) | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Prediction Locked | Trigger for when a Twitch Prediction is Locked | event `twitch` / `predictions.prediction-locked` | Works (EventSub, signed in) | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction.LockedAt`, `prediction.EndedAt`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
+| Prediction Updated | Trigger for when a Twitch Prediction is Updated | event `twitch` / `predictions.prediction-updated` | Works (EventSub, signed in) | `prediction.Id`, `prediction.CreatedAt`, `prediction.Title`, `prediction.PredictionWindow`, `prediction.outcome#.id`, `prediction.outcome#.title`, `prediction.outcome#.users`, `prediction.outcome#.points`, `prediction.outcome#.color`, `prediction._json`; shared: TwitchBroadcaster | 0.0.50 |
 
 ### Pyramid
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Pyramid Broken | Trigger for when a Twitch Pyramid is Broken | event `twitch` / `pyramid.broken` | Simulate only | `totalPyramidsBroken`, `pyramidWidth`, `pyramidEmote`, `pyramidOwnerId`, `pyramidOwnerUsername`, `pyramidOwnerDisplayName`; shared: TwitchBroadcaster, TwitchUser |  |
-| Pyramid Success | Trigger for when a Twitch Pyramid is Succesfully created | event `twitch` / `pyramid.success` | Simulate only | `totalPyramids`, `pyramidWidth`, `pyramidEmote`; shared: TwitchBroadcaster, TwitchUser |  |
+| Pyramid Broken | Trigger for when a Twitch Pyramid is Broken | event `twitch` / `pyramid.broken` | Works (Twitch chat) | `totalPyramidsBroken`, `pyramidWidth`, `pyramidEmote`, `pyramidOwnerId`, `pyramidOwnerUsername`, `pyramidOwnerDisplayName`; shared: TwitchBroadcaster, TwitchUser |  |
+| Pyramid Success | Trigger for when a Twitch Pyramid is Succesfully created | event `twitch` / `pyramid.success` | Works (Twitch chat) | `totalPyramids`, `pyramidWidth`, `pyramidEmote`; shared: TwitchBroadcaster, TwitchUser |  |
 
 ### Raid
 
@@ -216,40 +216,40 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 |---|---|---|---|---|---|
 | Raid | Trigger for when you get raided on Twitch | event `twitch` / `raid` | Works | `viewers`; shared: TwitchBroadcaster, TwitchUser | 0.0.33 |
 | Raid Cancelled | Trigger for when a Twitch Raid from your channel to another channel is Cancelled | event `twitch` / `raid.cancelled` | Simulate only | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`; shared: TwitchBroadcaster | 0.0.36 |
-| Raid Send | Triggers when the viewers successfully leave the broadcasters chat and arrive in raidUser's stream. | event `twitch` / `raid.send` | Simulate only | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.36 |
+| Raid Send | Triggers when the viewers successfully leave the broadcasters chat and arrive in raidUser's stream. | event `twitch` / `raid.send` | Works (EventSub, signed in) | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.36 |
 | Raid Start | Trigger for when a Twitch Raid from your channel to another channel is Started | event `twitch` / `raid.start` | Simulate only | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.33 |
 
 ### Shared chat
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Shared Announcement | Triggered When an Announcement Is Made in a Shared Chat | event `twitch` / `shared-chat.announcement` | Simulate only | `fromSharedChat`, `role`, `isSubscribed`, `message`, `messageStripped`, `announceColor`; shared: TwitchBroadcaster, TwitchChat, TwitchUser, TwitchSharedChatSource | 0.2.5 |
+| Shared Announcement | Triggered When an Announcement Is Made in a Shared Chat | event `twitch` / `shared-chat.announcement` | Works (Twitch chat) | `fromSharedChat`, `role`, `isSubscribed`, `message`, `messageStripped`, `announceColor`; shared: TwitchBroadcaster, TwitchChat, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat Message Deleted | Trigger for When a Twitch Chat Message Is Deleted in a Shared Chat | event `twitch` / `shared-chat.message-deleted` | Simulate only | `targetMessageId`, `message`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Banned | Trigger for When a Twitch User Is Banned in a Shared Chat | event `twitch` / `shared-chat.user-banned` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Timed Out | Trigger for When a Twitch User Is Timed Out in a Shared Chat | event `twitch` / `shared-chat.user-timed-out` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`, `duration`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Unbanned | Trigger for When a Twitch User Is Unbanned in a Shared Chat | event `twitch` / `shared-chat.user-unbanned` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Untimed Out | Trigger for When a Twitch User Is Untimed Out in a Shared Chat | event `twitch` / `shared-chat.user-untimed-out` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
-| Shared Community Sub Gift | Triggered When a User Gifts Community Subscriptions in the Shared Chat | event `twitch` / `shared-chat.community-sub-gift` | Simulate only | `tier`, `anonymous`, `gifts`, `totalGifts`, `bonusGifts`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
-| Shared Gift Paid Upgrade | Triggered When a User Upgrades Their Gifted Subscription in the Shared Chat | event `twitch` / `shared-chat.gift-paid-upgrade` | Simulate only | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
+| Shared Community Sub Gift | Triggered When a User Gifts Community Subscriptions in the Shared Chat | event `twitch` / `shared-chat.community-sub-gift` | Works (Twitch chat) | `tier`, `anonymous`, `gifts`, `totalGifts`, `bonusGifts`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
+| Shared Gift Paid Upgrade | Triggered When a User Upgrades Their Gifted Subscription in the Shared Chat | event `twitch` / `shared-chat.gift-paid-upgrade` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Modiversary | Trigger for a Shared Twitch Modiversary | event `twitch` / `shared-chat.modiversary` | Simulate only | shared: TwitchBroadcaster, TwitchChat, TwitchUser, TwitchSharedChatSource | 1.0.7 |
-| Shared Pay It Forward | Triggered When a User Pays Forward Their Gifted Subscription in the Shared Chat | event `twitch` / `shared-chat.pay-it-forward` | Simulate only | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
-| Shared Prime Paid Upgrade | Triggered When a User Upgrades Their Prime Subscription to a Tier 1, 2, or 3 in the Shared Chat | event `twitch` / `shared-chat.prime-paid-upgrade` | Simulate only | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
-| Shared Resub | Triggered When a User Resubscribes in the Shared Chat | event `twitch` / `shared-chat.resub` | Simulate only | `tier`, `monthStreak`, `cumulative`, `streakShared`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
-| Shared Sub | Triggered When a User Subscribes in a Shared Chat | event `twitch` / `shared-chat.sub` | Simulate only | `tier`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
-| Shared Sub Gift | Triggered When a User Gifts a Subscription in a Shared Chat | event `twitch` / `shared-chat.sub-gift` | Simulate only | `tier`, `anonymous`, `totalSubsGifted`, `monthsGifted`, `cumulativeMonths`, `recipientUser`, `recipientUserName`, `recipientId`, `fromGiftBomb`, `subBombCount`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
-| Twitch Shared Chat Session Begin | Trigger for When a Twitch Shared Chat Session Begins | event `twitch` / `shared-chat.session-begin` | Simulate only | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
-| Twitch Shared Chat Session End | Trigger for When a Twitch Shared Chat Session Ends | event `twitch` / `shared-chat.session-end` | Simulate only | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
-| Twitch Shared Chat Session Update | Trigger for When a Twitch Shared Chat Session Updates | event `twitch` / `shared-chat.session-update` | Simulate only | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
+| Shared Pay It Forward | Triggered When a User Pays Forward Their Gifted Subscription in the Shared Chat | event `twitch` / `shared-chat.pay-it-forward` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
+| Shared Prime Paid Upgrade | Triggered When a User Upgrades Their Prime Subscription to a Tier 1, 2, or 3 in the Shared Chat | event `twitch` / `shared-chat.prime-paid-upgrade` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
+| Shared Resub | Triggered When a User Resubscribes in the Shared Chat | event `twitch` / `shared-chat.resub` | Works (Twitch chat) | `tier`, `monthStreak`, `cumulative`, `streakShared`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
+| Shared Sub | Triggered When a User Subscribes in a Shared Chat | event `twitch` / `shared-chat.sub` | Works (Twitch chat) | `tier`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
+| Shared Sub Gift | Triggered When a User Gifts a Subscription in a Shared Chat | event `twitch` / `shared-chat.sub-gift` | Works (Twitch chat) | `tier`, `anonymous`, `totalSubsGifted`, `monthsGifted`, `cumulativeMonths`, `recipientUser`, `recipientUserName`, `recipientId`, `fromGiftBomb`, `subBombCount`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
+| Twitch Shared Chat Session Begin | Trigger for When a Twitch Shared Chat Session Begins | event `twitch` / `shared-chat.session-begin` | Works (EventSub, signed in) | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
+| Twitch Shared Chat Session End | Trigger for When a Twitch Shared Chat Session Ends | event `twitch` / `shared-chat.session-end` | Works (EventSub, signed in) | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
+| Twitch Shared Chat Session Update | Trigger for When a Twitch Shared Chat Session Updates | event `twitch` / `shared-chat.session-update` | Works (EventSub, signed in) | `host.userId`, `host.userLogin`, `host.userName`, `host.isSubscribed`, `host.isModerator`, `host.isVip`; shared: TwitchBroadcaster, TwitchChat, TwitchUser | 0.2.5 |
 
 ### Subscriptions
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Gift Bomb | Trigger for a Twitch Gift Bomb | event `twitch` / `subscriptions.gift-bomb` | Simulate only | `gifts`, `totalGifts`, `gift.recipientUser#`, `gift.recipientUserName#`, `gift.recipientId#`, `anonymous`, `tier`, `systemMessage`, `totalGiftsShared`, `bonusGifts`; shared: TwitchBroadcaster, TwitchUser |  |
-| Gift Paid Upgrade | Triggered when a user upgrades their gifted subscription | event `twitch` / `subscriptions.gift-paid-upgrade` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
+| Gift Bomb | Trigger for a Twitch Gift Bomb | event `twitch` / `subscriptions.gift-bomb` | Works (Twitch chat) | `gifts`, `totalGifts`, `gift.recipientUser#`, `gift.recipientUserName#`, `gift.recipientId#`, `anonymous`, `tier`, `systemMessage`, `totalGiftsShared`, `bonusGifts`; shared: TwitchBroadcaster, TwitchUser |  |
+| Gift Paid Upgrade | Triggered when a user upgrades their gifted subscription | event `twitch` / `subscriptions.gift-paid-upgrade` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
 | Gift Subscription | Trigger for a Single Twitch Gift Subscription | event `twitch` / `subgift` | Works | `recipientUser`, `recipientUserName`, `recipientId`, `totalSubsGifted`, `monthsGifted`, `fromGiftBomb`, `subBombCount`, `cumulativeMonths`, `anonymous`, `tier`, `random`, `systemMessage`, `totalSubsGiftedShared`; shared: TwitchBroadcaster, TwitchUser |  |
-| Pay It Forward | Triggered when a user pays forward their gifted subscription | event `twitch` / `subscriptions.pay-it-forward` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
-| Prime Paid Upgrade | Triggered when a user upgrades their Prime subscription to a Tier 1, 2, or 3 | event `twitch` / `subscriptions.prime-paid-upgrade` | Simulate only | `systemMessage`, `upgradeTier`, `upgradeTierString`; shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
+| Pay It Forward | Triggered when a user pays forward their gifted subscription | event `twitch` / `subscriptions.pay-it-forward` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
+| Prime Paid Upgrade | Triggered when a user upgrades their Prime subscription to a Tier 1, 2, or 3 | event `twitch` / `subscriptions.prime-paid-upgrade` | Works (Twitch chat) | `systemMessage`, `upgradeTier`, `upgradeTierString`; shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
 | Resubscription | Trigger for a Twitch Resubscription | event `twitch` / `resub` | Works | `tier`, `monthStreak`, `cumulative`, `isMultiMonth`, `multiMonthDuration`, `multiMonthTenure`, `streakShared`; shared: TwitchBroadcaster, TwitchUser, TwitchChat |  |
 | Sub Counter Rollover | Trigger for a Twitch Sub Counter Rollover | event `twitch` / `subscriptions.sub-counter-rollover` | Simulate only | `subCounter`, `rollover`, `rolloverCount`; shared: TwitchBroadcaster |  |
 | Subscription | Trigger for a Twitch Subscription | event `twitch` / `sub` | Works | `tier`, `isMultiMonth`, `multiMonthDuration`, `multiMonthTenure`; shared: TwitchBroadcaster, TwitchUser, TwitchChat |  |
@@ -371,7 +371,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Command Cooldown | Trigger for when a Command is on Cooldown | event `cuetra` / `commands.command-cooldown` | Simulate only | `command`, `commandId`, `commandSource`, `commandType`, `cooldownLeft`, `globalCooldownLeft`, `userCooldownLeft`; shared: TwitchUser, TwitchBroadcaster, YouTubeUser, YouTubeBroadcaster, KickUser, KickBroadcaster |  |
+| Command Cooldown | Trigger for when a Command is on Cooldown | event `cuetra` / `commands.command-cooldown` | Works | `command`, `commandId`, `commandSource`, `commandType`, `cooldownLeft`, `globalCooldownLeft`, `userCooldownLeft`; shared: TwitchUser, TwitchBroadcaster, YouTubeUser, YouTubeBroadcaster, KickUser, KickBroadcaster |  |
 | Command Triggered | Trigger for when a Command is Triggered | a `command` trigger on the recipe | Covered differently | `command`, `commandId`, `commandName`, `commandSource`, `commandType`, `msgId`, `rawInput`, `rawInputEscaped`, `rawInputUrlEncoded`, `input#`, `inputEscaped#`, `inputUrlEncoded#`, `counter`, `userCounter`, `match.count`, `match[]`; shared: TwitchReply, TwitchUser, TwitchBroadcaster, YouTubeUser, YouTubeBroadcaster, KickUser, KickBroadcaster |  |
 
 ### File folder watcher
@@ -393,27 +393,27 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Streamer.bot Started | Trigger for when Streamer.bot is Started | event `cuetra` / `cuetra-started` | Simulate only | none | 0.2.0 |
+| Streamer.bot Started | Trigger for when Streamer.bot is Started | event `cuetra` / `cuetra-started` | Works | none | 0.2.0 |
 | Test | Trigger for a Test trigger | the Test button, or Simulate | Covered differently | `isTest` | 0.2.0 |
 
 ### Global variables
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Global Variable Created | Triggered when a global variable has been created | event `cuetra` / `global-variables.global-variable-created` | Simulate only | `global.name`, `global.value`, `global.persisted`, `global.lastWrite` |  |
-| Global Variable Deleted | Triggered when a global variable has been deleted | event `cuetra` / `global-variables.global-variable-deleted` | Simulate only | `global.name`, `global.persisted` |  |
-| Global Variable Updated | Triggered when a global variable has been updated | event `cuetra` / `global-variables.global-variable-updated` | Simulate only | `global.name`, `global.newValue`, `global.oldValue`, `global.persisted`, `global.lastWrite` | 0.2.1 |
-| User Global Variable Updated | Triggered when a user global variable has been updated | event `cuetra` / `global-variables.user-global-variable-updated` | Simulate only | `global.name`, `global.newValue`, `global.oldValue`, `global.persisted`, `global.lastWrite`, `global.userId`, `global.userType`, `global.userLogin`, `global.userName` | 0.2.3 |
+| Global Variable Created | Triggered when a global variable has been created | event `cuetra` / `global-variables.global-variable-created` | Works | `global.name`, `global.value`, `global.persisted`, `global.lastWrite` |  |
+| Global Variable Deleted | Triggered when a global variable has been deleted | event `cuetra` / `global-variables.global-variable-deleted` | Works | `global.name`, `global.persisted` |  |
+| Global Variable Updated | Triggered when a global variable has been updated | event `cuetra` / `global-variables.global-variable-updated` | Works | `global.name`, `global.newValue`, `global.oldValue`, `global.persisted`, `global.lastWrite` | 0.2.1 |
+| User Global Variable Updated | Triggered when a user global variable has been updated | event `cuetra` / `global-variables.user-global-variable-updated` | Works | `global.name`, `global.newValue`, `global.oldValue`, `global.persisted`, `global.lastWrite`, `global.userId`, `global.userType`, `global.userLogin`, `global.userName` | 0.2.3 |
 
 ### Groups
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Added | Triggers when a new group gets added. | event `cuetra` / `groups.added` | Simulate only | `group.id`, `group.name`, `group.bots` | 0.2.5 |
+| Added | Triggers when a new group gets added. | event `cuetra` / `groups.added` | Works | `group.id`, `group.name`, `group.bots` | 0.2.5 |
 | Cleared | Triggers when a group gets cleared. | event `cuetra` / `groups.cleared` | Simulate only | `group.id`, `group.name`, `group.bots` | 0.2.5 |
-| Removed | Triggers when a group gets removed. | event `cuetra` / `groups.removed` | Simulate only | `group.id`, `group.name`, `group.bots` | 0.2.5 |
-| Users Added | Triggers when a user gets added to a group. | event `cuetra` / `groups.users-added` | Simulate only | `group.id`, `group.name`, `group.bots`, `group.user.count`, `group.user#.userId`, `group.user#.user`, `group.user#.userName`, `group.user#.userType`, `group.user#.isSubscribed` | 0.2.5 |
-| Users Removed | Triggers when a user gets removed from a group. | event `cuetra` / `groups.users-removed` | Simulate only | `group.id`, `group.name`, `group.bots`, `group.user.count`, `group.user#.userId`, `group.user#.user`, `group.user#.userName`, `group.user#.userType`, `group.user#.isSubscribed` | 0.2.5 |
+| Removed | Triggers when a group gets removed. | event `cuetra` / `groups.removed` | Works | `group.id`, `group.name`, `group.bots` | 0.2.5 |
+| Users Added | Triggers when a user gets added to a group. | event `cuetra` / `groups.users-added` | Works | `group.id`, `group.name`, `group.bots`, `group.user.count`, `group.user#.userId`, `group.user#.user`, `group.user#.userName`, `group.user#.userType`, `group.user#.isSubscribed` | 0.2.5 |
+| Users Removed | Triggers when a user gets removed from a group. | event `cuetra` / `groups.users-removed` | Works | `group.id`, `group.name`, `group.bots`, `group.user.count`, `group.user#.userId`, `group.user#.user`, `group.user#.userName`, `group.user#.userType`, `group.user#.isSubscribed` | 0.2.5 |
 
 ### Inputs
 

@@ -1,3 +1,4 @@
+using Cuetra.Core.Events;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
@@ -33,7 +34,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     readonly HttpClient _http;
     readonly TwitchChannel _channel;
 
-    public TwitchIntegration(ShowHost host, HttpClient? http = null, Uri? ircEndpoint = null)
+    public TwitchIntegration(ShowHost host, HttpClient? http = null, Uri? ircEndpoint = null, Uri? eventSubEndpoint = null, string? helixBase = null)
     {
         _host = host;
         _settingsPath = Path.Combine(host.Paths.Connections, "twitch.json");
@@ -45,18 +46,49 @@ public sealed class TwitchIntegration : IAsyncDisposable
         Settings = LoadSettings();
         ApplyBotLogins();
 
+        EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
+
         host.Chat.Register(_channel);
-        Reader.MessageReceived += m => host.Chat.IngestAsync(m);
-        Reader.EventReceived += ev =>
+        Reader.MessageReceived += async m =>
         {
-            host.Activity.Info("twitch", $"{ev.Type} from {ev.Actor?.DisplayName}", data: ev.Data);
-            return host.Bus.PublishAsync(ev);
+            await host.Chat.IngestAsync(m).ConfigureAwait(false);
+            if (!m.IsSelf && _pyramids.Feed(m) is { } pyramid) await PublishAsync(pyramid).ConfigureAwait(false);
         };
+        Reader.EventReceived += PublishAsync;
+        EventSub.EventReceived += PublishAsync;
+        // Connected and disconnected, for the Connections triggers. Only real changes count.
+        Reader.StatusChanged += s => OnStatus(s, "broadcaster", ref _readerUp);
+        Writer.StatusChanged += s => OnStatus(s, "bot", ref _writerUp);
         // Writer traffic is not ingested: the reader already sees everything in the channel.
+    }
+
+    readonly PyramidWatcher _pyramids = new();
+    bool _readerUp, _writerUp;
+
+    Task PublishAsync(ShowEvent ev)
+    {
+        _host.Activity.Info("twitch", ev.Actor is null ? ev.Type : $"{ev.Type} from {ev.Actor.DisplayName}", data: ev.Data);
+        return _host.Bus.PublishAsync(ev);
+    }
+
+    void OnStatus(ConnectionStatus s, string who, ref bool up)
+    {
+        var nowUp = s.State is ConnectionState.Connected or ConnectionState.ReadOnly;
+        if (nowUp == up) return;
+        up = nowUp;
+        var ev = new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = $"connections.{who}-chat-{(nowUp ? "connected" : "disconnected")}", Channel = s.Channel };
+        _ = PublishAsync(ev);
     }
 
     public TwitchSettings Settings { get; private set; }
     public TwitchAuth Auth { get; }
+
+    /// <summary>Follows, rewards, polls, hype trains and the rest: needs the streamer signed in.</summary>
+    public TwitchEventSub EventSub { get; }
+
+    /// <summary>What a sign-in asks for. The streamer's also lets EventSub listen; the bot only chats.</summary>
+    public static IReadOnlyList<string> ScopesFor(TwitchRole role) =>
+        role == TwitchRole.Bot ? TwitchAuth.ChatScopes : TwitchAuth.ChatScopes.Concat(TwitchEventSub.Scopes).ToArray();
 
     /// <summary>Joins as the streamer (or anonymously) and receives chat.</summary>
     public TwitchChatConnection Reader { get; }
@@ -124,22 +156,31 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
         if (Bot is not null) await Writer.StartAsync(channel, Bot).ConfigureAwait(false);
         else await Writer.StopAsync().ConfigureAwait(false);
+
+        // EventSub listens to your own channel, so it needs your sign-in (not a channel you only read).
+        if (Streamer is not null && string.IsNullOrWhiteSpace(Settings.Channel) || Streamer is not null && string.Equals(Settings.Channel, Streamer.Login, StringComparison.OrdinalIgnoreCase))
+        {
+            await PublishAsync(new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = "connections.broadcaster-authenticated", Channel = Streamer.Login }).ConfigureAwait(false);
+            await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
+        }
+        else await EventSub.StopAsync().ConfigureAwait(false);
         AccountsChanged?.Invoke();
     }
 
     public async Task DisconnectAsync()
     {
+        await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
         await Reader.StopAsync().ConfigureAwait(false);
     }
 
     public Task<DeviceCode> BeginSignInAsync(TwitchRole role = TwitchRole.Streamer, CancellationToken ct = default) =>
-        Auth.StartDeviceFlowAsync(ClientId, TwitchAuth.ChatScopes, ct);
+        Auth.StartDeviceFlowAsync(ClientId, ScopesFor(role), ct);
 
     /// <summary>Waits for approval, saves the account, and reconnects so it takes effect right away.</summary>
     public async Task<TwitchAccount> CompleteSignInAsync(DeviceCode code, TwitchRole role = TwitchRole.Streamer, CancellationToken ct = default)
     {
-        var account = await Auth.CompleteDeviceFlowAsync(ClientId, code, TwitchAuth.ChatScopes, ct, role).ConfigureAwait(false);
+        var account = await Auth.CompleteDeviceFlowAsync(ClientId, code, ScopesFor(role), ct, role).ConfigureAwait(false);
         if (role == TwitchRole.Bot) Bot = account; else Streamer = account;
         _host.Activity.Info("twitch", role == TwitchRole.Bot ? $"Bot account signed in: {account.Login}. Recipes now speak as {account.Login}." : $"Signed in as {account.Login}.");
         if (account.ProfileError is { } why) _host.Activity.Warn("twitch", $"Signed in, but could not load the profile picture and name for {account.Login}: {why}");
@@ -208,6 +249,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);
         await Reader.DisposeAsync().ConfigureAwait(false);
         _http.Dispose();

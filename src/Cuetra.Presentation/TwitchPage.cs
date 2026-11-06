@@ -185,11 +185,28 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
         new TwitchFeature(Glyphs.People, "First Words", "React to each viewer's first message of the stream (event type chat.first).", true),
         new TwitchFeature(Glyphs.Coin, "Subs, resubs and gift subs", "Event types sub, resub and subgift, with months and tier.", true),
         new TwitchFeature(Glyphs.Platforms, "Raids", "Event type raid, with the viewer count.", true),
-        new TwitchFeature(Glyphs.Recipes, "Channel Point Rewards", "Needs Twitch EventSub. Not built yet.", false),
-        new TwitchFeature(Glyphs.Info, "Follows, cheers and hype trains", "Needs Twitch EventSub. Not built yet.", false),
-        new TwitchFeature(Glyphs.Queue, "Polls and predictions", "Not built yet.", false),
-        new TwitchFeature(Glyphs.Settings, "Stream title and category", "Not built yet.", false),
+        new TwitchFeature(Glyphs.Info, "Cheers, announcements, gift bombs, watch streaks", "From chat: cheers with bits, announcements, gift bombs, upgrades, pay it forward, watch streaks and shared chat.", true),
+        new TwitchFeature(Glyphs.Settings, "Chat modes and mod actions", "Slow, follower, emote, sub and unique mode on and off; bans, timeouts, cleared chat and deleted messages; pyramids.", true),
+        new TwitchFeature(Glyphs.Recipes, "Follows and Channel Point Rewards", "Through EventSub while you are signed in: follows, reward redemptions and their updates, automatic rewards.", true),
+        new TwitchFeature(Glyphs.Queue, "Hype trains, polls, predictions, goals, charity", "Through EventSub, with every level, choice, outcome and amount as variables.", true),
+        new TwitchFeature(Glyphs.Platforms, "Stream online, offline, title and category, ads, viewers", "Through EventSub, plus the viewer count every minute while live.", true),
+        new TwitchFeature(Glyphs.People, "Mods, VIPs, shoutouts, shield mode, unban requests, AutoMod", "Through EventSub. Needs your own channel, not one you only read.", true),
+        new TwitchFeature(Glyphs.Chat, "Whispers, guest star, power ups, emote add-ons", "Not received live yet. They work with Simulate.", false),
     };
+
+    /// <summary>What EventSub is doing now, and what a sign-in from before is missing.</summary>
+    public string EventSubText
+    {
+        get
+        {
+            var es = _s.Twitch.EventSub;
+            if (!es.IsRunning) return "EventSub starts when you are signed in as the streamer and connected.";
+            if (!es.IsConnected) return "EventSub is connecting...";
+            var text = $"EventSub is listening for {es.Subscribed.Count} kinds of Twitch event.";
+            return es.MissingScopes.Count == 0 ? text
+                : text + " Some are off because you signed in before Cuetra asked for them: sign out and sign in again to turn them on.";
+        }
+    }
 
     public RelayCommand CancelSignIn { get; }
     public RelayCommand CopyLink { get; }
@@ -204,7 +221,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     public Action? OpenFirstWords { get; set; }
     public RelayCommand ShowFirstWords => new(() => OpenFirstWords?.Invoke());
 
-    public override void OnShown() => Raise(nameof(FirstWordsText));
+    public override void OnShown() { Raise(nameof(FirstWordsText)); Raise(nameof(EventSubText)); }
 
     public void SaveEdits()
     {
@@ -296,6 +313,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
         Raise(nameof(SpeaksAs));
         Raise(nameof(NeedsClientId));
         Raise(nameof(FirstWordsText));
+        Raise(nameof(EventSubText));
     }
 
     internal void Fail(Exception ex) => _ui.Post(() => Message = ex.Message);

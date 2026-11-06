@@ -148,7 +148,7 @@ public class TwitchConnectionTests
         Assert.False(conn.IsRunning);
     }
 
-    static async Task WaitUntil(Func<bool> condition, int timeoutMs = 5000)
+    internal static async Task WaitUntil(Func<bool> condition, int timeoutMs = 5000)
     {
         var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (!condition())
@@ -158,7 +158,7 @@ public class TwitchConnectionTests
         }
     }
 
-    sealed class FakeTwitchServer : IAsyncDisposable
+    internal sealed class FakeTwitchServer : IAsyncDisposable
     {
         readonly HttpListener _listener = new();
         readonly Channel<string> _received = Channel.CreateUnbounded<string>();

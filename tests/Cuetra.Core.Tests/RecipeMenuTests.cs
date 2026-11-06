@@ -257,7 +257,9 @@ public class VariablesPageTests
             Assert.Equal("Bot account", page.Bot.RoleText);
             Assert.NotNull(page.Streamer.BuildMenu().Find("Copy sign-in link"));
             Assert.Contains(page.Features, f => f.Name == "First Words" && f.Works);
-            Assert.Contains(page.Features, f => f.Name == "Channel Point Rewards" && !f.Works);
+            Assert.Contains(page.Features, f => f.Name == "Follows and Channel Point Rewards" && f.Works);
+            Assert.Contains(page.Features, f => !f.Works);   // still honest about what does not arrive live
+            Assert.Contains("EventSub starts when you are signed in", page.EventSubText);
 
             page.Streamer.Account = new TwitchAccount { Login = "redgear", UserId = "1", DisplayName = "RedGear", BroadcasterType = "affiliate", Scopes = { "chat:read" } };
             Assert.Equal("RedGear", page.Streamer.Name);

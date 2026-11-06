@@ -56,6 +56,14 @@ public sealed class ViewerGroups
 
     public event Action? Changed;
 
+    /// <summary>A group was added or removed, or a viewer joined or left one: (what, group, viewer login or null).</summary>
+    public event Action<string, string, string?>? GroupChanged;
+
+    void TellGroup(string what, string group, string? login)
+    {
+        try { GroupChanged?.Invoke(what, group, login); } catch (Exception ex) { _activity.Warn("groups", $"Reacting to {group} changing failed: {ex.Message}"); }
+    }
+
     public IReadOnlyList<ViewerGroup> Custom { get { lock (_gate) return _custom.ToArray(); } }
 
     /// <summary>Your groups first, then the automatic ones, Everyone last.</summary>
@@ -86,6 +94,7 @@ public sealed class ViewerGroups
         lock (_gate) { _custom.Add(g); Save(); }
         _activity.Info("groups", $"Created the viewer group {name}.");
         Raise();
+        TellGroup("added", name, null);
         return g;
     }
 
@@ -107,7 +116,7 @@ public sealed class ViewerGroups
     {
         bool removed;
         lock (_gate) { removed = _custom.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) > 0; if (removed) Save(); }
-        if (removed) { _activity.Info("groups", $"Deleted the viewer group {name}."); Raise(); }
+        if (removed) { _activity.Info("groups", $"Deleted the viewer group {name}."); Raise(); TellGroup("removed", name, null); }
         return removed;
     }
 
@@ -126,6 +135,7 @@ public sealed class ViewerGroups
         }
         _activity.Info("groups", $"Added {login} to {group}.");
         Raise();
+        TellGroup("users-added", group, login);
     }
 
     public void Remove(string group, string platform, string userIdOrLogin)
@@ -137,7 +147,7 @@ public sealed class ViewerGroups
             removed = g?.Members.RemoveAll(m => m.Platform == platform && (m.UserId == userIdOrLogin || string.Equals(m.Login, userIdOrLogin, StringComparison.OrdinalIgnoreCase))) > 0;
             if (removed) Save();
         }
-        if (removed) Raise();
+        if (removed) { Raise(); TellGroup("users-removed", group, userIdOrLogin); }
     }
 
     /// <summary>Fills in ids for members added by login, once they show up. Called for each chatter.</summary>

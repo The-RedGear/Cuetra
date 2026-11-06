@@ -63,9 +63,11 @@ public class AllTriggersTests
     [Fact]
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
-        // 9 built in, plus the 439 from docs/streamerbot-triggers.md that Cuetra does not receive live yet.
+        // 9 built in, plus the 439 more from docs/streamerbot-triggers.md. 102 of those arrive live
+        // (Twitch chat, Twitch EventSub, Cuetra itself); the rest are simulate only for now.
         Assert.Equal(448, Catalog.Triggers.Count);
-        Assert.Equal(439, Catalog.Triggers.Count(t => !t.Live));
+        Assert.Equal(337, Catalog.Triggers.Count(t => !t.Live));
+        Assert.Equal(102, Catalog.Triggers.Count(t => t.Via is not null));
         Assert.Equal(Catalog.Triggers.Count, Catalog.Triggers.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(Catalog.Triggers.Where(t => !t.Live), t => Assert.False(string.IsNullOrEmpty(t.Group)));
 

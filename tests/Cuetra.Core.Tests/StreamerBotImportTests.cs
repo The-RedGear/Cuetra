@@ -18,7 +18,8 @@ public class StreamerBotImportTests
             "triggers": [
               { "id": "t1", "type": 401, "enabled": true, "commandId": "c1" },
               { "id": "t2", "type": 101, "enabled": true },
-              { "id": "t3", "type": 99804, "enabled": true }
+              { "id": "t3", "type": 99804, "enabled": true },
+              { "id": "t4", "type": 14004, "enabled": true }
             ],
             "subActions": [
               { "id": "s3", "type": 10, "index": 2, "enabled": true, "text": "Deaths: ~deaths~" },
@@ -73,10 +74,10 @@ public class StreamerBotImportTests
         Assert.True(death.ExcludeFromHistory);
         Assert.Equal(5, death.Cooldown!.GlobalSeconds);
 
-        Assert.Equal(2, death.Triggers.Count);
+        Assert.Equal(3, death.Triggers.Count);
         var cmd = death.Triggers[0];
         Assert.Equal("!death", cmd.Command);
-        // Follow is in Cuetra's trigger list (not received live yet), so it comes over as a real trigger.
+        // Follow and OBS Scene Changed are in Cuetra's trigger list, so they come over as real triggers.
         Assert.Equal(("twitch", "channel.follow"), (death.Triggers[1].Source, death.Triggers[1].Type));
         Assert.Equal(new[] { "!d" }, cmd.Aliases!.ToArray());
 
@@ -99,7 +100,8 @@ public class StreamerBotImportTests
 
         var note = p.NoteFor("Recipe", "death-counter")!;
         Assert.Contains("Spotify Connected", note);
-        Assert.Contains("Twitch > Channel > Follow came over, but Cuetra does not receive it live yet", note);
+        Assert.Contains("OBS Studio > General > OBS Scene Changed came over, but Cuetra does not receive it live yet", note);
+        Assert.DoesNotContain("Follow", note);   // follows arrive live through Twitch EventSub
         Assert.Contains("Play Sound", note);
         Assert.Contains("timer", p.GeneralNote);
         Assert.Null(p.NoteFor("Recipe", "announce-reset"));

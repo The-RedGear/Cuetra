@@ -133,18 +133,30 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         set => ListWidth = value;
     }
 
-    double ColumnScale
+    /// <summary>Room for the Trigger and Queue columns together.</summary>
+    double ColumnRoom => Math.Max(0, ListWidthShown - RowChrome - OnColumn - NameMin);
+
+    /// <summary>A column's width on screen: as saved, or both shrunk in proportion when they do not fit.</summary>
+    double Shown(double mine, double other)
     {
-        get
-        {
-            var room = ListWidthShown - RowChrome - OnColumn - NameMin;
-            var want = _triggerColumn + _queueColumn;
-            return want <= 0 || room >= want ? 1 : Math.Max(0, room) / want;
-        }
+        var room = ColumnRoom;
+        return mine + other <= room || mine + other <= 0 ? mine : Math.Floor(room * mine / (mine + other));
     }
 
-    public double TriggerColumnShown { get => Math.Floor(_triggerColumn * ColumnScale); set => TriggerColumnWidth = value / Math.Max(0.01, ColumnScale); }
-    public double QueueColumnShown { get => Math.Floor(_queueColumn * ColumnScale); set => QueueColumnWidth = value / Math.Max(0.01, ColumnScale); }
+    /// <summary>
+    /// The saved width that shows as the given width, the exact inverse of Shown, so a drag lands
+    /// where the mouse is even while the columns are squeezed.
+    /// </summary>
+    double FromShown(double shown, double other)
+    {
+        var room = ColumnRoom;
+        if (shown + other <= room) return shown;
+        shown = Math.Min(shown, room - 20);
+        return shown <= 0 ? 0 : shown * other / (room - shown);
+    }
+
+    public double TriggerColumnShown { get => Shown(_triggerColumn, _queueColumn); set => TriggerColumnWidth = FromShown(value, _queueColumn); }
+    public double QueueColumnShown { get => Shown(_queueColumn, _triggerColumn); set => QueueColumnWidth = FromShown(value, _triggerColumn); }
 
     void RaiseShown()
     {
@@ -786,9 +798,12 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool HasVariables => VariablesText.Length > 0;
 
     /// <summary>Shown for triggers Cuetra does not receive live yet.</summary>
-    public string? LiveNote => _info is { Live: false } i
-        ? $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built."
-        : null;
+    public string? LiveNote => _info switch
+    {
+        { Live: false } i => $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built.",
+        { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Platforms > Twitch so Cuetra can ask Twitch for it.",
+        _ => null,
+    };
 
     static string SourceName(string? source) => source switch
     {

@@ -138,12 +138,22 @@ public static class DragRows
         else ShowAdorner(container, place);
     }
 
+    static DateTime _lastScroll;
+
+    /// <summary>
+    /// Near the top or bottom edge the list scrolls, a step at a time and no faster than about ten
+    /// steps a second, so it never races away (DragOver fires on every tiny mouse move).
+    /// </summary>
     static void AutoScroll(ItemsControl list, DragEventArgs e)
     {
         if (FindChild<ScrollViewer>(list) is not { } sv) return;
         var y = e.GetPosition(sv).Y;
-        if (y < 28) sv.LineUp();
-        else if (y > sv.ActualHeight - 28) sv.LineDown();
+        var edge = Math.Min(24, sv.ActualHeight / 6);
+        if (y >= edge && y <= sv.ActualHeight - edge) return;
+        if (DateTime.UtcNow - _lastScroll < TimeSpan.FromMilliseconds(90)) return;
+        _lastScroll = DateTime.UtcNow;
+        if (y < edge) sv.ScrollToVerticalOffset(Math.Max(0, sv.VerticalOffset - (sv.CanContentScroll ? 1 : 24)));
+        else sv.ScrollToVerticalOffset(sv.VerticalOffset + (sv.CanContentScroll ? 1 : 24));
     }
 
     static void ShowAdorner(FrameworkElement container, DropPlace place)

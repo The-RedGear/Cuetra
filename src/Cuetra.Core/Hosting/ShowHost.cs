@@ -44,8 +44,63 @@ public sealed class ShowHost : IAsyncDisposable
             Activity.Info("host", "Installed starter recipes and Cog Coins. Open UserData/Recipes to see how they work.");
 
         ReloadRecipes();
+        WireCuetraEvents();
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
+        _ = PublishCuetraAsync("cuetra-started", null);
     }
+
+    // ------------------------------------------------------------------ Cuetra's own triggers
+
+    // A recipe that changes a variable on "variable updated" would loop forever. Past this many events
+    // for one name in a second, the rest are dropped (once, with a warning).
+    const int VariableEventsPerSecond = 20;
+    readonly Dictionary<string, (DateTimeOffset Window, int Count)> _variableEvents = new(StringComparer.OrdinalIgnoreCase);
+
+    void WireCuetraEvents()
+    {
+        Runtime.CommandCooldown += ev => _ = Bus.PublishAsync(ev);
+        Variables.VariableChanged += c =>
+        {
+            var key = (c.Viewer is null ? "global:" : "viewer:") + c.Name;
+            var now = DateTimeOffset.UtcNow;
+            lock (_variableEvents)
+            {
+                var (window, count) = _variableEvents.GetValueOrDefault(key);
+                if (now - window > TimeSpan.FromSeconds(1)) (window, count) = (now, 0);
+                count++;
+                _variableEvents[key] = (window, count);
+                if (count == VariableEventsPerSecond + 1)
+                    Activity.Warn("variable", $"{c.Name} changed more than {VariableEventsPerSecond} times in a second, probably a recipe reacting to its own change. Its variable triggers are paused for a moment.");
+                if (count > VariableEventsPerSecond) return;
+            }
+            var type = c.Viewer is not null ? "global-variables.user-global-variable-updated"
+                : c.Kind switch
+                {
+                    VariableChangeKind.Created => "global-variables.global-variable-created",
+                    VariableChangeKind.Deleted => "global-variables.global-variable-deleted",
+                    _ => "global-variables.global-variable-updated",
+                };
+            var data = new Dictionary<string, object?>
+            {
+                ["global.name"] = c.Name, ["global.value"] = c.NewValue, ["global.newValue"] = c.NewValue, ["global.oldValue"] = c.OldValue,
+                ["global.persisted"] = c.Remembered, ["global.lastWrite"] = now.ToString("o"),
+            };
+            if (c.Viewer is { } v)
+            {
+                data["global.userId"] = v.UserId; data["global.userType"] = v.Platform; data["global.userLogin"] = v.Login; data["global.userName"] = v.Login;
+            }
+            _ = PublishCuetraAsync(type, data);
+        };
+        Groups.GroupChanged += (what, group, login) =>
+        {
+            var data = new Dictionary<string, object?> { ["group.id"] = group, ["group.name"] = group };
+            if (login is not null) { data["group.user.count"] = 1; data["group.user0.userName"] = login; data["group.user0.user"] = login; }
+            _ = PublishCuetraAsync("groups." + what, data);
+        };
+    }
+
+    Task PublishCuetraAsync(string type, Dictionary<string, object?>? data) =>
+        Bus.PublishAsync(new ShowEvent { Source = "cuetra", Type = type, Data = data ?? new() });
 
     public UserDataPaths Paths { get; }
     public ActivityLog Activity { get; }

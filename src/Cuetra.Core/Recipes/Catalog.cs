@@ -25,6 +25,12 @@ public sealed record TriggerInfo(string Id, string Category, string Title, strin
     /// </summary>
     public bool Live { get; init; } = true;
 
+    /// <summary>
+    /// How it arrives live: "twitch-chat" (the Twitch chat connection), "twitch-eventsub" (Twitch
+    /// EventSub, needs the streamer signed in) or "cuetra" (Cuetra itself). Null for the built-in ones.
+    /// </summary>
+    public string? Via { get; init; }
+
     /// <summary>The run variables this trigger gives a recipe, without percent signs.</summary>
     public IReadOnlyList<string> Variables { get; init; } = Array.Empty<string>();
 
@@ -186,7 +192,8 @@ public static class Catalog
             yield return new TriggerInfo($"{c[3]}:{c[4]}", c[0], c[2], c[8], TriggerKind.Event, c[4], c[3])
             {
                 Group = c[1],
-                Live = false,
+                Via = c.Length > 10 && c[10].Length > 0 ? c[10] : null,
+                Live = c.Length > 10 && c[10].Length > 0,
                 Since = c[5].Length > 0 ? c[5] : null,
                 Variables = List(c[6]),
                 Shared = List(c[7]),

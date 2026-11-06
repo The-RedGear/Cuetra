@@ -14,6 +14,12 @@ public sealed record IrcMessage(
     /// <summary>The last parameter, which for PRIVMSG is the message text.</summary>
     public string? Trailing => Params.Count > 0 ? Params[^1] : null;
 
+    /// <summary>
+    /// The text after the channel, for channel commands (PRIVMSG #chan :text). Null when there is none,
+    /// so "USERNOTICE #chan" with no message is not mistaken for the text "#chan".
+    /// </summary>
+    public string? Text => Params.Count > 1 ? Params[^1] : null;
+
     public string Tag(string name) => Tags.TryGetValue(name, out var v) ? v : "";
 
     /// <summary>Login from a prefix like ":alice!alice@alice.tmi.twitch.tv".</summary>

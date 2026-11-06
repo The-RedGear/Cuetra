@@ -29,6 +29,8 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     string _selfDisplay = "";
     string? _selfColor;
     bool _isModHere;
+    // Chat modes as last seen in ROOMSTATE, so a change can raise On, Off and Changed events.
+    readonly Dictionary<string, string> _room = new(StringComparer.Ordinal);
     volatile bool _joined;
 
     /// <param name="endpoint">Override only for tests; defaults to Twitch's chat server.</param>
@@ -214,6 +216,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 return LineOutcome.None;
 
             case "ROOMSTATE":
+                await RoomStateAsync(msg).ConfigureAwait(false);
                 if (!_joined)
                 {
                     _joined = true;
@@ -236,12 +239,33 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
 
             case "PRIVMSG":
                 await RaiseMessageAsync(ToChatMessage(msg)).ConfigureAwait(false);
+                if (ParseInt(msg.Tag("bits")) is > 0 and var bits)
+                    await RaiseEventAsync(Event(msg, "chat.cheer", ("bits", bits), ("message", msg.Text ?? ""))).ConfigureAwait(false);
+                return LineOutcome.None;
+
+            case "CLEARCHAT":
+                // No user: the whole chat was cleared. With a ban-duration: a timeout. Otherwise a ban.
+                if (string.IsNullOrEmpty(msg.Text))
+                    await RaiseEventAsync(ChannelEvent("moderation.chat-cleared")).ConfigureAwait(false);
+                else
+                {
+                    var target = msg.Text!;
+                    var duration = msg.Tag("ban-duration");
+                    var banned = Event(msg, duration.Length > 0 ? "moderation.user-timed-out" : "moderation.user-banned",
+                        ("user", target), ("userName", target), ("userId", msg.Tag("target-user-id")), ("duration", ParseInt(duration)), ("createdAt", ParseTimestamp(msg.Tag("tmi-sent-ts")).ToString("o")));
+                    await RaiseEventAsync(banned with { Actor = new Actor(PlatformName, NullIfEmpty(msg.Tag("target-user-id")) ?? target, target, target, Array.Empty<string>()) }).ConfigureAwait(false);
+                }
+                return LineOutcome.None;
+
+            case "CLEARMSG":
+                await RaiseEventAsync(Event(msg, "moderation.chat-message-deleted",
+                    ("targetMessageId", msg.Tag("target-msg-id")), ("message", msg.Text ?? ""), ("user", msg.Tag("login")), ("userName", msg.Tag("login")))).ConfigureAwait(false);
                 return LineOutcome.None;
 
             case "USERNOTICE":
                 if (ToShowEvent(msg) is { } ev && EventReceived is { } handler)
                     await handler(ev).ConfigureAwait(false);
-                if (!string.IsNullOrEmpty(msg.Trailing))
+                if (!string.IsNullOrEmpty(msg.Text))
                     await RaiseMessageAsync(ToChatMessage(msg)).ConfigureAwait(false);
                 return LineOutcome.None;
 
@@ -255,7 +279,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
         var login = NullIfEmpty(msg.Tag("login")) ?? msg.Nick ?? "unknown";
         var display = NullIfEmpty(msg.Tag("display-name")) ?? login;
         var userId = NullIfEmpty(msg.Tag("user-id")) ?? login;
-        var text = msg.Trailing ?? "";
+        var text = msg.Text ?? "";
         // /me messages arrive wrapped in CTCP ACTION.
         if (text.StartsWith("\u0001ACTION ", StringComparison.Ordinal) && text.EndsWith('\u0001')) text = text[8..^1];
         var channel = msg.Params.Count > 0 ? msg.Params[0].TrimStart('#') : _channel;
@@ -294,8 +318,37 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 type = EventTypes.Raid;
                 data["viewers"] = ParseInt(msg.Tag("msg-param-viewerCount"));
                 break;
+            case "sharedchatnotice":
+                // Something in another channel of a shared chat session. The real kind is in source-msg-id.
+                var inner = msg.Tag("source-msg-id");
+                type = inner switch
+                {
+                    "sub" => "shared-chat.sub",
+                    "resub" => "shared-chat.resub",
+                    "subgift" => "shared-chat.sub-gift",
+                    "submysterygift" => "shared-chat.community-sub-gift",
+                    "announcement" => "shared-chat.announcement",
+                    "giftpaidupgrade" => "shared-chat.gift-paid-upgrade",
+                    "primepaidupgrade" => "shared-chat.prime-paid-upgrade",
+                    "standardpayforward" or "communitypayforward" => "shared-chat.pay-it-forward",
+                    _ => "usernotice.sharedchat." + inner,
+                };
+                data["fromSharedChat"] = true;
+                Notice(msg, inner, data);
+                break;
             default:
-                type = "usernotice." + msgId;
+                type = msgId switch
+                {
+                    "announcement" => "general.announcement",
+                    "submysterygift" => "subscriptions.gift-bomb",
+                    "giftpaidupgrade" or "anongiftpaidupgrade" => "subscriptions.gift-paid-upgrade",
+                    "primepaidupgrade" => "subscriptions.prime-paid-upgrade",
+                    "standardpayforward" or "communitypayforward" => "subscriptions.pay-it-forward",
+                    "bitsbadgetier" => "chat.bits-badge-tier",
+                    "viewermilestone" when msg.Tag("msg-param-category") == "watch-streak" => "chat.watch-streak",
+                    _ => "usernotice." + msgId,
+                };
+                Notice(msg, msgId, data);
                 break;
         }
         var chat = ToChatMessage(msg);
@@ -307,9 +360,113 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
             At = chat.At,
             Actor = chat.Author,
             Channel = chat.Channel,
-            Text = string.IsNullOrEmpty(msg.Trailing) ? null : msg.Trailing,
+            Text = string.IsNullOrEmpty(msg.Text) ? null : msg.Text,
             Data = data,
         };
+    }
+
+    /// <summary>The Streamer.bot variable names for the USERNOTICE kinds beyond sub, resub, gift and raid.</summary>
+    static void Notice(IrcMessage msg, string kind, Dictionary<string, object?> data)
+    {
+        switch (kind)
+        {
+            case "sub":
+            case "resub":
+                data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                data["cumulative"] = ParseInt(msg.Tag("msg-param-cumulative-months"));
+                data["monthStreak"] = ParseInt(msg.Tag("msg-param-streak-months"));
+                break;
+            case "subgift":
+                data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                data["recipientUser"] = msg.Tag("msg-param-recipient-display-name");
+                data["recipientUserName"] = msg.Tag("msg-param-recipient-user-name");
+                data["recipientId"] = msg.Tag("msg-param-recipient-id");
+                break;
+            case "submysterygift":
+                data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                data["gifts"] = ParseInt(msg.Tag("msg-param-mass-gift-count"));
+                data["totalGifts"] = ParseInt(msg.Tag("msg-param-sender-count"));
+                data["anonymous"] = msg.Tag("login") is "ananonymousgifter" or "";
+                break;
+            case "announcement":
+                data["announceColor"] = msg.Tag("msg-param-color");
+                data["message"] = msg.Text ?? "";
+                break;
+            case "primepaidupgrade":
+                data["upgradeTier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                break;
+            case "bitsbadgetier":
+                data["tier"] = ParseInt(msg.Tag("msg-param-threshold"));
+                break;
+            case "viewermilestone":
+                data["watchStreak"] = ParseInt(msg.Tag("msg-param-value"));
+                data["channelPointsAwarded"] = ParseInt(msg.Tag("msg-param-copoReward"));
+                data["watchStreakId"] = msg.Tag("msg-param-id");
+                break;
+        }
+    }
+
+    ShowEvent Event(IrcMessage msg, string type, params (string Key, object? Value)[] data)
+    {
+        var chat = ToChatMessage(msg);
+        var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in data) d[k] = v;
+        return new ShowEvent { Id = chat.Id, Source = PlatformName, Type = type, At = chat.At, Actor = chat.Author, Channel = chat.Channel, Data = d };
+    }
+
+    /// <summary>Events about the channel itself (chat modes): no viewer did them.</summary>
+    ShowEvent ChannelEvent(string type, params (string Key, object? Value)[] data)
+    {
+        var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in data) d[k] = v;
+        return new ShowEvent { Source = PlatformName, Type = type, Channel = _channel, Data = d };
+    }
+
+    async Task RaiseEventAsync(ShowEvent ev)
+    {
+        if (EventReceived is { } handler) await handler(ev).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// ROOMSTATE carries the chat modes. The first one after joining only records them; later ones
+    /// (a mod typed /slow 30) raise On, Off and Changed, the way Streamer.bot does.
+    /// </summary>
+    async Task RoomStateAsync(IrcMessage msg)
+    {
+        foreach (var key in new[] { "emote-only", "followers-only", "slow", "subs-only", "r9k" })
+        {
+            if (!msg.Tags.TryGetValue(key, out var now)) continue;
+            var had = _room.TryGetValue(key, out var before);
+            _room[key] = now;
+            if (!_joined || !had || before == now) continue;
+            switch (key)
+            {
+                case "emote-only":
+                    await RaiseEventAsync(ChannelEvent(now == "1" ? "chat.mode.emote-mode-on" : "chat.mode.emote-mode-off", ("emoteMode", now == "1"))).ConfigureAwait(false);
+                    break;
+                case "subs-only":
+                    await RaiseEventAsync(ChannelEvent(now == "1" ? "chat.mode.subscriber-mode-on" : "chat.mode.subscriber-mode-off", ("subscriberOnly", now == "1"))).ConfigureAwait(false);
+                    break;
+                case "r9k":
+                    await RaiseEventAsync(ChannelEvent(now == "1" ? "chat.mode.unique-mode-on" : "chat.mode.unique-mode-off", ("uniqueMode", now == "1"))).ConfigureAwait(false);
+                    break;
+                case "followers-only":
+                {
+                    // -1 off, 0 or more: on, with that many minutes of following needed.
+                    bool wasOn = before != "-1", isOn = now != "-1";
+                    var type = isOn && !wasOn ? "chat.mode.follower-mode-on" : !isOn ? "chat.mode.follower-mode-off" : "chat.mode.follower-mode-changed";
+                    await RaiseEventAsync(ChannelEvent(type, ("followerMode", isOn), ("followerModeDuration", isOn ? ParseInt(now) : 0))).ConfigureAwait(false);
+                    break;
+                }
+                case "slow":
+                {
+                    bool wasOn = before != "0", isOn = now != "0";
+                    var type = isOn && !wasOn ? "chat.mode.slow-mode-on" : !isOn ? "chat.mode.slow-mode-off" : "chat.mode.slow-mode-changed";
+                    await RaiseEventAsync(ChannelEvent(type, ("slowMode", isOn), ("slowModeWaitTime", isOn ? ParseInt(now) : 0))).ConfigureAwait(false);
+                    break;
+                }
+            }
+        }
     }
 
     public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct)

@@ -153,6 +153,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 if (!PassCooldown(recipe, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    if (trigger.Kind == TriggerKind.Command) TellCooldown(recipe, trigger, ev, wait);
                     break;
                 }
 
@@ -161,6 +162,29 @@ public sealed class RecipeRuntime : IAsyncDisposable
             }
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>A command was used while its recipe was on cooldown (the Command Cooldown trigger).</summary>
+    public event Action<ShowEvent>? CommandCooldown;
+
+    void TellCooldown(Recipe recipe, Trigger trigger, ShowEvent ev, TimeSpan wait)
+    {
+        if (CommandCooldown is not { } handler) return;
+        var left = (int)Math.Ceiling(wait.TotalSeconds);
+        handler(new ShowEvent
+        {
+            Source = "cuetra",
+            Type = "commands.command-cooldown",
+            Actor = ev.Actor,
+            Channel = ev.Channel,
+            Text = ev.Text,
+            Simulated = ev.Simulated,
+            Data = new Dictionary<string, object?>
+            {
+                ["command"] = trigger.Command, ["commandId"] = recipe.Id, ["commandSource"] = ev.Source, ["commandType"] = "chat",
+                ["cooldownLeft"] = left, ["recipeName"] = recipe.Name,
+            },
+        });
     }
 
     static Dictionary<string, object?> SkipData(Recipe recipe, ShowEvent ev) => new() { ["eventId"] = ev.Id, ["recipeId"] = recipe.Id };

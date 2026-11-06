@@ -2,7 +2,13 @@
 
 ## Your account (all you need)
 
-Open **Platforms > Twitch** and press **Sign in with Twitch** on the Broadcaster account card. Your browser opens on Twitch's page with the code already filled in; press **Authorize**. That's it: Cuetra joins your own channel, reads chat, subs and raids, and recipes can reply as you. The sign-in is stored encrypted for your Windows user in `UserData/Secrets/twitch-account.secret`, and Cuetra reconnects by itself next time.
+Open **Platforms > Twitch** and press **Sign in with Twitch** on the Broadcaster account card. Your browser opens on Twitch's page with the code already filled in; press **Authorize**. That's it: Cuetra joins your own channel, reads chat, subs, raids, cheers and mod actions, connects to Twitch EventSub for follows, channel point rewards, hype trains, polls, predictions and the rest, and recipes can reply as you. The sign-in is stored encrypted for your Windows user in `UserData/Secrets/twitch-account.secret`, and Cuetra reconnects by itself next time.
+
+## Signed in before EventSub was added?
+
+Twitch only sends follows, rewards, polls and the like to apps you gave permission to. A sign-in from before Cuetra asked for those permissions still chats, but those events stay off, and Activity lists what is missing. Press **Log out** on the Broadcaster card and sign in again; Twitch shows the new list of permissions once. The Twitch page says how many kinds of event EventSub is listening for.
+
+EventSub only runs for your own channel. If you set a different channel under Advanced to just read it, chat events still work, EventSub does not.
 
 ## Bot account (optional)
 

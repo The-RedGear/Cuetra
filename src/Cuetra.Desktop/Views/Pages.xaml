@@ -881,6 +881,7 @@
 
                 <!-- What Cuetra can do with Twitch -->
                 <TextBlock Text="Twitch features" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{Binding EventSubText}" Style="{StaticResource RowText}" Margin="0,0,0,8" TextWrapping="Wrap" />
                 <Border Style="{StaticResource Panel}" Padding="0">
                     <ItemsControl ItemsSource="{Binding Features}">
                         <ItemsControl.ItemTemplate>

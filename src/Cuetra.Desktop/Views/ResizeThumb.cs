@@ -26,12 +26,27 @@ public sealed class ResizeThumb : Thumb
     public Orientation Orientation { get => (Orientation)GetValue(OrientationProperty); set => SetValue(OrientationProperty, value); }
     public ICommand? Completed { get => (ICommand?)GetValue(CompletedProperty); set => SetValue(CompletedProperty, value); }
 
+    double _startValue;
+    Point _startMouse;
+
     public ResizeThumb()
     {
         UpdateCursor();
-        DragDelta += (_, e) => Value = Math.Max(0, Value + (Orientation == Orientation.Horizontal ? e.HorizontalChange : e.VerticalChange));
+        // Measured from where the drag started, in window coordinates, not added up step by step.
+        // Adding up WPF's per-move change runs away whenever the size is held at a limit or the handle
+        // does not move exactly with the edge, which made dragging jumpy and hard to control.
+        DragStarted += (_, _) => { _startValue = Value; _startMouse = MouseInWindow(); };
+        DragDelta += (_, _) =>
+        {
+            var now = MouseInWindow();
+            var moved = Orientation == Orientation.Horizontal ? now.X - _startMouse.X : now.Y - _startMouse.Y;
+            var next = Math.Max(0, Math.Round(_startValue + moved));
+            if (Math.Abs(next - Value) >= 1) Value = next;
+        };
         DragCompleted += (_, _) => { if (Completed?.CanExecute(null) == true) Completed.Execute(null); };
     }
+
+    Point MouseInWindow() => Mouse.GetPosition(Window.GetWindow(this) ?? (IInputElement)this);
 
     void UpdateCursor() => Cursor = Orientation == Orientation.Horizontal ? Cursors.SizeWE : Cursors.SizeNS;
 }
