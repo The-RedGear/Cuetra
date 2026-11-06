@@ -13,21 +13,25 @@ public class EditorDialogTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
+            session.Host.Iconify = new Core.Icons.IconifyClient(new HttpClient(new FakeIconify()));
             ui.Answers.Enqueue(dlg =>
             {
                 var e = (RecipeEditorDialog)dlg;
                 e.FindIcons.Execute(null);
                 Assert.Contains("https://icones.js.org/", ui.Opened);
 
-                e.ImportSvg = "not svg";
-                e.ImportIcon.Execute(null);
-                Assert.Contains("<svg", e.ImportError);
+                void Import(string text) { e.ImportInput = text; e.ImportIcon.ExecuteAsync().GetAwaiter().GetResult(); }
 
-                e.ImportName = "Triangle";
-                e.ImportSvg = Svg;
-                e.ImportIcon.Execute(null);
+                Import("not an icon");
+                Assert.Contains("not an icon code", e.ImportError);
+
+                Import("mdi:nope");                  // the fake Iconify knows only mdi:triangle
+                Assert.Contains("no icon called mdi:nope", e.ImportError);
+
+                Import("https://icones.js.org/collection/mdi?icon=mdi:triangle");
                 Assert.Null(e.ImportError);
-                Assert.Equal("custom:triangle", e.Icon);
+                Assert.Equal("custom:mdi-triangle", e.Icon);
+                Assert.Equal("", e.ImportInput);
                 Assert.True(e.SelectedIcon!.IsCustom);
                 Assert.NotNull(e.IconImage.Custom);
 
@@ -42,11 +46,61 @@ public class EditorDialogTests
             shell.Recipes.EditRecipe(shell.Recipes.Items.Single(r => r.Id == "hello"));
 
             var r = session.Host.Runtime.Find("hello")!;
-            Assert.Equal("custom:triangle", r.Icon);
+            Assert.Equal("custom:mdi-triangle", r.Icon);
             Assert.Equal("#3BA7FF", r.Color);
             Assert.True(r.AlwaysRun && r.Random && r.Concurrent && r.ExcludeFromHistory);
             Assert.NotNull(shell.Recipes.Items.Single(x => x.Id == "hello").Image.Custom);
         }
+    }
+
+    /// <summary>Answers like api.iconify.design: SVG for mdi/triangle, 404 for anything else.</summary>
+    sealed class FakeIconify : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath == "/mdi/triangle.svg"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(Svg) }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("404") });
+    }
+
+    [Fact]
+    public async Task Browse_adds_an_svg_file_and_pasted_svg_still_works()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var file = Path.Combine(d.Paths.Root, "My Sword.svg");
+            File.WriteAllText(file, Svg);
+            ui.NextOpenPath = file;
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (RecipeEditorDialog)dlg;
+                e.BrowseIcon.Execute(null);
+                Assert.Equal("custom:my-sword", e.Icon);
+
+                e.ImportInput = Svg;
+                e.ImportIcon.ExecuteAsync().GetAwaiter().GetResult();
+                Assert.Equal("custom:icon-1", e.Icon);
+
+                // Picking a color with the sliders writes the hex; typing a hex moves the sliders.
+                e.Hue = 0; e.Saturation = 100; e.Brightness = 100;
+                Assert.Equal("#FF0000", e.Color);
+                e.Color = "#3BA7FF";
+                Assert.InRange(e.Hue, 205, 207);
+                e.Cancel.Execute(null);
+            });
+            shell.Recipes.EditRecipe(shell.Recipes.Items.First());
+            Assert.NotNull(session.Host.Icons.Get("my-sword"));
+        }
+    }
+
+    [Fact]
+    public void Icon_codes_are_read_from_codes_and_links()
+    {
+        Assert.Equal(("mdi", "cog"), Core.Icons.IconifyClient.ParseCode(" mdi:cog "));
+        Assert.Equal(("material-symbols", "home-outline"), Core.Icons.IconifyClient.ParseCode("material-symbols/home-outline"));
+        Assert.Equal(("ph", "sword-bold"), Core.Icons.IconifyClient.ParseCode("https://icones.js.org/collection/ph?icon=ph:sword-bold"));
+        Assert.Null(Core.Icons.IconifyClient.ParseCode("cog"));
+        Assert.Null(Core.Icons.IconifyClient.ParseCode("mdi:co g"));
     }
 
     [Fact]

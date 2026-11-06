@@ -369,7 +369,7 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     public void EditRecipe(RecipeRow row)
     {
-        var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _ui.OpenUrl);
+        var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _s.Host.Iconify, _ui);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) { _s.Host.ReloadRecipes(); return; }
         if (!string.IsNullOrEmpty(row.Recipe.Group)) { EnsureGroup(row.Recipe.Group!); TrySaveGroups(); }
@@ -576,26 +576,31 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     readonly Recipe _recipe;
     readonly RecipeStore _store;
     readonly IconLibrary _icons;
-    readonly Action<string> _openUrl;
+    readonly IconifyClient _iconify;
+    readonly IShellServices _ui;
     string _name, _group, _queue, _icon, _color, _globalCd, _userCd;
     bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
     bool _showImport;
-    string _importName = "", _importSvg = "";
+    string _importInput = "";
+    bool _importBusy, _showPicker, _fromHsv;
+    double _hue, _saturation = 70, _brightness = 100;
     string? _importMessage, _importError;
     IReadOnlyList<IconChoice> _iconChoices = Array.Empty<IconChoice>();
 
     public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
-        IconLibrary icons, Action<string> openUrl)
+        IconLibrary icons, IconifyClient iconify, IShellServices ui)
     {
         _recipe = recipe;
         _store = store;
         _icons = icons;
-        _openUrl = openUrl;
+        _iconify = iconify;
+        _ui = ui;
         _name = recipe.Name;
         _group = recipe.Group ?? "";
         _queue = recipe.Queue;
         _icon = RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "bolt";
         _color = recipe.Color ?? "";
+        SyncHsv();
         _enabled = recipe.Enabled;
         _logSkips = recipe.LogSkips;
         _alwaysRun = recipe.AlwaysRun;
@@ -611,8 +616,10 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         PickColor = new RelayCommand(p => Color = p as string ?? "");
         PickIcon = new RelayCommand(p => { if (p is IconChoice c) Icon = c.Id; else if (p is string s) Icon = s; });
         ToggleImport = new RelayCommand(() => ShowImport = !ShowImport);
-        FindIcons = new RelayCommand(() => _openUrl(IconLibrary.FindIconsUrl));
-        ImportIcon = new RelayCommand(DoImport);
+        FindIcons = new RelayCommand(() => _ui.OpenUrl(IconLibrary.FindIconsUrl));
+        ImportIcon = new AsyncCommand(ImportFromInputAsync, ex => _ui.Post(() => ImportError = ex.Message));
+        BrowseIcon = new RelayCommand(BrowseForIcon);
+        TogglePicker = new RelayCommand(() => ShowPicker = !ShowPicker);
     }
 
     public override string Title => "Edit recipe";
@@ -626,8 +633,9 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     public RelayCommand PickIcon { get; }
     public RelayCommand ToggleImport { get; }
     public RelayCommand FindIcons { get; }
-    public RelayCommand ImportIcon { get; }
-    public string FindIconsSite => "icones.js.org";
+    public AsyncCommand ImportIcon { get; }
+    public RelayCommand BrowseIcon { get; }
+    public RelayCommand TogglePicker { get; }
 
     public string Name { get => _name; set => Set(ref _name, value); }
     public string Group { get => _group; set => Set(ref _group, value); }
@@ -646,7 +654,62 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     }
 
     public IconImage IconImage => IconImage.Resolve(_icon, _icons);
-    public string Color { get => _color; set => Set(ref _color, value); }
+    public string Color
+    {
+        get => _color;
+        set { if (Set(ref _color, value) && !_fromHsv) SyncHsv(); }
+    }
+
+    // ------------------------------------------------------------------ color picker (hue, saturation, brightness)
+
+    public bool ShowPicker { get => _showPicker; set => Set(ref _showPicker, value); }
+    public double Hue { get => _hue; set { if (Set(ref _hue, Math.Clamp(value, 0, 360))) FromHsv(); } }
+    public double Saturation { get => _saturation; set { if (Set(ref _saturation, Math.Clamp(value, 0, 100))) FromHsv(); } }
+    public double Brightness { get => _brightness; set { if (Set(ref _brightness, Math.Clamp(value, 0, 100))) FromHsv(); } }
+
+    /// <summary>The pure hue at full saturation and brightness, for the saturation slider's track.</summary>
+    public string HueColor => HsvToHex(_hue, 100, 100);
+
+    void FromHsv()
+    {
+        _fromHsv = true;
+        Color = HsvToHex(_hue, _saturation, _brightness);
+        _fromHsv = false;
+        Raise(nameof(HueColor));
+    }
+
+    void SyncHsv()
+    {
+        var c = _color.Trim().TrimStart('#');
+        if (c.Length != 6 || !c.All(Uri.IsHexDigit)) return;
+        double r = Convert.ToInt32(c[..2], 16) / 255.0, g = Convert.ToInt32(c[2..4], 16) / 255.0, b = Convert.ToInt32(c[4..], 16) / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), d = max - min;
+        double h = d == 0 ? _hue : max == r ? 60 * (((g - b) / d) % 6) : max == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+        if (h < 0) h += 360;
+        _hue = h;
+        _saturation = max == 0 ? 0 : d / max * 100;
+        _brightness = max * 100;
+        Raise(nameof(Hue)); Raise(nameof(Saturation)); Raise(nameof(Brightness)); Raise(nameof(HueColor));
+    }
+
+    internal static string HsvToHex(double h, double s, double v)
+    {
+        s /= 100; v /= 100;
+        var c = v * s;
+        var x = c * (1 - Math.Abs(h / 60 % 2 - 1));
+        var m = v - c;
+        var (r, g, b) = (h % 360) switch
+        {
+            < 60 => (c, x, 0.0),
+            < 120 => (x, c, 0.0),
+            < 180 => (0.0, c, x),
+            < 240 => (0.0, x, c),
+            < 300 => (x, 0.0, c),
+            _ => (c, 0.0, x),
+        };
+        int B(double t) => (int)Math.Round((t + m) * 255);
+        return $"#{B(r):X2}{B(g):X2}{B(b):X2}";
+    }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public bool LogSkips { get => _logSkips; set => Set(ref _logSkips, value); }
     public bool AlwaysRun { get => _alwaysRun; set => Set(ref _alwaysRun, value); }
@@ -660,27 +723,69 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     // ------------------------------------------------------------------ importing icons
 
     public bool ShowImport { get => _showImport; set => Set(ref _showImport, value); }
-    public string ImportName { get => _importName; set => Set(ref _importName, value); }
-    public string ImportSvg { get => _importSvg; set => Set(ref _importSvg, value); }
+
+    /// <summary>One box: an icon code from icones.js.org (mdi:cog), a link from there, or pasted SVG code.</summary>
+    public string ImportInput { get => _importInput; set => Set(ref _importInput, value); }
+    public bool ImportBusy { get => _importBusy; private set => Set(ref _importBusy, value); }
     public string? ImportMessage { get => _importMessage; private set => Set(ref _importMessage, value); }
     public string? ImportError { get => _importError; private set => Set(ref _importError, value); }
 
-    void DoImport()
+    async Task ImportFromInputAsync()
     {
         ImportMessage = null;
-        var name = ImportName.Trim().Length > 0 ? ImportName.Trim() : NextFreeName();
+        ImportError = null;
+        var text = ImportInput.Trim();
+        if (text.Length == 0) { ImportError = "Type an icon code like mdi:cog, or press Browse to pick an .svg file."; return; }
+        if (text.StartsWith('<')) { Add(NextFreeName(), text); return; }
+        if (IconifyClient.ParseCode(text) is not { } code)
+        {
+            ImportError = "That is not an icon code. On icones.js.org, click an icon and copy the name under it, like mdi:cog.";
+            return;
+        }
+        var name = $"{code.Set}-{code.Name}";
+        if (name.Length > 40) name = name[..40].TrimEnd('-');
+        if (_icons.Get(name) is { } existing) { Pick(existing.Id, $"You already have {name}. Picked it."); return; }
+        ImportBusy = true;
         try
         {
-            var icon = _icons.Import(name, ImportSvg);
-            LoadIcons();
-            Icon = icon.Id;
-            ImportError = null;
-            ImportMessage = $"Added {icon.Name} and picked it. It is in your icon list for every recipe now.";
-            ImportName = "";
-            ImportSvg = "";
+            var svg = await _iconify.FetchSvgAsync(code.Set, code.Name);
+            Add(name, svg);
+        }
+        catch (IconException ex) { ImportError = ex.Message; }
+        finally { ImportBusy = false; }
+    }
+
+    void BrowseForIcon()
+    {
+        ImportMessage = null;
+        ImportError = null;
+        if (_ui.PickOpenFile("Choose an icon", "SVG icons (*.svg)|*.svg") is not { } path) return;
+        string svg;
+        try { svg = File.ReadAllText(path); }
+        catch (IOException ex) { ImportError = $"Could not read {Path.GetFileName(path)}: {ex.Message}"; return; }
+        var stem = new string(Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+            .Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray()).Trim('-');
+        if (stem.Length > 40) stem = stem[..40];
+        Add(stem.Length == 0 || _icons.Get(stem) is not null ? NextFreeName() : stem, svg);
+    }
+
+    void Add(string name, string svg)
+    {
+        try
+        {
+            var icon = _icons.Import(name, svg);
+            ImportInput = "";
+            Pick(icon.Id, $"Added {icon.Name} to your icons and picked it. Every recipe can use it now.");
         }
         catch (IconException ex) { ImportError = ex.Message; }
         catch (IOException ex) { ImportError = "Could not save the icon: " + ex.Message; }
+    }
+
+    void Pick(string id, string message)
+    {
+        LoadIcons();
+        Icon = id;
+        ImportMessage = message;
     }
 
     string NextFreeName()

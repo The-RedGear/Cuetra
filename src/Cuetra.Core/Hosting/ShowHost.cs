@@ -57,6 +57,11 @@ public sealed class ShowHost : IAsyncDisposable
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
 
+    /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
+    public IconifyClient Iconify { get; set; } = new(SharedHttp);
+
+    static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+
     public RecipeLoadReport LastLoad { get; private set; } = new(Array.Empty<Recipe>(), Array.Empty<QueueDefinition>(), Array.Empty<RecipeProblem>());
 
     public event Action<RecipeLoadReport>? RecipesReloaded;

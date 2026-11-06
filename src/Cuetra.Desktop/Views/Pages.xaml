@@ -1433,26 +1433,28 @@
 
     <DataTemplate DataType="{x:Type vm:RecipeEditorDialog}">
         <StackPanel>
-            <!-- Icon and color, name, enabled -->
+            <!-- Icon and color, name, enabled: labels on one line, controls on the next, all centered -->
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Width="38" Height="38" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Bottom" ToolTip="Icon and color, picked below"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="40" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBlock Grid.Column="2" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
+                <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
-                    <views:IconView Icon="{Binding IconImage}" Size="19" TextElement.Foreground="{DynamicResource TextBrush}"
+                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{DynamicResource TextBrush}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel Grid.Column="1">
-                    <TextBlock Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" MinHeight="38" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Margin="20,0,4,0">
-                    <TextBlock Text="Enabled" Style="{StaticResource Muted}" Margin="0,0,0,4" HorizontalAlignment="Right" />
-                    <CheckBox IsChecked="{Binding Enabled}" Height="38" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Turn this recipe on or off" />
-                </StackPanel>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
+                         Height="40" MinHeight="0" VerticalContentAlignment="Center" />
+                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                          ToolTip="Turn this recipe on or off" />
             </Grid>
 
             <Grid Margin="0,0,0,12">
@@ -1473,22 +1475,15 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Icon picker, with importing -->
+            <!-- One icon library: built-in icons plus the ones you import -->
             <DockPanel Margin="0,0,0,4">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Style="{StaticResource LinkButton}" Command="{Binding FindIcons}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
-                            ToolTip="Opens icones.js.org: thousands of free icons. Open one and press Copy SVG.">
-                        <TextBlock>
-                            <Run Text="Find icons at" /> <Run Text="{Binding FindIconsSite, Mode=OneWay}" TextDecorations="Underline" />
-                        </TextBlock>
-                    </Button>
-                    <Button Command="{Binding ToggleImport}" Padding="10,2" MinHeight="26" FontSize="12">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
-                            <TextBlock Text="Import icon" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding ToggleImport}" Padding="10,2" MinHeight="26" FontSize="12"
+                        ToolTip="Add an icon from icones.js.org or from an .svg file on this PC">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                        <TextBlock Text="Import icon" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <TextBlock Text="Icon" Style="{StaticResource Muted}" VerticalAlignment="Bottom" />
             </DockPanel>
             <ListBox Style="{StaticResource IconGrid}" ItemsSource="{Binding Icons}" SelectedItem="{Binding SelectedIcon}" Height="128" Margin="0,0,0,8">
@@ -1499,45 +1494,120 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,0,0,12"
+            <!-- Import: type a code from icones.js.org, or browse for an .svg -->
+            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,0,0,10"
                     Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource OptionText}" Margin="0,0,0,8"
-                               Text="Find an icon on icones.js.org, open it and press Copy SVG, then paste the code below. Icons are drawn in one color, like the built-in ones." />
-                    <DockPanel Margin="0,0,0,6">
-                        <Button DockPanel.Dock="Right" Command="{Binding ImportIcon}" Style="{StaticResource PrimaryButton}" Content="Add icon" MinHeight="34" Margin="8,0,0,0" />
-                        <TextBox Text="{Binding ImportName, UpdateSourceTrigger=PropertyChanged}" Tag="Name, like sword (optional)" Style="{StaticResource SearchBox}" />
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Command="{Binding BrowseIcon}" MinHeight="34" Margin="8,0,0,0" ToolTip="Pick an .svg file on this PC">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,7,0" />
+                                <TextBlock Text="Browse" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Command="{Binding ImportIcon}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="34" Margin="8,0,0,0" />
+                        <TextBox Text="{Binding ImportInput, UpdateSourceTrigger=PropertyChanged}" Tag="Icon code, like mdi:cog" Style="{StaticResource SearchBox}" MinHeight="34">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ImportIcon}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
                     </DockPanel>
-                    <TextBox Text="{Binding ImportSvg, UpdateSourceTrigger=PropertyChanged}" Height="76" AcceptsReturn="True" TextWrapping="Wrap"
-                             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}" FontSize="11.5" />
+                    <TextBlock Style="{StaticResource OptionText}">
+                        <Run Text="Find one at" />
+                        <Hyperlink Command="{Binding FindIcons}" Foreground="{DynamicResource AccentBrush}">icones.js.org</Hyperlink><Run Text=", click it and copy the name under it (or the page link). Icons are drawn in one color." />
+                    </TextBlock>
+                    <TextBlock Text="Getting the icon..." Style="{StaticResource OptionText}" Margin="0,6,0,0"
+                               Visibility="{Binding ImportBusy, Converter={StaticResource BoolToVisible}}" />
                     <TextBlock Text="{Binding ImportError}" Visibility="{Binding ImportError, Converter={StaticResource NullToCollapsed}}"
                                Foreground="{DynamicResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
                 </StackPanel>
             </Border>
             <TextBlock Text="{Binding ImportMessage}" Visibility="{Binding ImportMessage, Converter={StaticResource NullToCollapsed}}"
-                       Foreground="{DynamicResource OkBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,-4,0,10" />
+                       Foreground="{DynamicResource OkBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,-2,0,10" />
 
-            <!-- Color: presets and hex on one line -->
+            <!-- Color: presets, then a custom color button and the hex, side by side -->
             <TextBlock Text="Color" Style="{StaticResource Muted}" Margin="0,0,0,6" />
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                 <ItemsControl ItemsSource="{Binding Swatches}" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource Swatch}" Margin="0,0,8,0" Background="{Binding Converter={StaticResource HexToBrush}}" ToolTip="{Binding}"
+                            <Button Style="{StaticResource Swatch}" Background="{Binding Converter={StaticResource HexToBrush}}" ToolTip="{Binding}"
                                     Command="{Binding DataContext.PickColor, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBox Grid.Column="1" Width="104" MinHeight="32" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
-                         VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Left" ToolTip="Any color as #RRGGBB. Empty for none." />
-            </Grid>
+                <Border Width="1" Height="22" Background="{DynamicResource LineBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
+                <Button Command="{Binding TogglePicker}" Width="30" Height="30" Padding="0" MinHeight="0" ToolTip="Pick any color" VerticalAlignment="Center"
+                        Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}">
+                    <TextBlock Text="&#xE790;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource TextBrush}" />
+                </Button>
+                <TextBox Width="96" Height="30" MinHeight="0" Margin="8,0,0,0" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}"
+                         VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB. Empty for none." />
+            </StackPanel>
+
+            <!-- Color picker: drag hue, saturation and brightness; the hex updates as you go -->
+            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,12"
+                    Visibility="{Binding ShowPicker, Converter={StaticResource BoolToVisible}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="30" />
+                        <RowDefinition Height="30" />
+                        <RowDefinition Height="30" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Hue" Style="{StaticResource OptionText}" VerticalAlignment="Center" Width="74" />
+                    <TextBlock Grid.Row="1" Text="Saturation" Style="{StaticResource OptionText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Text="Brightness" Style="{StaticResource OptionText}" VerticalAlignment="Center" />
+
+                    <Border Grid.Column="1" Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FF0000" Offset="0" />
+                                <GradientStop Color="#FFFF00" Offset="0.167" />
+                                <GradientStop Color="#00FF00" Offset="0.333" />
+                                <GradientStop Color="#00FFFF" Offset="0.5" />
+                                <GradientStop Color="#0000FF" Offset="0.667" />
+                                <GradientStop Color="#FF00FF" Offset="0.833" />
+                                <GradientStop Color="#FF0000" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Slider Grid.Column="1" Minimum="0" Maximum="360" Value="{Binding Hue}" Style="{StaticResource PickerSlider}" />
+
+                    <Border Grid.Row="1" Grid.Column="1" Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0"
+                            Background="{Binding HueColor, Converter={StaticResource HexToBrush}}" />
+                    <Border Grid.Row="1" Grid.Column="1" Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Saturation}" Style="{StaticResource PickerSlider}" />
+
+                    <Border Grid.Row="2" Grid.Column="1" Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#000000" Offset="0" />
+                                <GradientStop Color="#FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Brightness}" Style="{StaticResource PickerSlider}" />
+
+                    <Border Grid.Column="2" Grid.RowSpan="3" Width="64" Height="64" CornerRadius="8" Margin="10,0,0,0" VerticalAlignment="Center"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}" />
+                </Grid>
+            </Border>
 
             <TextBlock Text="Cooldown" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <Grid Margin="0,0,0,12">

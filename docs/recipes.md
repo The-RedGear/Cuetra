@@ -28,7 +28,7 @@ The **Test** button above the triggers runs the selected recipe right away. Next
 
 Icons: `bolt`, `chat`, `wave`, `coin`, `shop`, `star`, `trophy`, `heart`, `users`, `user`, `timer`, `clock`, `calendar`, `bell`, `mail`, `music`, `volume`, `camera`, `video`, `game`, `shield`, `flag`, `pin`, `link`, `globe`, `search`, `lock`, `home`, `play`, `pause`, `stop`, `refresh`, `code`, `settings`. Other names show as `bolt`.
 
-To add your own icon: Edit recipe > **Import icon**. Find one at [icones.js.org](https://icones.js.org/), open it, press Copy SVG and paste the code. It is saved as `UserData/Icons/<name>.svg` and recipes use it as `"icon": "custom:<name>"`. Icons are drawn in one color. Exported recipes take their imported icons with them.
+To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [icones.js.org](https://icones.js.org/) (like `mdi:cog`, or paste the page link) and press Add, or press **Browse** to pick an `.svg` file on your PC. Pasting SVG code into the same box also works. Every imported icon joins the one icon list for all recipes. It is saved as `UserData/Icons/<name>.svg` and recipes use it as `"icon": "custom:<name>"` (for example `custom:mdi-cog`). Icons are drawn in one color. Exported recipes take their imported icons with them.
 
 ### Options
 
