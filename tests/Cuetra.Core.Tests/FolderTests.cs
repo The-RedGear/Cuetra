@@ -14,7 +14,7 @@ public class FolderTests
             var page = shell.Recipes;
             RecipeRow Row(string id) => page.Items.Single(r => r.Id == id);
 
-            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Shop"; dlg.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { ((NewFolderDialog)dlg).Name = "Shop"; dlg.Ok.Execute(null); });
             Row("hydrate").BuildMenu().Click("Folder", "New folder...");
             Assert.Equal("Shop", session.Host.Runtime.Find("hydrate")!.Folder);
             Row("coins").BuildMenu().Click("Folder", "Shop");

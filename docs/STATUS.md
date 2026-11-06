@@ -2,7 +2,7 @@
 
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: November 2026, after Simulate scenarios, folders, accent colors, viewer groups, the First Words service and Streamer.bot import.
+Last updated: November 2026, after drag to reorder, sorting and the New folder button.
 
 ## Works
 
@@ -20,7 +20,9 @@ Last updated: November 2026, after Simulate scenarios, folders, accent colors, v
 | Steps | `chat.send` (with reply), `log`, `wait`, `set`, `if`/`else`, `group`, `stop`, `run`, `points.add`, `points.remove`, `points.spend`, `points.get`, `points.top`, `global.set`, `global.add`, `viewer.set`, `viewer.add` | `RuntimeTests`, `ShowHostTests`, `VariableTests` |
 | Variables | Run variables (`%user%`, `%message%`, `%input0%` and more, see recipes.md), global variables (`%global.name%`, shared, remembered across restarts unless turned off) and viewer variables (`%viewer.name%`, one per viewer, saved). Unset globals are empty; unknown names stay visible and are warned about. Saved in UserData/Variables; a broken file is reported and left alone | `TemplateTests`, `VariableTests` |
 | Variables window | Top bar > Variables: what variables are with a worked example, the three kinds and how long each lives, a "try it" box that renders any text, editable tables for global and per-viewer values with right-click (copy, change, remember, delete), and the built-in list | `VariablesPageTests` |
-| Folders | Folders inside groups, made from the group menu, folding like groups, recipes moved in and out with right-click > Folder; saved as `folder` on the recipe and in `_groups.json` | `FolderTests` |
+| Folders | Folders inside groups: New folder button above the list (or right-click a group, a recipe or empty space), pick the group or type a new one; fold like groups; drop recipes onto a folder or right-click > Folder; saved as `folder` on the recipe and in `_groups.json` | `FolderTests`, `OrderingTests` |
+| Drag to reorder | Six-dot handle at the left of each row, invisible until hovered. Drag recipes into any order, into another group or onto a folder; drag folders within a group or onto another group (their recipes go along); drag groups; drag triggers; drag steps, including into an empty Then, Else or Group (never into themselves). A line or box shows where it lands, the list scrolls at the edges. Your order is saved in the group files and survives restarts | `OrderingTests` |
+| Sorting | Recipes list sort: Your order (default, the order you drag), Name, Number of triggers, Trigger type, Queue, On / off, with a direction arrow. Sorting by name also sorts groups and folders. Sorting only changes the view; dragging is off while sorted or filtered. Remembered in ui-layout.json | `OrderingTests` |
 | Recipe groups and menus | Recipes list grouped under collapsible header bars (state saved in `_groups.json`), icons and colors per recipe, right-click on recipes (add, edit, duplicate, delete to Backups/Deleted, test, open file, copy id, group, queue, enabled, log skips, add to export, collapse/expand all) and on groups (add here, rename, color, delete, turn all on/off, export) | `RecipeGroupTests`, `RecipeMenuTests` |
 | Edit recipe dialog | Icon and color tile, name and enabled on one aligned line; color presets, custom color picker (hue, saturation, brightness) and hex side by side; group, queue, icon picker, color swatches or hex, cooldowns, and the options Always Run, Random, Concurrent, Exclude from History, mods skip cooldown, log skips. Bad input is explained and nothing is saved. Triggers and steps are still edited in the file | `RecipeMenuTests`, `EditorDialogTests` |
 | Recipe options | Always Run (runs while its queue is paused), Random (one step at random), Concurrent (all steps at once, each with its own variables), Exclude from History. Also in the right-click menu | `RecipeOptionTests`, `EditorDialogTests` |
@@ -55,7 +57,7 @@ Last updated: November 2026, after Simulate scenarios, folders, accent colors, v
 
 ## Needs a first manual check on Windows
 
-The WPF project (`src/Cuetra.Desktop`) is built without a Windows machine on the authoring side, so every XAML change needs a look on Windows. The view models behind it are tested. Check: every sidebar page opens, groups fold and unfold, the sidebar collapses, tables scroll, timers count live, and both themes look right. New in this change: text is Poppins everywhere except the Console; right-click menus open (with submenus for Group and Queue); Edit recipe and other dialogs open centered and close with Enter or Esc; changing the accent color in Settings recolors buttons, toggles, selection and the sidebar right away; pages fade in when you switch; the Simulate scenarios popup, the First Words and Viewer Groups pages, and folders in the Recipes list look right; the Import page shows the Streamer.bot notes column; Recipes group headers fold; the Variables window opens; Twitch account cards show the avatar after sign-in; imported SVG icons draw crisply in the picker, the Edit recipe tile and the Recipes list; double-clicking a recipe, trigger or step opens its editor; the drag handles resize and the sizes come back after a restart; the "search to add" lists drop down over the tables and Esc closes them.
+The WPF project (`src/Cuetra.Desktop`) is built without a Windows machine on the authoring side, so every XAML change needs a look on Windows. The view models behind it are tested. Check: every sidebar page opens, groups fold and unfold, the sidebar collapses, tables scroll, timers count live, and both themes look right. New in this change: text is Poppins everywhere except the Console; right-click menus open (with submenus for Group and Queue); Edit recipe and other dialogs open centered and close with Enter or Esc; changing the accent color in Settings recolors buttons, toggles, selection and the sidebar right away; pages fade in when you switch; the Simulate scenarios popup, the First Words and Viewer Groups pages, and folders in the Recipes list look right; the Import page shows the Streamer.bot notes column; the six-dot handles fade in on hover and dragging shows the drop line, including from a group header and in the Triggers table; the sort box and New folder button fit the list header; Recipes group headers fold; the Variables window opens; Twitch account cards show the avatar after sign-in; imported SVG icons draw crisply in the picker, the Edit recipe tile and the Recipes list; double-clicking a recipe, trigger or step opens its editor; the drag handles resize and the sizes come back after a restart; the "search to add" lists drop down over the tables and Esc closes them.
 
 Twitch sign-in has not been run against live Twitch yet. To verify: set a Client ID, press Sign in, approve the code, and send `!hello` in your channel.
 
@@ -63,15 +65,14 @@ Twitch sign-in has not been run against live Twitch yet. To verify: set a Client
 
 In rough priority order. Each becomes a slice when it is started, not before.
 
-1. Drag and drop to reorder steps and move recipes between groups (today: Move up / Move down and the Group menu).
-2. Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these), and their own Twitch pages. Listed as "Not built yet" on the Twitch page.
-3. OBS WebSocket: scene switch, source toggle steps.
-4. Overlays: local browser-source server and an alert overlay driven by recipes. The top-bar Simulate then becomes the place to test browser sources.
-5. People: per-viewer profiles and fields.
-6. Rewards with the Twitch Channel Points or internal currency toggle.
-7. Voice (TTS), Stream Deck plugin, hotkeys.
-8. YouTube and Kick chat.
-9. Execute C# code step.
-10. Streamer.bot sub-actions beyond the core set (sounds, OBS, files, C#), as the matching Cuetra steps arrive.
+1. Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these), and their own Twitch pages. Listed as "Not built yet" on the Twitch page.
+2. OBS WebSocket: scene switch, source toggle steps.
+3. Overlays: local browser-source server and an alert overlay driven by recipes. The top-bar Simulate then becomes the place to test browser sources.
+4. People: per-viewer profiles and fields.
+5. Rewards with the Twitch Channel Points or internal currency toggle.
+6. Voice (TTS), Stream Deck plugin, hotkeys.
+7. YouTube and Kick chat.
+8. Execute C# code step.
+9. Streamer.bot sub-actions beyond the core set (sounds, OBS, files, C#), as the matching Cuetra steps arrive.
 
 Everything else in the original plan (Audience Portal, browser extension, Cloud Relay, multi-PC agents, TikTok, mod marketplace) is deliberately out of scope until the items above work.

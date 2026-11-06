@@ -120,6 +120,30 @@ public static class GroupFiles
         else Write(path, c.Root);
     }
 
+    /// <summary>
+    /// Puts the recipes in a group file in the given order (the order you see in the app). Entries
+    /// not named in the list, such as a recipe that failed to load, keep going after the named ones.
+    /// Returns false when the file is not a group file or nothing changed.
+    /// </summary>
+    public static bool Reorder(string path, IReadOnlyList<string> ids)
+    {
+        if (!File.Exists(path) || Read(path) is not { IsGroupFile: true } c) return false;
+        var list = c.Recipes!;
+        var before = list.Select(Id).ToList();
+        var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < ids.Count; i++) rank.TryAdd(ids[i], i);
+        var nodes = list.Select((n, i) => (Node: n, Index: i)).ToList();
+        var ordered = nodes
+            .OrderBy(x => Id(x.Node) is { } id && rank.TryGetValue(id, out var r) ? r : ids.Count + x.Index)
+            .Select(x => x.Node)
+            .ToList();
+        if (ordered.Select(Id).SequenceEqual(before)) return false;
+        list.Clear();
+        foreach (var n in ordered) list.Add(n);
+        Write(path, c.Root);
+        return true;
+    }
+
     /// <summary>Writes a whole group file (starter content).</summary>
     public static void WriteGroup(string path, string? group, IEnumerable<Recipe> recipes)
     {

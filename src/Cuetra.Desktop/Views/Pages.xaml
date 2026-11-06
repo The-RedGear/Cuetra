@@ -105,15 +105,17 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{DynamicResource GroupHeaderBrush}" Padding="8,0,12,0" Height="32">
-                        <ContentPresenter VerticalAlignment="Center" />
+                    <Border Background="{DynamicResource GroupHeaderBrush}" Padding="0,0,12,0" Height="32">
+                        <ContentPresenter VerticalAlignment="Stretch" />
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <DockPanel>
+                <!-- Drag handle: hidden until hovered, in the space that was left padding -->
+                <views:DragGrip DockPanel.Dock="Left" Width="10" Padding="1,0,0,0" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
-                           Width="18" VerticalAlignment="Center" />
+                           Width="16" VerticalAlignment="Center" />
                 <Border Width="10" Height="10" CornerRadius="5" Margin="2,0,9,0" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=FaintBrush}" />
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
@@ -131,12 +133,13 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent" Padding="26,0,12,0" Height="30">
-                        <ContentPresenter VerticalAlignment="Center" />
+                    <Border Background="Transparent" Padding="0,0,12,0" Height="30">
+                        <ContentPresenter VerticalAlignment="Stretch" />
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <DockPanel>
+                <views:DragGrip DockPanel.Dock="Left" Width="26" Padding="0,0,6,0" DotsAlignment="Right" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
                 <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -161,7 +164,8 @@
                 <ColumnDefinition Width="66" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
-                <Border Width="{Binding Indent}" />
+                <!-- Drag handle in the indent, left of the icon. Hidden until hovered. -->
+                <views:DragGrip Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
                 <Border Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
                     <views:IconView Icon="{Binding Image}" Size="13" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
@@ -184,8 +188,13 @@
 
     <!-- A step line in the outline. Placeholders mark an empty Then, Else or Group. -->
     <DataTemplate DataType="{x:Type vm:StepItem}">
-        <Grid x:Name="Row" MinHeight="32" Margin="10,0,10,0" Background="Transparent">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4">
+        <Grid x:Name="Row" MinHeight="32" Margin="0,0,10,0" Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <views:DragGrip />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4">
                 <Border Width="{Binding Indent}" />
                 <TextBlock Text="{Binding Branch}" Width="40" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <Border x:Name="Chip" Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="7,1" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -241,8 +250,14 @@
                 <Border Style="{StaticResource Panel}" Padding="0">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="12,10,12,10">
-                            <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter" Width="180"
+                            <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter" Width="160"
                                      Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding ToggleSortDirection}" Margin="0,0,6,0"
+                                    ToolTip="Flip the sort direction" Visibility="{Binding HasSortDirection, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="{Binding SortDirectionGlyph}" Style="{StaticResource Glyph}" FontSize="12" />
+                            </Button>
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Source={x:Static vm:RecipesViewModel.SortNames}}" SelectedIndex="{Binding SortIndex}"
+                                      Width="140" MinHeight="30" Margin="0,0,6,0" ToolTip="{Binding SortHint}" />
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Recipes" Style="{StaticResource PanelTitle}" />
                                 <TextBlock Text="{Binding Count}" Style="{StaticResource Muted}" Margin="6,0,12,0" VerticalAlignment="Center" />
@@ -251,6 +266,9 @@
                                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
                                         <TextBlock Text="Add" VerticalAlignment="Center" />
                                     </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Command="{Binding NewFolderCommand}" ToolTip="New folder inside a group">
+                                    <TextBlock Text="&#xE8F4;" Style="{StaticResource Glyph}" FontSize="14" />
                                 </Button>
                                 <Button Style="{StaticResource IconButton}" Command="{Binding Reload}" ToolTip="Reload from UserData/Recipes">
                                     <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="14" />
@@ -283,7 +301,7 @@
                                 <TextBlock Grid.Column="3" Text="On" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
-                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes">
+                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes" views:DragRows.List="True">
                             <ListBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Edit}" />
                                 <KeyBinding Key="F2" Command="{Binding Edit}" />
@@ -337,13 +355,21 @@
                                         </TextBox.InputBindings>
                                     </TextBox>
                                 </DockPanel>
-                                <DataGrid ItemsSource="{Binding Triggers}" views:RowMenu.List="triggers">
+                                <DataGrid ItemsSource="{Binding Triggers}" views:RowMenu.List="triggers" views:DragRows.List="True">
                                     <DataGrid.RowStyle>
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                             <Setter Property="views:DoubleClick.Command" Value="{Binding EditCommand}" />
                                         </Style>
                                     </DataGrid.RowStyle>
                                     <DataGrid.Columns>
+                                        <!-- Drag handle, no header: hover the left edge of a row to see it -->
+                                        <DataGridTemplateColumn Header="" Width="14" MinWidth="14" CanUserResize="False" CanUserSort="False">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <views:DragGrip />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="90" />
                                         <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="120" />
                                         <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="50" />
@@ -400,7 +426,7 @@
                                         </TextBox.InputBindings>
                                     </TextBox>
                                 </DockPanel>
-                                <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" />
+                                <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True" />
                             </DockPanel>
                             <Border VerticalAlignment="Top" Margin="64,40,40,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="340" Visibility="{Binding HasStepMatches, Converter={StaticResource BoolToVisible}}">
@@ -1444,6 +1470,16 @@
         <StackPanel>
             <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
             <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:NewFolderDialog}">
+        <StackPanel>
+            <TextBlock Text="Folder name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="Like Old alerts" views:FocusOnLoad.Enabled="True" />
+            <TextBlock Text="In group" Style="{StaticResource RowTitle}" Margin="0,14,0,6" />
+            <ComboBox ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" MinHeight="34" />
+            <TextBlock Text="Folders live inside groups. Pick one, or type a new name to make a group too." Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
     </DataTemplate>
 

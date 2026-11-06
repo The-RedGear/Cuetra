@@ -18,7 +18,9 @@ You can add or edit files while Cuetra is open: press **Reload** in the top bar.
 
 Changing a recipe in the app rewrites its group's file, which drops any `//` comments in it.
 
-Right-click a recipe or a group header for everything you can do with it. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+Right-click a recipe or a group header for everything you can do with it.
+
+**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another group, or onto a folder; folders and groups move the same way, and so do triggers and steps on the right. The order you make is saved in the group files. The **Sort** box above the list shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
 
 ## Simulate
 
@@ -55,7 +57,7 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed, fo
 
 ### Folders
 
-A group can have folders, for recipes you want close at hand but out of the way, or just kept together. Right-click a group header for **New folder**, and a recipe for **Folder** to move it in or out. Folders fold like groups. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
+A group can have folders, for recipes you want close at hand but out of the way, or just kept together. Press the **New folder** button above the list (or right-click a group header, a recipe or empty space), name it and pick its group; typing a new group name makes the group too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Folders fold like groups. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
 
 ```jsonc
 {

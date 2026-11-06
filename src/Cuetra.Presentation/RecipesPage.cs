@@ -146,6 +146,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         OpenFile = new RelayCommand(() => { if (Selected?.Recipe.SourceFile is { } f) ui.OpenFile(f); });
         Test = new AsyncCommand(p => TestAsync(p), ex => ui.Post(() => LastResult = ex.Message));
         InitEditing();
+        InitOrdering();
         Add = new RelayCommand(() => AddRecipe(null));
         Edit = new RelayCommand(() => { if (Selected is { } r) EditRecipe(r); }, () => Selected is not null);
         CollapseAll = new RelayCommand(() => SetAllCollapsed(true));
@@ -169,7 +170,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     public bool HasProblems => Problems.Count > 0;
     public string Count => _all.Count == 0 ? "" : $"({_all.Count})";
 
-    public string Filter { get => _filter; set { if (Set(ref _filter, value)) Rebuild(); } }
+    public string Filter { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(CanReorder)); Rebuild(); } } }
 
     public RecipeRow? Selected
     {
@@ -223,7 +224,8 @@ public sealed partial class RecipesViewModel : PageViewModel
     {
         var keep = _selected?.Id;
         _all.Clear();
-        foreach (var r in report.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+        // File order is your order: dragging a recipe rewrites its group's file in the new order.
+        foreach (var r in report.Recipes)
             _all.Add(new RecipeRow(r, this));
         _groups = (report.Groups ?? Array.Empty<RecipeGroup>()).ToList();
         Problems.Clear();
@@ -246,10 +248,10 @@ public sealed partial class RecipesViewModel : PageViewModel
                          || r.Recipe.Triggers.Any(t => t.Command?.Contains(f, StringComparison.OrdinalIgnoreCase) == true))
             .ToList();
 
-        var keys = _groups.Select(g => g.Name).Append("").ToList();
+        var keys = SortedNames(_groups.Select(g => g.Name)).Append("").ToList();
         foreach (var key in keys)
         {
-            var inGroup = matches.Where(r => string.Equals(r.Group, key, StringComparison.OrdinalIgnoreCase)).ToList();
+            var inGroup = Sorted(matches.Where(r => string.Equals(r.Group, key, StringComparison.OrdinalIgnoreCase))).ToList();
             // While filtering, hide groups with no matches. Otherwise show empty groups so you can add to them.
             if (inGroup.Count == 0 && (f.Length > 0 || key.Length == 0)) continue;
             var group = _groups.FirstOrDefault(g => string.Equals(g.Name, key, StringComparison.OrdinalIgnoreCase));
@@ -262,7 +264,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             var folders = (group?.Folders ?? new()).Select(x => x.Name).ToList();
             foreach (var extra in inGroup.Select(r => r.Folder).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (!folders.Contains(extra, StringComparer.OrdinalIgnoreCase)) folders.Add(extra);
-            foreach (var folder in folders)
+            foreach (var folder in SortedNames(folders).ToList())
             {
                 var inFolder = inGroup.Where(r => string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (inFolder.Count == 0 && f.Length > 0) continue;
@@ -330,20 +332,6 @@ public sealed partial class RecipesViewModel : PageViewModel
     IEnumerable<RecipeRow> InFolder(string group, string folder) =>
         _all.Where(r => string.Equals(r.Group, group, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase));
 
-    string? NewFolder(string group)
-    {
-        if (group.Length == 0) { LastResult = "Put the recipe in a group first: folders live inside groups."; return null; }
-        var prompt = new PromptDialog("New folder", $"Folder name (inside {group})", "", "Add",
-            t => t.Length == 0 ? "Type a folder name, like Old alerts." : null);
-        _ui.ShowDialog(prompt);
-        if (!prompt.Accepted) return null;
-        var name = prompt.Text.Trim();
-        EnsureFolder(group, name);
-        TrySaveGroups();
-        Rebuild();
-        return name;
-    }
-
     void MoveToFolder(RecipeRow row, string folder) => Change(row, r => r.Folder = folder.Length == 0 ? null : folder);
 
     void RenameFolder(RecipeFolderRow folder)
@@ -399,7 +387,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             folders.AddRange(fl.Select(x => MenuEntry.Check(x.Name, string.Equals(row.Folder, x.Name, StringComparison.OrdinalIgnoreCase), () => MoveToFolder(row, x.Name))));
         }
         folders.Add(MenuEntry.Separator);
-        folders.Add(MenuEntry.Do("New folder...", () => { if (NewFolder(row.Group) is { } n) MoveToFolder(row, n); }, Glyphs.Add, row.Group.Length > 0));
+        folders.Add(MenuEntry.Do("New folder...", () => NewFolderWithDialog(row.Group, row), Glyphs.Add));
 
         var queues = QueueNames.Select(q => MenuEntry.Check(q, string.Equals(row.Queue, q, StringComparison.OrdinalIgnoreCase), () => MoveToQueue(row, q))).ToList();
         queues.Add(MenuEntry.Separator);
@@ -445,11 +433,11 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             MenuEntry.Do("Add recipe here...", () => AddRecipe(header.Key), Glyphs.Add),
             MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+            MenuEntry.Do("New folder...", () => NewFolderWithDialog(header.Key, null), Glyphs.Folder),
         };
         if (real)
         {
             list.Add(MenuEntry.Separator);
-            list.Add(MenuEntry.Do("New folder...", () => NewFolder(header.Key), Glyphs.Folder));
             list.Add(MenuEntry.Do("Rename group...", () => RenameGroup(header.Key), Glyphs.Edit));
             list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
             list.Add(MenuEntry.Do("Delete group", () => DeleteGroup(header.Key), Glyphs.Delete));
@@ -469,6 +457,9 @@ public sealed partial class RecipesViewModel : PageViewModel
     {
         MenuEntry.Do("Add recipe...", () => AddRecipe(null), Glyphs.Add),
         MenuEntry.Do("New group...", () => NewGroup(), Glyphs.Folder),
+        MenuEntry.Do("New folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.Folder),
+        MenuEntry.Separator,
+        MenuEntry.Sub("Sort by", null, SortNames.Select((n, i) => MenuEntry.Check(n, SortIndex == i, () => SortIndex = i)).ToArray()),
         MenuEntry.Separator,
         MenuEntry.Do("Reload from disk", () => _s.Host.ReloadRecipes(), Glyphs.Reload),
         MenuEntry.Do("Open Recipes folder", () => _ui.OpenFolder(_s.Host.Paths.Recipes), Glyphs.Folder),

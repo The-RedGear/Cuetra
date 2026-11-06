@@ -157,3 +157,20 @@ public sealed class ConfirmDialog(string title, string message, string okText) :
     public string Message { get; } = message;
     protected override bool TryAccept() => true;
 }
+
+/// <summary>Where a dragged row lands, relative to the row under the mouse.</summary>
+public enum DropPlace { Before, After, Into }
+
+/// <summary>
+/// A page whose lists can be reordered by dragging. The app asks before a drag starts, while the
+/// mouse moves (to draw the drop line, or refuse), and once on drop. Rows are the list's items.
+/// </summary>
+public interface IDragRows
+{
+    bool CanDrag(object row);
+
+    /// <summary>Where the row would land, or null when it cannot go there. Wanted comes from the mouse position.</summary>
+    DropPlace? DropAt(object dragged, object target, DropPlace wanted);
+
+    void Drop(object dragged, object target, DropPlace place);
+}

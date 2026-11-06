@@ -231,6 +231,13 @@ public sealed partial class RecipeStore
         return keptAt;
     }
 
+    /// <summary>Saves the order of the recipes in a group, as listed in the app.</summary>
+    public void Reorder(string? group, IReadOnlyList<string> ids)
+    {
+        var path = GroupFiles.PathForGroup(_dir, group);
+        if (GroupFiles.Reorder(path, ids)) _activity.Info("recipes", $"Reordered {(string.IsNullOrWhiteSpace(group) ? "recipes without a group" : group)}.");
+    }
+
     public void SaveGroups(IEnumerable<RecipeGroup> groups) =>
         AtomicFile.WriteJson(Path.Combine(_dir, GroupsFile), groups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).ToList());
 
