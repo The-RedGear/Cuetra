@@ -17,7 +17,8 @@ public class StreamerBotImportTests
             "alwaysRun": false, "randomAction": false, "concurrent": false, "excludeFromHistory": true,
             "triggers": [
               { "id": "t1", "type": 401, "enabled": true, "commandId": "c1" },
-              { "id": "t2", "type": 101, "enabled": true }
+              { "id": "t2", "type": 101, "enabled": true },
+              { "id": "t3", "type": 99804, "enabled": true }
             ],
             "subActions": [
               { "id": "s3", "type": 10, "index": 2, "enabled": true, "text": "Deaths: ~deaths~" },
@@ -72,14 +73,17 @@ public class StreamerBotImportTests
         Assert.True(death.ExcludeFromHistory);
         Assert.Equal(5, death.Cooldown!.GlobalSeconds);
 
-        var cmd = Assert.Single(death.Triggers);
+        Assert.Equal(2, death.Triggers.Count);
+        var cmd = death.Triggers[0];
         Assert.Equal("!death", cmd.Command);
+        // Follow is in Cuetra's trigger list (not received live yet), so it comes over as a real trigger.
+        Assert.Equal(("twitch", "channel.follow"), (death.Triggers[1].Source, death.Triggers[1].Type));
         Assert.Equal(new[] { "!d" }, cmd.Aliases!.ToArray());
 
-        // Order comes from index. The follow trigger is not supported, so a turned-off note leads.
+        // Order comes from index. Spotify triggers are not in Cuetra at all, so a turned-off note leads.
         Assert.Equal(new[] { "log", "global.add", "wait", "chat.send", "if", "log" }, death.Steps.Select(s => s.Kind).ToArray());
         Assert.False(death.Steps[0].Enabled);
-        Assert.Contains("Twitch Follow", death.Steps[0].Arg("message"));
+        Assert.Contains("Spotify Connected", death.Steps[0].Arg("message"));
         Assert.Equal("Deaths: %global.deaths%", death.Steps[3].Arg("text"));
 
         var iff = death.Steps[4];
@@ -94,7 +98,8 @@ public class StreamerBotImportTests
         Assert.Contains("oof.wav", sound.Arg("message"));
 
         var note = p.NoteFor("Recipe", "death-counter")!;
-        Assert.Contains("Twitch Follow", note);
+        Assert.Contains("Spotify Connected", note);
+        Assert.Contains("Twitch > Channel > Follow came over, but Cuetra does not receive it live yet", note);
         Assert.Contains("Play Sound", note);
         Assert.Contains("timer", p.GeneralNote);
         Assert.Null(p.NoteFor("Recipe", "announce-reset"));

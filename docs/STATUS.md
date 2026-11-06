@@ -2,7 +2,7 @@
 
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: November 2026, after icons and colors for categories and folders.
+Last updated: November 2026, after adding every Streamer.bot trigger to the trigger list.
 
 ## Works
 
@@ -15,6 +15,7 @@ Last updated: November 2026, after icons and colors for categories and folders.
 | Simulate button | Above the triggers. Runs the recipe in a scenario: as many as you like, edited in a popup, each with trigger, viewer, roles, message and variables; turn on/off, reorder, fire picked, in order or at random. Fully simulated unless "Update leaderboards and stats live" is on in the popup. Right-click a trigger to simulate it as it is, or to fire one simulated event so every recipe on it runs together | `SimulateTests`, `StepEditingTests` |
 | Resizable Recipes page | Drag the list/detail split, the triggers/steps split and the Trigger and Queue column edges; sizes are saved in UserData/ui-layout.json. Double-click a recipe, trigger or step to edit it | manual |
 | Triggers | Command (first word, aliases, case-insensitive), event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests` |
+| Every Streamer.bot trigger | All 449 from docs/streamerbot-triggers.md: the 10 Cuetra already handled (6 live, 4 a different way, like commands and timers), plus 439 more in Add > area > group (Twitch, YouTube, Kick, Cuetra, OBS, Meld, Streamlabs Desktop, Integrations, Elgato, Custom) and in search. Each lists its variables in the editor, simulates with sample values, matches by source and type, and imports from Streamer.bot by its trigger number. The 439 are marked simulate only: nothing receives them live yet | `AllTriggersTests`, `StreamerBotImportTests` |
 | Cooldowns | Global and per viewer, mods bypass by default, skip reason in Activity | `RuntimeTests` |
 | Queues | Blocking (one at a time, in order) and parallel. Configured in `_queues.json` | `RuntimeTests` |
 | Steps outline | Like Streamer.bot: an If / else shows True result (n) and False result (n) lines that hold their steps; If / else, Group and result lines fold like folders. Step names are on a neutral chip on the panel color | `PresentationTests`, `StepEditingTests` |
@@ -68,7 +69,7 @@ Twitch sign-in has not been run against live Twitch yet. To verify: set a Client
 
 In rough priority order. Each becomes a slice when it is started, not before.
 
-1. Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these), and their own Twitch pages. Listed as "Not built yet" on the Twitch page.
+1. Receiving the simulate-only triggers live, starting with Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these), and their own Twitch pages. Listed as "Not built yet" on the Twitch page.
 2. OBS WebSocket: scene switch, source toggle steps.
 3. Overlays: local browser-source server and an alert overlay driven by recipes. The top-bar Simulate then becomes the place to test browser sources.
 4. People: per-viewer profiles and fields.

@@ -57,3 +57,61 @@ public class CatalogTests
         Assert.Equal("Command", Catalog.TriggerFor(r.Triggers[0])!.Title);
     }
 }
+
+public class AllTriggersTests
+{
+    [Fact]
+    public void Every_streamer_bot_trigger_is_in_the_list()
+    {
+        // 9 built in, plus the 439 from docs/streamerbot-triggers.md that Cuetra does not receive live yet.
+        Assert.Equal(448, Catalog.Triggers.Count);
+        Assert.Equal(439, Catalog.Triggers.Count(t => !t.Live));
+        Assert.Equal(Catalog.Triggers.Count, Catalog.Triggers.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(Catalog.Triggers.Where(t => !t.Live), t => Assert.False(string.IsNullOrEmpty(t.Group)));
+
+        var ad = Catalog.Triggers.Single(t => t.Id == "twitch:ads.ad-run");
+        Assert.Equal("Twitch > Ads > Ad Run", ad.Path);
+        Assert.Contains("adLength", ad.Variables);
+        Assert.Contains("broadcastUserName", ad.AllVariables);
+        Assert.Equal("0.1.10", ad.Since);
+
+        Assert.Equal("Twitch > Channel > Follow", Catalog.ForStreamerBot(101)!.Path);
+        Assert.Equal("raid", Catalog.ForStreamerBot(107)!.Id);
+        Assert.Contains(Catalog.SearchTriggers("hype train"), t => t.Id == "twitch:hype-train.level-up");
+        Assert.Contains(Catalog.SearchTriggers("obs scene"), t => t.Id == "obs:scene-changed");
+    }
+
+    [Fact]
+    public void Same_type_on_another_platform_is_told_apart_by_source()
+    {
+        Assert.Equal("chat.message", Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = "chat.message" })!.Id);
+        Assert.Equal("youtube:chat.message", Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = "chat.message", Source = "youtube" })!.Id);
+        Assert.Equal("obs:scene-changed", Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = "scene-changed", Source = "obs" })!.Id);
+        Assert.Equal("slobs:scene-changed", Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = "scene-changed", Source = "slobs" })!.Id);
+    }
+
+    [Fact]
+    public async Task Any_trigger_simulates_with_its_variables_filled_in()
+    {
+        using var d = new TempUserData();
+        await using var host = new Hosting.ShowHost(d.Paths, writeLogFiles: false);
+        var follow = Catalog.Triggers.Single(t => t.Id == "twitch:channel.follow").Create();
+        var ad = Catalog.Triggers.Single(t => t.Id == "twitch:ads.ad-run").Create();
+        var yt = Catalog.Triggers.Single(t => t.Id == "youtube:chat.message").Create();
+        host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "f", Name = "f", Triggers = { follow }, Steps = { Make.Step("log", ("message", "follow from %user%")) } },
+            new Recipe { Id = "a", Name = "a", Triggers = { ad }, Steps = { Make.Step("log", ("message", "ad of %adLength% by %broadcastUserName%")) } },
+            new Recipe { Id = "y", Name = "y", Triggers = { yt }, Steps = { Make.Step("log", ("message", "yt %platform%")) } },
+        });
+
+        var runs = await host.SimulateEveryoneAsync(follow);
+        Assert.Equal("f", Assert.Single(runs).RecipeId);
+        await host.SimulateEveryoneAsync(ad);
+        await host.SimulateEveryoneAsync(yt);
+        await host.Runtime.DrainAsync();
+        Assert.True(Make.HasActivity(host.Activity, "follow from Tester"));
+        Assert.True(Make.HasActivity(host.Activity, "ad of 10 by Sample broadcastUserName"));
+        Assert.True(Make.HasActivity(host.Activity, "yt youtube"));
+    }
+}

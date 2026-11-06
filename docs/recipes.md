@@ -100,7 +100,7 @@ A category can have folders, for recipes you want close at hand but out of the w
 | `enabled` | Default true. A turned-off trigger is kept but never fires |
 | `command`, `aliases` | Command triggers: matches the first word of a chat message, ignoring case |
 | `source` | Platform, for example `twitch`. Empty or `*` means any |
-| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, or `*` |
+| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
@@ -212,4 +212,4 @@ Copy an export string in Streamer.bot (it starts with `U0JBRR`), then paste it o
 
 Converted the same way: command triggers (with aliases and cooldowns), chat message, first words, sub, resub, gift sub and raid triggers; Send Message, Delay, Set Argument, If/Else, Get and Set Global (global and the viewer who ran it, `~name~` in text becomes `%global.name%`), Break, Run Action, Log, Comment and Groups.
 
-Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. A trigger Cuetra does not have yet (follows, cheers, channel point rewards and other EventSub events) becomes the same kind of note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.
+Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. Streamer.bot triggers come over as the same trigger in Cuetra (see docs/streamerbot-triggers.md). Ones Cuetra does not receive live yet, like follows, cheers and channel point rewards, are listed in the import notes; they run from Simulate until that connection is built. A trigger Cuetra has no entry for (Spotify, TikTok and a few others) becomes the same kind of turned-off note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.

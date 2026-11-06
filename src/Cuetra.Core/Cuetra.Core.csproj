@@ -10,5 +10,7 @@
   <ItemGroup>
     <!-- Streamer.bot type names, so the importer can say exactly what it could not bring over. -->
     <EmbeddedResource Include="Hosting\StreamerBotNames.tsv" LogicalName="Cuetra.Core.Hosting.StreamerBotNames.tsv" />
+    <!-- Every Streamer.bot trigger, for the Add trigger list, Simulate and imports. -->
+    <EmbeddedResource Include="Recipes\Triggers.tsv" LogicalName="Cuetra.Core.Recipes.Triggers.tsv" />
   </ItemGroup>
 </Project>

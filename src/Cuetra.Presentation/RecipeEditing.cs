@@ -21,8 +21,10 @@ public sealed class TriggerItem : IHasMenu
         Source = d.Source;
         Criteria = d.Criteria;
         var info = Catalog.TriggerFor(trigger);
-        Category = info?.Category ?? "Core";
+        Category = info?.Group is { } g ? $"{info.Category} > {g}" : info?.Category ?? "Core";
         Type = info?.Title ?? trigger.Type ?? d.Kind;
+        Live = info?.Live ?? true;
+        if (!Live) Criteria = Criteria.Length == 0 ? "simulate only for now" : "simulate only for now, " + Criteria;
     }
 
     public Trigger Trigger { get; }
@@ -32,6 +34,9 @@ public sealed class TriggerItem : IHasMenu
     public string Criteria { get; }
     public string Category { get; }
     public string Type { get; }
+
+    /// <summary>False when Cuetra does not receive this trigger from a real platform yet (it still simulates).</summary>
+    public bool Live { get; }
     public bool Enabled => Trigger.Enabled;
     public string EnabledText => Trigger.Enabled ? "Yes" : "No";
     public RelayCommand EditCommand => new(() => _page.EditTrigger(this));
@@ -333,10 +338,23 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
             .Select(g => MenuEntry.Sub(g.Key, null, g.Select(s => MenuEntry.Do(s.Title, () => pick(s))).ToArray()))
             .ToArray();
 
-    static MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick) =>
-        Catalog.Triggers.GroupBy(t => t.Category)
-            .Select(g => MenuEntry.Sub(g.Key, null, g.Select(t => MenuEntry.Do(t.Title, () => pick(t))).ToArray()))
+    /// <summary>
+    /// Add > area > group > trigger, like Streamer.bot's menu (Twitch > Ads > Ad Run). Triggers Cuetra does
+    /// not receive live yet say so, so nobody counts on one firing during a show.
+    /// </summary>
+    static MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick)
+    {
+        MenuEntry Item(TriggerInfo t) => MenuEntry.Do(t.Live ? t.Title : t.Title + "  (simulate only)", () => pick(t));
+        return Catalog.Triggers.GroupBy(t => t.Category)
+            .Select(area =>
+            {
+                var loose = area.Where(t => t.Group is null).Select(Item);
+                var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
+                    .Select(g => MenuEntry.Sub(g.Key, null, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
+                return MenuEntry.Sub(area.Key, null, loose.Concat(groups).ToArray());
+            })
             .ToArray();
+    }
 
     internal IReadOnlyList<MenuEntry> TriggerMenu(TriggerItem item)
     {
@@ -729,7 +747,10 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
 
 public sealed class TriggerEditorDialog : DialogViewModel
 {
-    static readonly string[] EventTypeChoices = { "chat.message", "chat.first", "sub", "resub", "subgift", "raid", "*" };
+    static readonly string[] EventTypeChoices = Catalog.Triggers.Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
+        .Select(t => t.Type!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t == "*" ? "~" : t, StringComparer.OrdinalIgnoreCase).ToArray();
+    static readonly string[] SourceChoices = new[] { "Any" }.Concat(Catalog.Triggers.Select(t => t.Source).OfType<string>()
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToArray();
     readonly Trigger _original;
     readonly TriggerInfo? _info;
     readonly bool _isNew;
@@ -759,6 +780,20 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public override string Title => (_isNew ? "Add trigger: " : "Edit trigger: ") + (_info?.Path ?? _original.Kind.ToString());
     public override string OkText => _isNew ? "Add" : "Save";
     public string Description => _info?.Description ?? "";
+
+    /// <summary>The run variables this trigger gives, ready to paste into a step.</summary>
+    public string VariablesText => _info is { AllVariables.Count: > 0 } i ? string.Join("  ", i.AllVariables.Select(v => $"%{v}%")) : "";
+    public bool HasVariables => VariablesText.Length > 0;
+
+    /// <summary>Shown for triggers Cuetra does not receive live yet.</summary>
+    public string? LiveNote => _info is { Live: false } i
+        ? $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built."
+        : null;
+
+    static string SourceName(string? source) => source switch
+    {
+        "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", "obs" => "OBS", "cuetra" => "Cuetra itself", null => "this platform", _ => source,
+    };
     public bool IsCommand => _original.Kind == TriggerKind.Command;
     public bool IsTimer => _original.Kind == TriggerKind.Timer;
     public bool IsEvent => _original.Kind == TriggerKind.Event;
@@ -766,7 +801,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool HasViewer => !IsTimer;
     public IReadOnlyList<string> Timers { get; }
     public IReadOnlyList<string> EventTypes => EventTypeChoices;
-    public IReadOnlyList<string> Sources { get; } = new[] { "Any", "twitch" };
+    public IReadOnlyList<string> Sources => SourceChoices;
 
     public string Command { get => _command; set => Set(ref _command, value); }
     public string Aliases { get => _aliases; set => Set(ref _aliases, value); }

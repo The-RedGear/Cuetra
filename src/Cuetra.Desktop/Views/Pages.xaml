@@ -1901,6 +1901,17 @@
                 </StackPanel>
                 <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
+            <!-- Not received live yet: say so plainly -->
+            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,12"
+                    Visibility="{Binding LiveNote, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding LiveNote}" Style="{StaticResource OptionText}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" />
+            </Border>
+            <!-- What this trigger gives the recipe -->
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding HasVariables, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Variables it gives your steps" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBox Text="{Binding VariablesText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="12" MinHeight="0" Padding="8,6"
+                         ToolTip="Select and copy any of these into a step" />
+            </StackPanel>
 
             <StackPanel Visibility="{Binding IsCommand, Converter={StaticResource BoolToVisible}}">
                 <Grid Margin="0,0,0,10">
@@ -1983,7 +1994,13 @@
                 <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
             <TextBlock Text="What happens" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding TriggerChoice}" DisplayMemberPath="Path" Margin="0,0,0,4" />
+            <!-- Every trigger is here; type to jump, like Twitch > Ads -->
+            <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding TriggerChoice}" DisplayMemberPath="Path" Margin="0,0,0,4"
+                      IsTextSearchEnabled="True" TextSearch.TextPath="Path" MaxDropDownHeight="420">
+                <ComboBox.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </ComboBox.ItemsPanel>
+            </ComboBox>
             <TextBlock Text="{Binding Hint}" Style="{StaticResource OptionText}" Margin="0,0,0,10" />
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>

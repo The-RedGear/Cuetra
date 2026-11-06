@@ -181,25 +181,24 @@ public static class StreamerBotImport
         {
             var code = Int(t, "type");
             var enabled = Bool(t, "enabled", true);
-            Trigger? made = code switch
+            if (code == 401)
             {
-                133 => Catalog.Triggers.First(x => x.Id == "chat.message").Create(),
-                120 => Catalog.Triggers.First(x => x.Id == "chat.first").Create(),
-                103 => Catalog.Triggers.First(x => x.Id == "sub").Create(),
-                104 => Catalog.Triggers.First(x => x.Id == "resub").Create(),
-                105 => Catalog.Triggers.First(x => x.Id == "subgift").Create(),
-                107 => Catalog.Triggers.First(x => x.Id == "raid").Create(),
-                401 => CommandTrigger(t, r, commands),
-                _ => null,
-            };
-            if (made is null)
+                if (CommandTrigger(t, r, commands) is not { } command) return;   // it explained why
+                command.Enabled = enabled && command.Enabled;
+                r.Triggers.Add(command);
+                return;
+            }
+            // Timed actions point at Streamer.bot timers, which are not imported.
+            var info = code == 701 ? null : Catalog.ForStreamerBot(code);
+            if (info is null)
             {
-                if (code == 401) return; // CommandTrigger already explained why
                 var what = TriggerName(code);
                 flagged.Add(Placeholder($"Streamer.bot trigger \"{what}\" is not supported yet, so this recipe will not fire from it."));
                 _current.Add($"Trigger \"{what}\" is not supported yet.");
                 return;
             }
+            if (!info.Live) _current.Add($"Trigger {info.Path} came over, but Cuetra does not receive it live yet. It runs from Simulate.");
+            var made = info.Create();
             made.Enabled = enabled;
             r.Triggers.Add(made);
         }

@@ -6,12 +6,15 @@ namespace Cuetra.Core.Recipes;
 /// <summary>Builds the fake events behind Simulate: from a saved scenario, or from a trigger as it stands.</summary>
 public static class Simulation
 {
-    public static Actor ActorFor(string? user, IReadOnlyCollection<string>? roles = null)
+    public static Actor ActorFor(string? user, IReadOnlyCollection<string>? roles = null, string platform = "twitch")
     {
         var display = string.IsNullOrWhiteSpace(user) ? "Tester" : user.Trim();
         var login = new string(display.ToLowerInvariant().Where(c => !char.IsWhiteSpace(c)).ToArray());
-        return new Actor("twitch", "sim-" + login, login, display, roles ?? Array.Empty<string>());
+        return new Actor(platform, "sim-" + login, login, display, roles ?? Array.Empty<string>());
     }
+
+    /// <summary>Who an event comes from: the platform's own name for Twitch, YouTube and Kick, Twitch otherwise.</summary>
+    static string PlatformOf(string? source) => source is "youtube" or "kick" ? source : "twitch";
 
     /// <summary>The event a scenario describes. Its extra variables ride along as event data.</summary>
     public static ShowEvent EventFor(SimScenario s)
@@ -24,8 +27,12 @@ public static class Simulation
         {
             TriggerKind.Timer => new ShowEvent { Source = TimerService.Source, Type = TimerService.FinishedType, Simulated = true, Data = WithDefaults(data, ("timerId", "*"), ("timerName", "Test timer")) },
             TriggerKind.Command => Chat(s.User, s.Roles, text ?? "!test", data),
-            _ when info.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" => Chat(s.User, s.Roles, text ?? "hello", data, info.Type == "*" ? EventTypes.ChatMessage : info.Type!),
-            _ => new ShowEvent { Source = "twitch", Type = info.Type!, Actor = ActorFor(s.User, s.Roles), Channel = "simulated", Text = text, Simulated = true, Data = WithDefaults(data, Samples(info.Type!)) },
+            _ when info.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" => Chat(s.User, s.Roles, text ?? "hello", data, info.Type == "*" ? EventTypes.ChatMessage : info.Type!, info.Source),
+            _ => new ShowEvent
+            {
+                Source = info.Source ?? "twitch", Type = info.Type!, Actor = ActorFor(s.User, s.Roles, PlatformOf(info.Source)), Channel = "simulated", Text = text,
+                Simulated = true, Data = WithDefaults(data, Samples(info)),
+            },
         };
     }
 
@@ -39,12 +46,55 @@ public static class Simulation
             Data = new Dictionary<string, object?> { ["timerId"] = t.Timer is null or "*" ? "test" : t.Timer, ["timerName"] = t.Timer ?? "Test timer" },
         },
         _ when t.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" or null =>
-            Chat("Tester", t.Roles, string.IsNullOrEmpty(t.TextContains) ? "hello" : $"hello {t.TextContains}", new(), t.Type is EventTypes.FirstWords ? EventTypes.FirstWords : EventTypes.ChatMessage),
-        _ => new ShowEvent { Source = t.Source is { Length: > 0 } src && src != "*" ? src : "twitch", Type = t.Type, Actor = ActorFor("Tester", t.Roles), Channel = "simulated", Simulated = true, Data = WithDefaults(new(), Samples(t.Type)) },
+            Chat("Tester", t.Roles, string.IsNullOrEmpty(t.TextContains) ? "hello" : $"hello {t.TextContains}", new(), t.Type is EventTypes.FirstWords ? EventTypes.FirstWords : EventTypes.ChatMessage, t.Source),
+        _ => TriggerEvent(t),
     };
 
-    static ShowEvent Chat(string? user, IReadOnlyCollection<string>? roles, string text, Dictionary<string, object?> data, string type = EventTypes.ChatMessage) =>
-        new() { Source = "twitch", Type = type, Actor = ActorFor(user, roles), Channel = "simulated", Text = text, Simulated = true, Data = data };
+    static ShowEvent TriggerEvent(Trigger t)
+    {
+        var info = Catalog.TriggerFor(t);
+        var source = t.Source is { Length: > 0 } src && src != "*" ? src : info?.Source ?? "twitch";
+        return new ShowEvent
+        {
+            Source = source, Type = t.Type!, Actor = ActorFor("Tester", t.Roles, PlatformOf(source)), Channel = "simulated", Simulated = true,
+            Data = WithDefaults(new(), info is null ? Samples(t.Type!) : Samples(info)),
+        };
+    }
+
+    /// <summary>Sample values for every variable a trigger gives, so a simulated run has something in each one.</summary>
+    static (string, object?)[] Samples(TriggerInfo info)
+    {
+        var known = Samples(info.Type ?? "");
+        var names = known.Select(k => k.Item1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return known.Concat(info.AllVariables
+                .Where(v => !v.Contains("[]") && !names.Contains(v))
+                .Select(v => (v.Replace('#', '0'), SampleValue(v))))
+            .ToArray();
+    }
+
+    /// <summary>A believable value for a variable by its name: numbers for counts and amounts, false for yes/no, text otherwise.</summary>
+    public static object? SampleValue(string name)
+    {
+        var n = name.ToLowerInvariant();
+        var last = n[(n.LastIndexOf('.') + 1)..];
+        if (last.StartsWith("is") || last.StartsWith("has") || last is "anonymous" or "empty" or "random") return false;
+        if (last.EndsWith("count") || last.Contains("amount") || last.Contains("viewers") || last.Contains("cost") || last.Contains("months")
+            || last.Contains("bits") || last.Contains("minutes") || last.Contains("length") || last.Contains("duration") || last.Contains("level")
+            || last.Contains("value") || last.Contains("total") || last.Contains("streak") || last.Contains("number") || last.Contains("percent")
+            || last.Contains("progress") || last.Contains("goal") || last.Contains("size") || last.Contains("velocity"))
+            return 10;
+        if (last.Contains("tier")) return "1000";
+        if (last.EndsWith("at") || last.Contains("time") || last.Contains("date")) return DateTimeOffset.Now.ToString("o");
+        if (last.EndsWith("id")) return "sim-" + last;
+        if (last.Contains("url")) return "https://example.com/" + last;
+        return "Sample " + name.Replace('#', '0');
+    }
+
+    static ShowEvent Chat(string? user, IReadOnlyCollection<string>? roles, string text, Dictionary<string, object?> data, string type = EventTypes.ChatMessage, string? source = null)
+    {
+        var platform = PlatformOf(source is { Length: > 0 } and not "*" ? source : null);
+        return new() { Source = platform, Type = type, Actor = ActorFor(user, roles, platform), Channel = "simulated", Text = text, Simulated = true, Data = data };
+    }
 
     static (string, object?)[] Samples(string type) => type switch
     {

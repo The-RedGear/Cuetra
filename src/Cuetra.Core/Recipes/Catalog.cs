@@ -16,7 +16,32 @@ public sealed record StepInfo(string Kind, string Category, string Title, string
 /// <summary>A kind of trigger people can add.</summary>
 public sealed record TriggerInfo(string Id, string Category, string Title, string Description, TriggerKind Kind, string? Type = null, string? Source = null)
 {
-    public string Path => $"{Category} > {Title}";
+    /// <summary>A second level in the Add menu, like Twitch > Ads.</summary>
+    public string? Group { get; init; }
+
+    /// <summary>
+    /// True when Cuetra receives this from a real platform today. False ones can be added, edited,
+    /// simulated and imported, and they fire as soon as something publishes their source and type.
+    /// </summary>
+    public bool Live { get; init; } = true;
+
+    /// <summary>The run variables this trigger gives a recipe, without percent signs.</summary>
+    public IReadOnlyList<string> Variables { get; init; } = Array.Empty<string>();
+
+    /// <summary>Named sets of variables many triggers share, like TwitchUser.</summary>
+    public IReadOnlyList<string> Shared { get; init; } = Array.Empty<string>();
+
+    /// <summary>The Streamer.bot version that added it, where known.</summary>
+    public string? Since { get; init; }
+
+    /// <summary>Streamer.bot's number for this trigger, so imports land on it.</summary>
+    public int? StreamerBotCode { get; init; }
+
+    public string Path => Group is null ? $"{Category} > {Title}" : $"{Category} > {Group} > {Title}";
+
+    /// <summary>Every variable, own ones first, then the shared sets.</summary>
+    public IReadOnlyList<string> AllVariables =>
+        Variables.Concat(Shared.SelectMany(Catalog.SharedVariables)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     public Trigger Create() => new() { Kind = Kind, Type = Type, Source = Source, Command = Kind == TriggerKind.Command ? "!" : null, Timer = Kind == TriggerKind.Timer ? "*" : null };
 }
@@ -119,18 +144,77 @@ public static class Catalog
         new("timer.reset", "Timers", "Reset timer", "Puts a timer back to the start, stopped.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
     };
 
-    public static readonly IReadOnlyList<TriggerInfo> Triggers = new TriggerInfo[]
+    /// <summary>
+    /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has
+    /// (from Triggers.tsv, which follows docs/streamerbot-triggers.md). Those are marked not live.
+    /// </summary>
+    public static readonly IReadOnlyList<TriggerInfo> Triggers = BuiltInTriggers().Concat(LoadTriggerFile()).ToList();
+
+    static IEnumerable<TriggerInfo> BuiltInTriggers()
     {
-        new("command", "Core", "Command", "A chat command like !hello.", TriggerKind.Command),
-        new("timer", "Core", "Timer finished", "A countdown reaches zero or a schedule fires.", TriggerKind.Timer),
-        new("any", "Core", "Any event", "Everything that happens. Use with care.", TriggerKind.Event, "*"),
-        new("chat.message", "Chat", "Chat message", "Every chat message.", TriggerKind.Event, "chat.message"),
-        new("chat.first", "Chat", "First Words", "A viewer's first message this session.", TriggerKind.Event, "chat.first"),
-        new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch"),
-        new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch"),
-        new("subgift", "Twitch", "Gift sub", "Someone gifts a sub.", TriggerKind.Event, "subgift", "twitch"),
-        new("raid", "Twitch", "Raid", "Another channel raids you.", TriggerKind.Event, "raid", "twitch"),
+        string[] user = { "TwitchUser" }, chat = { "TwitchUser", "TwitchChat" };
+        yield return new("command", "Core", "Command", "A chat command like !hello.", TriggerKind.Command)
+            { Variables = new[] { "command", "rawInput", "input0", "inputCount", "targetUser", "msgId" }, Shared = user, StreamerBotCode = 401 };
+        yield return new("timer", "Core", "Timer finished", "A countdown reaches zero or a schedule fires.", TriggerKind.Timer)
+            { Variables = new[] { "timerId", "timerName" }, StreamerBotCode = 701 };
+        yield return new("any", "Core", "Any event", "Everything that happens. Use with care.", TriggerKind.Event, "*");
+        yield return new("chat.message", "Chat", "Chat message", "Every chat message, on every platform.", TriggerKind.Event, "chat.message")
+            { Shared = chat, StreamerBotCode = 133 };
+        yield return new("chat.first", "Chat", "First Words", "A viewer's first message this session.", TriggerKind.Event, "chat.first")
+            { Variables = new[] { "firstWordsGroup" }, Shared = chat, StreamerBotCode = 120 };
+        yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
+            { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
+        yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
+            { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = chat, StreamerBotCode = 104 };
+        yield return new("subgift", "Twitch", "Gift sub", "Someone gifts a sub.", TriggerKind.Event, "subgift", "twitch")
+            { Group = "Subscriptions", Variables = new[] { "recipient", "recipientUserName", "tier" }, Shared = user, StreamerBotCode = 105 };
+        yield return new("raid", "Twitch", "Raid", "Another channel raids you.", TriggerKind.Event, "raid", "twitch")
+            { Group = "Raid", Variables = new[] { "viewers" }, Shared = user, StreamerBotCode = 107 };
+    }
+
+    static IEnumerable<TriggerInfo> LoadTriggerFile()
+    {
+        using var s = typeof(Catalog).Assembly.GetManifestResourceStream("Cuetra.Core.Recipes.Triggers.tsv");
+        if (s is null) yield break;
+        using var r = new StreamReader(s);
+        static string[] List(string v) => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        while (r.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var c = line.Split('\t');
+            if (c.Length < 9) continue;
+            yield return new TriggerInfo($"{c[3]}:{c[4]}", c[0], c[2], c[8], TriggerKind.Event, c[4], c[3])
+            {
+                Group = c[1],
+                Live = false,
+                Since = c[5].Length > 0 ? c[5] : null,
+                Variables = List(c[6]),
+                Shared = List(c[7]),
+                StreamerBotCode = c.Length > 9 && int.TryParse(c[9], out var code) ? code : null,
+            };
+        }
+    }
+
+    /// <summary>The variables in a shared set, like TwitchUser: who did it.</summary>
+    public static IReadOnlyList<string> SharedVariables(string set) => set switch
+    {
+        "TwitchUser" or "YouTubeUser" or "KickUser" => new[] { "user", "userName", "userId", "isSub", "isMod", "isVip" },
+        "TwitchBroadcaster" or "YouTubeBroadcaster" or "KickBroadcaster" => new[] { "broadcastUser", "broadcastUserName", "broadcastUserId" },
+        "TwitchChat" or "KickChat" => new[] { "message", "msgId" },
+        "TwitchReply" => new[] { "reply.msgId", "reply.msgBody", "reply.userName" },
+        "TwitchSharedChatSource" => new[] { "sharedChat.sourceRoom", "sharedChat.sourceUserName" },
+        "YouTubeBroadcast" => new[] { "broadcastId", "broadcastTitle" },
+        "CustomWebsocketServer" => new[] { "wsServerName", "wsSessionId" },
+        "WebsocketClient" => new[] { "wsClientName" },
+        "MeldStudioEvent" => new[] { "meld.event" },
+        "VTubeModel" => new[] { "modelName", "modelId" },
+        "PatreonUser" or "PatreonUserAttributes" or "PatreonMemberAttributes" => new[] { "patreon.userName", "patreon.userId", "patreon.tier" },
+        "PatreonEventId" => new[] { "patreon.eventId" },
+        _ => Array.Empty<string>(),
     };
+
+    /// <summary>The catalog entry for a Streamer.bot trigger number, if Cuetra has one.</summary>
+    public static TriggerInfo? ForStreamerBot(int code) => Triggers.FirstOrDefault(t => t.StreamerBotCode == code);
 
     public static StepInfo? Step(string kind) => Steps.FirstOrDefault(s => string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase));
 
@@ -139,13 +223,23 @@ public static class Catalog
     {
         TriggerKind.Command => Triggers[0],
         TriggerKind.Timer => Triggers[1],
-        _ => Triggers.FirstOrDefault(i => i.Kind == TriggerKind.Event && string.Equals(i.Type, t.Type, StringComparison.OrdinalIgnoreCase)),
+        _ => EventEntry(t),
     };
+
+    static TriggerInfo? EventEntry(Trigger t)
+    {
+        // Many platforms use the same type names (chat.message on YouTube and Kick), so the source decides.
+        var same = Triggers.Where(i => i.Kind == TriggerKind.Event && string.Equals(i.Type, t.Type, StringComparison.OrdinalIgnoreCase)).ToList();
+        return same.FirstOrDefault(i => string.Equals(i.Source, t.Source, StringComparison.OrdinalIgnoreCase))
+               ?? same.FirstOrDefault(i => i.Source is null)
+               ?? same.FirstOrDefault();
+    }
 
     /// <summary>Search by words, matching title, category, kind and description. Best matches first.</summary>
     public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(Steps, query, s => (s.Title, s.Category, s.Kind, s.Description));
 
-    public static IReadOnlyList<TriggerInfo> SearchTriggers(string query) => Search(Triggers, query, t => (t.Title, t.Category, t.Type ?? t.Id, t.Description));
+    public static IReadOnlyList<TriggerInfo> SearchTriggers(string query) =>
+        Search(Triggers, query, t => (t.Title, t.Group is null ? t.Category : $"{t.Category} {t.Group}", t.Type ?? t.Id, t.Description));
 
     static IReadOnlyList<T> Search<T>(IEnumerable<T> items, string query, Func<T, (string Title, string Category, string Kind, string Description)> text)
     {
