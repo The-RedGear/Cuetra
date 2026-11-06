@@ -124,6 +124,7 @@ public static class Glyphs
     public const string Category = "\uE8EC";   // tag: recipe categories, so they look different from folders
     public const string NewFolder = "\uE8F4";
     public const string Sort = "\uE8CB";
+    public const string Color = "\uE790";
     public const string Data = "";         // folder open
     public const string Play = "";
     public const string Simulate = "";

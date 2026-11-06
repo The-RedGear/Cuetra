@@ -77,6 +77,7 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
         _page = page;
         Color = group?.Color;
         Glyph = Glyphs.ForIcon(group?.Icon ?? "folder");
+        Image = string.IsNullOrEmpty(group?.Icon) ? new IconImage("", Glyphs.Category, null) : page.IconFor(group!.Icon);
         Count = count;
         _collapsed = group?.Collapsed ?? false;
         Toggle = new RelayCommand(() => _page.SetCollapsed(this, !IsCollapsed));
@@ -87,6 +88,9 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
     public string Name => Key.Length == 0 ? "No category" : Key;
     public string? Color { get; }
     public string Glyph { get; }
+
+    /// <summary>The category's icon: a tag unless you picked one. Drawn in the category color.</summary>
+    public IconImage Image { get; }
     public int Count { get; }
     public string CountText => Count == 1 ? "1 recipe" : $"{Count} recipes";
     public bool IsCollapsed { get => _collapsed; internal set => Set(ref _collapsed, value); }
@@ -101,18 +105,28 @@ public sealed class RecipeFolderRow : ObservableObject, IHasMenu
     readonly RecipesViewModel _page;
     bool _collapsed;
 
-    public RecipeFolderRow(string group, string name, int count, bool collapsed, RecipesViewModel page)
+    public RecipeFolderRow(string group, string name, int count, bool collapsed, RecipesViewModel page, string? icon = null, string? color = null)
     {
         Group = group;
         Name = name;
         Count = count;
         _collapsed = collapsed;
         _page = page;
+        Color = color;
+        HasIcon = !string.IsNullOrEmpty(icon);
+        Image = HasIcon ? page.IconFor(icon) : new IconImage("", Glyphs.Folder, null);
         Toggle = new RelayCommand(() => _page.SetFolderCollapsed(this, !IsCollapsed));
     }
 
     public string Group { get; }
     public string Name { get; }
+
+    /// <summary>Your icon for the folder. Without one, the folder icon opens and closes as it folds.</summary>
+    public bool HasIcon { get; }
+    public IconImage Image { get; }
+
+    /// <summary>The icon color. Empty means the usual folder color.</summary>
+    public string? Color { get; }
     public int Count { get; }
     public string CountText => Count == 1 ? "1 recipe" : $"{Count} recipes";
     public bool IsCollapsed { get => _collapsed; internal set => Set(ref _collapsed, value); }
@@ -269,7 +283,7 @@ public sealed partial class RecipesViewModel : PageViewModel
                 var inFolder = inGroup.Where(r => string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (inFolder.Count == 0 && f.Length > 0) continue;
                 var state = group?.Folders?.FirstOrDefault(x => string.Equals(x.Name, folder, StringComparison.OrdinalIgnoreCase));
-                var row = new RecipeFolderRow(key, folder, inFolder.Count, f.Length == 0 && (state?.Collapsed ?? false), this);
+                var row = new RecipeFolderRow(key, folder, inFolder.Count, f.Length == 0 && (state?.Collapsed ?? false), this, state?.Icon, state?.Color);
                 if (!header.IsCollapsed) Rows.Add(row);
                 foreach (var r in inFolder)
                 {
@@ -326,6 +340,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
             .ToArray()),
         MenuEntry.Do("Rename folder...", () => RenameFolder(folder), Glyphs.Edit),
+        MenuEntry.Do("Icon and color...", () => EditFolderLook(folder), Glyphs.Color),
         MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete),
         MenuEntry.Do("Turn all on", () => SetFolderEnabled(folder, true)),
         MenuEntry.Do("Turn all off", () => SetFolderEnabled(folder, false)),
@@ -443,6 +458,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             list.Add(MenuEntry.Separator);
             list.Add(MenuEntry.Do("Rename category...", () => RenameGroup(header.Key), Glyphs.Edit));
+            list.Add(MenuEntry.Do("Icon and color...", () => EditGroupLook(header.Key), Glyphs.Color));
             list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
             list.Add(MenuEntry.Do("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete));
             list.Add(MenuEntry.Do("Turn all on", () => SetGroupEnabled(header.Key, true)));
@@ -636,6 +652,30 @@ public sealed partial class RecipesViewModel : PageViewModel
         finally { if (reload) _s.Host.ReloadRecipes(); }
     }
 
+    internal void EditGroupLook(string name)
+    {
+        var g = EnsureGroup(name);
+        var dialog = new LookDialog($"Icon and color: {name}", name, g.Icon, g.Color, Glyphs.Category, _s.Host.Icons, _s.Host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        (g.Icon, g.Color) = dialog.Result;
+        TrySaveGroups();
+        Rebuild();
+        LastResult = $"Changed the look of {name}.";
+    }
+
+    internal void EditFolderLook(RecipeFolderRow folder)
+    {
+        var f = EnsureFolder(folder.Group, folder.Name);
+        var dialog = new LookDialog($"Icon and color: {folder.Name}", folder.Name, f.Icon, f.Color, Glyphs.Folder, _s.Host.Icons, _s.Host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        (f.Icon, f.Color) = dialog.Result;
+        TrySaveGroups();
+        Rebuild();
+        LastResult = $"Changed the look of the folder {folder.Name}.";
+    }
+
     RecipeGroup EnsureGroup(string name)
     {
         var g = _groups.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -704,16 +744,17 @@ public sealed record IconChoice(string Id, string Name, IconImage Image)
     public bool IsCustom => Image.Custom is not null;
 }
 
-/// <summary>Edit Recipe: the settings Streamer.bot keeps in its Edit Action window. Triggers and steps are edited on the Recipes page.</summary>
-public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
+/// <summary>
+/// The icon and color part of a dialog: one icon library (built in plus imported from icones.js.org
+/// or an .svg), color presets, a hue, saturation and brightness picker, and a hex box. Edit recipe
+/// and the category and folder Icon and color dialogs all use it, so they work the same way.
+/// </summary>
+public abstract class IconColorDialog : DialogViewModel, IRowMenus
 {
-    readonly Recipe _recipe;
-    readonly RecipeStore _store;
-    readonly IconLibrary _icons;
+    protected readonly IconLibrary _icons;
     readonly IconifyClient _iconify;
-    readonly IShellServices _ui;
-    string _name, _group, _queue, _icon, _color, _globalCd, _userCd;
-    bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
+    protected readonly IShellServices _ui;
+    string _icon, _color;
     bool _showImport;
     string _importInput = "";
     bool _importBusy, _showPicker, _fromHsv;
@@ -721,32 +762,14 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     string? _importMessage, _importError;
     IReadOnlyList<IconChoice> _iconChoices = Array.Empty<IconChoice>();
 
-    public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
-        IconLibrary icons, IconifyClient iconify, IShellServices ui)
+    protected IconColorDialog(string icon, string? color, IconLibrary icons, IconifyClient iconify, IShellServices ui)
     {
-        _recipe = recipe;
-        _store = store;
         _icons = icons;
         _iconify = iconify;
         _ui = ui;
-        _name = recipe.Name;
-        _group = recipe.Group ?? "";
-        _queue = recipe.Queue;
-        _icon = RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "bolt";
-        _color = recipe.Color ?? "";
+        _icon = icon;
+        _color = color ?? "";
         SyncHsv();
-        _enabled = recipe.Enabled;
-        _logSkips = recipe.LogSkips;
-        _alwaysRun = recipe.AlwaysRun;
-        _random = recipe.Random;
-        _concurrent = recipe.Concurrent;
-        _excludeFromHistory = recipe.ExcludeFromHistory;
-        _globalCd = (recipe.Cooldown?.GlobalSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
-        _userCd = (recipe.Cooldown?.UserSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
-        _modsBypass = recipe.Cooldown?.ModsBypass ?? true;
-        Groups = groups;
-        Queues = queues;
-        LoadIcons();
         PickColor = new RelayCommand(p => Color = p as string ?? "");
         PickIcon = new RelayCommand(p => { if (p is IconChoice c) Icon = c.Id; else if (p is string s) Icon = s; });
         ToggleImport = new RelayCommand(() => ShowImport = !ShowImport);
@@ -756,11 +779,6 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         TogglePicker = new RelayCommand(() => ShowPicker = !ShowPicker);
     }
 
-    public override string Title => "Edit recipe";
-    public override double Width => 560;
-
-    public IReadOnlyList<string> Groups { get; }
-    public IReadOnlyList<string> Queues { get; }
     public IReadOnlyList<IconChoice> Icons { get => _iconChoices; private set => Set(ref _iconChoices, value); }
     public IReadOnlyList<string> Swatches => RecipesViewModel.Swatches;
     public RelayCommand PickColor { get; }
@@ -770,10 +788,6 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
     public AsyncCommand ImportIcon { get; }
     public RelayCommand BrowseIcon { get; }
     public RelayCommand TogglePicker { get; }
-
-    public string Name { get => _name; set => Set(ref _name, value); }
-    public string Group { get => _group; set => Set(ref _group, value); }
-    public string Queue { get => _queue; set => Set(ref _queue, value); }
 
     public string Icon
     {
@@ -787,11 +801,21 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         set { if (value is not null) Icon = value.Id; }
     }
 
-    public IconImage IconImage => IconImage.Resolve(_icon, _icons);
+    public virtual IconImage IconImage => IconImage.Resolve(_icon, _icons);
+
     public string Color
     {
         get => _color;
         set { if (Set(ref _color, value) && !_fromHsv) SyncHsv(); }
+    }
+
+    /// <summary>The color as #RRGGBB in capitals, "" for none, or null when it is not a color.</summary>
+    protected string? NormalizedColor()
+    {
+        var color = Color.Trim();
+        if (color.Length == 0) return "";
+        if (!color.StartsWith('#')) color = "#" + color;
+        return color.Length == 7 && color[1..].All(Uri.IsHexDigit) ? color.ToUpperInvariant() : null;
     }
 
     // ------------------------------------------------------------------ color picker (hue, saturation, brightness)
@@ -844,16 +868,6 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         int B(double t) => (int)Math.Round((t + m) * 255);
         return $"#{B(r):X2}{B(g):X2}{B(b):X2}";
     }
-    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
-    public bool LogSkips { get => _logSkips; set => Set(ref _logSkips, value); }
-    public bool AlwaysRun { get => _alwaysRun; set => Set(ref _alwaysRun, value); }
-    public bool Random { get => _random; set => Set(ref _random, value); }
-    public bool Concurrent { get => _concurrent; set => Set(ref _concurrent, value); }
-    public bool ExcludeFromHistory { get => _excludeFromHistory; set => Set(ref _excludeFromHistory, value); }
-    public string GlobalCooldown { get => _globalCd; set => Set(ref _globalCd, value); }
-    public string UserCooldown { get => _userCd; set => Set(ref _userCd, value); }
-    public bool ModsBypass { get => _modsBypass; set => Set(ref _modsBypass, value); }
-
     // ------------------------------------------------------------------ importing icons
 
     public bool ShowImport { get => _showImport; set => Set(ref _showImport, value); }
@@ -909,7 +923,7 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         {
             var icon = _icons.Import(name, svg);
             ImportInput = "";
-            Pick(icon.Id, $"Added {icon.Name} to your icons and picked it. Every recipe can use it now.");
+            Pick(icon.Id, $"Added {icon.Name} to your icons and picked it. Recipes, categories and folders can all use it now.");
         }
         catch (IconException ex) { ImportError = ex.Message; }
         catch (IOException ex) { ImportError = "Could not save the icon: " + ex.Message; }
@@ -927,13 +941,19 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         for (var n = 1; ; n++) if (_icons.Get($"icon-{n}") is null) return $"icon-{n}";
     }
 
-    void LoadIcons()
+    protected void LoadIcons()
     {
         var built = RecipeIcons.All.Select(n => new IconChoice(n, n, IconImage.Resolve(n, _icons)));
         var custom = _icons.All.Select(c => new IconChoice(c.Id, c.Name, IconImage.Resolve(c.Id, _icons)));
-        Icons = built.Concat(custom).ToList();
+        Icons = ExtraChoices().Concat(built).Concat(custom).ToList();
         Raise(nameof(SelectedIcon));
     }
+
+    /// <summary>Choices listed before the built-in icons, like "the default folder icon".</summary>
+    protected virtual IEnumerable<IconChoice> ExtraChoices() => Array.Empty<IconChoice>();
+
+    /// <summary>The icon to fall back to when an imported one is deleted.</summary>
+    protected virtual string FallbackIcon => "bolt";
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is IconChoice { IsCustom: true } c
         ? new[]
@@ -943,21 +963,71 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
             MenuEntry.Do($"Delete icon {c.Name}", () =>
             {
                 _icons.Delete(c.Name);
-                if (Icon == c.Id) Icon = "bolt";
+                if (Icon == c.Id) Icon = FallbackIcon;
                 LoadIcons();
-                ImportMessage = $"Deleted {c.Name}. Recipes that used it now show the lightning bolt.";
+                ImportMessage = $"Deleted {c.Name}. Anything that used it shows its default icon now.";
             }, Glyphs.Delete),
         }
         : null;
+
+}
+
+/// <summary>Edit Recipe: the settings Streamer.bot keeps in its Edit Action window. Triggers and steps are edited on the Recipes page.</summary>
+public sealed class RecipeEditorDialog : IconColorDialog
+{
+    readonly Recipe _recipe;
+    readonly RecipeStore _store;
+    string _name, _group, _queue, _globalCd, _userCd;
+    bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
+
+    public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
+        IconLibrary icons, IconifyClient iconify, IShellServices ui)
+        : base(RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "bolt",
+               recipe.Color, icons, iconify, ui)
+    {
+        _recipe = recipe;
+        _store = store;
+        _name = recipe.Name;
+        _group = recipe.Group ?? "";
+        _queue = recipe.Queue;
+        _enabled = recipe.Enabled;
+        _logSkips = recipe.LogSkips;
+        _alwaysRun = recipe.AlwaysRun;
+        _random = recipe.Random;
+        _concurrent = recipe.Concurrent;
+        _excludeFromHistory = recipe.ExcludeFromHistory;
+        _globalCd = (recipe.Cooldown?.GlobalSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
+        _userCd = (recipe.Cooldown?.UserSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
+        _modsBypass = recipe.Cooldown?.ModsBypass ?? true;
+        Groups = groups;
+        Queues = queues;
+        LoadIcons();
+    }
+
+    public override string Title => "Edit recipe";
+    public override double Width => 560;
+
+    public IReadOnlyList<string> Groups { get; }
+    public IReadOnlyList<string> Queues { get; }
+    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Group { get => _group; set => Set(ref _group, value); }
+    public string Queue { get => _queue; set => Set(ref _queue, value); }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public bool LogSkips { get => _logSkips; set => Set(ref _logSkips, value); }
+    public bool AlwaysRun { get => _alwaysRun; set => Set(ref _alwaysRun, value); }
+    public bool Random { get => _random; set => Set(ref _random, value); }
+    public bool Concurrent { get => _concurrent; set => Set(ref _concurrent, value); }
+    public bool ExcludeFromHistory { get => _excludeFromHistory; set => Set(ref _excludeFromHistory, value); }
+    public string GlobalCooldown { get => _globalCd; set => Set(ref _globalCd, value); }
+    public string UserCooldown { get => _userCd; set => Set(ref _userCd, value); }
+    public bool ModsBypass { get => _modsBypass; set => Set(ref _modsBypass, value); }
 
     // ------------------------------------------------------------------ save
 
     protected override bool TryAccept()
     {
         if (string.IsNullOrWhiteSpace(Name)) { Error = "Give the recipe a name."; return false; }
-        var color = Color.Trim();
-        if (color.Length > 0 && !color.StartsWith('#')) color = "#" + color;
-        if (color.Length > 0 && !IsHex(color)) { Error = "Color must look like #FF6B4A, or be empty."; return false; }
+        if (NormalizedColor() is not { } color) { Error = "Color must look like #FF6B4A, or be empty."; return false; }
         if (!int.TryParse(GlobalCooldown.Trim(), out var g) || g < 0) { Error = "Cooldown for everyone must be a whole number of seconds (0 for none)."; return false; }
         if (!int.TryParse(UserCooldown.Trim(), out var u) || u < 0) { Error = "Cooldown per viewer must be a whole number of seconds (0 for none)."; return false; }
         var queue = string.IsNullOrWhiteSpace(Queue) ? "default" : Queue.Trim();
@@ -968,7 +1038,7 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         _recipe.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
         _recipe.Queue = queue;
         _recipe.Icon = Icon;
-        _recipe.Color = color.Length == 0 ? null : color.ToUpperInvariant();
+        _recipe.Color = color.Length == 0 ? null : color;
         _recipe.Enabled = Enabled;
         _recipe.LogSkips = LogSkips;
         _recipe.AlwaysRun = AlwaysRun;
@@ -993,6 +1063,41 @@ public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
         }
     }
 
-    static bool IsHex(string s) =>
-        s.Length == 7 && s[0] == '#' && s[1..].All(Uri.IsHexDigit);
+}
+
+/// <summary>
+/// Icon and color for a category or a folder. The first icon choice is the default (a tag for a
+/// category, a folder for a folder), and no color means the usual one.
+/// </summary>
+public sealed class LookDialog : IconColorDialog
+{
+    readonly string _defaultGlyph;
+
+    public LookDialog(string title, string name, string? icon, string? color, string defaultGlyph, IconLibrary icons, IconifyClient iconify, IShellServices ui)
+        : base(icon ?? "", color, icons, iconify, ui)
+    {
+        Title = title;
+        Name = name;
+        _defaultGlyph = defaultGlyph;
+        LoadIcons();
+    }
+
+    public override string Title { get; }
+    public override double Width => 520;
+    public string Name { get; }
+
+    public override IconImage IconImage => Icon.Length == 0 ? new IconImage("", _defaultGlyph, null) : base.IconImage;
+
+    protected override IEnumerable<IconChoice> ExtraChoices() => new[] { new IconChoice("", "Default", new IconImage("", _defaultGlyph, null)) };
+    protected override string FallbackIcon => "";
+
+    /// <summary>What was picked. Icon is null for the default; Color is null for the usual color.</summary>
+    public (string? Icon, string? Color) Result { get; private set; }
+
+    protected override bool TryAccept()
+    {
+        if (NormalizedColor() is not { } color) { Error = "Color must look like #FF6B4A, or be empty."; return false; }
+        Result = (Icon.Length == 0 ? null : Icon, color.Length == 0 ? null : color);
+        return true;
+    }
 }

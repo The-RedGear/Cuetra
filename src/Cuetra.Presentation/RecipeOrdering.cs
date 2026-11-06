@@ -217,7 +217,8 @@ public sealed partial class RecipesViewModel : IDragRows
         Act(() =>
         {
             var state = EnsureFolder(folder.Group, folder.Name);
-            EnsureFolder(to.Key, folder.Name).Collapsed = state.Collapsed;
+            var moved = EnsureFolder(to.Key, folder.Name);
+            (moved.Collapsed, moved.Icon, moved.Color) = (state.Collapsed, state.Icon, state.Color);
             EnsureGroup(folder.Group).Folders!.Remove(state);
             TrySaveGroups();
             foreach (var r in InFolder(folder.Group, folder.Name).ToList())

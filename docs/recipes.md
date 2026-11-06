@@ -53,7 +53,7 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
 
-Categories are listed in `UserData/Recipes/_groups.json` (name, color, collapsed, folders). A category named in a recipe but missing there still shows up.
+Right-click a category or a folder > **Icon and color** to give it its own icon (any built-in or imported one) and color; pick **Default** and clear the color to go back. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
 
 ### Folders
 

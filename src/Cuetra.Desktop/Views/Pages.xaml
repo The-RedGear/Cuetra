@@ -117,8 +117,8 @@
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <!-- Category: a tag in the category's color, so it never looks like a folder -->
-                <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="1,0,9,0" VerticalAlignment="Center"
-                           Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}" />
+                <views:IconView Icon="{Binding Image}" Size="13" Margin="1,0,9,0" VerticalAlignment="Center"
+                                TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}" />
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
@@ -143,7 +143,11 @@
                 <views:DragGrip DockPanel.Dock="Left" Width="26" Padding="0,0,6,0" DotsAlignment="Right" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
-                <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource FolderBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <!-- The folder icon opens and closes as it folds, unless you picked your own icon -->
+                <Grid Margin="0,0,8,0" VerticalAlignment="Center" TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=FolderBrush}">
+                    <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" />
+                    <views:IconView x:Name="FolderIcon" Icon="{Binding Image}" Size="13" VerticalAlignment="Center" Visibility="Collapsed" />
+                </Grid>
                 <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
@@ -151,6 +155,10 @@
             <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
                 <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
                 <Setter TargetName="FolderGlyph" Property="Text" Value="&#xE8B7;" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                <Setter TargetName="FolderGlyph" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="FolderIcon" Property="Visibility" Value="Visible" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -1537,50 +1545,10 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <DataTemplate DataType="{x:Type vm:RecipeEditorDialog}">
+    <!-- The icon library and color picker, shared by Edit recipe and the category and folder Icon and color
+         dialogs (IconColorDialog in the view models). -->
+    <DataTemplate x:Key="IconColorPicker">
         <StackPanel>
-            <!-- Icon and color, name, enabled: labels on one line, controls on the next, all centered -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="40" />
-                </Grid.RowDefinitions>
-                <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <TextBlock Grid.Column="2" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
-                <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
-                        Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
-                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
-                         Height="40" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center" />
-                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
-                          ToolTip="Turn this recipe on or off" />
-            </Grid>
-
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Category" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <ComboBox IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}"
-                              ToolTip="Pick a category, or type a new name" />
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="Queue" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <ComboBox IsEditable="True" ItemsSource="{Binding Queues}" Text="{Binding Queue, UpdateSourceTrigger=PropertyChanged}"
-                              ToolTip="Recipes on a blocking queue run one at a time" />
-                </StackPanel>
-            </Grid>
-
             <!-- One icon library: built-in icons plus the ones you import -->
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Command="{Binding ToggleImport}" Padding="10,2" MinHeight="26" FontSize="12"
@@ -1714,6 +1682,71 @@
                             Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}" />
                 </Grid>
             </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Icon and color for a category or a folder -->
+    <DataTemplate DataType="{x:Type vm:LookDialog}">
+        <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <Border Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" Background="{DynamicResource RowHoverBrush}">
+                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="Pick Default for the usual icon. Leave the color empty for the usual color." Style="{StaticResource OptionText}" />
+                </StackPanel>
+            </StackPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:RecipeEditorDialog}">
+        <StackPanel>
+            <!-- Icon and color, name, enabled: labels on one line, controls on the next, all centered -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="40" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBlock Grid.Column="2" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
+                <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
+                        Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
+                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
+                         Height="40" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center" />
+                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                          ToolTip="Turn this recipe on or off" />
+            </Grid>
+
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Category" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}"
+                              ToolTip="Pick a category, or type a new name" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Queue" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox IsEditable="True" ItemsSource="{Binding Queues}" Text="{Binding Queue, UpdateSourceTrigger=PropertyChanged}"
+                              ToolTip="Recipes on a blocking queue run one at a time" />
+                </StackPanel>
+            </Grid>
+
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
 
             <TextBlock Text="Cooldown" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <Grid Margin="0,0,0,12">

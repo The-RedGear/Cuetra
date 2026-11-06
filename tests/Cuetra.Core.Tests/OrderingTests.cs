@@ -265,3 +265,66 @@ public class OrderingTests
         }
     }
 }
+
+public class LookTests
+{
+    [Fact]
+    public async Task Categories_and_folders_get_their_own_icon_and_color()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            RecipeGroupRow Header(string key) => page.Rows.OfType<RecipeGroupRow>().Single(g => g.Key == key);
+
+            // Default: a tag for a category, no color.
+            Assert.Equal(Glyphs.Category, Header("Points").Image.Glyph);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var look = (LookDialog)dlg;
+                Assert.Equal("", look.SelectedIcon!.Id);          // Default is picked
+                look.Icon = "coin";
+                look.Color = "12ab34";
+                look.Ok.Execute(null);
+            });
+            Header("Points").BuildMenu().Click("Icon and color...");
+            Assert.Equal(("coin", "#12AB34"), (Header("Points").Image.Id, Header("Points").Color));
+
+            // A bad color is refused and nothing changes.
+            ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Color = "orange"; look.Ok.Execute(null); Assert.NotNull(look.Error); dlg.Cancel.Execute(null); });
+            Header("Points").BuildMenu().Click("Icon and color...");
+            Assert.Equal("#12AB34", Header("Points").Color);
+
+            // Folders: own icon and color, carried along when the folder moves.
+            ui.Answers.Enqueue(dlg => { var f = (NewFolderDialog)dlg; f.Group = "Points"; f.Name = "Shop"; dlg.Ok.Execute(null); });
+            page.NewFolderCommand.Execute(null);
+            var folder = page.Rows.OfType<RecipeFolderRow>().Single();
+            Assert.False(folder.HasIcon);
+            Assert.Null(folder.Color);
+            ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = "star"; look.Color = "#3BA7FF"; look.Ok.Execute(null); });
+            folder.BuildMenu().Click("Icon and color...");
+            folder = page.Rows.OfType<RecipeFolderRow>().Single();
+            Assert.True(folder.HasIcon);
+            Assert.Equal(("star", "#3BA7FF"), (folder.Image.Id, folder.Color));
+
+            page.Drop(page.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate"), folder, DropPlace.Into);
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Move to category", "Alerts");
+            folder = page.Rows.OfType<RecipeFolderRow>().Single();
+            Assert.Equal(("Alerts", "star", "#3BA7FF"), (folder.Group, folder.Image.Id, folder.Color));
+
+            // Saved: a fresh start shows the same.
+            await using var again = new AppSession(new Hosting.ShowHost(d.Paths, writeLogFiles: false));
+            var page2 = new ShellViewModel(again, new FakeShell()).Recipes;
+            Assert.Equal("coin", page2.Rows.OfType<RecipeGroupRow>().Single(g => g.Key == "Points").Image.Id);
+            Assert.Equal("#3BA7FF", page2.Rows.OfType<RecipeFolderRow>().Single().Color);
+
+            // Back to the defaults.
+            ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = ""; look.Color = ""; look.Ok.Execute(null); });
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Icon and color...");
+            folder = page.Rows.OfType<RecipeFolderRow>().Single();
+            Assert.False(folder.HasIcon);
+            Assert.Null(folder.Color);
+        }
+    }
+}

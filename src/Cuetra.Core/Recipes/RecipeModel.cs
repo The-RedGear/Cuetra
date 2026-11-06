@@ -101,6 +101,12 @@ public sealed class RecipeFolder
 {
     public string Name { get; set; } = "";
     public bool Collapsed { get; set; }
+
+    /// <summary>Optional, display only: an icon name or custom:name. Empty shows the folder icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Optional, display only: #RRGGBB for the folder icon. Empty uses the folder color.</summary>
+    public string? Color { get; set; }
 }
 
 /// <summary>The icons a recipe or group can show. The app maps each name to a glyph.</summary>
