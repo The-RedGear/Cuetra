@@ -63,6 +63,9 @@ public sealed class ShowHost : IAsyncDisposable
 
     public RecipeLoadReport ReloadRecipes()
     {
+        // Recipe files dropped in the old one-recipe layout are folded into their group's file.
+        try { Store.MoveSingleFilesIntoGroups(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Activity.Error("recipes", $"Could not move recipe files into group files: {ex.Message}"); }
         var report = Store.LoadAll();
         Runtime.Load(report.Recipes, report.Queues);
         LastLoad = report;

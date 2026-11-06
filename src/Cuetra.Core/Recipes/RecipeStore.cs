@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Recipes.Steps;
@@ -11,8 +12,8 @@ public sealed record RecipeProblem(string File, string Message);
 public sealed record RecipeLoadReport(IReadOnlyList<Recipe> Recipes, IReadOnlyList<QueueDefinition> Queues, IReadOnlyList<RecipeProblem> Problems, IReadOnlyList<RecipeGroup>? Groups = null);
 
 /// <summary>
-/// Reads and writes UserData/Recipes. One file per recipe, named by id. A recipe with problems is
-/// not loaded, and every problem is reported with its file name. Nothing is skipped silently.
+/// Reads and writes UserData/Recipes: one file per group (see GroupFiles). A recipe with problems
+/// is not loaded, and every problem is reported with its file and id. Nothing is skipped silently.
 /// </summary>
 public sealed partial class RecipeStore
 {
@@ -41,44 +42,110 @@ public sealed partial class RecipeStore
         var problems = new List<RecipeProblem>();
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in Directory.EnumerateFiles(_dir, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        void Take(Recipe? recipe, string file, string label, string? group, bool isGroupFile, string fallbackId)
+        {
+            if (recipe is null) { problems.Add(new RecipeProblem(label, "Empty.")); return; }
+            recipe.SourceFile = file;
+            if (isGroupFile) recipe.Group = group;
+            if (string.IsNullOrWhiteSpace(recipe.Id)) recipe.Id = fallbackId;
+            if (string.IsNullOrWhiteSpace(recipe.Name)) recipe.Name = recipe.Id;
+
+            var issues = Validate(recipe);
+            if (seen.TryGetValue(recipe.Id, out var other)) issues.Add($"Id '{recipe.Id}' is already used by {other}.");
+            if (issues.Count > 0)
+            {
+                problems.AddRange(issues.Select(i => new RecipeProblem(label, i)));
+                return;
+            }
+            seen[recipe.Id] = label;
+            recipes.Add(recipe);
+        }
+
+        foreach (var file in GroupFiles.RecipeFiles(_dir))
         {
             var name = Path.GetFileName(file);
-            if (name.StartsWith('_')) continue;
-
-            Recipe? recipe;
-            try
-            {
-                recipe = JsonSerializer.Deserialize<Recipe>(File.ReadAllText(file), Json.Pretty);
-            }
+            GroupFiles.FileContent content;
+            try { content = GroupFiles.Read(file); }
             catch (JsonException ex)
             {
                 problems.Add(new RecipeProblem(name, $"Not valid JSON (line {ex.LineNumber + 1}): {ex.Message}"));
                 continue;
             }
-            if (recipe is null) { problems.Add(new RecipeProblem(name, "File is empty.")); continue; }
 
-            recipe.SourceFile = file;
-            if (string.IsNullOrWhiteSpace(recipe.Id)) recipe.Id = Path.GetFileNameWithoutExtension(file);
-            if (string.IsNullOrWhiteSpace(recipe.Name)) recipe.Name = recipe.Id;
-
-            var issues = Validate(recipe);
-            if (seen.TryGetValue(recipe.Id, out var other)) issues.Add($"Id '{recipe.Id}' is already used by {other}.");
-
-            if (issues.Count > 0)
+            if (content.Recipes is { } list)
             {
-                problems.AddRange(issues.Select(i => new RecipeProblem(name, i)));
-                continue;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var id = list[i]?["id"]?.ToString();
+                    var label = $"{name} > {(string.IsNullOrWhiteSpace(id) ? $"recipe {i + 1}" : id)}";
+                    try { Take(list[i]?.Deserialize<Recipe>(Json.Pretty), file, label, content.Group, true, $"{Path.GetFileNameWithoutExtension(file)}-{i + 1}"); }
+                    catch (JsonException ex) { problems.Add(new RecipeProblem(label, $"Not a valid recipe: {ex.Message}")); }
+                }
             }
-            seen[recipe.Id] = name;
-            recipes.Add(recipe);
+            else
+            {
+                try { Take(content.Root.Deserialize<Recipe>(Json.Pretty), file, name, null, false, Path.GetFileNameWithoutExtension(file)); }
+                catch (JsonException ex) { problems.Add(new RecipeProblem(name, $"Not a valid recipe: {ex.Message}")); }
+            }
         }
 
         var queues = LoadQueues(problems);
         var groups = LoadGroups(problems, recipes);
         foreach (var p in problems) _activity.Error("recipes", $"{p.File}: {p.Message}");
-        _activity.Info("recipes", $"Loaded {recipes.Count} recipe(s){(problems.Count > 0 ? $", {problems.Select(p => p.File).Distinct().Count()} file(s) have problems" : "")}.");
+        _activity.Info("recipes", $"Loaded {recipes.Count} recipe(s){(problems.Count > 0 ? $", {problems.Select(p => p.File).Distinct().Count()} with problems" : "")}.");
         return new RecipeLoadReport(recipes, queues, problems, groups);
+    }
+
+    /// <summary>
+    /// Folds old one-recipe files into their group's file. The original goes to Backups/Converted first.
+    /// Files with problems are left where they are, so nothing is lost. Returns how many were moved.
+    /// </summary>
+    public int MoveSingleFilesIntoGroups()
+    {
+        var moved = 0;
+        foreach (var file in GroupFiles.RecipeFiles(_dir).ToList())
+        {
+            Recipe? recipe;
+            try
+            {
+                var c = GroupFiles.Read(file);
+                if (c.IsGroupFile) continue;
+                recipe = c.Root.Deserialize<Recipe>(Json.Pretty);
+            }
+            catch (JsonException) { continue; }     // LoadAll reports it
+            if (recipe is null) continue;
+            if (string.IsNullOrWhiteSpace(recipe.Id)) recipe.Id = Path.GetFileNameWithoutExtension(file);
+            if (string.IsNullOrWhiteSpace(recipe.Name)) recipe.Name = recipe.Id;
+            if (Validate(recipe).Count > 0) continue;
+            if (IdsInGroupFiles().Contains(recipe.Id)) continue;   // already in a group file: LoadAll reports the clash
+
+            if (_deletedDir is not null)
+            {
+                var converted = Path.Combine(Path.GetDirectoryName(_deletedDir)!, "Converted");
+                Directory.CreateDirectory(converted);
+                File.Copy(file, Path.Combine(converted, $"{DateTime.Now:yyyy-MM-dd_HHmmss}_{Path.GetFileName(file)}"), overwrite: true);
+            }
+            recipe.SourceFile = file;
+            Save(recipe);
+            moved++;
+        }
+        if (moved > 0) _activity.Info("recipes", $"Moved {moved} recipe file(s) into one file per group. The originals are in Backups/Converted.");
+        return moved;
+    }
+
+    HashSet<string> IdsInGroupFiles()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in GroupFiles.RecipeFiles(_dir))
+        {
+            try
+            {
+                if (GroupFiles.Read(file).Recipes is { } list)
+                    foreach (var r in list) if (r?["id"]?.ToString() is { } id) ids.Add(id);
+            }
+            catch (JsonException) { }
+        }
+        return ids;
     }
 
     public List<string> Validate(Recipe recipe)
@@ -99,13 +166,22 @@ public sealed partial class RecipeStore
         return issues;
     }
 
+    /// <summary>
+    /// Writes the recipe into its group's file (moving it there if its group changed). The new file is
+    /// written before the old entry is removed, so a failure never loses the recipe.
+    /// </summary>
     public void Save(Recipe recipe)
     {
         var issues = Validate(recipe);
         if (issues.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, issues));
-        var path = recipe.SourceFile ?? Path.Combine(_dir, recipe.Id + ".json");
-        AtomicFile.WriteJson(path, recipe);
-        recipe.SourceFile = path;
+        var target = recipe.SourceFile is { } current && File.Exists(current) && GroupFiles.Read(current) is { IsGroupFile: true } c
+                     && string.Equals(c.Group ?? "", recipe.Group?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)
+            ? current
+            : GroupFiles.PathForGroup(_dir, recipe.Group);
+        GroupFiles.Upsert(target, recipe.Group, recipe);
+        if (recipe.SourceFile is { } old && !string.Equals(Path.GetFullPath(old), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+            GroupFiles.Remove(old, recipe.Id);
+        recipe.SourceFile = target;
     }
 
     /// <summary>A new, disabled recipe with one log step, saved to disk. The id comes from the name.</summary>
@@ -139,21 +215,20 @@ public sealed partial class RecipeStore
         return copy;
     }
 
-    /// <summary>Removes a recipe file. With a deleted folder set, the file is moved there (and can be put back).</summary>
+    /// <summary>Takes a recipe out of its file. With a deleted folder set, a copy is kept there (and can be put back).</summary>
     public string? Delete(Recipe recipe)
     {
-        var path = recipe.SourceFile ?? Path.Combine(_dir, recipe.Id + ".json");
+        var path = recipe.SourceFile ?? throw new FileNotFoundException($"{recipe.Name} is not saved in the Recipes folder.");
         if (!File.Exists(path)) throw new FileNotFoundException($"{Path.GetFileName(path)} is not in the Recipes folder any more.");
-        string? movedTo = null;
+        string? keptAt = null;
         if (_deletedDir is not null)
         {
-            Directory.CreateDirectory(_deletedDir);
-            movedTo = Path.Combine(_deletedDir, $"{DateTime.Now:yyyy-MM-dd_HHmmss}_{Path.GetFileName(path)}");
-            File.Move(path, movedTo);
+            keptAt = Path.Combine(_deletedDir, $"{DateTime.Now:yyyy-MM-dd_HHmmss}_{recipe.Id}.json");
+            AtomicFile.WriteJson(keptAt, recipe);
         }
-        else File.Delete(path);
-        _activity.Info("recipes", movedTo is null ? $"Deleted {recipe.Name}." : $"Deleted {recipe.Name}. The file was moved to Backups/Deleted in case you want it back.");
-        return movedTo;
+        GroupFiles.Remove(path, recipe.Id);
+        _activity.Info("recipes", keptAt is null ? $"Deleted {recipe.Name}." : $"Deleted {recipe.Name}. A copy is in Backups/Deleted in case you want it back.");
+        return keptAt;
     }
 
     public void SaveGroups(IEnumerable<RecipeGroup> groups) =>
@@ -169,7 +244,8 @@ public sealed partial class RecipeStore
     string UniqueId(string wanted, IEnumerable<string>? takenIds)
     {
         var taken = new HashSet<string>(takenIds ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-        bool Free(string id) => !taken.Contains(id) && !File.Exists(Path.Combine(_dir, id + ".json"));
+        var onDisk = GroupFiles.ReadIds(_dir);
+        bool Free(string id) => !taken.Contains(id) && !onDisk.Contains(id);
         if (Free(wanted)) return wanted;
         for (var n = 2; ; n++) if (Free($"{wanted}-{n}")) return $"{wanted}-{n}";
     }

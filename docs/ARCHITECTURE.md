@@ -27,7 +27,7 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 **Queues.** A blocking queue has a single consumer, so its runs never overlap and keep arrival order. Everything else starts immediately. Each run has a timeout (2 minutes by default) and is cancelled on shutdown.
 
-**Recipes are files.** One JSON file per recipe, so they can be read, diffed, shared and fixed in a text editor. Load validates everything and reports problems by file; a broken file never takes the others down. `Load` swaps the whole set atomically; runs in progress finish on the old definitions.
+**Recipes are files.** One JSON file per group (`GroupFiles`), so they can be read, diffed, shared and fixed in a text editor without one giant file. Saving edits the file as a JSON tree, so a recipe that failed to load is never dropped when its neighbour is saved. Load validates everything and reports problems by file and recipe id; a broken recipe never takes the others down. `Load` swaps the whole set atomically; runs in progress finish on the old definitions.
 
 **The ledger is the truth for points.** Each change is one appended JSON line, flushed to disk before the in-memory balance changes. Balances are rebuilt by replaying the ledger at startup. One lock covers check and spend, so two redeems at once cannot overdraw.
 

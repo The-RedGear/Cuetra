@@ -74,6 +74,13 @@ public static class Make
     public static void WriteRecipe(UserDataPaths paths, string fileName, string json) =>
         File.WriteAllText(Path.Combine(paths.Recipes, fileName), json);
 
+    /// <summary>Takes a recipe out of whatever file holds it, as if someone deleted it by hand.</summary>
+    public static void RemoveRecipe(UserDataPaths paths, string id)
+    {
+        foreach (var f in Recipes.GroupFiles.RecipeFiles(paths.Recipes).ToList())
+            if (File.ReadAllText(f).Contains($"\"{id}\"")) Recipes.GroupFiles.Remove(f, id);
+    }
+
     public static bool HasActivity(ActivityLog log, string contains) =>
         log.Snapshot().Any(e => e.Message.Contains(contains, StringComparison.OrdinalIgnoreCase));
 }

@@ -16,6 +16,7 @@ internal static class TriggerMatcher
 
     public static Result Match(Trigger trigger, ShowEvent ev, ISet<string> botLogins)
     {
+        if (!trigger.Enabled) return Result.No;
         if (!SourceMatches(trigger.Source, ev.Source)) return Result.No;
 
         switch (trigger.Kind)

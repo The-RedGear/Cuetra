@@ -41,8 +41,10 @@ public class PresentationTests
 
     internal static async Task Until(Func<bool> condition)
     {
-        for (var i = 0; i < 250 && !condition(); i++) await Task.Delay(20);
-        Assert.True(condition(), "condition not met in time");
+        // Background work posts into collections while the test reads them; a read that collides is retried.
+        bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
+        for (var i = 0; i < 250 && !Check(); i++) await Task.Delay(20);
+        Assert.True(Check(), "condition not met in time");
     }
 
     internal static async Task<(AppSession Session, ShellViewModel Shell, FakeShell Ui, TempUserData Data)> Open()
@@ -153,7 +155,7 @@ public class PresentationTests
         await using (session) using (d)
         {
             shell.Recipes.Items.Single(r => r.Id == "hello").Enabled = false;
-            Assert.Contains("\"enabled\": false", File.ReadAllText(Path.Combine(d.Paths.Recipes, "hello.json")));
+            Assert.Contains("\"enabled\": false", File.ReadAllText(Path.Combine(d.Paths.Recipes, "chat-commands.json")));
             Assert.False(session.Host.Runtime.Find("hello")!.Enabled);
 
             await session.Host.SimulateChatAsync("Viewer", "!hello");
@@ -274,7 +276,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            File.Delete(Path.Combine(d.Paths.Recipes, "hello.json"));
+            Make.RemoveRecipe(d.Paths, "hello");
             session.Host.ReloadRecipes();
             Assert.Null(session.Host.Runtime.Find("hello"));
 

@@ -16,6 +16,7 @@
             <local:HexToBrushConverter x:Key="HexToBrush" />
             <local:IndexToBoolConverter x:Key="IndexToBool" />
             <local:IndexToVisibleConverter x:Key="IndexToVisible" />
+            <local:PixelsToGridLengthConverter x:Key="Px" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

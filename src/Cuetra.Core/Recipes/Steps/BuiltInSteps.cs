@@ -138,7 +138,7 @@ sealed class IfStep : IStepHandler
         if (string.IsNullOrWhiteSpace(op)) yield return "missing 'op'.";
         else if (!Ops.Contains(op)) yield return $"unknown op '{op}'. Use one of: {string.Join(", ", Ops)}.";
         if (step.Arg("left") is null) yield return "missing 'left'.";
-        if ((step.Then?.Count ?? 0) == 0 && (step.Else?.Count ?? 0) == 0) yield return "has no 'then' or 'else' steps.";
+        // Empty branches are allowed: in the app you add the if first, then fill it.
     }
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
@@ -185,7 +185,8 @@ sealed class GroupStep : IStepHandler
 {
     public string Kind => "group";
     public string Summary => "Group steps together";
-    public IEnumerable<string> Validate(Step step) => (step.Steps?.Count ?? 0) == 0 ? new[] { "has no 'steps'." } : Array.Empty<string>();
+    // An empty group is allowed (it does nothing), so it can be added first and filled afterwards.
+    public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
 
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) =>
         step.Steps is null ? Task.FromResult(StepOutcome.Continue) : ctx.Runtime.ExecuteStepsAsync(step.Steps, ctx);

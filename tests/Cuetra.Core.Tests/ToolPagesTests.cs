@@ -64,7 +64,7 @@ public class ToolPagesTests
         {
             var page = shell.UserData;
             Assert.Equal("Recipes", page.Folder!.Name);
-            page.File = page.Files.Single(f => f.Name == "hello.json");
+            page.File = page.Files.Single(f => f.Name == "chat-commands.json");
             Assert.Contains("!hello", page.Preview);
 
             session.Host.Points.Add(new Core.Points.ViewerKey("twitch", "1"), "cogCoins", 3, "first", "a");
@@ -83,7 +83,7 @@ public class ToolPagesTests
             page.Folder = page.Folders.Single(f => f.Name == "Backups");
             Assert.Contains(page.Files, f => f.Name.StartsWith("Manual") && f.Name.EndsWith(".zip"));
             page.File = page.Files.First(f => f.Name.EndsWith(".zip"));
-            Assert.Contains("Recipes/hello.json", page.Preview);
+            Assert.Contains("Recipes/chat-commands.json", page.Preview);
             Assert.DoesNotContain("Secrets", page.Preview);
             Assert.Contains("Saved at", shell.Toast);
         }
@@ -124,7 +124,7 @@ public class ToolPagesTests
             shell.Export.CopyText.Execute(null);
             Assert.StartsWith("CUETRA1:", ui.Clipboard);
 
-            File.Delete(Path.Combine(d.Paths.Recipes, "top.json"));
+            Make.RemoveRecipe(d.Paths, "top");
             shell.Reload.Execute(null);
             Assert.Null(session.Host.Runtime.Find("top"));
             Assert.StartsWith("Reloaded 7 recipe(s)", shell.Toast);

@@ -1,10 +1,30 @@
 # Recipe format
 
-Each recipe is one `.json` file in `UserData/Recipes`. You can add or edit files while Cuetra is open: press **Reload** in the top bar and they are picked up (along with timers, currencies and Twitch settings). The file name does not matter, the `id` does. Comments (`//`) and trailing commas are allowed. After editing, press **Reload** on the Recipes page (or type `reload` in the runner). Problems are listed on the Recipes page and in Activity with the file name.
+You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
 
-Changing a recipe in the app (on/off, Edit, group, queue) rewrites its file, which drops any `//` comments in it.
+Recipes are saved **one file per group** in `UserData/Recipes`: `points.json` holds every recipe in the Points group with all its triggers and steps, and `ungrouped.json` holds the ones without a group.
 
-Right-click a recipe or a group header on the Recipes page for everything you can do with it. Add makes a new file that starts turned off; Duplicate makes a turned-off copy; Delete moves the file to `UserData/Backups/Deleted`.
+```jsonc
+{
+  "group": "Points",
+  "recipes": [
+    { "id": "coins", "name": "Check your Cog Coins", ... },
+    { "id": "hydrate", "name": "Buy a hydrate reminder", ... }
+  ]
+}
+```
+
+You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its group's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load.
+
+Changing a recipe in the app rewrites its group's file, which drops any `//` comments in it.
+
+Right-click a recipe or a group header for everything you can do with it. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+
+## Testing
+
+The **Test** button above the triggers runs the selected recipe right away. Next to it, pick a test situation: the built-in Quick test (a viewer called Tester, no message), or ones you save with **+**: who the viewer is, their roles, what they type (for example `!so bob`, which fills `%input0%`), extra variables like `viewers = 42`, and whether it runs for real. Tests are simulated unless you tick "Run it for real". Saved tests live in the recipe, in a `tests` list.
+
+## One recipe
 
 Icons: `bolt`, `chat`, `wave`, `coin`, `shop`, `star`, `trophy`, `heart`, `users`, `user`, `timer`, `clock`, `calendar`, `bell`, `mail`, `music`, `volume`, `camera`, `video`, `game`, `shield`, `flag`, `pin`, `link`, `globe`, `search`, `lock`, `home`, `play`, `pause`, `stop`, `refresh`, `code`, `settings`. Other names show as `bolt`.
 
@@ -47,7 +67,8 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
   "alwaysRun": false,                 // run even while its queue is paused
   "random": false,                    // run one top-level step, picked at random
   "concurrent": false,                // start all top-level steps at once
-  "excludeFromHistory": false         // keep its runs out of Run History
+  "excludeFromHistory": false,        // keep its runs out of Run History
+  "tests": [ { "name": "Mod says hi", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]
 }
 ```
 
@@ -56,6 +77,7 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
 | Field | Meaning |
 |---|---|
 | `kind` | `command`, `event` or `timer` |
+| `enabled` | Default true. A turned-off trigger is kept but never fires |
 | `command`, `aliases` | Command triggers: matches the first word of a chat message, ignoring case |
 | `source` | Platform, for example `twitch`. Empty or `*` means any |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, or `*` |

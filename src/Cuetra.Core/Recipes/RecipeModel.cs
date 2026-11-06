@@ -35,6 +35,9 @@ public sealed class Recipe
     /// <summary>Leave its runs out of Run History and the queue counts. Activity still shows them.</summary>
     public bool ExcludeFromHistory { get; set; }
 
+    /// <summary>Saved test situations for the Test button. Optional.</summary>
+    public List<TestSetup>? Tests { get; set; }
+
     /// <summary>Group shown in the Recipes list, like "Chat commands". Empty means "No group". Display only.</summary>
     public string? Group { get; set; }
 
@@ -45,6 +48,20 @@ public sealed class Recipe
     public string? Color { get; set; }
 
     [JsonIgnore] public string? SourceFile { get; set; }
+}
+
+/// <summary>
+/// A situation to test a recipe in: who is chatting, their roles, what they typed, and any extra
+/// variables. The Test button runs the recipe as if that happened. Simulated unless ForReal.
+/// </summary>
+public sealed class TestSetup
+{
+    public string Name { get; set; } = "Test";
+    public string User { get; set; } = "Tester";
+    public List<string> Roles { get; set; } = new();
+    public string? Message { get; set; }
+    public Dictionary<string, string> Args { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public bool ForReal { get; set; }
 }
 
 /// <summary>A folder in the Recipes list. Saved in Recipes/_groups.json so empty groups and colors survive.</summary>
@@ -85,6 +102,9 @@ public enum TriggerKind
 public sealed class Trigger
 {
     public TriggerKind Kind { get; set; } = TriggerKind.Command;
+
+    /// <summary>A turned-off trigger is kept but never fires.</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>For Command triggers: "!hello". Aliases also match.</summary>
     public string? Command { get; set; }

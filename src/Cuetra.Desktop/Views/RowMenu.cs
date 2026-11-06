@@ -20,12 +20,12 @@ public static class RowMenu
     public static bool GetEnabled(DependencyObject o) => (bool)o.GetValue(EnabledProperty);
     public static void SetEnabled(DependencyObject o, bool value) => o.SetValue(EnabledProperty, value);
 
-    /// <summary>For a list background: the menu comes from this function on the DataContext (a page).</summary>
+    /// <summary>For a list background: the page (an IListMenus) gives the menu for this key, like "steps".</summary>
     public static readonly DependencyProperty ListProperty = DependencyProperty.RegisterAttached(
-        "List", typeof(bool), typeof(RowMenu), new PropertyMetadata(false, OnListChanged));
+        "List", typeof(string), typeof(RowMenu), new PropertyMetadata(null, OnListChanged));
 
-    public static bool GetList(DependencyObject o) => (bool)o.GetValue(ListProperty);
-    public static void SetList(DependencyObject o, bool value) => o.SetValue(ListProperty, value);
+    public static string? GetList(DependencyObject o) => (string?)o.GetValue(ListProperty);
+    public static void SetList(DependencyObject o, string? value) => o.SetValue(ListProperty, value);
 
     static void OnEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -38,12 +38,12 @@ public static class RowMenu
 
     static void OnListChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not FrameworkElement el || e.NewValue is not true) return;
+        if (d is not FrameworkElement el || e.NewValue is not string) return;
         el.ContextMenu ??= new ContextMenu();
         el.ContextMenuOpening += (s, args) =>
         {
             if (args.OriginalSource is DependencyObject src && FindRowElement(src) is not null) return; // the row handles it
-            var menu = (el.DataContext as RecipesViewModel)?.ListMenu();
+            var menu = (el.DataContext as IListMenus)?.ListMenu(GetList(el) ?? "");
             if (!Fill(el.ContextMenu, menu)) args.Handled = true;
         };
     }

@@ -54,6 +54,12 @@ public interface IHasMenu
 /// A page that builds menus for its rows. Used for simple rows (records) that do not know their page:
 /// the app asks the nearest page that implements this for the right-clicked row's menu.
 /// </summary>
+/// <summary>A page that has menus for the empty space of its lists, named by a key in the XAML.</summary>
+public interface IListMenus
+{
+    IReadOnlyList<MenuEntry>? ListMenu(string key);
+}
+
 public interface IRowMenus
 {
     IReadOnlyList<MenuEntry>? MenuFor(object row);

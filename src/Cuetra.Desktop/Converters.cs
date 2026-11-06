@@ -60,3 +60,13 @@ public sealed class IndexToVisibleConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>A size in pixels (from a view model) to a grid row or column size.</summary>
+public sealed class PixelsToGridLengthConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double d && d > 0 ? new GridLength(d) : new GridLength(1, GridUnitType.Star);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is GridLength g && g.IsAbsolute ? g.Value : Binding.DoNothing;
+}

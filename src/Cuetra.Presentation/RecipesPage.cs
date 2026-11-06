@@ -56,6 +56,9 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     }
 
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.RowMenu(this);
+
+    /// <summary>Double-click opens Edit recipe.</summary>
+    public RelayCommand EditCommand => new(() => _page.EditRecipe(this));
 }
 
 /// <summary>A group header bar in the Recipes list. Click to fold.</summary>
@@ -90,13 +93,7 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
 
 public sealed record TriggerRow(string Kind, string What, string Source, string Criteria);
 
-/// <summary>A step in the tree, flattened with an indent level so it reads like an outline.</summary>
-public sealed record StepRow(int Depth, string Branch, string Kind, string Summary, bool Enabled)
-{
-    public double Indent => Depth * 18;
-}
-
-public sealed class RecipesViewModel : PageViewModel
+public sealed partial class RecipesViewModel : PageViewModel
 {
     public static readonly IReadOnlyList<string> Swatches = new[]
     {
@@ -119,6 +116,7 @@ public sealed class RecipesViewModel : PageViewModel
         OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Recipes));
         OpenFile = new RelayCommand(() => { if (Selected?.Recipe.SourceFile is { } f) ui.OpenFile(f); });
         Test = new AsyncCommand(p => TestAsync(p), ex => ui.Post(() => LastResult = ex.Message));
+        InitEditing();
         Add = new RelayCommand(() => AddRecipe(null));
         Edit = new RelayCommand(() => { if (Selected is { } r) EditRecipe(r); }, () => Selected is not null);
         CollapseAll = new RelayCommand(() => SetAllCollapsed(true));
@@ -136,8 +134,8 @@ public sealed class RecipesViewModel : PageViewModel
     /// <summary>What the list shows: group header rows followed by their recipes (unless folded).</summary>
     public ObservableCollection<object> Rows { get; } = new();
 
-    public ObservableCollection<TriggerRow> Triggers { get; } = new();
-    public ObservableCollection<StepRow> Steps { get; } = new();
+    public ObservableCollection<TriggerItem> Triggers { get; } = new();
+    public ObservableCollection<StepItem> Steps { get; } = new();
     public ObservableCollection<string> Problems { get; } = new();
     public bool HasProblems => Problems.Count > 0;
     public string Count => _all.Count == 0 ? "" : $"({_all.Count})";
@@ -264,28 +262,6 @@ public sealed class RecipesViewModel : PageViewModel
         TrySaveGroups();
         Rebuild();
         if (collapsed && Rows.OfType<RecipeGroupRow>().FirstOrDefault(h => h.Key.Length == 0) is { } none) SetCollapsed(none, true);
-    }
-
-    void ShowDetails()
-    {
-        Triggers.Clear();
-        Steps.Clear();
-        if (_selected is null) return;
-        foreach (var t in _selected.Recipe.Triggers) Triggers.Add(Describe(t));
-        AddSteps(_selected.Recipe.Steps, 0, "");
-    }
-
-    void AddSteps(IEnumerable<Step> steps, int depth, string branch)
-    {
-        var first = true;
-        foreach (var step in steps)
-        {
-            Steps.Add(new StepRow(depth, first ? branch : "", step.Kind, Summarize(step), step.Enabled));
-            first = false;
-            if (step.Then is { Count: > 0 } t) AddSteps(t, depth + 1, "then");
-            if (step.Else is { Count: > 0 } e) AddSteps(e, depth + 1, "else");
-            if (step.Steps is { Count: > 0 } g) AddSteps(g, depth + 1, "");
-        }
     }
 
     // ------------------------------------------------------------------ right-click menus
@@ -584,18 +560,7 @@ public sealed class RecipesViewModel : PageViewModel
     async Task TestAsync(object? parameter)
     {
         if ((parameter as RecipeRow ?? Selected) is not { } row) return;
-        LastResult = $"Testing {row.Name}...";
-        var result = await _s.Host.Runtime.RunAsync(row.Id, new Dictionary<string, object?>
-        {
-            ["user"] = "Tester",
-            ["displayName"] = "Tester",
-            ["userName"] = "tester",
-            ["userId"] = "sim-tester",
-            ["platform"] = "twitch",
-        }, simulated: true);
-        LastResult = result.Success
-            ? $"{row.Name}: ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Simulated, nothing was posted."
-            : $"{row.Name} failed: {result.Error}";
+        await RunTestAsync(row, row == Selected ? SelectedTest ?? QuickTest : QuickTest);
     }
 }
 
@@ -605,7 +570,7 @@ public sealed record IconChoice(string Id, string Name, IconImage Image)
     public bool IsCustom => Image.Custom is not null;
 }
 
-/// <summary>Edit Recipe: the settings Streamer.bot keeps in its Edit Action window. Triggers and steps stay in the file for now.</summary>
+/// <summary>Edit Recipe: the settings Streamer.bot keeps in its Edit Action window. Triggers and steps are edited on the Recipes page.</summary>
 public sealed class RecipeEditorDialog : DialogViewModel, IRowMenus
 {
     readonly Recipe _recipe;

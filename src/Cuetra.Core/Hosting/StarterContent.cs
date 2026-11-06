@@ -23,7 +23,7 @@ public static class StarterContent
         if (points.GetCurrency("cogCoins") is null)
             points.UpsertCurrency(new Currency { Id = "cogCoins", Name = "Cog Coin", PluralName = "Cog Coins", Icon = "mdi:cog" });
 
-        if (Directory.EnumerateFiles(paths.Recipes, "*.json").Any(f => !Path.GetFileName(f).StartsWith('_')))
+        if (GroupFiles.RecipeFiles(paths.Recipes).Any())
             return false;
 
         AtomicFile.WriteJson(Path.Combine(paths.Recipes, RecipeStore.QueuesFile), new List<QueueDefinition>
@@ -32,19 +32,20 @@ public static class StarterContent
             new() { Name = "alerts", Blocking = true },
         });
 
-        foreach (var r in Recipes()) AtomicFile.WriteJson(Path.Combine(paths.Recipes, r.Id + ".json"), r);
+        foreach (var g in Recipes().GroupBy(r => r.Group))
+            GroupFiles.WriteGroup(Path.Combine(paths.Recipes, GroupFiles.FileNameFor(g.Key)), g.Key, g);
         return true;
     }
 
-    /// <summary>Writes any starter recipe whose file is missing. Never overwrites. Returns how many were added.</summary>
+    /// <summary>Adds any starter recipe whose id is missing. Never overwrites. Returns how many were added.</summary>
     public static int InstallMissing(UserDataPaths paths)
     {
         var added = 0;
+        var have = GroupFiles.ReadIds(paths.Recipes);
         foreach (var r in Recipes())
         {
-            var path = Path.Combine(paths.Recipes, r.Id + ".json");
-            if (File.Exists(path)) continue;
-            AtomicFile.WriteJson(path, r);
+            if (have.Contains(r.Id)) continue;
+            GroupFiles.Upsert(GroupFiles.PathForGroup(paths.Recipes, r.Group), r.Group, r);
             added++;
         }
         var queues = Path.Combine(paths.Recipes, RecipeStore.QueuesFile);

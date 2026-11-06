@@ -10,7 +10,10 @@ Last updated: November 2026, after variables, recipe groups and right-click menu
 |---|---|---|
 | Event envelope | `ShowEvent` with actor, roles, channel, text, data, simulated flag | all runtime tests |
 | Event bus | Isolated subscribers: one failing handler is logged and the rest still run | `EventBusTests` |
-| Recipes on disk | One JSON file per recipe in UserData/Recipes, comments and trailing commas allowed, validated on load, every problem reported with its file name, duplicate ids rejected | `RecipeStoreTests` |
+| Recipes on disk | One JSON file per group in UserData/Recipes (`ungrouped.json` for the rest), comments and trailing commas allowed, validated on load, problems reported as file > id, duplicate ids rejected. Saving never drops a neighbour that failed to load. Old one-recipe files are folded into their group on load, originals kept in Backups/Converted | `RecipeStoreTests`, `GroupFileTests` |
+| Editing in the app | Triggers and steps edited on the Recipes page: search-to-add boxes and right-click Add menus by category, double-click or Edit to open a form for each kind, enable/disable, move up/down, duplicate, delete (asks when a step has steps inside), empty Then/Else/Group placeholders you add into. Step and trigger catalog covers every built-in step (a test checks) | `CatalogTests`, `StepEditingTests` |
+| Test button | Always above the triggers. Runs the recipe in a chosen situation: Quick test, or saved ones with viewer, roles, message (fills %input0% and friends), extra variables, simulated or for real | `StepEditingTests` |
+| Resizable Recipes page | Drag the list/detail split, the triggers/steps split and the Trigger and Queue column edges; sizes are saved in UserData/ui-layout.json. Double-click a recipe, trigger or step to edit it | manual |
 | Triggers | Command (first word, aliases, case-insensitive), event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests` |
 | Cooldowns | Global and per viewer, mods bypass by default, skip reason in Activity | `RuntimeTests` |
 | Queues | Blocking (one at a time, in order) and parallel. Configured in `_queues.json` | `RuntimeTests` |
@@ -48,7 +51,7 @@ Last updated: November 2026, after variables, recipe groups and right-click menu
 
 ## Needs a first manual check on Windows
 
-The WPF project (`src/Cuetra.Desktop`) is built without a Windows machine on the authoring side, so every XAML change needs a look on Windows. The view models behind it are tested. Check: every sidebar page opens, groups fold and unfold, the sidebar collapses, tables scroll, timers count live, and both themes look right. New in this change: text is Poppins everywhere except the Console; right-click menus open (with submenus for Group and Queue); Edit recipe and other dialogs open centered and close with Enter or Esc; Recipes group headers fold; the Variables window opens; Twitch account cards show the avatar after sign-in; imported SVG icons draw crisply in the picker, the Edit recipe tile and the Recipes list.
+The WPF project (`src/Cuetra.Desktop`) is built without a Windows machine on the authoring side, so every XAML change needs a look on Windows. The view models behind it are tested. Check: every sidebar page opens, groups fold and unfold, the sidebar collapses, tables scroll, timers count live, and both themes look right. New in this change: text is Poppins everywhere except the Console; right-click menus open (with submenus for Group and Queue); Edit recipe and other dialogs open centered and close with Enter or Esc; Recipes group headers fold; the Variables window opens; Twitch account cards show the avatar after sign-in; imported SVG icons draw crisply in the picker, the Edit recipe tile and the Recipes list; double-clicking a recipe, trigger or step opens its editor; the drag handles resize and the sizes come back after a restart; the "search to add" lists drop down over the tables and Esc closes them.
 
 Twitch sign-in has not been run against live Twitch yet. To verify: set a Client ID, press Sign in, approve the code, and send `!hello` in your channel.
 
@@ -56,7 +59,7 @@ Twitch sign-in has not been run against live Twitch yet. To verify: set a Client
 
 In rough priority order. Each becomes a slice when it is started, not before.
 
-1. Trigger and step editor in the app (today triggers and steps are edited in the JSON file, then Reload; name, group, queue, icon, color and cooldowns are edited in the app).
+1. Drag and drop to reorder steps and move recipes between groups (today: Move up / Move down and the Group menu).
 2. Twitch EventSub: follows, channel point redeems, cheers, hype trains, polls, predictions (IRC does not carry these). Listed as "Not built yet" on the Twitch page.
 3. OBS WebSocket: scene switch, source toggle steps.
 4. Overlays: local browser-source server and an alert overlay driven by recipes.

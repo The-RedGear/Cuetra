@@ -1,0 +1,747 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Cuetra.Core.Events;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Recipes.Steps;
+
+namespace Cuetra.Presentation;
+
+/// <summary>A trigger line on the Recipes page. Double-click to edit, right-click for more.</summary>
+public sealed class TriggerItem : IHasMenu
+{
+    readonly RecipesViewModel _page;
+
+    public TriggerItem(Trigger trigger, RecipesViewModel page)
+    {
+        Trigger = trigger;
+        _page = page;
+        var d = RecipesViewModel.Describe(trigger);
+        Kind = d.Kind;
+        What = d.What;
+        Source = d.Source;
+        Criteria = d.Criteria;
+        var info = Catalog.TriggerFor(trigger);
+        Category = info?.Category ?? "Core";
+        Type = info?.Title ?? trigger.Type ?? d.Kind;
+    }
+
+    public Trigger Trigger { get; }
+    public string Kind { get; }
+    public string What { get; }
+    public string Source { get; }
+    public string Criteria { get; }
+    public string Category { get; }
+    public string Type { get; }
+    public bool Enabled => Trigger.Enabled;
+    public string EnabledText => Trigger.Enabled ? "Yes" : "No";
+    public RelayCommand EditCommand => new(() => _page.EditTrigger(this));
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.TriggerMenu(this);
+}
+
+/// <summary>
+/// A step line in the outline. Placeholder lines stand for an empty Then, Else or Group, so there
+/// is always something to right-click when adding inside.
+/// </summary>
+public sealed class StepItem : IHasMenu
+{
+    readonly RecipesViewModel _page;
+
+    public StepItem(Step? step, List<Step> parent, int depth, string branch, RecipesViewModel page, Step? owner = null, string? slot = null)
+    {
+        Step = step;
+        Parent = parent;
+        Depth = depth;
+        Branch = branch;
+        _page = page;
+        Owner = owner;
+        Slot = slot;
+    }
+
+    public Step? Step { get; }
+    public List<Step> Parent { get; }
+    public int Depth { get; }
+    public string Branch { get; }
+
+    /// <summary>For placeholders: the if or group step the empty list belongs to, and which list.</summary>
+    public Step? Owner { get; }
+    public string? Slot { get; }
+
+    public bool IsPlaceholder => Step is null;
+    public double Indent => Depth * 20;
+    public string Kind => Step?.Kind ?? "";
+    public string Title => Step is null ? "" : Catalog.Step(Step.Kind)?.Title ?? Step.Kind;
+    public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
+    public string Summary => Step is null ? $"Empty. Right-click to add a step {(Slot == "steps" ? "inside" : "here")}." : RecipesViewModel.Summarize(Step);
+    public bool Enabled => Step?.Enabled ?? true;
+    public RelayCommand EditCommand => new(() => { if (Step is not null) _page.EditStep(this); });
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.StepMenu(this);
+}
+
+/// <summary>Lists the editors offer in drop-downs.</summary>
+public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers);
+
+public sealed partial class RecipesViewModel : IRowMenus, IListMenus
+{
+    string _stepSearch = "", _triggerSearch = "";
+    UiLayout? _layout;
+    double _listWidth, _triggersHeight, _triggerColumn, _queueColumn;
+
+    // ------------------------------------------------------------------ sizes you can drag
+
+    public double ListWidth { get => _listWidth; set => SetSize(ref _listWidth, value, "recipes.list", 380, 1400); }
+    public double TriggersHeight { get => _triggersHeight; set => SetSize(ref _triggersHeight, value, "recipes.triggers", 110, 900); }
+    public double TriggerColumnWidth { get => _triggerColumn; set => SetSize(ref _triggerColumn, value, "recipes.col.trigger", 60, 500); }
+    public double QueueColumnWidth { get => _queueColumn; set => SetSize(ref _queueColumn, value, "recipes.col.queue", 50, 400); }
+
+    /// <summary>Called when a drag ends, so the file is written once per drag instead of on every pixel.</summary>
+    public RelayCommand SaveLayout { get; private set; } = null!;
+    public RelayCommand ClearStepSearch { get; private set; } = null!;
+    public RelayCommand ClearTriggerSearch { get; private set; } = null!;
+
+    void SetSize(ref double field, double value, string key, double min, double max, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        value = Math.Clamp(value, min, max);
+        if (Math.Abs(field - value) < 0.5) return;
+        field = value;
+        _layout?.Set(key, value);
+        Raise(name);
+    }
+
+    public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
+    {
+        "recipes" => ListMenu(),
+        "triggers" => TriggerListMenu(),
+        "steps" => StepListMenu(),
+        _ => null,
+    };
+    TestSetup? _selectedTest;
+
+    public static TestSetup QuickTest { get; } = new() { Name = "Quick test", User = "Tester", Message = null };
+
+    public RelayCommand PickStep { get; private set; } = null!;
+    public RelayCommand PickTrigger { get; private set; } = null!;
+    public AsyncCommand RunTest { get; private set; } = null!;
+    public RelayCommand NewTest { get; private set; } = null!;
+    public RelayCommand EditTest { get; private set; } = null!;
+    public RelayCommand DeleteTest { get; private set; } = null!;
+
+    /// <summary>The saved test setups of the selected recipe, plus the built-in quick test first.</summary>
+    public ObservableCollection<TestSetup> TestSetups { get; } = new();
+
+    public TestSetup? SelectedTest
+    {
+        get => _selectedTest;
+        set { if (Set(ref _selectedTest, value)) { EditTest.NotifyCanExecuteChanged(); DeleteTest.NotifyCanExecuteChanged(); } }
+    }
+
+    public string StepSearch
+    {
+        get => _stepSearch;
+        set { if (Set(ref _stepSearch, value)) { Raise(nameof(StepMatches)); Raise(nameof(HasStepMatches)); } }
+    }
+
+    public IReadOnlyList<StepInfo> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepInfo>() : Catalog.SearchSteps(_stepSearch).Take(12).ToList();
+    public bool HasStepMatches => StepMatches.Count > 0;
+
+    public string TriggerSearch
+    {
+        get => _triggerSearch;
+        set { if (Set(ref _triggerSearch, value)) { Raise(nameof(TriggerMatches)); Raise(nameof(HasTriggerMatches)); } }
+    }
+
+    public IReadOnlyList<TriggerInfo> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerInfo>() : Catalog.SearchTriggers(_triggerSearch).Take(12).ToList();
+    public bool HasTriggerMatches => TriggerMatches.Count > 0;
+
+    void InitEditing()
+    {
+        _layout = new UiLayout(Path.Combine(_s.Host.Paths.Root, "ui-layout.json"));
+        _listWidth = _layout.Get("recipes.list", 600, 380, 1400);
+        _triggersHeight = _layout.Get("recipes.triggers", 210, 110, 900);
+        _triggerColumn = _layout.Get("recipes.col.trigger", 150, 60, 500);
+        _queueColumn = _layout.Get("recipes.col.queue", 90, 50, 400);
+        SaveLayout = new RelayCommand(() => _layout.Save());
+        ClearStepSearch = new RelayCommand(() => StepSearch = "");
+        ClearTriggerSearch = new RelayCommand(() => TriggerSearch = "");
+        PickStep = new RelayCommand(p =>
+        {
+            var info = p as StepInfo ?? StepMatches.FirstOrDefault();
+            if (info is null || Selected is null) return;
+            StepSearch = "";
+            AddStep(info, Selected.Recipe.Steps, Selected.Recipe.Steps.Count);
+        });
+        PickTrigger = new RelayCommand(p =>
+        {
+            var info = p as TriggerInfo ?? TriggerMatches.FirstOrDefault();
+            if (info is null || Selected is null) return;
+            TriggerSearch = "";
+            AddTrigger(info);
+        });
+        RunTest = new AsyncCommand(() => Selected is { } r ? RunTestAsync(r, SelectedTest ?? QuickTest) : Task.CompletedTask, ex => _ui.Post(() => LastResult = ex.Message));
+        NewTest = new RelayCommand(() => EditTestSetup(null), () => Selected is not null);
+        EditTest = new RelayCommand(() => EditTestSetup(SelectedTest), () => SelectedTest is not null && !ReferenceEquals(SelectedTest, QuickTest));
+        DeleteTest = new RelayCommand(() =>
+        {
+            if (SelectedTest is not { } t || ReferenceEquals(t, QuickTest)) return;
+            ChangeSelected(r => r.Tests?.Remove(t));
+        }, () => SelectedTest is not null && !ReferenceEquals(SelectedTest, QuickTest));
+    }
+
+    // ------------------------------------------------------------------ details
+
+    void ShowDetails()
+    {
+        Triggers.Clear();
+        Steps.Clear();
+        var keepTest = _selectedTest?.Name;
+        TestSetups.Clear();
+        NewTest?.NotifyCanExecuteChanged();
+        if (_selected is null) { SelectedTest = null; return; }
+        foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
+        AddStepRows(_selected.Recipe.Steps, 0, "");
+        TestSetups.Add(QuickTest);
+        foreach (var t in _selected.Recipe.Tests ?? new()) TestSetups.Add(t);
+        SelectedTest = TestSetups.FirstOrDefault(t => t.Name == keepTest) ?? QuickTest;
+    }
+
+    void AddStepRows(List<Step> steps, int depth, string branch)
+    {
+        var first = true;
+        foreach (var step in steps)
+        {
+            Steps.Add(new StepItem(step, steps, depth, first ? branch : "", this));
+            first = false;
+            switch (Catalog.Step(step.Kind)?.Children)
+            {
+                case StepChildren.ThenElse:
+                    Branch(step, step.Then ??= new(), depth + 1, "then");
+                    Branch(step, step.Else ??= new(), depth + 1, "else");
+                    break;
+                case StepChildren.Inside:
+                    Branch(step, step.Steps ??= new(), depth + 1, "steps");
+                    break;
+                default:
+                    if (step.Then is { Count: > 0 } t) AddStepRows(t, depth + 1, "then");
+                    if (step.Else is { Count: > 0 } e) AddStepRows(e, depth + 1, "else");
+                    if (step.Steps is { Count: > 0 } g) AddStepRows(g, depth + 1, "");
+                    break;
+            }
+        }
+    }
+
+    void Branch(Step owner, List<Step> list, int depth, string slot)
+    {
+        var label = slot == "steps" ? "" : slot;
+        if (list.Count == 0) Steps.Add(new StepItem(null, list, depth, label, this, owner, slot));
+        else AddStepRows(list, depth, label);
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => null;
+
+    // ------------------------------------------------------------------ menus
+
+    /// <summary>Add > Chat > Send message, and so on: one submenu per category.</summary>
+    static MenuEntry[] StepAddMenu(Action<StepInfo> pick) =>
+        Catalog.Steps.GroupBy(s => s.Category)
+            .Select(g => MenuEntry.Sub(g.Key, null, g.Select(s => MenuEntry.Do(s.Title, () => pick(s))).ToArray()))
+            .ToArray();
+
+    static MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick) =>
+        Catalog.Triggers.GroupBy(t => t.Category)
+            .Select(g => MenuEntry.Sub(g.Key, null, g.Select(t => MenuEntry.Do(t.Title, () => pick(t))).ToArray()))
+            .ToArray();
+
+    internal IReadOnlyList<MenuEntry> TriggerMenu(TriggerItem item)
+    {
+        var list = Selected!.Recipe.Triggers;
+        return new[]
+        {
+            MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
+            MenuEntry.Separator,
+            MenuEntry.Do("Edit...", () => EditTrigger(item), Glyphs.Edit),
+            MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
+            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Copy(item.Trigger))), Glyphs.Copy),
+            MenuEntry.Do("Delete", () => ChangeSelected(_ => list.Remove(item.Trigger)), Glyphs.Delete),
+        };
+    }
+
+    /// <summary>Right-click on empty space in the Triggers list.</summary>
+    public IReadOnlyList<MenuEntry> TriggerListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
+    {
+        MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Delete all", () => ConfirmThen("Delete all triggers", "Remove every trigger from this recipe? It will only run from Test or another recipe.", () => ChangeSelected(r => r.Triggers.Clear())), Glyphs.Delete, Selected.Recipe.Triggers.Count > 0),
+    };
+
+    internal IReadOnlyList<MenuEntry> StepMenu(StepItem item)
+    {
+        if (item.IsPlaceholder)
+            return new[] { MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, 0))) };
+
+        var step = item.Step!;
+        var list = new List<MenuEntry>
+        {
+            MenuEntry.Do("Edit...", () => EditStep(item), Glyphs.Edit),
+            MenuEntry.Check("Enabled", step.Enabled, () => ChangeSelected(_ => step.Enabled = !step.Enabled)),
+            MenuEntry.Separator,
+            MenuEntry.Sub("Add after", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, item.Parent.IndexOf(step) + 1))),
+        };
+        var kids = Catalog.Step(step.Kind)?.Children;
+        if (kids == StepChildren.ThenElse)
+        {
+            list.Add(MenuEntry.Sub("Add to Then", null, StepAddMenu(info => AddStep(info, step.Then ??= new(), (step.Then ??= new()).Count))));
+            list.Add(MenuEntry.Sub("Add to Else", null, StepAddMenu(info => AddStep(info, step.Else ??= new(), (step.Else ??= new()).Count))));
+        }
+        else if (kids == StepChildren.Inside)
+            list.Add(MenuEntry.Sub("Add inside", null, StepAddMenu(info => AddStep(info, step.Steps ??= new(), (step.Steps ??= new()).Count))));
+        var at = item.Parent.IndexOf(step);
+        list.AddRange(new[]
+        {
+            MenuEntry.Separator,
+            MenuEntry.Do("Move up", () => ChangeSelected(_ => Move(item.Parent, step, -1)), "", at > 0),
+            MenuEntry.Do("Move down", () => ChangeSelected(_ => Move(item.Parent, step, +1)), "", at < item.Parent.Count - 1),
+            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => item.Parent.Insert(item.Parent.IndexOf(step) + 1, Copy(step))), Glyphs.Copy),
+            MenuEntry.Do("Delete", () => DeleteStep(item), Glyphs.Delete),
+        });
+        return list;
+    }
+
+    /// <summary>Right-click on empty space in the Steps list.</summary>
+    public IReadOnlyList<MenuEntry> StepListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
+    {
+        MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, Selected.Recipe.Steps, Selected.Recipe.Steps.Count))),
+        MenuEntry.Separator,
+        MenuEntry.Do("Turn all on", () => ChangeSelected(r => Walk(r.Steps, s => s.Enabled = true))),
+        MenuEntry.Do("Turn all off", () => ChangeSelected(r => Walk(r.Steps, s => s.Enabled = false))),
+    };
+
+    // ------------------------------------------------------------------ actions
+
+    EditorChoices Choices() => new(
+        _all.Select(r => r.Id).ToList(),
+        _s.Host.Points.Currencies.Select(c => c.Id).ToList(),
+        _s.Host.Timers.All().Select(t => t.Id).ToList());
+
+    void AddStep(StepInfo info, List<Step> into, int index)
+    {
+        if (Selected is null) return;
+        var step = new Step { Kind = info.Kind };
+        foreach (var a in info.Args.Where(a => a.Default is not null)) step.Args[a.Name] = a.Default!;
+        if (info.Children == StepChildren.ThenElse) { step.Then = new(); step.Else = new(); }
+        if (info.Children == StepChildren.Inside) step.Steps = new();
+
+        // Steps with nothing to fill in go straight in; the rest open their editor first.
+        if (info.Args.Count > 0)
+        {
+            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true);
+            _ui.ShowDialog(dialog);
+            if (!dialog.Accepted) return;
+            step = dialog.Result!;
+        }
+        ChangeSelected(_ => into.Insert(Math.Clamp(index, 0, into.Count), step));
+        LastResult = $"Added {info.Title}.";
+    }
+
+    internal void EditStep(StepItem item)
+    {
+        if (item.Step is not { } step || Selected is null) return;
+        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        ChangeSelected(_ =>
+        {
+            var at = item.Parent.IndexOf(step);
+            if (at >= 0) item.Parent[at] = dialog.Result!;
+        });
+    }
+
+    void DeleteStep(StepItem item)
+    {
+        var step = item.Step!;
+        var inside = (step.Then?.Count ?? 0) + (step.Else?.Count ?? 0) + (step.Steps?.Count ?? 0);
+        if (inside > 0)
+        {
+            ConfirmThen("Delete step", $"This {item.Title} has {inside} step(s) inside. Delete it and everything in it?", () => ChangeSelected(_ => item.Parent.Remove(step)));
+            return;
+        }
+        ChangeSelected(_ => item.Parent.Remove(step));
+    }
+
+    void AddTrigger(TriggerInfo info)
+    {
+        if (Selected is null) return;
+        var trigger = info.Create();
+        // Triggers that need nothing typed in (raid, sub, any event) go straight in.
+        if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage)
+        {
+            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true);
+            _ui.ShowDialog(dialog);
+            if (!dialog.Accepted) return;
+            trigger = dialog.Result!;
+        }
+        ChangeSelected(r => r.Triggers.Add(trigger));
+        LastResult = $"Added a {info.Title} trigger.";
+    }
+
+    internal void EditTrigger(TriggerItem item)
+    {
+        if (Selected is null) return;
+        var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        ChangeSelected(r =>
+        {
+            var at = r.Triggers.IndexOf(item.Trigger);
+            if (at >= 0) r.Triggers[at] = dialog.Result!;
+        });
+    }
+
+    void EditTestSetup(TestSetup? existing)
+    {
+        if (Selected is null) return;
+        var dialog = new TestSetupDialog(existing ?? new TestSetup { Name = NextTestName(), Message = FirstCommand() }, existing is null);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var result = dialog.Result!;
+        ChangeSelected(r =>
+        {
+            r.Tests ??= new();
+            var at = existing is null ? -1 : r.Tests.IndexOf(existing);
+            if (at >= 0) r.Tests[at] = result; else r.Tests.Add(result);
+        });
+        SelectedTest = TestSetups.FirstOrDefault(t => t.Name == result.Name) ?? SelectedTest;
+    }
+
+    string NextTestName()
+    {
+        var names = Selected?.Recipe.Tests?.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>();
+        for (var n = 1; ; n++) if (!names.Contains($"Test {n}")) return $"Test {n}";
+    }
+
+    string? FirstCommand() => Selected?.Recipe.Triggers.FirstOrDefault(t => t.Kind == TriggerKind.Command)?.Command;
+
+    internal async Task RunTestAsync(RecipeRow row, TestSetup setup)
+    {
+        LastResult = $"Testing {row.Name} ({setup.Name})...";
+        var result = await _s.Host.Runtime.TestAsync(row.Id, setup);
+        var how = setup.ForReal ? "For real." : "Simulated, nothing was posted.";
+        LastResult = result.Success
+            ? $"{row.Name} ({setup.Name}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. {how}"
+            : $"{row.Name} ({setup.Name}) failed: {result.Error}";
+    }
+
+    /// <summary>Changes the selected recipe, saves it and reloads. If saving fails, the file on disk wins.</summary>
+    void ChangeSelected(Action<Recipe> change)
+    {
+        if (Selected is { } row) Change(row, change);
+    }
+
+    void ConfirmThen(string title, string message, Action action)
+    {
+        var confirm = new ConfirmDialog(title, message, "Delete");
+        _ui.ShowDialog(confirm);
+        if (confirm.Accepted) action();
+    }
+
+    static void Move(List<Step> list, Step step, int by)
+    {
+        var at = list.IndexOf(step);
+        var to = at + by;
+        if (at < 0 || to < 0 || to >= list.Count) return;
+        list.RemoveAt(at);
+        list.Insert(to, step);
+    }
+
+    static void Walk(IEnumerable<Step> steps, Action<Step> visit)
+    {
+        foreach (var s in steps)
+        {
+            visit(s);
+            foreach (var kids in new[] { s.Then, s.Else, s.Steps }) if (kids is not null) Walk(kids, visit);
+        }
+    }
+
+    static T Copy<T>(T value) =>
+        System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, Core.Storage.Json.Pretty), Core.Storage.Json.Pretty)!;
+}
+
+// ====================================================================== editors
+
+/// <summary>One setting in the step editor.</summary>
+public sealed class ArgField : ObservableObject
+{
+    string _value;
+
+    public ArgField(ArgSpec spec, string? value, IReadOnlyList<string> choices)
+    {
+        Spec = spec;
+        _value = value ?? "";
+        Choices = choices;
+    }
+
+    public ArgSpec Spec { get; }
+    public string Label => Spec.Required ? Spec.Label + " *" : Spec.Label;
+    public string? Help => Spec.Help;
+    public IReadOnlyList<string> Choices { get; }
+    public bool IsBool => Spec.Kind == ArgKind.Bool;
+    public bool IsLong => Spec.Kind == ArgKind.LongText;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice;
+
+    public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(BoolValue)); } }
+
+    public bool BoolValue
+    {
+        get => _value.Equals("true", StringComparison.OrdinalIgnoreCase);
+        set => Value = value ? "true" : "false";
+    }
+}
+
+/// <summary>A free name/value pair: extra step settings, or test variables.</summary>
+public sealed class ArgRow : ObservableObject
+{
+    string _name, _value;
+    public ArgRow(string name, string value) { _name = name; _value = value; }
+    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Value { get => _value; set => Set(ref _value, value); }
+}
+
+public sealed class StepEditorDialog : DialogViewModel, IRowMenus
+{
+    readonly StepInfo? _info;
+    readonly Step _original;
+    readonly StepRegistry _registry;
+    readonly bool _isNew;
+    bool _enabled;
+
+    public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew)
+    {
+        _info = info;
+        _original = step;
+        _registry = registry;
+        _isNew = isNew;
+        _enabled = step.Enabled;
+        var specs = info?.Args ?? Array.Empty<ArgSpec>();
+        Fields = specs.Select(a => new ArgField(a, step.Arg(a.Name) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : null), a.Kind switch
+        {
+            ArgKind.Choice => a.Choices ?? Array.Empty<string>(),
+            ArgKind.Recipe => choices.Recipes,
+            ArgKind.Currency => choices.Currencies,
+            ArgKind.Timer => choices.Timers,
+            _ => Array.Empty<string>(),
+        })).ToList();
+        foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
+            Others.Add(new ArgRow(k, v));
+        AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));
+    }
+
+    public override string Title => (_isNew ? "Add step: " : "Edit step: ") + (_info?.Path ?? _original.Kind);
+    public override string OkText => _isNew ? "Add" : "Save";
+    public override double Width => 560;
+    public string Description => _info?.Description ?? $"{_original.Kind} is not a built-in step. Its settings are listed as they are in the file.";
+    public IReadOnlyList<ArgField> Fields { get; }
+    public ObservableCollection<ArgRow> Others { get; } = new();
+    public bool HasOthers => Others.Count > 0 || _info is null;
+    public RelayCommand AddOther { get; }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public string VariablesHint => "Any text can use %variables%, like %user% or %global.deaths%.";
+
+    public Step? Result { get; private set; }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is ArgRow a
+        ? new[] { MenuEntry.Do("Delete", () => Others.Remove(a), Glyphs.Delete) }
+        : null;
+
+    protected override bool TryAccept()
+    {
+        var step = new Step { Kind = _original.Kind, Enabled = Enabled, Then = _original.Then, Else = _original.Else, Steps = _original.Steps };
+        foreach (var f in Fields)
+        {
+            var v = f.Value.Trim();
+            if (f.Spec.Required && v.Length == 0) { Error = $"Fill in {f.Spec.Label}."; return false; }
+            if (f.Spec.Kind == ArgKind.Number && v.Length > 0 && !v.Contains('%') && !decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
+            { Error = $"{f.Spec.Label} must be a number (or a %variable%)."; return false; }
+            if (f.IsBool)
+            {
+                var isDefaultTrue = f.Spec.Default == "true";
+                if (f.BoolValue != isDefaultTrue || step.Kind is "global.set" or "global.add") step.Args[f.Spec.Name] = f.BoolValue ? "true" : "false";
+                continue;
+            }
+            if (v.Length > 0) step.Args[f.Spec.Name] = f.IsLong ? f.Value : v;
+        }
+        foreach (var o in Others)
+        {
+            if (string.IsNullOrWhiteSpace(o.Name)) continue;
+            if (step.Args.ContainsKey(o.Name.Trim())) { Error = $"{o.Name} is set twice."; return false; }
+            step.Args[o.Name.Trim()] = o.Value;
+        }
+        var problems = _registry.Find(step.Kind)?.Validate(step).ToList() ?? new List<string>();
+        if (problems.Count > 0) { Error = string.Join(" ", problems.Select(p => char.ToUpperInvariant(p[0]) + p[1..])); return false; }
+        Result = step;
+        return true;
+    }
+}
+
+public sealed class TriggerEditorDialog : DialogViewModel
+{
+    static readonly string[] EventTypeChoices = { "chat.message", "chat.first", "sub", "resub", "subgift", "raid", "*" };
+    readonly Trigger _original;
+    readonly TriggerInfo? _info;
+    readonly bool _isNew;
+    string _command, _aliases, _timer, _type, _source, _textContains;
+    bool _enabled, _ignoreBots, _mod, _vip, _sub;
+
+    public TriggerEditorDialog(Trigger trigger, TriggerInfo? info, EditorChoices choices, bool isNew)
+    {
+        _original = trigger;
+        _info = info;
+        _isNew = isNew;
+        _command = trigger.Command == "!" && isNew ? "!" : trigger.Command ?? "";
+        _aliases = string.Join(" ", trigger.Aliases ?? new());
+        _timer = trigger.Timer ?? "*";
+        _type = trigger.Type ?? "";
+        _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
+        _textContains = trigger.TextContains ?? "";
+        _enabled = trigger.Enabled;
+        _ignoreBots = trigger.IgnoreBots;
+        var roles = trigger.Roles ?? new();
+        _mod = roles.Contains(Roles.Moderator, StringComparer.OrdinalIgnoreCase);
+        _vip = roles.Contains(Roles.Vip, StringComparer.OrdinalIgnoreCase);
+        _sub = roles.Contains(Roles.Subscriber, StringComparer.OrdinalIgnoreCase);
+        Timers = new[] { "*" }.Concat(choices.Timers).ToList();
+    }
+
+    public override string Title => (_isNew ? "Add trigger: " : "Edit trigger: ") + (_info?.Path ?? _original.Kind.ToString());
+    public override string OkText => _isNew ? "Add" : "Save";
+    public string Description => _info?.Description ?? "";
+    public bool IsCommand => _original.Kind == TriggerKind.Command;
+    public bool IsTimer => _original.Kind == TriggerKind.Timer;
+    public bool IsEvent => _original.Kind == TriggerKind.Event;
+    public bool HasText => IsCommand || _type is "chat.message" or "chat.first";
+    public bool HasViewer => !IsTimer;
+    public IReadOnlyList<string> Timers { get; }
+    public IReadOnlyList<string> EventTypes => EventTypeChoices;
+    public IReadOnlyList<string> Sources { get; } = new[] { "Any", "twitch" };
+
+    public string Command { get => _command; set => Set(ref _command, value); }
+    public string Aliases { get => _aliases; set => Set(ref _aliases, value); }
+    public string Timer { get => _timer; set => Set(ref _timer, value); }
+    public string Type { get => _type; set { if (Set(ref _type, value)) Raise(nameof(HasText)); } }
+    public string Source { get => _source; set => Set(ref _source, value); }
+    public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public bool IgnoreBots { get => _ignoreBots; set => Set(ref _ignoreBots, value); }
+    public bool ModOnly { get => _mod; set => Set(ref _mod, value); }
+    public bool VipOnly { get => _vip; set => Set(ref _vip, value); }
+    public bool SubOnly { get => _sub; set => Set(ref _sub, value); }
+
+    public Trigger? Result { get; private set; }
+
+    protected override bool TryAccept()
+    {
+        var t = new Trigger { Kind = _original.Kind, Enabled = Enabled, IgnoreBots = IgnoreBots };
+        if (IsCommand)
+        {
+            var cmd = Command.Trim();
+            if (cmd.Length == 0 || cmd == "!") { Error = "Type the command, like !hello."; return false; }
+            if (cmd.Any(char.IsWhiteSpace)) { Error = "A command is one word, without spaces."; return false; }
+            t.Command = cmd;
+            var aliases = Aliases.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            t.Aliases = aliases.Count > 0 ? aliases : null;
+        }
+        if (IsTimer)
+        {
+            if (string.IsNullOrWhiteSpace(Timer)) { Error = "Pick a timer, or * for any timer."; return false; }
+            t.Timer = Timer.Trim();
+        }
+        if (IsEvent)
+        {
+            if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
+            t.Type = Type.Trim();
+        }
+        t.Source = Source is "Any" or "" ? null : Source.Trim();
+        if (HasText && TextContains.Trim().Length > 0) t.TextContains = TextContains.Trim();
+        var roles = new List<string>();
+        if (ModOnly) roles.Add(Roles.Moderator);
+        if (VipOnly) roles.Add(Roles.Vip);
+        if (SubOnly) roles.Add(Roles.Subscriber);
+        t.Roles = roles.Count > 0 ? roles : null;
+        Result = t;
+        return true;
+    }
+}
+
+/// <summary>Edit a saved test situation: who, their roles, what they typed, extra variables.</summary>
+public sealed class TestSetupDialog : DialogViewModel, IRowMenus
+{
+    readonly bool _isNew;
+    string _name, _user, _message;
+    bool _mod, _vip, _sub, _broadcaster, _forReal;
+
+    public TestSetupDialog(TestSetup setup, bool isNew)
+    {
+        _isNew = isNew;
+        _name = setup.Name;
+        _user = setup.User;
+        _message = setup.Message ?? "";
+        bool Has(string r) => setup.Roles.Contains(r, StringComparer.OrdinalIgnoreCase);
+        _mod = Has(Roles.Moderator);
+        _vip = Has(Roles.Vip);
+        _sub = Has(Roles.Subscriber);
+        _broadcaster = Has(Roles.Broadcaster);
+        _forReal = setup.ForReal;
+        foreach (var (k, v) in setup.Args) Args.Add(new ArgRow(k, v));
+        AddArg = new RelayCommand(() => Args.Add(new ArgRow("", "")));
+    }
+
+    public override string Title => _isNew ? "New test setup" : "Edit test setup";
+    public override string OkText => _isNew ? "Add" : "Save";
+    public override double Width => 520;
+
+    public string Name { get => _name; set => Set(ref _name, value); }
+    public string User { get => _user; set => Set(ref _user, value); }
+    public string Message { get => _message; set => Set(ref _message, value); }
+    public bool IsMod { get => _mod; set => Set(ref _mod, value); }
+    public bool IsVip { get => _vip; set => Set(ref _vip, value); }
+    public bool IsSub { get => _sub; set => Set(ref _sub, value); }
+    public bool IsBroadcaster { get => _broadcaster; set => Set(ref _broadcaster, value); }
+    public bool ForReal { get => _forReal; set => Set(ref _forReal, value); }
+    public ObservableCollection<ArgRow> Args { get; } = new();
+    public RelayCommand AddArg { get; }
+
+    public TestSetup? Result { get; private set; }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => new[]
+    {
+        MenuEntry.Do("Add", () => Args.Add(new ArgRow("", "")), Glyphs.Add),
+        MenuEntry.Do("Delete", () => { if (row is ArgRow a) Args.Remove(a); }, Glyphs.Delete, row is ArgRow),
+        MenuEntry.Separator,
+        MenuEntry.Do("Delete all", () => Args.Clear(), null, Args.Count > 0),
+    };
+
+    protected override bool TryAccept()
+    {
+        if (string.IsNullOrWhiteSpace(Name)) { Error = "Give the test a name, like Mod uses it."; return false; }
+        var roles = new List<string>();
+        if (IsBroadcaster) roles.Add(Roles.Broadcaster);
+        if (IsMod) roles.Add(Roles.Moderator);
+        if (IsVip) roles.Add(Roles.Vip);
+        if (IsSub) roles.Add(Roles.Subscriber);
+        var args = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in Args)
+        {
+            var key = a.Name.Trim().Trim('%');
+            if (key.Length == 0) continue;
+            if (!args.TryAdd(key, a.Value)) { Error = $"{key} is listed twice."; return false; }
+        }
+        Result = new TestSetup
+        {
+            Name = Name.Trim(),
+            User = string.IsNullOrWhiteSpace(User) ? "Tester" : User.Trim(),
+            Message = string.IsNullOrWhiteSpace(Message) ? null : Message.Trim(),
+            Roles = roles,
+            Args = args,
+            ForReal = ForReal,
+        };
+        return true;
+    }
+}

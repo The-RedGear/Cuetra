@@ -49,7 +49,7 @@ public class ShowHostTests
     {
         using var d = new TempUserData();
         await using (new ShowHost(d.Paths, writeLogFiles: false)) { }
-        File.Delete(Path.Combine(d.Paths.Recipes, "hello.json"));
+        Make.RemoveRecipe(d.Paths, "hello");
         await using var again = new ShowHost(d.Paths, writeLogFiles: false);
         Assert.DoesNotContain(again.Runtime.Recipes, r => r.Id == "hello");
     }
