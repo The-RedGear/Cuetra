@@ -45,7 +45,6 @@ public sealed class ChatHub
     readonly ActivityLog _activity;
     readonly object _gate = new();
     readonly Queue<ChatMessage> _history = new();
-    readonly HashSet<string> _spoken = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, IChatConnection> _connections = new(StringComparer.OrdinalIgnoreCase);
     readonly int _capacity;
 
@@ -113,37 +112,6 @@ public sealed class ChatHub
             Text = message.Text,
             Simulated = message.Simulated,
         }, ct).ConfigureAwait(false);
-
-        // First Words: the first message from each viewer this session. Simulated chat keeps its own list
-        // so testing never uses up a real viewer's first words.
-        var key = $"{(message.Simulated ? "sim" : "live")}|{message.Platform}|{message.Author.UserId}";
-        bool first;
-        lock (_gate) first = _spoken.Add(key);
-        if (!first) return;
-        await _bus.PublishAsync(new ShowEvent
-        {
-            Id = message.Id + ":first",
-            Source = message.Platform,
-            Type = EventTypes.FirstWords,
-            At = message.At,
-            Actor = message.Author,
-            Channel = message.Channel,
-            Text = message.Text,
-            Simulated = message.Simulated,
-        }, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>How many viewers have spoken this session (not counting simulated chat).</summary>
-    public int FirstWordsCount
-    {
-        get { lock (_gate) return _spoken.Count(k => k.StartsWith("live|", StringComparison.Ordinal)); }
-    }
-
-    /// <summary>Forget who has spoken, so everyone's next message counts as their first words again.</summary>
-    public void ResetFirstWords()
-    {
-        lock (_gate) _spoken.Clear();
-        _activity.Info("chat", "First Words reset. Everyone's next message counts as their first.");
     }
 
     public async Task<SendResult> SendAsync(string platform, string channel, string text, string? replyTo = null, bool simulated = false, CancellationToken ct = default, string? runId = null)

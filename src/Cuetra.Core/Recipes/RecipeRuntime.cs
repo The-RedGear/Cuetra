@@ -62,6 +62,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public IReadOnlyCollection<QueueDefinition> QueueDefinitions => _snapshot.Queues.Values.ToArray();
 
+    /// <summary>
+    /// Off (the default): simulated runs never change points, leaderboards or variables.
+    /// On: they do, live, while chat messages are still never posted.
+    /// </summary>
+    public bool SimulationsAffectStats { get; set; }
+
     /// <summary>Picks the step for recipes set to Random. Replaceable for tests.</summary>
     public Random Rng { get; set; } = Random.Shared;
 
@@ -161,31 +167,30 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     /// <summary>Runs a recipe now (Test button, Stream Deck, API) and waits for it to finish. Ignores cooldowns.</summary>
     /// <summary>
-    /// Runs a recipe as if the test situation happened: the viewer sent the message (on Twitch), with
-    /// those roles. Variables are the same ones a real trigger would set, plus the setup's own.
+    /// Runs this one recipe, simulated, as if the scenario happened: same variables a real trigger
+    /// would set (%user%, %input0%, %viewers%...), plus the scenario's own.
     /// </summary>
-    public Task<RunResult> TestAsync(string recipeId, TestSetup setup)
+    public Task<RunResult> SimulateAsync(string recipeId, SimScenario scenario)
     {
         var recipe = Find(recipeId);
         if (recipe is null)
             return Task.FromResult(new RunResult("", recipeId, false, false, $"No recipe with id '{recipeId}' is loaded.", TimeSpan.Zero, 0));
-        var display = string.IsNullOrWhiteSpace(setup.User) ? "Tester" : setup.User.Trim();
-        var login = display.ToLowerInvariant().Replace(" ", "");
-        var ev = new ShowEvent
-        {
-            Source = "twitch",
-            Type = EventTypes.ChatMessage,
-            Actor = new Actor("twitch", "test-" + login, login, display, setup.Roles),
-            Text = string.IsNullOrWhiteSpace(setup.Message) ? null : setup.Message,
-            Simulated = !setup.ForReal,
-        };
+        var ev = Simulation.EventFor(scenario);
         // If the message starts with one of the recipe's commands, fill %command%, %input0% and friends.
         var first = ev.Text is { } t ? TriggerMatcher.FirstWord(t.Trim()) : "";
         var command = recipe.Triggers.FirstOrDefault(tr => tr.Kind == TriggerKind.Command
             && (string.Equals(tr.Command, first, StringComparison.OrdinalIgnoreCase) || tr.Aliases?.Contains(first, StringComparer.OrdinalIgnoreCase) == true));
-        var vars = TriggerMatcher.BuildVars(ev, command ?? (first.Length > 0 && ev.Text!.TrimStart().StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null));
-        foreach (var (k, v) in setup.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
-        return RunAsync(recipeId, vars, ev, simulated: !setup.ForReal);
+        var hint = command ?? (first.StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null);
+        var vars = TriggerMatcher.BuildVars(ev, hint);
+        foreach (var (k, v) in scenario.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
+        return RunAsync(recipeId, vars, ev, simulated: true);
+    }
+
+    /// <summary>Runs this one recipe, simulated, as if this trigger of it just fired.</summary>
+    public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger)
+    {
+        var ev = Simulation.EventFor(trigger);
+        return RunAsync(recipeId, TriggerMatcher.BuildVars(ev, trigger), ev, simulated: true);
     }
 
     public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)

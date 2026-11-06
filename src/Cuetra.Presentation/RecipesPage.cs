@@ -25,6 +25,10 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public string Glyph => Glyphs.ForIcon(Recipe.Icon);
     public IconImage Image => _page.IconFor(Recipe.Icon);
     public string Group => Recipe.Group ?? "";
+    public string Folder => Recipe.Folder ?? "";
+
+    /// <summary>Recipes inside a folder sit further right, under the folder line.</summary>
+    public double Indent { get; internal set; } = 18;
     public string Queue => Recipe.Queue;
     public int TriggerCount => Recipe.Triggers.Count;
 
@@ -89,6 +93,31 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
     public RelayCommand Toggle { get; }
 
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.GroupMenu(this);
+}
+
+/// <summary>A folder line inside a group. Click to fold; right-click to rename, delete or add.</summary>
+public sealed class RecipeFolderRow : ObservableObject, IHasMenu
+{
+    readonly RecipesViewModel _page;
+    bool _collapsed;
+
+    public RecipeFolderRow(string group, string name, int count, bool collapsed, RecipesViewModel page)
+    {
+        Group = group;
+        Name = name;
+        Count = count;
+        _collapsed = collapsed;
+        _page = page;
+        Toggle = new RelayCommand(() => _page.SetFolderCollapsed(this, !IsCollapsed));
+    }
+
+    public string Group { get; }
+    public string Name { get; }
+    public int Count { get; }
+    public string CountText => Count == 1 ? "1 recipe" : $"{Count} recipes";
+    public bool IsCollapsed { get => _collapsed; internal set => Set(ref _collapsed, value); }
+    public RelayCommand Toggle { get; }
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.FolderMenu(this);
 }
 
 public sealed record TriggerRow(string Kind, string What, string Source, string Criteria);
@@ -225,36 +254,124 @@ public sealed partial class RecipesViewModel : PageViewModel
             if (inGroup.Count == 0 && (f.Length > 0 || key.Length == 0)) continue;
             var group = _groups.FirstOrDefault(g => string.Equals(g.Name, key, StringComparison.OrdinalIgnoreCase));
             var header = new RecipeGroupRow(key, group, inGroup.Count, this);
+            if (key.Length == 0) header.IsCollapsed = _noGroupCollapsed;
             if (f.Length > 0) header.IsCollapsed = false;
             Rows.Add(header);
-            foreach (var r in inGroup)
+
+            // Folders first, in their saved order, then the recipes that are not in a folder.
+            var folders = (group?.Folders ?? new()).Select(x => x.Name).ToList();
+            foreach (var extra in inGroup.Select(r => r.Folder).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (!folders.Contains(extra, StringComparer.OrdinalIgnoreCase)) folders.Add(extra);
+            foreach (var folder in folders)
             {
+                var inFolder = inGroup.Where(r => string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (inFolder.Count == 0 && f.Length > 0) continue;
+                var state = group?.Folders?.FirstOrDefault(x => string.Equals(x.Name, folder, StringComparison.OrdinalIgnoreCase));
+                var row = new RecipeFolderRow(key, folder, inFolder.Count, f.Length == 0 && (state?.Collapsed ?? false), this);
+                if (!header.IsCollapsed) Rows.Add(row);
+                foreach (var r in inFolder)
+                {
+                    r.Indent = 40;
+                    Items.Add(r);
+                    if (!header.IsCollapsed && !row.IsCollapsed) Rows.Add(r);
+                }
+            }
+            foreach (var r in inGroup.Where(r => !folders.Contains(r.Folder, StringComparer.OrdinalIgnoreCase)))
+            {
+                r.Indent = 18;
                 Items.Add(r);
                 if (!header.IsCollapsed) Rows.Add(r);
             }
         }
     }
 
+    bool _noGroupCollapsed;
+
     internal void SetCollapsed(RecipeGroupRow header, bool collapsed)
     {
-        if (header.Key.Length == 0 && !_groups.Any(g => g.Name.Length == 0))
-        {
-            // "No group" is not a real group; fold it for this session only.
-            header.IsCollapsed = collapsed;
-        }
+        if (header.Key.Length == 0) _noGroupCollapsed = collapsed;   // "No group" folds for this session only
         else
         {
-            var g = EnsureGroup(header.Key);
-            g.Collapsed = collapsed;
+            EnsureGroup(header.Key).Collapsed = collapsed;
             TrySaveGroups();
         }
-        var at = Rows.IndexOf(header);
-        if (at < 0) { Rebuild(); return; }
         header.IsCollapsed = collapsed;
-        var members = Items.Where(r => string.Equals(r.Group, header.Key, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (collapsed) foreach (var m in members) Rows.Remove(m);
-        else for (var i = 0; i < members.Count; i++) if (!Rows.Contains(members[i])) Rows.Insert(at + 1 + i, members[i]);
+        Rebuild();
     }
+
+    internal void SetFolderCollapsed(RecipeFolderRow folder, bool collapsed)
+    {
+        EnsureFolder(folder.Group, folder.Name).Collapsed = collapsed;
+        TrySaveGroups();
+        Rebuild();
+    }
+
+    RecipeFolder EnsureFolder(string group, string name)
+    {
+        var g = EnsureGroup(group);
+        g.Folders ??= new();
+        var f = g.Folders.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (f is null) g.Folders.Add(f = new RecipeFolder { Name = name });
+        return f;
+    }
+
+    internal IReadOnlyList<MenuEntry> FolderMenu(RecipeFolderRow folder) => new[]
+    {
+        MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
+        MenuEntry.Separator,
+        MenuEntry.Do("Rename folder...", () => RenameFolder(folder), Glyphs.Edit),
+        MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete),
+        MenuEntry.Do("Turn all on", () => SetFolderEnabled(folder, true)),
+        MenuEntry.Do("Turn all off", () => SetFolderEnabled(folder, false)),
+        MenuEntry.Separator,
+        MenuEntry.Do(folder.IsCollapsed ? "Expand" : "Collapse", () => SetFolderCollapsed(folder, !folder.IsCollapsed)),
+    };
+
+    IEnumerable<RecipeRow> InFolder(string group, string folder) =>
+        _all.Where(r => string.Equals(r.Group, group, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase));
+
+    string? NewFolder(string group)
+    {
+        if (group.Length == 0) { LastResult = "Put the recipe in a group first: folders live inside groups."; return null; }
+        var prompt = new PromptDialog("New folder", $"Folder name (inside {group})", "", "Add",
+            t => t.Length == 0 ? "Type a folder name, like Old alerts." : null);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return null;
+        var name = prompt.Text.Trim();
+        EnsureFolder(group, name);
+        TrySaveGroups();
+        Rebuild();
+        return name;
+    }
+
+    void MoveToFolder(RecipeRow row, string folder) => Change(row, r => r.Folder = folder.Length == 0 ? null : folder);
+
+    void RenameFolder(RecipeFolderRow folder)
+    {
+        var prompt = new PromptDialog("Rename folder", "Folder name", folder.Name, "Rename", t => t.Length == 0 ? "Type a folder name." : null);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        var name = prompt.Text.Trim();
+        Act(() =>
+        {
+            EnsureFolder(folder.Group, folder.Name).Name = name;
+            TrySaveGroups();
+            foreach (var r in InFolder(folder.Group, folder.Name).ToList()) { r.Recipe.Folder = name; _s.Host.Store.Save(r.Recipe); }
+        }, reload: true);
+    }
+
+    void DeleteFolder(RecipeFolderRow folder) => Act(() =>
+    {
+        EnsureGroup(folder.Group).Folders?.RemoveAll(x => string.Equals(x.Name, folder.Name, StringComparison.OrdinalIgnoreCase));
+        TrySaveGroups();
+        foreach (var r in InFolder(folder.Group, folder.Name).ToList()) { r.Recipe.Folder = null; _s.Host.Store.Save(r.Recipe); }
+        LastResult = $"Deleted the folder {folder.Name}. Its recipes are now loose in {folder.Group}.";
+    }, reload: true);
+
+    void SetFolderEnabled(RecipeFolderRow folder, bool on) => Act(() =>
+    {
+        foreach (var r in InFolder(folder.Group, folder.Name).Where(r => r.Recipe.Enabled != on).ToList()) { r.Recipe.Enabled = on; _s.Host.Store.Save(r.Recipe); }
+    }, reload: true);
 
     void SetAllCollapsed(bool collapsed)
     {
@@ -274,6 +391,16 @@ public sealed partial class RecipesViewModel : PageViewModel
         groups.Add(MenuEntry.Separator);
         groups.Add(MenuEntry.Do("New group...", () => NewGroupFor(row), Glyphs.Add));
 
+        var group = _groups.FirstOrDefault(g => string.Equals(g.Name, row.Group, StringComparison.OrdinalIgnoreCase));
+        var folders = new List<MenuEntry> { MenuEntry.Check("Not in a folder", row.Folder.Length == 0, () => MoveToFolder(row, "")) };
+        if (group?.Folders is { Count: > 0 } fl)
+        {
+            folders.Add(MenuEntry.Separator);
+            folders.AddRange(fl.Select(x => MenuEntry.Check(x.Name, string.Equals(row.Folder, x.Name, StringComparison.OrdinalIgnoreCase), () => MoveToFolder(row, x.Name))));
+        }
+        folders.Add(MenuEntry.Separator);
+        folders.Add(MenuEntry.Do("New folder...", () => { if (NewFolder(row.Group) is { } n) MoveToFolder(row, n); }, Glyphs.Add, row.Group.Length > 0));
+
         var queues = QueueNames.Select(q => MenuEntry.Check(q, string.Equals(row.Queue, q, StringComparison.OrdinalIgnoreCase), () => MoveToQueue(row, q))).ToList();
         queues.Add(MenuEntry.Separator);
         queues.Add(MenuEntry.Do("New queue...", () => NewQueueFor(row), Glyphs.Add));
@@ -285,11 +412,12 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Do("Duplicate", () => DuplicateRecipe(row), Glyphs.Copy),
             MenuEntry.Do("Delete...", () => DeleteRecipe(row), Glyphs.Delete),
             MenuEntry.Separator,
-            MenuEntry.Do("Test (simulated)", () => _ = Test.ExecuteAsync(row), Glyphs.Play),
+            MenuEntry.Do("Simulate", () => _ = Test.ExecuteAsync(row), Glyphs.Play),
             MenuEntry.Do("Open file", () => { if (row.Recipe.SourceFile is { } f) _ui.OpenFile(f); }, Glyphs.Document, row.Recipe.SourceFile is not null),
             MenuEntry.Do("Copy recipe id", () => { _ui.CopyText(row.Id); LastResult = $"Copied \"{row.Id}\". Use it in a run step: {{ \"kind\": \"run\", \"args\": {{ \"recipe\": \"{row.Id}\" }} }}"; }, Glyphs.Link),
             MenuEntry.Separator,
             MenuEntry.Sub("Group", Glyphs.Folder, groups.ToArray()),
+            MenuEntry.Sub("Folder", Glyphs.Folder, folders.ToArray()),
             MenuEntry.Sub("Queue", Glyphs.Queue, queues.ToArray()),
             MenuEntry.Separator,
             MenuEntry.Check("Enabled", row.Enabled, () => row.Enabled = !row.Enabled),
@@ -321,6 +449,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         if (real)
         {
             list.Add(MenuEntry.Separator);
+            list.Add(MenuEntry.Do("New folder...", () => NewFolder(header.Key), Glyphs.Folder));
             list.Add(MenuEntry.Do("Rename group...", () => RenameGroup(header.Key), Glyphs.Edit));
             list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
             list.Add(MenuEntry.Do("Delete group", () => DeleteGroup(header.Key), Glyphs.Delete));
@@ -350,7 +479,7 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     // ------------------------------------------------------------------ actions
 
-    void AddRecipe(string? group)
+    void AddRecipe(string? group, string? folder = null)
     {
         var prompt = new PromptDialog("Add recipe", "Name", "", "Add",
             t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
@@ -359,11 +488,12 @@ public sealed partial class RecipesViewModel : PageViewModel
         Act(() =>
         {
             var made = _s.Host.Store.Create(prompt.Text.Trim(), group, _all.Select(r => r.Id));
+            if (!string.IsNullOrEmpty(folder)) { made.Folder = folder; _s.Host.Store.Save(made); }
             if (!string.IsNullOrEmpty(group)) EnsureGroup(group);
             TrySaveGroups();
             _s.Host.ReloadRecipes();
             Selected = Items.FirstOrDefault(i => i.Id == made.Id);
-            LastResult = $"Added {made.Name}. It starts turned off: add a trigger in its file, then turn it on.";
+            LastResult = $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.";
         });
     }
 
@@ -401,7 +531,11 @@ public sealed partial class RecipesViewModel : PageViewModel
     void MoveToGroup(RecipeRow row, string group)
     {
         if (group.Length > 0) { EnsureGroup(group); TrySaveGroups(); }
-        Change(row, r => r.Group = group.Length == 0 ? null : group);
+        Change(row, r =>
+        {
+            if (!string.Equals(r.Group ?? "", group, StringComparison.OrdinalIgnoreCase)) r.Folder = null;   // folders belong to one group
+            r.Group = group.Length == 0 ? null : group;
+        });
     }
 
     void MoveToQueue(RecipeRow row, string queue) => Change(row, r => r.Queue = queue);
@@ -560,7 +694,12 @@ public sealed partial class RecipesViewModel : PageViewModel
     async Task TestAsync(object? parameter)
     {
         if ((parameter as RecipeRow ?? Selected) is not { } row) return;
-        await RunTestAsync(row, row == Selected ? SelectedTest ?? QuickTest : QuickTest);
+        if (row == Selected) { await Simulate.ExecuteAsync(); return; }
+        var scenario = row.Recipe.Scenarios?.FirstOrDefault(x => x.Enabled);
+        if (scenario is not null) await RunScenarioAsync(row, scenario);
+        else if (row.Recipe.Triggers.FirstOrDefault(t => t.Enabled) is { } t)
+            LastResult = Describe(row.Name, Catalog.TriggerFor(t)?.Title ?? "trigger", await _s.Host.Runtime.SimulateTriggerAsync(row.Id, t));
+        else await RunScenarioAsync(row, new SimScenario { Name = "Quick run" });
     }
 }
 

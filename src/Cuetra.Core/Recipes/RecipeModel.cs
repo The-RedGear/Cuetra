@@ -35,11 +35,17 @@ public sealed class Recipe
     /// <summary>Leave its runs out of Run History and the queue counts. Activity still shows them.</summary>
     public bool ExcludeFromHistory { get; set; }
 
-    /// <summary>Saved test situations for the Test button. Optional.</summary>
-    public List<TestSetup>? Tests { get; set; }
+    /// <summary>Situations for the Simulate button, in the order they fire. Optional.</summary>
+    public List<SimScenario>? Scenarios { get; set; }
+
+    /// <summary>How Simulate picks among the scenarios.</summary>
+    public SimulateMode SimulateMode { get; set; } = SimulateMode.Selected;
 
     /// <summary>Group shown in the Recipes list, like "Chat commands". Empty means "No group". Display only.</summary>
     public string? Group { get; set; }
+
+    /// <summary>A folder inside the group, to tuck away recipes you rarely open. Display only.</summary>
+    public string? Folder { get; set; }
 
     /// <summary>Icon name from RecipeIcons, for example "bolt", or "custom:name" for an imported icon. Display only.</summary>
     public string? Icon { get; set; }
@@ -51,17 +57,32 @@ public sealed class Recipe
 }
 
 /// <summary>
-/// A situation to test a recipe in: who is chatting, their roles, what they typed, and any extra
-/// variables. The Test button runs the recipe as if that happened. Simulated unless ForReal.
+/// A situation the Simulate button fires: which kind of trigger, who caused it, their roles, what
+/// they typed, and extra variables (like viewers for a raid). Always simulated: chat is never
+/// posted, and points or variables change only when the host lets simulations update stats.
 /// </summary>
-public sealed class TestSetup
+public sealed class SimScenario
 {
-    public string Name { get; set; } = "Test";
+    public string Name { get; set; } = "Scenario";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>A Catalog trigger id: command, chat.message, chat.first, sub, resub, subgift, raid, timer, any.</summary>
+    public string Trigger { get; set; } = "chat.message";
     public string User { get; set; } = "Tester";
     public List<string> Roles { get; set; } = new();
     public string? Message { get; set; }
     public Dictionary<string, string> Args { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public bool ForReal { get; set; }
+}
+
+/// <summary>How the Simulate button picks a scenario.</summary>
+public enum SimulateMode
+{
+    /// <summary>The one picked in the drop-down.</summary>
+    Selected,
+    /// <summary>Each press fires the next enabled scenario, top to bottom, then starts over.</summary>
+    InOrder,
+    /// <summary>Each press fires a random enabled scenario.</summary>
+    Random,
 }
 
 /// <summary>A folder in the Recipes list. Saved in Recipes/_groups.json so empty groups and colors survive.</summary>
@@ -70,6 +91,15 @@ public sealed class RecipeGroup
     public string Name { get; set; } = "";
     public string? Icon { get; set; }
     public string? Color { get; set; }
+    public bool Collapsed { get; set; }
+
+    /// <summary>Folders inside the group, in order. Kept here so empty folders and folding survive.</summary>
+    public List<RecipeFolder>? Folders { get; set; }
+}
+
+public sealed class RecipeFolder
+{
+    public string Name { get; set; } = "";
     public bool Collapsed { get; set; }
 }
 

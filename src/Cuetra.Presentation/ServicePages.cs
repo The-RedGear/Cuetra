@@ -264,6 +264,15 @@ public sealed record ViewerRow(int Rank, string Name, string Platform, string Us
 
 public sealed class ViewersViewModel : PageViewModel, IRowMenus
 {
+    void ToggleMember(string group, ViewerRow v)
+    {
+        var g = _s.Host.Groups.Find(group);
+        if (g is null) return;
+        if (g.Members.Any(m => m.Platform == v.Platform && (m.UserId == v.UserId || string.Equals(m.Login, v.Name, StringComparison.OrdinalIgnoreCase))))
+            _s.Host.Groups.Remove(group, v.Platform, v.UserId.Length > 0 ? v.UserId : v.Name);
+        else _s.Host.Groups.Add(group, v.Platform, v.UserId, v.Name);
+    }
+
     readonly AppSession _s;
     string _currency;
     string _filter = "";
@@ -316,6 +325,12 @@ public sealed class ViewersViewModel : PageViewModel, IRowMenus
             MenuEntry.Do("Copy name", () => _menuUi.CopyText(v.Name), Glyphs.Copy),
             MenuEntry.Do("Copy user id", () => _menuUi.CopyText(v.UserId), Glyphs.Copy),
             MenuEntry.Do("Open on Twitch", () => _menuUi.OpenUrl($"https://www.twitch.tv/{v.Name.ToLowerInvariant()}"), Glyphs.Link, v.Platform == "twitch"),
+            MenuEntry.Separator,
+            MenuEntry.Sub("Add to group", Glyphs.People, _s.Host.Groups.Custom.Count == 0
+                ? new[] { MenuEntry.Do("Make a group on the Viewer Groups page first", () => { }, null, false) }
+                : _s.Host.Groups.Custom.Select(g => MenuEntry.Check(g.Name,
+                    g.Members.Any(m => m.Platform == v.Platform && (m.UserId == v.UserId || string.Equals(m.Login, v.Name, StringComparison.OrdinalIgnoreCase))),
+                    () => ToggleMember(g.Name, v))).ToArray()),
         },
         _ => null,
     };

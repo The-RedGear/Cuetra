@@ -200,6 +200,8 @@ public sealed class ShellViewModel : ObservableObject
     {
         _s = session;
         _ui = ui;
+        _prefs = Preferences.Load(Path.Combine(session.Host.Paths.Root, "preferences.json"));
+        _isDark = _prefs.Dark;
 
         Chat = new ChatViewModel(session, ui);
         Activity = new ActivityViewModel(session, ui);
@@ -221,6 +223,10 @@ public sealed class ShellViewModel : ObservableObject
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
+        FirstWords = new FirstWordsViewModel(session, ui);
+        var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
+        var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
+        var groupsNode = new NavNode("Viewer Groups", Glyphs.People, new ViewerGroupsViewModel(session, ui));
         SimulateNode = simulateNode;
         TwitchNode = twitchNode;
 
@@ -231,8 +237,10 @@ public sealed class ShellViewModel : ObservableObject
         var recipesGroup = new NavNode("Recipes & Queues", Glyphs.Recipes, recipesHub, recipesNode, queuesNode, historyNode, simulateNode);
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
         var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, twitchNode);
-        var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, currenciesNode, consoleNode) { SeparatorBefore = true };
-        var viewersNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui)) { SeparatorBefore = true };
+        // Same order as Streamer.bot: actions, commands, platforms, then services and people.
+        var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, currenciesNode, consoleNode) { SeparatorBefore = true };
+        var viewersHub = new HubViewModel("Viewers", "Everyone in your chat, and the groups you sort them into.");
+        var viewersNode = new NavNode("Viewers", Glyphs.People, viewersHub, viewerListNode, groupsNode);
         // User Data has no sidebar entry: it is a shortcut row in Settings.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
@@ -247,14 +255,22 @@ public sealed class ShellViewModel : ObservableObject
         servicesHub.Items.AddRange(new[]
         {
             new HubItem(Glyphs.Timer, "Timers", "Countdowns, stopwatches and schedules that recipes can start and react to.", timersNode),
+            new HubItem(Glyphs.Chat, "First Words", "Greet each viewer's first message of the stream, differently per group.", firstWordsNode),
             new HubItem(Glyphs.Coin, "Currencies", "Cog Coins and any other points your viewers earn and spend.", currenciesNode),
             new HubItem(Glyphs.Console, "Console", "Everything happening, live, and a command line to drive Cuetra.", consoleNode),
+        });
+
+        viewersHub.Items.AddRange(new[]
+        {
+            new HubItem(Glyphs.People, "Viewers", "Everyone who has chatted or earned points.", viewerListNode),
+            new HubItem(Glyphs.People, "Viewer Groups", "Role groups and your own, like Regulars.", groupsNode),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
         var homeNode = new NavNode("Home", Glyphs.Home, Home);
 
-        Nav = new[] { homeNode, viewersNode, recipesGroup, commandsNode, platformsGroup, servicesGroup };
+        Nav = new[] { homeNode, recipesGroup, commandsNode, platformsGroup, servicesGroup, viewersNode };
+        Twitch.OpenFirstWords = () => Go(firstWordsNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings);
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
         BottomNav = new[] { SettingsNode, AboutNode };
@@ -268,6 +284,14 @@ public sealed class ShellViewModel : ObservableObject
         Reload = new RelayCommand(() => ShowToast(_s.ReloadAll()));
         OpenUserData = new RelayCommand(() => Show(UserData));
         OpenVariables = new RelayCommand(() => ui.ShowWindow(Variables, "Cuetra Variables", 980, 760));
+        session.Host.Runtime.SimulationsAffectStats = _prefs.SimulationsAffectStats;
+        Recipes.GetAffectStats = () => _prefs.SimulationsAffectStats;
+        Recipes.SetAffectStats = on =>
+        {
+            _prefs.SimulationsAffectStats = on;
+            session.Host.Runtime.SimulationsAffectStats = on;
+            _prefs.Save(PrefsPath);
+        };
         Recipes.ExportRequested = ids => { Export.Refresh(); Export.PickOnly(ids); Show(Export); };
         OpenChat = new RelayCommand(() => ui.ShowWindow(Chat, "Cuetra Chat", 460, 720));
         OpenActivity = new RelayCommand(() => ui.ShowWindow(Activity, "Cuetra Activity", 760, 760));
@@ -289,6 +313,7 @@ public sealed class ShellViewModel : ObservableObject
     public SimulateViewModel Simulate { get; }
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
+    public FirstWordsViewModel FirstWords { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }
@@ -312,10 +337,40 @@ public sealed class ShellViewModel : ObservableObject
     public bool IsDark
     {
         get => _isDark;
-        set { if (Set(ref _isDark, value)) ThemeChanged?.Invoke(value); }
+        set
+        {
+            if (!Set(ref _isDark, value)) return;
+            _prefs.Dark = value;
+            _prefs.Save(PrefsPath);
+            ThemeChanged?.Invoke(value);
+            AccentChanged?.Invoke(Palette);
+        }
     }
 
     public event Action<bool>? ThemeChanged;
+
+    /// <summary>The app's main color, as #RRGGBB. Every accent brush follows it.</summary>
+    public string Accent
+    {
+        get => _prefs.Accent;
+        set
+        {
+            if (Appearance.NormalizeHex(value) is not { } hex || hex == _prefs.Accent) return;
+            _prefs.Accent = hex;
+            _prefs.Save(PrefsPath);
+            Raise();
+            Raise(nameof(Palette));
+            AccentChanged?.Invoke(Palette);
+        }
+    }
+
+    public AccentPalette Palette => Appearance.Palette(_prefs.Accent, _isDark);
+
+    /// <summary>The app recolors its accent brushes from this.</summary>
+    public event Action<AccentPalette>? AccentChanged;
+
+    readonly Preferences _prefs;
+    string PrefsPath => Path.Combine(_s.Host.Paths.Root, "preferences.json");
 
     /// <summary>Top-right status, for example "Connected (1/1)".</summary>
     public string ConnectionText { get => _connectionText; private set => Set(ref _connectionText, value); }

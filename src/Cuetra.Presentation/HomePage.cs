@@ -46,6 +46,8 @@ public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewMo
     public RelayCommand OpenUserData { get; } = new(() => ui.OpenFolder(s.Host.Paths.Root));
 }
 
+public sealed record AccentChoice(string Name, string Hex);
+
 public sealed class SettingsViewModel : PageViewModel
 {
     readonly AppSession _s;
@@ -66,12 +68,37 @@ public sealed class SettingsViewModel : PageViewModel
             s.Host.ReloadRecipes();
             Message = added == 0 ? "All starter recipes are already there." : $"Added {added} starter recipe(s).";
         });
-        shell.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellViewModel.IsDark)) Raise(nameof(DarkMode)); };
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsDark)) Raise(nameof(DarkMode));
+            if (e.PropertyName == nameof(ShellViewModel.Accent)) { _accentText = shell.Accent; Raise(nameof(AccentText)); Raise(nameof(Accent)); }
+        };
+        _accentText = shell.Accent;
+        PickAccent = new RelayCommand(p => { if (p is AccentChoice c) shell.Accent = c.Hex; else if (p is string h) shell.Accent = h; });
+        ResetAccent = new RelayCommand(() => shell.Accent = Appearance.DefaultAccent);
     }
 
     public override string Title => "Settings";
 
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
+
+    string _accentText;
+
+    public string Accent => _shell.Accent;
+    public IReadOnlyList<AccentChoice> AccentPresets { get; } = Appearance.AccentPresets.Select(p => new AccentChoice(p.Name, p.Hex)).ToList();
+    public RelayCommand PickAccent { get; }
+    public RelayCommand ResetAccent { get; }
+
+    /// <summary>The hex box. Applied as soon as it is a full #RRGGBB.</summary>
+    public string AccentText
+    {
+        get => _accentText;
+        set
+        {
+            if (!Set(ref _accentText, value)) return;
+            if (Appearance.NormalizeHex(value) is { } hex) _shell.Accent = hex;
+        }
+    }
     public string UserDataPath => _s.Host.Paths.Root;
     public string LogsPath => _s.Host.Paths.Logs;
     public string Version => AppSession.Version;

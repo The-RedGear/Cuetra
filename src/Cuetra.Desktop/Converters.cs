@@ -70,3 +70,32 @@ public sealed class PixelsToGridLengthConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is GridLength g && g.IsAbsolute ? g.Value : Binding.DoNothing;
 }
+
+/// <summary>
+/// Black or white for an icon drawn on a colored tile, picked from how bright the tile is, not
+/// from the app theme. With no color (the tile uses the theme's own fill), the theme text color.
+/// </summary>
+public sealed class ContrastBrushConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is string s && Cuetra.Presentation.Appearance.NormalizeHex(s) is { } hex)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Cuetra.Presentation.Appearance.ContrastText(hex)));
+            b.Freeze();
+            return b;
+        }
+        return Application.Current.FindResource("TextBrush");
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Visible when a count is zero (for "nothing here yet" hints).</summary>
+public sealed class ZeroToVisibleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int n && n == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

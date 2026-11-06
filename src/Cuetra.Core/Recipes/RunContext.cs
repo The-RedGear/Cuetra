@@ -54,6 +54,12 @@ public sealed class RunContext
     }
 
     /// <summary>Run variables first, then %global.name% and %viewer.name% (for the viewer this run is about).</summary>
+    /// <summary>
+    /// True when points and variables must not change: a simulated run, unless the host lets
+    /// simulations update live stats (Simulate > "Update leaderboards and stats").
+    /// </summary>
+    public bool StatsFrozen => Simulated && !Runtime.SimulationsAffectStats;
+
     public (bool Found, object? Value) Lookup(string name)
     {
         if (Vars.TryGetValue(name, out var v)) return (true, v);

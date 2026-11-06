@@ -18,7 +18,7 @@ From then on, everything recipes say is sent by the bot. The bot's own messages 
 ## Settings
 
 - **Connect when Cuetra starts**: on by default.
-- **First Words**: how many viewers have chatted this session. Recipes with an event trigger of type `chat.first` greet them. **Reset** makes everyone's next message count as their first again.
+- **First Words** opens the First Words page (also under Services): pick the platforms, set rules per viewer group, and see who has spoken. Recipes with an event trigger of type `chat.first` greet them. **Reset** there makes everyone's next message count as their first again.
 - **Bots to ignore**: logins whose messages never trigger recipes. Nightbot, StreamElements and your bot are already ignored.
 
 Under **Advanced**:

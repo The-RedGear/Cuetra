@@ -126,6 +126,31 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
+    <!-- A folder inside a group: click to fold, right-click for folder actions. -->
+    <DataTemplate DataType="{x:Type vm:RecipeFolderRow}">
+        <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent" Padding="26,0,12,0" Height="30">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Button.Template>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
+                <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
+                <Setter TargetName="FolderGlyph" Property="Text" Value="&#xE8B7;" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <!-- A recipe line. Columns match the header strip above the list (drag its edges to resize). -->
     <DataTemplate DataType="{x:Type vm:RecipeRow}">
         <Grid x:Name="Row" Height="34" Margin="8,0,8,0" Background="Transparent">
@@ -135,10 +160,11 @@
                 <ColumnDefinition Width="{Binding DataContext.QueueColumnWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
                 <ColumnDefinition Width="66" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="18,0,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Width="{Binding Indent}" />
                 <Border Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
-                    <views:IconView Icon="{Binding Image}" Size="13" TextElement.Foreground="{DynamicResource TextBrush}"
+                    <views:IconView Icon="{Binding Image}" Size="13" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"
@@ -286,24 +312,19 @@
                         <Grid>
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <!-- Test: run the recipe in a situation you set up, simulated unless you say otherwise -->
+                                    <!-- Simulate: fires a scenario (or the first trigger) in a fully simulated situation -->
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
-                                        <ComboBox ItemsSource="{Binding TestSetups}" SelectedItem="{Binding SelectedTest}" DisplayMemberPath="Name" Width="150" MinHeight="32"
-                                                  ToolTip="Which test situation the Test button uses" />
-                                        <Button Style="{StaticResource IconButton}" Command="{Binding EditTest}" ToolTip="Edit this test situation" Margin="4,0,0,0">
+                                        <ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario}" DisplayMemberPath="Name" Width="150" MinHeight="32"
+                                                  ToolTip="{Binding SimulateSummary}" Visibility="{Binding HasScenarios, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Style="{StaticResource IconButton}" Command="{Binding EditScenarios}" Margin="4,0,0,0"
+                                                ToolTip="Scenarios: add as many as you like, order them, turn them on and off, pick in order or random">
                                             <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Command="{Binding NewTest}" ToolTip="New test situation: who, roles, message, variables">
-                                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="13" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Command="{Binding DeleteTest}" ToolTip="Delete this test situation">
-                                            <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="13" />
-                                        </Button>
-                                        <Button Command="{Binding RunTest}" Style="{StaticResource PrimaryButton}" Padding="14,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
-                                                ToolTip="Run this recipe now in the chosen test situation">
+                                        <Button Command="{Binding Simulate}" Style="{StaticResource PrimaryButton}" Padding="14,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
+                                                ToolTip="{Binding SimulateSummary}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                                <TextBlock Text="Test" VerticalAlignment="Center" />
+                                                <TextBlock Text="Simulate" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -831,7 +852,10 @@
                 </Border>
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetFirstWords}" VerticalAlignment="Center" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Settings" Command="{Binding ShowFirstWords}" Margin="0,0,8,0" ToolTip="Services > First Words: platforms, per-group rules, greetings" />
+                            <Button Content="Reset" Command="{Binding ResetFirstWords}" />
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="First Words" Style="{StaticResource RowTitle}" />
                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap">
@@ -1310,12 +1334,12 @@
                         <Button Command="{Binding OpenFile}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8E5;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,8,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                <TextBlock Text="Open a .cuetra file" VerticalAlignment="Center" />
+                                <TextBlock Text="Open a file" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button Content="Paste from clipboard" Command="{Binding PasteText}" />
                     </StackPanel>
-                    <TextBlock Text="Or paste an import string here (it starts with CUETRA1:)" Style="{StaticResource Muted}" Margin="0,12,0,4" />
+                    <TextBlock Text="Or paste an import string here. Cuetra strings start with CUETRA1: and Streamer.bot strings start with U0JBRR." Style="{StaticResource Muted}" Margin="0,12,0,4" TextWrapping="Wrap" />
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Read it" Command="{Binding LoadPasted}" Margin="8,0,0,0" VerticalAlignment="Top" />
                         <TextBox Text="{Binding Pasted, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" FontSize="12" Height="64"
@@ -1335,15 +1359,24 @@
                         </StackPanel>
                         <TextBlock Text="{Binding PackageName}" Style="{StaticResource PanelTitle}" />
                     </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding PackageNote}" Visibility="{Binding PackageNote, Converter={StaticResource NullToCollapsed}}"
+                               Foreground="{DynamicResource WarnBrush}" FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" />
                     <DataGrid ItemsSource="{Binding Rows}" BorderThickness="0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="100" />
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="240" />
                             <DataGridTextColumn Header="Id" Binding="{Binding Id}" Width="180" />
-                            <DataGridTemplateColumn Header="What happens" Width="*">
+                            <DataGridTemplateColumn Header="What happens" Width="200">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Status}" Tag="{Binding Level}" Style="{StaticResource LevelText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Not brought over as it was" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -1448,7 +1481,7 @@
                 <TextBlock Grid.Column="2" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
                 <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
-                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{DynamicResource TextBrush}"
+                    <views:IconView Icon="{Binding IconImage}" Size="20" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
@@ -1542,7 +1575,7 @@
                 <Border Width="1" Height="22" Background="{DynamicResource LineBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
                 <Button Command="{Binding TogglePicker}" Width="34" Height="34" Padding="0" MinHeight="0" ToolTip="Pick any color" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}">
-                    <TextBlock Text="&#xE790;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="&#xE790;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}" />
                 </Button>
                 <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
                          VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB. Empty for none." />
@@ -1826,11 +1859,26 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- A saved test situation for the Test button. -->
-    <DataTemplate DataType="{x:Type vm:TestSetupDialog}">
+    <!-- One Simulate scenario. -->
+    <DataTemplate DataType="{x:Type vm:ScenarioDialog}">
         <StackPanel>
-            <TextBlock Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" MinHeight="34" Margin="0,0,0,10" />
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="36" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBlock Grid.Column="1" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
+                <TextBox Grid.Row="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" Height="36" MinHeight="0" />
+                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="What happens" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding TriggerChoice}" DisplayMemberPath="Path" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding Hint}" Style="{StaticResource OptionText}" Margin="0,0,0,10" />
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -1859,13 +1907,69 @@
                 <Button DockPanel.Dock="Right" Content="Add variable" Command="{Binding AddArg}" Padding="10,2" MinHeight="26" FontSize="12" />
                 <TextBlock Text="Extra variables (like viewers = 42 for a raid)" Style="{StaticResource Muted}" VerticalAlignment="Center" />
             </DockPanel>
-            <ContentPresenter Content="{Binding Args}" ContentTemplate="{StaticResource ArgRows}" Margin="0,0,0,10" />
+            <ContentPresenter Content="{Binding Args}" ContentTemplate="{StaticResource ArgRows}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- The Simulate button's scenario list. -->
+    <DataTemplate DataType="{x:Type vm:ScenarioRow}">
+        <Grid Height="40" Margin="10,0" Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="Text" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource OptionTitle}" />
+                <TextBlock Text="{Binding What}" Style="{StaticResource OptionText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            </StackPanel>
+            <CheckBox Grid.Column="1" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="Turn this scenario on or off" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Enabled}" Value="False">
+                <Setter TargetName="Text" Property="Opacity" Value="0.45" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ScenariosDialog}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"
+                       Text="Simulate fires one of these in a fully simulated situation: nothing is posted to chat. Add as many as you like; they fire top to bottom when set to In order." />
+            <DockPanel Margin="0,0,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource IconButton}" Command="{Binding MoveUp}" ToolTip="Move up"><TextBlock Text="&#xE70E;" Style="{StaticResource Glyph}" FontSize="12" /></Button>
+                    <Button Style="{StaticResource IconButton}" Command="{Binding MoveDown}" ToolTip="Move down"><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="12" /></Button>
+                    <Button Style="{StaticResource IconButton}" Command="{Binding EditSelected}" ToolTip="Edit"><TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" /></Button>
+                    <Button Style="{StaticResource IconButton}" Command="{Binding Delete}" ToolTip="Delete"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="13" /></Button>
+                    <Button Command="{Binding Add}" Style="{StaticResource PrimaryButton}" Padding="12,2" MinHeight="30" FontSize="13" Margin="6,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                            <TextBlock Text="Add scenario" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock Text="Scenarios" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid Margin="0,0,0,12">
+                <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Style="{StaticResource StepList}" Height="220" />
+                <TextBlock Text="No scenarios yet. Press Add scenario: for example a mod using the command, or a raid of 200." Style="{StaticResource Muted}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24" IsHitTestVisible="False"
+                           Visibility="{Binding Rows.Count, Converter={StaticResource ZeroToVisible}}" />
+            </Grid>
+            <TextBlock Text="When you press Simulate" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
+                <UniformGrid Columns="3">
+                    <RadioButton IsChecked="{Binding ModeSelected}" Content="Fire the one picked" Foreground="{DynamicResource TextBrush}" Margin="0,4" GroupName="SimMode" />
+                    <RadioButton IsChecked="{Binding ModeInOrder}" Content="Go in order" Foreground="{DynamicResource TextBrush}" Margin="0,4" GroupName="SimMode" />
+                    <RadioButton IsChecked="{Binding ModeRandom}" Content="Pick at random" Foreground="{DynamicResource TextBrush}" Margin="0,4" GroupName="SimMode" />
+                </UniformGrid>
+            </Border>
             <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8">
                 <DockPanel>
-                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ForReal}" VerticalAlignment="Center" />
-                    <StackPanel>
-                        <TextBlock Text="Run it for real" Style="{StaticResource OptionTitle}" />
-                        <TextBlock Text="Off: nothing is posted and no points or variables change. On: it acts like the real thing." Style="{StaticResource OptionText}" />
+                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AffectStats}" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Update leaderboards and stats live" Style="{StaticResource OptionTitle}" />
+                        <TextBlock Text="For every simulation. Off: points, leaderboards and variables never change. On: they do, so you can watch them update. Chat is never posted either way." Style="{StaticResource OptionText}" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -2050,6 +2154,186 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- ===================== Viewers > Viewer Groups ===================== -->
+    <DataTemplate DataType="{x:Type vm:ViewerGroupsViewModel}">
+        <DockPanel Margin="24,18,24,18">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" Margin="2,10,0,0" TextWrapping="Wrap" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Command="{Binding NewGroup}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="30" FontSize="13">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                                    <TextBlock Text="New group" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="Groups" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DataGrid ItemsSource="{Binding Groups}" SelectedItem="{Binding Selected}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Group" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="70" />
+                                <DataGridTextColumn Header="Members" Binding="{Binding Members}" Width="80" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding MembersTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding AutomaticNote}" Visibility="{Binding AutomaticNote, Converter={StaticResource NullToCollapsed}}"
+                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}">
+                            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddMember}" Margin="8,0,0,0" MinHeight="34" />
+                            <TextBox Text="{Binding NewMember, UpdateSourceTrigger=PropertyChanged}" Tag="Viewer's Twitch name" Style="{StaticResource SearchBox}" MinHeight="34">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding AddMember}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+                        <DataGrid ItemsSource="{Binding Members}" Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Viewer" Binding="{Binding Login}" Width="*" />
+                                <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="90" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="200" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- ===================== Services > First Words ===================== -->
+    <DataTemplate DataType="{x:Type vm:FirstWordsViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="First Words is on" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Off: no chat.first events and no greetings, on any platform." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Platforms}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding On}" Content="{Binding Name}" Margin="12,0,0,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Platforms" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Which chats First Words listens to. Each platform keeps its own list of who has spoken." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IgnoreBots}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Ignore bots" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Nightbot, StreamElements, your bot and the logins on the Twitch page never count." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Rules per group -->
+                <DockPanel Margin="0,18,0,8">
+                    <Button DockPanel.Dock="Right" Command="{Binding AddRule}" Padding="10,2" MinHeight="28" FontSize="12.5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Add rule" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel>
+                        <TextBlock Text="Per viewer group" Style="{StaticResource SectionTitle}" Margin="0" />
+                        <TextBlock Text="Checked top to bottom: the first group the viewer is in decides. Right-click a rule to move or delete it." Style="{StaticResource RowText}" />
+                    </StackPanel>
+                </DockPanel>
+                <Border Style="{StaticResource Panel}" Padding="0">
+                    <StackPanel>
+                        <Grid Margin="14,8,14,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Group" Style="{StaticResource Muted}" FontSize="12.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="First Words" Style="{StaticResource Muted}" FontSize="12.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Text="Greeting (optional, sent right away)" Style="{StaticResource Muted}" FontSize="12.5" FontWeight="SemiBold" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Rules}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Background="Transparent" views:RowMenu.Enabled="True">
+                                        <Grid Margin="14,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="180" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox IsEditable="True" Margin="0,0,10,0" Text="{Binding Group, UpdateSourceTrigger=LostFocus}"
+                                                      ItemsSource="{Binding DataContext.GroupNames, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                            <CheckBox Grid.Column="1" IsChecked="{Binding Fire}" VerticalAlignment="Center" ToolTip="On: greet them. Off: skip this group.">
+                                                <CheckBox.Style>
+                                                    <Style TargetType="CheckBox" BasedOn="{StaticResource ToggleSwitch}">
+                                                        <Setter Property="Content" Value="Skip" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="Greet" /></Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </CheckBox.Style>
+                                            </CheckBox>
+                                            <TextBox Grid.Column="2" Text="{Binding Greeting, UpdateSourceTrigger=LostFocus}" Tag="Welcome in, %user%!" Style="{StaticResource SearchBox}" MinHeight="34" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource OptionText}" Margin="2,8,0,0" TextWrapping="Wrap"
+                           Text="Recipes react with an event trigger of type First Words (Search to add trigger: first). They get %firstWordsGroup%, the group that matched." />
+
+                <!-- Who has spoken -->
+                <DockPanel Margin="0,18,0,8">
+                    <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding Reset}" ToolTip="Everyone's next message counts as their first again. Do this when your stream starts." />
+                    <TextBlock Text="{Binding SpokenTitle}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                </DockPanel>
+                <Border Style="{StaticResource Panel}" Padding="0">
+                    <DataGrid ItemsSource="{Binding Spoken}" MaxHeight="320" BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Viewer" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="90" />
+                            <DataGridTextColumn Header="Group" Binding="{Binding Group}" Width="140" />
+                            <DataGridTextColumn Header="Result" Binding="{Binding Result}" Width="90" />
+                            <DataGridTextColumn Header="When" Binding="{Binding When}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="2,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <!-- ===================== Settings ===================== -->
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -2072,6 +2356,34 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Dark mode" Style="{StaticResource RowTitle}" />
                             <TextBlock Text="Turn off for the light theme." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ItemsControl ItemsSource="{Binding AccentPresets}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource Swatch}" Background="{Binding Hex, Converter={StaticResource HexToBrush}}" ToolTip="{Binding Name}"
+                                                Command="{Binding DataContext.PickAccent, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Width="1" Height="22" Background="{DynamicResource LineBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
+                            <Border Width="34" Height="34" CornerRadius="6" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" ToolTip="Your accent color" />
+                            <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding AccentText, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
+                                     VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB" />
+                            <Button Style="{StaticResource IconButton}" Command="{Binding ResetAccent}" ToolTip="Back to Cuetra orange" Margin="4,0,0,0">
+                                <TextBlock Text="&#xE777;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Accent color" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Buttons, switches, selection and highlights all follow it. Text on buttons turns black or white to stay readable." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

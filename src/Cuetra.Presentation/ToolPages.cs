@@ -498,7 +498,10 @@ public sealed class ExportViewModel : PageViewModel
     static string Safe(string s) => new(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c).ToArray());
 }
 
-public sealed record ImportRow(string Kind, string Id, string Name, string Status, string Level);
+public sealed record ImportRow(string Kind, string Id, string Name, string Status, string Level, string? Note = null)
+{
+    public bool HasNote => !string.IsNullOrEmpty(Note);
+}
 
 public sealed class ImportViewModel : PageViewModel
 {
@@ -521,7 +524,7 @@ public sealed class ImportViewModel : PageViewModel
     }
 
     public override string Title => "Import";
-    public override string? Subtitle => "Bring in a .cuetra file or pasted text. You see everything before it is added, and a backup is made first.";
+    public override string? Subtitle => "Bring in a .cuetra file, a Cuetra import string or a Streamer.bot export. You see everything before it is added, and a backup is made first.";
 
     public ObservableCollection<ImportRow> Rows { get; } = new();
     public string Pasted { get => _pasted; set => Set(ref _pasted, value); }
@@ -530,6 +533,10 @@ public sealed class ImportViewModel : PageViewModel
     public bool HasPackage => _package is not null;
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
+    /// <summary>What could not come over as it was, for the whole package (Streamer.bot imports).</summary>
+    public string? PackageNote { get => _packageNote; private set => Set(ref _packageNote, value); }
+    string? _packageNote;
+
     public RelayCommand OpenFile { get; }
     public RelayCommand PasteText { get; }
     public RelayCommand LoadPasted { get; }
@@ -537,12 +544,24 @@ public sealed class ImportViewModel : PageViewModel
 
     void Open()
     {
-        var path = _ui.PickOpenFile("Import", $"Cuetra package (*{Packages.FileExtension})|*{Packages.FileExtension}|All files (*.*)|*.*");
+        var path = _ui.PickOpenFile("Import",
+            $"Cuetra package (*{Packages.FileExtension})|*{Packages.FileExtension}|Streamer.bot export (*.txt;*.json;*.sb)|*.txt;*.json;*.sb|All files (*.*)|*.*");
         if (path is null) return;
-        Load(() => Packages.Read(File.ReadAllBytes(path)));
+        Load(() =>
+        {
+            var bytes = File.ReadAllBytes(path);
+            // A .cuetra file is a zip (starts with PK). Anything else is read as Streamer.bot text.
+            if (bytes.Length > 1 && bytes[0] == (byte)'P' && bytes[1] == (byte)'K') return Packages.Read(bytes);
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            if (text.TrimStart().StartsWith(Packages.TextPrefix, StringComparison.Ordinal)) return Packages.Read(Packages.FromText(text));
+            if (!StreamerBotImport.Looks(text)) throw new PackageException("That file is not a Cuetra package or a Streamer.bot export.");
+            return StreamerBotImport.Read(text);
+        });
     }
 
-    internal void LoadText() => Load(() => Packages.Read(Packages.FromText(Pasted)));
+    internal void LoadText() => Load(() => StreamerBotImport.Looks(Pasted)
+        ? StreamerBotImport.Read(Pasted)
+        : Packages.Read(Packages.FromText(Pasted)));
 
     void Load(Func<PackageContents> read)
     {
@@ -550,13 +569,17 @@ public sealed class ImportViewModel : PageViewModel
         try
         {
             _package = read();
-            PackageName = $"{_package.Name} (made {_package.CreatedAt.ToLocalTime():M/d/yyyy})";
+            PackageName = _package.Notes is null
+                ? $"{_package.Name} (made {_package.CreatedAt.ToLocalTime():M/d/yyyy})"
+                : $"{_package.Name} (from Streamer.bot)";
+            PackageNote = _package.GeneralNote;
             Preview();
         }
         catch (Exception ex) when (ex is PackageException or IOException or UnauthorizedAccessException)
         {
             _package = null;
             PackageName = null;
+            PackageNote = null;
             Rows.Clear();
             Message = ex.Message;
         }
@@ -571,7 +594,7 @@ public sealed class ImportViewModel : PageViewModel
             var (status, level) = i.Problem is not null ? ("Will be skipped: " + i.Problem, "error")
                 : i.Exists ? (_replace ? "Replaces yours" : "You have this, kept as is", _replace ? "warn" : "idle")
                 : ("New", "ok");
-            Rows.Add(new ImportRow(i.Kind, i.Id, i.Name, status, level));
+            Rows.Add(new ImportRow(i.Kind, i.Id, i.Name, status, level, i.Note));
         }
     }
 

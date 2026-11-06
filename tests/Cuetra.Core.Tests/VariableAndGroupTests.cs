@@ -212,7 +212,7 @@ public class FirstWordsTests
         await Say("alice", "again");
         await Say("bob", "yo");
         Assert.Equal(new[] { "Welcome Alice: hi", "Welcome Bob: yo" }, twitch.Sent.Select(s => s.Text).ToArray());
-        Assert.Equal(2, host.Chat.FirstWordsCount);
+        Assert.Equal(2, host.FirstWords.Count);
 
         // Simulated chat keeps its own list, so it never uses up a real first message.
         await host.SimulateChatAsync("carol", "test");
@@ -220,7 +220,7 @@ public class FirstWordsTests
         await Say("carol", "real hello");
         Assert.Equal("Welcome Carol: real hello", twitch.Sent.Last().Text);
 
-        host.Chat.ResetFirstWords();
+        host.FirstWords.Reset();
         await Say("alice", "back");
         Assert.Equal("Welcome Alice: back", twitch.Sent.Last().Text);
     }

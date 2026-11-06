@@ -62,10 +62,10 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Home", "Viewers", "Recipes & Queues", "Commands", "Platforms", "Services" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Home", "Recipes & Queues", "Commands", "Platforms", "Services", "Viewers" }, shell.Nav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes & Queues");
             Assert.Equal(new[] { "Recipes", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Timers", "Currencies", "Console" }, shell.Nav.Single(n => n.Title == "Services").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Timers", "First Words", "Currencies", "Console" }, shell.Nav.Single(n => n.Title == "Services").Children.Select(c => c.Title));
 
             shell.Navigate.Execute(recipes);
             Assert.True(recipes.IsExpanded);
@@ -262,7 +262,7 @@ public class PresentationTests
 
             session.Host.Points.Add(new Core.Points.ViewerKey("twitch", "1"), "cogCoins", 40, "test", "alice");
             session.Host.Points.Add(new Core.Points.ViewerKey("twitch", "2"), "cogCoins", 90, "test", "bob");
-            var viewers = (ViewersViewModel)shell.Nav.Single(n => n.Title == "Viewers").Page;
+            var viewers = (ViewersViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Viewers").Page;
             Assert.Equal(new[] { "bob", "alice" }, viewers.Items.Select(v => v.Name));
             Assert.Contains("gems", viewers.Currencies);
             viewers.Filter = "ali";

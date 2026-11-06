@@ -17,6 +17,8 @@
             <local:IndexToBoolConverter x:Key="IndexToBool" />
             <local:IndexToVisibleConverter x:Key="IndexToVisible" />
             <local:PixelsToGridLengthConverter x:Key="Px" />
+            <local:ContrastBrushConverter x:Key="ContrastBrush" />
+            <local:ZeroToVisibleConverter x:Key="ZeroToVisible" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -260,10 +260,20 @@ public sealed partial class RecipeStore
             groups = new();
         }
         groups = groups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).GroupBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
-        // A group named in a recipe but not in _groups.json still shows up.
+        // A group named in a recipe but not in _groups.json still shows up, and so does a folder.
         foreach (var name in recipes.Select(r => r.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (!groups.Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)))
                 groups.Add(new RecipeGroup { Name = name! });
+        foreach (var g in groups)
+        {
+            g.Folders = (g.Folders ?? new()).Where(f => !string.IsNullOrWhiteSpace(f.Name))
+                .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.First()).ToList();
+            foreach (var folder in recipes.Where(r => string.Equals(r.Group, g.Name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.Folder))
+                         .Select(r => r.Folder!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (!g.Folders.Any(f => string.Equals(f.Name, folder, StringComparison.OrdinalIgnoreCase)))
+                    g.Folders.Add(new RecipeFolder { Name = folder });
+            if (g.Folders.Count == 0) g.Folders = null;
+        }
         return groups;
     }
 

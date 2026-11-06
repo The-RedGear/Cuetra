@@ -20,9 +20,21 @@ Changing a recipe in the app rewrites its group's file, which drops any `//` com
 
 Right-click a recipe or a group header for everything you can do with it. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
 
-## Testing
+## Simulate
 
-The **Test** button above the triggers runs the selected recipe right away. Next to it, pick a test situation: the built-in Quick test (a viewer called Tester, no message), or ones you save with **+**: who the viewer is, their roles, what they type (for example `!so bob`, which fills `%input0%`), extra variables like `viewers = 42`, and whether it runs for real. Tests are simulated unless you tick "Run it for real". Saved tests live in the recipe, in a `tests` list.
+The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Nothing real changes: chat messages are not sent, and points, variables and timers stay as they are (Activity shows what would have happened). In the scenarios popup, **Update leaderboards and stats live** lets every simulation change leaderboards, points and variables when you want to see the numbers move. Chat is never posted either way.
+
+Press the pencil next to Simulate to set up **scenarios**: as many as you like, each with a trigger (command, chat message, sub, raid and so on), who the viewer is, their roles, what they type (for example `!so bob`, which fills `%input0%`) and extra variables like `viewers = 42`. Turn scenarios on or off, move them up and down, and pick how the button fires:
+
+| Mode | What Simulate does |
+|---|---|
+| Fire the one picked | Runs the scenario chosen in the drop-down |
+| Go in order | Runs the next turned-on scenario each press, from the top, then starts over |
+| Pick at random | Runs a turned-on scenario at random |
+
+Right-click any trigger for **Simulate this trigger** (runs this recipe as if the trigger fired, in its current form) and **Simulate everything on this trigger** (fires one simulated event, so every recipe that listens for it runs at the same time, the way it would live).
+
+Scenarios are saved in the recipe as `scenarios` and `simulateMode` (`selected`, `inOrder` or `random`).
 
 ## One recipe
 
@@ -39,7 +51,11 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
 
-Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A group named in a recipe but missing there still shows up.
+Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed, folders). A group named in a recipe but missing there still shows up.
+
+### Folders
+
+A group can have folders, for recipes you want close at hand but out of the way, or just kept together. Right-click a group header for **New folder**, and a recipe for **Folder** to move it in or out. Folders fold like groups. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
 
 ```jsonc
 {
@@ -68,7 +84,9 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
   "random": false,                    // run one top-level step, picked at random
   "concurrent": false,                // start all top-level steps at once
   "excludeFromHistory": false,        // keep its runs out of Run History
-  "tests": [ { "name": "Mod says hi", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]
+  "folder": "Mods",                   // optional, a folder inside the group
+  "simulateMode": "selected",         // selected, inOrder or random
+  "scenarios": [ { "name": "Mod says hi", "enabled": true, "trigger": "command", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]
 }
 ```
 
@@ -86,7 +104,9 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
 | `textContains` | Only fire when the message contains this text |
 | `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
 
-A recipe with no triggers is allowed. It runs from the Test button or from another recipe's `run` step.
+A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
+
+`chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
 
 ## Steps
 
@@ -183,3 +203,11 @@ Recipes on a blocking queue run one at a time in the order they were triggered (
 ## Currencies
 
 `UserData/Currencies/currencies.json` lists currencies (`id`, `name`, `pluralName`, optional `allowNegative`). Balances come from `ledger.jsonl`, which records every change with its reason and run id. Do not edit the ledger by hand.
+
+## Importing from Streamer.bot
+
+Copy an export string in Streamer.bot (it starts with `U0JBRR`), then paste it on the Import page, or open a saved export or Streamer.bot's own `actions.json`. You see every action before it is added, and a backup is made first. Actions become recipes with the same name, group, queue and options (Always Run, Random, Concurrent, Exclude from History).
+
+Converted the same way: command triggers (with aliases and cooldowns), chat message, first words, sub, resub, gift sub and raid triggers; Send Message, Delay, Set Argument, If/Else, Get and Set Global (global and the viewer who ran it, `~name~` in text becomes `%global.name%`), Break, Run Action, Log, Comment and Groups.
+
+Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. A trigger Cuetra does not have yet (follows, cheers, channel point rewards and other EventSub events) becomes the same kind of note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.

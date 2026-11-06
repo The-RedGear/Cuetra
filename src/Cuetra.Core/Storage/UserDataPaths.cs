@@ -16,6 +16,8 @@ public sealed class UserDataPaths
     public string Backups => Path.Combine(Root, "Backups");
     public string Variables => Path.Combine(Root, "Variables");
     public string Icons => Path.Combine(Root, "Icons");
+    public string Groups => Path.Combine(Root, "Groups");
+    public string Services => Path.Combine(Root, "Services");
 
     public UserDataPaths(string root) => Root = Path.GetFullPath(root);
 
@@ -37,7 +39,7 @@ public sealed class UserDataPaths
     public UserDataPaths EnsureCreated()
     {
         Ensure(Root, "Cuetra UserData. Everything your show needs lives in the folders here. Back this folder up to back up your show.");
-        Ensure(Recipes, "Recipes: one .json file per recipe. Safe to edit while Cuetra is closed, or edit and press Reload in the Recipes page. Files starting with _ are settings (like _queues.json).");
+        Ensure(Recipes, "Recipes: one .json file per group, holding its recipes with their triggers and steps. Build recipes in the app; if you edit a file, press Reload. Files starting with _ are settings (like _queues.json).");
         Ensure(Currencies, "Currencies: currencies.json lists your currencies. ledger.jsonl is the full history of every point change. Do not hand-edit the ledger; use the app or a recipe to adjust balances.");
         Ensure(Timers, "Timers: timers.json lists your countdowns and stopwatches. Edit them on the Timers page.");
         Ensure(Connections, "Connections: platform settings like which Twitch channel to join. No passwords or tokens are stored here.");
@@ -45,6 +47,8 @@ public sealed class UserDataPaths
         Ensure(Secrets, "Secrets: sign-in tokens, encrypted for your Windows account. Never share this folder. Delete a file here to sign out of that account.");
         Ensure(Backups, "Backups: copies Cuetra makes before risky changes.");
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
+        Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
+        Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         return this;
     }

@@ -114,25 +114,40 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         "steps" => StepListMenu(),
         _ => null,
     };
-    TestSetup? _selectedTest;
-
-    public static TestSetup QuickTest { get; } = new() { Name = "Quick test", User = "Tester", Message = null };
+    SimScenario? _selectedScenario;
+    int _nextInOrder;
 
     public RelayCommand PickStep { get; private set; } = null!;
     public RelayCommand PickTrigger { get; private set; } = null!;
-    public AsyncCommand RunTest { get; private set; } = null!;
-    public RelayCommand NewTest { get; private set; } = null!;
-    public RelayCommand EditTest { get; private set; } = null!;
-    public RelayCommand DeleteTest { get; private set; } = null!;
 
-    /// <summary>The saved test setups of the selected recipe, plus the built-in quick test first.</summary>
-    public ObservableCollection<TestSetup> TestSetups { get; } = new();
+    /// <summary>The Simulate button: fires a scenario (picked by the recipe's Simulate mode), simulated.</summary>
+    public AsyncCommand Simulate { get; private set; } = null!;
 
-    public TestSetup? SelectedTest
+    /// <summary>Opens the scenario list: add, edit, order, turn on and off, choose how Simulate picks.</summary>
+    public RelayCommand EditScenarios { get; private set; } = null!;
+
+    /// <summary>The selected recipe's scenarios, in firing order.</summary>
+    public ObservableCollection<SimScenario> Scenarios { get; } = new();
+
+    public SimScenario? SelectedScenario { get => _selectedScenario; set => Set(ref _selectedScenario, value); }
+
+    public bool HasScenarios => Scenarios.Count > 0;
+
+    /// <summary>Shown under the Simulate button, like "In order, 3 scenarios".</summary>
+    public string SimulateSummary => Selected is null ? "" : Scenarios.Count == 0
+        ? "No scenarios yet: Simulate fires the first trigger as it is."
+        : $"{ModeText(Selected.Recipe.SimulateMode)}, {Scenarios.Count(x => x.Enabled)} of {Scenarios.Count} scenarios on";
+
+    internal static string ModeText(SimulateMode m) => m switch
     {
-        get => _selectedTest;
-        set { if (Set(ref _selectedTest, value)) { EditTest.NotifyCanExecuteChanged(); DeleteTest.NotifyCanExecuteChanged(); } }
-    }
+        SimulateMode.InOrder => "In order",
+        SimulateMode.Random => "Random",
+        _ => "The one picked",
+    };
+
+    /// <summary>The shell keeps the "simulations update stats" setting; this page reads and changes it.</summary>
+    public Func<bool>? GetAffectStats { get; set; }
+    public Action<bool>? SetAffectStats { get; set; }
 
     public string StepSearch
     {
@@ -176,14 +191,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
             TriggerSearch = "";
             AddTrigger(info);
         });
-        RunTest = new AsyncCommand(() => Selected is { } r ? RunTestAsync(r, SelectedTest ?? QuickTest) : Task.CompletedTask, ex => _ui.Post(() => LastResult = ex.Message));
-        NewTest = new RelayCommand(() => EditTestSetup(null), () => Selected is not null);
-        EditTest = new RelayCommand(() => EditTestSetup(SelectedTest), () => SelectedTest is not null && !ReferenceEquals(SelectedTest, QuickTest));
-        DeleteTest = new RelayCommand(() =>
-        {
-            if (SelectedTest is not { } t || ReferenceEquals(t, QuickTest)) return;
-            ChangeSelected(r => r.Tests?.Remove(t));
-        }, () => SelectedTest is not null && !ReferenceEquals(SelectedTest, QuickTest));
+        Simulate = new AsyncCommand(SimulateSelectedAsync, ex => _ui.Post(() => LastResult = ex.Message));
+        EditScenarios = new RelayCommand(OpenScenarios, () => Selected is not null);
     }
 
     // ------------------------------------------------------------------ details
@@ -192,15 +201,16 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     {
         Triggers.Clear();
         Steps.Clear();
-        var keepTest = _selectedTest?.Name;
-        TestSetups.Clear();
-        NewTest?.NotifyCanExecuteChanged();
-        if (_selected is null) { SelectedTest = null; return; }
+        var keep = _selectedScenario?.Name;
+        Scenarios.Clear();
+        EditScenarios?.NotifyCanExecuteChanged();
+        if (_selected is null) { SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
         foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
         AddStepRows(_selected.Recipe.Steps, 0, "");
-        TestSetups.Add(QuickTest);
-        foreach (var t in _selected.Recipe.Tests ?? new()) TestSetups.Add(t);
-        SelectedTest = TestSetups.FirstOrDefault(t => t.Name == keepTest) ?? QuickTest;
+        foreach (var sc in _selected.Recipe.Scenarios ?? new()) Scenarios.Add(sc);
+        SelectedScenario = Scenarios.FirstOrDefault(x => x.Name == keep) ?? Scenarios.FirstOrDefault(x => x.Enabled) ?? Scenarios.FirstOrDefault();
+        Raise(nameof(SimulateSummary));
+        Raise(nameof(HasScenarios));
     }
 
     void AddStepRows(List<Step> steps, int depth, string branch)
@@ -257,6 +267,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         {
             MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
             MenuEntry.Separator,
+            MenuEntry.Do("Simulate this trigger", () => _ = SimulateTriggerAsync(item.Trigger), Glyphs.Play),
+            MenuEntry.Do("Simulate everything on this trigger", () => _ = SimulateEveryoneAsync(item.Trigger), Glyphs.Play),
+            MenuEntry.Separator,
             MenuEntry.Do("Edit...", () => EditTrigger(item), Glyphs.Edit),
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
             MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Copy(item.Trigger))), Glyphs.Copy),
@@ -269,7 +282,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     {
         MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
         MenuEntry.Separator,
-        MenuEntry.Do("Delete all", () => ConfirmThen("Delete all triggers", "Remove every trigger from this recipe? It will only run from Test or another recipe.", () => ChangeSelected(r => r.Triggers.Clear())), Glyphs.Delete, Selected.Recipe.Triggers.Count > 0),
+        MenuEntry.Do("Delete all", () => ConfirmThen("Delete all triggers", "Remove every trigger from this recipe? It will only run from Simulate or another recipe.", () => ChangeSelected(r => r.Triggers.Clear())), Glyphs.Delete, Selected.Recipe.Triggers.Count > 0),
     };
 
     internal IReadOnlyList<MenuEntry> StepMenu(StepItem item)
@@ -395,38 +408,85 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         });
     }
 
-    void EditTestSetup(TestSetup? existing)
+    /// <summary>Picks the scenario Simulate fires now, by the recipe's mode. Null means none is on.</summary>
+    internal SimScenario? NextScenario()
     {
-        if (Selected is null) return;
-        var dialog = new TestSetupDialog(existing ?? new TestSetup { Name = NextTestName(), Message = FirstCommand() }, existing is null);
+        if (Selected is null) return null;
+        var on = Scenarios.Where(x => x.Enabled).ToList();
+        if (on.Count == 0) return null;
+        switch (Selected.Recipe.SimulateMode)
+        {
+            case SimulateMode.Random:
+                lock (_s.Host.Runtime.Rng) return on[_s.Host.Runtime.Rng.Next(on.Count)];
+            case SimulateMode.InOrder:
+                var pick = on[_nextInOrder % on.Count];
+                _nextInOrder = (_nextInOrder + 1) % on.Count;
+                return pick;
+            default:
+                return SelectedScenario is { Enabled: true } chosen ? chosen : on[0];
+        }
+    }
+
+    async Task SimulateSelectedAsync()
+    {
+        if (Selected is not { } row) return;
+        if (NextScenario() is { } scenario)
+        {
+            SelectedScenario = scenario;
+            await RunScenarioAsync(row, scenario);
+        }
+        else if (row.Recipe.Triggers.FirstOrDefault(t => t.Enabled) is { } first)
+            await SimulateTriggerAsync(first);
+        else
+            await RunScenarioAsync(row, new SimScenario { Name = "Quick run" });
+    }
+
+    internal async Task RunScenarioAsync(RecipeRow row, SimScenario scenario)
+    {
+        LastResult = $"Simulating {row.Name} ({scenario.Name})...";
+        var result = await _s.Host.Runtime.SimulateAsync(row.Id, scenario);
+        LastResult = Describe(row.Name, scenario.Name, result);
+    }
+
+    async Task SimulateTriggerAsync(Trigger trigger)
+    {
+        if (Selected is not { } row) return;
+        var label = Catalog.TriggerFor(trigger)?.Title ?? "trigger";
+        var result = await _s.Host.Runtime.SimulateTriggerAsync(row.Id, trigger);
+        LastResult = Describe(row.Name, label, result);
+    }
+
+    async Task SimulateEveryoneAsync(Trigger trigger)
+    {
+        var label = Catalog.TriggerFor(trigger)?.Title ?? "trigger";
+        var runs = await _s.Host.SimulateEveryoneAsync(trigger);
+        LastResult = runs.Count == 0
+            ? $"Simulated a {label}: no recipe reacted (check that they are turned on)."
+            : $"Simulated a {label}: {runs.Count} recipe(s) ran: {string.Join(", ", runs.Select(r => r.RecipeName + (r.State == RunState.Failed ? " (failed)" : "")))}.";
+    }
+
+    string Describe(string recipe, string what, RunResult result)
+    {
+        var stats = _s.Host.Runtime.SimulationsAffectStats ? "Points and variables did change." : "Nothing real changed.";
+        return result.Success
+            ? $"{recipe} ({what}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Simulated: {stats}"
+            : $"{recipe} ({what}) failed: {result.Error}";
+    }
+
+    void OpenScenarios()
+    {
+        if (Selected is not { } row) return;
+        var dialog = new ScenariosDialog(row.Recipe, _ui, GetAffectStats?.Invoke() ?? _s.Host.Runtime.SimulationsAffectStats);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
-        var result = dialog.Result!;
+        SetAffectStats?.Invoke(dialog.AffectStats);
+        _s.Host.Runtime.SimulationsAffectStats = dialog.AffectStats;
+        _nextInOrder = 0;
         ChangeSelected(r =>
         {
-            r.Tests ??= new();
-            var at = existing is null ? -1 : r.Tests.IndexOf(existing);
-            if (at >= 0) r.Tests[at] = result; else r.Tests.Add(result);
+            r.Scenarios = dialog.Result.Count > 0 ? dialog.Result.ToList() : null;
+            r.SimulateMode = dialog.Mode;
         });
-        SelectedTest = TestSetups.FirstOrDefault(t => t.Name == result.Name) ?? SelectedTest;
-    }
-
-    string NextTestName()
-    {
-        var names = Selected?.Recipe.Tests?.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>();
-        for (var n = 1; ; n++) if (!names.Contains($"Test {n}")) return $"Test {n}";
-    }
-
-    string? FirstCommand() => Selected?.Recipe.Triggers.FirstOrDefault(t => t.Kind == TriggerKind.Command)?.Command;
-
-    internal async Task RunTestAsync(RecipeRow row, TestSetup setup)
-    {
-        LastResult = $"Testing {row.Name} ({setup.Name})...";
-        var result = await _s.Host.Runtime.TestAsync(row.Id, setup);
-        var how = setup.ForReal ? "For real." : "Simulated, nothing was posted.";
-        LastResult = result.Success
-            ? $"{row.Name} ({setup.Name}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. {how}"
-            : $"{row.Name} ({setup.Name}) failed: {result.Error}";
     }
 
     /// <summary>Changes the selected recipe, saves it and reloads. If saving fails, the file on disk wins.</summary>
@@ -670,45 +730,64 @@ public sealed class TriggerEditorDialog : DialogViewModel
     }
 }
 
-/// <summary>Edit a saved test situation: who, their roles, what they typed, extra variables.</summary>
-public sealed class TestSetupDialog : DialogViewModel, IRowMenus
+/// <summary>One scenario: what fires, who, their roles, what they type, extra variables.</summary>
+public sealed class ScenarioDialog : DialogViewModel, IRowMenus
 {
     readonly bool _isNew;
-    string _name, _user, _message;
-    bool _mod, _vip, _sub, _broadcaster, _forReal;
+    string _name, _user, _message, _trigger;
+    bool _enabled, _mod, _vip, _sub, _broadcaster;
 
-    public TestSetupDialog(TestSetup setup, bool isNew)
+    public ScenarioDialog(SimScenario s, bool isNew)
     {
         _isNew = isNew;
-        _name = setup.Name;
-        _user = setup.User;
-        _message = setup.Message ?? "";
-        bool Has(string r) => setup.Roles.Contains(r, StringComparer.OrdinalIgnoreCase);
+        _name = s.Name;
+        _enabled = s.Enabled;
+        _trigger = s.Trigger;
+        _user = s.User;
+        _message = s.Message ?? "";
+        bool Has(string r) => s.Roles.Contains(r, StringComparer.OrdinalIgnoreCase);
         _mod = Has(Roles.Moderator);
         _vip = Has(Roles.Vip);
         _sub = Has(Roles.Subscriber);
         _broadcaster = Has(Roles.Broadcaster);
-        _forReal = setup.ForReal;
-        foreach (var (k, v) in setup.Args) Args.Add(new ArgRow(k, v));
+        foreach (var (k, v) in s.Args) Args.Add(new ArgRow(k, v));
         AddArg = new RelayCommand(() => Args.Add(new ArgRow("", "")));
     }
 
-    public override string Title => _isNew ? "New test setup" : "Edit test setup";
+    public override string Title => _isNew ? "New scenario" : "Edit scenario";
     public override string OkText => _isNew ? "Add" : "Save";
-    public override double Width => 520;
+    public override double Width => 540;
+
+    /// <summary>Which kind of trigger the scenario fires, shown as "Twitch > Raid".</summary>
+    public IReadOnlyList<TriggerInfo> TriggerChoices => Catalog.Triggers;
+    public TriggerInfo? TriggerChoice
+    {
+        get => Catalog.Triggers.FirstOrDefault(t => t.Id == _trigger);
+        set { if (value is not null && Set(ref _trigger, value.Id, nameof(Trigger))) { Raise(); Raise(nameof(Hint)); } }
+    }
+    public string Trigger => _trigger;
+
+    public string Hint => _trigger switch
+    {
+        "raid" => "Add viewers = 50 below to set the raid size (10 if you leave it out).",
+        "sub" or "resub" => "Add months and tier (1000, 2000 or 3000) below, or leave them for the defaults.",
+        "subgift" => "Add recipient below for who got the gift.",
+        "timer" => "Add timerId below to say which timer finished.",
+        _ => "What they type fills %message%, and for commands %input0%, %input1%...",
+    };
 
     public string Name { get => _name; set => Set(ref _name, value); }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public string User { get => _user; set => Set(ref _user, value); }
     public string Message { get => _message; set => Set(ref _message, value); }
     public bool IsMod { get => _mod; set => Set(ref _mod, value); }
     public bool IsVip { get => _vip; set => Set(ref _vip, value); }
     public bool IsSub { get => _sub; set => Set(ref _sub, value); }
     public bool IsBroadcaster { get => _broadcaster; set => Set(ref _broadcaster, value); }
-    public bool ForReal { get => _forReal; set => Set(ref _forReal, value); }
     public ObservableCollection<ArgRow> Args { get; } = new();
     public RelayCommand AddArg { get; }
 
-    public TestSetup? Result { get; private set; }
+    public SimScenario? Result { get; private set; }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => new[]
     {
@@ -720,7 +799,7 @@ public sealed class TestSetupDialog : DialogViewModel, IRowMenus
 
     protected override bool TryAccept()
     {
-        if (string.IsNullOrWhiteSpace(Name)) { Error = "Give the test a name, like Mod uses it."; return false; }
+        if (string.IsNullOrWhiteSpace(Name)) { Error = "Give the scenario a name, like Big raid."; return false; }
         var roles = new List<string>();
         if (IsBroadcaster) roles.Add(Roles.Broadcaster);
         if (IsMod) roles.Add(Roles.Moderator);
@@ -733,15 +812,169 @@ public sealed class TestSetupDialog : DialogViewModel, IRowMenus
             if (key.Length == 0) continue;
             if (!args.TryAdd(key, a.Value)) { Error = $"{key} is listed twice."; return false; }
         }
-        Result = new TestSetup
+        Result = new SimScenario
         {
             Name = Name.Trim(),
+            Enabled = Enabled,
+            Trigger = _trigger,
             User = string.IsNullOrWhiteSpace(User) ? "Tester" : User.Trim(),
             Message = string.IsNullOrWhiteSpace(Message) ? null : Message.Trim(),
             Roles = roles,
             Args = args,
-            ForReal = ForReal,
         };
         return true;
     }
+}
+
+/// <summary>A line in the scenario list.</summary>
+public sealed class ScenarioRow : ObservableObject, IHasMenu
+{
+    readonly ScenariosDialog _owner;
+    bool _enabled;
+
+    public ScenarioRow(SimScenario s, ScenariosDialog owner)
+    {
+        Scenario = s;
+        _enabled = s.Enabled;
+        _owner = owner;
+    }
+
+    public SimScenario Scenario { get; private set; }
+    public string Name => Scenario.Name;
+    public string What
+    {
+        get
+        {
+            var t = Catalog.Triggers.FirstOrDefault(x => x.Id == Scenario.Trigger)?.Title ?? Scenario.Trigger;
+            var who = Scenario.Roles.Count > 0 ? $"{Scenario.User} ({string.Join(", ", Scenario.Roles)})" : Scenario.User;
+            return Scenario.Message is { } m ? $"{t}: {who} says \"{m}\"" : $"{t}: {who}";
+        }
+    }
+
+    public bool Enabled
+    {
+        get => _enabled;
+        set { if (Set(ref _enabled, value)) Scenario.Enabled = value; }
+    }
+
+    internal void Replace(SimScenario s) { Scenario = s; _enabled = s.Enabled; Raise(nameof(Name)); Raise(nameof(What)); Raise(nameof(Enabled)); }
+
+    public RelayCommand EditCommand => new(() => _owner.Edit(this));
+    public IReadOnlyList<MenuEntry> BuildMenu() => _owner.RowMenu(this);
+}
+
+/// <summary>
+/// The Simulate button's scenario list. Add as many as you like, turn them on and off, put them
+/// in order, and choose how the button picks: the one picked, in order, or random.
+/// </summary>
+public sealed class ScenariosDialog : DialogViewModel
+{
+    readonly IShellServices _ui;
+    readonly Recipe _recipe;
+    SimulateMode _mode;
+    bool _affectStats;
+    ScenarioRow? _selected;
+
+    public ScenariosDialog(Recipe recipe, IShellServices ui, bool affectStats)
+    {
+        _recipe = recipe;
+        _ui = ui;
+        _mode = recipe.SimulateMode;
+        _affectStats = affectStats;
+        foreach (var s in recipe.Scenarios ?? new()) Rows.Add(new ScenarioRow(Copy(s), this));
+        Add = new RelayCommand(() => AddNew());
+        EditSelected = new RelayCommand(() => { if (Selected is { } r) Edit(r); });
+        MoveUp = new RelayCommand(() => { if (Selected is { } r) Move(r, -1); });
+        MoveDown = new RelayCommand(() => { if (Selected is { } r) Move(r, +1); });
+        Delete = new RelayCommand(() => { if (Selected is { } r) Rows.Remove(r); });
+    }
+
+    public override string Title => $"Simulate scenarios: {_recipe.Name}";
+    public override double Width => 620;
+
+    public ObservableCollection<ScenarioRow> Rows { get; } = new();
+    public ScenarioRow? Selected { get => _selected; set => Set(ref _selected, value); }
+    public RelayCommand Add { get; }
+    public RelayCommand EditSelected { get; }
+    public RelayCommand MoveUp { get; }
+    public RelayCommand MoveDown { get; }
+    public RelayCommand Delete { get; }
+
+    public bool ModeSelected { get => _mode == SimulateMode.Selected; set { if (value) SetMode(SimulateMode.Selected); } }
+    public bool ModeInOrder { get => _mode == SimulateMode.InOrder; set { if (value) SetMode(SimulateMode.InOrder); } }
+    public bool ModeRandom { get => _mode == SimulateMode.Random; set { if (value) SetMode(SimulateMode.Random); } }
+    public SimulateMode Mode => _mode;
+
+    /// <summary>For every simulation, not just this recipe.</summary>
+    public bool AffectStats { get => _affectStats; set => Set(ref _affectStats, value); }
+
+    public IReadOnlyList<SimScenario> Result => Rows.Select(r => r.Scenario).ToList();
+
+    void SetMode(SimulateMode m)
+    {
+        _mode = m;
+        Raise(nameof(ModeSelected)); Raise(nameof(ModeInOrder)); Raise(nameof(ModeRandom));
+    }
+
+    internal void AddNew(int at = -1)
+    {
+        var first = _recipe.Triggers.FirstOrDefault();
+        var start = new SimScenario
+        {
+            Name = NextName(),
+            Trigger = first is null ? "chat.message" : Catalog.TriggerFor(first)?.Id ?? "chat.message",
+            Message = first?.Kind == TriggerKind.Command ? first.Command : null,
+        };
+        var dialog = new ScenarioDialog(start, isNew: true);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var row = new ScenarioRow(dialog.Result!, this);
+        if (at < 0 || at > Rows.Count) Rows.Add(row); else Rows.Insert(at, row);
+        Selected = row;
+    }
+
+    internal void Edit(ScenarioRow row)
+    {
+        var dialog = new ScenarioDialog(Copy(row.Scenario), isNew: false);
+        _ui.ShowDialog(dialog);
+        if (dialog.Accepted) row.Replace(dialog.Result!);
+    }
+
+    internal IReadOnlyList<MenuEntry> RowMenu(ScenarioRow row)
+    {
+        var at = Rows.IndexOf(row);
+        return new[]
+        {
+            MenuEntry.Do("Edit...", () => Edit(row), Glyphs.Edit),
+            MenuEntry.Check("Enabled", row.Enabled, () => row.Enabled = !row.Enabled),
+            MenuEntry.Separator,
+            MenuEntry.Do("Add after...", () => AddNew(Rows.IndexOf(row) + 1), Glyphs.Add),
+            MenuEntry.Do("Duplicate", () => Rows.Insert(Rows.IndexOf(row) + 1, new ScenarioRow(Copy(row.Scenario, row.Name + " (copy)"), this)), Glyphs.Copy),
+            MenuEntry.Do("Move up", () => Move(row, -1), "\uE70E", at > 0),
+            MenuEntry.Do("Move down", () => Move(row, +1), "\uE70D", at < Rows.Count - 1),
+            MenuEntry.Separator,
+            MenuEntry.Do("Delete", () => Rows.Remove(row), Glyphs.Delete),
+        };
+    }
+
+    void Move(ScenarioRow row, int by)
+    {
+        var at = Rows.IndexOf(row);
+        var to = at + by;
+        if (at < 0 || to < 0 || to >= Rows.Count) return;
+        Rows.Move(at, to);
+    }
+
+    string NextName()
+    {
+        for (var n = 1; ; n++) if (!Rows.Any(r => r.Name == $"Scenario {n}")) return $"Scenario {n}";
+    }
+
+    static SimScenario Copy(SimScenario s, string? name = null) => new()
+    {
+        Name = name ?? s.Name, Enabled = s.Enabled, Trigger = s.Trigger, User = s.User, Message = s.Message,
+        Roles = s.Roles.ToList(), Args = new Dictionary<string, string>(s.Args, StringComparer.OrdinalIgnoreCase),
+    };
+
+    protected override bool TryAccept() => true;
 }

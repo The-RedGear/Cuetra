@@ -226,7 +226,7 @@ abstract class PointsStepBase : IStepHandler
     protected static (Points.ViewerKey Key, string? Login) RequireViewer(RunContext ctx, Step step) =>
         ctx.Viewer ?? throw new StepException($"{step.Kind} needs a viewer. Trigger it from chat or pass platform and userId.");
 
-    protected static string Reason(RunContext ctx) => $"recipe {ctx.Recipe.Name}";
+    protected static string Reason(RunContext ctx) => ctx.Simulated ? $"recipe {ctx.Recipe.Name} (simulated)" : $"recipe {ctx.Recipe.Name}";
 }
 
 /// <summary>points.add: currency, amount. Sets %balance%.</summary>
@@ -239,7 +239,7 @@ sealed class PointsAddStep : PointsStepBase
     {
         var (key, login) = RequireViewer(ctx, step);
         var amount = ctx.RequireLong(step, "amount");
-        if (ctx.Simulated)
+        if (ctx.StatsFrozen)
         {
             ctx.Vars["balance"] = ctx.Points.Get(key, ctx.RequireArg(step, "currency")) + amount;
             ctx.Activity.Info("points", $"[simulated] would add {amount} to {login}", ctx.RunId, simulated: true);
@@ -261,7 +261,7 @@ sealed class PointsRemoveStep : PointsStepBase
         var (key, login) = RequireViewer(ctx, step);
         var amount = ctx.RequireLong(step, "amount");
         var currency = ctx.RequireArg(step, "currency");
-        ctx.Vars["balance"] = ctx.Simulated
+        ctx.Vars["balance"] = ctx.StatsFrozen
             ? Math.Max(0, ctx.Points.Get(key, currency) - amount)
             : ctx.Points.Add(key, currency, -Math.Abs(amount), Reason(ctx), login, ctx.RunId);
         return Task.FromResult(StepOutcome.Continue);
@@ -281,7 +281,7 @@ sealed class PointsSpendStep : PointsStepBase
         var currency = ctx.RequireArg(step, "currency");
         bool ok;
         long balance;
-        if (ctx.Simulated)
+        if (ctx.StatsFrozen)
         {
             balance = ctx.Points.Get(key, currency);
             ok = balance >= amount;
@@ -392,11 +392,11 @@ sealed class VariableStep(string kind, string summary) : IStepHandler
                 throw new StepException($"{Kind}: 'amount' must be a number, got \"{text}\".");
         }
 
-        (Points.ViewerKey Key, string? Login) who = default;
+        (Points.ViewerKey Key, string? Login) who = (default!, null); // only read when IsViewer, after the check below
         if (IsViewer)
             who = ctx.Viewer ?? throw new StepException($"{Kind} needs a viewer. Trigger it from chat or an event with a viewer.");
 
-        if (ctx.Simulated)
+        if (ctx.StatsFrozen)
         {
             var current = IsViewer ? store.GetViewer(who.Key, name)?.Value : store.GetGlobal(name)?.Value;
             var preview = IsAdd ? (Variables.VariableStore.Num(current) + amount).ToString(CultureInfo.InvariantCulture) : ctx.OptionalArg(step, "value") ?? "";

@@ -1,3 +1,4 @@
+using Cuetra.Core.Viewers;
 using Cuetra.Core.Icons;
 using Cuetra.Core.Variables;
 using Cuetra.Core.Activity;
@@ -33,6 +34,8 @@ public sealed class ShowHost : IAsyncDisposable
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
+        Groups = new ViewerGroups(Paths.Groups, Activity);
+        FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
         Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables);
 
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
@@ -56,6 +59,8 @@ public sealed class ShowHost : IAsyncDisposable
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
+    public ViewerGroups Groups { get; }
+    public FirstWordsService FirstWords { get; }
 
     /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
     public IconifyClient Iconify { get; set; } = new(SharedHttp);
@@ -89,6 +94,8 @@ public sealed class ShowHost : IAsyncDisposable
         var currencies = Points.ReloadCurrencies();
         Variables.Reload();
         Icons.Reload();
+        Groups.Reload();
+        FirstWords.Reload();
         var problems = recipes.Problems.Select(p => p.File).Distinct().Count();
         var summary = $"Reloaded {recipes.Recipes.Count} recipe(s), {Math.Max(timers, 0)} timer(s), {currencies} currenc{(currencies == 1 ? "y" : "ies")}"
                       + (problems > 0 ? $". {problems} recipe file(s) have problems, see Recipes." : ".");
@@ -100,6 +107,21 @@ public sealed class ShowHost : IAsyncDisposable
     /// Feeds a fake chat message through the real pipeline. Recipes run for real, but chat sends
     /// and point changes are marked simulated and do not touch real chat or real balances.
     /// </summary>
+    /// <summary>
+    /// Fires a simulated event for a trigger to every recipe, the way the real thing would, so you
+    /// can see everything that reacts to it together. Returns the runs it started.
+    /// </summary>
+    public async Task<IReadOnlyList<RunRecord>> SimulateEveryoneAsync(Trigger trigger)
+    {
+        var ev = Simulation.EventFor(trigger);
+        if (ev.Type == EventTypes.ChatMessage && ev.Actor is { } a)
+            await Chat.IngestAsync(new ChatMessage(ev.Id, ev.Source, ev.Channel ?? "simulated", a, ev.Text ?? "", ev.At, Simulated: true)).ConfigureAwait(false);
+        else
+            await Bus.PublishAsync(ev).ConfigureAwait(false);
+        await Runtime.DrainAsync().ConfigureAwait(false);
+        return Runtime.History.Recent().Where(r => r.EventId == ev.Id || (ev.Type == EventTypes.ChatMessage && r.EventId == ev.Id + ":first")).Reverse().ToList();
+    }
+
     public Task SimulateChatAsync(string login, string text, string platform = "twitch", string channel = "simulated", params string[] roles)
     {
         var actor = new Actor(platform, "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
@@ -109,6 +131,7 @@ public sealed class ShowHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        FirstWords.Dispose();
         await Timers.DisposeAsync().ConfigureAwait(false);
         await Runtime.DisposeAsync().ConfigureAwait(false);
         Points.Dispose();

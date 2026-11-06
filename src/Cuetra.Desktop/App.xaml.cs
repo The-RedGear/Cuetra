@@ -40,6 +40,9 @@ public partial class App : Application
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
         shell.ThemeChanged += SetTheme;
+        shell.AccentChanged += ApplyAccent;
+        if (!shell.IsDark) SetTheme(false);
+        ApplyAccent(shell.Palette);
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;
@@ -65,6 +68,20 @@ public partial class App : Application
         var uri = dark ? "pack://application:,,,/Themes/Dark.xaml" : "pack://application:,,,/Themes/Light.xaml";
         Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(uri, UriKind.Absolute) };
         foreach (Window w in Windows) DarkTitleBar.Apply(w, dark);
+    }
+
+    /// <summary>
+    /// Recolors every accent brush. App-level resources win over the theme dictionary, and every
+    /// style uses DynamicResource, so buttons, toggles, selection and links all follow at once.
+    /// </summary>
+    void ApplyAccent(AccentPalette p)
+    {
+        SolidColorBrush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+        Resources["AccentBrush"] = B(p.Accent);
+        Resources["AccentHoverBrush"] = B(p.Hover);
+        Resources["AccentSoftBrush"] = B(p.Soft);
+        Resources["SelectedRowBrush"] = B(p.Selected);
+        Resources["OnAccentBrush"] = B(p.OnAccent);
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

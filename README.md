@@ -7,15 +7,17 @@ Cuetra is a reaction engine for live shows: an event comes in (a chat command, a
 ## What works today
 
 - **Twitch chat, in and out.** Reads any channel anonymously. Sign in with Twitch (device code, no passwords stored) to send and reply. Reconnects by itself and respects Twitch's rate limits.
-- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Built in the app: search or right-click to add triggers and steps, double-click to edit, and a Test button with saved test situations. Grouped list with icons, colors, resizable columns and right-click menus, saved one file per group.
+- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Built in the app: search or right-click to add triggers and steps, double-click to edit, and a Simulate button with as many scenarios as you like. Grouped list with folders, icons, colors, resizable columns and right-click menus, saved one file per group.
 - **Variables** that last: `%global.deaths%` for everyone, `%viewer.hugs%` per viewer, with a Variables window that explains how they work.
+- **First Words** as a service with rules per viewer group and platform, and **Viewer Groups** of your own.
+- **Streamer.bot import**: paste an export string and your actions come over as recipes, with anything Cuetra cannot do yet kept as a clear, turned-off note.
 - **Cog Coins and other currencies.** Append-only ledger, race-safe spending, leaderboards.
 - **Activity.** Every match, skip (with the reason), step, and failure, grouped by run id. Saved to daily log files.
 - **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances.
 - **Timers**: countdowns, stopwatches and schedules ("Fridays at 7:30 PM") that recipes start and react to.
 - **Twitch accounts**: one sign-in for your channel, plus an optional bot account that sends what recipes say.
 - **Simulate, Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
-- **Desktop app** with a top bar, collapsible sidebar, Chat and Activity in their own windows, dark and light themes, and a **headless runner** for the terminal.
+- **Desktop app** with a top bar, collapsible sidebar, Chat and Activity in their own windows, dark and light themes with an accent color you pick, and a **headless runner** for the terminal.
 
 The full honest list, including what is not built yet, is in [docs/STATUS.md](docs/STATUS.md).
 

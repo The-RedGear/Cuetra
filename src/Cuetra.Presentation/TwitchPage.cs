@@ -141,7 +141,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
         Disconnect = new AsyncCommand(() => _s.Twitch.DisconnectAsync(), Fail);
         ToggleAdvanced = new RelayCommand(() => ShowAdvanced = !ShowAdvanced);
         SaveAdvanced = new RelayCommand(() => { SaveEdits(); Message = "Saved."; });
-        ResetFirstWords = new RelayCommand(() => { _s.Host.Chat.ResetFirstWords(); Raise(nameof(FirstWordsText)); Message = "First Words reset. Everyone's next message counts as their first."; });
+        ResetFirstWords = new RelayCommand(() => { _s.Host.FirstWords.Reset(); Raise(nameof(FirstWordsText)); Message = "First Words reset. Everyone's next message counts as their first."; });
 
         s.Host.Chat.ConnectionChanged += _ => ui.Post(Refresh);
         s.Twitch.AccountsChanged += () => ui.Post(Refresh);
@@ -172,7 +172,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     /// <summary>True only in a build of Cuetra that has no Twitch app built in yet (a developer build).</summary>
     public bool NeedsClientId => !_s.Twitch.HasClientId && string.IsNullOrWhiteSpace(_clientId);
 
-    public string FirstWordsText => _s.Host.Chat.FirstWordsCount switch
+    public string FirstWordsText => _s.Host.FirstWords.Count switch
     {
         0 => "Nobody has chatted yet this session.",
         1 => "1 viewer has chatted this session.",
@@ -199,6 +199,10 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     public RelayCommand ToggleAdvanced { get; }
     public RelayCommand SaveAdvanced { get; }
     public RelayCommand ResetFirstWords { get; }
+
+    /// <summary>Opens Services > First Words (set by the shell).</summary>
+    public Action? OpenFirstWords { get; set; }
+    public RelayCommand ShowFirstWords => new(() => OpenFirstWords?.Invoke());
 
     public override void OnShown() => Raise(nameof(FirstWordsText));
 
