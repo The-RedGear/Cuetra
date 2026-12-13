@@ -36,4 +36,4 @@ Zero em dashes and zero en dashes in anything a user or contributor reads: UI te
 
 ## 7. Where things are
 
-See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, and the recipe format in `docs/recipes.md`.
+New to the project, or taking over from another AI? Read `docs/HANDOFF.md` first. See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, and the recipe format in `docs/recipes.md`.
