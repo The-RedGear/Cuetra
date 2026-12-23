@@ -169,6 +169,21 @@ All `args` values may use `%variables%`. Numbers and true/false can be written w
 
 Points and viewer steps act on the viewer who triggered the recipe. Simulated runs only log what they would change.
 
+### Streaming apps on this PC
+
+These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Platforms. Names must match the app exactly. Simulated runs send nothing. If the app is not connected, the step fails with a message saying which app to connect. OBS steps are listed in `docs/obs.md`.
+
+| Kind | Args | What it does |
+|---|---|---|
+| `slobs.scene` | `scene` | Makes the scene active in Streamlabs Desktop |
+| `slobs.source` | `scene`, `source`, `action`: `show`, `hide` or `toggle` | Shows or hides a source in that scene |
+| `slobs.mute`, `slobs.unmute` | `input` | Mutes or unmutes an audio source in the current scene |
+| `slobs.record`, `slobs.stream` | `action`: `start`, `stop` or `toggle` | Start does nothing if it is already running, stop does nothing if it is already off. Fails with a clear message while Streamlabs Desktop is still starting or stopping |
+| `meld.scene` | `scene` | Shows the scene in Meld Studio |
+| `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
+| `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
+| `meld.record`, `meld.stream` | none | Toggles recording or streaming in Meld Studio |
+
 ## Variables
 
 | Variable | Value |

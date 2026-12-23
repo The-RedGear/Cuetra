@@ -2529,7 +2529,7 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:MeldSettings}">
-        <StackPanel>
+        <StackPanel Margin="24,18,24,24">
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <TextBlock Text="{Binding Status}" Margin="0,8" />
             <StackPanel Orientation="Horizontal">
@@ -2539,9 +2539,8 @@
         </StackPanel>
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:StreamlabsSettings}">
-        <StackPanel Margin="24">
-            <TextBlock Text="{Binding Title}" FontSize="24" />
-            <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap" Margin="0,12" />
+        <StackPanel Margin="24,18,24,24">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <CheckBox Content="Connect automatically on this PC" IsChecked="{Binding Enabled}" />
             <Button Command="{Binding Apply}" Content="Save and apply" HorizontalAlignment="Left" Margin="0,12" />
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />

@@ -66,9 +66,10 @@ public class AllTriggersTests
     {
         // 9 built in, plus 439 from docs/streamerbot-triggers.md.
         Assert.Equal(448, Catalog.Triggers.Count);
-        Assert.Equal(318, Catalog.Triggers.Count(t => !t.Live));
-        Assert.Equal(121, Catalog.Triggers.Count(t => t.Via is not null));
-        Assert.Equal(3, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
+        Assert.Equal(312, Catalog.Triggers.Count(t => !t.Live));
+        Assert.Equal(127, Catalog.Triggers.Count(t => t.Via is not null));
+        Assert.Equal(7, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
+        Assert.Equal(8, Catalog.Triggers.Count(t => t.Via == "meld-webchannel"));
         Assert.Equal(9, Catalog.Triggers.Count(t => t.Via == "obs-websocket"));
         Assert.Equal(Catalog.Triggers.Count, Catalog.Triggers.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(Catalog.Triggers.Where(t => !t.Live), t => Assert.False(string.IsNullOrEmpty(t.Group)));

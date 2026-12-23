@@ -16,17 +16,17 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## Summary
 
-118 work, 4 are covered differently, 327 are simulate only (in the trigger list, not received live yet).
+133 work, 4 are covered differently, 312 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
 | [Twitch](#twitch) | 126 | 98 | 0 |
 | [YouTube](#youtube) | 24 | 0 | 0 |
 | [Kick](#kick) | 18 | 0 | 0 |
-| [Core (Streamer.bot itself)](#core-streamerbot-itself) | 37 | 10 | 4 |
-| [OBS Studio](#obs-studio) | 9 | 7 | 0 |
-| [Meld Studio](#meld-studio) | 8 | 0 | 0 |
-| [Streamlabs Desktop](#streamlabs-desktop) | 7 | 3 | 0 |
+| [Core (Streamer.bot itself)](#core-streamerbot-itself) | 37 | 11 | 4 |
+| [OBS Studio](#obs-studio) | 9 | 9 | 0 |
+| [Meld Studio](#meld-studio) | 8 | 8 | 0 |
+| [Streamlabs Desktop](#streamlabs-desktop) | 7 | 7 | 0 |
 | [Integrations](#integrations) | 90 | 0 | 0 |
 | [Elgato](#elgato) | 128 | 0 | 0 |
 | [Custom triggers](#custom-triggers) | 2 | 0 | 0 |
@@ -494,22 +494,24 @@ In OBS, enable Tools > WebSocket Server Settings. In Cuetra Settings > OBS Studi
 
 ## Meld Studio
 
+Open Meld Studio on this PC. In Platforms > Meld Studio, select Connect. Cuetra uses Meld's [documented WebChannel API](https://github.com/MeldStudio/streamdeck/blob/main/WebChannelAPI.md) on port 13376 and reconnects automatically. Steps under Meld Studio switch scenes, show or hide layers, mute audio tracks, and toggle recording and streaming. Use exact names from Meld Studio.
+
 ### General
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
 | Connected | Trigger for when Meld Studio is Connected | event `meld` / `connected` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 | Disconnected | Trigger for when Meld is Disconnected | event `meld` / `disconnected` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
-| Event | Trigger for various events in Meld Studio | event `meld` / `event` | Simulate only | shared: MeldStudioEvent | 0.2.5 |
+| Event | Trigger for various events in Meld Studio | event `meld` / `event` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host`, `meld.event` (what changed: `session`, `isRecording` or `isStreaming`), `meld.value` (its new value as JSON) | 0.2.5 |
 | Recording Started | Trigger for when Meld begins recording | event `meld` / `recording-started` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 | Recording Stopped | Trigger for when Meld stops recording | event `meld` / `recording-stopped` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
-| Scene Changed | Trigger for when the Scene is changed in Meld Studio | event `meld` / `scene-changed` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host`, `meldStudio.sceneName`, `meldStudio.oldSceneName` | 0.2.5 |
+| Scene Changed | Trigger for when the Scene is changed in Meld Studio | event `meld` / `scene-changed` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host`, `meldStudio.sceneName`, `meldStudio.oldSceneName` | 0.2.5 |
 | Streaming Started | Trigger for when Meld begins streaming | event `meld` / `streaming-started` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 | Streaming Stopped | Trigger for when Meld stops streaming | event `meld` / `streaming-stopped` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 
 ## Streamlabs Desktop
 
-Open Streamlabs Desktop on this PC. In Platforms > Streamlabs Desktop, enable automatic connection and select Save and apply. Cuetra uses the [documented local pipe](https://github.com/stream-labs/desktop/blob/master/docs/README.md) and reconnects automatically. Use the exact audio source name in the current scene for mute and unmute steps.
+Open Streamlabs Desktop on this PC. In Platforms > Streamlabs Desktop, enable automatic connection and select Save and apply. Cuetra uses the [documented local pipe](https://github.com/stream-labs/desktop/blob/master/docs/README.md) and reconnects automatically. Steps under Streamlabs Desktop switch scenes, show or hide sources, mute audio sources in the current scene, and start or stop recording and streaming. Use exact names from Streamlabs Desktop.
 
 ### General
 
@@ -517,11 +519,11 @@ Open Streamlabs Desktop on this PC. In Platforms > Streamlabs Desktop, enable au
 |---|---|---|---|---|---|
 | Streamlabs Desktop Connected | Trigger for when Streamlabs Desktop is Connected | event `slobs` / `connected` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 | Streamlabs Desktop Disconnected | Trigger for when Streamlabs Desktop is Disconnected | event `slobs` / `disconnected` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
-| Streamlabs Desktop Recording Started | Trigger for when a Streamlabs Desktop Recording is Started | event `slobs` / `recording-started` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
-| Streamlabs Desktop Recording Stopped | Trigger for when a Streamlabs Desktop Recording is Stopped | event `slobs` / `recording-stopped` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Recording Started | Trigger for when a Streamlabs Desktop Recording is Started | event `slobs` / `recording-started` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Recording Stopped | Trigger for when a Streamlabs Desktop Recording is Stopped | event `slobs` / `recording-stopped` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 | Streamlabs Desktop Scene Changed | Trigger for when the Streamlabs Desktop Scene is Changed | event `slobs` / `scene-changed` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host`, `sd.sceneName` | 0.2.3 |
-| Streamlabs Desktop Streaming Started | Trigger for when a Streamlabs Desktop Streaming is Started | event `slobs` / `streaming-started` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
-| Streamlabs Desktop Streaming Stopped | Trigger for when a Streamlabs Desktop Streaming is Stopped | event `slobs` / `streaming-stopped` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Streaming Started | Trigger for when a Streamlabs Desktop Streaming is Started | event `slobs` / `streaming-started` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Streaming Stopped | Trigger for when a Streamlabs Desktop Streaming is Stopped | event `slobs` / `streaming-stopped` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 
 ## Integrations
 

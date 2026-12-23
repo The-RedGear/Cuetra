@@ -4,7 +4,7 @@ Windows tests now close Cuetra before reopening saved recipe sorting, category i
 
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: December 2026. Random recipes support step weights. Run History can requeue completed runs and clear finished entries. Live replays require confirmation. Simulation stays simulated.
+Last updated: 23 December 2026. Streamlabs Desktop and Meld Studio now fire all their triggers live and have scene, source or layer, audio and output steps.
 
 OBS WebSocket v5: all nine catalogue triggers including generic and vendor events. Steps control scenes, sources, mute, filters, recording and streaming. Simulation sends no commands. Tested against a local socket server, not a live OBS installation. See obs.md.
 
@@ -18,7 +18,7 @@ Viewers: double-click a viewer or choose Open profile to see balances, groups an
 
 Play Sound and Stop Sound use local audio files on Windows. Volume and waiting for playback are optional. Simulation is silent. Audible playback needs a manual check.
 
-Platforms > Streamlabs Desktop: local pipe, reconnect, connected, disconnected and scene changed events, mute and unmute. Platforms > Meld Studio: local WebChannel, reconnect, connected, disconnected, recording and streaming start and stop events, recording and streaming toggles. StreamlabsPipeTests and MeldTests use local servers, not the installed applications.
+Platforms > Streamlabs Desktop: local pipe with reconnect. All 7 Streamlabs Desktop triggers fire live: connected, disconnected, scene changed, recording and streaming started and stopped (a stream that drops and reconnects does not fire Started again). Steps switch scenes, show, hide or toggle sources, mute and unmute audio, and start, stop or toggle recording and streaming (start and stop do nothing if it is already in that state). Platforms > Meld Studio: local WebChannel with reconnect, following Meld's published WebChannelAPI.md. All 8 Meld triggers fire live: connected, disconnected, scene changed (with old scene), recording and streaming started and stopped, and Meld Studio Event for every change (`%meld.event%`, `%meld.value%`). Steps switch scenes, show, hide or toggle layers, mute, unmute or toggle audio tracks, and toggle recording and streaming. StreamlabsPipeTests and MeldTests run against local fakes of each app, not the installed applications.
 
 Services > Browser alerts provides a local browser source URL and test button. Use overlay.alert in recipes. Key Press triggers register Windows shortcuts. Covered by OverlayTests and HotkeyTests. Physical shortcut activation still needs a Windows check.
 
@@ -35,7 +35,7 @@ Queues: use Pause all queues or Resume all queues above the list or by right-cli
 | Simulate button | Above the triggers. Runs the recipe in a scenario: as many as you like, edited in a popup, each with trigger, viewer, roles, message and variables; turn on/off, reorder, fire picked, in order or at random. Fully simulated unless "Update leaderboards and stats live" is on in the popup. Right-click a trigger to simulate it as it is, or to fire one simulated event so every recipe on it runs together | `SimulateTests`, `StepEditingTests` |
 | Resizable Recipes page | Drag the list/detail split, the triggers/steps split and the Trigger and Queue column edges; sizes are saved in UserData/ui-layout.json. Double-click a recipe, trigger or step to edit it | manual |
 | Triggers | Command editor and matching: Basic or Regex, Start, Exact or Anywhere, optional case sensitivity and aliases. Defaults: Basic, Start, case insensitive. Event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests`, `StepEditingTests` |
-| Trigger catalogue | 449 entries from docs/streamerbot-triggers.md: 10 built in, 121 additional live events and 318 simulation only. Search or use Add > area > group. Entries list variables, simulate with sample values, match by source and type, and import by trigger number. | `AllTriggersTests`, `StreamerBotImportTests`, `ObsTests` |
+| Trigger catalogue | 449 entries from docs/streamerbot-triggers.md: 10 built in, 127 additional live events and 312 simulation only. Search or use Add > area > group. Entries list variables, simulate with sample values, match by source and type, and import by trigger number. | `AllTriggersTests`, `StreamerBotImportTests`, `ObsTests` |
 | Twitch from chat | Cheers (bits), announcements, gift bombs, gift and Prime upgrades, pay it forward, bits badge tiers, watch streaks, shared chat subs and gifts, slow, follower, emote, sub and unique mode on/off/changed, bans, timeouts, cleared chat, deleted messages, chat connected and disconnected (you and the bot), pyramids | `TwitchChatTriggerTests` (real socket against a local fake Twitch) |
 | Twitch EventSub | WebSocket session with welcome, keepalive watchdog, Twitch's reconnect message and backoff; subscribes to 45 event types the streamer's sign-in allows and says which permissions an older sign-in lacks. Follows, reward redemptions and updates, automatic rewards, stream online and offline, title and category, ads, goals, hype trains (with level up), polls, predictions, charity, shoutouts, mods, VIPs, shield mode, outgoing raids, unban requests, warnings, suspicious users, AutoMod, unbans, shared chat sessions, plus the viewer count every minute | `EventSubTests` (local fake EventSub socket and Helix) |
 | Cuetra's own triggers | Cuetra Started, global variable created, updated and deleted, viewer variable updated (with a guard so a recipe changing its own variable cannot loop forever), viewer group added, removed, viewer added and removed, command on cooldown | `CuetraTriggerTests` |
@@ -92,8 +92,8 @@ Twitch sign-in and EventSub have not been run against live Twitch yet (both are 
 
 In rough priority order. Each becomes a slice when it is started, not before.
 
-1. Meld generic and scene events, Streamlabs Desktop recording and streaming events, YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
-2. Verify OBS against a real installation and expand remaining OBS controls.
+1. YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
+2. Verify OBS Studio, Streamlabs Desktop and Meld Studio against real installations (all three are tested against local fakes only). Expand the remaining controls: OBS media and transitions, Streamlabs replay buffer, Meld effects, gain, monitoring, staged scenes and commands like screenshot and clip.
 3. Add browser source testing to top-bar Simulate.
 4. Verify viewer profiles with live platform accounts.
 5. Rewards with the Twitch Channel Points or internal currency toggle.

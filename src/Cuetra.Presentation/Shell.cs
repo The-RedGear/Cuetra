@@ -256,9 +256,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
         var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs);
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
-        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Meld Studio", "Control recording and streaming on this computer.", meldNode));
+        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio, recording and streaming on this PC.", meldNode));
         var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, meldNode, twitchNode, obsNode, slobsNode);
-        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Streamlabs Desktop", "React to scene changes and control audio on this PC.", slobsNode));
+        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming on this PC.", slobsNode));
         // Same order as Streamer.bot: actions, commands, platforms, then services and people.
         var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, overlayNode, currenciesNode, consoleNode) { SeparatorBefore = true };
         var viewersHub = new HubViewModel("Viewers", "Everyone in your chat, and the groups you sort them into.");
