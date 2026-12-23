@@ -7,6 +7,31 @@ namespace Cuetra.Core.Tests;
 
 public class RecipeOptionTests
 {
+    sealed class BoundaryRandom : Random
+    {
+        public override int Next(int maxValue)
+        {
+            Assert.Equal(4, maxValue);
+            return 2;
+        }
+    }
+
+    [Fact]
+    public async Task Random_uses_persisted_weights_of_enabled_steps()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var recipe = Logs("weighted", "first-choice", "disabled-choice", "last-choice");
+        recipe.Random = true;
+        recipe.Steps[0].Weight = 3;
+        recipe.Steps[1].Enabled = false;
+        var json = System.Text.Json.JsonSerializer.Serialize(recipe);
+        host.Runtime.Load(new[] { System.Text.Json.JsonSerializer.Deserialize<Recipe>(json)! });
+        host.Runtime.Rng = new BoundaryRandom();
+        Assert.Equal(1, (await host.Runtime.RunAsync("weighted")).StepsRun);
+        Assert.True(Make.HasActivity(host.Activity, "first-choice"));
+    }
+
     static Recipe Logs(string id, params string[] messages) => new()
     {
         Id = id,

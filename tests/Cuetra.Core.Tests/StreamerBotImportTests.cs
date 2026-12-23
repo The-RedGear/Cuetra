@@ -100,7 +100,7 @@ public class StreamerBotImportTests
 
         var note = p.NoteFor("Recipe", "death-counter")!;
         Assert.Contains("Spotify Connected", note);
-        Assert.Contains("OBS Studio > General > OBS Scene Changed came over, but Cuetra does not receive it live yet", note);
+        Assert.DoesNotContain("OBS Scene Changed", note);
         Assert.DoesNotContain("Follow", note);   // follows arrive live through Twitch EventSub
         Assert.Contains("Play Sound", note);
         Assert.Contains("timer", p.GeneralNote);

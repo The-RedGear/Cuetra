@@ -18,6 +18,8 @@ public sealed record RunRecord(
     string? Error,
     string? EventId = null)
 {
+    public string? QueuedVariables { get; init; }
+    public string? FinalVariables { get; init; }
     public TimeSpan? Duration => StartedAt is { } s && CompletedAt is { } c ? c - s : null;
 }
 
@@ -33,6 +35,36 @@ public sealed class RunHistory
     readonly int _capacity;
 
     public RunHistory(int capacity = 500) => _capacity = capacity;
+
+    static readonly string[] Sensitive = { "password", "passwd", "passphrase", "token", "secret", "key", "auth", "cookie", "credential", "session", "webhook", "bearer", "signature", "pwd", "header", "private", "connectionstring", "oauth", "clientid", "email" };
+
+    internal static string Snapshot(Dictionary<string, object?> vars)
+    {
+        if (vars.Count == 0) return "No variables.";
+        var text = new System.Text.StringBuilder();
+        int shown = 0;
+        foreach (var (name, value) in vars.Take(64))
+        {
+            if (text.Length >= 3800 || name.Length > 80) break;
+            var label = Clean(name);
+            var raw = value switch
+            {
+                null => "(null)",
+                string s when s.Length <= 256 => Clean(s),
+                string => "[long text hidden]",
+                bool or int or long or double or float or decimal or DateTimeOffset => value.ToString()!,
+                _ => "[complex value hidden]"
+            };
+            var check = new string((label + " " + raw).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            var hide = Sensitive.Any(check.Contains) || raw.Contains("://") || raw.Contains('@');
+            text.Append(label).Append(" = ").AppendLine(hide ? "[hidden]" : raw);
+            shown++;
+        }
+        if (shown < vars.Count) text.Append("More variables omitted.");
+        return text.ToString();
+
+        static string Clean(string s) => new(s.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+    }
 
     /// <summary>Raised on the thread that changed the run. UI code must marshal.</summary>
     public event Action<RunRecord>? Changed;
@@ -60,15 +92,46 @@ public sealed class RunHistory
         }
     }
 
-    internal void Queued(RunRecord r)
+    readonly Dictionary<string, Action> _replays = new();
+    public event Action? Cleared;
+
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            foreach (var id in _order.Where(id => _byId[id].CompletedAt.HasValue).ToArray())
+            {
+                _order.Remove(id);
+                _byId.Remove(id);
+                _replays.Remove(id);
+            }
+        }
+        Cleared?.Invoke();
+    }
+
+    public bool Requeue(string id, bool confirmedLive = false)
+    {
+        Action? replay;
+        lock (_gate)
+        {
+            if (!_byId.TryGetValue(id, out var run) || !run.CompletedAt.HasValue ||
+                (!run.Simulated && !confirmedLive) || !_replays.TryGetValue(id, out replay)) return false;
+        }
+        replay();
+        return true;
+    }
+
+    internal void Queued(RunRecord r, Action replay)
     {
         lock (_gate)
         {
             _byId[r.RunId] = r;
+            _replays[r.RunId] = replay;
             _order.AddFirst(r.RunId);
             while (_order.Count > _capacity)
             {
                 _byId.Remove(_order.Last!.Value);
+                _replays.Remove(_order.Last!.Value);
                 _order.RemoveLast();
             }
             CounterFor(r.Queue).Pending++;
@@ -90,12 +153,12 @@ public sealed class RunHistory
         return r;
     }
 
-    internal void Finished(string runId, RunState state, DateTimeOffset at, int steps, string? error)
+    internal void Finished(string runId, RunState state, DateTimeOffset at, int steps, string? error, string? snapshot = null)
     {
         RunRecord r;
         lock (_gate)
         {
-            r = Update(runId, x => x with { State = state, CompletedAt = at, StepsRun = steps, Error = error });
+            r = Update(runId, x => x with { State = state, CompletedAt = at, StepsRun = steps, Error = error, FinalVariables = snapshot });
             var c = CounterFor(r.Queue);
             c.Running = Math.Max(0, c.Running - 1);
             if (state is RunState.Completed or RunState.Stopped) c.Completed++;

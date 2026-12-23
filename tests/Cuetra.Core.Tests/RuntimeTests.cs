@@ -48,6 +48,36 @@ public class RuntimeTests : IAsyncLifetime
         await _runtime.DrainAsync();
     }
 
+    [Theory]
+    [InlineData(CommandMode.Basic, CommandLocation.Exact, "!go", "!go now", " !go ", "!go:0")]
+    [InlineData(CommandMode.Basic, CommandLocation.Anywhere, "!go", "hey !GO", "hey !go @bob now", "!go:2")]
+    [InlineData(CommandMode.Regex, CommandLocation.Start, "!go[0-9]+", "hi !go2", "!go2 bob", "!go2:1")]
+    [InlineData(CommandMode.Regex, CommandLocation.Exact, "go|run", "go away", "run", "run:0")]
+    [InlineData(CommandMode.Regex, CommandLocation.Anywhere, "go [0-9]{1,3}", "GO 3", "please go 23 now", "go 23:1")]
+    public async Task Command_alias_controls_match_and_arguments(CommandMode mode, CommandLocation location,
+        string alias, string miss, string hit, string output)
+    {
+        var recipe = Make.Command("go", "!main", Make.Step("chat.send", ("text", "%command%:%inputCount%")));
+        var trigger = recipe.Triggers[0];
+        trigger.Mode = mode;
+        trigger.Location = location;
+        trigger.CaseSensitive = true;
+        trigger.Aliases = new() { alias };
+        _runtime.Load(new[] { recipe });
+        await Chat("alice", miss);
+        await Chat("alice", hit);
+        Assert.Equal(output, Assert.Single(_twitch.Sent).Text);
+    }
+
+    [Fact]
+    public void Bad_regex_alias_is_rejected()
+    {
+        var trigger = new Trigger { Mode = CommandMode.Regex, Command = "!ok", Aliases = new() { "(" } };
+        Assert.NotNull(CommandMatching.Validate(trigger));
+        trigger.Aliases[0] = new string('a', 513);
+        Assert.NotNull(CommandMatching.Validate(trigger));
+    }
+
     [Fact]
     public async Task Command_matches_first_word_only_and_fills_inputs()
     {

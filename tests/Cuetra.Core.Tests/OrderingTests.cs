@@ -111,7 +111,8 @@ public class OrderingTests
     public async Task Sorting_changes_the_view_not_the_files_and_turns_dragging_off()
     {
         var (session, shell, _, d) = await Open();
-        await using (session) using (d)
+        using var directory = d;
+        await using (session)
         {
             var page = shell.Recipes;
             string[] Names() => page.Rows.OfType<RecipeRow>().Where(r => r.Group == "Points").Select(r => r.Name).ToArray();
@@ -134,15 +135,16 @@ public class OrderingTests
 
             // Remembered, and the files never changed order.
             session.Host.ReloadRecipes();
+        }
+        {
             await using var again = new AppSession(new Hosting.ShowHost(d.Paths, writeLogFiles: false));
             var page2 = new ShellViewModel(again, new FakeShell()).Recipes;
             Assert.Equal(RecipeSort.Enabled, page2.Sort);
             page2.Sort = RecipeSort.Manual;
             Assert.Equal(new[] { "earn-for-chatting", "coins", "top", "hydrate" }, Ids(page2, "Points"));
 
-            page.Sort = RecipeSort.Manual;
-            page.Filter = "hy";
-            Assert.False(page.CanReorder);
+            page2.Filter = "hy";
+            Assert.False(page2.CanReorder);
         }
     }
 
@@ -272,7 +274,8 @@ public class LookTests
     public async Task Categories_and_folders_get_their_own_icon_and_color()
     {
         var (session, shell, ui, d) = await Open();
-        await using (session) using (d)
+        using var directory = d;
+        await using (session)
         {
             var page = shell.Recipes;
             RecipeGroupRow Header(string key) => page.Rows.OfType<RecipeGroupRow>().Single(g => g.Key == key);
@@ -314,15 +317,17 @@ public class LookTests
             Assert.Equal(("Alerts", "star", "#3BA7FF"), (folder.Group, folder.Image.Id, folder.Color));
 
             // Saved: a fresh start shows the same.
+        }
+        {
             await using var again = new AppSession(new Hosting.ShowHost(d.Paths, writeLogFiles: false));
-            var page2 = new ShellViewModel(again, new FakeShell()).Recipes;
+            var page2 = new ShellViewModel(again, ui).Recipes;
             Assert.Equal("coin", page2.Rows.OfType<RecipeGroupRow>().Single(g => g.Key == "Points").Image.Id);
             Assert.Equal("#3BA7FF", page2.Rows.OfType<RecipeFolderRow>().Single().Color);
 
             // Back to the defaults.
             ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = ""; look.Color = ""; look.Ok.Execute(null); });
-            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Icon and color...");
-            folder = page.Rows.OfType<RecipeFolderRow>().Single();
+            page2.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Icon and color...");
+            var folder = page2.Rows.OfType<RecipeFolderRow>().Single();
             Assert.False(folder.HasIcon);
             Assert.Null(folder.Color);
         }

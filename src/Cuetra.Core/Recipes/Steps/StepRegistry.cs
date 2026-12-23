@@ -17,10 +17,14 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault()
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
+        foreach (var info in ObsStep.MeldDefinitions) r.Register(new ObsStep(info, meld));
+        foreach (var info in ObsStep.Definitions) r.Register(new ObsStep(info, info.Kind.StartsWith("slobs.") ? streamlabs : obs));
+        foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound));
+        foreach (var h in UtilitySteps.All) r.Register(h);
         return r;
     }
 

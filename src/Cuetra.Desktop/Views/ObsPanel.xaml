@@ -1,0 +1,15 @@
+<UserControl x:Class="Cuetra.Desktop.Views.ObsPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <CheckBox Content="Connect to OBS WebSocket v5 and reconnect automatically" IsChecked="{Binding Enabled}" />
+        <TextBlock Text="Host" />
+        <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Text="Port" />
+        <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Text="Password (leave blank to keep saved password)" />
+        <PasswordBox x:Name="Secret" Padding="6" />
+        <Button Content="Apply OBS settings" Click="Apply" HorizontalAlignment="Left" Margin="0,8" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

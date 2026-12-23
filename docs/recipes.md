@@ -1,5 +1,30 @@
 # Recipe format
 
+For example, with `{"kind":"command","command":"!hello","aliases":["!hi"],"location":"anywhere"}`, typing `hey !HI @Sam now` gives `%command%` = `!HI`, `%rawInput%` = `@Sam now`, `%inputCount%` = `2`, `%input0%` = `@Sam` and `%targetUser%` = `Sam`. Only text after the match supplies arguments. `%message%` keeps the original chat line. For Regex, the whole matched text is the command, including anything consumed by the pattern.
+
+## Global Windows shortcuts
+
+In Recipes, add Cuetra > Inputs > Key Press. Type a shortcut such as `Ctrl+Shift+B`, then save. Combine Ctrl, Alt or Shift with one letter, digit or F1-F11. Avoid shortcuts you need in other apps. While Cuetra Desktop runs, Windows reserves enabled shortcuts even when another app has focus. Only registered shortcuts are received, without keyboard logging or keyboard hooks.
+
+Example trigger: `{"kind":"event","source":"cuetra","type":"inputs.key-press","gesture":"Ctrl+Shift+B"}`. Use `%hotkey%`, `%key%`, `%modifier%`, `%hasCtrl%`, `%hasAlt%` or `%hasShift%` in steps. No viewer is attached. Recipes can share a shortcut. Disable all its triggers or close Cuetra to release it. If Activity reports a conflict, edit the shortcut and save again.
+
+
+## Browser alerts
+
+Open Services > Browser alerts. Copy the URL into an OBS Browser Source on this computer and click Test alert in Cuetra. Check the URL again if port 18764 was busy at startup. Only local reads are supported.
+
+Use `overlay.alert` with a `message` argument. The newest message replaces the previous one for five seconds. Text is literal, not HTML. Simulated runs only log the alert.
+
+## Calculations and text for one run
+
+Set `into` to a run variable name without percent signs. For example, use `random.integer` with `min` 1, `max` 6 and `into` roll, then send `You rolled %roll%!`. Both limits count. Inputs accept templates.
+
+* `text.upper`, `text.lower`, `text.trim`, `text.length` take `text`. `text.replace` also takes `find` and optional `replacement`. Matches are case-sensitive. Omit replacement to delete matches.
+* `math.add`, `math.subtract`, `math.multiply`, `math.divide`, `math.mod` (remainder), `math.min`, `math.max` take `left` and `right`. Use a decimal point. `math.abs` and `math.round` take `value`. Halfway values round away from zero.
+* `variable.append` adds `value` to the end of `into`. `variable.increment` adds `amount` (negative to subtract), starting at zero if empty. `variable.default` saves `value` unless blank, then saves `fallback`.
+
+In a Random recipe, give each enabled top-level step a positive whole number `weight` (default 1). A step with weight 3 is three times as likely to run as one with weight 1. Disabled steps are skipped.
+
 You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
 
 In the app, recipes are sorted into **categories** (the files call them groups, `"group"`). They are saved **one file per category** in `UserData/Recipes`: `points.json` holds every recipe in the Points category with all its triggers and steps, and `ungrouped.json` holds the ones without a category.
@@ -98,7 +123,10 @@ A category can have folders, for recipes you want close at hand but out of the w
 |---|---|
 | `kind` | `command`, `event` or `timer` |
 | `enabled` | Default true. A turned-off trigger is kept but never fires |
-| `command`, `aliases` | Command triggers: matches the first word of a chat message, ignoring case |
+| `command`, `aliases` | Try the command first, then aliases in list order. All use the same settings. |
+| `mode` | `basic` (default): one literal word. `regex`: a .NET pattern per entry, up to 512 characters each. In the editor, separate Basic aliases with spaces or commas and Regex aliases with new lines. Invalid patterns block saving. Empty matches and timeouts (50 ms per match attempt) do not fire. |
+| `location` | `start` (default): first whole word for Basic, anchored prefix for Regex. `exact`: entire trimmed message. `anywhere`: substring anywhere in the trimmed message. |
+| `caseSensitive` | `false` by default. Set `true` to distinguish `!Hi` from `!hi`. |
 | `source` | Platform, for example `twitch`. Empty or `*` means any |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |

@@ -1,10 +1,30 @@
 # Status
 
+Windows tests now close Cuetra before reopening saved recipe sorting, category icons and folder colors.
+
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: November 2026, after Twitch EventSub, more Twitch chat events and Cuetra's own triggers.
+Last updated: December 2026. Random recipes support step weights. Run History can requeue completed runs and clear finished entries. Live replays require confirmation. Simulation stays simulated.
+
+OBS WebSocket v5: all nine catalogue triggers including generic and vendor events. Steps control scenes, sources, mute, filters, recording and streaming. Simulation sends no commands. Tested against a local socket server, not a live OBS installation. See obs.md.
+
+Queues supports creating and editing queues and changing blocking mode. Run History offers Variables when queued and Variables after execution. Recipes include 18 text, math, random and variable steps. See recipes.md. Tests: QueueEditorTests, RunHistoryTests, UtilityTests.
 
 ## Works
+
+Command triggers can allow or deny users and groups. Broadcasters bypass these checks. Use `%counter%` and `%userCounter%` for command and viewer counts. Each can persist across restarts. Simulated previews leave live counters alone.
+
+Viewers: double-click a viewer or choose Open profile to see balances, groups and variables. Notes and custom fields are stored by platform and viewer ID in UserData/ViewerProfiles.
+
+Play Sound and Stop Sound use local audio files on Windows. Volume and waiting for playback are optional. Simulation is silent. Audible playback needs a manual check.
+
+Platforms > Streamlabs Desktop: local pipe, reconnect, connected, disconnected and scene changed events, mute and unmute. Platforms > Meld Studio: local WebChannel, reconnect, connected, disconnected, recording and streaming start and stop events, recording and streaming toggles. StreamlabsPipeTests and MeldTests use local servers, not the installed applications.
+
+Services > Browser alerts provides a local browser source URL and test button. Use overlay.alert in recipes. Key Press triggers register Windows shortcuts. Covered by OverlayTests and HotkeyTests. Physical shortcut activation still needs a Windows check.
+
+Platforms > OBS Studio and Settings share one OBS connection. Window > Platforms and connections opens the platform chooser instead of going straight to Twitch. Covered by PresentationTests.
+
+Queues: use Pause all queues or Resume all queues above the list or by right-clicking a queue. Running recipes continue and Always Run still works. Tested in EditorDialogTests.
 
 | Area | Details | Tests |
 |---|---|---|
@@ -14,8 +34,8 @@ Last updated: November 2026, after Twitch EventSub, more Twitch chat events and 
 | Editing in the app | Triggers and steps edited on the Recipes page: search-to-add boxes and right-click Add menus by category, double-click or Edit to open a form for each kind, enable/disable, move up/down, duplicate, delete (asks when a step has steps inside), empty Then/Else/Group placeholders you add into. Step and trigger catalog covers every built-in step (a test checks) | `CatalogTests`, `StepEditingTests` |
 | Simulate button | Above the triggers. Runs the recipe in a scenario: as many as you like, edited in a popup, each with trigger, viewer, roles, message and variables; turn on/off, reorder, fire picked, in order or at random. Fully simulated unless "Update leaderboards and stats live" is on in the popup. Right-click a trigger to simulate it as it is, or to fire one simulated event so every recipe on it runs together | `SimulateTests`, `StepEditingTests` |
 | Resizable Recipes page | Drag the list/detail split, the triggers/steps split and the Trigger and Queue column edges; sizes are saved in UserData/ui-layout.json. Double-click a recipe, trigger or step to edit it | manual |
-| Triggers | Command (first word, aliases, case-insensitive), event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests` |
-| Every Streamer.bot trigger | All 449 from docs/streamerbot-triggers.md: the 10 Cuetra already handled (6 live, 4 a different way, like commands and timers), plus 439 more in Add > area > group (Twitch, YouTube, Kick, Cuetra, OBS, Meld, Streamlabs Desktop, Integrations, Elgato, Custom) and in search. Each lists its variables in the editor, simulates with sample values, matches by source and type, and imports from Streamer.bot by its trigger number. 102 of the 439 now arrive live (below); the other 337 are marked simulate only until their connection is built | `AllTriggersTests`, `StreamerBotImportTests` |
+| Triggers | Command editor and matching: Basic or Regex, Start, Exact or Anywhere, optional case sensitivity and aliases. Defaults: Basic, Start, case insensitive. Event (source + type), role filter (broadcaster always passes), text filter, bot list | `RuntimeTests`, `StepEditingTests` |
+| Trigger catalogue | 449 entries from docs/streamerbot-triggers.md: 10 built in, 121 additional live events and 318 simulation only. Search or use Add > area > group. Entries list variables, simulate with sample values, match by source and type, and import by trigger number. | `AllTriggersTests`, `StreamerBotImportTests`, `ObsTests` |
 | Twitch from chat | Cheers (bits), announcements, gift bombs, gift and Prime upgrades, pay it forward, bits badge tiers, watch streaks, shared chat subs and gifts, slow, follower, emote, sub and unique mode on/off/changed, bans, timeouts, cleared chat, deleted messages, chat connected and disconnected (you and the bot), pyramids | `TwitchChatTriggerTests` (real socket against a local fake Twitch) |
 | Twitch EventSub | WebSocket session with welcome, keepalive watchdog, Twitch's reconnect message and backoff; subscribes to 45 event types the streamer's sign-in allows and says which permissions an older sign-in lacks. Follows, reward redemptions and updates, automatic rewards, stream online and offline, title and category, ads, goals, hype trains (with level up), polls, predictions, charity, shoutouts, mods, VIPs, shield mode, outgoing raids, unban requests, warnings, suspicious users, AutoMod, unbans, shared chat sessions, plus the viewer count every minute | `EventSubTests` (local fake EventSub socket and Helix) |
 | Cuetra's own triggers | Cuetra Started, global variable created, updated and deleted, viewer variable updated (with a guard so a recipe changing its own variable cannot loop forever), viewer group added, removed, viewer added and removed, command on cooldown | `CuetraTriggerTests` |
@@ -72,14 +92,14 @@ Twitch sign-in and EventSub have not been run against live Twitch yet (both are 
 
 In rough priority order. Each becomes a slice when it is started, not before.
 
-1. Receiving the other simulate-only triggers live, one connection at a time: OBS WebSocket next, then YouTube, Kick, Streamlabs and StreamElements, Elgato, and the rest in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions. Listed as "Not built yet" on the Twitch page.
-2. OBS WebSocket: scene switch, source toggle steps.
-3. Overlays: local browser-source server and an alert overlay driven by recipes. The top-bar Simulate then becomes the place to test browser sources.
-4. People: per-viewer profiles and fields.
+1. Meld generic and scene events, Streamlabs Desktop recording and streaming events, YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
+2. Verify OBS against a real installation and expand remaining OBS controls.
+3. Add browser source testing to top-bar Simulate.
+4. Verify viewer profiles with live platform accounts.
 5. Rewards with the Twitch Channel Points or internal currency toggle.
-6. Voice (TTS), Stream Deck plugin, hotkeys.
+6. Voice (TTS), Stream Deck plugin.
 7. YouTube and Kick chat.
 8. Execute C# code step.
-9. Streamer.bot sub-actions beyond the core set (sounds, OBS, files, C#), as the matching Cuetra steps arrive.
+9. Remaining Streamer.bot sub-actions, including additional OBS operations, files and C#.
 
 Everything else in the original plan (Audience Portal, browser extension, Cloud Relay, multi-PC agents, TikTok, mod marketplace) is deliberately out of scope until the items above work.

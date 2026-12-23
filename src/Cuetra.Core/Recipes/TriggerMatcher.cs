@@ -7,7 +7,7 @@ internal static class TriggerMatcher
 {
     public enum Verdict { NoMatch, Match, Filtered }
 
-    public readonly record struct Result(Verdict Verdict, string? Reason)
+    public readonly record struct Result(Verdict Verdict, string? Reason, CommandMatching.Hit? Hit = null)
     {
         public static readonly Result No = new(Verdict.NoMatch, null);
         public static Result Yes => new(Verdict.Match, null);
@@ -19,14 +19,13 @@ internal static class TriggerMatcher
         if (!trigger.Enabled) return Result.No;
         if (!SourceMatches(trigger.Source, ev.Source)) return Result.No;
 
+        CommandMatching.Hit? hit = null;
         switch (trigger.Kind)
         {
             case TriggerKind.Command:
                 if (ev.Type != EventTypes.ChatMessage || string.IsNullOrWhiteSpace(trigger.Command) || ev.Text is null) return Result.No;
-                var first = FirstWord(ev.Text);
-                var hit = string.Equals(first, trigger.Command, StringComparison.OrdinalIgnoreCase)
-                          || (trigger.Aliases?.Any(a => string.Equals(first, a, StringComparison.OrdinalIgnoreCase)) ?? false);
-                if (!hit) return Result.No;
+                hit = CommandMatching.Find(trigger, ev.Text);
+                if (hit is null) return Result.No;
                 break;
 
             case TriggerKind.Timer:
@@ -35,6 +34,9 @@ internal static class TriggerMatcher
                 return Result.Yes;
 
             case TriggerKind.Event:
+                if (string.Equals(trigger.Type, Hotkey.Type, StringComparison.OrdinalIgnoreCase) &&
+                    (ev.Source != "cuetra" || Hotkey.Parse(trigger.Gesture) is not { } chord ||
+                     chord.ToString() != ev.Data.GetValueOrDefault("hotkey") as string)) return Result.No;
                 if (string.IsNullOrWhiteSpace(trigger.Type)) return Result.No;
                 if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
                 break;
@@ -57,7 +59,7 @@ internal static class TriggerMatcher
         if (!string.IsNullOrEmpty(trigger.TextContains) && !(ev.Text?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
             return Result.Filtered($"message does not contain \"{trigger.TextContains}\"");
 
-        return Result.Yes;
+        return Result.Yes with { Hit = hit };
     }
 
     static bool SourceMatches(string? wanted, string actual) =>
@@ -72,7 +74,7 @@ internal static class TriggerMatcher
     }
 
     /// <summary>The standard argument bag for an event. Same names in every recipe, whatever triggered it.</summary>
-    public static Dictionary<string, object?> BuildVars(ShowEvent ev, Trigger? trigger)
+    public static Dictionary<string, object?> BuildVars(ShowEvent ev, Trigger? trigger, CommandMatching.Hit? hit = null)
     {
         var v = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -107,9 +109,11 @@ internal static class TriggerMatcher
             var rest = trimmed.Length > first.Length ? trimmed[first.Length..].Trim() : "";
             if (trigger?.Kind == TriggerKind.Command)
             {
-                v["command"] = first;
+                hit ??= CommandMatching.Find(trigger, text);
+                v["command"] = hit?.Command ?? first;
+                rest = hit?.Input ?? rest;
                 v["rawInput"] = rest;
-                var words = rest.Length == 0 ? Array.Empty<string>() : rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var words = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 v["inputCount"] = words.Length;
                 for (var i = 0; i < words.Length; i++) v[$"input{i}"] = words[i];
                 v["targetUser"] = words.Length > 0 ? words[0].TrimStart('@') : "";

@@ -148,7 +148,10 @@ public static class Catalog
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.pause", "Timers", "Pause timer", "Pauses a timer. Turns a schedule off.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.reset", "Timers", "Reset timer", "Puts a timer back to the start, stopped.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
-    };
+    }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info)).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

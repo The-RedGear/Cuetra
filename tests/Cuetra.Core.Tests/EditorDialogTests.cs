@@ -125,6 +125,29 @@ public class EditorDialogTests
     }
 
     [Fact]
+    public async Task Bulk_queue_controls_hold_then_release_a_recipe()
+    {
+        var (session, shell, _, d) = await Open();
+        using (d) await using (session)
+        {
+            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Queues").Page;
+            var runtime = session.Host.Runtime;
+            queues.PauseAll.Execute(null);
+            Assert.True(runtime.IsPaused("default"));
+            Assert.True(runtime.IsPaused("alerts"));
+            var waiting = runtime.RunAsync("hello", simulated: true);
+            Assert.False(waiting.IsCompleted);
+            queues.MenuFor(queues.Items.First())!.Click("Resume all queues");
+            await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Empty(runtime.PausedQueues);
+            queues.MenuFor(queues.Items.First())!.Click("Pause all queues");
+            Assert.True(runtime.IsPaused("alerts"));
+            queues.ResumeAll.Execute(null);
+            Assert.Empty(runtime.PausedQueues);
+        }
+    }
+
+    [Fact]
     public async Task Recipe_menu_has_the_streamer_bot_options_and_queues_pause()
     {
         var (session, shell, _, d) = await Open();

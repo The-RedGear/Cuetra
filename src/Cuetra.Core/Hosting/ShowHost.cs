@@ -29,14 +29,18 @@ public sealed class ShowHost : IAsyncDisposable
         Chat = new ChatHub(Bus, Activity);
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
-        Steps = StepRegistry.CreateDefault();
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound);
+        Steps.Register(Overlay);
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted"));
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
         Groups = new ViewerGroups(Paths.Groups, Activity);
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
-        Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables);
+        Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables)
+        {
+            Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters"))
+        };
 
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
@@ -108,6 +112,11 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
+    public ObsControl Meld { get; } = new();
+    public ObsControl Obs { get; } = new();
+    public SoundControl Sound { get; } = new();
+    public ObsControl Streamlabs { get; } = new();
+    public AlertOverlay Overlay { get; } = new();
     public StepRegistry Steps { get; }
     public RecipeStore Store { get; }
     public RecipeRuntime Runtime { get; }
@@ -187,6 +196,7 @@ public sealed class ShowHost : IAsyncDisposable
     {
         _runtimeSubscription.Dispose();
         FirstWords.Dispose();
+        Overlay.Dispose();
         await Timers.DisposeAsync().ConfigureAwait(false);
         await Runtime.DisposeAsync().ConfigureAwait(false);
         Points.Dispose();

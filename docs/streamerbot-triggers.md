@@ -10,13 +10,13 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 - **Status**:
   - **Works**: Cuetra fires this today. **(Twitch chat)** comes over the chat connection; **(EventSub, signed in)** comes over Twitch EventSub while you are signed in as the streamer.
   - **Covered differently**: Cuetra does the same job another way, named in the row.
-  - **Simulate only**: in Cuetra's trigger list, with its variables, and it runs from Simulate and from anything that publishes its source and type. Cuetra does not receive it from the platform yet, because that connection (Twitch EventSub, YouTube, Kick, OBS and so on) is not built. The app marks these "simulate only".
+  - **Simulate only**: in Cuetra's trigger list, with its variables, and it runs from Simulate and from anything that publishes its source and type. Cuetra does not receive it from the platform yet, because that connection (Twitch EventSub, YouTube, Kick and so on) is not built. The app marks these "simulate only".
 - **Variables**: the arguments Streamer.bot gives the action. `shared: TwitchUser` means a set Streamer.bot reuses across many triggers, such as the user's name, id and role. In Cuetra these become `%name%` run variables.
 - **Since**: the Streamer.bot version that added the trigger, where its docs say.
 
 ## Summary
 
-108 work, 4 are covered differently, 337 are simulate only (in the trigger list, not received live yet).
+118 work, 4 are covered differently, 327 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
@@ -24,9 +24,9 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | [YouTube](#youtube) | 24 | 0 | 0 |
 | [Kick](#kick) | 18 | 0 | 0 |
 | [Core (Streamer.bot itself)](#core-streamerbot-itself) | 37 | 10 | 4 |
-| [OBS Studio](#obs-studio) | 9 | 0 | 0 |
+| [OBS Studio](#obs-studio) | 9 | 7 | 0 |
 | [Meld Studio](#meld-studio) | 8 | 0 | 0 |
-| [Streamlabs Desktop](#streamlabs-desktop) | 7 | 0 | 0 |
+| [Streamlabs Desktop](#streamlabs-desktop) | 7 | 3 | 0 |
 | [Integrations](#integrations) | 90 | 0 | 0 |
 | [Elgato](#elgato) | 128 | 0 | 0 |
 | [Custom triggers](#custom-triggers) | 2 | 0 | 0 |
@@ -419,7 +419,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Key Press | Trigger for hotkey combinations | event `cuetra` / `inputs.key-press` | Simulate only | `modifier`, `hasCtrl`, `hasAlt`, `hasShift`, `key` | 1.0.0 |
+| Key Press | Trigger for hotkey combinations | event `cuetra` / `inputs.key-press` | Windows hotkey | `modifier`, `hasCtrl`, `hasAlt`, `hasShift`, `key` | 1.0.0 |
 | Mouse Click | Triggered when a mouse button is clicked | event `cuetra` / `inputs.mouse-click` | Simulate only | `mouse.button`, `mouse.clicks`, `mouse.x`, `mouse.y` | 1.0.0 |
 
 ### Midi
@@ -476,19 +476,21 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## OBS Studio
 
+In OBS, enable Tools > WebSocket Server Settings. In Cuetra Settings > OBS Studio, enter the host, port (usually 4455) and password, enable the connection and apply. Use a trusted network. Cuetra retries after three seconds. Scene changes follow the program scene, not preview. The previous scene and Studio version can be blank if unavailable.
+
 ### General
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| OBS Connected | Trigger for when OBS is Connected | event `obs` / `connected` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
-| OBS Disconnected | Trigger for when OBS is Disconnected | event `obs` / `disconnected` | Simulate only | `obs.id`, `obs.name`, `obs.host` | 0.2.0 |
-| OBS Event | Trigger for an OBS Event | event `obs` / `event` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obsEvent.*` | 0.2.0 |
-| OBS Recording Started | Trigger for when an OBS Recording is Started | event `obs` / `recording-started` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
-| OBS Recording Stopped | Trigger for when an OBS Recording is Stopped | event `obs` / `recording-stopped` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
-| OBS Scene Changed | Trigger for when an OBS Scene is Changed | event `obs` / `scene-changed` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion`, `obs.sceneName`, `obs.oldSceneName` | 0.2.0 |
-| OBS Streaming Started | Trigger for when an OBS Streaming is Started | event `obs` / `streaming-started` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
-| OBS Streaming Stopped | Trigger for when an OBS Streaming is Stopped | event `obs` / `streaming-stopped` | Simulate only | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
-| Vendor Event | Trigger for a when a vendor event is sent by a 3rd party plugin in OBS | event `obs` / `vendor-event` | Simulate only | `obsVendorEvent.vendor`, `obsVendorEvent.event` | 0.2.4 |
+| OBS Connected | Trigger for when OBS is Connected | event `obs` / `connected` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
+| OBS Disconnected | Trigger for when OBS is Disconnected | event `obs` / `disconnected` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host` | 0.2.0 |
+| OBS Event | Trigger for an OBS Event | event `obs` / `event` | OBS WebSocket | `obs.id`, `obs.name`, `obs.host`, `obsEvent.*` | 0.2.0 |
+| OBS Recording Started | Trigger for when an OBS Recording is Started | event `obs` / `recording-started` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
+| OBS Recording Stopped | Trigger for when an OBS Recording is Stopped | event `obs` / `recording-stopped` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
+| OBS Scene Changed | Trigger for when an OBS Scene is Changed | event `obs` / `scene-changed` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion`, `obs.sceneName`, `obs.oldSceneName` | 0.2.0 |
+| OBS Streaming Started | Trigger for when an OBS Streaming is Started | event `obs` / `streaming-started` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
+| OBS Streaming Stopped | Trigger for when an OBS Streaming is Stopped | event `obs` / `streaming-stopped` | Works (OBS WebSocket v5) | `obs.id`, `obs.name`, `obs.host`, `obs.studioVersion`, `obs.websocketVersion` | 0.2.0 |
+| Vendor Event | A plugin in OBS sends a vendor event | event `obs` / `vendor-event` | OBS WebSocket | `obsVendorEvent.vendor`, `obsVendorEvent.event` | 0.2.4 |
 
 ## Meld Studio
 
@@ -496,26 +498,28 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Connected | Trigger for when Meld Studio is Connected | event `meld` / `connected` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
-| Disconnected | Trigger for when Meld is Disconnected | event `meld` / `disconnected` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Connected | Trigger for when Meld Studio is Connected | event `meld` / `connected` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Disconnected | Trigger for when Meld is Disconnected | event `meld` / `disconnected` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 | Event | Trigger for various events in Meld Studio | event `meld` / `event` | Simulate only | shared: MeldStudioEvent | 0.2.5 |
-| Recording Started | Trigger for when Meld begins recording | event `meld` / `recording-started` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
-| Recording Stopped | Trigger for when Meld stops recording | event `meld` / `recording-stopped` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Recording Started | Trigger for when Meld begins recording | event `meld` / `recording-started` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Recording Stopped | Trigger for when Meld stops recording | event `meld` / `recording-stopped` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 | Scene Changed | Trigger for when the Scene is changed in Meld Studio | event `meld` / `scene-changed` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host`, `meldStudio.sceneName`, `meldStudio.oldSceneName` | 0.2.5 |
-| Streaming Started | Trigger for when Meld begins streaming | event `meld` / `streaming-started` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
-| Streaming Stopped | Trigger for when Meld stops streaming | event `meld` / `streaming-stopped` | Simulate only | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Streaming Started | Trigger for when Meld begins streaming | event `meld` / `streaming-started` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
+| Streaming Stopped | Trigger for when Meld stops streaming | event `meld` / `streaming-stopped` | Meld WebChannel | `meldStudio.id`, `meldStudio.name`, `meldStudio.host` | 0.2.5 |
 
 ## Streamlabs Desktop
+
+Open Streamlabs Desktop on this PC. In Platforms > Streamlabs Desktop, enable automatic connection and select Save and apply. Cuetra uses the [documented local pipe](https://github.com/stream-labs/desktop/blob/master/docs/README.md) and reconnects automatically. Use the exact audio source name in the current scene for mute and unmute steps.
 
 ### General
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Streamlabs Desktop Connected | Trigger for when Streamlabs Desktop is Connected | event `slobs` / `connected` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
-| Streamlabs Desktop Disconnected | Trigger for when Streamlabs Desktop is Disconnected | event `slobs` / `disconnected` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Connected | Trigger for when Streamlabs Desktop is Connected | event `slobs` / `connected` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
+| Streamlabs Desktop Disconnected | Trigger for when Streamlabs Desktop is Disconnected | event `slobs` / `disconnected` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 | Streamlabs Desktop Recording Started | Trigger for when a Streamlabs Desktop Recording is Started | event `slobs` / `recording-started` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 | Streamlabs Desktop Recording Stopped | Trigger for when a Streamlabs Desktop Recording is Stopped | event `slobs` / `recording-stopped` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
-| Streamlabs Desktop Scene Changed | Trigger for when the Streamlabs Desktop Scene is Changed | event `slobs` / `scene-changed` | Simulate only | `sd.id`, `sd.name`, `sd.host`, `sd.sceneName` | 0.2.3 |
+| Streamlabs Desktop Scene Changed | Trigger for when the Streamlabs Desktop Scene is Changed | event `slobs` / `scene-changed` | Works (local pipe) | `sd.id`, `sd.name`, `sd.host`, `sd.sceneName` | 0.2.3 |
 | Streamlabs Desktop Streaming Started | Trigger for when a Streamlabs Desktop Streaming is Started | event `slobs` / `streaming-started` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 | Streamlabs Desktop Streaming Stopped | Trigger for when a Streamlabs Desktop Streaming is Stopped | event `slobs` / `streaming-stopped` | Simulate only | `sd.id`, `sd.name`, `sd.host` | 0.2.3 |
 

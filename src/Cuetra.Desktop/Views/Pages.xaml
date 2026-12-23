@@ -504,6 +504,16 @@
     <DataTemplate DataType="{x:Type vm:QueuesViewModel}">
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button Content="New queue" Command="{Binding NewQueue}" Margin="0,0,8,0" />
+                <TextBlock Text="Queue name" VerticalAlignment="Center" />
+                <TextBox Width="180" Margin="8,0" Text="{Binding QueueName, UpdateSourceTrigger=PropertyChanged}" />
+                <CheckBox Content="Blocking" IsChecked="{Binding Blocking}" VerticalAlignment="Center" />
+                <Button Content="Save queue" Command="{Binding SaveQueue}" Margin="8,0,16,0" />
+                <Button Content="Pause all queues" Command="{Binding PauseAll}" Margin="0,0,8,0" />
+                <Button Content="Resume all queues" Command="{Binding ResumeAll}" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"><Run Text="Right-click a queue to edit. " /><Run Text="{Binding Message, Mode=OneWay}" /></TextBlock>
             <Border Style="{StaticResource Panel}">
                 <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
                     <DataGrid.Columns>
@@ -523,6 +533,7 @@
     <!-- ===================== Run History ===================== -->
     <DataTemplate DataType="{x:Type vm:RunHistoryViewModel}">
         <DockPanel Margin="24,18,24,18">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Content="Clear history" Command="{Binding ClearHistory}" />
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <Border Style="{StaticResource Panel}">
                 <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
@@ -602,6 +613,11 @@
                         </StackPanel>
                     </DockPanel>
                     <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.OpenProfile, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            </Style>
+                        </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Rank" Binding="{Binding Rank}" Width="70" />
                             <DataGridTextColumn Header="Viewer" Binding="{Binding Name}" Width="260" />
@@ -1512,6 +1528,18 @@
     </DataTemplate>
 
     <!-- ===================== Dialogs (shown in a small window with Cancel / OK) ===================== -->
+    <DataTemplate DataType="{x:Type vm:ViewerProfileDialog}">
+        <StackPanel>
+            <ScrollViewer MaxHeight="155" VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
+            </ScrollViewer>
+            <TextBlock Text="Local notes (do not store secrets)" Margin="0,12,0,4" />
+            <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Height="100" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+            <TextBlock Text="Custom fields, one Name: Value per line" Margin="0,12,0,4" />
+            <TextBox Text="{Binding Fields, UpdateSourceTrigger=PropertyChanged}" Height="96" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:PromptDialog}">
         <StackPanel>
             <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
@@ -1527,6 +1555,12 @@
             <ComboBox ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" MinHeight="34" />
             <TextBlock Text="Folders live inside categories. Pick one, or type a new name to make a category too." Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:RunVariablesDialog}">
+        <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto">
+            <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+        </ScrollViewer>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:ConfirmDialog}">
@@ -1852,6 +1886,10 @@
     <!-- Add or edit a step: one field per setting, picked from the step catalog. -->
     <DataTemplate DataType="{x:Type vm:StepEditorDialog}">
         <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <TextBlock Text="Random weight" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Width="90" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" ToolTip="In random recipes, weight 2 is twice as likely as weight 1." />
+            </StackPanel>
             <DockPanel Margin="0,0,0,12">
                 <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0">
                     <TextBlock Text="Enabled" Style="{StaticResource Muted}" HorizontalAlignment="Right" Margin="0,0,0,4" />
@@ -1927,9 +1965,35 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Also answers to" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding Aliases, UpdateSourceTrigger=PropertyChanged}" Tag="!hi !hey" Style="{StaticResource SearchBox}" MinHeight="34" />
+                        <TextBox Text="{Binding Aliases, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="34" />
                     </StackPanel>
                 </Grid>
+                <WrapPanel Margin="0,8,0,4">
+                    <TextBlock Text="Mode" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}" Width="100" Margin="6,0,12,0" />
+                    <TextBlock Text="Location" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding Location, Mode=TwoWay}" Width="120" Margin="6,0,12,0" />
+                    <CheckBox Content="Case Sensitive" IsChecked="{Binding CaseSensitive}" />
+                </WrapPanel>
+                <TextBlock Text="Separate Basic aliases with spaces. Enter one Regex alias per line." Style="{StaticResource Muted}" />
+                <CheckBox Content="Deny instead of Allow (empty lists apply to everyone except broadcaster)" IsChecked="{Binding Deny}" />
+                <TextBlock Text="User logins, separated by commas" />
+                <TextBox Text="{Binding UserList, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Viewer groups, separated by commas" />
+                <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" />
+                <WrapPanel>
+                    <CheckBox Content="Persist %counter%" IsChecked="{Binding PersistTotal}" />
+                    <CheckBox Content="Persist %userCounter%" IsChecked="{Binding PersistUsers}" />
+                </WrapPanel>
+                <WrapPanel>
+                    <Button Content="Reset command counter now" Command="{Binding ResetTotal}" />
+                    <Button Content="Reset user counters now" Command="{Binding ResetUsers}" />
+                </WrapPanel>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding IsHotkey, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <TextBlock Text="Global Windows shortcut, like Ctrl+Shift+B" />
+                <TextBox Text="{Binding Gesture, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
             <StackPanel Visibility="{Binding IsTimer, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
@@ -2336,7 +2400,13 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- ===================== Services > First Words ===================== -->
+    <DataTemplate DataType="{x:Type vm:OverlayPage}">
+        <StackPanel Margin="24">
+            <TextBlock Text="Paste this URL into an OBS Browser Source on this computer. Use overlay.alert with a message in recipes." TextWrapping="Wrap" />
+            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" Margin="0,12" />
+            <Button Content="Test alert" Command="{Binding Test}" HorizontalAlignment="Left" />
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:FirstWordsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24">
@@ -2458,12 +2528,46 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:MeldSettings}">
+        <StackPanel>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <TextBlock Text="{Binding Status}" Margin="0,8" />
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Connect and reconnect automatically" Command="{Binding Connect}" />
+                <Button Content="Disconnect" Command="{Binding Disconnect}" Margin="8,0" />
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StreamlabsSettings}">
+        <StackPanel Margin="24">
+            <TextBlock Text="{Binding Title}" FontSize="24" />
+            <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap" Margin="0,12" />
+            <CheckBox Content="Connect automatically on this PC" IsChecked="{Binding Enabled}" />
+            <Button Command="{Binding Apply}" Content="Save and apply" HorizontalAlignment="Left" Margin="0,12" />
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ObsSettings}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <views:ObsPanel />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <!-- ===================== Settings ===================== -->
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
+                <TextBlock Text="OBS Studio" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <views:ObsPanel DataContext="{Binding Obs}" />
+                </Border>
                 <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>

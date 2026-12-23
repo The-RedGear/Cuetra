@@ -145,6 +145,10 @@ public sealed class Trigger
     /// <summary>For Command triggers: "!hello". Aliases also match.</summary>
     public string? Command { get; set; }
     public List<string>? Aliases { get; set; }
+    public CommandOptions? Options { get; set; }
+    public CommandMode Mode { get; set; } = CommandMode.Basic;
+    public CommandLocation Location { get; set; } = CommandLocation.Start;
+    public bool CaseSensitive { get; set; }
 
     /// <summary>Platform filter. "*" or empty means any platform.</summary>
     public string? Source { get; set; }
@@ -154,6 +158,7 @@ public sealed class Trigger
 
     /// <summary>For Timer triggers: the timer id, or "*" for any.</summary>
     public string? Timer { get; set; }
+    public string? Gesture { get; set; }
 
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
     public List<string>? Roles { get; set; }
@@ -183,6 +188,7 @@ public sealed class Cooldown
 /// </summary>
 public sealed class Step
 {
+    public int Weight { get; set; } = 1;
     public string Kind { get; set; } = "";
     public bool Enabled { get; set; } = true;
 

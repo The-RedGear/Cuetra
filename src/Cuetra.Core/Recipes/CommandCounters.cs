@@ -1,0 +1,52 @@
+using Cuetra.Core.Events;
+using Cuetra.Core.Storage;
+using Cuetra.Core.Viewers;
+
+namespace Cuetra.Core.Recipes;
+
+public sealed class CommandOptions
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public bool Deny { get; set; }
+    public List<string> Users { get; set; } = new();
+    public List<string> Groups { get; set; } = new();
+    public bool PersistCounter { get; set; }
+    public bool PersistUserCounter { get; set; }
+
+    public bool Allows(Actor? actor, ViewerGroups? groups)
+    {
+        if (actor?.HasRole(Roles.Broadcaster) == true) return true;
+        var listed = Users.Count + Groups.Count == 0 || actor != null &&
+            (Users.Any(u => string.Equals(u.TrimStart('@'), actor.Login, StringComparison.OrdinalIgnoreCase)) ||
+             Groups.Any(g => groups?.IsIn(actor, g) == true));
+        return listed != Deny;
+    }
+}
+
+public sealed class CommandCounters(string? directory = null)
+{
+    readonly object gate = new();
+    readonly Dictionary<string, Dictionary<string,long>> cache = new();
+
+    public long Update(string key, string? viewer, bool persist, bool preview = false)
+    {
+        lock (gate)
+        {
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+            var path = directory == null ? null : Path.Combine(directory, hash + ".json");
+            if (!cache.TryGetValue(key, out var values))
+                values = persist && path != null && File.Exists(path) ? AtomicFile.ReadJson<Dictionary<string,long>>(path) ?? new() : new();
+            var next = viewer == null ? 0 : values.GetValueOrDefault(viewer) + 1;
+            if (preview) return next;
+            if (viewer == null) values = new();
+            else values[viewer] = next;
+            if (path != null)
+            {
+                if (persist) AtomicFile.WriteJson(path, values);
+                else if (File.Exists(path)) File.Delete(path);
+            }
+            cache[key] = values;
+            return next;
+        }
+    }
+}

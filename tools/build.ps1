@@ -6,7 +6,7 @@ param([switch]$Run, [string]$Configuration = 'Debug')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-Push-Location $root
+Push-Location -LiteralPath $root
 try {
     dotnet build Cuetra.sln -c $Configuration
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }

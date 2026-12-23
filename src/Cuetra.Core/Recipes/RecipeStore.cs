@@ -156,8 +156,11 @@ public sealed partial class RecipeStore
         {
             var t = recipe.Triggers[i];
             if (t.Kind == TriggerKind.Command && string.IsNullOrWhiteSpace(t.Command)) issues.Add($"triggers[{i}]: command trigger needs 'command', for example \"!hello\".");
-            if (t.Kind == TriggerKind.Command && t.Command is { } c && c.Any(char.IsWhiteSpace)) issues.Add($"triggers[{i}]: command \"{c}\" cannot contain spaces.");
+            else if (t.Kind == TriggerKind.Command && CommandMatching.Validate(t) is { } issue) issues.Add($"triggers[{i}]: {issue}");
             if (t.Kind == TriggerKind.Timer && string.IsNullOrWhiteSpace(t.Timer)) issues.Add($"triggers[{i}]: timer trigger needs 'timer', the timer id (or \"*\" for any).");
+            if (t.Kind == TriggerKind.Event && string.Equals(t.Type, Hotkey.Type, StringComparison.OrdinalIgnoreCase) && Hotkey.Parse(t.Gesture) is null)
+                issues.Add($"triggers[{i}]: Key Press needs a gesture. {Hotkey.Hint}");
+
             if (t.Kind == TriggerKind.Event && string.IsNullOrWhiteSpace(t.Type)) issues.Add($"triggers[{i}]: event trigger needs 'type', for example \"raid\".");
         }
         if (recipe.Steps.Count == 0) issues.Add("Has no steps.");

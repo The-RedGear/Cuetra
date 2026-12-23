@@ -7,6 +7,56 @@ namespace Cuetra.Core.Tests;
 /// <summary>The desktop view models, driven without any UI.</summary>
 public class PresentationTests
 {
+    [Fact]
+    public async Task Connections_menu_and_sidebar_share_the_OBS_session()
+    {
+        var (session, shell, _, d) = await Open();
+        using (d) await using (session)
+        {
+            shell.OpenConnections.Execute(null);
+            var hub = Assert.IsType<HubViewModel>(shell.Current);
+            var meld = hub.Items.Single(i => i.Title == "Meld Studio").Target;
+            Assert.Contains(meld, shell.Nav.Single(n => n.Title == "Platforms").Children);
+            shell.Go(meld);
+            Assert.Same(session.Meld, shell.Current);
+            var obs = hub.Items.Single(i => i.Title == "OBS Studio").Target;
+            Assert.Contains(obs, shell.Nav.Single(n => n.Title == "Platforms").Children);
+            shell.Go(obs);
+            Assert.Same(session.Obs, shell.Current);
+            Assert.Same(shell.Settings.Obs, shell.Current);
+        }
+    }
+
+    [Fact]
+    public async Task Viewer_profile_round_trips_by_identity_from_both_actions()
+    {
+        var (session, _, ui, d) = await Open();
+        using (d) await using (session)
+        {
+            var page = new ViewersViewModel(session, ui);
+            var row = new ViewerRow(1, "sam", "twitch", "42", 0);
+            session.Host.Variables.SetViewer(new("twitch", "42"), "sam", "color", "blue");
+            ui.Answers.Enqueue(dialog =>
+            {
+                var profile = Assert.IsType<ViewerProfileDialog>(dialog);
+                Assert.Contains("color: blue", profile.Details);
+                profile.Notes = "local";
+                profile.Fields = "Pet: dog\npet: cat";
+                profile.Ok.Execute(null);
+                Assert.NotNull(profile.Error);
+                profile.Fields = "Pet: dog";
+                profile.Ok.Execute(null);
+                Assert.True(profile.Accepted);
+            });
+            page.OpenProfile.Execute(row);
+            page.MenuFor(row with { Name = "new" })!.Single(m => m.Header == "Open profile").Command!.Execute(null);
+            var saved = Assert.IsType<ViewerProfileDialog>(ui.Dialogs.Last());
+            Assert.Equal("local", saved.Notes);
+            Assert.Equal("Pet: dog", saved.Fields);
+            Assert.Empty(new ViewerProfileDialog(session, row with { Platform = "other" }).Notes);
+        }
+    }
+
     internal sealed class FakeShell : IShellServices
     {
         public List<string> Opened { get; } = new();
@@ -65,7 +115,8 @@ public class PresentationTests
             Assert.Equal(new[] { "Home", "Recipes & Queues", "Commands", "Platforms", "Services", "Viewers" }, shell.Nav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes & Queues");
             Assert.Equal(new[] { "Recipes", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Timers", "First Words", "Currencies", "Console" }, shell.Nav.Single(n => n.Title == "Services").Children.Select(c => c.Title));
+            Assert.Same(session.Streamlabs, shell.Nav.Single(n => n.Title == "Platforms").Children.Single(n => n.Title == "Streamlabs Desktop").Page);
+            Assert.Equal(new[] { "Timers", "First Words", "Browser alerts", "Currencies", "Console" }, shell.Nav.Single(n => n.Title == "Services").Children.Select(c => c.Title));
 
             shell.Navigate.Execute(recipes);
             Assert.True(recipes.IsExpanded);
@@ -183,6 +234,44 @@ public class PresentationTests
             shell.Recipes.Selected = shell.Recipes.Items.Single(r => r.Id == "coins");
             shell.Recipes.Test.Execute(null);
             await Until(() => shell.Recipes.LastResult?.Contains("ran 2 step(s)") == true);
+        }
+    }
+
+    [Fact]
+    public async Task History_replays_simulations_and_confirms_live_runs_and_clear()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Run History").Page;
+            var runtime = session.Host.Runtime;
+            await session.Host.SimulateChatAsync("Viewer", "!hello");
+            await runtime.DrainAsync();
+            var first = runtime.History.Recent().First();
+            void Replay() => page.MenuFor(page.Items.First())!.Single(m => m.Header == "Requeue").Command!.Execute(null);
+            Replay();
+            await runtime.DrainAsync();
+            Assert.Empty(ui.Dialogs);
+            Assert.True(page.Items.First().Simulated);
+            Assert.Equal(first.User, page.Items.First().User);
+            Assert.NotEqual(first.RunId, page.Items.First().RunId);
+            await runtime.RunAsync(first.RecipeId);
+            var live = page.Items.First();
+            Replay();
+            Assert.Single(ui.Dialogs);
+            Assert.Equal(live, page.Items.First());
+            ui.Answers.Enqueue(dialog => dialog.Ok.Execute(null));
+            Replay();
+            await runtime.DrainAsync();
+            Assert.NotEqual(live.RunId, page.Items.First().RunId);
+            Assert.False(page.Items.First().Simulated);
+            page.ClearHistory.Execute(null);
+            Assert.NotEmpty(page.Items);
+            ui.Answers.Enqueue(dialog => dialog.Ok.Execute(null));
+            page.ClearHistory.Execute(null);
+            Assert.Empty(page.Items);
+            Assert.Empty(runtime.History.Recent());
+            Assert.False(runtime.History.Requeue(first.RunId));
         }
     }
 

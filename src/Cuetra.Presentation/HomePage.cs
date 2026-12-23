@@ -50,6 +50,7 @@ public sealed record AccentChoice(string Name, string Hex);
 
 public sealed class SettingsViewModel : PageViewModel
 {
+    public ObsSettings Obs => _s.Obs;
     readonly AppSession _s;
     readonly ShellViewModel _shell;
     string? _message;

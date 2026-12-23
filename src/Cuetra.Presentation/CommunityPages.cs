@@ -123,6 +123,16 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus
     }
 }
 
+public sealed class OverlayPage(AppSession session) : PageViewModel
+{
+    public override string Title => "Browser alerts";
+    public string Url => session.Host.Overlay.Url;
+    public RelayCommand Test => new(() => {
+        session.Host.Overlay.Show("Cuetra test alert");
+        session.Host.Activity.Info("overlay", "Test alert shown for five seconds.");
+    });
+}
+
 public sealed class FirstWordsRuleRow : ObservableObject
 {
     string _group;

@@ -36,6 +36,9 @@ public partial class App : Application
             return;
         }
 
+        var sound = new DesktopSound(Dispatcher, message => host.Activity.Error("Sound", message));
+        host.Sound.Execute = sound.ExecuteAsync;
+        Dispatcher.ShutdownStarted += (_, _) => sound.Stop();
         _session = new AppSession(host);
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
@@ -46,6 +49,7 @@ public partial class App : Application
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;
+        window.SourceInitialized += (_, _) => WindowsHotkeys.Attach(window, host);
         window.Show();
 
         await _session.StartAsync();

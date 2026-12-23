@@ -31,6 +31,10 @@ public class StepEditingTests
                 Assert.Contains("Fill in Message", e.Error);
                 e.Fields.Single(f => f.Spec.Name == "text").Value = "Second hello, %user%";
                 e.Fields.Single(f => f.Spec.Name == "reply").BoolValue = true;
+                e.Weight = "0";
+                e.Ok.Execute(null);
+                Assert.Contains("positive", e.Error);
+                e.Weight = "3";
                 e.Ok.Execute(null);
             });
             page.PickStep.Execute(null);
@@ -39,6 +43,7 @@ public class StepEditingTests
             var steps = session.Host.Runtime.Find("hello")!.Steps;
             Assert.Equal("Second hello, %user%", steps.Last().Arg("text"));
             Assert.Equal("true", steps.Last().Arg("reply"));
+            Assert.Equal(3, steps.Last().Weight);
             Assert.Equal("Send message", page.Steps.Last().Title);
         }
     }

@@ -24,6 +24,7 @@ public class CatalogTests
             var step = new Step { Kind = info.Kind };
             foreach (var a in info.Args.Where(a => a.Required || a.Default is not null))
                 step.Args[a.Name] = a.Default ?? (a.Kind == ArgKind.Number ? "1" : "x");
+            if (info.Kind == "sound.play") step.Args["path"] = @"C:\Sounds\alert.wav";
             if (info.Kind == "if") step.Args["right"] = "x";
             Assert.True(registry.Validate(new[] { step }).Count == 0, $"{info.Kind}: {string.Join("; ", registry.Validate(new[] { step }))}");
         }
@@ -63,11 +64,12 @@ public class AllTriggersTests
     [Fact]
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
-        // 9 built in, plus the 439 more from docs/streamerbot-triggers.md. 102 of those arrive live
-        // (Twitch chat, Twitch EventSub, Cuetra itself); the rest are simulate only for now.
+        // 9 built in, plus 439 from docs/streamerbot-triggers.md.
         Assert.Equal(448, Catalog.Triggers.Count);
-        Assert.Equal(337, Catalog.Triggers.Count(t => !t.Live));
-        Assert.Equal(102, Catalog.Triggers.Count(t => t.Via is not null));
+        Assert.Equal(318, Catalog.Triggers.Count(t => !t.Live));
+        Assert.Equal(121, Catalog.Triggers.Count(t => t.Via is not null));
+        Assert.Equal(3, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
+        Assert.Equal(9, Catalog.Triggers.Count(t => t.Via == "obs-websocket"));
         Assert.Equal(Catalog.Triggers.Count, Catalog.Triggers.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(Catalog.Triggers.Where(t => !t.Live), t => Assert.False(string.IsNullOrEmpty(t.Group)));
 

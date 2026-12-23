@@ -19,7 +19,7 @@ public sealed class TriggerItem : IHasMenu
         Kind = d.Kind;
         What = d.What;
         Source = d.Source;
-        Criteria = d.Criteria;
+        Criteria = trigger.Gesture ?? d.Criteria;
         var info = Catalog.TriggerFor(trigger);
         Category = info?.Group is { } g ? $"{info.Category} > {g}" : info?.Category ?? "Core";
         Type = info?.Title ?? trigger.Type ?? d.Kind;
@@ -500,7 +500,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         if (Selected is null) return;
         var trigger = info.Create();
         // Triggers that need nothing typed in (raid, sub, any event) go straight in.
-        if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage)
+        if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage or Hotkey.Type)
         {
             var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true);
             _ui.ShowDialog(dialog);
@@ -514,7 +514,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     internal void EditTrigger(TriggerItem item)
     {
         if (Selected is null) return;
-        var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false);
+        var key = RecipeRuntime.CounterKey(Selected.Id, item.Trigger);
+        var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false)
+        {
+            Reset = users => _s.Host.Runtime.Counters.Update(key + (users ? ":users" : ":total"), null, false)
+        };
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         ChangeSelected(r =>
@@ -696,6 +700,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         _registry = registry;
         _isNew = isNew;
         _enabled = step.Enabled;
+        Weight = step.Weight.ToString(CultureInfo.InvariantCulture);
         var specs = info?.Args ?? Array.Empty<ArgSpec>();
         Fields = specs.Select(a => new ArgField(a, step.Arg(a.Name) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : null), a.Kind switch
         {
@@ -721,6 +726,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public string VariablesHint => "Any text can use %variables%, like %user% or %global.deaths%.";
 
+    public string Weight { get; set; }
     public Step? Result { get; private set; }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is ArgRow a
@@ -729,7 +735,9 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
 
     protected override bool TryAccept()
     {
-        var step = new Step { Kind = _original.Kind, Enabled = Enabled, Then = _original.Then, Else = _original.Else, Steps = _original.Steps };
+        if (!int.TryParse(Weight, NumberStyles.Integer, CultureInfo.InvariantCulture, out var weight) || weight < 1)
+        { Error = "Random weight must be a positive whole number."; return false; }
+        var step = new Step { Kind = _original.Kind, Weight = weight, Enabled = Enabled, Then = _original.Then, Else = _original.Else, Steps = _original.Steps };
         foreach (var f in Fields)
         {
             var v = f.Value.Trim();
@@ -767,6 +775,19 @@ public sealed class TriggerEditorDialog : DialogViewModel
     readonly TriggerInfo? _info;
     readonly bool _isNew;
     string _command, _aliases, _timer, _type, _source, _textContains;
+    public bool Deny { get; set; }
+    public bool PersistTotal { get; set; }
+    public bool PersistUsers { get; set; }
+    public string UserList { get; set; } = "";
+    public string GroupList { get; set; } = "";
+    public Action<bool>? Reset { get; init; }
+    public RelayCommand ResetTotal => new(() => ClearCounts(false), () => Reset != null);
+    public RelayCommand ResetUsers => new(() => ClearCounts(true), () => Reset != null);
+    void ClearCounts(bool users)
+    {
+        try { Reset?.Invoke(users); Error = users ? "User counters reset." : "Command counter reset."; }
+        catch (Exception e) { Error = "Could not reset counters: " + e.Message; }
+    }
     bool _enabled, _ignoreBots, _mod, _vip, _sub;
 
     public TriggerEditorDialog(Trigger trigger, TriggerInfo? info, EditorChoices choices, bool isNew)
@@ -775,9 +796,21 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _info = info;
         _isNew = isNew;
         _command = trigger.Command == "!" && isNew ? "!" : trigger.Command ?? "";
-        _aliases = string.Join(" ", trigger.Aliases ?? new());
+        Mode = trigger.Mode;
+        Location = trigger.Location;
+        CaseSensitive = trigger.CaseSensitive;
+        _aliases = string.Join(Mode == CommandMode.Regex ? Environment.NewLine : " ", trigger.Aliases ?? new());
+        if (trigger.Options is { } options)
+        {
+            Deny = options.Deny;
+            PersistTotal = options.PersistCounter;
+            PersistUsers = options.PersistUserCounter;
+            UserList = string.Join(", ", options.Users);
+            GroupList = string.Join(", ", options.Groups);
+        }
         _timer = trigger.Timer ?? "*";
         _type = trigger.Type ?? "";
+        Gesture = trigger.Gesture ?? "";
         _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
         _textContains = trigger.TextContains ?? "";
         _enabled = trigger.Enabled;
@@ -800,6 +833,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     /// <summary>Shown for triggers Cuetra does not receive live yet.</summary>
     public string? LiveNote => _info switch
     {
+        { Via: "meld-webchannel" } => "Connect Meld Studio under Platforms on this computer.",
+        { Via: "obs-websocket" } => "Connect OBS Studio in Settings to receive this live.",
         { Live: false } i => $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built.",
         { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Platforms > Twitch so Cuetra can ask Twitch for it.",
         _ => null,
@@ -813,15 +848,22 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool IsTimer => _original.Kind == TriggerKind.Timer;
     public bool IsEvent => _original.Kind == TriggerKind.Event;
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first";
-    public bool HasViewer => !IsTimer;
+    public bool HasViewer => !IsTimer && !IsHotkey;
     public IReadOnlyList<string> Timers { get; }
     public IReadOnlyList<string> EventTypes => EventTypeChoices;
     public IReadOnlyList<string> Sources => SourceChoices;
 
     public string Command { get => _command; set => Set(ref _command, value); }
     public string Aliases { get => _aliases; set => Set(ref _aliases, value); }
+    public CommandMode[] Modes => Enum.GetValues<CommandMode>();
+    public CommandLocation[] Locations => Enum.GetValues<CommandLocation>();
+    public CommandMode Mode { get; set; }
+    public CommandLocation Location { get; set; }
+    public bool CaseSensitive { get; set; }
     public string Timer { get => _timer; set => Set(ref _timer, value); }
-    public string Type { get => _type; set { if (Set(ref _type, value)) Raise(nameof(HasText)); } }
+    public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
+    public string Gesture { get; set; } = "";
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -839,10 +881,21 @@ public sealed class TriggerEditorDialog : DialogViewModel
         {
             var cmd = Command.Trim();
             if (cmd.Length == 0 || cmd == "!") { Error = "Type the command, like !hello."; return false; }
-            if (cmd.Any(char.IsWhiteSpace)) { Error = "A command is one word, without spaces."; return false; }
+            t.Mode = Mode;
+            t.Location = Location;
+            t.CaseSensitive = CaseSensitive;
             t.Command = cmd;
-            var aliases = Aliases.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var separators = Mode == CommandMode.Regex ? "\r\n" : " ,\r\n\t";
+            var aliases = Aliases.Split(separators.ToCharArray(), StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
             t.Aliases = aliases.Count > 0 ? aliases : null;
+            const StringSplitOptions split = StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries;
+            t.Options = new CommandOptions
+            {
+                Id = _original.Options?.Id ?? _original.Command ?? Guid.NewGuid().ToString("N"),
+                Deny = Deny, Users = UserList.Split(',', split).ToList(), Groups = GroupList.Split(',', split).ToList(),
+                PersistCounter = PersistTotal, PersistUserCounter = PersistUsers
+            };
+            if (CommandMatching.Validate(t) is { } error) { Error = error; return false; }
         }
         if (IsTimer)
         {
@@ -853,6 +906,15 @@ public sealed class TriggerEditorDialog : DialogViewModel
         {
             if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
             t.Type = Type.Trim();
+        }
+        if (IsHotkey)
+        {
+            if (Hotkey.Parse(Gesture) is not { } chord) { Error = Hotkey.Hint; return false; }
+            t.Source = "cuetra";
+            t.Type = Hotkey.Type;
+            t.Gesture = chord.ToString();
+            Result = t;
+            return true;
         }
         t.Source = Source is "Any" or "" ? null : Source.Trim();
         if (HasText && TextContains.Trim().Length > 0) t.TextContains = TextContains.Trim();

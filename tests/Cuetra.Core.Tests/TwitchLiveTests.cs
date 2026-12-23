@@ -158,7 +158,8 @@ public class EventSubTests
         Assert.Equal(1, One("hype-train.level-up").Data["prevLevel"]);
         Assert.Equal(("Celeste", 30), ((string)One("polls.poll-completed").Data["poll.choice1.title"]!, (int)One("polls.poll-completed").Data["poll.choice1.votes"]!));
         Assert.Equal(42, One("channel.viewer-count-update").Data["viewerCount"]);
-        Assert.Equal("connections.broadcaster-eventsub-connected", list[0].Type);
+        // Helix polls viewer counts independently of the EventSub socket.
+        Assert.Equal("connections.broadcaster-eventsub-connected", list.First(e => e.Type != "channel.viewer-count-update").Type);
 
         // Every type it can raise is a live trigger in the list.
         Assert.All(list, e => Assert.True(Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = e.Type, Source = "twitch" })?.Via == "twitch-eventsub", e.Type));

@@ -10,18 +10,27 @@ public sealed class AppSession : IAsyncDisposable
     public AppSession(ShowHost host, TwitchIntegration? twitch = null)
     {
         Host = host;
+        Meld = new MeldSettings(host);
+        Obs = new ObsSettings(host);
+        Streamlabs = new(host);
         Twitch = twitch ?? new TwitchIntegration(host);
         Commands = new ConsoleCommands(host);
     }
 
     public ShowHost Host { get; }
     public TwitchIntegration Twitch { get; }
+    public MeldSettings Meld { get; }
+    public ObsSettings Obs { get; }
+    public StreamlabsSettings Streamlabs { get; }
     public ConsoleCommands Commands { get; }
 
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
     public async Task StartAsync()
     {
+        Meld.Start();
+        Obs.Start();
+        Streamlabs.Start();
         if (Twitch.Settings.AutoConnect && Twitch.EffectiveChannel.Length > 0)
         {
             try { await Twitch.ConnectAsync(); }
@@ -38,6 +47,9 @@ public sealed class AppSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await Streamlabs.DisposeAsync().ConfigureAwait(false);
+        await Meld.DisposeAsync().ConfigureAwait(false);
+        await Obs.DisposeAsync().ConfigureAwait(false);
         await Twitch.DisposeAsync().ConfigureAwait(false);
         await Host.DisposeAsync().ConfigureAwait(false);
     }
@@ -224,10 +236,12 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var historyNode = new NavNode("Run History", Glyphs.History, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch);
+        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
+        var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
         var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
         var groupsNode = new NavNode("Viewer Groups", Glyphs.People, new ViewerGroupsViewModel(session, ui));
@@ -240,9 +254,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
         var recipesGroup = new NavNode("Recipes & Queues", Glyphs.Recipes, recipesHub, recipesNode, queuesNode, historyNode, simulateNode);
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
-        var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, twitchNode);
+        var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs);
+        var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
+        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Meld Studio", "Control recording and streaming on this computer.", meldNode));
+        var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, meldNode, twitchNode, obsNode, slobsNode);
+        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Streamlabs Desktop", "React to scene changes and control audio on this PC.", slobsNode));
         // Same order as Streamer.bot: actions, commands, platforms, then services and people.
-        var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, currenciesNode, consoleNode) { SeparatorBefore = true };
+        var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, overlayNode, currenciesNode, consoleNode) { SeparatorBefore = true };
         var viewersHub = new HubViewModel("Viewers", "Everyone in your chat, and the groups you sort them into.");
         var viewersNode = new NavNode("Viewers", Glyphs.People, viewersHub, viewerListNode, groupsNode);
         // User Data has no sidebar entry: it is a shortcut row in Settings.
@@ -256,9 +274,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Simulate, "Simulate", "Fire a fake command, raid, sub or timer and see exactly which recipes react.", simulateNode),
         });
         platformsHub.Items.Add(new HubItem(Glyphs.Twitch, "Twitch", "Sign in, add a bot account, and react to subs and raids.", twitchNode));
+        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "OBS Studio", "Connect OBS and trigger recipes when scenes, recording or streaming change.", obsNode));
         servicesHub.Items.AddRange(new[]
         {
             new HubItem(Glyphs.Timer, "Timers", "Countdowns, stopwatches and schedules that recipes can start and react to.", timersNode),
+            new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS.", overlayNode),
             new HubItem(Glyphs.Chat, "First Words", "Greet each viewer's first message of the stream, differently per group.", firstWordsNode),
             new HubItem(Glyphs.Coin, "Currencies", "Cog Coins and any other points your viewers earn and spend.", currenciesNode),
             new HubItem(Glyphs.Console, "Console", "Everything happening, live, and a command line to drive Cuetra.", consoleNode),
@@ -300,7 +320,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenChat = new RelayCommand(() => ui.ShowWindow(Chat, "Cuetra Chat", 460, 720));
         OpenActivity = new RelayCommand(() => ui.ShowWindow(Activity, "Cuetra Activity", 760, 760));
         OpenSimulate = new RelayCommand(() => Go(simulateNode));
-        OpenConnections = new RelayCommand(() => Go(twitchNode));
+        OpenConnections = new RelayCommand(() => Go(platformsGroup));
         OpenImport = new RelayCommand(() => Show(Import));
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
 

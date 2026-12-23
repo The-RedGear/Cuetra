@@ -46,6 +46,20 @@ public sealed class RecipeRuntime : IAsyncDisposable
         _time = time ?? TimeProvider.System;
     }
 
+    public Viewers.ViewerGroups? Groups { get; init; }
+    public CommandCounters Counters { get; init; } = new();
+    public static string CounterKey(string recipeId, Trigger t) => recipeId + ":" + (t.Options?.Id ?? t.Command);
+
+    Dictionary<string, object?> Count(string recipeId, Trigger? t, ShowEvent ev, Dictionary<string, object?> vars, bool preview)
+    {
+        if (t?.Kind != TriggerKind.Command) return vars;
+        var key = CounterKey(recipeId, t);
+        var viewer = ev.Actor is { } a ? a.Platform + ":" + (string.IsNullOrEmpty(a.UserId) ? a.Login.ToLowerInvariant() : a.UserId) : "anonymous";
+        vars["counter"] = Counters.Update(key + ":total", "all", t.Options?.PersistCounter == true, preview);
+        vars["userCounter"] = Counters.Update(key + ":users", viewer, t.Options?.PersistUserCounter == true, preview);
+        return vars;
+    }
+
     public ActivityLog Activity { get; }
     public ChatHub Chat { get; }
     public PointsLedger Points { get; }
@@ -129,7 +143,10 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var q = new Dictionary<string, QueueDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var queue in queues ?? Array.Empty<QueueDefinition>()) q[queue.Name] = queue;
         _snapshot = new Snapshot(r, q);
+        RecipesLoaded?.Invoke();
     }
+
+    public event Action? RecipesLoaded;
 
     /// <summary>Called for every ShowEvent. Returns once matching runs are queued, not when they finish.</summary>
     public Task HandleEventAsync(ShowEvent ev, CancellationToken ct = default)
@@ -150,6 +167,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     continue;
                 }
 
+                if (trigger.Kind == TriggerKind.Command && trigger.Options?.Allows(ev.Actor, Groups) == false)
+                {
+                    if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: command permission denied for {who}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
                 if (!PassCooldown(recipe, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
@@ -157,7 +179,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     break;
                 }
 
-                Enqueue(recipe, ev, TriggerMatcher.BuildVars(ev, trigger), ev.Simulated);
+                var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
+                try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && !SimulationsAffectStats); }
+                catch (Exception ex)
+                {
+                    Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated);
+                    break;
+                }
+                Enqueue(recipe, ev, vars, ev.Simulated);
                 break; // one run per recipe per event, even if several triggers match
             }
         }
@@ -200,12 +229,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (recipe is null)
             return Task.FromResult(new RunResult("", recipeId, false, false, $"No recipe with id '{recipeId}' is loaded.", TimeSpan.Zero, 0));
         var ev = Simulation.EventFor(scenario);
-        // If the message starts with one of the recipe's commands, fill %command%, %input0% and friends.
+        // Use live command matching for simulated input too.
         var first = ev.Text is { } t ? TriggerMatcher.FirstWord(t.Trim()) : "";
         var command = recipe.Triggers.FirstOrDefault(tr => tr.Kind == TriggerKind.Command
-            && (string.Equals(tr.Command, first, StringComparison.OrdinalIgnoreCase) || tr.Aliases?.Contains(first, StringComparer.OrdinalIgnoreCase) == true));
+            && CommandMatching.Find(tr, ev.Text ?? "") != null);
         var hint = command ?? (first.StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null);
-        var vars = TriggerMatcher.BuildVars(ev, hint);
+        var vars = Count(recipeId, command, ev, TriggerMatcher.BuildVars(ev, hint), true);
         foreach (var (k, v) in scenario.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
         return RunAsync(recipeId, vars, ev, simulated: true);
     }
@@ -214,7 +243,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger)
     {
         var ev = Simulation.EventFor(trigger);
-        return RunAsync(recipeId, TriggerMatcher.BuildVars(ev, trigger), ev, simulated: true);
+        return RunAsync(recipeId, Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true), ev, simulated: true);
     }
 
     public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)
@@ -273,8 +302,21 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var work = new QueuedRun(runId, recipe, ev, vars, simulated, tcs);
         if (!recipe.ExcludeFromHistory)
+        {
+            var inputs = new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
+            var recipeId = recipe.Id;
             History.Queued(new RunRecord(runId, recipe.Id, recipe.Name, recipe.Queue, RunState.Queued,
-                vars.GetValueOrDefault("userName")?.ToString(), simulated, _time.GetUtcNow(), null, null, 0, null, ev?.Id));
+                vars.GetValueOrDefault("userName")?.ToString(), simulated, _time.GetUtcNow(), null, null, 0, null, ev?.Id)
+                { QueuedVariables = RunHistory.Snapshot(inputs) }, () =>
+            {
+                if (Find(recipeId) is not { Enabled: true } current)
+                {
+                    Activity.Error("recipe", $"Cannot requeue {recipeId}: recipe is missing or disabled.", simulated: simulated);
+                    return;
+                }
+                _ = Enqueue(current, ev, new(inputs, StringComparer.OrdinalIgnoreCase), simulated);
+            });
+        }
 
         var key = Interlocked.Increment(ref _runCounter);
         _inFlight[key] = tcs.Task;
@@ -321,8 +363,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var steps = recipe.Steps.Where(s => s.Enabled).ToList();
         if (recipe.Random && steps.Count > 0)
         {
-            int pick;
-            lock (Rng) pick = Rng.Next(steps.Count);
+            var total = steps.Sum(s => (long)Math.Max(1, s.Weight));
+            var rng = Rng;
+            long ticket;
+            lock (rng) ticket = total <= int.MaxValue ? rng.Next((int)total) : rng.NextInt64(total);
+            var pick = 0;
+            while ((ticket -= Math.Max(1, steps[pick].Weight)) >= 0) pick++;
             Activity.Info("recipe", $"{recipe.Name}: picked step {pick + 1} of {steps.Count} at random ({steps[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
             steps = new List<Step> { steps[pick] };
         }
@@ -358,21 +404,21 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             var outcome = await RunRecipeStepsAsync(run.Recipe, ctx).ConfigureAwait(false);
             result = new RunResult(run.RunId, run.Recipe.Id, true, outcome == StepOutcome.Stop, null, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null);
+            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Snapshot(ctx.Vars));
             Activity.Info("recipe", $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             var why = _shutdown.IsCancellationRequested ? "Cuetra is shutting down" : $"it ran longer than {RunTimeout.TotalSeconds:0}s";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, $"Cancelled because {why}.", sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error);
+            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error, RunHistory.Snapshot(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} cancelled because {why}.", run.RunId, simulated: run.Simulated);
         }
         catch (Exception ex)
         {
             var msg = ex is StepException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, msg, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg);
+            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Snapshot(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, simulated: run.Simulated);
         }
         run.Completion.TrySetResult(result);

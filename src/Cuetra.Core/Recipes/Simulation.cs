@@ -39,6 +39,8 @@ public static class Simulation
     /// <summary>The event a trigger reacts to, with sample values (a raid of 10, a 1 month sub).</summary>
     public static ShowEvent EventFor(Trigger t) => t.Kind switch
     {
+        TriggerKind.Event when t.Type == Hotkey.Type && Hotkey.Parse(t.Gesture) is { } chord => chord.Pressed() with { Simulated = true },
+
         TriggerKind.Command => Chat("Tester", t.Roles, t.Command ?? "!test", new()),
         TriggerKind.Timer => new ShowEvent
         {

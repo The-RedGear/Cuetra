@@ -15,6 +15,10 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
     public QueuesViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
+        PauseAll = new RelayCommand(_ => PauseQueues());
+        SaveQueue = new RelayCommand(_ => Save());
+        NewQueue = new RelayCommand(_ => Edit(null));
+        ResumeAll = new RelayCommand(_ => ResumeQueues());
         s.Host.Runtime.QueuesChanged += () => ui.Post(Refresh);
         s.Host.Runtime.History.Changed += _ => ui.Post(Refresh);
         s.Host.RecipesReloaded += _ => ui.Post(Refresh);
@@ -24,6 +28,67 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
     public override string Title => "Queues";
     public override string? Subtitle => "Recipes on a blocking queue run one at a time, in order. Right-click a queue to pause it: its recipes wait until you resume, except ones set to Always Run.";
     public ObservableCollection<QueueRow> Items { get; } = new();
+    public RelayCommand PauseAll { get; }
+    public RelayCommand ResumeAll { get; }
+    public RelayCommand SaveQueue { get; }
+    public RelayCommand NewQueue { get; }
+    string? _original;
+    string _name = "", _message = "";
+    bool _blocking;
+    public string QueueName { get => _name; set => Set(ref _name, value); }
+    public bool Blocking { get => _blocking; set => Set(ref _blocking, value); }
+    public string Message { get => _message; private set => Set(ref _message, value); }
+
+    public void Edit(QueueRow? row)
+    {
+        _original = row?.Name;
+        QueueName = _original ?? "";
+        Blocking = row?.Mode == "Blocking";
+        Message = row == null ? "" : $"Editing {row.Name}";
+    }
+
+    void Save()
+    {
+        var name = QueueName.Trim();
+        if (name.Length == 0 || name.Any(char.IsControl)) { Message = "Enter a queue name without control characters."; return; }
+        var host = _s.Host;
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        try
+        {
+            var data = host.Store.LoadAll();
+            if (data.Problems.Any(p => p.File == RecipeStore.QueuesFile)) { Message = "Fix _queues.json before saving queues."; return; }
+            var queues = data.Queues.ToList();
+            var index = queues.FindIndex(q => comparer.Equals(q.Name, _original));
+            if (!comparer.Equals(name, _original))
+            {
+                if (queues.Any(q => comparer.Equals(q.Name, name))) { Message = "That queue already exists. Right-click it to edit."; return; }
+                if (_original != null && (index < 0 || comparer.Equals(_original, "default") || host.Runtime.IsPaused(_original) || data.Recipes.Any(r => comparer.Equals(r.Queue, _original))))
+                { Message = "Only unused, unpaused custom queues can be renamed."; return; }
+            }
+            var definition = new QueueDefinition { Name = name, Blocking = Blocking };
+            if (index < 0) queues.Add(definition);
+            else queues[index] = definition;
+            host.Store.SaveQueues(queues);
+            host.ReloadRecipes();
+            Edit(null);
+            Message = $"Saved {name}.";
+        }
+        catch (Exception ex) { Message = $"Could not update queues: {ex.Message}"; }
+    }
+
+    void PauseQueues()
+    {
+        var runtime = _s.Host.Runtime;
+        var names = Items.Select(q => q.Name).Concat(runtime.Recipes.Select(r => r.Queue))
+            .Append("default").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var name in names) runtime.PauseQueue(name);
+    }
+
+    void ResumeQueues()
+    {
+        var runtime = _s.Host.Runtime;
+        foreach (var name in runtime.PausedQueues) runtime.ResumeQueue(name);
+    }
 
     void Refresh()
     {
@@ -38,11 +103,22 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
             q.Paused
                 ? MenuEntry.Do("Resume", () => _s.Host.Runtime.ResumeQueue(q.Name), Glyphs.Play)
                 : MenuEntry.Do("Pause", () => _s.Host.Runtime.PauseQueue(q.Name), "\uE769"),
+            MenuEntry.Do("Edit queue", () => Edit(q), Glyphs.Edit),
+            MenuEntry.Do("Pause all queues", PauseQueues, "\uE769"),
+            MenuEntry.Do("Resume all queues", ResumeQueues, Glyphs.Play),
         }
         : null;
 }
 
 public sealed record RunRow(string RunId, string Name, string State, string Level, int Steps, string Duration, string Queue, string User, string QueuedAt, string StartedAt, string CompletedAt, string Error, bool Simulated);
+
+public sealed class RunVariablesDialog(string title, string text) : DialogViewModel
+{
+    public override string Title => title;
+    public override string OkText => "Close";
+    public string Text => text;
+    protected override bool TryAccept() => true;
+}
 
 public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
 {
@@ -53,15 +129,52 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
 
     public RunHistoryViewModel(AppSession s, IShellServices ui)
     {
+        _history = s.Host.Runtime.History;
+        ClearHistory = new RelayCommand(_ =>
+        {
+            var dialog = new ConfirmDialog("Clear history", "Remove finished runs? Queued and running recipes will continue.", "Clear");
+            ui.ShowDialog(dialog);
+            if (dialog.Accepted) _history.Clear();
+        });
+        _history.Cleared += () => ui.Post(() =>
+        {
+            Items.Clear();
+            foreach (var run in _history.Recent()) Items.Add(ToRow(run));
+        });
         _menuUi = ui;
         _ui = ui;
         foreach (var r in s.Host.Runtime.History.Recent()) Items.Add(ToRow(r));
-        s.Host.Runtime.History.Changed += r => ui.Post(() => Upsert(r));
+        _history.Changed += r => ui.Post(() =>
+        {
+            if (_history.Recent().Contains(r)) Upsert(r);
+        });
+    }
+
+    readonly RunHistory _history;
+    public RelayCommand ClearHistory { get; }
+
+    void Requeue(RunRow row)
+    {
+        if (!row.Simulated)
+        {
+            var dialog = new ConfirmDialog("Requeue live run", $"Run {row.Name} again? This will perform real actions.", "Requeue");
+            _ui.ShowDialog(dialog);
+            if (!dialog.Accepted) return;
+        }
+        _history.Requeue(row.RunId, confirmedLive: !row.Simulated);
     }
 
     public override string Title => "Run History";
     public override string? Subtitle => "Newest first. Open Activity and filter by run id for every step of a run.";
     public ObservableCollection<RunRow> Items { get; } = new();
+
+    void Inspect(RunRow row, bool final)
+    {
+        var run = _history.Recent().FirstOrDefault(x => x.RunId == row.RunId);
+        var text = final ? run?.FinalVariables : run?.QueuedVariables;
+        _menuUi.ShowDialog(new RunVariablesDialog(final ? "Variables after execution" : "Variables when queued",
+            text ?? "No snapshot is available for this run."));
+    }
 
     void Upsert(RunRecord r)
     {
@@ -97,6 +210,10 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
     {
         RunRow r => new[]
         {
+            MenuEntry.Do("Variables when queued", () => Inspect(r, false)),
+            MenuEntry.Do("Variables after execution", () => Inspect(r, true),
+                enabled: _history.Recent().Any(x => x.RunId == r.RunId && x.FinalVariables != null)),
+            MenuEntry.Do("Requeue", () => Requeue(r), enabled: r.CompletedAt.Length > 0),
             MenuEntry.Do("Copy run id", () => _menuUi.CopyText(r.RunId), Glyphs.Copy),
             MenuEntry.Do("Copy error", () => _menuUi.CopyText(r.Error), Glyphs.Copy, r.Error.Length > 0),
         },

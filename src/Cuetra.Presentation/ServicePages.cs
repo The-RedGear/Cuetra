@@ -264,6 +264,10 @@ public sealed record ViewerRow(int Rank, string Name, string Platform, string Us
 
 public sealed class ViewersViewModel : PageViewModel, IRowMenus
 {
+    public RelayCommand OpenProfile => new(p => { if (p is ViewerRow v) ShowProfile(v); });
+
+    void ShowProfile(ViewerRow v) => _menuUi.ShowDialog(new ViewerProfileDialog(_s, v));
+
     void ToggleMember(string group, ViewerRow v)
     {
         var g = _s.Host.Groups.Find(group);
@@ -322,6 +326,7 @@ public sealed class ViewersViewModel : PageViewModel, IRowMenus
     {
         ViewerRow v => new[]
         {
+            MenuEntry.Do("Open profile", () => ShowProfile(v), Glyphs.People),
             MenuEntry.Do("Copy name", () => _menuUi.CopyText(v.Name), Glyphs.Copy),
             MenuEntry.Do("Copy user id", () => _menuUi.CopyText(v.UserId), Glyphs.Copy),
             MenuEntry.Do("Open on Twitch", () => _menuUi.OpenUrl($"https://www.twitch.tv/{v.Name.ToLowerInvariant()}"), Glyphs.Link, v.Platform == "twitch"),
