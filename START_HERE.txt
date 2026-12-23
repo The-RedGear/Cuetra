@@ -1,9 +1,13 @@
 Cuetra
 
-1. Install the .NET 8 SDK (https://dotnet.microsoft.com/download/dotnet/8.0).
-2. If the old scaffold is still here, run: tools\remove-old-scaffold.ps1
-3. Build and test:  tools\build.ps1
-4. Run the app:     dotnet run --project src\Cuetra.Desktop
-   or headless:     dotnet run --project src\Cuetra.Runner -- --channel yourchannel
+To open the app: double-click "Run Cuetra.cmd". It builds the latest code and opens Cuetra.
+Your show (recipes, timers, points, sign-ins) lives in the UserData folder next to it.
+
+Needs the .NET 8 SDK once: https://dotnet.microsoft.com/download/dotnet/8.0
+
+Working on the code:
+  Build and run every test:  tools\build.ps1
+  Build, test, then open:    tools\build.ps1 -Run
+  Headless runner:           dotnet run --project src\Cuetra.Runner -- --channel yourchannel
 
 Read README.md next, then docs\STATUS.md for what works today.

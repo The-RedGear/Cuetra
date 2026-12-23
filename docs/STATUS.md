@@ -102,4 +102,4 @@ In rough priority order. Each becomes a slice when it is started, not before.
 8. Execute C# code step.
 9. Remaining Streamer.bot sub-actions, including additional OBS operations, files and C#.
 
-Everything else in the original plan (Audience Portal, browser extension, Cloud Relay, multi-PC agents, TikTok, mod marketplace) is deliberately out of scope until the items above work.
+Two-PC and remote PC setups were asked for by the owner in December 2026 and will be planned as a real slice (see HANDOFF.md "What is next"). Everything else in the original plan (Audience Portal, browser extension, Cloud Relay, TikTok, mod marketplace) is deliberately out of scope until the items above work.

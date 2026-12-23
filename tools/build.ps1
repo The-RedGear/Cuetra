@@ -14,6 +14,7 @@ try {
     dotnet test tests\Cuetra.Core.Tests -c $Configuration --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
 
-    if ($Run) { dotnet run --project src\Cuetra.Desktop -c $Configuration --no-build }
+    # Same show data as Run Cuetra.cmd: the UserData folder at the repo root.
+    if ($Run) { dotnet run --project src\Cuetra.Desktop -c $Configuration --no-build -- --userdata (Join-Path $root 'UserData') }
 }
 finally { Pop-Location }

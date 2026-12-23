@@ -1,6 +1,6 @@
 # Handoff: working on Cuetra
 
-Read this first if you are an AI (or a person) picking Cuetra up partway. It covers what the project is, how the owner likes to work, how the code is laid out, how to test and ship, and what is next. It does not list every feature: `docs/STATUS.md` does that, and it is the only status document. Last written December 2026.
+Read this first if you are an AI (or a person) picking Cuetra up partway. It covers what the project is, how the owner likes to work, how the code is laid out, how to test and ship, and what is next. It does not list every feature: `docs/STATUS.md` does that, and it is the only status document. Last written 23 December 2026.
 
 ## What Cuetra is
 
@@ -12,7 +12,8 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 
 - On the owner's main PC: `R:\RedGear\[1] Applications\Cuetra`. This is the copy the owner builds and runs.
 - On GitHub: private repo `The-RedGear/Cuetra`, branch **`rebuild`** holds all the work. `main` still has only the original README and license; merge with https://github.com/The-RedGear/Cuetra/compare/main...rebuild when ready.
-- Run it with `Run Cuetra.cmd`, or `tools\build.ps1` then `dotnet run --project src\Cuetra.Desktop`. Needs the .NET 8 SDK. `START_HERE.txt` has the short version.
+- Run it by double-clicking `Run Cuetra.cmd` (builds the latest code, refuses to build over an open Cuetra, opens the app on the repo's `UserData`), or `tools\build.ps1 -Run`, which tests first and uses the same `UserData`. Needs the .NET 8 SDK. `START_HERE.txt` has the short version.
+- The old generated scaffold and old build snapshots were moved out of the repo on 23 December 2026, to `R:\RedGear\[1] Applications\Cuetra old files (moved 2026-12-23)`. Nothing in it is used. The owner can delete that folder.
 - A laptop copy was set aside; the main PC is the one that matters.
 
 ## How the owner works (read this, it saves a lot of back and forth)
@@ -46,19 +47,15 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 | `src/Cuetra.Presentation` | View models, hand-written MVVM (`ObservableObject`, `RelayCommand`, `AsyncCommand`). Recipes page is split across `RecipesPage.cs`, `RecipeEditing.cs`, `RecipeOrdering.cs`. Menus and dialogs in `Menus.cs` (`MenuEntry`, `IHasMenu`, `IRowMenus`, `IListMenus`, `DialogViewModel`, `IDragRows`) |
 | `src/Cuetra.Desktop` | WPF. `Views/Pages.xaml` has every page and dialog template. Behaviors: `RowMenu` (right-click and drop-down buttons), `DoubleClick`, `DragRows` + `DragGrip`, `ResizeThumb`, `SizeReport`, `PageTransition`, `IconView`. Themes in `Themes/` (Dark, Light, Controls). Fonts in `Assets/Fonts` |
 | `src/Cuetra.Runner` | Headless runner |
-| `tests/Cuetra.Core.Tests` | xUnit tests, 192 passing at last run |
+| `tests/Cuetra.Core.Tests` | xUnit tests, 225 passing at last run |
 
 Key formats: recipes are saved **one JSON file per category** in `UserData/Recipes` (categories are called "group" in the files; `ungrouped.json` for the rest), categories and folders in `_groups.json`, queues in `_queues.json`, layout in `ui-layout.json`, preferences in `preferences.json`. `docs/recipes.md` documents the recipe format and every step and trigger.
 
 ## How work has been tested and shipped
 
-The AI so far ran in a Linux cloud box that cannot build WPF. So:
+Since 23 December 2026 the AI works directly on the owner's Windows PC, so `tools\build.ps1` (build plus every test) runs before each commit, and the WPF and XAML compile for real. Earlier rounds ran in a Linux box that could not build WPF; their XAML first compiled on Windows in this round with no errors.
 
-- Core, Twitch and Presentation were built and tested on Linux through a small test shim (a stand-in for xUnit). The real `tools\build.ps1` on Windows is the true check.
-- XAML was checked by parsing it and by a script that checks bindings and resource keys, but never compiled. **The owner's first Windows build after a change may show XAML or WPF errors; fix them from the error text he pastes.**
-- Files were copied onto the PC through the Claude desktop app's link to that computer, then committed and pushed to `rebuild` with author `RedGear <jackhredgear@gmail.com>`.
-
-A new AI working directly on the PC (or in a Windows environment) should run `tools\build.ps1`, run the app, and fix anything that breaks before adding features.
+Commits go to `rebuild` with author `RedGear <jackhredgear@gmail.com>` and are pushed. Platform connections are tested against local fakes of each app or service (real sockets and pipes), because OBS, Streamlabs Desktop and Meld Studio are not installed on the PC.
 
 ## What is built (short version; STATUS.md has the detail)
 
@@ -66,15 +63,21 @@ A new AI working directly on the PC (or in a Windows environment) should run `to
 - Simulate button with multiple scenarios (picked, in order, random), plus right-click a trigger to simulate it or everything on it.
 - Variables: run, global and per viewer. Points and currencies, timers, cooldowns, queues (pause and resume), run history, Activity log, Chat window.
 - Twitch: sign-in for streamer and bot, chat, commands, subs, raids, and live triggers from chat (cheers, gift bombs, announcements, chat modes, bans, timeouts, pyramids and more) and from **EventSub** (follows, channel point rewards, hype trains, polls, predictions, goals, charity, ads, stream online and offline, mods, VIPs, shoutouts and more). Older sign-ins must sign in again to grant the EventSub permissions.
-- All **449 Streamer.bot triggers** are in the trigger list (from `docs/streamerbot-triggers.md`). **112 fire live** (10 that were built in plus 102 from the last round: Twitch chat, Twitch EventSub, Cuetra's own). The other 337 work with Simulate only until their platform connection is built; the app labels them "simulate only".
+- All **449 Streamer.bot triggers** are in the trigger list (from `docs/streamerbot-triggers.md`). **137 fire live** (10 built in plus 127 more: Twitch chat, Twitch EventSub, Cuetra's own, OBS, Streamlabs Desktop, Meld Studio). The other 312 work with Simulate only until their platform connection is built; the app labels them "simulate only".
 - Streamer.bot import: paste an export string or open `actions.json`; what maps is converted, the rest is kept as turned-off notes naming the original.
 - First Words as its own service with rules per viewer group and per platform. Viewer Groups page. Accent color setting, page transitions, Poppins, dark and light themes. Import and export of `.cuetra` packages with backups.
 
+## What the owner wants (December 2026)
+
+Cuetra should be a better Streamer.bot: Streamer.bot is essential but updates slowly and some features need rethinking. In the owner's words, the UI is "really scuffed", and many options are missing, both ones Streamer.bot has and ones it should have. The aim is to make Cuetra as customizable as possible so any streamer's setup works, including **two-PC setups** (gaming PC plus streaming PC) and **remote PC setups**. Multi-PC used to be listed as out of scope in STATUS.md; the owner has now asked for it, so plan it as a real slice.
+
 ## What is next
 
-Agreed next step, not started: build the platform connections that run on the owner's PC, in one round: **OBS WebSocket (v5), Streamlabs Desktop, Meld Studio**. Each one: a connection with reconnect, a local fake server for tests, mark its triggers live in `src/Cuetra.Core/Recipes/Triggers.tsv` (last column) and in `docs/streamerbot-triggers.md`, and add the matching steps (switch scene, toggle source and so on). Then the services you log into: YouTube, Kick, StreamElements, Streamlabs, Ko-fi. Remaining Twitch gaps: whispers, guest star, custom power ups, BTTV and 7TV emotes, untimeouts.
+Done in December 2026: OBS WebSocket v5, Streamlabs Desktop and Meld Studio connections. All their triggers fire live (9 OBS, 7 Streamlabs, 8 Meld), with steps for scenes, sources or layers, audio and recording and streaming. None of them has been tried against the real app yet; see STATUS.md "Not built yet" item 2.
 
-Also on the list (see STATUS.md "Not built yet"): browser-source overlays (the top-bar Simulate button becomes the overlay tester), Twitch pages for rewards, polls and predictions, viewer profiles, TTS, Stream Deck plugin, hotkeys, an Execute C# code step, and more Streamer.bot sub-actions.
+Agreed next step: write a concrete plan, reviewed by the owner before building, covering (1) a UI overhaul, (2) a gap list against Streamer.bot's sub-actions, triggers and settings, plus options Streamer.bot lacks, and (3) a design for running Cuetra across two PCs and remote PCs. Then build it one tested slice at a time. Still queued after that: the services you log into (YouTube, Kick, StreamElements, Streamlabs, Ko-fi) and the remaining Twitch gaps (whispers, guest star, custom power ups, BTTV and 7TV emotes, untimeouts).
+
+Also on the list (see STATUS.md "Not built yet"): browser-source overlay testing from the top-bar Simulate button, Twitch pages for rewards, polls and predictions, TTS, Stream Deck plugin, an Execute C# code step, and more Streamer.bot sub-actions.
 
 ## Checklist for every change
 
