@@ -115,7 +115,7 @@ public class PresentationTests
             Assert.Equal(new[] { "Live", "Recipes", "Viewers", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
-            Assert.Equal(new[] { "Recipes", "Commands", "Timers", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Recipes", "Commands", "Timers", "Subathon", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Currencies", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));

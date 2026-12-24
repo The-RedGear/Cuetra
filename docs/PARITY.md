@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 68 | 6 | 347 |
+| Sub-actions (steps) | 421 | 69 | 6 | 346 |
 | Triggers that fire from the real platform | 439 | 128 | | 311 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -25,7 +25,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 **Cuetra has that Streamer.bot does not:** AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI steps: AI reply (Claude answers in a personality you write, only when a recipe asks), Ask AI, Summarize chat and If AI flags a message, plus triggers for what AI apps do in Cuetra. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error.
 
-**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, and the Live room's scene, audio and output buttons.
+**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, countdowns you can add time to or end at an exact time, a Subathon page with a hype train timer, timers on browser sources and in text files for OBS, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, and the Live room's scene, audio and output buttons.
 
 ## Sub-actions
 
@@ -93,7 +93,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | System | Keyboard Press | No |
 | | Run a Program | No |
 | | Toast Notification | No |
-| Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset` |
+| Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset`. Cuetra also has `timer.add`, `timer.set` and `timer.create` |
 | Triggers | Custom Event Trigger | No |
 | | Set Trigger State | No |
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
@@ -152,7 +152,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Subscribers (1):** Get Latest Subscriber
 - **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
 
-### OBS Studio (29): Yes 6, No 23
+### OBS Studio (29): Yes 7, No 22
 
 | Sub-action | Cuetra |
 |---|---|
@@ -162,11 +162,12 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 | Set Source Filter State | Yes, `obs.filter` |
 | Set Source Mute State | Yes, `obs.mute` |
 | Set Source Visibility State | Yes, `obs.source` |
+| Set GDI Text | Yes, `obs.text` (also FreeType 2 text sources) |
 | Create Record Chapter, Get Current Scene, Get Status, Raw, Take Screenshot | No |
 | Set State of a Random Filter, Set Random Group Source Visible, Set Replay Buffer State | No |
 | Get Scene Item Properties, Hide Scene's Sources, Set Random Scene Source Visible, Set Scene Filter State | No |
 | Flip Source, Hide Group's Sources, Hide Source's Filters, Rotate Source | No |
-| Set Browser Source URL, Set Color Source Color, Set GDI Text, Set Image Source File, Set Media Source File, Set Media State, Set Source Audio Track State | No |
+| Set Browser Source URL, Set Color Source Color, Set Image Source File, Set Media Source File, Set Media State, Set Source Audio Track State | No |
 
 ### Streamlabs Desktop (16): Yes 5, No 11
 

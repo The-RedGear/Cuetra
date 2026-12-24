@@ -39,6 +39,8 @@ public sealed class ShowHost : IAsyncDisposable
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
+        TimerOutputs = new TimerOutputs(Timers, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity, runLoop: time is null);
+        Subathon = new Subathon(Paths.Services, Timers, Bus, Activity, Overlay);
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
@@ -143,6 +145,10 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ShowTools Tools { get; }
     /// <summary>Picks, votes, scoreboards and Send to overlay behind the building block steps.</summary>
     public Tools.ShowKit Kit { get; }
+    /// <summary>Timers on browser sources (/timer, the timer event) and in Overlays/Text files for OBS.</summary>
+    public TimerOutputs TimerOutputs { get; }
+    /// <summary>The Subathon page: time added by subs, bits and more, and the Hype train timer.</summary>
+    public Subathon Subathon { get; }
     readonly IDisposable _voteSubscription;
 
     /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
@@ -254,6 +260,8 @@ public sealed class ShowHost : IAsyncDisposable
         FirstWords.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
+        Subathon.Dispose();
+        await TimerOutputs.DisposeAsync().ConfigureAwait(false);
         await Timers.DisposeAsync().ConfigureAwait(false);
         await Runtime.DisposeAsync().ConfigureAwait(false);
         Points.Dispose();

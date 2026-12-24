@@ -159,6 +159,9 @@ public static class Catalog
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
         ("timer.reset", "Points and timers", "Timers"),
+        ("timer.add", "Points and timers", "Timers"),
+        ("timer.set", "Points and timers", "Timers"),
+        ("timer.create", "Points and timers", "Timers"),
 
         ("giveaway.open", "Giveaways and lists", "Giveaways"),
         ("giveaway.enter", "Giveaways and lists", "Giveaways"),
@@ -210,6 +213,7 @@ public static class Catalog
         ("obs.scene", "Streaming apps", "OBS Studio"),
         ("obs.source", "Streaming apps", "OBS Studio"),
         ("obs.filter", "Streaming apps", "OBS Studio"),
+        ("obs.text", "Streaming apps", "OBS Studio"),
         ("obs.mute", "Streaming apps", "OBS Studio"),
         ("obs.stream", "Streaming apps", "OBS Studio"),
         ("obs.record", "Streaming apps", "OBS Studio"),
@@ -541,6 +545,27 @@ public static class Catalog
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.pause", "Timers", "Pause timer", "Pauses a timer. Turns a schedule off.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.reset", "Timers", "Reset timer", "Puts a timer back to the start, stopped.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
+        new("timer.add", "Timers", "Add time to timer", "Adds time to a countdown, or takes it away with a minus, like -1:00. Only this run changes, not the timer's saved length. Sets %timerDisplay% and %timerLeft% (seconds).", new ArgSpec[]
+        {
+            new("timer", "Timer", ArgKind.Timer, true),
+            new("amount", "Time", ArgKind.Text, true, "Like 5m, 90, 1:30 or -30s."),
+            new("cap", "Never more than", ArgKind.Text, Help: "Like 12h. Empty: no limit."),
+            new("start", "Start it if it is stopped", ArgKind.Bool, Default: "true"),
+        }),
+        new("timer.set", "Timers", "Set timer", "Sets how long a countdown has left, or the exact time it ends, like a hype train's %expiresAt%. Sets %timerDisplay% and %timerLeft%.", new ArgSpec[]
+        {
+            new("timer", "Timer", ArgKind.Timer, true),
+            new("left", "Time left", ArgKind.Text, Help: "Like 10:00. Use this or Ends at."),
+            new("endsAt", "Ends at", ArgKind.Text, Help: "A date and time, like %expiresAt%."),
+            new("start", "Start it if it is stopped", ArgKind.Bool, Default: "true"),
+        }),
+        new("timer.create", "Timers", "Create timer", "Makes a countdown or stopwatch if there is none with this name yet. One that exists is kept as it is. Sets %timerId%, %timerCreated% and %timerDisplay%.", new ArgSpec[]
+        {
+            new("name", "Name", ArgKind.Text, true),
+            new("mode", "Kind", ArgKind.Choice, Default: "countdown", Choices: new[] { "countdown", "stopwatch" }),
+            new("length", "Length", ArgKind.Text, Default: "5:00", Help: "For a countdown, like 5:00 or 1h."),
+            new("start", "Start it", ArgKind.Bool, Default: "false"),
+        }),
     }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)

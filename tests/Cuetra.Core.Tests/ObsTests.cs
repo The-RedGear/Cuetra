@@ -87,12 +87,13 @@ public class ObsTests
                 new() { Kind="obs.source", Args = { ["scene"]="Main", ["source"]="Cam", ["action"]="toggle" } },
                 new() { Kind="obs.mute", Args = { ["input"]="Mic", ["action"]="mute" } },
                 new() { Kind="obs.filter", Args = { ["source"]="Cam", ["filter"]="Blur", ["action"]="toggle" } },
+                new() { Kind="obs.text", Args = { ["source"]="Subathon text", ["text"]="4:59:59" } },
                 new() { Kind="obs.record", Args = { ["action"]="start" } },
                 new() { Kind="obs.stream", Args = { ["action"]="stop" } }
             ] }]);
             Assert.True((await host.Runtime.RunAsync("control", simulated:true)).Success);
             var run = host.Runtime.RunAsync("control");
-            foreach (var name in new[] { "SetCurrentProgramScene", "GetSceneItemId", "GetSceneItemEnabled", "SetSceneItemEnabled", "SetInputMute", "GetSourceFilter", "SetSourceFilterEnabled", "StartRecord", "StopStream" })
+            foreach (var name in new[] { "SetCurrentProgramScene", "GetSceneItemId", "GetSceneItemEnabled", "SetSceneItemEnabled", "SetInputMute", "GetSourceFilter", "SetSourceFilterEnabled", "SetInputSettings", "StartRecord", "StopStream" })
             {
                 var frame = await Read();
                 Assert.Equal(6, frame.GetProperty("op").GetInt32());
@@ -102,6 +103,12 @@ public class ObsTests
                 if (name == "SetSceneItemEnabled") Assert.False(data.GetProperty("sceneItemEnabled").GetBoolean());
                 if (name == "SetInputMute") Assert.True(data.GetProperty("inputMuted").GetBoolean());
                 if (name == "SetSourceFilterEnabled") Assert.True(data.GetProperty("filterEnabled").GetBoolean());
+                if (name == "SetInputSettings")
+                {
+                    Assert.Equal("Subathon text", data.GetProperty("inputName").GetString());
+                    Assert.Equal("4:59:59", data.GetProperty("inputSettings").GetProperty("text").GetString());
+                    Assert.True(data.GetProperty("overlay").GetBoolean());
+                }
                 var result = attempt == 0 || name != "StopStream";
                 await Send(new { op=7, d=new { requestId=cmd.GetProperty("requestId"), requestStatus=new { result, code=result ? 100 : 500 }, responseData=new { sceneItemId=4, sceneItemEnabled=true, filterEnabled=false } } });
             }

@@ -31,6 +31,7 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.source", "OBS Studio", "Source visibility", "Show or hide a source in a scene.", [Name("scene"), Name("source"), Action("show","hide","toggle")]),
         new("obs.mute", "OBS Studio", "Mute input", "Change an audio input's mute state.", [Name("input"), Action("mute","unmute","toggle")]),
         new("obs.filter", "OBS Studio", "Control filter", "Change a source filter.", [Name("source"), Name("filter"), Action("enable","disable","toggle")]),
+        new("obs.text", "OBS Studio", "Set text", "Changes what a Text (GDI+) or Text (FreeType 2) source shows, like %scoreTop% or a timer's %timerDisplay%.", [Name("source"), new("text", "Text", ArgKind.LongText, Help: "Empty clears the source.")]),
         new("obs.record", "OBS Studio", "Control recording", "Start or stop recording.", [Action("start","stop","toggle")]),
         new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")])
     );

@@ -122,3 +122,33 @@ Weights change the odds, not the slice sizes: every entry gets the same slice, a
 ## How it works
 
 The page asks Cuetra for new events a few times a second (`/events?after=N`). Cuetra keeps the last 200, so a page that falls behind for a moment does not miss any. It is plain HTTP on this PC only, with no WebSocket and nothing to sign in to.
+
+## Timers on stream
+
+Every countdown and stopwatch from Recipes > Timers (the subathon and the hype train too) can be shown three ways.
+
+**The ready timer page.** Add a Browser Source with `http://127.0.0.1:18764/timer?id=brb`, using the timer's id from the Timers page. It counts by itself between updates, so it stays smooth. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `&size=96` | Text size in pixels |
+| `&color=ff5e00` | Text color, as hex without the # or a color name |
+| `&font=Bebas Neue` | Any font installed on this PC |
+| `&align=center` | `left`, `center` or `right` |
+| `&done=Time's up` | Shown when a countdown reaches zero |
+
+**Your own page.** Listen for `timer` events. Each has `id`, `name`, `mode` (`countdown` or `stopwatch`), `state` (`running`, `paused`, `stopped`, `finished`), `display` like `4:59:59`, `left` and `length` in seconds, and `endsAt` (milliseconds, while a countdown runs). A page that just opened reads every timer from `/timers`. Count down from `endsAt` yourself; Cuetra sends an event only when something changes.
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  let end = null;
+  fetch('/timers').then(r => r.json()).then(all => all.filter(t => t.id === 'subathon').forEach(t => end = t.endsAt));
+  Cuetra.on('timer', t => { if (t.id === 'subathon') end = t.endsAt; });
+  setInterval(() => { if (end) document.body.textContent = Math.max(0, Math.round((end - Date.now()) / 1000)) + 's'; }, 250);
+</script>
+```
+
+The hype train also sends `hype-train` with `active`, `level`, `percent`, `total` and `expiresAt`.
+
+**An OBS Text source.** Cuetra writes each timer's time to `UserData/Overlays/Text/<id>.txt` whenever the shown time changes. In OBS, add a Text (GDI+) source, tick Read from file, and pick that file. This needs no connection to OBS. To put other text in a Text source, like `%scoreTop%`, use the Set text step (OBS Studio).

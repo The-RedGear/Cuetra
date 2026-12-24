@@ -295,6 +295,9 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                     : action == "enable";
                 await request("SetSourceFilterEnabled", new { sourceName, filterName, filterEnabled });
                 break;
+            case "obs.text":
+                await request("SetInputSettings", new { inputName = sourceName, inputSettings = new { text = args.GetValueOrDefault("text") ?? "" }, overlay = true });
+                break;
             case "obs.stream":
             case "obs.record":
                 var verb = action switch { "start" => "Start", "stop" => "Stop", "toggle" => "Toggle", _ => throw new StepException("Invalid output action.") };

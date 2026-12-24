@@ -25,6 +25,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>UserData/Overlays: pages and files served under /o/. Null serves nothing.</summary>
     public string? Folder { get; set; }
 
+    /// <summary>Every countdown and stopwatch as /timers gives it, for a page that just opened. Set by TimerOutputs.</summary>
+    public Func<object>? TimersState { get; set; }
+
     /// <summary>The newest events kept for pages that poll a little late.</summary>
     public const int Kept = 200;
 
@@ -131,6 +134,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/": return Text("200 OK", "text/html", Page);
             case "/alert": return Text("200 OK", "application/json", current);
             case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
+            case "/timer": return Text("200 OK", "text/html", TimerPage);
+            case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
                 var after = query.Split('&').Select(p => p.Split('=')).Where(p => p.Length == 2 && p[0] == "after")
                     .Select(p => long.TryParse(p[1], out var n) ? n : -1).DefaultIfEmpty(-1).First();
@@ -195,6 +200,53 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           }
           poll();
         })();
+        """;
+
+    /// <summary>
+    /// A ready timer for a browser source: /timer?id=subathon. Optional: size (pixels), color, font,
+    /// align (left, center, right), done (text shown at zero). Counts by itself between updates.
+    /// To restyle it fully, copy it into UserData/Overlays.
+    /// </summary>
+    const string TimerPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra timer</title>
+        <style>
+          html, body { margin: 0; background: transparent; }
+          #t { font: 700 var(--size, 72px) var(--font, system-ui, sans-serif); color: var(--color, white);
+               text-align: var(--align, left); text-shadow: 0 2px 8px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }
+          #t.paused { opacity: .7; }
+        </style>
+        <div id="t"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), el = document.getElementById('t'), id = (q.get('id') || '').toLowerCase();
+          if (q.get('size')) el.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) el.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) el.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) el.style.setProperty('--align', q.get('align'));
+          let timer = null, skew = 0;
+          function fmt(s) {
+            s = Math.max(0, Math.ceil(s - 0.0001));
+            const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+            const p = n => String(n).padStart(2, '0');
+            return d > 0 ? `${d}d ${h}:${p(m)}:${p(x)}` : h > 0 ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+          }
+          function take(t) { if ((t.id || '').toLowerCase() !== id) return; timer = t; skew = t.now - Date.now(); draw(); }
+          function draw() {
+            if (!timer) { el.textContent = id ? '' : 'Add ?id=your-timer to the address'; return; }
+            const now = Date.now() + skew;
+            let text = timer.display;
+            if (timer.state === 'running' && timer.endsAt) text = fmt((timer.endsAt - now) / 1000);
+            else if (timer.state === 'running' && timer.startedAt) text = fmt((now - timer.startedAt) / 1000);
+            if (timer.mode === 'countdown' && q.get('done') && (timer.state === 'finished' || (timer.endsAt && timer.endsAt <= now))) text = q.get('done');
+            el.textContent = text;
+            el.className = timer.state === 'paused' ? 'paused' : '';
+          }
+          fetch('/timers', { cache: 'no-store' }).then(r => r.json()).then(all => all.forEach(take)).catch(() => {});
+          Cuetra.on('timer', take);
+          setInterval(draw, 200);
+        </script>
         """;
 
     const string Page = """

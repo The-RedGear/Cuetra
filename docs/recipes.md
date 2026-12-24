@@ -182,6 +182,10 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `timer.start` | `timer` (id). Starts, or resumes a paused timer | `%timerDisplay%` |
 | `timer.pause` | `timer` (id) | `%timerDisplay%` |
 | `timer.reset` | `timer` (id). Back to the start, stopped | `%timerDisplay%` |
+| `timer.add` | `timer` (id or name), `amount` (like `5m`, `90`, `1:30`, `-30s`), optional `cap` (the time left never goes above it), `start` (default true: start a stopped countdown). Changes this run only, not the saved length | `%timerId%`, `%timerDisplay%`, `%timerLeft%` (seconds) |
+| `timer.set` | `timer`, `left` (like `10:00`) or `endsAt` (a date and time, like a hype train's `%expiresAt%`), `start` (default true) | `%timerId%`, `%timerDisplay%`, `%timerLeft%` |
+| `timer.create` | `name`, `mode` (`countdown` or `stopwatch`), `length` (default `5:00`), `start` (default false). One that exists is kept as it is | `%timerId%`, `%timerCreated%`, `%timerDisplay%` |
+| `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
 | `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |

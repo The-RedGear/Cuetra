@@ -66,8 +66,12 @@ public sealed record TimerSnapshot(
     DateTimeOffset? NextFire = null,
     string? Group = null,
     string? Icon = null,
-    string? Color = null)
+    string? Color = null,
+    DateTimeOffset? EndsAt = null)
 {
+    /// <summary>The countdown's length this run, with time added or taken away by recipes or the Subathon page.</summary>
+    public TimeSpan? Length => Mode == TimerMode.Countdown && Remaining is { } r ? Elapsed + r : null;
+
     /// <summary>What a person reads: remaining time for countdowns and schedules, elapsed for stopwatches.</summary>
     public string Display => Mode switch
     {
@@ -142,6 +146,8 @@ public sealed record TimerSnapshot(
 /// timer.pause and timer.reset, and react to them with timer triggers. Each start and finish is
 /// a ShowEvent (source "cuetra", type "timer.started" / "timer.finished") with timerId and timerName.
 /// Running countdowns and stopwatches do not survive a restart; schedules stay armed.
+/// A countdown's time left can be changed while it runs (AddTime, SetRemaining, EndAt) without
+/// changing its saved length: the change lasts until it finishes or is reset.
 /// </summary>
 public sealed class TimerService : IAsyncDisposable
 {
@@ -171,6 +177,11 @@ public sealed class TimerService : IAsyncDisposable
 
     /// <summary>Raised when a timer is added, removed, or changes state. Not raised every tick.</summary>
     public event Action? Changed;
+
+    /// <summary>One timer started, paused, reset, finished or had its time changed. Overlays and text files follow this.</summary>
+    public event Action<TimerSnapshot>? TimerChanged;
+
+    public TimeProvider Time => _time;
 
     public IReadOnlyList<TimerSnapshot> All()
     {
@@ -269,12 +280,13 @@ public sealed class TimerService : IAsyncDisposable
             {
                 if (t.State == TimerState.Running) return Snap(t);
                 fresh = t.State is TimerState.Stopped or TimerState.Finished;
-                if (fresh) t.Accumulated = TimeSpan.Zero;
+                if (fresh) { t.Accumulated = TimeSpan.Zero; if (t.State == TimerState.Finished) t.Bonus = TimeSpan.Zero; } // a time set while stopped is kept
                 t.StartedAt = _time.GetUtcNow();
                 t.State = TimerState.Running;
             }
         }
         var snap = Get(id)!;
+        RaiseTimer(snap);
         _activity.Info("timer", t.Definition.Mode == TimerMode.Schedule
             ? $"{t.Definition.Name} turned on. Next: {Local(snap.NextFire)}"
             : $"{t.Definition.Name} {(fresh ? "started" : "resumed")}");
@@ -306,7 +318,9 @@ public sealed class TimerService : IAsyncDisposable
         }
         _activity.Info("timer", t.Definition.Mode == TimerMode.Schedule ? $"{t.Definition.Name} turned off" : $"{t.Definition.Name} paused at {Get(id)!.Display}");
         RaiseChanged();
-        return Get(id)!;
+        var paused = Get(id)!;
+        RaiseTimer(paused);
+        return paused;
     }
 
     public TimerSnapshot Reset(string id)
@@ -316,12 +330,96 @@ public sealed class TimerService : IAsyncDisposable
         {
             t = Require(id);
             t.Accumulated = TimeSpan.Zero;
+            t.Bonus = TimeSpan.Zero;
             if (t.Definition.Mode == TimerMode.Schedule) Arm(t);
             else t.State = TimerState.Stopped;
         }
         _activity.Info("timer", $"{t.Definition.Name} reset");
         RaiseChanged();
-        return Get(id)!;
+        var reset = Get(id)!;
+        RaiseTimer(reset);
+        return reset;
+    }
+
+    /// <summary>
+    /// Adds time to a countdown (or takes it away with a minus amount), for this run only. With a cap,
+    /// the time left never goes above it. A stopped or finished countdown starts fresh first when
+    /// <paramref name="start"/> is true; otherwise the change waits for it like a paused one.
+    /// </summary>
+    public TimerSnapshot AddTime(string id, TimeSpan delta, TimeSpan? cap = null, bool start = false) =>
+        ChangeLeft(id, start, left => cap is { } c && delta > TimeSpan.Zero && left + delta > c ? (left > c ? left : c) : left + delta,
+            delta >= TimeSpan.Zero ? $"+{TimerSnapshot.Format(delta)}" : $"-{TimerSnapshot.Format(-delta)}");
+
+    /// <summary>Sets how long a countdown has left, for this run only.</summary>
+    public TimerSnapshot SetRemaining(string id, TimeSpan left, bool start = false) =>
+        ChangeLeft(id, start, _ => left, $"set to {TimerSnapshot.Format(left)}");
+
+    /// <summary>Makes a countdown end at an exact time, like the end of a hype train. A time already past finishes it.</summary>
+    public TimerSnapshot EndAt(string id, DateTimeOffset at, bool start = false) =>
+        ChangeLeft(id, start, _ => at - _time.GetUtcNow(), $"ends at {Local(at)}");
+
+    TimerSnapshot ChangeLeft(string id, bool start, Func<TimeSpan, TimeSpan> change, string what)
+    {
+        Live t;
+        bool fresh = false;
+        lock (_gate)
+        {
+            t = Require(id);
+            if (t.Definition.Mode != TimerMode.Countdown)
+                throw new InvalidOperationException($"{t.Definition.Name} is a {t.Definition.Mode.ToString().ToLowerInvariant()}. Only countdowns have time left to change.");
+            var now = _time.GetUtcNow();
+            if (t.State is TimerState.Stopped or TimerState.Finished)
+            {
+                t.Accumulated = TimeSpan.Zero;
+                t.Bonus = TimeSpan.Zero;
+                if (start)
+                {
+                    fresh = true;
+                    t.StartedAt = now;
+                    t.State = TimerState.Running;
+                }
+                else t.State = TimerState.Stopped;
+            }
+            var length = TimeSpan.FromSeconds(t.Definition.DurationSeconds);
+            var left = length + t.Bonus - Elapsed(t, now);
+            var target = change(left < TimeSpan.Zero ? TimeSpan.Zero : left);
+            if (target < TimeSpan.Zero) target = TimeSpan.Zero;
+            t.Bonus = target + Elapsed(t, now) - length;
+        }
+        var snap = Get(id)!;
+        _activity.Info("timer", $"{t.Definition.Name} {what}: {snap.Display} left");
+        if (fresh) Publish(StartedType, t);
+        RaiseChanged();
+        RaiseTimer(snap);
+        Tick();
+        return snap;
+    }
+
+    /// <summary>Makes a countdown or stopwatch when there is none with this id. An existing one is kept as it is.</summary>
+    public (TimerSnapshot Timer, bool Created) Ensure(string id, string name, TimerMode mode, int seconds)
+    {
+        lock (_gate)
+            if (_timers.TryGetValue(id, out var had)) return (Snap(had), false);
+        var snap = Upsert(new TimerDefinition { Id = id, Name = name, Mode = mode, DurationSeconds = seconds });
+        return (snap, true);
+    }
+
+    /// <summary>A timer's id from its id or its name, or null.</summary>
+    public string? Find(string idOrName)
+    {
+        lock (_gate)
+        {
+            if (_timers.ContainsKey(idOrName)) return _timers[idOrName].Definition.Id;
+            return _timers.Values.FirstOrDefault(t => string.Equals(t.Definition.Name, idOrName, StringComparison.OrdinalIgnoreCase))?.Definition.Id;
+        }
+    }
+
+    /// <summary>The id a new timer called <paramref name="name"/> would get.</summary>
+    public static string IdFor(string name)
+    {
+        var id = new string(name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+        while (id.Contains("--")) id = id.Replace("--", "-");
+        return id.Length == 0 ? "timer" : id;
     }
 
     /// <summary>Re-reads timers.json. Running timers keep going; new ones appear; deleted ones go away. Returns the count, or -1 if the file is unreadable.</summary>
@@ -351,16 +449,17 @@ public sealed class TimerService : IAsyncDisposable
                 if (t.State != TimerState.Running) continue;
                 switch (t.Definition.Mode)
                 {
-                    case TimerMode.Countdown when Elapsed(t, now) >= TimeSpan.FromSeconds(t.Definition.DurationSeconds):
+                    case TimerMode.Countdown when Elapsed(t, now) >= TimeSpan.FromSeconds(t.Definition.DurationSeconds) + t.Bonus:
                         fired.Add(t);
                         if (t.Definition.Repeat)
                         {
                             t.Accumulated = TimeSpan.Zero;
+                            t.Bonus = TimeSpan.Zero;
                             t.StartedAt = now;
                         }
                         else
                         {
-                            t.Accumulated = TimeSpan.FromSeconds(t.Definition.DurationSeconds);
+                            t.Accumulated = TimeSpan.FromSeconds(t.Definition.DurationSeconds) + t.Bonus;
                             t.State = TimerState.Finished;
                         }
                         break;
@@ -377,6 +476,7 @@ public sealed class TimerService : IAsyncDisposable
                 ? $"{t.Definition.Name} fired. Next: {Local(t.NextFire)}"
                 : $"{t.Definition.Name} finished{(t.Definition.Repeat ? ", starting again" : "")}");
             Publish(FinishedType, t);
+            RaiseTimer(Get(t.Definition.Id)!);
         }
         if (fired.Count > 0) RaiseChanged();
     }
@@ -486,9 +586,10 @@ public sealed class TimerService : IAsyncDisposable
             return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, TimeSpan.Zero, t.NextFire is { } n ? n - now : null, 0, false, d.At, d.Days.ToArray(), t.NextFire, d.Group, d.Icon, d.Color);
 
         var elapsed = Elapsed(t, now);
-        TimeSpan? remaining = d.Mode == TimerMode.Countdown ? TimeSpan.FromSeconds(d.DurationSeconds) - elapsed : null;
+        TimeSpan? remaining = d.Mode == TimerMode.Countdown ? TimeSpan.FromSeconds(d.DurationSeconds) + t.Bonus - elapsed : null;
         if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
-        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat, Group: d.Group, Icon: d.Icon, Color: d.Color);
+        var endsAt = d.Mode == TimerMode.Countdown && t.State == TimerState.Running ? now + remaining : null;
+        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat, Group: d.Group, Icon: d.Icon, Color: d.Color, EndsAt: endsAt);
     }
 
     string Local(DateTimeOffset? t) =>
@@ -525,6 +626,12 @@ public sealed class TimerService : IAsyncDisposable
         try { Changed?.Invoke(); } catch { }
     }
 
+    void RaiseTimer(TimerSnapshot snap)
+    {
+        try { TimerChanged?.Invoke(snap); }
+        catch (Exception ex) { _activity.Error("timer", $"Showing {snap.Name} failed: {ex.Message}"); }
+    }
+
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
@@ -537,6 +644,8 @@ public sealed class TimerService : IAsyncDisposable
         public TimerDefinition Definition { get; set; } = def;
         public TimerState State { get; set; } = TimerState.Stopped;
         public TimeSpan Accumulated { get; set; }
+        /// <summary>Time added (or taken away, below zero) to this run of a countdown.</summary>
+        public TimeSpan Bonus { get; set; }
         public DateTimeOffset StartedAt { get; set; }
         public DateTimeOffset? NextFire { get; set; }
     }

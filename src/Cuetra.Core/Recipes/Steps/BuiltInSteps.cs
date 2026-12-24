@@ -24,6 +24,7 @@ internal static class BuiltInSteps
         new VariableStep("viewer.set", "Remember a value for this viewer"),
         new VariableStep("viewer.add", "Add to a number for this viewer"),
         new TimerControlStep("timer.start", "Start or resume a timer"),
+        new TimerChangeStep("timer.add"), new TimerChangeStep("timer.set"), new TimerCreateStep(),
         new TimerControlStep("timer.pause", "Pause a timer"),
         new TimerControlStep("timer.reset", "Reset a timer to the start"),
     };
@@ -442,6 +443,124 @@ sealed class VariableStep(string kind, string summary) : IStepHandler
             (true, false) => store.SetViewer(who.Key, who.Login, name, ctx.OptionalArg(step, "value") ?? "", ctx.RunId).Value,
             (true, true) => store.AddViewer(who.Key, who.Login, name, amount, ctx.RunId).ToString(CultureInfo.InvariantCulture),
         };
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>timer.add (amount, cap) and timer.set (left or endsAt): change a countdown's time left for this run.</summary>
+sealed class TimerChangeStep(string kind) : IStepHandler
+{
+    public string Kind { get; } = kind;
+    public string Summary => Kind == "timer.add" ? "Add time to a countdown" : "Set a countdown's time left";
+    public IEnumerable<string> Validate(Step step) => Kind == "timer.add" ? BuiltInSteps.Need(step, "timer", "amount") : BuiltInSteps.Need(step, "timer");
+
+    internal static TimeSpan Duration(string raw, string title, bool signed)
+    {
+        var t = raw.Trim();
+        var minus = signed && t.StartsWith('-');
+        if (signed && (t.StartsWith('-') || t.StartsWith('+'))) t = t[1..].Trim();
+        var secs = Timers.TimerSnapshot.ParseDuration(t)
+            ?? throw new StepException($"{title}: \"{raw}\" is not a length of time. Try 5m, 90, 1:30{(signed ? " or -30s" : "")}.");
+        return TimeSpan.FromSeconds(minus ? -secs : secs);
+    }
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var title = Kind == "timer.add" ? "Add time to timer" : "Set timer";
+        var timers = ctx.Runtime.Timers ?? throw new StepException("Timers are not available in this host.");
+        var raw = ctx.RequireArg(step, "timer");
+        var id = timers.Find(raw) ?? throw new StepException($"{title}: no timer called '{raw}'. Check the Timers page, or make it first with Create timer.");
+        var start = !bool.TryParse(ctx.OptionalArg(step, "start"), out var s) || s;
+        Func<Timers.TimerSnapshot> change;
+        string what;
+        if (Kind == "timer.add")
+        {
+            var amount = Duration(ctx.RequireArg(step, "amount"), title, signed: true);
+            var capRaw = ctx.OptionalArg(step, "cap");
+            TimeSpan? cap = string.IsNullOrWhiteSpace(capRaw) ? null : Duration(capRaw, title, signed: false);
+            change = () => timers.AddTime(id, amount, cap, start);
+            what = $"add {ctx.RequireArg(step, "amount").Trim()}";
+        }
+        else
+        {
+            var endsAt = ctx.OptionalArg(step, "endsAt")?.Trim();
+            var left = ctx.OptionalArg(step, "left")?.Trim();
+            if (!string.IsNullOrEmpty(endsAt))
+            {
+                if (!DateTimeOffset.TryParse(endsAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at))
+                    throw new StepException($"{title}: \"{endsAt}\" is not a date and time.");
+                change = () => timers.EndAt(id, at, start);
+                what = $"end at {at:u}";
+            }
+            else if (!string.IsNullOrEmpty(left))
+            {
+                var span = Duration(left, title, signed: false);
+                change = () => timers.SetRemaining(id, span, start);
+                what = $"set to {left}";
+            }
+            else throw new StepException($"{title}: fill in Time left or Ends at.");
+        }
+        Timers.TimerSnapshot snap;
+        if (ctx.Simulated)
+        {
+            ctx.Activity.Info("timer", $"[simulated] would {what} on {id}", ctx.RunId, simulated: true);
+            snap = timers.Get(id)!;
+        }
+        else
+        {
+            try { snap = change(); }
+            catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        }
+        ctx.Vars["timerId"] = id;
+        ctx.Vars["timerDisplay"] = snap.Display;
+        ctx.Vars["timerLeft"] = (long)Math.Ceiling((snap.Remaining ?? TimeSpan.Zero).TotalSeconds);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>timer.create: makes a countdown or stopwatch if none has this name. Never makes a second one.</summary>
+sealed class TimerCreateStep : IStepHandler
+{
+    public string Kind => "timer.create";
+    public string Summary => "Make a timer if it does not exist";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "name");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Create timer";
+        var timers = ctx.Runtime.Timers ?? throw new StepException("Timers are not available in this host.");
+        var name = ctx.RequireArg(step, "name").Trim();
+        var mode = (ctx.OptionalArg(step, "mode") ?? "countdown").Trim().ToLowerInvariant() switch
+        {
+            "countdown" or "" => Timers.TimerMode.Countdown,
+            "stopwatch" => Timers.TimerMode.Stopwatch,
+            var other => throw new StepException($"{title}: \"{other}\" is not countdown or stopwatch."),
+        };
+        var length = (int)TimerChangeStep.Duration(ctx.OptionalArg(step, "length") is { Length: > 0 } l ? l : "5:00", title, signed: false).TotalSeconds;
+        if (mode == Timers.TimerMode.Countdown && length <= 0) throw new StepException($"{title}: a countdown needs a length above zero.");
+        var start = bool.TryParse(ctx.OptionalArg(step, "start"), out var s) && s;
+        var existing = timers.Find(name);
+        string id;
+        bool created;
+        if (ctx.Simulated)
+        {
+            id = existing ?? Timers.TimerService.IdFor(name);
+            created = existing is null;
+            ctx.Activity.Info("timer", $"[simulated] {(created ? "would make" : "keeps")} the timer {name}", ctx.RunId, simulated: true);
+        }
+        else
+        {
+            if (existing is not null) { id = existing; created = false; }
+            else
+            {
+                id = Timers.TimerService.IdFor(name);
+                (_, created) = timers.Ensure(id, name, mode, Math.Max(length, 1));
+            }
+            if (start) timers.Start(id);
+        }
+        ctx.Vars["timerId"] = id;
+        ctx.Vars["timerCreated"] = created;
+        ctx.Vars["timerDisplay"] = timers.Get(id)?.Display ?? Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(length));
         return Task.FromResult(StepOutcome.Continue);
     }
 }

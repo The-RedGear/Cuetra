@@ -274,6 +274,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { SectionBefore = PlatformsTitle };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
+        var subathonNode = new NavNode("Subathon", Glyphs.Timer, new SubathonViewModel(session, ui));
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
@@ -314,7 +315,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
         var live = new NavNode("Live", Glyphs.Live, Live);
-        var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, queuesNode, historyNode, simulateNode);
+        var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, subathonNode, queuesNode, historyNode, simulateNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
