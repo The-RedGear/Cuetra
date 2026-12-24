@@ -468,9 +468,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             return;
         }
         foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node);
-        if (node.HasChildren) node.IsExpanded = true;
-        var parent = Nav.FirstOrDefault(n => n.Children.Contains(node));
-        if (parent is not null) parent.IsExpanded = true;
+        // One group open at a time, so the sidebar fits without scrolling.
+        var open = node.HasChildren ? node : Nav.FirstOrDefault(n => n.Children.Contains(node));
+        foreach (var group in Nav.Where(n => n.HasChildren)) group.IsExpanded = ReferenceEquals(group, open);
         Current = node.Page;
     }
 

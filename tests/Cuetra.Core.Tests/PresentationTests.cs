@@ -132,6 +132,14 @@ public class PresentationTests
             Assert.True(timers.IsSelected);
             Assert.True(shell.Nav.Single(n => n.Title == "Services").IsExpanded);
             Assert.False(shell.Nav[0].IsSelected);
+
+            // One group open at a time, so the sidebar never needs scrolling.
+            shell.Navigate.Execute(shell.Nav.Single(n => n.Title == "Platforms"));
+            Assert.Equal(new[] { "Platforms" }, shell.Nav.Where(n => n.IsExpanded).Select(n => n.Title));
+            shell.Go(shell.SimulateNode);
+            Assert.Equal(new[] { "Recipes & Queues" }, shell.Nav.Where(n => n.IsExpanded).Select(n => n.Title));
+            shell.Navigate.Execute(shell.Nav[0]);
+            Assert.Empty(shell.Nav.Where(n => n.IsExpanded));
         }
     }
 
