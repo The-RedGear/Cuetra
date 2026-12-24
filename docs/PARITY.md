@@ -1,0 +1,238 @@
+# Parity with Streamer.bot
+
+Every feature Streamer.bot documents, and whether Cuetra has it. This is the checklist: nothing is "done" here unless a test proves it works (see AGENTS.md). Update it in the same change as the code, like STATUS.md.
+
+Source: Streamer.bot's public docs at docs.streamer.bot (sub-action index, guide pages, C# methods index), read 23 December 2026, plus file and setting names from the owner's Streamer.bot 1.10 folder (PLAN.md 5c). Streamer.bot itself was not decompiled.
+
+**Status words**
+- **Yes**: a Cuetra step or feature does this, with a test.
+- **Part**: Cuetra does some of it, or does it in the app but not as a step.
+- **No**: missing.
+
+## Totals
+
+| Area | Streamer.bot | Cuetra Yes | Part | No |
+|---|---|---|---|---|
+| Sub-actions (steps) | 421 | 30 | 4 | 387 |
+| Triggers that fire from the real platform | 439 | 127 | | 312 (simulate only) |
+| Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
+| Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (overlay page for browser alerts) | 2 |
+| C# methods for scripts | about 690 | 0 (no code step yet) | | all |
+
+The docs' sidebar badges give higher sub-action counts (622 in all) than the 421 titles the index lists. Recheck when the docs fill in their "Documentation Needed" pages.
+
+**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, and the Live room's scene, audio and output buttons.
+
+## Sub-actions
+
+### Core (75): Yes 12, Part 4, No 59
+
+| Group | Sub-action | Cuetra |
+|---|---|---|
+| | Delay | Yes, `wait` |
+| Action Queues | Clear Action Queue | No |
+| | Force Next Action | No |
+| | Force Random Action | No |
+| | Get Queue Pending Count | No |
+| | Get Queue State | No |
+| | Set Action Queue Blocking State | No (set in `_queues.json` only) |
+| | Set Action Queue Pause State | Part (right-click a queue; no step) |
+| | Shuffle Actions In Queue | No |
+| Actions | Get Action Group State | No |
+| | Get Action State | No |
+| | Run Action | Yes, `run` |
+| | Set Action Group State | No |
+| | Set Action State | No |
+| | Set Sub-Action State | No |
+| | Set Sub-Action Weight | No (weights exist for Random recipes; no step) |
+| Arguments | Set Argument | Yes, `set` |
+| Commands | Get Command Group State | No |
+| | Get Command State | No |
+| | Get Commands | No |
+| | Set Command Group State | No |
+| | Set Command State | No |
+| C# Code | Execute C# Code | No (PLAN.md section 10) |
+| | Execute C# Method | No |
+| File I/O | File Exists | No |
+| | Folder Exists | No |
+| | Read Lines From File | No |
+| | Read Random Line From File | No |
+| | Read Specific Line From File | No |
+| | Write To File | No |
+| File Tail | Set File Tail State | No (no file tails at all yet) |
+| Globals | Clear Non-Persisted Globals | No |
+| | Clear Non-Persisted User Globals | No |
+| | Global (Get) | Part (readable in any text as `%global.name%`; no step that copies it into a run variable) |
+| | Global (Set) | Yes, `global.set`, `global.add` |
+| Logic | Break | No (`stop` ends the whole run) |
+| | Get Input | No |
+| | Get Random Number | Yes, `random.integer` |
+| | If/Else | Yes, `if` |
+| | Loop Break | No |
+| | Loop Continue | No |
+| | Switch | No |
+| | While | No |
+| MIDI | Control Change, Generic Event, Note On, Sysex Event (4) | No |
+| Misc | Comment | Part (a turned-off note step; no comment step) |
+| | Log | Yes, `log` |
+| Network | Fetch URL | No |
+| | UDP Broadcast | No |
+| Points | User (add, remove, get) | Yes, `points.add`, `points.remove`, `points.get`, `points.spend` |
+| | Leaderboards | Yes, `points.top` |
+| | Admin, Bulk, Groups (3) | No |
+| Quotes | Add, Delete, Get, Get Count (4) | No (no quotes at all yet) |
+| Signals | Send Local Signal, Wait For Local Signal (2) | No |
+| Sounds | Play Sound | Yes, `sound.play` |
+| | Play Sound From Folder | No |
+| | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
+| | Stop Sound Playback | Yes, `sound.stop` |
+| System | Keyboard Press | No |
+| | Run a Program | No |
+| | Toast Notification | No |
+| Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset` |
+| Triggers | Custom Event Trigger | No |
+| | Set Trigger State | No |
+| Users | Clear Users From Group | No |
+| Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
+
+### Twitch (102): Yes 2, No 100
+
+Cuetra has `chat.send` (Send Message to Channel, Reply To Message). Every other Twitch sub-action is missing:
+
+- **Ads (4):** Get Ad Schedule, Get Pre-roll Free Time, Run Commercial, Snooze Ad
+- **Channel (6):** Add Viewer Count, Create Clip, Create Stream Marker, Set Channel Branded Content, Set Channel Game, Set Channel Title
+- **Charity (1):** Get Latest Charity Campaign
+- **Chat (6 missing):** Clear Chat Messages, Get Pinned Chat Message, Pin Chat Message, Send Announcement, Unpin Chat Message, Update Pinned Message Duration
+- **Clips (1):** Get Clip Download Urls
+- **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
+- **Followers (3):** Get Follow Age for Target, Get Follower Count, Get Latest Follower
+- **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
+- **Moderation (14):** Add Moderator, Add Suspicious Status, Add VIP, Ban, Chat Modes, Remove Moderator, Remove Suspicious Status, Remove VIP, Send Shoutout, Shield Mode, Timeout, Unban, Untimeout, Warn
+- **Polls (4):** Archive Active Poll, Create Poll, Get Active Poll, Terminate Active Poll
+- **Predictions (6):** Cancel, Create, Get Active, Lock, Resolve Last, Resolve Last By Title
+- **Raid (2):** Cancel Raid, Start Raid
+- **Rewards (17):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Enabled, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Paused, Set Prompt, Set Title, Update, Update Redemption Status
+- **Sub Counter (2):** Get Count, Set Count
+- **Subscribers (2):** Get Latest Subscriber, Get Subscriber Count
+- **Tags (4):** Add, Clear, Remove, Set Channel Tags
+- **User Groups (3):** Add User To Group, Remove User From Group, User In Group (Cuetra has viewer groups, but no steps)
+- **User (5):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target, Get User Info for Target
+
+### OBS Studio (29): Yes 6, No 23
+
+| Sub-action | Cuetra |
+|---|---|
+| Recording | Yes, `obs.record` |
+| Streaming | Yes, `obs.stream` |
+| Set Active Scene | Yes, `obs.scene` |
+| Set Source Filter State | Yes, `obs.filter` |
+| Set Source Mute State | Yes, `obs.mute` |
+| Set Source Visibility State | Yes, `obs.source` |
+| Create Record Chapter, Get Current Scene, Get Status, Raw, Take Screenshot | No |
+| Set State of a Random Filter, Set Random Group Source Visible, Set Replay Buffer State | No |
+| Get Scene Item Properties, Hide Scene's Sources, Set Random Scene Source Visible, Set Scene Filter State | No |
+| Flip Source, Hide Group's Sources, Hide Source's Filters, Rotate Source | No |
+| Set Browser Source URL, Set Color Source Color, Set GDI Text, Set Image Source File, Set Media Source File, Set Media State, Set Source Audio Track State | No |
+
+### Streamlabs Desktop (16): Yes 5, No 11
+
+Yes: Recording (`slobs.record`), Streaming (`slobs.stream`), Set Active Scene (`slobs.scene`), Set Source Mute State (`slobs.mute`, `slobs.unmute`), Set Source Visibility State (`slobs.source`).
+No: Set State of a Random Filter, Hide Group's Sources, Set Random Group Source Visible, Get Current Scene, Set Scene Filter State, Flip Source, Hide Source's Filters, Rotate Source, Set Browser Source URL, Set GDI Text, Set Source Filter State.
+
+### Meld Studio (15): Yes 5, No 10
+
+Yes: Recording (`meld.record`), Streaming (`meld.stream`), Show Scene (`meld.scene`), Set Layer Visibility State (`meld.layer`), Set Track Muted State (`meld.mute`).
+No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical Screenshot, Set Effect Enabled State, Set Browser Layer URL, Set Media Layer Source, Set Text, Set Layer Track Muted State.
+
+### YouTube (12): No 12
+
+Send Message to Channel (chat.send has no YouTube connection), Set Description, Set Title, Set Title and Description, Ban User, Timeout User, Create Poll, End Poll, Add Broadcaster Information, Add User To Group, Remove User From Group, User In Group.
+
+### Kick (27): No 27
+
+Channel (Set Category, Set Title), Chat (Reply, Send Message), Moderation (Ban, Timeout, Unban, Untimeout), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
+
+### Elgato (46): No 46
+
+Camera Hub (EpocCam, Prompter, Webcam), Control Center (Brightness, Power, Temperature), Stream Deck (16: MCP actions, device info, visible page, icon, state, title, brightness, profile switch, background, value, alert, ok, toggle), Studio (Open Storage Location, Preview, Recording, Take Snapshot), Wave Link 3 (Channels, Inputs, Mixes, Outputs), Wave Link (16: filter state and bypass, input, microphone and output info, mute input, microphone and output, input and output volume, microphone balance, gain and output volume, monitor device).
+
+### Integrations (45): No 45
+
+Discord Basic Webhook; IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set To Default); Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Pronouns (Add Pronouns for User); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
+
+### Smaller apps and Streamer.bot's own (25): No 25
+
+- **Joysticktv (29 in the docs):** channel, chat, moderation, tip goals, tip menus, users. Counted separately below, lowest priority.
+- **PolyPop (1):** Trigger Alert.
+- **Settings (4):** Pick Color, Reset Credits, Reset First Words (Cuetra can reset First Words on its page, no step), Set Voice Control Input.
+- **Speaker.bot (7):** Activate VoiceGate Profile, Clear Pending, Set Enabled, Set Paused, Speak, Speak (UDP), Stop Speaking.
+- **Streamer.bot Decks and Remote (13):** deck items and pages (10), Send Remote Signal, Send Remote Trigger, Wait For Remote Signal. Cuetra's answer to Remote is the two-PC design in PLAN.md section 4.
+
+## Triggers
+
+From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Streamer.bot's public trigger reference. "Live" means it fires from the real platform today; the rest can only be fired with Simulate.
+
+| Area | Live | Total |
+|---|---|---|
+| Twitch | 92 | 120 |
+| OBS Studio | 9 | 9 |
+| Meld Studio | 8 | 8 |
+| Streamlabs Desktop | 7 | 7 |
+| Cuetra (core) | 11 | 33 |
+| YouTube | 0 | 24 |
+| Kick | 0 | 18 |
+| Elgato | 0 | 128 |
+| Integrations | 0 | 90 |
+| Custom | 0 | 2 |
+| **All** | **127** | **439** |
+
+## Features and settings
+
+| Area | Streamer.bot | Cuetra |
+|---|---|---|
+| Actions | Name, group, queue, enabled, random with weights, concurrent, always run, exclude from history; duplicate, copy ID; sub-action groups; move and drag | Yes (recipes, categories, folders, all four options, drag, duplicate, copy recipe id) |
+| Sub-action editing | Favorites, copy, paste, duplicate, enable per step, random group | Part (duplicate, turn a step off). No: favorites, copy and paste between recipes, random group |
+| Queues | Pending and completed counts, pause, pause all, resume all, blocking, clear pending, pending view | Part (blocking, pause, counts, Run History). No: pause all, clear pending, pending view |
+| Action History | Columns, inspect variables, requeue, clear | Yes |
+| Triggers | Input types, test trigger (F5), copy and paste, enable all, trigger viewer, custom triggers from code | Part (test with Simulate, turn a trigger off, duplicate). No: copy and paste between recipes, enable or disable all, trigger viewer, custom triggers |
+| Variables | Run, global (persisted and not), per-viewer, generic variables, .NET formats, `$math()`, `$length()`, `$parse()`, global viewer | Part (run, global, per-viewer, Variables window). No: non-persisted globals, format strings, inline functions |
+| Commands | Aliases, Basic or Regex, Start, Exact, Anywhere, ignore bot and internal, counters, case sensitive, sources, cooldowns, permissions, reset counters | Yes for most. No: per-source choice (whispers, sub messages), allow and deny permissions by user |
+| Hotkeys | Keyboard and mouse triggers, keyboard press step | Part (keyboard trigger). No: mouse, keyboard press step |
+| Voice control | Phrases, confidence, locale, device, logger | No |
+| MIDI | In and out devices, auto open, reopen, event learn | No |
+| Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
+| Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |
+| Credits | Event recording, users present, top cheers and points, auto reset | No |
+| Quotes | Quote commands and steps | No |
+| Timers | Interval, random interval, chat lines needed | Yes (countdowns, schedules, repeat). No: random interval, chat lines needed |
+| Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
+| First Words | Auto reset, reset step | Yes (service page). No: auto reset after hours, step |
+| Pronouns | Lookup and variables | No |
+| File watchers, file tails, process watcher | Triggers on file and process changes | No |
+| Speech to text | Whisper, push to talk | No |
+| Chat window | Multi-platform tabs, send to selected or all, slash commands, emotes, quick actions, highlights, OBS dock, overlay mode, custom CSS | Part (Twitch chat window). No: other platforms, quick actions, dock, overlay mode |
+| Decks | Web-based button deck | No |
+| HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`) |
+| WebSocket server | Requests and events, authentication | No |
+| HTTP server | Run actions, serve files, credits | No |
+| UDP server | Run actions | No |
+| Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
+| App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events). No: rewards page, polls, predictions, pyramids, sub counter, emote handlers |
+| YouTube platform | Accounts, stream info, first words, present viewers | No |
+| Kick platform | OAuth plus webhooks | No |
+| OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
+
+**Integrations, none built yet:** Crowd Control, Discord webhook, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
+
+## Order of work
+
+Most used first. Each batch ships with tests and updates the counts above.
+
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (about 45 steps). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook, sound from folder. Steps that turn recipes, triggers, commands and queues on and off.
+2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
+3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
+4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
+5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.
+
+Doing it better is part of each batch: name pickers that read from the connected app, a Test button on every step, and plain-words errors with a Fix button (PLAN.md section 5).

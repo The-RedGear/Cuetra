@@ -95,7 +95,7 @@ Twitch sign-in and EventSub have not been run against live Twitch yet (both are 
 
 ## Not built yet
 
-In rough priority order. Each becomes a slice when it is started, not before.
+In rough priority order. Each becomes a slice when it is started, not before. `docs/PARITY.md` has the full checklist against Streamer.bot (every sub-action, trigger area, feature and integration) with totals and the order of work.
 
 1. YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
 2. Verify OBS Studio, Streamlabs Desktop and Meld Studio against real installations (all three are tested against local fakes only). Expand the remaining controls: OBS media and transitions, Streamlabs replay buffer, Meld effects, gain, monitoring, staged scenes and commands like screenshot and clip. Streamlabs Remote Control and Meld on another PC are tested against fakes only. Not built from Streamer.bot's connection menu yet: Update All Actions To (rewrite every step to use one connection), and OBS WebSocket v4.

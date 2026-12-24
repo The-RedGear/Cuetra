@@ -81,6 +81,8 @@ Original brief for the plan: covering (1) a UI overhaul, (2) a gap list against 
 
 Also on the list (see STATUS.md "Not built yet"): browser-source overlay testing from the top-bar Simulate button, Twitch pages for rewards, polls and predictions, TTS, Stream Deck plugin, an Execute C# code step, and more Streamer.bot sub-actions.
 
+Since then (23 December 2026): the shell is done (rail with five places, tabs, File and Window menus, Ctrl+K, status dots, Activity drawer), and so is the Live control room (scenes, audio, Go live, Record, Just happened with Automate and Fix). The owner wants Cuetra to do everything Streamer.bot does, better, and felt too much was being missed. `docs/PARITY.md` is the answer: every Streamer.bot sub-action (421), trigger area, feature and integration, marked Yes, Part or No, with totals (30 of 421 sub-actions today) and an order of work. Work through it batch by batch and keep its counts true.
+
 ## Checklist for every change
 
 1. Make the change, with tests.
