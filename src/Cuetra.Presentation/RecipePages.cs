@@ -1,16 +1,21 @@
 using System.Collections.ObjectModel;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
-public sealed record QueueRow(string Name, string Mode, int Pending, int Running, long Completed, long Failed, bool Paused, ListLook Look, IconImage Image)
+public sealed record QueueRow(string Name, string Mode, int Pending, int Running, long Completed, long Failed, bool Paused, ListLook Look, IconImage Image) : IGroupedItem
 {
     public string Group => Look.Group ?? "";
+    public string Folder => Look.Folder ?? "";
+    public double Indent { get; set; }
+    /// <summary>Double-click: edit the queue.</summary>
+    public RelayCommand? EditCommand { get; set; }
     public string? Color => Look.Color;
     public string State => Paused ? "Paused" : "Running";
 }
 
-public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
+public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDragRows
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -23,6 +28,12 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
         SaveQueue = new RelayCommand(_ => Save());
         NewQueue = new RelayCommand(_ => Edit(null));
         ResumeAll = new RelayCommand(_ => ResumeQueues());
+        EditRow = new RelayCommand(p => { if (p is QueueRow q) Edit(q); });
+        List = new GroupedList<QueueRow>(new ListGroups(Path.Combine(s.Host.Paths.Recipes, "_queue-groups.json"), s.Host.Activity), "queue", "queues", s, ui,
+            (row, group, folder) => SaveLook(row, row.Look with { Group = group, Folder = folder }),
+            m => Message = m is null ? "" : $"Not saved: {m}", Refresh);
+        NewCategoryCommand = new RelayCommand(() => List.NewCategory());
+        NewFolderCommand = new RelayCommand(() => List.NewFolder(null));
         s.Host.Runtime.QueuesChanged += () => ui.Post(Refresh);
         s.Host.Runtime.History.Changed += _ => ui.Post(Refresh);
         s.Host.RecipesReloaded += _ => ui.Post(Refresh);
@@ -35,16 +46,28 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("New queue", () => NewQueue.Execute(null), Glyphs.Add),
+    }.Concat(List.ListEntries()).Concat(new[]
+    {
         MenuEntry.Separator,
         MenuEntry.Do("Pause all queues", () => PauseAll.Execute(null), Glyphs.Pause),
         MenuEntry.Do("Resume all queues", () => ResumeAll.Execute(null), Glyphs.Play),
-    };
+    }).ToArray();
     public override string? Subtitle => "Recipes on a blocking queue run one at a time, in order. Right-click a queue to pause it: its recipes wait until you resume, except ones set to Always Run.";
     public ObservableCollection<QueueRow> Items { get; } = new();
     public RelayCommand PauseAll { get; }
     public RelayCommand ResumeAll { get; }
     public RelayCommand SaveQueue { get; }
     public RelayCommand NewQueue { get; }
+    public RelayCommand EditRow { get; }
+    public RelayCommand NewCategoryCommand { get; }
+    public RelayCommand NewFolderCommand { get; }
+
+    /// <summary>The list as shown: category bars, folders and queues, folding like Recipes.</summary>
+    public GroupedList<QueueRow> List { get; }
+
+    public bool CanDrag(object row) => List.CanDrag(row);
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
+    public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
     string? _original;
     string _name = "", _message = "";
     bool _blocking;
@@ -113,9 +136,10 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
         {
             var d = defs.FirstOrDefault(x => string.Equals(x.Name, q.Name, StringComparison.OrdinalIgnoreCase));
             return new QueueRow(q.Name, q.Blocking ? "Blocking" : "Parallel", q.Pending, q.Running, q.Completed, q.Failed, _s.Host.Runtime.IsPaused(q.Name),
-                ListLook.Of(d?.Group, d?.Icon, d?.Color), ListLooks.Image(d?.Icon, Glyphs.Queue, _s));
+                ListLook.Of(d?.Group, d?.Icon, d?.Color, d?.Folder), ListLooks.Image(d?.Icon, Glyphs.Queue, _s)) { EditCommand = EditRow };
         });
         foreach (var row in ListLooks.Sorted(rows, r => r.Look.Group)) Items.Add(row);
+        List.Build(Items.ToList());
     }
 
     /// <summary>
@@ -130,7 +154,7 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
         var queues = data.Queues.ToList();
         var q = queues.FirstOrDefault(x => string.Equals(x.Name, row.Name, StringComparison.OrdinalIgnoreCase));
         if (q is null) queues.Add(q = new QueueDefinition { Name = row.Name, Blocking = row.Mode == "Blocking" });
-        (q.Group, q.Icon, q.Color) = (look.Group, look.Icon, look.Color);
+        (q.Group, q.Icon, q.Color, q.Folder) = (look.Group, look.Icon, look.Color, look.Folder);
         host.Store.SaveQueues(queues);
         host.ReloadRecipes();
         Message = "";
@@ -145,7 +169,8 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
             MenuEntry.Do("Edit queue", () => Edit(q), Glyphs.Edit),
             MenuEntry.Do("Pause all queues", PauseQueues, "\uE769"),
             MenuEntry.Do("Resume all queues", ResumeQueues, Glyphs.Play),
-        }.Concat(ListLooks.Entries(q.Name, q.Look, Items.Select(i => i.Look.Group), Glyphs.Queue, _s, _ui, look => SaveLook(q, look), m => Message = $"Not saved: {m}")).ToArray()
+        }.Concat(List.ItemEntries(q))
+         .Concat(ListLooks.Entries(q.Name, q.Look, Items.Select(i => i.Look.Group), Glyphs.Queue, _s, _ui, look => SaveLook(q, look), m => Message = $"Not saved: {m}", groupMenus: false).Skip(1)).ToArray()
         : null;
 }
 

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
 using Cuetra.Core.Timers;
 
 namespace Cuetra.Presentation;
@@ -9,7 +10,7 @@ namespace Cuetra.Presentation;
 /// One row on the Timers page. Every type is a row: countdowns, stopwatches, schedules, subathons
 /// and hype trains, each with the buttons that fit it.
 /// </summary>
-public sealed class TimerRow : ObservableObject
+public sealed class TimerRow : ObservableObject, IGroupedItem
 {
     TimerSnapshot _snap;
     string _extra;
@@ -29,6 +30,9 @@ public sealed class TimerRow : ObservableObject
     public string Folder => Look.Folder ?? "";
     public string? Color => Look.Color;
     public IconImage Image { get; }
+    public double Indent { get; set; }
+    /// <summary>Double-click: the page's Edit.</summary>
+    public RelayCommand? EditCommand { get; set; }
 
     public string Id => _snap.Id;
     public string Name => _snap.Name;
@@ -91,7 +95,7 @@ public sealed class TimerRow : ObservableObject
 /// Triggers > Timers: one list of every timer, in groups and folders, with icons and colors.
 /// Subathons and hype trains are timer types like the rest: make as many as you like.
 /// </summary>
-public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus
+public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows
 {
     /// <summary>The types New timer offers, in its menu's order.</summary>
     public static readonly TimerMode[] Types = { TimerMode.Countdown, TimerMode.Stopwatch, TimerMode.Schedule, TimerMode.Subathon, TimerMode.HypeTrain };
@@ -115,6 +119,14 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
         Copy = new RelayCommand(p => { if (p is TimerRow row) _ui.CopyText(Url(row.Id)); });
         OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Timers));
         OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(_s.Host.TimerOutputs.TextFolder); _ui.OpenFolder(_s.Host.TimerOutputs.TextFolder); });
+        List = new GroupedList<TimerRow>(new ListGroups(Path.Combine(s.Host.Paths.Timers, "_groups.json"), s.Host.Activity), "timer", "timers", s, ui,
+            (row, group, folder) => _s.Host.Timers.Update(row.Id, d => { d.Group = group; d.Folder = folder; }),
+            m => Error = m, Rebuild)
+        {
+            AddHere = (group, folder) => new[] { MenuEntry.Sub("New timer here", Glyphs.Add, Types.Select(m => MenuEntry.Do(m.Title(), () => NewTimer(m, group, folder), GlyphFor(m))).ToArray()) },
+        };
+        NewCategoryCommand = new RelayCommand(() => List.NewCategory());
+        NewFolderCommand = new RelayCommand(() => List.NewFolder(null));
         s.Host.Timers.Changed += () => ui.Post(Rebuild);
         s.Host.Subathon.Changed += () => ui.Post(Tick);
         Rebuild();
@@ -126,7 +138,17 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
 
     Subathon Subathons => _s.Host.Subathon;
 
+    /// <summary>The timers that match the filter, in list order.</summary>
     public ObservableCollection<TimerRow> Items { get; } = new();
+
+    /// <summary>The list as shown: category bars, folders and timers, folding like Recipes.</summary>
+    public GroupedList<TimerRow> List { get; }
+    public RelayCommand NewCategoryCommand { get; }
+    public RelayCommand NewFolderCommand { get; }
+
+    public bool CanDrag(object row) => List.CanDrag(row);
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
+    public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
     public string Summary => Items.Count == 1 ? "1 timer" : $"{Items.Count} timers";
     public bool IsEmpty => Items.Count == 0 && _filter.Trim().Length == 0;
     public string? Error { get => _error; private set => Set(ref _error, value); }
@@ -154,10 +176,12 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
     // ------------------------------------------------------------------ new, edit, delete
 
     /// <summary>Opens the editor for a new timer of this type. Returns the new timer's id, or null when cancelled.</summary>
-    public string? NewTimer(TimerMode mode)
+    public string? NewTimer(TimerMode mode, string? group = null, string? folder = null)
     {
         Error = null;
         var dialog = Editor(mode, null);
+        dialog.Group = group ?? "";
+        dialog.Folder = folder ?? "";
         _ui.ShowDialog(dialog);
         return dialog.Accepted ? dialog.SavedId : null;
     }
@@ -178,11 +202,8 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
 
     TimerEditorDialog Editor(TimerMode mode, TimerDefinition? existing)
     {
-        var all = _s.Host.Timers.All();
-        var groups = all.Select(t => t.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
-        IReadOnlyList<string> Folders(string? group) => all.Where(t => string.Equals(t.Group ?? "", group?.Trim() ?? "", StringComparison.OrdinalIgnoreCase))
-            .Select(t => t.Folder).Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-        return new TimerEditorDialog(mode, existing, groups, Folders, def => existing is null
+        IReadOnlyList<string> Folders(string? group) => string.IsNullOrWhiteSpace(group) ? Array.Empty<string>() : List.FoldersOf(group.Trim());
+        return new TimerEditorDialog(mode, existing, List.Groups, Folders, def => existing is null
             ? _s.Host.Timers.Upsert(def)
             : _s.Host.Timers.Update(existing.Id, d =>
             {
@@ -245,8 +266,9 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
         foreach (var t in sorted)
         {
             var (extra, badge) = Extra(t);
-            Items.Add(new TimerRow(t, ListLooks.Image(t.Icon, GlyphFor(t.Mode), _s), extra, badge));
+            Items.Add(new TimerRow(t, ListLooks.Image(t.Icon, GlyphFor(t.Mode), _s), extra, badge) { EditCommand = Edit });
         }
+        List.Build(Items.ToList(), f.Length > 0);
         Raise(nameof(Summary));
         Raise(nameof(IsEmpty));
     }
@@ -304,13 +326,15 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Sub("New timer", Glyphs.Add, NewMenu()),
+    }.Concat(List.ListEntries()).Concat(new[]
+    {
         MenuEntry.Separator,
         MenuEntry.Do("Pause all running timers", PauseAll, Glyphs.Pause, Items.Any(i => i.IsRunning && !i.IsHype && !i.IsSchedule)),
         MenuEntry.Do("Reset all countdowns and stopwatches", ResetAll, Glyphs.Reload, Items.Any(i => i.IsPlain)),
         MenuEntry.Separator,
         MenuEntry.Do("Open the timers folder", () => OpenFolder.Execute(null), Glyphs.Folder),
         MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
-    };
+    }).ToArray();
 
     void PauseAll()
     {
@@ -367,10 +391,9 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
         lines.Add(MenuEntry.Do("Copy timer id", () => _ui.CopyText(t.Id), Glyphs.Copy));
         lines.Add(MenuEntry.Separator);
         lines.Add(MenuEntry.Do("Delete", () => AskDelete(t), Glyphs.Delete));
-        var folders = Items.Where(i => string.Equals(i.Group, t.Group, StringComparison.OrdinalIgnoreCase)).Select(i => (string?)i.Folder);
+        lines.AddRange(List.ItemEntries(t));
         lines.AddRange(ListLooks.Entries(t.Name, t.Look, Items.Select(i => i.Look.Group), GlyphFor(t.Kind), _s, _ui,
-            look => { _s.Host.Timers.SetLook(t.Id, look.Group, look.Icon, look.Color); _s.Host.Timers.Update(t.Id, d => d.Folder = look.Folder); },
-            m => Error = m, folders));
+            look => _s.Host.Timers.SetLook(t.Id, look.Group, look.Icon, look.Color), m => Error = m, groupMenus: false).Skip(1));
         return lines.ToArray();
     }
 }

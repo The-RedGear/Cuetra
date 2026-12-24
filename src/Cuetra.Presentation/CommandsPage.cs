@@ -1,12 +1,17 @@
 using System.Collections.ObjectModel;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
 /// <summary>One chat command on the Commands page: a command trigger of a recipe.</summary>
 public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigger, string Recipe, bool RecipeEnabled,
-    string Roles, string Cooldown, string Platform, long Used, ListLook Look, IconImage Image)
+    string Roles, string Cooldown, string Platform, long Used, ListLook Look, IconImage Image) : IGroupedItem
 {
+    public string Folder => Trigger.Folder ?? "";
+    public double Indent { get; set; }
+    /// <summary>Double-click: the page's Edit.</summary>
+    public RelayCommand? EditCommand { get; set; }
     public string Command => Trigger.Command ?? "";
     /// <summary>The name if it has one, else the command.</summary>
     public string Title => string.IsNullOrWhiteSpace(Trigger.Name) ? Command : Trigger.Name!;
@@ -26,7 +31,7 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
 /// Commands page: every chat command your recipes answer, grouped, with its own editor. New command
 /// makes one (and a recipe for it if you want), double-click edits, right-click anywhere for more.
 /// </summary>
-public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu
+public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu, IDragRows
 {
     /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
     static readonly string CommandGlyph = Glyphs.ForIcon("chat");
@@ -49,7 +54,18 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         Edit = new RelayCommand(p => { if (p is CommandRow row) EditCommand(row); });
         Toggle = new RelayCommand(p => { if (p is CommandRow row) SetOn(row, !row.On); });
         NewCommand = new RelayCommand(() => Create(null));
-        NewGroupCommand = new RelayCommand(NewGroup);
+        List = new GroupedList<CommandRow>(new ListGroups(Path.Combine(s.Host.Paths.Recipes, "_command-groups.json"), s.Host.Activity), "command", "commands", s, ui,
+            (row, group, folder) =>
+            {
+                if (!Change(row.RecipeId, $"move {row.Command}", r => { var t = At(r, row); (t.Group, t.Folder) = (group, folder); }))
+                    throw new InvalidOperationException(Message ?? "it did not save.");
+            },
+            m => Message = m, Refresh)
+        {
+            AddHere = (group, folder) => new[] { MenuEntry.Do("Add command here...", () => Create(group.Length == 0 ? null : group, folder: folder), Glyphs.Add) },
+        };
+        NewGroupCommand = new RelayCommand(() => List.NewCategory());
+        NewFolderCommand = new RelayCommand(() => List.NewFolder(null));
         EditCount = new RelayCommand(o => { if (o is CommandRow r) EditCounter(r); });
         Refresh();
     }
@@ -60,8 +76,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("New command", () => NewCommand.Execute(null), Glyphs.Add),
-        MenuEntry.Do("New group", () => NewGroupCommand.Execute(null)),
-    };
+    }.Concat(List.ListEntries()).ToArray();
     public override string? Subtitle => "Every chat command your recipes answer. Double-click one to edit it, right-click for more.";
     public ObservableCollection<CommandRow> Items { get; } = new();
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
@@ -69,7 +84,16 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     public RelayCommand Edit { get; }
     public RelayCommand Toggle { get; }
     public RelayCommand NewCommand { get; }
+    /// <summary>New category: an empty one, which stays until you delete it.</summary>
     public RelayCommand NewGroupCommand { get; }
+    public RelayCommand NewFolderCommand { get; }
+
+    /// <summary>The list as shown: category bars, folders and commands, folding like Recipes.</summary>
+    public GroupedList<CommandRow> List { get; }
+
+    public bool CanDrag(object row) => List.CanDrag(row);
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
+    public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
     /// <summary>The Platform column, only when more than one platform is turned on in Settings.</summary>
     public bool ShowPlatform => _s.Platforms.Several;
     /// <summary>The Used pill: change the count or copy its variable.</summary>
@@ -117,13 +141,14 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
                 try { used = runtime.TimesUsed(r.Id, t); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { used = 0; }
                 var row = new CommandRow(r.Id, i, t, r.Name, r.Enabled, WhoText(t), CooldownText(t.Cooldown, r.Cooldown),
                     string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : string.Join(", ", t.Source.Split(',').Select(x => x.Trim() switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", var o => o })),
-                    used, ListLook.Of(t.Group, t.Icon, t.Color), ListLooks.Image(t.Icon, CommandGlyph, _s));
+                    used, ListLook.Of(t.Group, t.Icon, t.Color), ListLooks.Image(t.Icon, CommandGlyph, _s)) { EditCommand = Edit };
                 if (f.Length == 0 || row.Command.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Title.Contains(f, StringComparison.OrdinalIgnoreCase)
                     || row.Recipe.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Group.Contains(f, StringComparison.OrdinalIgnoreCase)
                     || row.Aliases.Contains(f, StringComparison.OrdinalIgnoreCase))
                     rows.Add(row);
             }
         foreach (var row in ListLooks.Sorted(rows.OrderBy(r => r.Command, StringComparer.OrdinalIgnoreCase), r => r.Look.Group)) Items.Add(row);
+        List.Build(Items.ToList(), f.Length > 0);
         var all = runtime.Recipes.SelectMany(r => r.Triggers.Where(t => t.Kind == TriggerKind.Command && t.Command is not null).Select(t => t.Enabled && r.Enabled)).ToList();
         var off = all.Count(on => !on);
         Summary = (all.Count == 1 ? "1 command" : $"{all.Count} commands") + (off > 0 ? $", {off} off" : "");
@@ -144,7 +169,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     CommandEditorDialog Editor(Trigger t, string? recipeId, CommandRow? row, bool isNew)
     {
         var dialog = new CommandEditorDialog(t, recipeId, _s.Host.Runtime.Recipes.Select(r => (r.Id, r.Name)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            Items.Select(i => i.Group), _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0, _s.Platforms, MakeViewerGroup);
+            List.Groups, _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0, _s.Platforms, MakeViewerGroup);
         dialog.AskGroupName = () =>
         {
             var prompt = new PromptDialog("New viewer group", "Group name", "", "Create");
@@ -231,26 +256,14 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         }
     }
 
-    /// <summary>A group is the commands in it, so a new one starts with its first command.</summary>
-    void NewGroup()
+    internal void Create(string? group, Trigger? copyOf = null, string? recipeId = null, string? folder = null)
     {
-        var prompt = new PromptDialog("New group", "Group name", "", "Next", t => ListLooks.CheckGroupName(t));
-        _ui.ShowDialog(prompt);
-        if (!prompt.Accepted) return;
-        var name = prompt.Text.Trim();
-        Create(name);
-        if (!Items.Any(r => string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase)))
-            Message = $"No group {name} yet: a group shows up once it has a command. Right-click a command and pick Group to move it in.";
-    }
-
-    internal void Create(string? group, Trigger? copyOf = null, string? recipeId = null)
-    {
-        var start = copyOf is null ? new Trigger { Kind = TriggerKind.Command, Command = "!", Group = group }
+        var start = copyOf is null ? new Trigger { Kind = TriggerKind.Command, Command = "!", Group = group, Folder = folder }
             : new Trigger
             {
                 Kind = TriggerKind.Command, Command = copyOf.Command, Aliases = copyOf.Aliases?.ToList(), Mode = copyOf.Mode, Location = copyOf.Location,
                 CaseSensitive = copyOf.CaseSensitive, IgnoreBots = copyOf.IgnoreBots, Source = copyOf.Source, Roles = copyOf.Roles?.ToList(),
-                Name = copyOf.Name is { } n ? n + " copy" : null, Group = copyOf.Group, Icon = copyOf.Icon, Color = copyOf.Color,
+                Name = copyOf.Name is { } n ? n + " copy" : null, Group = copyOf.Group, Folder = copyOf.Folder, Icon = copyOf.Icon, Color = copyOf.Color,
                 Cooldown = copyOf.Cooldown is { } c ? new Cooldown { GlobalSeconds = c.GlobalSeconds, UserSeconds = c.UserSeconds, ModsBypass = c.ModsBypass } : null,
                 Options = copyOf.Options is { } o ? new CommandOptions { Deny = o.Deny, Users = o.Users.ToList(), Groups = o.Groups.ToList(), PersistCounter = o.PersistCounter, PersistUserCounter = o.PersistUserCounter } : null,
             };
@@ -341,24 +354,6 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = $"Could not reset the counters: {ex.Message}"; }
     }
 
-    void RenameGroup(string group)
-    {
-        var prompt = new PromptDialog($"Rename {group}", "Group name", group, "Rename", t => ListLooks.CheckGroupName(t));
-        _ui.ShowDialog(prompt);
-        if (!prompt.Accepted) return;
-        SetGroup(group, prompt.Text.Trim());
-    }
-
-    void SetGroup(string group, string? to)
-    {
-        foreach (var byRecipe in Items.Where(i => string.Equals(i.Group, group, StringComparison.OrdinalIgnoreCase)).GroupBy(i => i.RecipeId).ToList())
-        {
-            var rows = byRecipe.ToList();
-            if (!Change(byRecipe.Key, $"move the commands of {group}", r => { foreach (var row in rows) At(r, row).Group = to; })) return;
-        }
-        Message = to is null ? $"Took the commands out of {group}." : $"Renamed {group} to {to}.";
-    }
-
     internal void SaveLook(CommandRow row, ListLook look)
     {
         if (!Change(row.RecipeId, $"change how {row.Command} is listed", r => { var t = At(r, row); (t.Group, t.Icon, t.Color) = (look.Group, look.Icon, look.Color); }))
@@ -376,7 +371,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
             MenuEntry.Do(c.On ? "Turn off" : "Turn on", () => SetOn(c, !c.On), c.On ? "\uE769" : Glyphs.Play),
             SimulateMenu(c),
         }
-        .Concat(ListLooks.Entries(c.Command, c.Look, Items.Select(i => i.Look.Group), CommandGlyph, _s, _ui, look => SaveLook(c, look), m => Message = m))
+        .Concat(List.ItemEntries(c))
+        .Concat(ListLooks.Entries(c.Command, c.Look, Items.Select(i => i.Look.Group), CommandGlyph, _s, _ui, look => SaveLook(c, look), m => Message = m, groupMenus: false).Skip(1))
         .Concat(new[]
         {
             MenuEntry.Separator,
@@ -387,24 +383,18 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         _ => null,
     };
 
-    /// <summary>"commands": the empty space of the list. "group:Name": a group header.</summary>
+    /// <summary>"commands": the empty space of the list.</summary>
     public IReadOnlyList<MenuEntry>? ListMenu(string key)
     {
-        if (key.StartsWith("group:", StringComparison.Ordinal) && key[6..] is { Length: > 0 } group)
-            return new[]
-            {
-                MenuEntry.Do("Add command here...", () => Create(group), Glyphs.Add),
-                MenuEntry.Do("Rename group...", () => RenameGroup(group), Glyphs.Edit),
-                MenuEntry.Do("Take them out of the group", () => SetGroup(group, null), Glyphs.Category),
-            };
         if (key == "commands")
             return new[]
             {
                 MenuEntry.Do("New command...", () => Create(null), Glyphs.Add),
-                MenuEntry.Do("New group...", NewGroup, Glyphs.NewFolder),
+            }.Concat(List.ListEntries()).Concat(new[]
+            {
                 MenuEntry.Separator,
                 MenuEntry.Do("Clear the filter", () => Filter = "", Glyphs.Filter, enabled: _filter.Length > 0),
-            };
+            }).ToArray();
         return null;
     }
 }

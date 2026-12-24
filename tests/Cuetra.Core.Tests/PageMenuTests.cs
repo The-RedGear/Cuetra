@@ -95,7 +95,7 @@ public class PageMenuTests
     }
 
     [Fact]
-    public async Task A_timer_moves_into_groups_and_folders_and_a_new_group_leaves_its_folder_behind()
+    public async Task A_timer_moves_into_categories_and_folders_and_another_category_leaves_its_folder_behind()
     {
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
@@ -105,14 +105,14 @@ public class PageMenuTests
             TimerRow Row() => timers.Items.Single(r => r.Id == "brb");
 
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Breaks"; dlg.Ok.Execute(null); });
-            timers.MenuFor(Row())!.Click("Group", "New group...");
+            timers.MenuFor(Row())!.Click("Category", "New category...");
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Short"; dlg.Ok.Execute(null); });
             timers.MenuFor(Row())!.Click("Folder", "New folder...");
             Assert.Equal(("Breaks", "Short"), (Row().Group, Row().Folder));
             Assert.Equal("Short", session.Host.Timers.Definition("brb")!.Folder);
             Assert.NotNull(timers.MenuFor(Row())!.Find("Folder", "Short"));
 
-            timers.MenuFor(Row())!.Click("Group", "No group");
+            timers.MenuFor(Row())!.Click("Category", "No category");
             Assert.Equal(("", ""), (Row().Group, Row().Folder));
         }
     }

@@ -316,6 +316,8 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
         t.Enabled = Enabled;
         t.IgnoreBots = IgnoreBots;
         (t.Group, t.Icon, t.Color) = (Group.Trim().Length > 0 ? Group.Trim() : null, _original.Icon, _original.Color);
+        // The folder stays with its category: a command moved to another category leaves it behind.
+        t.Folder = string.Equals(t.Group ?? "", _original.Group ?? "", StringComparison.OrdinalIgnoreCase) ? _original.Folder : null;
         t.Cooldown = global > 0 || user > 0 ? new Cooldown { GlobalSeconds = global, UserSeconds = user, ModsBypass = ModsSkipCooldown } : null;
         var sources = Platforms.Where(p => p.On).Select(p => p.Id).Concat(_hiddenSources).ToList();
         t.Source = sources.Count == 0 ? null : string.Join(",", sources);

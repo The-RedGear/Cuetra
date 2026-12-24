@@ -99,9 +99,10 @@ public class CommandsPageTests
             page.Toggle.Execute(page.Items.Single(r => r.Command == "!coins"));
             await PresentationTests.Until(() => !page.Items.Single(r => r.Command == "!coins").On);
 
-            Click(page.ListMenu("group:Points"), "Rename group...");   // no answer queued: cancelled, nothing changes
+            ListHeaderRow Bar(string name) => page.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == name);
+            Click(Bar("Points").BuildMenu(), "Rename...");   // no answer queued: cancelled, nothing changes
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Cog Coins"; dlg.Ok.Execute(null); });
-            Click(page.ListMenu("group:Points"), "Rename group...");
+            Click(Bar("Points").BuildMenu(), "Rename...");
             await PresentationTests.Until(() => page.Items.Single(r => r.Command == "!coins").Group == "Cog Coins");
 
             ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
@@ -283,21 +284,23 @@ public class CommandsPageTests
     }
 
     [Fact]
-    public async Task New_group_starts_with_its_first_command_and_a_cancelled_one_says_why_it_is_not_there()
+    public async Task A_new_category_stays_empty_until_a_command_is_added_here()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var page = Page(shell);
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Sound effects"; dlg.Ok.Execute(null); });
+            Click(page.ListMenu("commands"), "New category...");
+            var bar = page.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == "Sound effects");
+            Assert.Equal("0 commands", bar.CountText);
+
             ui.Answers.Enqueue(dlg => { var e = (CommandEditorDialog)dlg; Assert.Equal("Sound effects", e.Group); e.Commands = "!burp"; e.Ok.Execute(null); });
-            Click(page.ListMenu("commands"), "New group...");
+            Click(bar.BuildMenu(), "Add command here...");
             await PresentationTests.Until(() => page.Items.Any(r => r.Command == "!burp"));
             Assert.Equal("Sound effects", page.Items.Single(r => r.Command == "!burp").Group);
-
-            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Empty one"; dlg.Ok.Execute(null); });
-            page.NewGroupCommand.Execute(null);   // the command editor is cancelled
-            Assert.StartsWith("No group Empty one yet", page.Message);
+            Assert.True(File.Exists(Path.Combine(d.Paths.Recipes, "_command-groups.json")));
+            Assert.Empty(session.Host.Store.LoadAll().Problems);           // not read as a recipe
         }
     }
 

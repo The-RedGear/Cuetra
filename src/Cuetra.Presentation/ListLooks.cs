@@ -33,7 +33,7 @@ public static class ListLooks
     /// readable message when it cannot; the message is then shown on the page and in Activity.
     /// </summary>
     public static IEnumerable<MenuEntry> Entries(string name, ListLook look, IEnumerable<string?> groupsInUse, string defaultGlyph,
-        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem, IEnumerable<string?>? foldersInGroup = null)
+        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem, bool groupMenus = true)
     {
         void Try(ListLook next)
         {
@@ -68,23 +68,8 @@ public static class ListLooks
         }
 
         yield return MenuEntry.Separator;
-        yield return MenuEntry.Sub("Group", Glyphs.Category, groupMenu);
-        if (foldersInGroup is not null)
-        {
-            var folders = foldersInGroup.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-            var folderMenu = folders.Select(f => MenuEntry.Check(f, string.Equals(look.Folder, f, StringComparison.OrdinalIgnoreCase), () => Try(look with { Folder = f })))
-                .Append(MenuEntry.Separator)
-                .Append(MenuEntry.Do("New folder...", () =>
-                {
-                    var prompt = new PromptDialog($"Folder for {name}", look.Group is null ? "Folder name" : $"Folder name in {look.Group}", look.Folder ?? "", "Move", t => CheckGroupName(t)?.Replace("group", "folder"));
-                    ui.ShowDialog(prompt);
-                    if (prompt.Accepted) Try(look with { Folder = prompt.Text.Trim() });
-                }, Glyphs.Add))
-                .Append(MenuEntry.Check("No folder", look.Folder is null, () => Try(look with { Folder = null })))
-                .ToArray();
-            yield return MenuEntry.Sub("Folder", Glyphs.Folder, folderMenu);
-        }
+        // Pages with the Recipes list look give their own Category and Folder submenus instead.
+        if (groupMenus) yield return MenuEntry.Sub("Group", Glyphs.Category, groupMenu);
         yield return RecipesViewModel.ColorMenu(look.Color, c => Try(look with { Color = c }), Picker);
         yield return MenuEntry.Do("Icon and color...", Picker, Glyphs.Color);
     }

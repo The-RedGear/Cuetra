@@ -96,6 +96,8 @@ Right-click a category or a folder > **Icon and color** to give it its own icon 
 
 A category can have folders, for recipes you want close at hand but out of the way, or just kept together. Press **New > Folder** above the list (or right-click a category header, a recipe or empty space), name it and pick its category; typing a new category name makes the category too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Move a whole folder with its recipes by dragging it onto another category, or right-click it > **Move to category**. Folders fold like categories. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
 
+Timers, Commands and Queues use the same list: category bars and folders that fold, rename, recolor, delete and drag the same way. Their categories and folders are kept in `UserData/Timers/_groups.json`, `UserData/Recipes/_command-groups.json` and `UserData/Recipes/_queue-groups.json`, in the same shape as `_groups.json`. A timer saves its `group` and `folder` in `timers.json`, a command on its trigger (`"group"`, `"folder"`), and a queue in `_queues.json`.
+
 ```jsonc
 {
   "id": "hydrate",                    // letters, digits, - and _

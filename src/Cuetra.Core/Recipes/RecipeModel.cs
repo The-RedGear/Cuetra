@@ -149,6 +149,9 @@ public sealed class Trigger
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
 
+    /// <summary>Display only: the folder inside its group. Empty means no folder.</summary>
+    public string? Folder { get; set; }
+
     /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
     public string? Icon { get; set; }
 
@@ -229,6 +232,9 @@ public sealed class QueueDefinition
 
     /// <summary>Display only: the group it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
+
+    /// <summary>Display only: the folder inside its group. Empty means no folder.</summary>
+    public string? Folder { get; set; }
 
     /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
     public string? Icon { get; set; }
