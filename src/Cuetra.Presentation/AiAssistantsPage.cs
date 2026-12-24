@@ -148,7 +148,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         MenuEntry.Do("Copy the setup for Claude Code", () => CopyClaudeCode.Execute(null), Glyphs.Copy, IsOn),
         MenuEntry.Do("Copy the setup as JSON", () => CopyJson.Execute(null), Glyphs.Copy, IsOn),
     };
-    public override string? Subtitle => "Let Claude, ChatGPT or another AI app on this PC work with Cuetra through MCP.";
+    public override string? Subtitle => "Let Claude Code, Cursor or another AI app on this PC work with Cuetra through MCP.";
 
     public PlatformStatus Summary { get; } = new("AI assistants");
     public AiTools Tools => _tools;
@@ -265,7 +265,8 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     string Key => _host.Secrets.Load(AiSettings.KeyName) ?? "";
 
     /// <summary>One line for a terminal: adds Cuetra to Claude Code.</summary>
-    internal string ClaudeCodeSetup() => $"claude mcp add --transport http cuetra {Url} --header \"Authorization: Bearer {Key}\"";
+    /// <summary>User scope, so Claude Code has Cuetra in every folder, not only the one the command ran in.</summary>
+    internal string ClaudeCodeSetup() => $"claude mcp add --scope user --transport http cuetra {Url} --header \"Authorization: Bearer {Key}\"";
 
     /// <summary>The mcpServers block that Claude Desktop (through mcp-remote), Cursor, VS Code and others read.</summary>
     internal string JsonSetup() => new JsonObject

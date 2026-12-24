@@ -313,7 +313,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
             new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
-            new HubItem(Glyphs.Ai, "AI assistants", "Let Claude, ChatGPT or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
+            new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);

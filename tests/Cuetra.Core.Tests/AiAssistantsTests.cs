@@ -246,6 +246,7 @@ public class AiAssistantsTests
             var key = host.Secrets.Load(AiSettings.KeyName)!;
             Assert.False(string.IsNullOrEmpty(key));
             Assert.DoesNotContain(key, File.ReadAllText(Path.Combine(temp.Paths.Connections, AiSettings.FileName)));
+            Assert.StartsWith("claude mcp add --scope user ", page.ClaudeCodeSetup());
             Assert.Contains($"--transport http cuetra http://127.0.0.1:{freePort}/mcp --header \"Authorization: Bearer {key}\"", page.ClaudeCodeSetup());
 
             using var client = new Client(freePort) { Key = key };

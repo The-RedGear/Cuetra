@@ -3431,12 +3431,16 @@
                         </DockPanel>
                         <WrapPanel Margin="0,10,0,0">
                             <Button Content="Copy setup for Claude Code" Command="{Binding CopyClaudeCode}" Margin="0,0,8,0"
-                                    ToolTip="A command for a terminal: adds Cuetra to Claude Code." />
+                                    ToolTip="A command for a terminal: adds Cuetra to Claude Code, in every folder." />
                             <Button Content="Copy JSON setup" Command="{Binding CopyJson}" Margin="0,0,8,0"
                                     ToolTip="The mcpServers block that Cursor, VS Code and other MCP apps read." />
                             <Button Content="New key" Command="{Binding NewKey}" ToolTip="Apps set up with the old key stop working until you copy the setup again." />
                         </WrapPanel>
                         <TextBlock Text="Turn AI assistants on first. The setup holds your key, so paste it only into your own AI app." Style="{StaticResource RowText}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap">
+                            <Run Text="Claude Code asks before every Cuetra tool until you trust Cuetra once: type /permissions in Claude Code, pick Allow, and add" />
+                            <Run Text="mcp__cuetra" FontFamily="{StaticResource MonoFont}" /><Run Text=". The switches above still decide what it may do." />
+                        </TextBlock>
                         <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
