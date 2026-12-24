@@ -281,9 +281,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         platformsHub.Items.AddRange(new[]
         {
             new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus),
-            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Connection),
-            new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Connection),
-            new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Connection),
+            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Summary),
+            new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
+            new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
         });
         servicesHub.Items.AddRange(new[]
         {
@@ -334,6 +334,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenImport = new RelayCommand(() => Show(Import));
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
 
+        foreach (var page in new ConnectionsPage[] { session.Obs, session.Streamlabs, session.Meld }) page.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         UpdateConnection();
@@ -517,7 +518,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public PlatformStatus TwitchStatus { get; } = new("Twitch");
 
     /// <summary>Every platform, in the same order as the sidebar. The top bar sums these up.</summary>
-    public IReadOnlyList<PlatformStatus> Platforms => new[] { TwitchStatus, _s.Obs.Connection, _s.Streamlabs.Connection, _s.Meld.Connection };
+    public IReadOnlyList<PlatformStatus> Platforms => new[] { TwitchStatus, _s.Obs.Summary, _s.Streamlabs.Summary, _s.Meld.Summary };
 
     void UpdateConnection()
     {

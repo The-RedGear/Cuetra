@@ -103,6 +103,47 @@ Streamer.bot has about 400 sub-actions in 14 categories; Cuetra has about 60 ste
 - Per-recipe run statistics: how often it ran, average time, last failure.
 - A health check before going live: connections, sign-ins and recipes that would fail.
 
+### 5b. Connection settings, compared with Streamer.bot's public docs (23 December 2026)
+
+Source: docs.streamer.bot, Stream Apps > OBS, Streamlabs Desktop, Meld Studio, and Platforms > Twitch. Streamer.bot itself was not decompiled.
+
+| Setting | Streamer.bot | Cuetra today |
+|---|---|---|
+| Several connections per app, each with a name | OBS, Streamlabs, Meld | One per app, no name |
+| Host (another PC on the network) | OBS, Streamlabs, Meld | OBS only. Streamlabs and Meld are this PC only |
+| Streamlabs remote control (port 59650 plus token from Settings > Remote Control) | Yes | No, local pipe only |
+| OBS WebSocket v4 (compat plugin) | Yes | v5 only (v4 is old, keep it that way unless asked) |
+| Auto connect on startup, separate from Connect | Per connection | Connect always means "and on startup" |
+| Reconnect on disconnect, on or off | Per connection | Always on |
+| Retry interval | Per connection | Fixed 3 seconds |
+| Default connection for imported actions | Yes | Not needed until there are several |
+| Force: send everything to one connection until restart | Yes | No |
+| Update all actions to use this connection | Yes | No |
+| Right-click menu on the connection list | Add, Edit, Delete, toggles, Connect | No list |
+| Live panel: app version, current scene, streaming and recording, sources or layers | Yes | Only "Connected" and the version |
+| Twitch rewards page (title, cost, cooldowns, limits, prompt, color, pause, skip queue, counters, groups, copy ID) | Yes | No |
+| Twitch polls, predictions | Yes | No |
+
+Better than Streamer.bot, planned: test connection before saving, plain-words problems (done), status on Platforms and in the top bar (done), a "Run on" choice per connection for two-PC setups (section 4).
+
+### 5c. Everything Streamer.bot 1.10 has, from its install folder (23 December 2026)
+
+Read from the owner's install at `R:\RedGear\[1] Applications\Streamerbot [1.10]`: the names of its integration files and the setting names in `data/settings.json` (names only, no values, no code opened). Cuetra needs all of it, done better.
+
+**Platforms:** Twitch, YouTube, Kick. Each has auto connect, auto reconnect, retry interval, first words auto reset, present viewers (on, live update, interval), emote handlers (BetterTTV, 7TV, FrankerFaceZ). Twitch also: update stream info on connect, ignore gift subs from a gift bomb, pyramids (on, shared chat, minimum width), sub counter (rollover, output file, text). YouTube: bot account, auto monitor, tags.
+
+**Stream apps:** OBS (list of connections), Streamlabs Desktop (list), Meld Studio (list), OBSBOT (host, port), Elgato (Wave Link, Wave Link 3, Camera Hub, Stream Deck, Studio, Control Center, each with auto connect and reconnect), VoiceMod, VTube Studio (address, port), Speaker.bot (address, port, endpoint), PolyPop (server), Stream Deck (server).
+
+**Donation and service integrations:** StreamElements, Streamlabs, TipeeeStream, TreatStream, Pally.gg, StreamLoots, Streamfog, DonorDrive (several), Crowd Control, HypeRate, Pulsoid, Lumia Stream, Mtion, Throwing System, the Streamer.bot website.
+
+**Servers Cuetra must offer:** WebSocket server (address, port, endpoint, authentication with password, enforce), WebSocket clients and extra servers, UDP server, HTTP server (port 7474 by default), Stream Deck server.
+
+**Core tools:** timed actions (timers), file watchers, file tails, process watcher, cron schedules, MIDI in and out devices, keyboard, mouse and game controller input (dead zone, hysteresis), speech to text (Whisper, push to talk, voice commands, confidence), credits (events, roles, groups, top events, auto reset), quotes, users and points, pronouns, first words, globals, simulated events.
+
+**App settings:** minimize to tray (on close, start minimized), close confirmation, hide splash screen, prevent screen capture of the global variables window, hidden and reordered tabs, favorite triggers and sub-actions, comment and disabled colors, action defaults (random, concurrent, always run, exclude from history), command defaults (ignore bot, ignore internal, case sensitive, counters, cooldowns, sources), disable action history, disable viewers tab, log level and folders, backup folder, update channel, masked variables, audio device and volume, code editor font, compiler references.
+
+**Upgrades over Streamer.bot (the point of Cuetra):** one consistent connection page for every one of these instead of a different form each; plain-words problems; status everywhere; test before save; friendlier pages (sections 3 and 7).
+
 ## 6. Order of slices
 
 Each slice ends with tests, an updated STATUS.md, a build that passes, and something the owner can click and judge.
@@ -111,12 +152,28 @@ Each slice ends with tests, an updated STATUS.md, a build that passes, and somet
 2. **Navigation and Home**: sidebar groups that work, a Home dashboard with real status, the first-run setup guide and the starter gallery.
 3. **Recipes page**: roomier triggers and steps, name pickers from connected apps, multi-select and bulk edit, keyboard shortcuts, undo.
 4. **Commands editor**: add, edit, turn on and off, permissions, cooldowns and aliases right on the page.
-5. **Named connections** (prerequisite for two PCs).
+5. **Named connections** *(done 23 December 2026, moved ahead of slice 2 at the owner's request)* (prerequisite for two PCs).
 6. **Cuetra Link and the remote dashboard**.
 7. **Steps by order A, then B, then C** from section 5, a group per slice.
 8. **Cuetra's own WebSocket and HTTP API**.
 
-## 7. Questions for the owner
+## 7. Friendly by default (owner request, 23 December 2026)
+
+Streamer.bot is known for being hard to get into. Cuetra should feel easy on day one and still have every option on day one hundred. Rules for every page:
+
+1. **Show what you need now, hide the rest one click away.** Lists show a name, a status and one line. IDs, raw variables, counters, timings and advanced toggles sit behind "More options" or in the right-click menu. Nothing technical is on screen unless you asked for it.
+2. **One obvious next step.** Every empty page says what it is for and has one button ("Add connection", "Make your first recipe"). Every page has at most one accent button.
+3. **Words a streamer uses.** "When someone follows, say thanks in chat", not "Trigger: Twitch > Follow, Sub-action: Send Message". Variables show as chips with a friendly name ("viewer name") and the raw `%user%` only on hover.
+4. **Recipes as sentences.** A guided builder: "When [this happens] [only if ...] do [this]". Pick from plain lists with search. Ready-made templates for the common things (follow thanks, sub alert, raid shoutout, lurk command, death counter, first-time chatter welcome, scene switch on stream start).
+5. **Two views of the same recipe.** List view (fast, dense, keyboard friendly, like Streamer.bot but cleaner) and a **node view** like DaVinci Fusion or Blender: triggers, conditions and steps as boxes joined by wires, branches drawn as real branches, the running path lit up live while a recipe runs or is simulated. Switching view never changes the recipe. Nodes are a view, not a second format: the recipe file stays the same.
+6. **Try it without going live.** Every recipe, trigger and step has "Test" right there, using the simulator, with a clear result ("This would send: Thanks for the follow, Sam!").
+7. **Mistakes are cheap.** Undo for every change, version history per recipe, delete goes to a bin.
+8. **Find anything.** Ctrl+K searches pages, recipes, commands, settings and actions ("mute mic").
+9. **Calm screens.** Fewer borders and boxes, more space, one accent color with a job, status colors only for status.
+
+Slice for this: after named connections, redo Home and navigation with these rules (slice 2), then the Recipes page in list view with the guided builder and templates (slice 3), then the node view (its own slice, scoped and shown to the owner before building).
+
+## 8. Questions for the owner
 
 1. Is slice 1 (design system plus one connection template) the right first slice, or would you rather start with Recipes because you spend the most time there? *Answered: design system first.*
 2. Two-PC: is the main setup Cuetra on the streaming PC controlling the gaming PC, or the other way round?

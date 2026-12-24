@@ -171,12 +171,14 @@ public class EventSubTests
         await using var first = await EventSubServer.StartAsync();
         await using var second = await EventSubServer.StartAsync();
         var helix = new FakeHelix();
-        await using var es = new TwitchEventSub(new ActivityLog(), new HttpClient(helix), first.Uri, "https://helix.test");
+        var log = new ActivityLog();
+        await using var es = new TwitchEventSub(log, new HttpClient(helix), first.Uri, "https://helix.test");
         var events = new ConcurrentQueue<ShowEvent>();
         es.EventReceived += e => { events.Enqueue(e); return Task.CompletedTask; };
         await es.StartAsync("c", new TwitchAccount { Login = "me", UserId = "1", AccessToken = "t" });
         await first.SendAsync("""{ "metadata": { "message_type": "session_welcome" }, "payload": { "session": { "id": "a" } } }""");
-        await WaitUntil(() => helix.Posts.Count > 0 && es.Subscribed.Count > 0);
+        // Wait for every subscription, not just the first: counting while they are still being sent made this test flaky.
+        await WaitUntil(() => log.Snapshot().Any(e => e.Message.Contains("is listening for")));
         var posts = helix.Posts.Count;
 
         await first.SendAsync($$"""{ "metadata": { "message_type": "session_reconnect" }, "payload": { "session": { "id": "a", "reconnect_url": "{{second.Uri}}" } } }""");

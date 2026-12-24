@@ -14,9 +14,28 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
     readonly StreamReader reader = new(server);
     readonly StreamWriter writer = new(server) { AutoFlush = true };
 
+    /// <summary>The live panel asks for the active scene and its sources on its own; answer those on the side.</summary>
+    async Task<JsonElement> Next()
+    {
+        while (true)
+        {
+            var msg = JsonSerializer.Deserialize<JsonElement>((await reader.ReadLineAsync(ct))!);
+            var method = msg.GetProperty("method").GetString();
+            var resource = msg.GetProperty("params").GetProperty("resource").GetString();
+            object? live = method == "activeScene" ? new { id = "live", name = "Live" }
+                : method == "getItems" && resource is "Scene[\"live\"]" or "Scene[\"s1\"]" ? new[] { new { name = "Webcam" }, new { name = "Mic" } }
+                : null;
+            if (live == null) return msg;
+            LiveRequests++;
+            await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = msg.GetProperty("id"), result = live }));
+        }
+    }
+
+    public int LiveRequests { get; private set; }
+
     public async Task<JsonElement> Respond(string method, object? result, string? resource = null)
     {
-        var msg = JsonSerializer.Deserialize<JsonElement>((await reader.ReadLineAsync(ct))!);
+        var msg = await Next();
         Assert.Equal(method, msg.GetProperty("method").GetString());
         if (resource != null) Assert.Equal(resource, msg.GetProperty("params").GetProperty("resource").GetString());
         await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = msg.GetProperty("id"), result }));
@@ -25,7 +44,7 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
 
     public async Task Refuse(string method, string message)
     {
-        var msg = JsonSerializer.Deserialize<JsonElement>((await reader.ReadLineAsync(ct))!);
+        var msg = await Next();
         Assert.Equal(method, msg.GetProperty("method").GetString());
         await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = msg.GetProperty("id"), error = new { code = -32600, message } }));
     }
@@ -67,7 +86,7 @@ public class StreamlabsPipeTests
         for (int pass = 0; pass < 2; pass++)
         {
             using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-            if (pass == 0) await page.ConnectAsync();
+            if (pass == 0) page.AddConnection(new ConnectionProfile { Name = "Streamlabs", Port = 59650, RetrySeconds = 1 }, null);
             else Assert.Equal("disconnected", (await events.Reader.ReadAsync(ct)).Type);
             await server.WaitForConnectionAsync(ct);
             var slobs = new FakeStreamlabs(server, ct);
@@ -84,8 +103,8 @@ public class StreamlabsPipeTests
             Assert.Equal(pass == 0, args.GetProperty("args")[0].GetBoolean());
             await action;
         }
-        await using var restored = new StreamlabsSettings(host, pipe);
-        Assert.True(restored.Enabled);
+        Assert.Contains("\"Streamlabs\"", File.ReadAllText(Path.Combine(temp.Paths.Connections, "slobs.json")));
+        Assert.Equal("This PC", page.Links.Single().Address); // no token on this PC: the pipe, not Remote Control
     }
 
     [Fact]
@@ -99,7 +118,7 @@ public class StreamlabsPipeTests
         await using var _ = host;
         await using var __ = page;
         using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        await page.ConnectAsync();
+        page.AddConnection(new ConnectionProfile { Name = "Streamlabs", Port = 59650, RetrySeconds = 1 }, null);
         await server.WaitForConnectionAsync(ct);
         var slobs = new FakeStreamlabs(server, ct);
         await slobs.Open(recording: "recording");
@@ -129,7 +148,7 @@ public class StreamlabsPipeTests
         await using var _ = host;
         await using var __ = page;
         using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        await page.ConnectAsync();
+        page.AddConnection(new ConnectionProfile { Name = "Streamlabs", Port = 59650, RetrySeconds = 1 }, null);
         await server.WaitForConnectionAsync(ct);
         var slobs = new FakeStreamlabs(server, ct);
         await slobs.Open();

@@ -4,7 +4,7 @@ Windows tests now close Cuetra before reopening saved recipe sorting, category i
 
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: 23 December 2026. Design system slice 1: one connection page layout for OBS, Streamlabs Desktop and Meld Studio, connection status on the Platforms page and in the top bar, shared form styles. See PLAN.md for the rest of the overhaul.
+Last updated: 23 December 2026. Named connections: as many OBS, Streamlabs Desktop and Meld Studio connections as you like, on this PC or other PCs, each with its own startup, reconnect and retry settings, a right-click menu, a live panel and a Test button.
 
 OBS WebSocket v5: all nine catalogue triggers including generic and vendor events. Steps control scenes, sources, mute, filters, recording and streaming. Simulation sends no commands. Tested against a local socket server, not a live OBS installation. See obs.md.
 
@@ -22,7 +22,7 @@ Platforms > Streamlabs Desktop: local pipe with reconnect. All 7 Streamlabs Desk
 
 Services > Browser alerts provides a local browser source URL and test button. Use overlay.alert in recipes. Key Press triggers register Windows shortcuts. Covered by OverlayTests and HotkeyTests. Physical shortcut activation still needs a Windows check.
 
-Connection pages (OBS Studio, Streamlabs Desktop, Meld Studio) all look and work the same: a status card that says Off, Connecting, Connected or Problem, where it is connected (address, OBS version), what went wrong in plain words (for OBS, a wrong password is named as such), and Connect, Reconnect and Disconnect. Connect saves the settings and reconnects after a restart; Disconnect stays off after a restart. The OBS password is saved only through SecretStore and only when you press Connect. Settings no longer has its own copy of the OBS form. Covered by PlatformStatusTests, ObsTests and StreamlabsPipeTests.
+Connection pages (OBS Studio, Streamlabs Desktop, Meld Studio) are lists of named connections, like Streamer.bot's. Each connection has a name, address, port, password or token (saved only through SecretStore), Connect when Cuetra starts, Reconnect when it drops, and Try again every N seconds. Right-click: Connect or Disconnect, Test connection, Edit, Delete, Connect on startup, Reconnect when it drops, Default for steps, Send all steps here until restart, Copy name. Double-click edits. The edit dialog has a Test button that connects once without saving and without firing any triggers. The selected connection shows its status card and a Right now panel: current scene, streaming, recording, version, and the sources or layers in the scene. Every OBS, Streamlabs and Meld step has an optional Connection field: empty uses the forced connection, then the default, then the first. Events carry the connection's id, name and host (`%obs.name%`, `%sd.name%`, `%meldStudio.name%`). Streamlabs Desktop on another PC works through its Remote Control WebSocket and token (checked against the Streamlabs source); on this PC with no token it uses the local pipe. Meld Studio on another PC works with Allow remote connections. Old single-connection settings files become the first connection, and the old OBS password moves with them. Covered by ConnectionsTests, ObsTests, StreamlabsPipeTests, MeldTests and PlatformStatusTests.
 
 Platforms page shows each platform's status on its row, in the same order as the sidebar (Twitch, OBS, Streamlabs, Meld). The top bar sums up every platform that is on: "OBS Studio connected", "Twitch: read only", "OBS Studio: problem" in red. Platforms that are off are left out. Covered by PlatformStatusTests.
 
@@ -97,7 +97,7 @@ Twitch sign-in and EventSub have not been run against live Twitch yet (both are 
 In rough priority order. Each becomes a slice when it is started, not before.
 
 1. YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
-2. Verify OBS Studio, Streamlabs Desktop and Meld Studio against real installations (all three are tested against local fakes only). Expand the remaining controls: OBS media and transitions, Streamlabs replay buffer, Meld effects, gain, monitoring, staged scenes and commands like screenshot and clip.
+2. Verify OBS Studio, Streamlabs Desktop and Meld Studio against real installations (all three are tested against local fakes only). Expand the remaining controls: OBS media and transitions, Streamlabs replay buffer, Meld effects, gain, monitoring, staged scenes and commands like screenshot and clip. Streamlabs Remote Control and Meld on another PC are tested against fakes only. Not built from Streamer.bot's connection menu yet: Update All Actions To (rewrite every step to use one connection), and OBS WebSocket v4.
 2b. Move the Twitch page onto the shared connection card (its status already shows on Platforms and in the top bar). Planned in PLAN.md slice 2.
 3. Add browser source testing to top-bar Simulate.
 4. Verify viewer profiles with live platform accounts.

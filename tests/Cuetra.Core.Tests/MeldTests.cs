@@ -73,7 +73,7 @@ public class MeldTests
         var events = Channel.CreateUnbounded<string>();
         using var sub = host.Bus.Subscribe("meld-test", (e, t) => e.Type == "event" ? Task.CompletedTask : events.Writer.WriteAsync(e.Source + "." + e.Type, t).AsTask());
         await using var client = new MeldSettings(host, port);
-        await client.EnableAsync(true);
+        var link = client.AddConnection(new ConnectionProfile { Name = "Meld", Port = port, RetrySeconds = 1 }, null);
         for (int i = 0; i < 2; i++)
         {
             var context = await server.GetContextAsync().WaitAsync(ct);
@@ -92,7 +92,8 @@ public class MeldTests
             }
             await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
             Assert.Equal("meld.disconnected", await events.Reader.ReadAsync(ct));
-            Assert.Null(host.Meld.Execute);
+            var offline = await Assert.ThrowsAsync<StepException>(() => host.Meld.Execute!("meld.record", new(), ct));
+            Assert.Contains("\"Meld\" is not connected", offline.Message);
         }
     }
 
@@ -125,7 +126,7 @@ public class MeldTests
         var events = Channel.CreateUnbounded<ShowEvent>();
         using var sub = host.Bus.Subscribe("meld-test", (e, t) => e.Source == "meld" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
         await using var client = new MeldSettings(host, port);
-        await client.EnableAsync(true);
+        var link = client.AddConnection(new ConnectionProfile { Name = "Meld", Port = port, RetrySeconds = 1 }, null);
         var context = await server.GetContextAsync().WaitAsync(ct);
         using var ws = (await context.AcceptWebSocketAsync(null)).WebSocket;
         var meld = new FakeMeld(ws, ct);
@@ -138,6 +139,7 @@ public class MeldTests
         Assert.Equal("session", generic.Data["meld.event"]);
         var changed = await events.Reader.ReadAsync(ct);
         Assert.Equal("scene-changed", changed.Type);
+        Assert.Equal(("Gaming", "Camera"), (link.Scene, link.Items.Single())); // live panel
         Assert.Equal("Gaming", changed.Data["meldStudio.sceneName"]);
         Assert.Equal("Just Chatting", changed.Data["meldStudio.oldSceneName"]);
 

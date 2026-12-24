@@ -8,93 +8,53 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
-public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposable
+/// <summary>Platforms > Meld Studio: on this PC, or another PC with remote connections allowed.</summary>
+public sealed class MeldSettings(ShowHost host, int port = 13376) : ConnectionsPage(host, "meld.json", host.Meld, "Meld Studio")
 {
-    public override string Title => "Meld Studio";
-    public override string Subtitle => "Switch scenes, show and hide layers, mute tracks and toggle recording and streaming from recipes, and react when they change in Meld Studio.";
-    readonly ShowHost host;
-    readonly string file;
-    readonly Uri endpoint;
-    readonly CancellationTokenSource stop = new();
-    readonly SemaphoreSlim changes = new(1);
-    Task? loop;
-    public PlatformStatus Connection { get; } = new("Meld Studio");
-    public System.Windows.Input.ICommand Connect { get; }
-    public System.Windows.Input.ICommand Disconnect { get; }
-    string Where => $"This PC, port {endpoint.Port}";
-    public MeldSettings(ShowHost host, int port = 13376)
-    {
-        this.host = host;
-        endpoint = new($"ws://127.0.0.1:{port}/");
-        file = Path.Combine(host.Paths.Connections, "meld.json");
-        Connect = new AsyncCommand(() => EnableAsync(true), ex => Problem("Cannot connect: " + ex.Message));
-        Disconnect = new AsyncCommand(() => EnableAsync(false), ex => Problem("Cannot disconnect: " + ex.Message));
-    }
-    public void Start()
-    {
-        try { if (AtomicFile.ReadJson<bool>(file)) _ = EnableAsync(true); }
-        catch (Exception ex) { Problem("Cannot read Connections/meld.json. Fix or delete the file, then press Connect. " + ex.Message); }
-    }
-    void Problem(string message)
-    {
-        Connection.SetProblem(message, Where);
-        host.Activity.Error("meld", message);
-    }
-    public async Task EnableAsync(bool enabled)
-    {
-        await changes.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (stop.IsCancellationRequested) return;
-            AtomicFile.WriteJson(file, enabled);
-            if (!enabled) await Close();
-            else if (loop == null)
-            {
-                active = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-                loop = Task.Run(() => Run(active.Token));
-            }
-        }
-        catch (Exception ex) { Problem("Cannot save the Meld Studio setting. Check UserData access. " + ex.Message); }
-        finally { changes.Release(); }
-    }
-    CancellationTokenSource? active;
-    async Task Close()
-    {
-        active?.Cancel();
-        if (loop != null) await loop.ConfigureAwait(false);
-        active?.Dispose();
-        active = null;
-        loop = null;
-        Connection.SetOff();
-    }
-    public async ValueTask DisposeAsync()
-    {
-        stop.Cancel();
-        await changes.WaitAsync().ConfigureAwait(false);
-        try { await Close(); }
-        finally { changes.Release(); }
-    }
-    async Task Run(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
-        {
-            Connection.SetConnecting(Where);
-            try { await Session(ct); }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                const string message = "Cannot reach Meld Studio. Open it on this PC. Cuetra keeps trying every 3 seconds.";
-                Connection.SetProblem(message, Where);
-                host.Activity.Error("meld", message + " (" + ex.Message + ")");
-                try { await Task.Delay(3000, ct); } catch (OperationCanceledException) { return; }
-            }
-            catch (Exception) when (ct.IsCancellationRequested) { return; }
-        }
-    }
+    public override string Subtitle => "Switch scenes, show and hide layers, mute tracks and toggle recording and streaming from recipes, and react when they change in Meld Studio. On this PC or another one.";
+    protected override string LogSource => "meld";
+    public override int DefaultPort => port;
+    public override string? SecretLabel => null;
+    public override string SecretHint => "";
+    public override string HostHint => "127.0.0.1 is this PC. For Meld Studio on another PC, enter that PC's local address, like 192.168.1.20.";
+    public override string EmptyText => "No Meld Studio connection yet. Add one to control Meld Studio from recipes and react to what happens in it.";
+    public override string HelpText =>
+        "Meld Studio listens on port 13376 and needs no password. On this PC there is nothing to set up. " +
+        "On another PC: in Meld Studio open File > Preferences > Advanced, turn on Allow remote connections, and allow port 13376 in that PC's firewall.";
+
+    protected override AppLink CreateLink(ConnectionProfile profile, string? secret, bool quiet) => new MeldLink(Host, profile, quiet);
+
+    /// <summary>Before named connections: meld.json was true or false, for Meld on this PC.</summary>
+    protected override (ConnectionProfile Profile, string? OldSecretName)? Migrate(JsonElement old) =>
+        old.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? (new ConnectionProfile { Name = "Meld Studio", Port = DefaultPort, AutoConnect = old.ValueKind == JsonValueKind.True }, null)
+            : null;
+}
+
+/// <summary>One Meld Studio connection over its Qt WebChannel (see Meld's WebChannelAPI.md).</summary>
+internal sealed class MeldLink(ShowHost host, ConnectionProfile profile, bool quiet) : AppLink(host, profile, null, quiet)
+{
+    protected override string LogSource => "meld";
+    public override string ItemsLabel => "Layers in this scene";
+    protected override string Describe(Exception ex) => Profile.IsThisPc
+        ? "Cannot reach Meld Studio. Open it on this PC."
+        : $"Cannot reach Meld Studio at {Profile.Host}. Check that it is open, Allow remote connections is on (File > Preferences > Advanced), and the firewall allows port {Profile.Port}.";
+
     Task Emit(string type, Dictionary<string, object?>? extra = null)
     {
-        var data = new Dictionary<string, object?>() { ["meldStudio.id"] = "local", ["meldStudio.name"] = Title, ["meldStudio.host"] = endpoint.Host };
+        var data = new Dictionary<string, object?>() { ["meldStudio.id"] = Profile.Id, ["meldStudio.name"] = Profile.Name, ["meldStudio.host"] = Profile.Host };
         if (extra != null) foreach (var (k, v) in extra) data[k] = v;
-        return host.Bus.PublishAsync(new ShowEvent { Source = "meld", Type = type, Data = data });
+        return Emit("meld", type, data);
+    }
+
+    /// <summary>Live panel: the current scene and its layers.</summary>
+    void ShowScene(JsonElement session)
+    {
+        Scene = CurrentScene(session) ?? "";
+        var sceneId = Items(session).Where(i => Is(i.Item, "scene") && Flag(i.Item, "current")).Select(i => i.Id).FirstOrDefault();
+        base.Items = sceneId == null ? [] : Items(session)
+            .Where(i => Is(i.Item, "layer") && Text(i.Item, "parent") == sceneId)
+            .Select(i => Text(i.Item, "name") ?? "").Where(n => n.Length > 0).ToList();
     }
 
     /// <summary>The name of the scene Meld Studio is showing, from session.items (see Meld's WebChannelAPI.md).</summary>
@@ -119,7 +79,7 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
         throw new StepException($"Meld Studio has no {what} named \"{name}\". Names must match exactly.");
     }
 
-    async Task Session(CancellationToken ct)
+    protected override async Task SessionAsync(CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
         ws.Options.Proxy = null;
@@ -145,7 +105,7 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
             }
             throw new IOException("Meld Studio message too large.");
         }
-        await ws.ConnectAsync(endpoint, life.Token);
+        await ws.ConnectAsync(new UriBuilder("ws", Profile.Host, Profile.Port).Uri, life.Token);
         // Qt WebChannel: 3 init, 10 response, 2 property update, 4 idle, 6 invoke method.
         await Send(new { type = 3, id = 1 }, life.Token);
         var init = await Read();
@@ -182,7 +142,7 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
             { throw new StepException("Meld Studio did not confirm the command. Check its state before retrying."); }
             finally { pending.TryRemove(id, out _); }
         }
-        host.Meld.Execute = async (kind, args, token) =>
+        Execute = async (kind, args, token) =>
         {
             var now = Volatile.Read(ref session).Value;
             var action = args.GetValueOrDefault("action") ?? "toggle";
@@ -214,8 +174,10 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
                 default: throw new StepException($"Meld Studio cannot run {kind}.");
             }
         };
-        Connection.SetConnected(Where);
-        host.Activity.Info("meld", "Connected to Meld Studio.");
+        Streaming = values.GetValueOrDefault("isStreaming").ValueKind == JsonValueKind.True ? "Live" : "Off";
+        Recording = values.GetValueOrDefault("isRecording").ValueKind == JsonValueKind.True ? "Recording" : "Off";
+        ShowScene(session.Value);
+        Connected(Profile.IsThisPc ? $"This PC, port {Profile.Port}" : $"{Profile.Host}:{Profile.Port}");
         try
         {
             await Emit("connected");
@@ -237,11 +199,14 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
                         if (before.ValueKind != JsonValueKind.Undefined && before.GetRawText() == value.GetRawText()) continue;
                         // Meld Studio Event: every change Cuetra sees, named by the property that changed.
                         await Emit("event", new() { ["meld.event"] = prop.Name, ["meld.value"] = value.GetRawText() });
+                        if (prop.Name == "isStreaming") Streaming = value.ValueKind == JsonValueKind.True ? "Live" : "Off";
+                        if (prop.Name == "isRecording") Recording = value.ValueKind == JsonValueKind.True ? "Recording" : "Off";
                         if (prop.Name is "isRecording" or "isStreaming" && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
                             await Emit((prop.Name == "isRecording" ? "recording" : "streaming") + (value.GetBoolean() ? "-started" : "-stopped"));
                         if (prop.Name == "session")
                         {
                             Volatile.Write(ref session, new StrongBox<JsonElement>(value));
+                            ShowScene(value);
                             var next = CurrentScene(value);
                             if (next != null && next != scene)
                                 await Emit("scene-changed", new() { ["meldStudio.sceneName"] = next, ["meldStudio.oldSceneName"] = scene ?? "" });
@@ -254,9 +219,9 @@ public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposa
         }
         finally
         {
-            host.Meld.Execute = null;
+            Execute = null;
             life.Cancel();
-            host.Activity.Info("meld", "Disconnected from Meld Studio.");
+            Log($"Disconnected from {Name}.");
             await Emit("disconnected");
         }
     }

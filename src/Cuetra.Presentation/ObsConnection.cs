@@ -8,31 +8,21 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password, PlatformStatus status)
+/// <summary>One OBS WebSocket v5 connection. See docs/obs.md.</summary>
+internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? password, bool quiet) : AppLink(host, profile, password, quiet)
 {
-    public async Task RunAsync(CancellationToken stop)
-    {
-        while (!stop.IsCancellationRequested)
-        {
-            status.SetConnecting(Address);
-            try { await Session(stop); }
-            catch (Exception) when (stop.IsCancellationRequested) { return; }
-            catch (Exception ex)
-            {
-                var message = ex is ObsClosedException { Code: 4009 }
-                    ? "OBS says the password is wrong. Copy it from Tools > WebSocket Server Settings > Show Connect Info, then press Connect. Retrying in 3 seconds."
-                    : ex is ObsClosedException closed
-                        ? $"OBS closed the connection ({closed.Reason}). Retrying in 3 seconds."
-                        : "Cannot reach OBS. Check that OBS is open, its WebSocket server is on (Tools > WebSocket Server Settings), and the host and port match. Retrying in 3 seconds.";
-                status.SetProblem(message, Address);
-                host.Activity.Error("obs", $"{message} ({ex.GetType().Name})");
-                try { await Task.Delay(3000, stop); }
-                catch (OperationCanceledException) { return; }
-            }
-        }
-    }
+    protected override string LogSource => "obs";
+    public override string ItemsLabel => "Sources in this scene";
+    Uri Endpoint => new UriBuilder("ws", Profile.Host, Profile.Port).Uri;
 
-    string Address => $"{endpoint.Host}:{endpoint.Port}";
+    protected override string Describe(Exception ex) => ex switch
+    {
+        ObsClosedException { Code: 4009 } => "OBS says the password is wrong. Copy it from Tools > WebSocket Server Settings > Show Connect Info, then edit this connection.",
+        ObsClosedException closed => $"OBS closed the connection ({closed.Reason}).",
+        _ => Profile.IsThisPc
+            ? "Cannot reach OBS. Check that OBS is open and its WebSocket server is on (Tools > WebSocket Server Settings), and that the port matches."
+            : $"Cannot reach OBS at {Profile.Host}. Check that OBS is open on that PC, its WebSocket server is on, the address and port match, and its firewall allows port {Profile.Port}.",
+    };
 
     /// <summary>OBS closed the socket on purpose, with a close code from its protocol (4009 is a wrong password).</summary>
     sealed class ObsClosedException(int code, string reason) : IOException(reason)
@@ -43,13 +33,13 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
 
     static string Hash(string text) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    async Task Session(CancellationToken stop)
+    protected override async Task SessionAsync(CancellationToken stop)
     {
         using var socket = new ClientWebSocket();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var ct = timeout.Token;
-        await socket.ConnectAsync(endpoint, ct);
+        await socket.ConnectAsync(Endpoint, ct);
         var buffer = new byte[8192];
         async Task<JsonElement> Read()
         {
@@ -65,23 +55,41 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
                 if (part.EndOfMessage) return JsonSerializer.Deserialize<JsonElement>(bytes.ToArray());
             }
         }
-        Task Send(object frame) => socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(frame)), WebSocketMessageType.Text, true, ct);
+        // A WebSocket takes one send at a time: steps and live-panel requests share this lock.
+        var sending = new SemaphoreSlim(1);
+        async Task SendBytes(byte[] bytes, CancellationToken token)
+        {
+            await sending.WaitAsync(token);
+            try { await socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, token); }
+            finally { sending.Release(); }
+        }
+        Task Send(object frame) => SendBytes(JsonSerializer.SerializeToUtf8Bytes(frame), ct);
         var first = await Read();
         if (first.GetProperty("op").GetInt32() != 0) throw new InvalidDataException();
         var hello = first.GetProperty("d");
         var identify = new Dictionary<string, object> { ["rpcVersion"] = 1, ["eventSubscriptions"] = 2047 };
         if (hello.TryGetProperty("authentication", out var auth))
-            identify["authentication"] = Hash(Hash(password + auth.GetProperty("salt").GetString()) + auth.GetProperty("challenge").GetString());
+            identify["authentication"] = Hash(Hash(Secret + auth.GetProperty("salt").GetString()) + auth.GetProperty("challenge").GetString());
         await Send(new { op = 1, d = identify });
         if ((await Read()).GetProperty("op").GetInt32() != 2) throw new InvalidDataException();
         var metadata = new Dictionary<string, object?> {
-            ["obs.id"] = "default", ["obs.name"] = "OBS Studio", ["obs.host"] = endpoint.Host,
+            ["obs.id"] = Profile.Id, ["obs.name"] = Profile.Name, ["obs.host"] = Profile.Host,
             ["obs.websocketVersion"] = hello.GetProperty("obsWebSocketVersion").GetString(),
             ["obs.studioVersion"] = hello.TryGetProperty("obsStudioVersion", out var version) ? version.GetString() : ""
         };
-        Task Emit(string type, Dictionary<string, object?>? data = null) => host.Bus.PublishAsync(
-            new ShowEvent { Source = "obs", Type = type, Data = data ?? new(metadata) });
-        await Send(new { op = 6, d = new { requestType = "GetCurrentProgramScene", requestId = "initial" } });
+        Task Emit(string type, Dictionary<string, object?>? data = null) => base.Emit("obs", type, data ?? new(metadata));
+        Task Ask(string requestType, string requestId, object? requestData = null) =>
+            Send(new { op = 6, d = new { requestType, requestId, requestData = requestData ?? new { } } });
+        void ShowScene(string? name)
+        {
+            Scene = name ?? "";
+            Items = [];
+            if (name != null) _ = Ask("GetSceneItemList", "live:items", new { sceneName = name });
+        }
+        // Answers to these feed the live panel; the session never waits on them.
+        await Ask("GetCurrentProgramScene", "initial");
+        await Ask("GetStreamStatus", "live:stream");
+        await Ask("GetRecordStatus", "live:record");
         timeout.CancelAfter(Timeout.Infinite);
         var gate = new SemaphoreSlim(1);
         var pending = new System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<JsonElement>>();
@@ -99,7 +107,7 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
                 try
                 {
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(new { op = 6, d = new { requestType, requestId, requestData } });
-                    await socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, token);
+                    await SendBytes(bytes, token);
                     var response = await reply.Task.WaitAsync(token);
                     var result = response.GetProperty("requestStatus");
                     if (!result.GetProperty("result").GetBoolean())
@@ -119,9 +127,10 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
                 throw new StepException("OBS disconnected or took too long. Check OBS before trying again.");
             }
         }
-        host.Obs.Execute = Execute;
-        status.SetConnected(metadata["obs.studioVersion"] is string { Length: > 0 } studio ? $"{Address}, OBS {studio}" : Address);
-        host.Activity.Info("obs", "Connected to OBS Studio.");
+        base.Execute = Execute;
+        var studio = metadata["obs.studioVersion"] as string ?? "";
+        Version = studio.Length > 0 ? $"OBS {studio}, WebSocket {metadata["obs.websocketVersion"]}" : $"WebSocket {metadata["obs.websocketVersion"]}";
+        Connected(studio.Length > 0 ? $"{Address}, OBS {studio}" : Address);
         string? scene = null;
         try
         {
@@ -133,10 +142,21 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
                 var d = frame.GetProperty("d");
                 if (op == 7 && pending.TryGetValue(d.GetProperty("requestId").GetString()!, out var reply))
                     reply.TrySetResult(d);
-                if (op == 7 && d.GetProperty("requestId").GetString() == "initial" && scene == null)
+                if (op == 7 && d.GetProperty("requestId").GetString() is { } answered)
                 {
-                    if (d.TryGetProperty("responseData", out var result)) scene = result.GetProperty("currentProgramSceneName").GetString();
-                    else host.Activity.Error("obs", "OBS could not report the current scene.");
+                    d.TryGetProperty("responseData", out var result);
+                    if (answered == "initial" && scene == null)
+                    {
+                        if (result.ValueKind == JsonValueKind.Object) { scene = result.GetProperty("currentProgramSceneName").GetString(); ShowScene(scene); }
+                        else LogError("OBS could not report the current scene.");
+                    }
+                    else if (answered is "live:stream" or "live:record" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("outputActive", out var active))
+                    {
+                        if (answered == "live:stream") Streaming = active.GetBoolean() ? "Live" : "Off";
+                        else Recording = active.GetBoolean() ? "Recording" : "Off";
+                    }
+                    else if (answered == "live:items" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sceneItems", out var list))
+                        Items = list.EnumerateArray().Select(i => i.TryGetProperty("sourceName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
                 }
                 if (op != 5) continue;
                 var kind = d.GetProperty("eventType").GetString();
@@ -158,23 +178,30 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
                     var next = payload.GetProperty("sceneName").GetString();
                     await Emit("scene-changed", new(metadata) { ["obs.sceneName"] = next, ["obs.oldSceneName"] = scene ?? "" });
                     scene = next;
+                    ShowScene(scene);
                 }
                 if (kind is "RecordStateChanged" or "StreamStateChanged")
                 {
                     var prefix = kind == "RecordStateChanged" ? "recording" : "streaming";
                     switch (payload.GetProperty("outputState").GetString())
                     {
-                        case "OBS_WEBSOCKET_OUTPUT_STARTED": await Emit(prefix + "-started"); break;
-                        case "OBS_WEBSOCKET_OUTPUT_STOPPED": await Emit(prefix + "-stopped"); break;
+                        case "OBS_WEBSOCKET_OUTPUT_STARTED":
+                            if (prefix == "streaming") Streaming = "Live"; else Recording = "Recording";
+                            await Emit(prefix + "-started");
+                            break;
+                        case "OBS_WEBSOCKET_OUTPUT_STOPPED":
+                            if (prefix == "streaming") Streaming = "Off"; else Recording = "Off";
+                            await Emit(prefix + "-stopped");
+                            break;
                     }
                 }
             }
         }
         finally
         {
-            host.Obs.Execute = null;
+            base.Execute = null;
             timeout.Cancel();
-            host.Activity.Info("obs", "Disconnected from OBS Studio.");
+            Log($"Disconnected from {Name}.");
             await Emit("disconnected");
         }
     }

@@ -169,9 +169,9 @@ All `args` values may use `%variables%`. Numbers and true/false can be written w
 
 Points and viewer steps act on the viewer who triggered the recipe. Simulated runs only log what they would change.
 
-### Streaming apps on this PC
+### Streaming apps (this PC or another one)
 
-These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Platforms. Names must match the app exactly. Simulated runs send nothing. If the app is not connected, the step fails with a message saying which app to connect. OBS steps are listed in `docs/obs.md`.
+These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Platforms. Names must match the app exactly. Simulated runs send nothing. Every one of them also takes an optional `connection` arg: the connection's name from its Platforms page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
 
 | Kind | Args | What it does |
 |---|---|---|

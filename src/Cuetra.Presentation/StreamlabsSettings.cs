@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Pipes;
+using System.Net.WebSockets;
 using System.Text.Json;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
@@ -8,108 +9,128 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-/// <summary>
-/// Streamlabs Desktop on this PC, through its documented JSON-RPC named pipe "slobs".
-/// Follows scene, streaming and recording changes and runs the slobs.* steps.
-/// </summary>
-public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncDisposable
+/// <summary>Platforms > Streamlabs Desktop: on this PC through its pipe, or on any PC through Remote Control.</summary>
+public sealed class StreamlabsSettings(ShowHost host, string pipe = "slobs") : ConnectionsPage(host, "slobs.json", host.Streamlabs, "Streamlabs Desktop")
 {
-    public override string Title => "Streamlabs Desktop";
-    public override string Subtitle => "Switch scenes, show and hide sources, mute audio and start or stop recording and streaming from recipes, and react when they change in Streamlabs Desktop.";
-    readonly ShowHost host;
-    readonly string file, pipe;
-    CancellationTokenSource? stop;
-    Task? worker;
-    public PlatformStatus Connection { get; } = new("Streamlabs Desktop");
-    /// <summary>Remembered: connect again when Cuetra starts.</summary>
-    public bool Enabled { get; private set; }
-    public System.Windows.Input.ICommand Connect { get; }
-    public System.Windows.Input.ICommand Disconnect { get; }
+    public override string Subtitle => "Switch scenes, show and hide sources, mute audio and start or stop recording and streaming from recipes, and react when they change in Streamlabs Desktop. On this PC or another one.";
+    protected override string LogSource => "slobs";
+    public override int DefaultPort => 59650;
+    public override string? SecretLabel => "Token";
+    public override string SecretHint => "Only for Remote Control: Streamlabs Desktop > Settings > Remote Control, click the QR code area and copy the API token. Leave empty for Streamlabs on this PC.";
+    public override string HostHint => "127.0.0.1 with no token connects straight to Streamlabs on this PC. For another PC, enter its address and the Remote Control token.";
+    public override string EmptyText => "No Streamlabs Desktop connection yet. Add one to control Streamlabs from recipes and react to what happens in it.";
+    public override string HelpText =>
+        "On this PC: keep the address 127.0.0.1 and leave the token empty. Nothing to set up in Streamlabs. " +
+        "On another PC: in Streamlabs Desktop open Settings > Remote Control, turn it on, allow remote connections, and copy the port (usually 59650) and API token here. Allow the port in that PC's firewall.";
 
-    public StreamlabsSettings(ShowHost host, string pipe = "slobs")
-    {
-        this.host = host;
-        this.pipe = pipe;
-        file = Path.Combine(host.Paths.Connections, "slobs.json");
-        try { Enabled = File.Exists(file) && AtomicFile.ReadJson<bool>(file); }
-        catch (Exception) { Error("Cannot read Connections/slobs.json. Fix or delete the file, then press Connect."); }
-        Connect = new AsyncCommand(ConnectAsync, ex => Error("Cannot connect: " + ex.Message));
-        Disconnect = new AsyncCommand(DisconnectAsync, ex => Error("Cannot disconnect: " + ex.Message));
-    }
-    void Error(string text)
-    {
-        Connection.SetProblem(text, "This PC");
-        host.Activity.Error("slobs", text);
-    }
+    protected override AppLink CreateLink(ConnectionProfile profile, string? secret, bool quiet) => new StreamlabsLink(Host, profile, secret, quiet, pipe);
 
-    /// <summary>Connects and keeps reconnecting, also after a restart.</summary>
-    public async Task ConnectAsync()
-    {
-        Enabled = true;
-        AtomicFile.WriteJson(file, true);
-        await StopAsync();
-        Start();
-    }
+    /// <summary>Before named connections: slobs.json was true or false, for Streamlabs on this PC.</summary>
+    protected override (ConnectionProfile Profile, string? OldSecretName)? Migrate(JsonElement old) =>
+        old.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? (new ConnectionProfile { Name = "Streamlabs Desktop", Port = DefaultPort, AutoConnect = old.ValueKind == JsonValueKind.True }, null)
+            : null;
+}
 
-    /// <summary>Stops and stays off after a restart.</summary>
-    public async Task DisconnectAsync()
-    {
-        Enabled = false;
-        AtomicFile.WriteJson(file, false);
-        await StopAsync();
-    }
+/// <summary>
+/// One Streamlabs Desktop connection. Same JSON-RPC either way: the named pipe "slobs" on this PC, or the
+/// Remote Control WebSocket (SockJS raw endpoint /api/websocket) plus TcpServerService.auth(token) elsewhere.
+/// </summary>
+internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, string? token, bool quiet, string pipe) : AppLink(host, profile, token, quiet)
+{
+    protected override string LogSource => "slobs";
+    public override string ItemsLabel => "Sources in this scene";
+    bool UsesPipe => Profile.IsThisPc && string.IsNullOrEmpty(Secret);
+    public override string Address => UsesPipe ? "This PC" : $"{Profile.Host}:{Profile.Port}";
 
-    internal void Start()
+    protected override string Describe(Exception ex) => ex switch
     {
-        if (!Enabled || stop != null) return;
-        stop = new();
-        var ct = stop.Token;
-        Connection.SetConnecting("This PC");
-        worker = Task.Run(async () => {
-            while (!ct.IsCancellationRequested)
-            {
-                try { await Listen(ct); }
-                catch (Exception ex) when (!ct.IsCancellationRequested)
-                {
-                    Error(ex is TimeoutException
-                        ? "Cannot find Streamlabs Desktop. Open it on this PC. Cuetra keeps trying every 3 seconds."
-                        : $"Streamlabs Desktop stopped answering ({ex.GetType().Name}). Cuetra keeps trying every 3 seconds.");
-                }
-                catch (Exception) when (ct.IsCancellationRequested) { return; }
-                try { await Task.Delay(3000, ct); } catch (OperationCanceledException) { return; }
-            }
-        });
-    }
-
-    async Task StopAsync()
-    {
-        stop?.Cancel();
-        if (worker != null) await worker.ConfigureAwait(false);
-        stop?.Dispose();
-        stop = null;
-        worker = null;
-        Connection.SetOff();
-    }
-
-    public ValueTask DisposeAsync() => new(StopAsync());
+        StepException s when s.Message.Contains("Invalid token", StringComparison.OrdinalIgnoreCase) =>
+            "Streamlabs Desktop says the token is wrong. Copy it again from Settings > Remote Control, then edit this connection.",
+        StepException s => s.Message,
+        TimeoutException when UsesPipe => "Cannot find Streamlabs Desktop. Open it on this PC.",
+        _ when UsesPipe => $"Streamlabs Desktop stopped answering ({ex.GetType().Name}).",
+        _ => $"Cannot reach Streamlabs Desktop at {Profile.Host}:{Profile.Port}. Check that it is open, Remote Control is on with remote connections allowed, and the firewall allows the port.",
+    };
 
     Task Emit(string type, string? scene = null)
     {
-        Dictionary<string, object?> data = new() { ["sd.id"] = "default", ["sd.name"] = Title, ["sd.host"] = "localhost" };
+        Dictionary<string, object?> data = new() { ["sd.id"] = Profile.Id, ["sd.name"] = Profile.Name, ["sd.host"] = Profile.Host };
         if (scene != null) data["sd.sceneName"] = scene;
-        return host.Bus.PublishAsync(new ShowEvent { Source = "slobs", Type = type, Data = data });
+        return Emit("slobs", type, data);
+    }
+
+    /// <summary>JSON-RPC lines in and out, over the pipe or the WebSocket.</summary>
+    interface ILines : IDisposable
+    {
+        Task<string?> ReadLineAsync(CancellationToken ct);
+        Task WriteLineAsync(string line, CancellationToken ct);
+    }
+
+    sealed class PipeLines(NamedPipeClientStream pipe) : ILines
+    {
+        readonly StreamReader _reader = new(pipe);
+        readonly StreamWriter _writer = new(pipe) { AutoFlush = true, NewLine = "\n" };
+        public Task<string?> ReadLineAsync(CancellationToken ct) => _reader.ReadLineAsync(ct).AsTask();
+        public Task WriteLineAsync(string line, CancellationToken ct) => _writer.WriteLineAsync(line.AsMemory(), ct);
+        public void Dispose() { _reader.Dispose(); _writer.Dispose(); pipe.Dispose(); }
+    }
+
+    sealed class SocketLines(ClientWebSocket socket) : ILines
+    {
+        readonly Queue<string> _waiting = new();
+        readonly byte[] _buffer = new byte[16384];
+        public async Task<string?> ReadLineAsync(CancellationToken ct)
+        {
+            while (_waiting.Count == 0)
+            {
+                using var bytes = new MemoryStream();
+                while (true)
+                {
+                    var part = await socket.ReceiveAsync(_buffer.AsMemory(), ct);
+                    if (part.MessageType == WebSocketMessageType.Close) return null;
+                    if (bytes.Length + part.Count > 16777216) throw new InvalidDataException("Streamlabs Desktop sent a message that is too large.");
+                    bytes.Write(_buffer, 0, part.Count);
+                    if (part.EndOfMessage) break;
+                }
+                foreach (var line in System.Text.Encoding.UTF8.GetString(bytes.ToArray()).Split('\n'))
+                    if (line.Trim().Length > 0) _waiting.Enqueue(line);
+            }
+            return _waiting.Dequeue();
+        }
+        public Task WriteLineAsync(string line, CancellationToken ct) =>
+            socket.SendAsync(System.Text.Encoding.UTF8.GetBytes(line + "\n").AsMemory(), WebSocketMessageType.Text, true, ct).AsTask();
+        public void Dispose() => socket.Dispose();
+    }
+
+    async Task<ILines> OpenAsync(CancellationToken ct)
+    {
+        if (UsesPipe)
+        {
+            var stream = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try { await stream.ConnectAsync(3000, ct); }
+            catch { stream.Dispose(); throw; }
+            return new PipeLines(stream);
+        }
+        var socket = new ClientWebSocket();
+        socket.Options.Proxy = null;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(8000);
+            await socket.ConnectAsync(new UriBuilder("ws", Profile.Host, Profile.Port, "/api/websocket").Uri, limit.Token);
+        }
+        catch { socket.Dispose(); throw; }
+        return new SocketLines(socket);
     }
 
     const string SceneSwitched = "ScenesService.sceneSwitched";
     const string StreamingChanged = "StreamingService.streamingStatusChange";
     const string RecordingChanged = "StreamingService.recordingStatusChange";
 
-    async Task Listen(CancellationToken ct)
+    protected override async Task SessionAsync(CancellationToken ct)
     {
-        using var socket = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await socket.ConnectAsync(3000, ct);
-        using var reader = new StreamReader(socket);
-        using var writer = new StreamWriter(socket) { AutoFlush = true, NewLine = "\n" };
+        using var lines = await OpenAsync(ct);
         using var life = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var sending = new SemaphoreSlim(1);
         var pending = new ConcurrentDictionary<int, TaskCompletionSource<JsonElement>>();
@@ -123,7 +144,7 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
             {
                 var line = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = new { resource, args } });
                 await sending.WaitAsync(token);
-                try { await writer.WriteLineAsync(line.AsMemory(), token); }
+                try { await lines.WriteLineAsync(line, token); }
                 finally { sending.Release(); }
                 return await reply.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
             }
@@ -138,7 +159,7 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
             {
                 while (true)
                 {
-                    var line = await reader.ReadLineAsync(life.Token) ?? throw new EndOfStreamException();
+                    var line = await lines.ReadLineAsync(life.Token) ?? throw new EndOfStreamException();
                     var message = JsonSerializer.Deserialize<JsonElement>(line);
                     if (message.TryGetProperty("id", out var number) && number.ValueKind == JsonValueKind.Number)
                     {
@@ -161,6 +182,7 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
             using (var opening = CancellationTokenSource.CreateLinkedTokenSource(life.Token))
             {
                 opening.CancelAfter(5000);
+                if (!UsesPipe) await Call("TcpServerService", "auth", opening.Token, Secret);
                 foreach (var subscription in new[] { SceneSwitched, StreamingChanged, RecordingChanged })
                 {
                     var parts = subscription.Split('.');
@@ -176,7 +198,9 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
             }
 
             var gate = new SemaphoreSlim(1);
-            host.Streamlabs.Execute = async (kind, args, token) => {
+            Streaming = states["streaming"] == "on" ? "Live" : "Off";
+            Recording = states["recording"] == "on" ? "Recording" : "Off";
+            Execute = async (kind, args, token) => {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, life.Token);
                 await gate.WaitAsync(limit.Token);
                 try { await Run(kind, args, (resource, method, a) => Call(resource, method, limit.Token, a)); }
@@ -189,16 +213,19 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
                 finally { gate.Release(); }
             };
 
-            Connection.SetConnected("This PC");
-            host.Activity.Info("slobs", "Connected to Streamlabs Desktop.");
+            Connected(Address);
             await Emit("connected");
+            _ = ShowSceneAsync(null, (r, m, a) => Call(r, m, life.Token, a));
             await foreach (var ev in events.Reader.ReadAllAsync(life.Token))
             {
                 var resourceId = ev.GetProperty("resourceId").GetString();
                 var data = ev.TryGetProperty("data", out var d) ? d : default;
                 if (resourceId == SceneSwitched && data.ValueKind == JsonValueKind.Object &&
                     data.TryGetProperty("name", out var name) && name.GetString() is string scene)
+                {
                     await Emit("scene-changed", scene);
+                    _ = ShowSceneAsync(data.Clone(), (r, m, a) => Call(r, m, life.Token, a));
+                }
                 else if (resourceId is StreamingChanged or RecordingChanged && data.ValueKind == JsonValueKind.String)
                 {
                     var output = resourceId == StreamingChanged ? "streaming" : "recording";
@@ -206,6 +233,8 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
                     // reconnects does not fire Streaming Started a second time.
                     var next = data.GetString()!;
                     var on = output == "streaming" ? "live" : "recording";
+                    if (output == "streaming") Streaming = next == "live" ? "Live" : next == "offline" ? "Off" : next;
+                    else Recording = next == "recording" ? "Recording" : next == "offline" ? "Off" : next;
                     if (next == on && states[output] != "on") { states[output] = "on"; await Emit(output + "-started"); }
                     else if (next == "offline" && states[output] == "on") { states[output] = "offline"; await Emit(output + "-stopped"); }
                 }
@@ -214,16 +243,32 @@ public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncD
         }
         finally
         {
-            host.Streamlabs.Execute = null;
+            Execute = null;
             life.Cancel();
             foreach (var reply in pending.Values) reply.TrySetCanceled();
             try { await reading; } catch (Exception) { }
             if (Connection.Phase == ConnectionPhase.Connected)
             {
-                host.Activity.Info("slobs", "Disconnected from Streamlabs Desktop.");
+                Log($"Disconnected from {Name}.");
                 await Emit("disconnected");
             }
         }
+    }
+
+    /// <summary>Live panel: the scene and its sources. Best effort, never holds up the connection.</summary>
+    async Task ShowSceneAsync(JsonElement? scene, Func<string, string, object[], Task<JsonElement>> call)
+    {
+        try
+        {
+            var model = scene ?? await call("ScenesService", "activeScene", []);
+            Scene = model.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var id = model.GetProperty("id").GetString();
+            var items = await call($"Scene[\"{id}\"]", "getItems", []);
+            Items = items.ValueKind == JsonValueKind.Array
+                ? items.EnumerateArray().Select(i => i.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList()
+                : [];
+        }
+        catch (Exception) { }
     }
 
     static async Task Run(string kind, Dictionary<string, string> args, Func<string, string, object[], Task<JsonElement>> call)

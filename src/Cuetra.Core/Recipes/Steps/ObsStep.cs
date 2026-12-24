@@ -7,18 +7,20 @@ public sealed class ObsControl
 
 internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
 {
-    public static readonly StepInfo[] MeldDefinitions =
-    [
+    /// <summary>Every app step can name which connection runs it. Empty means the default connection.</summary>
+    internal static readonly ArgSpec Connection = new("connection", "Connection", ArgKind.Text, false,
+        Help: "The connection's name from its Platforms page. Leave empty to use the default connection.");
+    static StepInfo[] WithConnection(params StepInfo[] steps) => steps.Select(s => s with { Args = [.. s.Args, Connection] }).ToArray();
+    public static readonly StepInfo[] MeldDefinitions = WithConnection(
         new("meld.record", "Meld Studio", "Toggle recording", "Start or stop recording in Meld Studio.", []),
         new("meld.stream", "Meld Studio", "Toggle streaming", "Go live or end your stream in Meld Studio.", []),
         new("meld.scene", "Meld Studio", "Switch scene", "Show a scene in Meld Studio, by its exact name.", [Name("scene")]),
         new("meld.layer", "Meld Studio", "Layer visibility", "Show or hide a layer in a Meld Studio scene.", [Name("scene"), Name("layer"), Action("show","hide","toggle")]),
         new("meld.mute", "Meld Studio", "Mute audio track", "Change an audio track's mute state in Meld Studio.", [Name("track"), Action("mute","unmute","toggle")])
-    ];
+    );
     static ArgSpec Name(string key) => new(key, char.ToUpperInvariant(key[0]) + key[1..], ArgKind.Text, true);
     static ArgSpec Action(params string[] choices) => new("action", "Action", ArgKind.Choice, true, Choices: choices);
-    public static readonly StepInfo[] Definitions =
-    [
+    public static readonly StepInfo[] Definitions = WithConnection(
         new("slobs.mute", "Streamlabs Desktop", "Mute audio source", "Mute a named source in the current scene.", [Name("input")]),
         new("slobs.unmute", "Streamlabs Desktop", "Unmute audio source", "Unmute a named source in the current scene.", [Name("input")]),
         new("slobs.scene", "Streamlabs Desktop", "Switch scene", "Make a scene active in Streamlabs Desktop, by its exact name.", [Name("scene")]),
@@ -31,13 +33,16 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.filter", "OBS Studio", "Control filter", "Change a source filter.", [Name("source"), Name("filter"), Action("enable","disable","toggle")]),
         new("obs.record", "OBS Studio", "Control recording", "Start or stop recording.", [Action("start","stop","toggle")]),
         new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")])
-    ];
+    );
     public string Kind => info.Kind;
     public string Summary => info.Description;
-    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, info.Args.Select(a => a.Name).ToArray());
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, info.Args.Where(a => a.Required).Select(a => a.Name).ToArray());
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var args = info.Args.ToDictionary(a => a.Name, a => ctx.RequireArg(step, a.Name));
+        var args = new Dictionary<string, string>();
+        foreach (var spec in info.Args)
+            if (spec.Required) args[spec.Name] = ctx.RequireArg(step, spec.Name);
+            else if (ctx.OptionalArg(step, spec.Name) is { Length: > 0 } value) args[spec.Name] = value.Trim();
         foreach (var spec in info.Args)
             if (spec.Choices is {} choices && !choices.Contains(args[spec.Name]))
                 throw new StepException($"{Kind}: choose {string.Join(", ", choices)}.");

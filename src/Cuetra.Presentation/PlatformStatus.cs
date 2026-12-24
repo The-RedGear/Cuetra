@@ -14,8 +14,11 @@ public sealed class PlatformStatus(string name) : ObservableObject
     string _detail = "";
     string? _problem;
 
-    /// <summary>The app or service, like "OBS Studio".</summary>
-    public string Name { get; } = name;
+    string _name = name;
+
+    /// <summary>The app, service or connection, like "OBS Studio" or "Stream PC".</summary>
+    public string Name => _name;
+    public void Rename(string newName) { if (_name == newName) return; _name = newName; Raise(nameof(Name)); StatusChanged?.Invoke(); }
     public ConnectionPhase Phase => _phase;
 
     /// <summary>One word or two: Off, Connecting..., Connected, Read only, Problem.</summary>

@@ -2569,41 +2569,204 @@
         </Border>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:ObsSettings}">
+    <!-- OBS Studio, Streamlabs Desktop and Meld Studio: a list of named connections (right-click for more,
+         double-click to edit), the selected one's status card and what the app is doing right now. -->
+    <DataTemplate DataType="{x:Type vm:ConnectionsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1000" HorizontalAlignment="Left">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
-                <TextBlock Text="Connection settings" Style="{StaticResource SectionTitle}" />
-                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,14"
-                           Text="In OBS, open Tools > WebSocket Server Settings, turn on Enable WebSocket server, then click Show Connect Info. Copy the address, port and password here." />
-                <views:ObsPanel />
+
+                <!-- First time: one clear thing to do -->
+                <Border Style="{StaticResource Panel}" Padding="22,20" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" Margin="0,0,0,14" />
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" Foreground="{DynamicResource OnAccentBrush}" />
+                                <TextBlock Text="Add connection" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisible}}">
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Command="{Binding Add}" Padding="11,3" MinHeight="30" FontSize="13">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
+                                <TextBlock Text="Add connection" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="Right-click a connection for more. Double-click to edit." Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                    </DockPanel>
+                    <Border Style="{StaticResource Panel}" Padding="0">
+                        <DataGrid ItemsSource="{Binding Links}" SelectedItem="{Binding Selected}" views:RowMenu.List="connections" MinHeight="80"
+                                  AutomationProperties.Name="Connections">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.EditSelected, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Status" Width="150">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="4,0">
+                                                <Ellipse Tag="{Binding Connection.Level}" Style="{StaticResource LevelDot}" />
+                                                <TextBlock Text="{Binding Connection.Headline}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Name" Width="*" MinWidth="160">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisible}}" ToolTip="Steps without a connection name use this one">
+                                                    <TextBlock Text="Default" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                                                </Border>
+                                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsForced, Converter={StaticResource BoolToVisible}}" ToolTip="Every step goes here until Cuetra restarts">
+                                                    <TextBlock Text="All steps" FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="190" />
+                                <DataGridTemplateColumn Header="On startup" Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center"
+                                                       Visibility="{Binding Profile.AutoConnect, Converter={StaticResource BoolToVisible}}" ToolTip="Connects when Cuetra starts" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Reconnect" Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center"
+                                                       Visibility="{Binding Profile.Reconnect, Converter={StaticResource BoolToVisible}}" ToolTip="Keeps trying when the connection drops" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <!-- The selected connection: status, then what the app is doing right now -->
+                    <Grid Margin="0,18,0,0" DataContext="{Binding Selected}" Visibility="{Binding DataContext.HasSelection, RelativeSource={RelativeSource AncestorType=StackPanel}, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" VerticalAlignment="Top" />
+                        <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="18,14" VerticalAlignment="Top">
+                            <StackPanel>
+                                <TextBlock Text="Right now" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Shows here once connected." Style="{StaticResource RowText}"
+                                           Visibility="{Binding Scene, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                                <Grid Visibility="{Binding Scene, Converter={StaticResource NullToCollapsed}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Scene" Style="{StaticResource RowText}" Margin="0,0,16,6" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Scene}" FontWeight="SemiBold" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Row="1" Text="Streaming" Style="{StaticResource RowText}" Margin="0,0,16,6" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Streaming}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="2" Text="Recording" Style="{StaticResource RowText}" Margin="0,0,16,6" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Recording}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="3" Text="Version" Style="{StaticResource RowText}" Margin="0,0,16,6"
+                                               Visibility="{Binding Version, Converter={StaticResource NullToCollapsed}}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Version}" Margin="0,0,0,6" Foreground="{DynamicResource MutedBrush}" />
+                                </Grid>
+                                <TextBlock Text="{Binding ItemsLabel}" Style="{StaticResource RowText}" Margin="0,6,0,6"
+                                           Visibility="{Binding Scene, Converter={StaticResource NullToCollapsed}}" />
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="3" Padding="7,2" Margin="0,0,6,6">
+                                                <TextBlock Text="{Binding}" FontSize="12" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <TextBlock Text="How to connect" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{Binding HelpText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:StreamlabsSettings}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
-                <TextBlock Text="How it connects" Style="{StaticResource SectionTitle}" />
-                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
-                           Text="Streamlabs Desktop must run on this PC. Cuetra talks to it directly, so there is nothing to set up in Streamlabs and no password. If Streamlabs is closed, Cuetra waits and connects as soon as you open it." />
+    <DataTemplate DataType="{x:Type vm:ConnectionDialog}">
+        <StackPanel>
+            <StackPanel Style="{StaticResource Field}">
+                <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Connection name" />
+                <TextBlock Text="Steps use this name to pick the connection, like Stream PC." Style="{StaticResource FieldHint}" />
             </StackPanel>
-        </ScrollViewer>
-    </DataTemplate>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Style="{StaticResource Field}" Margin="0,0,12,14">
+                    <TextBlock Text="Address" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Address" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Style="{StaticResource Field}" Visibility="{Binding Page.UsesPort, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="Port" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="96" AutomationProperties.Name="Port" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="{Binding Page.HostHint}" Style="{StaticResource FieldHint}" Margin="0,-8,0,14" />
+            <StackPanel Style="{StaticResource Field}" Visibility="{Binding HasSecret, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding Page.SecretLabel}" Style="{StaticResource FieldLabel}" />
+                <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="{Binding Page.SecretLabel}" />
+                <TextBlock Text="{Binding SecretHint}" Style="{StaticResource FieldHint}" />
+            </StackPanel>
 
-    <DataTemplate DataType="{x:Type vm:MeldSettings}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
-                <TextBlock Text="How it connects" Style="{StaticResource SectionTitle}" />
-                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
-                           Text="Meld Studio must run on this PC. It listens on port 13376 and needs no password. If Meld Studio is closed, Cuetra waits and connects as soon as you open it." />
-            </StackPanel>
-        </ScrollViewer>
+            <DockPanel Margin="0,4,0,8">
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AutoConnect}" AutomationProperties.Name="Connect when Cuetra starts" />
+                <TextBlock Text="Connect when Cuetra starts" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Reconnect}" AutomationProperties.Name="Reconnect when it drops" />
+                <TextBlock Text="Reconnect when it drops" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,14" IsEnabled="{Binding Reconnect}">
+                <TextBlock DockPanel.Dock="Right" Text="seconds" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBox DockPanel.Dock="Right" Text="{Binding RetrySeconds, UpdateSourceTrigger=PropertyChanged}" Width="64" AutomationProperties.Name="Try again every, seconds" />
+                <TextBlock Text="Try again every" Style="{StaticResource RowText}" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Border Style="{StaticResource Panel}" Padding="12,10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Test" Command="{Binding Test}" MinWidth="80" VerticalAlignment="Top"
+                            ToolTip="Connect once with these settings, without saving them and without running any recipes" />
+                    <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Ellipse Tag="{Binding TestLevel}" Style="{StaticResource LevelDot}" VerticalAlignment="Top" Margin="0,5,8,0"
+                                 Visibility="{Binding TestResult, Converter={StaticResource NullToCollapsed}}" />
+                        <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap" MaxWidth="360" FontSize="12.5" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
     </DataTemplate>
 
     <!-- ===================== Settings ===================== -->

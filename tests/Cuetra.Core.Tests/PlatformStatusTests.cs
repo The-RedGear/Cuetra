@@ -72,27 +72,52 @@ public class PlatformStatusTests
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
 
-        await using var obs = new ObsSettings(host) { Port = "99999" };
-        await obs.ConnectAsync("x");
-        Assert.Equal(ConnectionPhase.Problem, obs.Connection.Phase);
-        Assert.Contains("port", obs.Connection.Problem);
-        Assert.False(obs.Enabled);
-        Assert.False(obs.HasSavedPassword); // nothing is saved when the settings are wrong
+        var events = new List<string>();
+        using var sub = host.Bus.Subscribe("t", (e, _) => { lock (events) events.Add(e.Type); return Task.CompletedTask; });
+        await using var obs = new ObsSettings(host);
+        var bad = new ConnectionProfile { Name = "Main", Port = 99999 };
+        Assert.Contains("port", obs.Check(bad, null));
+        Assert.Throws<ArgumentException>(() => obs.AddConnection(bad, "x"));
+        Assert.Empty(obs.Links);
+        Assert.False(File.Exists(Path.Combine(temp.Paths.Connections, "obs.json"))); // nothing is saved when the settings are wrong
 
-        obs.Port = port.ToString();
-        await obs.ConnectAsync("wrong");
+        // Test: connects once with the settings, saves nothing, fires no triggers.
+        var good = bad with { Port = port };
+        var test = obs.TestAsync(good, "wrong");
         var context = await listener.GetContextAsync().WaitAsync(ct);
-        using var ws = (await context.AcceptWebSocketAsync(null)).WebSocket;
-        await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { op = 0, d = new { obsWebSocketVersion = "5.5", authentication = new { salt = "s", challenge = "c" } } }),
-            WebSocketMessageType.Text, true, ct);
-        var buf = new byte[4096];
-        await ws.ReceiveAsync(buf.AsMemory(), ct); // Identify with the wrong hash
-        await ws.CloseOutputAsync((WebSocketCloseStatus)4009, "Authentication failed.", ct);
+        using (var ws = (await context.AcceptWebSocketAsync(null)).WebSocket)
+        {
+            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { op = 0, d = new { obsWebSocketVersion = "5.5", authentication = new { salt = "s", challenge = "c" } } }),
+                WebSocketMessageType.Text, true, ct);
+            var buf = new byte[4096];
+            await ws.ReceiveAsync(buf.AsMemory(), ct); // Identify with the wrong hash
+            await ws.CloseOutputAsync((WebSocketCloseStatus)4009, "Authentication failed.", ct);
+            var (ok, text) = await test.WaitAsync(ct);
+            Assert.False(ok);
+            Assert.Contains("password is wrong", text);
+            Assert.DoesNotContain("Reconnect is off", text);
+        }
+        Assert.Empty(obs.Links);
+        Assert.Null(host.Secrets.Load("obs"));
+        lock (events) Assert.DoesNotContain("disconnected", events);
 
-        while (obs.Connection.Phase != ConnectionPhase.Problem) await Task.Delay(20, ct);
-        Assert.Contains("password is wrong", obs.Connection.Problem);
-        Assert.Contains("OBS Studio: problem", PlatformStatus.Summary([obs.Connection]).Text);
-        await obs.DisconnectAsync();
-        Assert.Equal(ConnectionPhase.Off, obs.Connection.Phase);
+        // A real connection with the wrong password says so in its status and in the top bar.
+        var link = obs.AddConnection(good with { Reconnect = false }, "wrong");
+        context = await listener.GetContextAsync().WaitAsync(ct);
+        using (var ws = (await context.AcceptWebSocketAsync(null)).WebSocket)
+        {
+            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { op = 0, d = new { obsWebSocketVersion = "5.5", authentication = new { salt = "s", challenge = "c" } } }),
+                WebSocketMessageType.Text, true, ct);
+            var buf = new byte[4096];
+            await ws.ReceiveAsync(buf.AsMemory(), ct);
+            await ws.CloseOutputAsync((WebSocketCloseStatus)4009, "Authentication failed.", ct);
+        }
+        while (link.Connection.Phase != ConnectionPhase.Problem) await Task.Delay(20, ct);
+        Assert.Contains("password is wrong", link.Connection.Problem);
+        Assert.Contains("Reconnect is off", link.Connection.Problem);
+        Assert.False(link.IsRunning); // stopped trying because Reconnect is off
+        Assert.Equal("OBS Studio: problem", PlatformStatus.Summary([obs.Summary]).Text);
+        await link.StopAsync();
+        Assert.Equal(ConnectionPhase.Off, obs.Summary.Phase);
     }
 }

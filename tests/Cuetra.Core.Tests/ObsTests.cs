@@ -37,11 +37,12 @@ public class ObsTests
             Assert.Equal(type, ev.Type);
             return ev;
         }
-        await using var settings = new ObsSettings(host) { Port = port.ToString() };
-        await settings.ConnectAsync("private-test");
-        Assert.True(settings.HasSavedPassword);
-        Assert.DoesNotContain("private-test", File.ReadAllText(Path.Combine(temp.Paths.Connections, "obs.json")));
-        Assert.Equal(port.ToString(), new ObsSettings(host).Port);
+        await using var settings = new ObsSettings(host);
+        var link = settings.AddConnection(new ConnectionProfile { Name = "Main", Port = port, RetrySeconds = 1 }, "private-test");
+        Assert.Equal("private-test", host.Secrets.Load($"obs-{link.Profile.Id}"));
+        var saved = File.ReadAllText(Path.Combine(temp.Paths.Connections, "obs.json"));
+        Assert.DoesNotContain("private-test", saved);
+        Assert.Contains(port.ToString(), saved);
         static string Hash(string s) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -50,9 +51,25 @@ public class ObsTests
             Task Send(object frame) => ws.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(frame)), WebSocketMessageType.Text, true, ct);
             async Task<JsonElement> Read()
             {
-                var buf = new byte[4096];
-                var part = await ws.ReceiveAsync(buf.AsMemory(), ct);
-                return JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, part.Count));
+                while (true)
+                {
+                    var buf = new byte[4096];
+                    var part = await ws.ReceiveAsync(buf.AsMemory(), ct);
+                    var frame = JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, part.Count));
+                    // Live panel requests: answered on the side, so the test reads only the requests it checks.
+                    if (frame.TryGetProperty("d", out var d) && d.TryGetProperty("requestId", out var id) && id.GetString() is { } rid && rid.StartsWith("live:"))
+                    {
+                        object data = rid switch
+                        {
+                            "live:stream" => new { outputActive = true },
+                            "live:record" => new { outputActive = false },
+                            _ => new { sceneItems = new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
+                        };
+                        await Send(new { op = 7, d = new { requestId = rid, requestStatus = new { result = true, code = 100 }, responseData = data } });
+                        continue;
+                    }
+                    return frame;
+                }
             }
             await Send(new { op = 0, d = new { obsWebSocketVersion = "5.5", obsStudioVersion = "31", authentication = new { salt = "salt", challenge = "test" } } });
             var identify = await Read();
@@ -62,7 +79,9 @@ public class ObsTests
             var request = (await Read()).GetProperty("d");
             Assert.Equal("GetCurrentProgramScene", request.GetProperty("requestType").GetString());
             await Send(new { op = 7, d = new { requestId = "initial", responseData = new { currentProgramSceneName = "Intro" } } });
-            Assert.Equal("31", (await Expect("connected")).Data["obs.studioVersion"]);
+            var connected = await Expect("connected");
+            Assert.Equal("31", connected.Data["obs.studioVersion"]);
+            Assert.Equal(("Main", link.Profile.Id), (connected.Data["obs.name"], connected.Data["obs.id"])); // recipes can tell connections apart
             host.Runtime.Load([new Recipe { Id = "control", Steps = [
                 new() { Kind="obs.scene", Args = { ["scene"]="Main" } },
                 new() { Kind="obs.source", Args = { ["scene"]="Main", ["source"]="Cam", ["action"]="toggle" } },
@@ -107,13 +126,14 @@ public class ObsTests
                 await Expect("event");
                 await Expect(prefix + "-stopped");
             }
-            Assert.Equal(ConnectionPhase.Connected, settings.Connection.Phase);
-            Assert.Equal($"127.0.0.1:{port}, OBS 31", settings.Connection.Detail);
+            Assert.Equal(ConnectionPhase.Connected, link.Connection.Phase);
+            Assert.Equal($"This PC, port {port}, OBS 31", link.Connection.Detail);
+            Assert.Equal(("Show", "Off", "OBS 31, WebSocket 5.5"), (link.Scene, link.Streaming, link.Version)); // the events above moved it on
             if (attempt == 0) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
-            else await settings.DisconnectAsync();
+            else await link.StopAsync();
             await Expect("disconnected");
         }
-        Assert.Equal(ConnectionPhase.Off, settings.Connection.Phase);
-        Assert.False(new ObsSettings(host).Enabled);
+        Assert.Equal(ConnectionPhase.Off, link.Connection.Phase);
+        Assert.Equal(ConnectionPhase.Off, settings.Summary.Phase);
     }
 }
