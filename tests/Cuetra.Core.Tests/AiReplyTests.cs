@@ -141,13 +141,13 @@ public class AiReplyTests
     }
 
     [Fact]
-    public async Task The_personality_window_saves_its_own_limit_and_the_key_box_only_takes_Claude_keys()
+    public async Task The_personality_window_offers_variables_and_the_key_box_only_takes_Claude_keys()
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
         host.Variables.SetGlobal("mood", "sleepy", remembered: false);
 
-        var dlg = new PersonalityDialog(host);
+        var dlg = new PersonalityDialog(host, AiReplySettings.FirstName);
         Assert.Contains(dlg.Variables, v => v.Token == "%user%");
         Assert.Contains(dlg.Variables, v => v.Token == "%mood%" && v.Help.Contains("sleepy"));
         Assert.False(dlg.CanTry);                                   // no key yet
@@ -155,14 +155,13 @@ public class AiReplyTests
         dlg.Text = "You are Gromit. Greet %user%.";
         Assert.Equal("29 characters", dlg.CountText);
         Assert.Equal("You are Gromit. Greet Tester.", dlg.Sample());
-        dlg.Longest = "900";
+        dlg.Text = "  ";
         dlg.Ok.Execute(null);
-        Assert.Equal("Longest reply must be a number from 50 to 500 characters.", dlg.Error);
-        dlg.Longest = "250";
+        Assert.Equal("Write the personality first, or press Use the example.", dlg.Error);
+        dlg.Text = "You are Gromit. Greet %user%.";
         dlg.Ok.Execute(null);
         Assert.True(dlg.Accepted);
-        var saved = AiReplySettings.Load(temp.Paths);
-        Assert.Equal(("You are Gromit. Greet %user%.", 250), (saved.Personality, saved.Longest));
+        Assert.Equal("You are Gromit. Greet %user%.", AiReplySettings.Load(temp.Paths).DefaultPersonality.Text);
 
         var key = new ClaudeKeyDialog(host.Replies) { Secret = "hello" };
         key.Ok.Execute(null);
@@ -176,6 +175,6 @@ public class AiReplyTests
         Assert.Equal("Saved, encrypted on this PC.", page.KeyStatus);
         page.Model = page.Models.Single(m => m.Id == "claude-haiku-5-5");
         Assert.Equal("claude-haiku-5-5", AiReplySettings.Load(temp.Paths).Model);
-        Assert.Equal(250, AiReplySettings.Load(temp.Paths).Longest);   // changing the model keeps the personality
+        Assert.Equal("You are Gromit. Greet %user%.", AiReplySettings.Load(temp.Paths).DefaultPersonality.Text);   // changing the model keeps the personality
     }
 }

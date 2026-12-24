@@ -36,6 +36,18 @@ static class AiSteps
         catch (AiReplyException ex) { throw new StepException($"{title}: {ex.Message}"); }
     }
 
+    /// <summary>
+    /// The text of the saved personality the step picks, with its variables filled in. Empty picks the
+    /// default when <paramref name="fallbackToDefault"/>, and no personality (null) otherwise.
+    /// </summary>
+    internal static string? Personality(AiReplies ai, Step step, RunContext ctx, string title, bool fallbackToDefault)
+    {
+        var pick = ctx.OptionalArg(step, PersonalityUse.Arg)?.Trim() ?? "";
+        if (pick.Length == 0 && !fallbackToDefault) return null;
+        try { return ctx.Render(ai.PersonalityText(pick)); }
+        catch (AiReplyException ex) { throw new StepException($"{title}: {ex.Message}"); }
+    }
+
     internal static string Short(string text) => text.Length <= 80 ? text : text[..77] + "...";
 
     internal static void Log(RunContext ctx, string title, string asked, AiAnswer a) =>
@@ -63,6 +75,8 @@ sealed class AiAskStep(AiReplies? ai) : IStepHandler
         var replies = AiSteps.Need(ai, Title);
         var prompt = ctx.RequireArg(step, "prompt");
         var instructions = ctx.OptionalArg(step, "instructions") ?? "";
+        if (AiSteps.Personality(replies, step, ctx, Title, fallbackToDefault: false) is { } persona)
+            instructions = instructions.Length == 0 ? persona : persona + "\n\n" + instructions;
         var longest = AiSteps.Longest(step, ctx, Title, 500, AiReplies.MaxAnswer);
         var name = ctx.OptionalArg(step, "saveAs") is { Length: > 0 } n ? n.Trim('%') : "aiReply";
 
@@ -108,6 +122,8 @@ sealed class AiSummarizeStep(AiReplies? ai) : IStepHandler
 
         var focus = ctx.OptionalArg(step, "focus") is { Length: > 0 } f ? "\n\nFocus on: " + f : "";
         var instructions = "You sum up a stream's live chat for the streamer. Say what people are talking about, what they ask, and anything the streamer should know, in a few short sentences. Never repeat slurs or personal details." + focus;
+        if (AiSteps.Personality(replies, step, ctx, Title, fallbackToDefault: false) is { } persona)
+            instructions += "\n\nWrite the summary in the voice of this personality:\n" + persona;
         string text;
         if (ctx.Simulated)
         {

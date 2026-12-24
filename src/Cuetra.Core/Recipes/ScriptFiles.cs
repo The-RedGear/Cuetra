@@ -98,9 +98,15 @@ public sealed class ScriptFiles
     /// <summary>True when the file holds something Cuetra did not write itself: an edit from outside.</summary>
     public bool ChangedOutside(string path)
     {
-        string text;
-        try { text = File.ReadAllText(path); }
-        catch (IOException) { return true; }
+        // The file can be mid-replace (Cuetra's own save or an editor's) for a moment, so a failed read
+        // is tried again before it counts as an outside edit.
+        string? text = null;
+        for (var i = 0; text is null; i++)
+        {
+            try { text = File.ReadAllText(path); }
+            catch (IOException) when (i < 10) { Thread.Sleep(25); }
+            catch (IOException) { return true; }
+        }
         lock (_gate) return !_written.TryGetValue(Path.GetFullPath(path), out var mine) || mine != text;
     }
 }

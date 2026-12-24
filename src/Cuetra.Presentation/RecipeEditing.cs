@@ -103,7 +103,7 @@ public sealed class StepItem : IHasMenu
 }
 
 /// <summary>Lists the editors offer in drop-downs.</summary>
-public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null);
+public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null);
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -538,7 +538,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Points.Currencies.Select(c => c.Id).ToList(),
         _s.Host.Timers.All().Select(t => t.Id).ToList(),
         _s.Host.Groups.All.Select(g => g.Name).ToList(),
-        _s.Host.Subathon.Subathons.Select(t => t.Id).ToList());
+        _s.Host.Subathon.Subathons.Select(t => t.Id).ToList(),
+        _s.Host.Replies.Settings.Personalities.Select(p => p.Name).ToList());
 
     void AddStep(StepInfo info, List<Step> into, int index)
     {
@@ -849,7 +850,7 @@ public sealed class ArgField : ObservableObject
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -931,7 +932,7 @@ public sealed class ArgField : ObservableObject
     public IReadOnlyList<string> Choices { get; }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon && !_useVariable;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality && !_useVariable;
     public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider;
 
     public string Value
@@ -985,6 +986,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.Timer => choices.Timers,
             ArgKind.Group => choices.Groups ?? Array.Empty<string>(),
             ArgKind.Subathon => choices.Subathons ?? Array.Empty<string>(),
+            ArgKind.Personality => choices.Personalities ?? Array.Empty<string>(),
             _ => Array.Empty<string>(),
         })).ToList();
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))

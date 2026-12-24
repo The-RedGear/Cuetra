@@ -21,12 +21,15 @@ static class UiAudit
 {
     sealed record Finding(string Kind, string Where, string Detail);
 
-    public static async Task RunAsync(MainWindow window, ShellViewModel shell, string folder)
+    /// <summary><paramref name="only"/>: check just the pages whose title contains it, for a one-page change.</summary>
+    public static async Task RunAsync(MainWindow window, ShellViewModel shell, string folder, string? only = null)
     {
         Directory.CreateDirectory(folder);
         var report = new StringBuilder();
         var total = 0;
-        var nodes = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null).ToList();
+        var nodes = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null)
+            .Where(n => string.IsNullOrWhiteSpace(only) || n.Title.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (nodes.Count == 0) throw new ArgumentException($"No page title contains \"{only}\".");
         shell.ActivityOpen = true;
         foreach (var dark in new[] { true, false })
         {
@@ -54,6 +57,19 @@ static class UiAudit
                     var page = $"{(dark ? "dark" : "light")} {w}x{h} {node.Title}";
                     var found = Check(window, page);
                     if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)}.png"));
+
+                    // A page taller than the window: what is below the fold gets checked too, scrolled to the end.
+                    var scrollers = Walk(window).OfType<ScrollViewer>()
+                        .Where(v => v.IsVisible && v.ScrollableHeight > 0 && v.ActualHeight > 300 && v.TemplatedParent is not (ListBox or DataGrid or TextBox or ComboBox)).ToList();
+                    if (scrollers.Count > 0)
+                    {
+                        foreach (var v in scrollers) v.ScrollToEnd();
+                        await Settle();
+                        found.AddRange(Check(window, page + " (scrolled to the end)"));
+                        if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)} end.png"));
+                        foreach (var v in scrollers) v.ScrollToHome();
+                        await Settle();
+                    }
 
                     // The page's right-click menu, as it opens on empty space.
                     if (w > 1000 && node.Page is IPageMenu pm && pm.PageMenu() is { Count: > 0 } entries)

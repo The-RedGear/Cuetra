@@ -207,10 +207,55 @@ public sealed class ShowHost : IAsyncDisposable
         try { Store.MoveSingleFilesIntoGroups(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Activity.Error("recipes", $"Could not move recipe files into group files: {ex.Message}"); }
         var report = Store.LoadAll();
+        MoveOwnPersonalities(report.Recipes);
         Runtime.Load(report.Recipes, report.Queues);
         LastLoad = report;
         try { RecipesReloaded?.Invoke(report); } catch { }
         return report;
+    }
+
+    /// <summary>
+    /// Adds or changes a saved personality. A rename follows into every AI step that picked the old
+    /// name, and those recipes are saved. Returns how many recipes changed.
+    /// </summary>
+    public int SavePersonality(string? current, string name, string text)
+    {
+        Replies.SavePersonality(current, name, text);
+        name = name.Trim();
+        if (current is null || current.Equals(name, StringComparison.Ordinal)) return 0;
+        var changed = Ai.PersonalityUse.Rename(Runtime.Recipes, current, name);
+        foreach (var r in changed) Store.Save(r);
+        if (changed.Count > 0) Activity.Info("ai", $"Renamed the personality {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
+        return changed.Count;
+    }
+
+    /// <summary>How many AI steps use this personality, counting AI reply steps that leave it on the default.</summary>
+    public int PersonalityUses(string name) =>
+        Ai.PersonalityUse.Count(Runtime.Recipes, name, name.Equals(Replies.Settings.Default, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// AI reply steps from before saved personalities kept their own personality text. That text
+    /// becomes a saved personality named after the recipe, and the step picks it by name.
+    /// </summary>
+    void MoveOwnPersonalities(IReadOnlyList<Recipe> recipes)
+    {
+        var settings = Replies.Settings.Copy();
+        var (changed, made) = Ai.PersonalityUse.MoveOwn(recipes, settings);
+        if (changed.Count == 0) return;
+        settings.Personalities.AddRange(made);
+        try
+        {
+            Replies.Save(settings);
+            foreach (var r in changed) Store.Save(r);
+            var names = string.Join(", ", made.Select(p => p.Name));
+            Activity.Info("ai", made.Count > 0
+                ? $"Saved the personality written inside {changed.Count} recipe(s) as: {names}. Find it in Connections > AI assistants. The AI reply step now picks it by name, and works the same."
+                : $"{changed.Count} recipe(s) had a personality written inside their AI reply step that matches a saved one. The step now picks it by name, and works the same.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Activity.Error("ai", $"Could not save the personalities written inside AI reply steps ({ex.Message}). The steps keep working for now; Cuetra tries again next time recipes load.");
+        }
     }
 
     /// <summary>

@@ -2794,7 +2794,7 @@
                 <ItemsControl ItemsSource="{Binding}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="6,2" views:RowMenu.Enabled="True" Background="Transparent">
+                            <Grid Margin="6,2" views:RowMenu.Enabled="True">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="8" />
@@ -3441,9 +3441,9 @@
                     </StackPanel>
                 </Border>
 
-                <!-- AI replies: what the AI reply step uses. -->
+                <!-- AI replies: what the AI steps use. -->
                 <TextBlock Text="AI replies" Style="{StaticResource SectionTitle}" Margin="0,24,0,2" />
-                <TextBlock Text="For the AI reply step, like a !ask command. Claude only answers when a recipe reaches that step, so plain chat costs nothing."
+                <TextBlock Text="For the AI steps, like AI reply on a !ask command. Claude only answers when a recipe reaches one, so plain chat costs nothing."
                            Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
@@ -3469,13 +3469,57 @@
                 </Border>
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Edit personality..." Command="{Binding EditPersonality}" VerticalAlignment="Center" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox Text="{Binding Longest, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Longest reply" />
+                            <TextBlock Text="characters" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Default personality" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding PersonalityPreview}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="Longest reply" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="AI reply answers are cut to this, at the last full sentence. A step can set its own." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding LongestNote}" Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding LongestNote, Converter={StaticResource NullToCollapsed}}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
+
+                <!-- Saved personalities: AI steps pick one by name. -->
+                <DockPanel Margin="0,24,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewPersonality}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New personality" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Personalities" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Who the AI is and how it talks. Each AI step picks one from its Personality setting; AI reply uses the default unless it picks another. Right-click one for more."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding Personalities}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Make default" Command="{Binding MakeDefault}" Margin="0,0,8,0"
+                                                Visibility="{Binding IsNotDefault, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                    Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisible}}" ToolTip="AI reply steps that do not pick a personality use this one">
+                                                <TextBlock Text="Default" FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding UsedText}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Preview}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Preview}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -3496,23 +3540,21 @@
                 <ColumnDefinition Width="230" />
             </Grid.ColumnDefinitions>
             <StackPanel>
-                <DockPanel Margin="0,0,0,6">
+                <TextBlock Text="Name" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Personality name" MaxLength="40" />
+                <TextBlock Text="{Binding UsedText}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+
+                <DockPanel Margin="0,14,0,6">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" />
-                    <TextBlock Text="Who your bot is and how it talks" Style="{StaticResource FieldLabel}" Margin="0" />
+                    <TextBlock Text="Who the AI is and how it talks" Style="{StaticResource FieldLabel}" Margin="0" />
                 </DockPanel>
                 <TextBox x:Name="PersonalityEditor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" AcceptsTab="True"
-                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="380" VerticalContentAlignment="Top" Padding="10,8"
-                         views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Personality" />
-                <TextBlock Text="Write as much as you like: backstory, running jokes, what it never says. Variables are filled in each time it answers."
-                           Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
-
-                <DockPanel Margin="0,14,0,0">
-                    <Button DockPanel.Dock="Right" Content="Reset to default" Command="{Binding Reset}" VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Longest reply" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <TextBox Text="{Binding Longest, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Longest reply" />
-                        <TextBlock Text="characters (50 to 500)" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                    </StackPanel>
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="320" VerticalContentAlignment="Top" Padding="10,8"
+                         AutomationProperties.Name="Personality" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Use the example" Command="{Binding Reset}" VerticalAlignment="Top" Margin="12,6,0,0" />
+                    <TextBlock Text="Write as much as you like: backstory, running jokes, what it never says. Variables are filled in each time it answers."
+                               Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
                 </DockPanel>
 
                 <TextBlock Text="Try it" Style="{StaticResource FieldLabel}" Margin="0,18,0,6" />

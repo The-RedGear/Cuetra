@@ -1,6 +1,6 @@
 namespace Cuetra.Core.Recipes;
 
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -293,9 +293,8 @@ public static class Catalog
         new("ai.reply", "AI", "AI reply", "Asks Claude to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
         {
             new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
-            new("useOwn", "Use its own personality", ArgKind.Bool, Help: "Off: the default personality from Connections > AI assistants."),
-            new("own", "Personality", ArgKind.LongText, Help: "Who the AI is and how it talks. Use %variables% like %user% and %game%.") { ShownWhen = "useOwn" },
-            new("extra", "Extra instructions", ArgKind.LongText, Help: "Added to the personality for this recipe only, like Answer as a pirate."),
+            new("personality", "Personality", ArgKind.Personality, Help: "A saved personality from Connections > AI assistants. Empty: your default. Takes a %variable% with its name."),
+            new("extra", "Add for this step", ArgKind.LongText, Help: "Added to the personality for this step only, like Mention the raid count."),
             new("longest", "Longest reply", ArgKind.Number, Help: "Characters, 50 to 500. Empty: the personality's limit."),
             new("send", "Send it to chat", ArgKind.Bool, Default: "true", Help: "Off: only sets %aiReply% for a later step."),
             new("bot", "Send as bot", ArgKind.Bool, Default: "true") { ShownWhen = "send" },
@@ -304,7 +303,8 @@ public static class Catalog
         new("ai.ask", "AI", "Ask AI", "Asks Claude anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
         {
             new("prompt", "Ask", ArgKind.LongText, true, "Use %variables%, like Write a one line welcome for %user%, who plays %game%."),
-            new("instructions", "Instructions", ArgKind.LongText, Help: "Who Claude is for this question and how to answer. Empty: a plain answer."),
+            new("personality", "Personality", ArgKind.Personality, Help: "A saved personality to answer as. Empty: a plain answer. Default: your default personality."),
+            new("instructions", "Instructions", ArgKind.LongText, Help: "How to answer this question, added after the personality."),
             new("longest", "Longest answer", ArgKind.Number, Help: "Characters, 20 to 4000.", Default: "500"),
             new("saveAs", "Save the answer as", ArgKind.Text, Help: "A variable name. Empty: aiReply."),
         }),
@@ -312,6 +312,7 @@ public static class Catalog
         {
             new("last", "Messages to read", ArgKind.Number, Default: "50") { Min = 5, Max = 300, Step = 5, Unit = "messages" },
             new("focus", "Focus on", ArgKind.LongText, Help: "Optional, like questions people asked or anything about the giveaway."),
+            new("personality", "Personality", ArgKind.Personality, Help: "Write the summary in a saved personality's voice. Empty: plain."),
             new("longest", "Longest summary", ArgKind.Number, Help: "Characters. Up to 500 when it goes to chat, 4000 otherwise."),
             new("send", "Send it to chat", ArgKind.Bool, Default: "false"),
         }),

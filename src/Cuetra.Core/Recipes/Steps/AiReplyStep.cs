@@ -5,7 +5,7 @@ using Cuetra.Core.Chat;
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>
-/// ai.reply: asks Claude to answer, in the default personality or the step's own, and sends the answer
+/// ai.reply: asks Claude to answer, in the personality the step picks (empty: the default), and sends the answer
 /// to chat. Sets %aiReply%. Only runs when a recipe reaches it, so a !ask command spends tokens and a
 /// plain chat message does not. Simulated runs never call Claude.
 /// </summary>
@@ -25,9 +25,13 @@ sealed class AiReplyStep(AiReplies? replies) : IStepHandler
         if (string.IsNullOrWhiteSpace(question) || question == "%rawInput%")
             throw new StepException("AI reply: there is nothing to answer. Run it from a command like !ask, or fill in What to answer.");
 
-        var personality = On(step, "useOwn", false)
-            ? ctx.OptionalArg(step, "own") is { Length: > 0 } own ? own : throw new StepException("AI reply: Use its own personality is on, but the personality is empty.")
-            : ctx.Render(replies.Settings.Personality);
+        // useOwn and own come from recipes made before saved personalities. Loading moves them into
+        // the saved list; until then the step still uses its own text.
+        string personality;
+        if (On(step, "useOwn", false))
+            personality = ctx.OptionalArg(step, "own") is { Length: > 0 } own ? own : throw new StepException("AI reply: Use its own personality is on, but the personality is empty.");
+        else
+            personality = AiSteps.Personality(replies, step, ctx, "AI reply", fallbackToDefault: true)!;
         if (ctx.OptionalArg(step, "extra") is { Length: > 0 } extra) personality += "\n\n" + extra;
 
         var longest = replies.Settings.Longest;

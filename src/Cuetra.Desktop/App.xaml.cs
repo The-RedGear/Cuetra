@@ -59,9 +59,10 @@ public partial class App : Application
         window.Show();
 
         // --ui-audit folder: check every page's text and layout, write a report, quit. Connects to nothing.
+        // --ui-audit-page "AI": only the pages whose title contains it.
         if (ArgValue(e.Args, "--ui-audit") is { } audit)
         {
-            await Views.UiAudit.RunAsync(window, shell, audit);
+            await Views.UiAudit.RunAsync(window, shell, audit, ArgValue(e.Args, "--ui-audit-page"));
             return;
         }
 

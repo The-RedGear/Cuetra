@@ -9,8 +9,8 @@ namespace Cuetra.Core.Ai;
 
 /// <summary>
 /// Connections > AI assistants > AI replies, saved in UserData/Connections/ai-replies.json: which Claude
-/// model answers, the default personality and the longest reply. The Claude API key lives in
-/// SecretStore under <see cref="KeyName"/>, never in this file.
+/// model answers, the saved personalities (one is the default) and the longest reply. The Claude API
+/// key lives in SecretStore under <see cref="KeyName"/>, never in this file.
 /// </summary>
 public sealed class AiReplySettings
 {
@@ -34,21 +34,73 @@ public sealed class AiReplySettings
     };
 
     public string Model { get; set; } = Models[0].Id;
-    public string Personality { get; set; } = DefaultPersonalityText;
     public int Longest { get; set; } = DefaultLongest;
+
+    /// <summary>The name the first personality gets: the one every new show starts with.</summary>
+    public const string FirstName = "Friendly host";
+
+    /// <summary>Saved personalities. AI steps pick one by name; an empty pick means <see cref="Default"/>.</summary>
+    public List<AiPersonality> Personalities { get; set; } = new();
+
+    /// <summary>The name of the personality AI reply uses when its step does not pick one.</summary>
+    public string Default { get; set; } = "";
+
+    /// <summary>
+    /// Files from before saved personalities kept one personality here. <see cref="Normalize"/> moves it
+    /// into <see cref="Personalities"/>, so it is never written again.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Personality { get; set; }
+
+    public AiPersonality? Find(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? null : Personalities.FirstOrDefault(p => p.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The default personality. There is always one after <see cref="Normalize"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AiPersonality DefaultPersonality => Find(Default) ?? Personalities.FirstOrDefault() ?? new AiPersonality { Name = FirstName, Text = DefaultPersonalityText };
+
+    /// <summary>
+    /// Makes sure there is at least one personality and the default names one of them. An old file's
+    /// single personality becomes the first saved one, named <see cref="FirstName"/>.
+    /// </summary>
+    public AiReplySettings Normalize()
+    {
+        Personalities.RemoveAll(p => string.IsNullOrWhiteSpace(p.Name));
+        if (Personalities.Count == 0)
+            Personalities.Add(new AiPersonality { Name = FirstName, Text = string.IsNullOrWhiteSpace(Personality) ? DefaultPersonalityText : Personality.Trim() });
+        Personality = null;
+        if (Find(Default) is not { } d) Default = Personalities[0].Name;
+        else Default = d.Name;
+        return this;
+    }
 
     public static AiReplySettings Load(UserDataPaths paths)
     {
         var path = Path.Combine(paths.Connections, FileName);
-        if (!File.Exists(path)) return new AiReplySettings();
-        return AtomicFile.ReadJson<AiReplySettings>(path) ?? new AiReplySettings();
+        if (!File.Exists(path)) return new AiReplySettings().Normalize();
+        return (AtomicFile.ReadJson<AiReplySettings>(path) ?? new AiReplySettings()).Normalize();
     }
 
     public void Save(UserDataPaths paths)
     {
+        Normalize();
         Directory.CreateDirectory(paths.Connections);
         AtomicFile.WriteJson(Path.Combine(paths.Connections, FileName), this);
     }
+
+    /// <summary>A copy, so a change can be made and saved without touching the settings in use.</summary>
+    public AiReplySettings Copy() => new()
+    {
+        Model = Model, Longest = Longest, Default = Default,
+        Personalities = Personalities.Select(p => new AiPersonality { Name = p.Name, Text = p.Text }).ToList(),
+    };
+}
+
+/// <summary>One saved personality: who the AI is and how it talks. The text takes %variables%.</summary>
+public sealed class AiPersonality
+{
+    public string Name { get; set; } = "";
+    public string Text { get; set; } = "";
 }
 
 public sealed record AiAnswer(string Text, int InputTokens, int OutputTokens, bool Cut, string Model);
@@ -80,7 +132,68 @@ public sealed class AiReplies
     }
 
     public AiReplySettings Settings { get; private set; }
-    public void Save(AiReplySettings settings) { settings.Save(_paths); Settings = settings; }
+    public void Save(AiReplySettings settings) { settings.Save(_paths); Settings = settings; Changed?.Invoke(); }
+
+    /// <summary>Raised after the settings are saved, so pages showing the personalities can refresh.</summary>
+    public event Action? Changed;
+
+    public const int MaxName = 40;
+
+    /// <summary>
+    /// The text of the personality an AI step picked: empty or "default" is the default one. A name that
+    /// is not saved stops with a message that lists the saved ones.
+    /// </summary>
+    public string PersonalityText(string? name)
+    {
+        var s = Settings;
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Equals("default", StringComparison.OrdinalIgnoreCase)) return s.DefaultPersonality.Text;
+        return s.Find(name)?.Text
+            ?? throw new AiReplyException($"there is no saved personality called \"{name.Trim()}\". Saved ones: {string.Join(", ", s.Personalities.Select(p => p.Name))}. Add it in Connections > AI assistants, or pick another.");
+    }
+
+    /// <summary>Why a personality name can't be used, or null when it is fine. <paramref name="current"/> is the one being renamed.</summary>
+    public string? NameProblem(string name, string? current = null)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Give the personality a name.";
+        if (name.Length > MaxName) return $"Keep the name under {MaxName} characters.";
+        if (name.Contains('%')) return "A personality name can't have % in it, because steps can pick one with a %variable%.";
+        if (name.Equals("default", StringComparison.OrdinalIgnoreCase)) return "\"Default\" already means your default personality. Pick another name.";
+        if (Settings.Find(name) is { } other && !other.Name.Equals(current ?? "", StringComparison.OrdinalIgnoreCase)) return $"There is already a personality called {other.Name}.";
+        return null;
+    }
+
+    /// <summary>Adds or changes one personality. A new name for an existing one is a rename.</summary>
+    public void SavePersonality(string? current, string name, string text)
+    {
+        if (NameProblem(name, current) is { } problem) throw new ArgumentException(problem);
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Write the personality first.");
+        var s = Settings.Copy();
+        var p = s.Find(current);
+        if (p is null) s.Personalities.Add(p = new AiPersonality());
+        var wasDefault = current is not null && s.Default.Equals(current, StringComparison.OrdinalIgnoreCase);
+        p.Name = name.Trim();
+        p.Text = text.Trim();
+        if (wasDefault) s.Default = p.Name;
+        Save(s);
+    }
+
+    public void MakeDefault(string name)
+    {
+        var s = Settings.Copy();
+        s.Default = s.Find(name)?.Name ?? throw new ArgumentException($"There is no personality called {name}.");
+        Save(s);
+    }
+
+    /// <summary>Removes a personality. The default can't be removed: make another the default first.</summary>
+    public void DeletePersonality(string name)
+    {
+        var s = Settings.Copy();
+        var p = s.Find(name) ?? throw new ArgumentException($"There is no personality called {name}.");
+        if (p.Name.Equals(s.Default, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException($"{p.Name} is your default personality. Make another one the default first.");
+        s.Personalities.Remove(p);
+        Save(s);
+    }
 
     public bool HasKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.KeyName));
     public void SetKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.KeyName); else _secrets.Save(AiReplySettings.KeyName, key.Trim()); }

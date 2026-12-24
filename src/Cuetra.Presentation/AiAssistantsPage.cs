@@ -38,16 +38,76 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         NewKey = new RelayCommand(MakeNewKey, () => IsOn);
         SetClaudeKey = new RelayCommand(() => Show(new ClaudeKeyDialog(host.Replies), RaiseReplies));
         RemoveClaudeKey = new RelayCommand(() => { host.Replies.SetKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the Claude API key. AI reply steps stop until a new one is pasted."); }, () => host.Replies.HasKey);
-        EditPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
+        NewPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
         Models = AiReplySettings.Models.Select(m => new ChoiceItem(m.Id, m.Label)).ToList();
+        _longest = host.Replies.Settings.Longest.ToString();
+        host.Replies.Changed += RaiseReplies;
+        host.RecipesReloaded += _ => RaiseReplies();
     }
 
     // ---- AI replies: the AI reply step's Claude key, model and default personality
 
     public RelayCommand SetClaudeKey { get; }
     public RelayCommand RemoveClaudeKey { get; }
-    public RelayCommand EditPersonality { get; }
+    public RelayCommand NewPersonality { get; }
     public IReadOnlyList<ChoiceItem> Models { get; }
+
+    /// <summary>The saved personalities, the default first, then by name.</summary>
+    public IReadOnlyList<PersonalityRow> Personalities
+    {
+        get
+        {
+            var s = _host.Replies.Settings;
+            return s.Personalities
+                .OrderByDescending(p => p.Name.Equals(s.Default, StringComparison.OrdinalIgnoreCase)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(p => new PersonalityRow(this, p.Name, p.Text, p.Name.Equals(s.Default, StringComparison.OrdinalIgnoreCase), _host.PersonalityUses(p.Name)))
+                .ToList();
+        }
+    }
+
+    internal void EditPersonality(string name) => Show(new PersonalityDialog(_host, name), RaiseReplies);
+    internal void CopyPersonality(string name) => Show(new PersonalityDialog(_host, null, name), RaiseReplies);
+
+    internal void MakeDefault(string name)
+    {
+        _host.Replies.MakeDefault(name);
+        _host.Activity.Info("ai", $"{name} is now your default personality. AI reply steps that do not pick one use it.");
+    }
+
+    internal void DeletePersonality(PersonalityRow row)
+    {
+        if (_ui is null) return;
+        if (row.IsDefault) { _ui.ShowDialog(new ConfirmDialog("Delete personality", $"{row.Name} is your default personality. Make another one the default first, then delete it.", "OK")); return; }
+        var warn = row.Uses == 0 ? "No steps use it." : $"{row.Uses} step{(row.Uses == 1 ? " uses" : "s use")} it. They stop with a message until you pick another personality.";
+        var c = new ConfirmDialog("Delete personality", $"Delete {row.Name}? {warn}", "Delete");
+        _ui.ShowDialog(c);
+        if (!c.Accepted) return;
+        _host.Replies.DeletePersonality(row.Name);
+        _host.Activity.Info("ai", $"Deleted the personality {row.Name}.");
+    }
+
+    string _longest;
+    string _longestNote = "";
+
+    /// <summary>The longest AI reply in characters, saved when it is 50 to 500.</summary>
+    public string Longest
+    {
+        get => _longest;
+        set
+        {
+            if (!Set(ref _longest, value)) return;
+            if (int.TryParse(value, out var n) && n is >= AiReplySettings.MinLongest and <= AiReplySettings.MaxLongest)
+            {
+                var s = _host.Replies.Settings.Copy();
+                s.Longest = n;
+                _host.Replies.Save(s);
+                LongestNote = "";
+            }
+            else LongestNote = $"Use {AiReplySettings.MinLongest} to {AiReplySettings.MaxLongest} characters (Twitch takes 500 a message).";
+        }
+    }
+
+    public string LongestNote { get => _longestNote; private set => Set(ref _longestNote, value); }
 
     public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. AI reply steps stop with a message until you add one.";
 
@@ -57,18 +117,10 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         set
         {
             if (value is null || value.Id == _host.Replies.Settings.Model) return;
-            var s = _host.Replies.Settings;
-            _host.Replies.Save(new AiReplySettings { Model = value.Id, Personality = s.Personality, Longest = s.Longest });
+            var s = _host.Replies.Settings.Copy();
+            s.Model = value.Id;
+            _host.Replies.Save(s);
             Raise();
-        }
-    }
-
-    public string PersonalityPreview
-    {
-        get
-        {
-            var p = _host.Replies.Settings.Personality.Replace("\r", " ").Replace("\n", " ");
-            return (p.Length > 180 ? p[..180] + "..." : p) + $"   Longest reply: {_host.Replies.Settings.Longest} characters.";
         }
     }
 
@@ -81,7 +133,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
 
     void RaiseReplies()
     {
-        foreach (var n in new[] { nameof(KeyStatus), nameof(PersonalityPreview), nameof(Model) }) Raise(n);
+        foreach (var n in new[] { nameof(KeyStatus), nameof(Personalities), nameof(Model) }) Raise(n);
         RemoveClaudeKey.NotifyCanExecuteChanged();
     }
 
@@ -90,7 +142,8 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     /// <summary>The right-click menu: the personality, and the setup text for AI apps.</summary>
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("Edit the personality", () => EditPersonality.Execute(null), Glyphs.Edit),
+        MenuEntry.Do("New personality...", () => NewPersonality.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Edit the default personality", () => EditPersonality(_host.Replies.Settings.Default), Glyphs.Edit),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the setup for Claude Code", () => CopyClaudeCode.Execute(null), Glyphs.Copy, IsOn),
         MenuEntry.Do("Copy the setup as JSON", () => CopyJson.Execute(null), Glyphs.Copy, IsOn),
@@ -274,4 +327,40 @@ public sealed class AiPermissionRow(AiPermission permission, bool on, Action<boo
         _ => "",
     };
     public bool On { get => _on; set { if (Set(ref _on, value)) changed(value); } }
+}
+
+/// <summary>One saved personality on the AI assistants page.</summary>
+public sealed class PersonalityRow : IHasMenu
+{
+    readonly AiAssistantsPage _page;
+
+    internal PersonalityRow(AiAssistantsPage page, string name, string text, bool isDefault, int uses)
+    {
+        _page = page;
+        Name = name;
+        IsDefault = isDefault;
+        Uses = uses;
+        var flat = text.Replace("\r", " ").Replace("\n", " ");
+        Preview = flat.Length > 160 ? flat[..160].TrimEnd() + "..." : flat;
+        Edit = new RelayCommand(() => _page.EditPersonality(Name));
+        MakeDefault = new RelayCommand(() => _page.MakeDefault(Name));
+    }
+
+    public string Name { get; }
+    public string Preview { get; }
+    public bool IsDefault { get; }
+    public bool IsNotDefault => !IsDefault;
+    public int Uses { get; }
+    public string UsedText => Uses == 0 ? "Not used yet" : $"Used by {Uses} step{(Uses == 1 ? "" : "s")}";
+    public RelayCommand Edit { get; }
+    public RelayCommand MakeDefault { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("Edit...", () => _page.EditPersonality(Name), Glyphs.Edit),
+        MenuEntry.Do("Make default", () => _page.MakeDefault(Name), null, !IsDefault),
+        MenuEntry.Do("Duplicate...", () => _page.CopyPersonality(Name), Glyphs.Copy),
+        MenuEntry.Separator,
+        MenuEntry.Do("Delete", () => _page.DeletePersonality(this), Glyphs.Delete, !IsDefault),
+    };
 }
