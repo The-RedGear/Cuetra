@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 69 | 6 | 346 |
+| Sub-actions (steps) | 421 | 70 | 6 | 345 |
 | Triggers that fire from the real platform | 439 | 128 | | 311 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -25,11 +25,11 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 **Cuetra has that Streamer.bot does not:** AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI steps: AI reply (Claude answers in a personality you write, only when a recipe asks), Ask AI, Summarize chat and If AI flags a message, plus triggers for what AI apps do in Cuetra. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error.
 
-**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, countdowns you can add time to or end at an exact time, a Subathon page with a hype train timer, timers on browser sources and in text files for OBS, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, and the Live room's scene, audio and output buttons.
+**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, countdowns you can add time to or end at an exact time, a Subathon page with a hype train timer and subathon steps and triggers (time left reached, running for, ended), timers on browser sources and in text files for OBS, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, and the Live room's scene, audio and output buttons.
 
 ## Sub-actions
 
-### Core (75): Yes 13, Part 5, No 57
+### Core (75): Yes 14, Part 5, No 56
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -87,7 +87,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Quotes | Add, Delete, Get, Get Count (4) | No (no quotes at all yet) |
 | Signals | Send Local Signal, Wait For Local Signal (2) | No |
 | Sounds | Play Sound | Yes, `sound.play` |
-| | Play Sound From Folder | No |
+| | Play Sound From Folder | Yes, `sound.folder` (shuffle, random or in order) |
 | | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
 | | Stop Sound Playback | Yes, `sound.stop` |
 | System | Keyboard Press | No |
@@ -264,7 +264,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook, sound from folder. Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook. Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

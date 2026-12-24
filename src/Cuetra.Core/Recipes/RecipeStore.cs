@@ -191,6 +191,8 @@ public sealed partial class RecipeStore
             if (t.Kind == TriggerKind.Command && string.IsNullOrWhiteSpace(t.Command)) issues.Add($"triggers[{i}]: command trigger needs 'command', for example \"!hello\".");
             else if (t.Kind == TriggerKind.Command && CommandMatching.Validate(t) is { } issue) issues.Add($"triggers[{i}]: {issue}");
             if (t.Kind == TriggerKind.Timer && string.IsNullOrWhiteSpace(t.Timer)) issues.Add($"triggers[{i}]: timer trigger needs 'timer', the timer id (or \"*\" for any).");
+            if (t.Kind == TriggerKind.Event && Catalog.NeedsAt(t.Type) && Timers.TimerSnapshot.ParseDuration(t.At ?? "") is null or 0)
+                issues.Add($"triggers[{i}]: {Catalog.TriggerFor(t)?.Title ?? t.Type} needs 'at', a time like 1:00:00 or 30m.");
             if (t.Kind == TriggerKind.Event && string.Equals(t.Type, Hotkey.Type, StringComparison.OrdinalIgnoreCase) && Hotkey.Parse(t.Gesture) is null)
                 issues.Add($"triggers[{i}]: Key Press needs a gesture. {Hotkey.Hint}");
 

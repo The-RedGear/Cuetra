@@ -46,9 +46,22 @@ public sealed class Subathon : IDisposable
 {
     public const string TimerId = "subathon";
     public const string HypeTimerId = "hype-train";
+    public const string Source = "cuetra";
+    public const string StartedType = "subathon.started";
+    public const string PausedType = "subathon.paused";
+    public const string ResumedType = "subathon.resumed";
+    public const string EndedType = "subathon.ended";
+    public const string TimeAddedType = "subathon.time-added";
+    public const string TimeLeftType = "subathon.time-left";
+    public const string RunningForType = "subathon.running-for";
+    public const string HappyStartedType = "subathon.happy-hour-started";
+    public const string HappyEndedType = "subathon.happy-hour-ended";
+    /// <summary>Event data: the mark in whole seconds that a time trigger compares with its At.</summary>
+    public const string MarkKey = "markSeconds";
     const int Kept = 50;
 
     readonly TimerService _timers;
+    readonly EventBus _bus;
     readonly ActivityLog _activity;
     readonly AlertOverlay? _overlay;
     readonly string _path;
@@ -57,16 +70,32 @@ public sealed class Subathon : IDisposable
     readonly LinkedList<SubathonEntry> _recent = new();
     SubathonSettings _settings;
     HypeTrainState _hype = new(false, 0, 0, 0, null);
+    // What the clock watcher saw last, to notice a state change or a mark being passed.
+    TimerState _lastState = TimerState.Stopped;
+    TimeSpan? _lastLeft;
+    TimeSpan _lastElapsed;
+    bool _wasHappy;
 
     public Subathon(string servicesDirectory, TimerService timers, EventBus bus, ActivityLog activity, AlertOverlay? overlay = null)
     {
         _timers = timers;
+        _bus = bus;
         _activity = activity;
         _overlay = overlay;
         _path = Path.Combine(servicesDirectory, "subathon.json");
         _settings = Read();
         _subscription = bus.Subscribe("subathon", (ev, _) => { Handle(ev); return Task.CompletedTask; });
+        _lastState = _timers.Get(TimerId)?.State ?? TimerState.Stopped;
+        _wasHappy = HappyHour(out _);
+        _timers.TimerChanged += OnTimerChanged;
+        _timers.Ticked += OnTick;
     }
+
+    /// <summary>
+    /// The marks recipes wait for: (trigger type, seconds), like (subathon.time-left, 3600). Set by the
+    /// host from the loaded recipes, so only marks someone uses are watched.
+    /// </summary>
+    public Func<IEnumerable<(string Type, int Seconds)>>? Marks { get; set; }
 
     public event Action? Changed;
 
@@ -104,7 +133,150 @@ public sealed class Subathon : IDisposable
         s.HappyUntil = minutes > 0 ? _timers.Time.GetUtcNow().AddMinutes(minutes) : null;
         Save(s);
         Log(minutes > 0 ? $"Happy hour for {minutes} min: time added x{KitSteps.Number(s.HappyMultiplier)}" : "Happy hour ended", TimeSpan.Zero, false);
+        lock (_gate) _wasHappy = minutes > 0;
+        Publish(minutes > 0 ? HappyStartedType : HappyEndedType, new() { ["happyMinutes"] = minutes, ["happyMultiplier"] = KitSteps.Number(s.HappyMultiplier) });
     }
+
+    /// <summary>Ends the subathon now: the time left goes to zero and Subathon ended fires.</summary>
+    public TimerSnapshot End()
+    {
+        Need();
+        var t = _timers.Get(TimerId)!;
+        if (t.State is not (TimerState.Running or TimerState.Paused)) throw new InvalidOperationException("The subathon is not running.");
+        return _timers.SetRemaining(TimerId, TimeSpan.Zero, start: false);
+    }
+
+    /// <summary>
+    /// Adds (or takes) time from a recipe or by hand, with the cap. With happy, happy hour multiplies
+    /// what is added. Returns how much really changed, which the cap can make less.
+    /// </summary>
+    public (TimerSnapshot Timer, TimeSpan Real) Add(TimeSpan delta, string reason, bool happy = false)
+    {
+        Need();
+        var t = _timers.Get(TimerId)!;
+        if (t.State is not (TimerState.Running or TimerState.Paused)) throw new InvalidOperationException("Start the subathon first. It is not running.");
+        if (happy && delta > TimeSpan.Zero && HappyHour(out _))
+            delta = TimeSpan.FromSeconds((double)Math.Round((decimal)delta.TotalSeconds * Settings.HappyMultiplier));
+        var before = t.Remaining ?? TimeSpan.Zero;
+        var snap = _timers.AddTime(TimerId, delta, Cap(), start: false);
+        var real = (snap.Remaining ?? TimeSpan.Zero) - before;
+        Log(reason, real, false);
+        Added(real, reason);
+        return (snap, real);
+    }
+
+    /// <summary>The rule names Set subathon rule takes.</summary>
+    public static readonly IReadOnlyList<string> RuleNames = new[] { "tier1", "tier2", "tier3", "prime", "bits", "follow", "raid", "cap", "start" };
+
+    /// <summary>Changes one rule, in seconds: tier1, tier2, tier3, prime, bits (per 100), follow, raid (per viewer), cap, start.</summary>
+    public void SetRule(string rule, int seconds)
+    {
+        if (seconds < 0) throw new ArgumentException("A rule's time can't be less than zero.");
+        var s = Settings;
+        switch (rule.Trim().ToLowerInvariant())
+        {
+            case "tier1": s.Tier1 = seconds; break;
+            case "tier2": s.Tier2 = seconds; break;
+            case "tier3": s.Tier3 = seconds; break;
+            case "prime": s.Prime = seconds; break;
+            case "bits": s.Per100Bits = seconds; break;
+            case "follow": s.Follow = seconds; break;
+            case "raid": s.RaidPerViewer = seconds; break;
+            case "cap": s.CapSeconds = seconds; break;
+            case "start": s.StartSeconds = Math.Max(seconds, 60); break;
+            default: throw new ArgumentException($"There is no subathon rule called \"{rule}\". Use one of: {string.Join(", ", RuleNames)}.");
+        }
+        Save(s);
+    }
+
+    /// <summary>The subathon as recipe variables: %subathonDisplay%, %subathonLeft% and the rest.</summary>
+    public Dictionary<string, object?> Vars()
+    {
+        var t = _timers.Get(TimerId);
+        var happy = HappyHour(out var happyLeft);
+        return new()
+        {
+            ["subathonState"] = (t?.State ?? TimerState.Stopped).ToString().ToLowerInvariant(),
+            ["subathonRunning"] = t?.State == TimerState.Running,
+            ["subathonDisplay"] = t is { State: not TimerState.Stopped } ? t.Display : TimerSnapshot.Format(TimeSpan.FromSeconds(Settings.StartSeconds)),
+            ["subathonLeft"] = (long)Math.Ceiling((t?.Remaining ?? TimeSpan.Zero).TotalSeconds),
+            ["subathonElapsed"] = (long)(t?.Elapsed ?? TimeSpan.Zero).TotalSeconds,
+            ["subathonElapsedDisplay"] = TimerSnapshot.Format(t?.Elapsed ?? TimeSpan.Zero),
+            ["subathonEndsAt"] = t?.EndsAt?.ToString("o", CultureInfo.InvariantCulture) ?? "",
+            ["subathonTotalAdded"] = TimerSnapshot.Format(TotalAdded),
+            ["subathonHappyHour"] = happy,
+            ["subathonHappyLeft"] = (long)happyLeft.TotalSeconds,
+        };
+    }
+
+    // ------------------------------------------------------------------ events for triggers
+
+    void OnTimerChanged(TimerSnapshot snap)
+    {
+        if (!string.Equals(snap.Id, TimerId, StringComparison.OrdinalIgnoreCase)) return;
+        TimerState was;
+        lock (_gate) { was = _lastState; _lastState = snap.State; }
+        if (was == snap.State) return;
+        switch (snap.State)
+        {
+            case TimerState.Running when was is TimerState.Stopped or TimerState.Finished:
+                lock (_gate) { _lastLeft = snap.Remaining; _lastElapsed = TimeSpan.Zero; }
+                Publish(StartedType);
+                break;
+            case TimerState.Running: Publish(ResumedType); break;
+            case TimerState.Paused: Publish(PausedType); break;
+            case TimerState.Finished:
+                _activity.Info("subathon", $"The subathon ended after {TimerSnapshot.Format(snap.Elapsed)}, with {TimerSnapshot.Format(TotalAdded)} added.");
+                Publish(EndedType);
+                break;
+        }
+    }
+
+    void OnTick()
+    {
+        var happy = HappyHour(out _);
+        bool happyEnded;
+        lock (_gate) { happyEnded = _wasHappy && !happy; _wasHappy = happy; }
+        if (happyEnded)
+        {
+            Log("Happy hour ended", TimeSpan.Zero, false);
+            Publish(HappyEndedType);
+        }
+
+        var t = _timers.Get(TimerId);
+        if (t is null || t.State is not (TimerState.Running or TimerState.Paused) || t.Remaining is not { } left) return;
+        TimeSpan? lastLeft;
+        TimeSpan lastElapsed;
+        lock (_gate) { lastLeft = _lastLeft; lastElapsed = _lastElapsed; _lastLeft = left; _lastElapsed = t.Elapsed; }
+        if (Marks is null) return;
+        IEnumerable<(string Type, int Seconds)> marks;
+        try { marks = Marks().Distinct().ToList(); }
+        catch (Exception ex) { _activity.Error("subathon", $"Could not read the subathon marks from your recipes: {ex.Message}"); return; }
+        foreach (var (type, seconds) in marks)
+        {
+            var mark = TimeSpan.FromSeconds(seconds);
+            // Time left: passed on the way down, and not the end itself (that is Subathon ended).
+            var passed = type == TimeLeftType ? lastLeft is { } before && before > mark && left <= mark && left > TimeSpan.Zero
+                : type == RunningForType && lastElapsed < mark && t.Elapsed >= mark;
+            if (!passed) continue;
+            var text = TimerSnapshot.Format(mark);
+            _activity.Info("subathon", type == TimeLeftType ? $"Subathon: {text} left" : $"Subathon: running for {text}");
+            Publish(type, new() { [MarkKey] = seconds, ["subathonMark"] = text });
+        }
+    }
+
+    void Added(TimeSpan real, string reason) =>
+        Publish(TimeAddedType, new() { ["subathonAdded"] = (long)real.TotalSeconds, ["subathonAddedDisplay"] = (real < TimeSpan.Zero ? "-" : "+") + TimerSnapshot.Format(real.Duration()), ["subathonReason"] = reason });
+
+    void Publish(string type, Dictionary<string, object?>? extra = null)
+    {
+        var data = Vars();
+        if (extra is not null) foreach (var (k, v) in extra) data[k] = v;
+        var ev = new ShowEvent { Source = Source, Type = type, Data = data };
+        // Fire and forget, like timer events: a slow recipe must not stall the clock.
+        _ = Task.Run(() => _bus.PublishAsync(ev));
+    }
+
 
     /// <summary>Makes the subathon countdown at the start length and starts it. One that is running is kept.</summary>
     public TimerSnapshot Start()
@@ -124,13 +296,8 @@ public sealed class Subathon : IDisposable
     public TimerSnapshot Resume() => _timers.Start(TimerId);
 
     /// <summary>Adds (or with a minus, takes) time by hand. Not changed by happy hour; the cap applies.</summary>
-    public TimerSnapshot AddByHand(TimeSpan delta)
-    {
-        Need();
-        var snap = _timers.AddTime(TimerId, delta, Cap(), start: false);
-        Log($"{(delta >= TimeSpan.Zero ? "Added" : "Took away")} by hand", delta, false);
-        return snap;
-    }
+    public TimerSnapshot AddByHand(TimeSpan delta) =>
+        Add(delta, $"{(delta >= TimeSpan.Zero ? "Added" : "Took away")} by hand").Timer;
 
     void Need()
     {
@@ -196,6 +363,7 @@ public sealed class Subathon : IDisposable
         var real = after - before;
         _activity.Info("subathon", real < added ? $"{line}, but the cap allows only +{TimerSnapshot.Format(real)}." : line + ".");
         Log(text, real, false);
+        Added(real, text);
     }
 
     void HandleHype(ShowEvent ev)
@@ -259,5 +427,17 @@ public sealed class Subathon : IDisposable
         HappyMultiplier = s.HappyMultiplier, HappyUntil = s.HappyUntil, FollowHypeTrain = s.FollowHypeTrain,
     };
 
-    public void Dispose() => _subscription.Dispose();
+    public void Dispose()
+    {
+        _subscription.Dispose();
+        _timers.TimerChanged -= OnTimerChanged;
+        _timers.Ticked -= OnTick;
+    }
+
+    /// <summary>The marks in these recipes' enabled Subathon time triggers.</summary>
+    public static IEnumerable<(string Type, int Seconds)> MarksIn(IEnumerable<Recipes.Recipe> recipes) =>
+        recipes.Where(r => r.Enabled).SelectMany(r => r.Triggers)
+            .Where(t => t.Enabled && t.Kind == Recipes.TriggerKind.Event && t.Type is TimeLeftType or RunningForType)
+            .Select(t => (Type: t.Type!, Seconds: TimerSnapshot.ParseDuration(t.At ?? "") ?? 0))
+            .Where(m => m.Seconds > 0);
 }

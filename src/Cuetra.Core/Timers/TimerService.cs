@@ -111,9 +111,15 @@ public sealed record TimerSnapshot(
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var t = text.Trim().ToLowerInvariant();
-        if (t.EndsWith('s') && int.TryParse(t[..^1], out var sec)) return sec;
-        if (t.EndsWith('m') && int.TryParse(t[..^1], out var min)) return min * 60;
-        if (t.EndsWith('h') && int.TryParse(t[..^1], out var hr)) return hr * 3600;
+        // 90s, 10m, 2h, and together like 1h30m or 1h 30m 15s.
+        var units = System.Text.RegularExpressions.Regex.Match(t, @"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?$");
+        if (units.Success && t.Length > 0 && char.IsLetter(t[^1]))
+        {
+            long total = 0;
+            for (var g = 1; g <= 3; g++)
+                if (units.Groups[g].Success) total += long.Parse(units.Groups[g].Value) * (g == 1 ? 3600 : g == 2 ? 60 : 1);
+            return total <= int.MaxValue ? (int)total : null;
+        }
         var parts = t.Split(':');
         if (parts.Length is < 1 or > 3 || parts.Any(p => !int.TryParse(p, out var n) || n < 0)) return null;
         return parts.Select(int.Parse).Aggregate(0, (acc, n) => acc * 60 + n);
@@ -479,7 +485,11 @@ public sealed class TimerService : IAsyncDisposable
             RaiseTimer(Get(t.Definition.Id)!);
         }
         if (fired.Count > 0) RaiseChanged();
+        try { Ticked?.Invoke(); } catch (Exception ex) { _activity.Error("timer", $"A timer watcher failed: {ex.Message}"); }
     }
+
+    /// <summary>After every check of the clock (about five times a second), for things that watch time pass, like subathon marks.</summary>
+    public event Action? Ticked;
 
     /// <summary>The next time a schedule fires strictly after 'after', in the host's local time zone. Handles DST.</summary>
     public DateTimeOffset? NextOccurrence(TimerDefinition def, DateTimeOffset after)

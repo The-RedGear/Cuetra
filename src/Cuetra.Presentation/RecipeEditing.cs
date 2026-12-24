@@ -1126,6 +1126,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _timer = trigger.Timer ?? "*";
         _type = trigger.Type ?? "";
         Gesture = trigger.Gesture ?? "";
+        _at = trigger.At ?? "";
         _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
         _textContains = trigger.TextContains ?? "";
         _enabled = trigger.Enabled;
@@ -1163,7 +1164,15 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool IsTimer => _original.Kind == TriggerKind.Timer;
     public bool IsEvent => _original.Kind == TriggerKind.Event;
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first";
-    public bool HasViewer => !IsTimer && !IsHotkey;
+    // Subathon triggers have no viewer, so bots and roles do not apply to them.
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon;
+    bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
+    public bool HasAt => IsEvent && Catalog.NeedsAt(Type.Trim());
+    public string AtLabel => Type.Trim() == Cuetra.Core.Timers.Subathon.RunningForType ? "When the subathon has run for" : "When the time left reaches";
+    public string At { get => _at; set => Set(ref _at, value); }
+    string _at = "";
     public IReadOnlyList<string> Timers { get; }
     public IReadOnlyList<string> EventTypes => EventTypeChoices;
     public IReadOnlyList<string> Sources => SourceChoices;
@@ -1178,7 +1187,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(SelectedEvent)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(SelectedEvent)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1227,6 +1236,11 @@ public sealed class TriggerEditorDialog : DialogViewModel
         {
             if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
             t.Type = Type.Trim();
+        }
+        if (HasAt)
+        {
+            if (Cuetra.Core.Timers.TimerSnapshot.ParseDuration(At) is null or 0) { Error = $"{AtLabel}: type a time like 1:00:00, 30m or 1h30m."; return false; }
+            t.At = At.Trim();
         }
         if (IsHotkey)
         {

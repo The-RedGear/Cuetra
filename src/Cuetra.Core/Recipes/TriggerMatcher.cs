@@ -39,6 +39,8 @@ internal static class TriggerMatcher
                      chord.ToString() != ev.Data.GetValueOrDefault("hotkey") as string)) return Result.No;
                 if (string.IsNullOrWhiteSpace(trigger.Type)) return Result.No;
                 if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A trigger at a time (Subathon time left reached) matches only the mark it names.
+                if (Catalog.NeedsAt(trigger.Type) && !AtMatches(trigger.At, ev.Data.GetValueOrDefault(Timers.Subathon.MarkKey))) return Result.No;
                 break;
 
             default:
@@ -61,6 +63,10 @@ internal static class TriggerMatcher
 
         return Result.Yes with { Hit = hit };
     }
+
+    static bool AtMatches(string? at, object? mark) =>
+        Timers.TimerSnapshot.ParseDuration(at ?? "") is { } want &&
+        long.TryParse(mark?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var got) && got == want;
 
     /// <summary>Empty or * is any platform; "twitch,kick" is either of them.</summary>
     internal static bool SourceMatches(string? wanted, string actual) =>

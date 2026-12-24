@@ -34,13 +34,14 @@ public sealed class ShowHost : IAsyncDisposable
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
         TimerOutputs = new TimerOutputs(Timers, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity, runLoop: time is null);
         Subathon = new Subathon(Paths.Services, Timers, Bus, Activity, Overlay);
+        _subathonControl.Engine = Subathon;
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
@@ -52,6 +53,7 @@ public sealed class ShowHost : IAsyncDisposable
         };
 
         Runtime.RunEnded += Tools.RunEnded;
+        Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
@@ -133,6 +135,7 @@ public sealed class ShowHost : IAsyncDisposable
     public Ai.AiReplies Replies { get; }
     public AlertOverlay Overlay { get; } = new();
     public StepRegistry Steps { get; }
+    readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
     public RecipeRuntime Runtime { get; }
     public TimerService Timers { get; }

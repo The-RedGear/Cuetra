@@ -1,3 +1,4 @@
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Timers;
 using Cuetra.Presentation;
 using static Cuetra.Core.Tests.PresentationTests;
@@ -45,5 +46,24 @@ public class SubathonPageTests
             Assert.EndsWith(Path.Combine("Overlays", "Text", "subathon.txt"), page.TextPath);
             Assert.StartsWith("No hype train right now", page.HypeText);
         }
+    }
+}
+
+public class SubathonTriggerEditorTests
+{
+    [Fact]
+    public void A_subathon_time_trigger_asks_for_its_time_and_not_for_viewer_filters()
+    {
+        var trigger = Catalog.Triggers.Single(t => t.Id == Subathon.TimeLeftType).Create();
+        var editor = new TriggerEditorDialog(trigger, Catalog.TriggerFor(trigger), new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>()), isNew: true);
+        Assert.True(editor.HasAt);
+        Assert.False(editor.HasViewer);
+        Assert.Equal("When the time left reaches", editor.AtLabel);
+        editor.Ok.Execute(null);
+        Assert.Equal("When the time left reaches: type a time like 1:00:00, 30m or 1h30m.", editor.Error);
+        editor.At = "1h30m";
+        editor.Ok.Execute(null);
+        Assert.Equal("1h30m", editor.Result!.At);
+        Assert.Equal(Subathon.Source, editor.Result.Source);
     }
 }

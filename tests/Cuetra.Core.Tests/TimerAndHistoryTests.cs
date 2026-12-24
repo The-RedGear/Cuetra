@@ -119,6 +119,11 @@ public class TimerTests
     [Fact]
     public void Junk_durations_do_not_parse()
     {
+        Assert.Equal(5400, TimerSnapshot.ParseDuration("1h30m"));
+        Assert.Equal(5415, TimerSnapshot.ParseDuration("1h 30m 15s"));
+        Assert.Equal(125, TimerSnapshot.ParseDuration("2m5s"));
+        Assert.Null(TimerSnapshot.ParseDuration("h"));
+        Assert.Null(TimerSnapshot.ParseDuration("5x"));
         Assert.Null(TimerSnapshot.ParseDuration("soon"));
         Assert.Null(TimerSnapshot.ParseDuration("1:2:3:4"));
         Assert.Null(TimerSnapshot.ParseDuration(""));

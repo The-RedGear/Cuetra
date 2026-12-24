@@ -59,7 +59,9 @@ public static class Simulation
         return new ShowEvent
         {
             Source = source, Type = t.Type!, Actor = ActorFor("Tester", t.Roles, PlatformOf(source)), Channel = "simulated", Simulated = true,
-            Data = WithDefaults(new(), info is null ? Samples(t.Type!) : Samples(info)),
+            Data = WithDefaults(Catalog.NeedsAt(t.Type) && Timers.TimerSnapshot.ParseDuration(t.At ?? "") is { } mark
+                    ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)) } : new(),
+                info is null ? Samples(t.Type!) : Samples(info)),
         };
     }
 

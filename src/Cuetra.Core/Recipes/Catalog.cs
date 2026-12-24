@@ -8,6 +8,11 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     /// <summary>Numbers with both set show as a slider in the step editor (still a %variable% with {x}).</summary>
     public int? Min { get; init; }
     public int? Max { get; init; }
+    /// <summary>
+    /// Where the slider stops when the setting allows more: the slider covers Min to SliderTo, and a
+    /// value up to Max (or any, with no Max) can still be typed in the box beside it.
+    /// </summary>
+    public int? SliderTo { get; init; }
     /// <summary>Slider steps, like 30 for seconds in half minutes.</summary>
     public int Step { get; init; } = 1;
     /// <summary>"seconds": the slider reads 5 min, 1 min 30 s.</summary>
@@ -162,6 +167,13 @@ public static class Catalog
         ("timer.add", "Points and timers", "Timers"),
         ("timer.set", "Points and timers", "Timers"),
         ("timer.create", "Points and timers", "Timers"),
+        ("subathon.start", "Points and timers", "Subathon"),
+        ("subathon.pause", "Points and timers", "Subathon"),
+        ("subathon.add", "Points and timers", "Subathon"),
+        ("subathon.end", "Points and timers", "Subathon"),
+        ("subathon.happy", "Points and timers", "Subathon"),
+        ("subathon.rule", "Points and timers", "Subathon"),
+        ("subathon.get", "Points and timers", "Subathon"),
 
         ("giveaway.open", "Giveaways and lists", "Giveaways"),
         ("giveaway.enter", "Giveaways and lists", "Giveaways"),
@@ -230,6 +242,7 @@ public static class Catalog
         ("meld.record", "Streaming apps", "Meld Studio"),
 
         ("sound.play", "Sound and overlays", null),
+        ("sound.folder", "Sound and overlays", null),
         ("sound.stop", "Sound and overlays", null),
         ("sound.keyword", "Sound and overlays", null),
         ("overlay.send", "Sound and overlays", null),
@@ -569,6 +582,7 @@ public static class Catalog
     }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).ToArray();
@@ -595,6 +609,7 @@ public static class Catalog
             { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
+        foreach (var t in SubathonTriggers()) yield return t;
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
             { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
@@ -661,6 +676,25 @@ public static class Catalog
     public static StepInfo? Step(string kind) => Steps.FirstOrDefault(s => string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Which catalog entry a trigger is (null for one written by hand that matches none).</summary>
+    /// <summary>True for triggers that fire at a time they name in At, like Subathon time left reached.</summary>
+    public static bool NeedsAt(string? type) => type is Timers.Subathon.TimeLeftType or Timers.Subathon.RunningForType;
+
+    static IEnumerable<TriggerInfo> SubathonTriggers()
+    {
+        string[] common = { "subathonDisplay", "subathonLeft", "subathonState", "subathonEndsAt", "subathonElapsed", "subathonElapsedDisplay", "subathonTotalAdded", "subathonHappyHour" };
+        TriggerInfo T(string type, string title, string description, params string[] more) =>
+            new(type, "Core", title, description, TriggerKind.Event, type, Timers.Subathon.Source) { Group = "Subathon", Variables = more.Concat(common).ToArray() };
+        yield return T(Timers.Subathon.StartedType, "Subathon started", "The subathon started, from the Subathon page or Start subathon.");
+        yield return T(Timers.Subathon.PausedType, "Subathon paused", "The subathon was paused.");
+        yield return T(Timers.Subathon.ResumedType, "Subathon resumed", "The subathon went on after a pause.");
+        yield return T(Timers.Subathon.EndedType, "Subathon ended", "The subathon's time ran out, or End subathon ended it.");
+        yield return T(Timers.Subathon.TimeAddedType, "Subathon time added", "Time was added or taken away, by a sub, bits, a recipe or by hand. %subathonAdded% is the seconds, after the cap.", "subathonAdded", "subathonAddedDisplay", "subathonReason");
+        yield return T(Timers.Subathon.TimeLeftType, "Subathon time left reached", "The time left counted down to a time you pick, like 1:00:00. Fires again if time is added and it comes back down.", "subathonMark");
+        yield return T(Timers.Subathon.RunningForType, "Subathon running for", "The subathon has run for a time you pick, like 12:00:00, not counting pauses. Once per subathon.", "subathonMark");
+        yield return T(Timers.Subathon.HappyStartedType, "Happy hour started", "Happy hour started on the subathon.", "happyMinutes", "happyMultiplier");
+        yield return T(Timers.Subathon.HappyEndedType, "Happy hour ended", "Happy hour ran out or was ended.");
+    }
+
     public static TriggerInfo? TriggerFor(Trigger t) => t.Kind switch
     {
         TriggerKind.Command => Triggers[0],

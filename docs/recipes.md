@@ -185,6 +185,13 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `timer.add` | `timer` (id or name), `amount` (like `5m`, `90`, `1:30`, `-30s`), optional `cap` (the time left never goes above it), `start` (default true: start a stopped countdown). Changes this run only, not the saved length | `%timerId%`, `%timerDisplay%`, `%timerLeft%` (seconds) |
 | `timer.set` | `timer`, `left` (like `10:00`) or `endsAt` (a date and time, like a hype train's `%expiresAt%`), `start` (default true) | `%timerId%`, `%timerDisplay%`, `%timerLeft%` |
 | `timer.create` | `name`, `mode` (`countdown` or `stopwatch`), `length` (default `5:00`), `start` (default false). One that exists is kept as it is | `%timerId%`, `%timerCreated%`, `%timerDisplay%` |
+| `subathon.start` | Starts the subathon at its starting length, or resumes it when paused | the subathon variables below |
+| `subathon.pause` | `action`: `pause`, `resume` or `toggle` | the subathon variables |
+| `subathon.add` | `amount` (like `5m` or `-10m`), `reason` (shown in the recent list), `happy` (default false: on, happy hour multiplies it). The cap applies | `%subathonAdded%` (seconds, after the cap) and the subathon variables |
+| `subathon.end` | Ends it now; Subathon ended fires | the subathon variables |
+| `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
+| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change on the Subathon page | the subathon variables |
+| `subathon.get` | Reads it | `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
@@ -222,7 +229,10 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
 | `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |
 | `score.reset` | `board` | `%scoreCleared%` |
+| `sound.folder` | `folder` (a fixed local folder, no variables), `order` (`shuffle` plays each once before repeats, `random`, `in order`), `subfolders`, `volume`, `wait`. Read each run, so new files count at once | `%soundFile%`, `%soundPath%` |
 | `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%` |
+
+Subathon triggers (Core > Subathon) all give the subathon variables: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
 
 Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Scoreboards are in `scores.json`. Votes and No repeats rounds last until Cuetra closes. The Vote ended trigger (Core) fires when a vote closes, by Close vote or when its time runs out, with the same variables as `vote.close`. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
 

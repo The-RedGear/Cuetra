@@ -176,6 +176,9 @@ public sealed class Trigger
 
     /// <summary>For Timer triggers: the timer id, or "*" for any.</summary>
     public string? Timer { get; set; }
+
+    /// <summary>For triggers that fire at a time, like Subathon time left reached: a length like 1:00:00 or 30m.</summary>
+    public string? At { get; set; }
     public string? Gesture { get; set; }
 
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
