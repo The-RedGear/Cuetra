@@ -6,6 +6,16 @@ namespace Cuetra.Presentation;
 /// One line of a right-click menu. Rows that have a menu implement IHasMenu; the desktop app builds
 /// the menu fresh every time it opens, so checkmarks and group lists are always current.
 /// </summary>
+/// <summary>A preset color with a name people can read, like Green, instead of #4CC38A.</summary>
+public sealed record NamedColor(string Name, string Hex)
+{
+    public static readonly IReadOnlyList<NamedColor> Presets =
+    [
+        new("Orange", "#FF6B4A"), new("Yellow", "#F2C14E"), new("Green", "#4CC38A"), new("Blue", "#3BA7FF"),
+        new("Purple", "#9B7BFF"), new("Pink", "#FF5FA2"), new("Teal", "#2EC4C4"), new("Gray", "#A0A0A8"),
+    ];
+}
+
 public sealed class MenuEntry
 {
     public MenuEntry(string header, ICommand? command = null, string? glyph = null, bool? isChecked = null, IReadOnlyList<MenuEntry>? children = null)
@@ -29,11 +39,17 @@ public sealed class MenuEntry
     public static MenuEntry Check(string header, bool isChecked, Action action) =>
         new(header, new RelayCommand(action), null, isChecked);
 
+    /// <summary>A color choice: a dot in the color, its name, and a check on the current one.</summary>
+    public static MenuEntry Color(NamedColor color, bool isChecked, Action action) =>
+        new(color.Name, new RelayCommand(action), null, isChecked) { Swatch = color.Hex };
+
     /// <summary>A submenu.</summary>
     public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
         new(header, null, glyph, null, children);
 
     public string Header { get; }
+    /// <summary>"#RRGGBB" for color choices: drawn as a dot instead of an icon.</summary>
+    public string? Swatch { get; private init; }
     public ICommand? Command { get; }
     public string? Glyph { get; }
 

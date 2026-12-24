@@ -291,12 +291,12 @@ public class LookTests
                 look.Color = "12ab34";
                 look.Ok.Execute(null);
             });
-            Header("Points").BuildMenu().Click("Icon and color...");
+            Header("Points").BuildMenu().Click("Color", "Icon and more colors...");
             Assert.Equal(("coin", "#12AB34"), (Header("Points").Image.Id, Header("Points").Color));
 
             // A bad color is refused and nothing changes.
             ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Color = "orange"; look.Ok.Execute(null); Assert.NotNull(look.Error); dlg.Cancel.Execute(null); });
-            Header("Points").BuildMenu().Click("Icon and color...");
+            Header("Points").BuildMenu().Click("Color", "Icon and more colors...");
             Assert.Equal("#12AB34", Header("Points").Color);
 
             // Folders: own icon and color, carried along when the folder moves.
@@ -306,10 +306,16 @@ public class LookTests
             Assert.False(folder.HasIcon);
             Assert.Null(folder.Color);
             ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = "star"; look.Color = "#3BA7FF"; look.Ok.Execute(null); });
-            folder.BuildMenu().Click("Icon and color...");
+            folder.BuildMenu().Click("Color", "Icon and more colors...");
             folder = page.Rows.OfType<RecipeFolderRow>().Single();
             Assert.True(folder.HasIcon);
             Assert.Equal(("star", "#3BA7FF"), (folder.Image.Id, folder.Color));
+
+            // Folder colors also come straight from the menu, by name.
+            folder.BuildMenu().Click("Color", "Pink");
+            Assert.Equal("#FF5FA2", page.Rows.OfType<RecipeFolderRow>().Single().Color);
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Color", "Blue");
+            folder = page.Rows.OfType<RecipeFolderRow>().Single();
 
             page.Drop(page.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate"), folder, DropPlace.Into);
             page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Move to category", "Alerts");
@@ -326,7 +332,7 @@ public class LookTests
 
             // Back to the defaults.
             ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = ""; look.Color = ""; look.Ok.Execute(null); });
-            page2.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Icon and color...");
+            page2.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Color", "Icon and more colors...");
             var folder = page2.Rows.OfType<RecipeFolderRow>().Single();
             Assert.False(folder.HasIcon);
             Assert.Null(folder.Color);

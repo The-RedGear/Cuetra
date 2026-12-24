@@ -1652,8 +1652,9 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource Swatch}" Background="{Binding Converter={StaticResource HexToBrush}}" ToolTip="{Binding}"
-                                    Command="{Binding DataContext.PickColor, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                            <Button Style="{StaticResource Swatch}" Background="{Binding Hex, Converter={StaticResource HexToBrush}}" ToolTip="{Binding Name}"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    Command="{Binding DataContext.PickColor, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Hex}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

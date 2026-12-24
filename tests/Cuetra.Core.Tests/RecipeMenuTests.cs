@@ -145,14 +145,23 @@ public class RecipeMenuTests
             RecipeGroupRow Header(string n) => page.Rows.OfType<RecipeGroupRow>().Single(h => h.Name == n);
 
             Type(ui, "Economy");
-            Header("Points").BuildMenu().Click("Rename category...");
+            Header("Points").BuildMenu().Click("Rename...");
             Assert.Equal("Economy", session.Host.Runtime.Find("coins")!.Group);
 
-            Header("Economy").BuildMenu().Click("Color", "#4CC38A");
+            // Colors have names people can read, and the current one is checked.
+            Header("Economy").BuildMenu().Click("Color", "Green");
             Assert.Equal("#4CC38A", Header("Economy").Color);
+            var color = Header("Economy").BuildMenu().Find("Color")!.Children!;
+            Assert.True(color.Find("Green")!.IsChecked);
+            Assert.Equal("#4CC38A", color.Find("Green")!.Swatch);
+            Assert.DoesNotContain(color, m => m.Header.StartsWith('#'));
 
+            // Only the switch that would change something is offered.
+            Assert.Null(Header("Economy").BuildMenu().Find("Turn all on"));
             Header("Economy").BuildMenu().Click("Turn all off");
             Assert.False(session.Host.Runtime.Find("coins")!.Enabled);
+            Assert.Null(Header("Economy").BuildMenu().Find("Turn all off"));
+            Assert.NotNull(Header("Economy").BuildMenu().Find("Turn all on"));
 
             Header("Economy").BuildMenu().Click("Delete category");
             Assert.Null(session.Host.Runtime.Find("coins")!.Group);

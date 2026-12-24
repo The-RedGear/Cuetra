@@ -38,7 +38,7 @@ public class FolderTests
             page.Filter = "";
 
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Store"; dlg.Ok.Execute(null); });
-            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Rename folder...");
+            page.Rows.OfType<RecipeFolderRow>().Single().BuildMenu().Click("Rename...");
             Assert.Equal("Store", session.Host.Runtime.Find("coins")!.Folder);
 
             // Moving to another group leaves the folder behind.

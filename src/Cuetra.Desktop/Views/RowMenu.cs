@@ -110,7 +110,13 @@ public static class RowMenu
                 Command = e.Command,
                 IsChecked = e.IsChecked == true,
             };
-            if (e.Glyph is { } g)
+            if (e.Swatch is { } hex)
+                item.Icon = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 12, Height = 12,
+                    Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
+                };
+            else if (e.Glyph is { } g)
                 item.Icon = new TextBlock
                 {
                     Text = g,

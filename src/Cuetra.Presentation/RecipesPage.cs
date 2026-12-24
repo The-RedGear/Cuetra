@@ -138,10 +138,6 @@ public sealed record TriggerRow(string Kind, string What, string Source, string 
 
 public sealed partial class RecipesViewModel : PageViewModel
 {
-    public static readonly IReadOnlyList<string> Swatches = new[]
-    {
-        "#FF6B4A", "#F2C14E", "#4CC38A", "#3BA7FF", "#9B7BFF", "#FF5FA2", "#2EC4C4", "#A0A0A8",
-    };
 
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -331,22 +327,48 @@ public sealed partial class RecipesViewModel : PageViewModel
         return f;
     }
 
-    internal IReadOnlyList<MenuEntry> FolderMenu(RecipeFolderRow folder) => new[]
-    {
-        MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
-        MenuEntry.Separator,
-        MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
+    /// <summary>
+    /// Color submenu shared by categories and folders: named color dots, No color, and the full picker last.
+    /// </summary>
+    static MenuEntry ColorMenu(string? current, Action<string?> set, Action openPicker) => MenuEntry.Sub("Color", Glyphs.Color,
+        NamedColor.Presets.Select(c => MenuEntry.Color(c, string.Equals(current, c.Hex, StringComparison.OrdinalIgnoreCase), () => set(c.Hex)))
             .Append(MenuEntry.Separator)
-            .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
-            .ToArray()),
-        MenuEntry.Do("Rename folder...", () => RenameFolder(folder), Glyphs.Edit),
-        MenuEntry.Do("Icon and color...", () => EditFolderLook(folder), Glyphs.Color),
-        MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete),
-        MenuEntry.Do("Turn all on", () => SetFolderEnabled(folder, true)),
-        MenuEntry.Do("Turn all off", () => SetFolderEnabled(folder, false)),
-        MenuEntry.Separator,
-        MenuEntry.Do(folder.IsCollapsed ? "Expand" : "Collapse", () => SetFolderCollapsed(folder, !folder.IsCollapsed)),
-    };
+            .Append(MenuEntry.Check("No color", current is null, () => set(null)))
+            .Append(MenuEntry.Do("Icon and more colors...", openPicker))
+            .ToArray());
+
+    /// <summary>Only the switch that would change something: no "Turn all on" when everything is already on.</summary>
+    static IEnumerable<MenuEntry> OnOff(IReadOnlyCollection<RecipeRow> rows, Action<bool> set)
+    {
+        if (rows.Any(r => !r.Recipe.Enabled)) yield return MenuEntry.Do("Turn all on", () => set(true));
+        if (rows.Any(r => r.Recipe.Enabled)) yield return MenuEntry.Do("Turn all off", () => set(false));
+    }
+
+    internal IReadOnlyList<MenuEntry> FolderMenu(RecipeFolderRow folder)
+    {
+        var list = new List<MenuEntry>
+        {
+            MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
+            MenuEntry.Separator,
+            MenuEntry.Do("Rename...", () => RenameFolder(folder), Glyphs.Edit),
+            ColorMenu(folder.Color, c => SetFolderColor(folder, c), () => EditFolderLook(folder)),
+            MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
+                .Append(MenuEntry.Separator)
+                .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
+                .ToArray()),
+        };
+        list.AddRange(OnOff(InFolder(folder.Group, folder.Name).ToList(), on => SetFolderEnabled(folder, on)));
+        list.Add(MenuEntry.Separator);
+        list.Add(MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete));
+        return list;
+    }
+
+    void SetFolderColor(RecipeFolderRow folder, string? color)
+    {
+        EnsureFolder(folder.Group, folder.Name).Color = color;
+        TrySaveGroups();
+        Rebuild();
+    }
 
     IEnumerable<RecipeRow> InFolder(string group, string folder) =>
         _all.Where(r => string.Equals(r.Group, group, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase));
@@ -443,32 +465,24 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     internal IReadOnlyList<MenuEntry> GroupMenu(RecipeGroupRow header)
     {
-        var real = header.Key.Length > 0;
-        var colors = Swatches.Select(c => MenuEntry.Check(c, string.Equals(header.Color, c, StringComparison.OrdinalIgnoreCase), () => SetGroupColor(header.Key, c))).ToList();
-        colors.Add(MenuEntry.Separator);
-        colors.Add(MenuEntry.Do("No color", () => SetGroupColor(header.Key, null)));
-
+        // Clicking a category header already folds it, and New category and Collapse all live on the
+        // list's own menu, so this menu only holds what is about this category.
         var list = new List<MenuEntry>
         {
             MenuEntry.Do("Add recipe here...", () => AddRecipe(header.Key), Glyphs.Add),
-            MenuEntry.Do("New category...", () => NewGroup(), Glyphs.Category),
-            MenuEntry.Do("New folder...", () => NewFolderWithDialog(header.Key, null), Glyphs.Folder),
+            MenuEntry.Do("New folder here...", () => NewFolderWithDialog(header.Key, null), Glyphs.Folder),
         };
-        if (real)
+        if (header.Key.Length > 0)
         {
+            var rows = _all.Where(r => string.Equals(r.Group, header.Key, StringComparison.OrdinalIgnoreCase)).ToList();
             list.Add(MenuEntry.Separator);
-            list.Add(MenuEntry.Do("Rename category...", () => RenameGroup(header.Key), Glyphs.Edit));
-            list.Add(MenuEntry.Do("Icon and color...", () => EditGroupLook(header.Key), Glyphs.Color));
-            list.Add(MenuEntry.Sub("Color", null, colors.ToArray()));
+            list.Add(MenuEntry.Do("Rename...", () => RenameGroup(header.Key), Glyphs.Edit));
+            list.Add(ColorMenu(header.Color, c => SetGroupColor(header.Key, c), () => EditGroupLook(header.Key)));
+            list.AddRange(OnOff(rows, on => SetGroupEnabled(header.Key, on)));
+            list.Add(MenuEntry.Do("Export...", () => ExportRequested?.Invoke(rows.Select(r => r.Id).ToList()), Glyphs.Export));
+            list.Add(MenuEntry.Separator);
             list.Add(MenuEntry.Do("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete));
-            list.Add(MenuEntry.Do("Turn all on", () => SetGroupEnabled(header.Key, true)));
-            list.Add(MenuEntry.Do("Turn all off", () => SetGroupEnabled(header.Key, false)));
-            list.Add(MenuEntry.Do("Add category to export", () => ExportRequested?.Invoke(_all.Where(r => r.Group == header.Key).Select(r => r.Id).ToList()), Glyphs.Export));
         }
-        list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do(header.IsCollapsed ? "Expand" : "Collapse", () => SetCollapsed(header, !header.IsCollapsed)));
-        list.Add(MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)));
-        list.Add(MenuEntry.Do("Expand all", () => SetAllCollapsed(false)));
         return list;
     }
 
@@ -780,7 +794,7 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     }
 
     public IReadOnlyList<IconChoice> Icons { get => _iconChoices; private set => Set(ref _iconChoices, value); }
-    public IReadOnlyList<string> Swatches => RecipesViewModel.Swatches;
+    public IReadOnlyList<NamedColor> Swatches => NamedColor.Presets;
     public RelayCommand PickColor { get; }
     public RelayCommand PickIcon { get; }
     public RelayCommand ToggleImport { get; }
