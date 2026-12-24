@@ -28,6 +28,40 @@ public class AppearanceTests
         Assert.Null(Appearance.NormalizeHex("#abc"));
     }
 
+    public static IEnumerable<object[]> Accents() =>
+        Appearance.AccentPresets.Select(p => p.Hex).Concat(new[] { "#FFFF00", "#00FFFF", "#FFFFFF", "#000000", "#777777" })
+            .SelectMany(hex => new[] { new object[] { hex, true }, new object[] { hex, false } });
+
+    [Theory]
+    [MemberData(nameof(Accents))]
+    public void Every_accent_stays_readable_in_both_themes(string hex, bool dark)
+    {
+        var p = Appearance.Palette(hex, dark);
+        var content = dark ? "#1F1F22" : "#F8F6F7";
+        var row = dark ? "#2A2A2E" : "#FFFFFF";
+
+        // Words on a colored button, and on it while hovered.
+        Assert.True(Appearance.Contrast(p.OnAccent, p.Accent) >= 4.5, $"button text {p.OnAccent} on {p.Accent}");
+        Assert.True(Appearance.Contrast(p.OnAccent, p.Hover) >= 4.5, $"hovered button text {p.OnAccent} on {p.Hover}");
+        // Accent-colored words and icons (links, check marks) on the page, rows and selected rows.
+        foreach (var bg in new[] { content, row, p.Selected })
+            Assert.True(Appearance.Contrast(p.Text, bg) >= 4.5, $"accent text {p.Text} on {bg}");
+        // A switch that is on: its white knob stands out from the track.
+        Assert.True(Appearance.Contrast(Appearance.SwitchKnob, p.SwitchOn) >= 3, $"knob on {p.SwitchOn}");
+    }
+
+    [Fact]
+    public void Light_theme_buttons_always_have_white_text()
+    {
+        foreach (var (_, hex) in Appearance.AccentPresets)
+            Assert.Equal("#FFFFFF", Appearance.Palette(hex, dark: false).OnAccent);
+        // A strong accent is used as it is; a light one (pink) only gets as deep as it must.
+        Assert.Equal("#9146FF", Appearance.Palette("#9146FF", dark: false).Accent);
+        var pink = Appearance.Palette("#FF5FA2", dark: false).Accent;
+        Assert.NotEqual("#FF5FA2", pink);
+        Assert.True(Appearance.Contrast("#FFFFFF", pink) < 6, "deepened only as far as needed");
+    }
+
     [Fact]
     public async Task Accent_and_theme_are_saved_and_come_back()
     {

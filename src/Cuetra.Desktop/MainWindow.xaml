@@ -5,6 +5,7 @@
         Title="Cuetra" Width="1440" Height="900" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource ChromeBrush}"
+        Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource UiFont}"
         TextOptions.TextFormattingMode="Display"
         UseLayoutRounding="True">
@@ -50,27 +51,38 @@
 
             <!-- Activity drawer line: time, level, what happened -->
             <DataTemplate x:Key="ActivityLine">
-                <DockPanel Margin="0,1">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Width="64" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="12" Width="22" VerticalAlignment="Center" Tag="{Binding Level}">
+                <!-- The time column sizes to its text (shared across the list, so every line lines up),
+                     so the level icon never sits on top of a long time like 12:54:39 PM at any display scale. -->
+                <Grid Margin="0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ActivityTime" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                               TextWrapping="NoWrap" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Grid.Column="1" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="12" Width="16" Margin="0,0,8,0"
+                               TextAlignment="Center" VerticalAlignment="Center" Tag="{Binding Level}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
                                 <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                    <Button DockPanel.Dock="Right" Content="{Binding ShowStepText}" ToolTip="{Binding ShowStepTip}" Style="{StaticResource LinkButton}" FontSize="12" Margin="12,0,0,0"
-                            VerticalAlignment="Center" Visibility="{Binding CanShowStep, Converter={StaticResource BoolToVisible}}"
-                            Command="{Binding DataContext.Activity.ShowStep, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
-                    <TextBlock Text="{Binding Headline}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Tag="{Binding Level}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </DockPanel>
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Content="{Binding ShowStepText}" ToolTip="{Binding ShowStepTip}" Style="{StaticResource LinkButton}" FontSize="12" Margin="12,0,0,0"
+                                VerticalAlignment="Center" Visibility="{Binding CanShowStep, Converter={StaticResource BoolToVisible}}"
+                                Command="{Binding DataContext.Activity.ShowStep, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                        <TextBlock Text="{Binding Headline}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Tag="{Binding Level}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DockPanel>
+                </Grid>
             </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
@@ -246,8 +258,15 @@
 
                 <!-- Activity drawer bar: always there. Closed, it shows the newest line. Ctrl+J opens it. -->
                 <Border Grid.Row="2" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">
-                    <DockPanel Height="34">
-                        <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Command="{Binding ToggleActivity}" Height="28" Padding="8,0" FontSize="13"
+                    <!-- A grid: the filter tabs always get their whole names; the search takes what is left, up to 200. -->
+                    <Grid Height="34">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleActivity}" Height="28" Padding="8,0" FontSize="13"
                                 ToolTip="Show or hide Activity (Ctrl+J)" AutomationProperties.Name="Activity">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock FontSize="10" Margin="0,0,8,0">
@@ -265,24 +284,32 @@
                                 <TextBlock Text="Activity" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
                                     Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisible}}" DataContext="{Binding Activity}">
-                            <TextBox Style="{StaticResource SearchBox}" Tag="Search" Width="200" Height="26" FontSize="12.5" Margin="0,0,10,0"
-                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="Search Activity" />
                             <CheckBox Content="Pause" IsChecked="{Binding Paused}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12.5" />
-                            <Button Style="{StaticResource FlatButton}" Content="Clear" Command="{Binding Clear}" Height="26" FontSize="12.5" />
-                            <Button Style="{StaticResource FlatButton}" Content="Logs" Command="{Binding OpenLogs}" Height="26" FontSize="12.5" ToolTip="Open the daily log files" />
+                            <Button Style="{StaticResource IconButton}" Command="{Binding Clear}" ToolTip="Clear Activity" AutomationProperties.Name="Clear Activity">
+                                <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                            <Button Style="{StaticResource IconButton}" Command="{Binding OpenLogs}" ToolTip="Open the daily log files" AutomationProperties.Name="Open the daily log files" Margin="2,0,0,0">
+                                <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
                         </StackPanel>
-                        <ListBox DockPanel.Dock="Left" Style="{StaticResource TabStripList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
+                        <Border x:Name="SearchRoom" Grid.Column="2" Background="Transparent"
+                                Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisible}}">
+                            <TextBox Style="{StaticResource SearchBox}" Tag="Search" Height="26" FontSize="12.5" Margin="0,0,10,0" HorizontalAlignment="Right"
+                                     Width="{Binding ActualWidth, ElementName=SearchRoom, Converter={StaticResource SearchWidth}}" DataContext="{Binding Activity}"
+                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="Search Activity" />
+                        </Border>
+                        <ListBox Grid.Column="1" Style="{StaticResource TabStripList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
                                  Margin="16,0,0,0" VerticalAlignment="Stretch" Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}" />
                         <!-- Closed only. The window's state, not the line's: the line is this presenter's DataContext. -->
-                        <ContentPresenter Content="{Binding Activity.Latest}" ContentTemplate="{StaticResource ActivityLine}" Margin="12,0,0,0" VerticalAlignment="Center"
+                        <ContentPresenter Grid.Column="1" Grid.ColumnSpan="3" Content="{Binding Activity.Latest}" ContentTemplate="{StaticResource ActivityLine}" Margin="12,0,0,0" VerticalAlignment="Center"
                                           Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisible}}" />
-                    </DockPanel>
+                    </Grid>
                 </Border>
                 <Border Grid.Row="3" Height="240" Background="{DynamicResource ContentBrush}" Padding="14,8,14,10"
                         Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}">
-                    <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Background="Transparent" BorderThickness="0"
+                    <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Grid.IsSharedSizeScope="True" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              AutomationProperties.Name="Activity">
                         <ListBox.ItemContainerStyle>

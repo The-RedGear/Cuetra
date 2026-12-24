@@ -93,6 +93,12 @@ Since then (23 December 2026): the shell is done (rail with five places, tabs, F
 1. Make the change, with tests.
 2. Run the tests (`tools\build.ps1` on Windows).
 3. Scan changed files for em dashes and en dashes.
+3a. If you touched anything people see, run the UI audit and get it to 0 findings, then look at its screenshots yourself:
+    `Cuetra.exe --userdata <scratch folder> --ui-audit <output folder>`. It opens every page in the dark and light
+    themes, at 1440x900 and the smallest window, with the Activity drawer open and closed and each page's right-click
+    menu, and reports text that is hard to read (WCAG contrast), text drawn over other text, text cut off without "...",
+    icons that sit off the middle of their label, switch knobs that do not stand out, and sideways scroll bars.
+    It writes `report.txt` and a screenshot per page, then quits. The owner's work is judged by a professional designer.
 4. Update `docs/STATUS.md` (and `docs/recipes.md` or other docs if behavior changed).
 5. Tell the owner in plain words what changed, what to look at, and anything not done.
 6. Commit to `rebuild` and push.

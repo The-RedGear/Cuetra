@@ -99,3 +99,15 @@ public sealed class ZeroToVisibleConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The Activity search box: as wide as the room left beside the filter tabs, at most 200 and at
+/// least 84, so the tabs always keep their whole names.
+/// </summary>
+public sealed class SearchWidthConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double room && room > 0 ? Math.Clamp(room - 22, 84, 200) : 200.0;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

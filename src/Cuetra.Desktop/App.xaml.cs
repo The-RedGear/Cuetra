@@ -23,6 +23,12 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        // Plain table columns set their own text style, so the cell style's "..." never reaches
+        // them: give every such cell an ellipsis, so a narrow column never cuts a word in half.
+        EventManager.RegisterClassHandler(typeof(DataGridCell), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is DataGridCell { Content: TextBlock t } && t.TextTrimming == TextTrimming.None) t.TextTrimming = TextTrimming.CharacterEllipsis;
+        }));
 
         ShowHost host;
         try
@@ -51,6 +57,13 @@ public partial class App : Application
         MainWindow = window;
         window.SourceInitialized += (_, _) => WindowsHotkeys.Attach(window, host);
         window.Show();
+
+        // --ui-audit folder: check every page's text and layout, write a report, quit. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit") is { } audit)
+        {
+            await Views.UiAudit.RunAsync(window, shell, audit);
+            return;
+        }
 
         await _session.StartAsync();
     }
@@ -86,6 +99,8 @@ public partial class App : Application
         Resources["AccentSoftBrush"] = B(p.Soft);
         Resources["SelectedRowBrush"] = B(p.Selected);
         Resources["OnAccentBrush"] = B(p.OnAccent);
+        Resources["AccentTextBrush"] = B(p.Text);
+        Resources["SwitchOnBrush"] = B(p.SwitchOn);
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -201,6 +216,8 @@ sealed class PopoutWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         SetResourceReference(BackgroundProperty, "ContentBrush");
         SetResourceReference(FontFamilyProperty, "UiFont");
+        // Without this, any text that does not set its own color is drawn black on the dark theme.
+        SetResourceReference(ForegroundProperty, "TextBrush");
         // Same page templates as the main window.
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
         var host = new ContentControl { Content = page, Focusable = false };

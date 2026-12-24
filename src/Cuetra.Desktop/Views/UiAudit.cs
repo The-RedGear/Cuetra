@@ -1,0 +1,382 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Cuetra.Presentation;
+
+namespace Cuetra.Desktop.Views;
+
+/// <summary>
+/// Cuetra.exe --ui-audit folder: opens every page in the dark and light themes, at the normal and
+/// the smallest window size, with its right-click menu, and checks every piece of text on screen:
+/// contrast against what is really behind it (WCAG: 4.5 for text, 3 for large text and icons),
+/// text drawn over other text, and text cut off without an ellipsis. Writes report.txt and a
+/// screenshot per page, then quits. For whoever works on the UI: run it before calling a screen done.
+/// </summary>
+static class UiAudit
+{
+    sealed record Finding(string Kind, string Where, string Detail);
+
+    public static async Task RunAsync(MainWindow window, ShellViewModel shell, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var nodes = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null).ToList();
+        shell.ActivityOpen = true;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;   // the way Settings switches it: theme and accent colors together
+            foreach (var (w, h) in new[] { (1440.0, 900.0), (window.MinWidth, window.MinHeight) })
+            {
+                window.WindowState = WindowState.Normal;
+                (window.Width, window.Height) = (w, h);
+                // The Activity bar closed: it shows the newest line on its own.
+                shell.ActivityOpen = false;
+                shell.Go(nodes[0]);
+                await Settle();
+                foreach (var f in Check(window, "closed").Distinct())
+                {
+                    report.AppendLine($"[{f.Kind}] {(dark ? "dark" : "light")} {w}x{h} Activity closed: {f.Where}\n    {f.Detail}");
+                    total++;
+                }
+                if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Activity closed.png"));
+                shell.ActivityOpen = true;
+
+                foreach (var node in nodes)
+                {
+                    shell.Go(node);
+                    await Settle();
+                    var page = $"{(dark ? "dark" : "light")} {w}x{h} {node.Title}";
+                    var found = Check(window, page);
+                    if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)}.png"));
+
+                    // The page's right-click menu, as it opens on empty space.
+                    if (w > 1000 && node.Page is IPageMenu pm && pm.PageMenu() is { Count: > 0 } entries)
+                    {
+                        var menu = new ContextMenu { PlacementTarget = window, Placement = PlacementMode.Relative, HorizontalOffset = 300, VerticalOffset = 200 };
+                        RowMenu.FillMenu(menu, entries);
+                        menu.IsOpen = true;
+                        await Settle();
+                        found.AddRange(Check(menu, page + " (right-click menu)"));
+                        menu.IsOpen = false;
+                    }
+                    foreach (var f in found.Distinct())
+                    {
+                        report.AppendLine($"[{f.Kind}] {page}: {f.Where}\n    {f.Detail}");
+                        total++;
+                    }
+                }
+            }
+        }
+        report.Insert(0, $"Cuetra UI audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {nodes.Count()} pages, dark and light, 1440x900 and the smallest window. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+
+    static async Task Settle()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await Task.Delay(60);
+        }
+    }
+
+    static void Save(Window window, string path)
+    {
+        if (window.Content is not FrameworkElement root || root.ActualWidth < 1) return;
+        var dpi = VisualTreeHelper.GetDpi(root);
+        var bmp = new RenderTargetBitmap((int)(root.ActualWidth * dpi.DpiScaleX), (int)(root.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bmp.Render(root);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        png.Save(f);
+    }
+
+    // ------------------------------------------------------------------ the checks
+
+    sealed record Text(FrameworkElement El, string Value, Rect Box, bool Icon);
+
+    static List<Finding> Check(Visual root, string page)
+    {
+        var findings = new List<Finding>();
+        var texts = new List<Text>();
+        var top = root is ContextMenu ? (Visual)root : root;
+        foreach (var el in Walk(root).OfType<FrameworkElement>())
+        {
+            if (!el.IsVisible || el.ActualWidth < 1 || el.ActualHeight < 1) continue;
+            // A sideways scroll bar under a row of choices or a form: things should wrap or shrink.
+            // Tables and text boxes may scroll sideways; nothing else should.
+            if (el is ScrollBar { Orientation: Orientation.Horizontal } bar && el.IsVisible && el.ActualHeight > 0
+                && !Ancestors(bar).Any(a => a is DataGrid or TextBox or ICSharpCode.AvalonEdit.TextEditor))
+            {
+                findings.Add(new("SIDEWAYS SCROLL", Describe(bar, Ancestors(bar).OfType<FrameworkElement>().FirstOrDefault(a => a is ItemsControl or ScrollViewer)?.GetType().Name ?? "scroll bar"),
+                    "a sideways scroll bar shows: the content is wider than its panel. Wrap it or let it shrink."));
+                continue;
+            }
+            // Switches: the knob has to stand out from its track, on and off (WCAG: 3:1 for controls).
+            if (el is System.Windows.Shapes.Ellipse { Name: "Knob" } knob)
+            {
+                // The track is the knob's sibling, drawn under it; the page shows through a clear track.
+                var trackBorder = (VisualTreeHelper.GetParent(knob) as Panel)?.Children.OfType<Border>().FirstOrDefault(b => b.Name == "Track");
+                var under = trackBorder is not null && Solid(trackBorder.Background, 1) is { A: > 0 } tb ? tb : (Color?)null;
+                var pageColor = Behind(knob);
+                Color? trackColor = under is { } u && pageColor is { } pg ? Over(u, pg) : under ?? pageColor;
+                if (Solid(knob.Fill, Opacity(knob)) is { } kc && trackColor is { } track)
+                {
+                    var ratio = Contrast(Over(kc, track), track);
+                    var on = (knob.TemplatedParent as ToggleButton)?.IsChecked == true;
+                    if (ratio < 3)
+                        findings.Add(new("SWITCH", $"a switch that is {(on ? "on" : "off")} ({Describe(knob.TemplatedParent as FrameworkElement ?? knob, (knob.TemplatedParent as ContentControl)?.Content?.ToString() ?? "")})",
+                            $"knob {Hex(kc)} on track {Hex(track)} is {ratio:0.00}:1, needs 3:1"));
+                }
+                continue;
+            }
+            string? value; Brush? fg; FontFamily family; double size; FontWeight weight;
+            switch (el)
+            {
+                case TextBlock tb when !string.IsNullOrWhiteSpace(tb.Text):
+                    (value, fg, family, size, weight) = (tb.Text, tb.Foreground, tb.FontFamily, tb.FontSize, tb.FontWeight); break;
+                case TextBox tx when !string.IsNullOrWhiteSpace(tx.Text):
+                    (value, fg, family, size, weight) = (tx.Text, tx.Foreground, tx.FontFamily, tx.FontSize, tx.FontWeight); break;
+                default: continue;
+            }
+            if (!el.IsEnabled || Faded(el)) continue;          // turned-off controls are meant to look faded
+            var icon = family.Source.Contains("Segoe Fluent", StringComparison.OrdinalIgnoreCase) || family.Source.Contains("MDL2", StringComparison.OrdinalIgnoreCase);
+            var where = Describe(el, value);
+
+            // Contrast against what is painted behind it.
+            if (Solid(fg, Opacity(el)) is { } front && Behind(el) is { } back)
+            {
+                var ratio = Contrast(Over(front, back), back);
+                var large = size >= 24 || (size >= 18.66 && weight.ToOpenTypeWeight() >= 600);
+                var need = icon || large ? 3.0 : 4.5;
+                if (ratio < need)
+                    findings.Add(new(ratio < 3 ? "UNREADABLE" : "LOW CONTRAST", where, $"{ratio:0.00}:1, needs {need}:1. Text {Hex(front)} on {Hex(back)}"));
+            }
+            else if (fg is not SolidColorBrush) findings.Add(new("CHECK", where, "the text color is not a plain color, so it could not be checked"));
+
+            if (!Bounds(el, top, out var box)) continue;
+            // Cut off: one line, no ellipsis, wider than the room it has.
+            if (el is TextBlock t && t.TextWrapping == TextWrapping.NoWrap && t.TextTrimming == TextTrimming.None && !icon)
+            {
+                var width = Measure(t);
+                var room = Math.Min(t.ActualWidth, box.Width);   // a cell or panel may clip it narrower than itself
+                if (width > room + 1.5)
+                    findings.Add(new("CUT OFF", where, $"needs {width:0} px, shows {room:0} px, with no ... to say there is more"));
+                box = new Rect(box.X + Align(t, width), box.Y, Math.Min(width, box.Width), box.Height);
+            }
+            texts.Add(new Text(el, value, box, icon));
+        }
+
+        // Text drawn over other text or an icon.
+        for (var i = 0; i < texts.Count; i++)
+            for (var j = i + 1; j < texts.Count; j++)
+            {
+                var (a, b) = (texts[i], texts[j]);
+                var overlap = Rect.Intersect(Inset(a.Box), Inset(b.Box));
+                if (overlap.IsEmpty || overlap.Width * overlap.Height < 6) continue;
+                if (IsAncestor(a.El, b.El) || IsAncestor(b.El, a.El)) continue;
+                findings.Add(new("OVERLAP", Describe(a.El, a.Value), $"is drawn over {Describe(b.El, b.Value)}"));
+            }
+        // An icon and its words inside one control (button, box, menu line, switch) share a middle line.
+        foreach (var group in texts.GroupBy(t => Owner(t.El)).Where(g => g.Key is not null))
+        {
+            var line = group.Where(t => t.Box.Height < 34).OrderBy(t => t.Box.X).ToList();
+            // A card (title over description beside an icon) centers on the whole block: not one line.
+            var all = group.ToList();
+            if (all.Any(x => all.Any(y => x != y && x.Box.Left < y.Box.Right - 1 && y.Box.Left < x.Box.Right - 1))) continue;
+            for (var i = 1; i < line.Count; i++)
+            {
+                var (a, b) = (line[i - 1], line[i]);
+                if (b.Box.X < a.Box.Right - 1) continue;           // stacked, not side by side
+                var gap = Math.Abs((a.Box.Top + a.Box.Bottom) / 2 - (b.Box.Top + b.Box.Bottom) / 2);
+                if (gap > 2.5)
+                    findings.Add(new("MISALIGNED", Describe(a.El, a.Value), $"sits {gap:0.0} px off the middle of {Describe(b.El, b.Value)}"));
+            }
+        }
+        return findings;
+    }
+
+    static Control? Owner(DependencyObject el)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is TextBox or ButtonBase or ComboBox or MenuItem) return (Control)d;
+            if (d is ListBoxItem or DataGridCell or ContentPresenter { Name: "PART_Content" }) return null;
+        }
+        return null;
+    }
+
+    /// <summary>Line boxes include space above and below the letters; only ink touching counts.</summary>
+    static Rect Inset(Rect r) => new(r.X + 1, r.Y + r.Height * 0.2, Math.Max(0, r.Width - 2), Math.Max(0, r.Height * 0.6));
+
+    static IEnumerable<DependencyObject> Walk(DependencyObject root)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var d = stack.Pop();
+            yield return d;
+            if (d is not Visual and not System.Windows.Media.Media3D.Visual3D) continue;
+            for (var i = VisualTreeHelper.GetChildrenCount(d) - 1; i >= 0; i--) stack.Push(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    static bool Faded(FrameworkElement el)
+    {
+        for (DependencyObject? d = el; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is UIElement u && u.Opacity < 0.4) return true;
+        return false;
+    }
+
+    static double Opacity(FrameworkElement el)
+    {
+        var o = 1.0;
+        for (DependencyObject? d = el; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is UIElement u) o *= u.Opacity;
+        return o;
+    }
+
+    /// <summary>The color behind an element: the painted backgrounds above it in the tree, mixed down to the first solid one.</summary>
+    static Color? Behind(FrameworkElement el)
+    {
+        var layers = new List<Color>();
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            var brush = d switch
+            {
+                Border b => b.Background,
+                Panel p => p.Background,
+                Window w => w.Background,
+                Control c when d is Popup or ToolTip => c.Background,
+                _ => null,
+            };
+            if (brush is null) continue;
+            if (Solid(brush, 1) is not { } c2) return null;   // a picture or effect: cannot tell
+            if (c2.A == 0) continue;
+            layers.Add(c2);
+            if (c2.A == 255) break;
+        }
+        if (layers.Count == 0) return null;
+        var result = Color.FromRgb(layers[^1].R, layers[^1].G, layers[^1].B);
+        for (var i = layers.Count - 2; i >= 0; i--) result = Over(layers[i], result);
+        return result;
+    }
+
+    static Color? Solid(Brush? brush, double opacity)
+    {
+        switch (brush)
+        {
+            case SolidColorBrush s:
+                var c = s.Color;
+                return Color.FromArgb((byte)Math.Round(c.A * s.Opacity * opacity), c.R, c.G, c.B);
+            case GradientBrush g when g.GradientStops.Count > 0:
+                var (a, r, gr, b) = (g.GradientStops.Average(x => x.Color.A), g.GradientStops.Average(x => x.Color.R), g.GradientStops.Average(x => x.Color.G), g.GradientStops.Average(x => x.Color.B));
+                return Color.FromArgb((byte)(a * g.Opacity * opacity), (byte)r, (byte)gr, (byte)b);
+            default: return null;
+        }
+    }
+
+    static Color Over(Color top, Color bottom)
+    {
+        var a = top.A / 255.0;
+        byte Mix(byte t, byte b) => (byte)Math.Round(t * a + b * (1 - a));
+        return Color.FromRgb(Mix(top.R, bottom.R), Mix(top.G, bottom.G), Mix(top.B, bottom.B));
+    }
+
+    static double Contrast(Color a, Color b)
+    {
+        static double L(Color c)
+        {
+            static double Ch(byte v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+            return 0.2126 * Ch(c.R) + 0.7152 * Ch(c.G) + 0.0722 * Ch(c.B);
+        }
+        var (x, y) = (L(a), L(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    static double Measure(TextBlock t)
+    {
+        var ft = new FormattedText(t.Text, System.Globalization.CultureInfo.CurrentUICulture, t.FlowDirection,
+            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(t).PixelsPerDip);
+        return ft.WidthIncludingTrailingWhitespace + t.Padding.Left + t.Padding.Right;
+    }
+
+    static double Align(TextBlock t, double width) => t.TextAlignment switch
+    {
+        TextAlignment.Center => Math.Max(0, (t.ActualWidth - width) / 2),
+        TextAlignment.Right => Math.Max(0, t.ActualWidth - width),
+        _ => 0,
+    };
+
+    /// <summary>Where it is in the window, cut to what its scroll viewers actually show. False when none of it shows.</summary>
+    static bool Bounds(FrameworkElement el, Visual top, out Rect box)
+    {
+        box = Rect.Empty;
+        try
+        {
+            box = el.TransformToAncestor(top).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            // Cut to every clip on the way up: scroll views, ClipToBounds, and WPF's layout clip
+            // (a panel too small for its content shows only its own slot).
+            for (DependencyObject? d = el; d is Visual v && d != top; d = VisualTreeHelper.GetParent(d))
+            {
+                var toTop = v.TransformToAncestor(top);
+                if (d is FrameworkElement fe && LayoutClip(fe) is { } layout)
+                    box.Intersect(toTop.TransformBounds(layout.Bounds));
+                if (d is ScrollContentPresenter || (d is UIElement { ClipToBounds: true }))
+                    box.Intersect(toTop.TransformBounds(new Rect(0, 0, ((FrameworkElement)d).ActualWidth, ((FrameworkElement)d).ActualHeight)));
+                if (VisualTreeHelper.GetClip(v) is { } clip)
+                    box.Intersect(toTop.TransformBounds(clip.Bounds));
+                if (box.IsEmpty) return false;
+            }
+            return !box.IsEmpty && box.Width > 1 && box.Height > 1;
+        }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    static readonly System.Reflection.MethodInfo? LayoutClipMethod =
+        typeof(FrameworkElement).GetMethod("GetLayoutClip", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, new[] { typeof(Size) });
+
+    /// <summary>The clip WPF applies when an element is bigger than the room its panel gave it. Not public, so read by reflection: this is a test tool.</summary>
+    static Geometry? LayoutClip(FrameworkElement fe)
+    {
+        var slot = LayoutInformation.GetLayoutSlot(fe);
+        if (slot.IsEmpty || LayoutClipMethod is null) return null;
+        try { return LayoutClipMethod.Invoke(fe, new object[] { slot.Size }) as Geometry; }
+        catch { return null; }
+    }
+
+        static IEnumerable<DependencyObject> Ancestors(DependencyObject d)
+    {
+        for (var p = VisualTreeHelper.GetParent(d); p is not null; p = VisualTreeHelper.GetParent(p)) yield return p;
+    }
+
+    static bool IsAncestor(DependencyObject a, DependencyObject b)
+    {
+        for (var d = VisualTreeHelper.GetParent(b); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d == a) return true;
+        return false;
+    }
+
+    static string Describe(FrameworkElement el, string text)
+    {
+        var path = new List<string>();
+        for (DependencyObject? d = el; d is not null && path.Count < 5; d = VisualTreeHelper.GetParent(d))
+            if (d is FrameworkElement f && (f.Name.Length > 0 || f is Button or ListBoxItem or DataGridCell or MenuItem or TextBox or ComboBox or CheckBox))
+                path.Add(f.Name.Length > 0 ? $"{f.GetType().Name}#{f.Name}" : f.GetType().Name);
+        var clean = text.Length > 50 ? text[..50] + "..." : text;
+        return $"\"{clean.Replace("\n", " ")}\" ({el.GetType().Name}{(path.Count > 0 ? " in " + string.Join(" < ", path) : "")})";
+    }
+}

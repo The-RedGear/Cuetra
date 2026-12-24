@@ -148,6 +148,9 @@ public static class RowMenu
         else e.Handled = false;
     }
 
+    /// <summary>For the UI audit: a menu filled the way right-click fills it.</summary>
+    internal static bool FillMenu(ContextMenu menu, IReadOnlyList<MenuEntry>? entries) => Fill(menu, entries);
+
     static bool Fill(ContextMenu menu, IReadOnlyList<MenuEntry>? entries)
     {
         menu.Items.Clear();

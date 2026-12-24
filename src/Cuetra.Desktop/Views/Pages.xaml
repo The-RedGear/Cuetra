@@ -281,7 +281,7 @@
             <StackPanel Margin="14,14,14,24">
                 <Border Background="{DynamicResource HeroBrush}" CornerRadius="6" Height="216" ClipToBounds="True">
                     <Grid>
-                        <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="260" Foreground="{DynamicResource AccentBrush}"
+                        <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="260" Foreground="{DynamicResource AccentTextBrush}"
                                    Opacity="0.06" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,70,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="36,0,0,0">
                             <Border Width="108" Height="108" CornerRadius="26" Background="{DynamicResource AccentBrush}">
@@ -744,7 +744,7 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="90" />
+                                        <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="120" />
                                         <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="120" />
                                         <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="50" />
                                         <DataGridTemplateColumn Header="Trigger" Width="*">
@@ -891,7 +891,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Steps" Binding="{Binding Steps}" Width="64" />
+                        <DataGridTextColumn Header="Steps" Binding="{Binding Steps}" Width="72" />
                         <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="100" />
                         <DataGridTextColumn Header="Queue" Binding="{Binding Queue}" Width="100" />
                         <DataGridTextColumn Header="Viewer" Binding="{Binding User}" Width="120" />
@@ -983,8 +983,8 @@
                                         <DataTrigger Binding="{Binding WasUsed}" Value="True">
                                             <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                                             <Setter TargetName="Pill" Property="BorderBrush" Value="Transparent" />
-                                            <Setter TargetName="Num" Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                            <Setter TargetName="Pen" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                            <Setter TargetName="Num" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                            <Setter TargetName="Pen" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                                         </DataTrigger>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Pen" Property="Visibility" Value="Visible" />
@@ -1225,10 +1225,10 @@
                                     <DataTemplate>
                                         <Border Style="{StaticResource Token}" Background="{DynamicResource AccentSoftBrush}" BorderBrush="Transparent">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding}" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                                                <TextBlock Text="{Binding}" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextBrush}" />
                                                 <Button Style="{StaticResource TokenX}" ToolTip="Remove"
                                                         Command="{Binding DataContext.Unpick, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="9" Foreground="{DynamicResource AccentBrush}" />
+                                                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="9" Foreground="{DynamicResource AccentTextBrush}" />
                                                 </Button>
                                             </StackPanel>
                                         </Border>
@@ -1557,7 +1557,7 @@
                         <DataGridTemplateColumn Header="Id" Width="200">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Id}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Id}" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -1609,7 +1609,7 @@
                     <!-- Avatar: the Twitch picture, or the first letter until it loads -->
                     <Grid Width="48" Height="48" Margin="0,0,14,0" VerticalAlignment="Center">
                         <Ellipse Fill="{DynamicResource AccentSoftBrush}" />
-                        <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
+                        <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Ellipse Visibility="{Binding AvatarUrl, Converter={StaticResource NullToCollapsed}}">
                             <Ellipse.Fill>
@@ -1661,7 +1661,7 @@
                     <DockPanel DataContext="{Binding Pending}">
                         <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
                             <TextBlock Text="Code" Style="{StaticResource Muted}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding Code}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding Code}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Text="{Binding Heading}" Style="{StaticResource RowTitle}" FontSize="15" />
@@ -1741,6 +1741,7 @@
                                     <DataTrigger Binding="{Binding HasProblem}" Value="True">
                                         <Setter TargetName="Sub" Property="Text" Value="{Binding Problem}" />
                                         <Setter TargetName="Sub" Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                        <Setter TargetName="Sub" Property="Opacity" Value="1" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
@@ -1930,7 +1931,7 @@
                                                     Command="{Binding DataContext.ShowRun, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" ToolTip="Show only this run" />
                                         </StackPanel>
                                         <Border Visibility="{Binding Simulated, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="5,0" Margin="8,0,0,0">
-                                            <TextBlock Text="simulated" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="simulated" FontSize="10.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
                                         </Border>
                                         <StackPanel Orientation="Horizontal" Visibility="{Binding CanShowStep, Converter={StaticResource BoolToVisible}}">
                                             <TextBlock Text="  ·  " FontSize="11.5" Foreground="{DynamicResource FaintBrush}" />
@@ -1971,9 +1972,10 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- What to fire -->
-                <Border Style="{StaticResource Panel}" Padding="16,14">
+                <Border Style="{StaticResource Panel}" Padding="16,14,6,14">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
+                        <!-- Room between the fields and the scroll bar. -->
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="What happens" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
                             <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding EventKinds}" SelectedItem="{Binding Kind}" />
 
@@ -2088,7 +2090,7 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <TextBlock Text="{Binding StringFormat='› {0}'}" FontSize="12.5"
-                                                                               Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,1" />
+                                                                               Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap" Margin="0,1" />
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
@@ -2200,7 +2202,7 @@
 
             <Border DockPanel.Dock="Bottom" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="0,0,6,6" Padding="10,4">
                 <DockPanel>
-                    <TextBlock Text="&gt;" FontFamily="{StaticResource MonoFont}" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="2,0,8,0" />
+                    <TextBlock Text="&gt;" FontFamily="{StaticResource MonoFont}" FontSize="14" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0,8,0" />
                     <TextBox Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" Tag="type a command, for example help or sim Gear !hello"
                              FontFamily="{StaticResource MonoFont}" BorderThickness="0" Background="Transparent">
                         <TextBox.InputBindings>
@@ -2224,7 +2226,7 @@
                                 <TextBlock x:Name="Body" Grid.Column="1" Text="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
                             </Grid>
                             <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Kind}" Value="command"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="command"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Kind}" Value="error"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Kind}" Value="warn"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource WarnBrush}" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Kind}" Value="event"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource OkBrush}" /></DataTrigger>
@@ -2547,7 +2549,7 @@
                     </DockPanel>
                     <TextBlock Style="{StaticResource OptionText}">
                         <Run Text="Find one at" />
-                        <Hyperlink Command="{Binding FindIcons}" Foreground="{DynamicResource AccentBrush}">icones.js.org</Hyperlink><Run Text=", click it and copy the name under it (or the page link). Icons are drawn in one color." />
+                        <Hyperlink Command="{Binding FindIcons}" Foreground="{DynamicResource AccentTextBrush}">icones.js.org</Hyperlink><Run Text=", click it and copy the name under it (or the page link). Icons are drawn in one color." />
                     </TextBlock>
                     <TextBlock Text="Getting the icon..." Style="{StaticResource OptionText}" Margin="0,6,0,0"
                                Visibility="{Binding ImportBusy, Converter={StaticResource BoolToVisible}}" />
@@ -3159,7 +3161,7 @@
                                 <TextBlock Text="You write this in a recipe" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
                                     <TextBlock FontSize="14" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
-                                        <Run Text="Welcome" /> <Run Text="%user%" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" /><Run Text=", that is death number" /> <Run Text="%global.deaths%" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                                        <Run Text="Welcome" /> <Run Text="%user%" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" /><Run Text=", that is death number" /> <Run Text="%global.deaths%" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
                                     </TextBlock>
                                 </Border>
                             </StackPanel>
@@ -3189,11 +3191,11 @@
                             <Border Style="{StaticResource Panel}" Margin="5,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0" />
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,10,0" />
                                         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                     </StackPanel>
                                     <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="7,2" HorizontalAlignment="Left" Margin="0,8,0,8">
-                                        <TextBlock Text="{Binding Lives, StringFormat='Lives: {0}'}" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
+                                        <TextBlock Text="{Binding Lives, StringFormat='Lives: {0}'}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" />
                                     </Border>
                                     <TextBlock Text="{Binding Example}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <TextBlock Text="{Binding Explanation}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
@@ -3253,7 +3255,7 @@
                                         <DataGridTemplateColumn Header="Use it as" Width="200">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
@@ -3276,7 +3278,7 @@
                                         <DataGridTemplateColumn Header="Use it as" Width="180">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
@@ -3299,7 +3301,7 @@
                                         <DataGridTemplateColumn Header="Variable" Width="170">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
@@ -3344,7 +3346,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Group" Binding="{Binding Name}" Width="*" />
                                 <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="70" />
-                                <DataGridTextColumn Header="Members" Binding="{Binding Members}" Width="80" />
+                                <DataGridTextColumn Header="Members" Binding="{Binding Members}" Width="100" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
@@ -3435,7 +3437,7 @@
                             <Button Content="New key" Command="{Binding NewKey}" ToolTip="Apps set up with the old key stop working until you copy the setup again." />
                         </WrapPanel>
                         <TextBlock Text="Turn AI assistants on first. The setup holds your key, so paste it only into your own AI app." Style="{StaticResource RowText}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -3574,7 +3576,7 @@
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding On}" Value="False">
-                                            <Setter Property="Opacity" Value="0.55" />
+                                            <Setter Property="Opacity" Value="0.68" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

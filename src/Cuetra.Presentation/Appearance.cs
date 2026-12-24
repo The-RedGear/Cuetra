@@ -28,8 +28,10 @@ public sealed class Preferences
     }
 }
 
-/// <summary>Every color the app derives from the accent, as #RRGGBB.</summary>
-public sealed record AccentPalette(string Accent, string Hover, string Soft, string Selected, string OnAccent);
+/// <summary>Every color the app derives from the accent, as #RRGGBB. Text is the accent for words and
+/// icons (links, check marks): shaded until it reads at 4.5:1 on rows, the page and selected rows.
+/// SwitchOn is the track of a switch that is on: shaded so its white knob stands out at 3:1.</summary>
+public sealed record AccentPalette(string Accent, string Hover, string Soft, string Selected, string OnAccent, string Text, string SwitchOn);
 
 /// <summary>
 /// Color math for theming and icons. Pure functions so they are tested without a UI:
@@ -38,6 +40,12 @@ public sealed record AccentPalette(string Accent, string Hover, string Soft, str
 public static class Appearance
 {
     public const string DefaultAccent = "#FF6B4A";
+
+    /// <summary>The knob of a switch that is on, in both themes.</summary>
+    public const string SwitchKnob = "#FFFFFF";
+
+    /// <summary>Text and icons on colored buttons in the light theme.</summary>
+    public const string OnAccentLight = "#FFFFFF";
 
     /// <summary>The presets in Settings. The first is Cuetra's own orange.</summary>
     public static readonly IReadOnlyList<(string Name, string Hex)> AccentPresets = new[]
@@ -82,6 +90,25 @@ public static class Appearance
         return onBlack >= onWhite ? "#111111" : "#FFFFFF";
     }
 
+    /// <summary>WCAG contrast ratio between two colors, 1 to 21.</summary>
+    public static double Contrast(string a, string b)
+    {
+        var (x, y) = (Luminance(a), Luminance(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    /// <summary>The color, darkened (or lightened) just enough to read at the ratio on every background.</summary>
+    public static string Readable(string color, double ratio, params string[] backgrounds)
+    {
+        var toward = backgrounds.Average(Luminance) > 0.4 ? "#000000" : "#FFFFFF";
+        for (var step = 0; step <= 20; step++)
+        {
+            var c = Mix(color, toward, step * 0.05);
+            if (backgrounds.All(b => Contrast(c, b) >= ratio)) return c;
+        }
+        return toward;
+    }
+
     public static string Mix(string a, string b, double amountOfB)
     {
         var (ar, ag, ab) = Rgb(a);
@@ -89,17 +116,31 @@ public static class Appearance
         return Hex(ar + (br - ar) * amountOfB, ag + (bg - ag) * amountOfB, ab + (bb - ab) * amountOfB);
     }
 
-    /// <summary>The accent and its shades for the dark or light theme.</summary>
+    /// <summary>
+    /// The accent and its shades for the dark or light theme. In the light theme colored buttons
+    /// always carry white text, so the accent fill is deepened (only as much as needed) until
+    /// white reads on it at 4.5:1: pink, gold or lime stay themselves, just a shade deeper.
+    /// In the dark theme the text is black or white by the accent, with the same 4.5:1 rule.
+    /// </summary>
     public static AccentPalette Palette(string accentHex, bool dark)
     {
-        var accent = NormalizeHex(accentHex) ?? DefaultAccent;
+        var chosen = NormalizeHex(accentHex) ?? DefaultAccent;
+        // Dark theme: black or white text, whichever suits the accent. Light theme: always white.
+        var onAccent = dark ? ContrastText(chosen) : OnAccentLight;
+        var accent = Readable(chosen, 4.5, onAccent);
+        // Hover moves away from the text color, so the words stay readable while hovered.
+        var away = Luminance(onAccent) > 0.5 ? "#000000" : "#FFFFFF";
         var content = dark ? "#1F1F22" : "#F8F6F7";
         var row = dark ? "#2A2A2E" : "#FFFFFF";
+        var selected = Mix(row, accent, dark ? 0.18 : 0.16);
+        var hover = dark ? "#34343A" : "#EEE9EC";
         return new AccentPalette(
             accent,
-            Hover: Mix(accent, dark ? "#FFFFFF" : "#000000", 0.15),
+            Hover: Mix(accent, away, 0.15),
             Soft: Mix(content, accent, dark ? 0.22 : 0.14),
-            Selected: Mix(row, accent, dark ? 0.18 : 0.16),
-            OnAccent: ContrastText(accent));
+            Selected: selected,
+            OnAccent: onAccent,
+            Text: Readable(accent, 4.5, content, row, selected, hover),
+            SwitchOn: Readable(chosen, 3.0, SwitchKnob));
     }
 }
