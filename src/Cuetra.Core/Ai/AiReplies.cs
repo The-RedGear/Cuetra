@@ -88,23 +88,50 @@ public sealed class AiReplies
     /// <summary>Asks once. The reply is held to <paramref name="longest"/> characters, cut at the last full sentence.</summary>
     public async Task<AiAnswer> AskAsync(string personality, string question, int longest, string? model = null, CancellationToken ct = default)
     {
-        var key = _secrets.Load(AiReplySettings.KeyName);
-        if (string.IsNullOrEmpty(key))
-            throw new AiReplyException("AI replies need a Claude API key. Paste one on Connections > AI assistants > AI replies.");
         if (string.IsNullOrWhiteSpace(question)) throw new AiReplyException("There is nothing to answer: the question came out empty.");
         longest = Math.Clamp(longest, AiReplySettings.MinLongest, AiReplySettings.MaxLongest);
+        var system = personality.Trim() + $"\n\nReply in plain text for a Twitch chat message, no markdown. Keep the whole reply under {longest} characters.";
+        var (reply, inTokens, outTokens, used) = await CallAsync(system, question, model, ct).ConfigureAwait(false);
+        var clean = Flatten(reply);
+        var cut = CutToLength(clean, longest);
+        return new AiAnswer(cut, inTokens, outTokens, cut.Length < clean.Length, used);
+    }
+
+    /// <summary>The most an Ask AI answer can be, in characters. It goes into a variable, not straight to chat.</summary>
+    public const int MaxAnswer = 4000;
+
+    /// <summary>
+    /// Asks Claude for text that goes into a variable (Ask AI, Summarize chat, Moderate): line
+    /// breaks are kept, markdown bold is dropped, and the answer is cut to <paramref name="longest"/>.
+    /// </summary>
+    public async Task<AiAnswer> CompleteAsync(string instructions, string prompt, int longest, string? model = null, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(prompt)) throw new AiReplyException("There is nothing to ask: the prompt came out empty.");
+        longest = Math.Clamp(longest, 1, MaxAnswer);
+        var system = (instructions.Trim().Length > 0 ? instructions.Trim() + "\n\n" : "") + $"Answer in plain text, no markdown. Keep the whole answer under {longest} characters.";
+        var (reply, inTokens, outTokens, used) = await CallAsync(system, prompt, model, ct).ConfigureAwait(false);
+        var clean = reply.Replace("**", "").Replace("__", "").Replace("\r\n", "\n").Trim();
+        var cut = CutTo(clean, longest);
+        return new AiAnswer(cut, inTokens, outTokens, cut.Length < clean.Length, used);
+    }
+
+    /// <summary>One Messages API call. Returns the answer's text blocks joined, the token counts and the model that answered.</summary>
+    async Task<(string Text, int In, int Out, string Model)> CallAsync(string system, string user, string? model, CancellationToken ct)
+    {
+        var key = _secrets.Load(AiReplySettings.KeyName);
+        if (string.IsNullOrEmpty(key))
+            throw new AiReplyException("AI steps need a Claude API key. Paste one on Connections > AI assistants > AI replies.");
         model ??= Settings.Model;
 
-        var system = personality.Trim() + $"\n\nReply in plain text for a Twitch chat message, no markdown. Keep the whole reply under {longest} characters.";
         var body = new JsonObject
         {
             ["model"] = model,
-            // Room for a short think and the reply; the length itself is held by the prompt and the cut below.
+            // Room for a short think and the answer; the length itself is held by the prompt and the cut.
             ["max_tokens"] = 2000,
             ["output_config"] = new JsonObject { ["effort"] = "low" },
-            // The personality is the same every time, so it is cached when it is long enough to count.
+            // The instructions are the same every time, so they are cached when long enough to count.
             ["system"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = system, ["cache_control"] = new JsonObject { ["type"] = "ephemeral" } }),
-            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = question }),
+            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user }),
         };
         // A refused request gets one more go on Anthropic's recommended fallback model. Haiku has none.
         var fallback = !model.Contains("haiku", StringComparison.OrdinalIgnoreCase);
@@ -130,17 +157,14 @@ public sealed class AiReplies
 
             var stop = json["stop_reason"]?.GetValue<string>();
             if (stop == "refusal") throw new AiReplyException("Claude chose not to answer this one. Nothing was sent.");
-            var reply = string.Join(" ", (json["content"] as JsonArray ?? new JsonArray())
+            var reply = string.Join("\n", (json["content"] as JsonArray ?? new JsonArray())
                 .Where(b => b?["type"]?.GetValue<string>() == "text")
                 .Select(b => b!["text"]!.GetValue<string>().Trim())).Trim();
             if (reply.Length == 0)
                 throw new AiReplyException(stop == "max_tokens" ? "Claude ran out of room before it answered. Try a shorter question or personality." : "Claude answered with nothing to say.");
-
-            var clean = Flatten(reply);
-            var cut = CutToLength(clean, longest);
             var usage = json["usage"];
-            return new AiAnswer(cut, (usage?["input_tokens"]?.GetValue<int>() ?? 0) + (usage?["cache_read_input_tokens"]?.GetValue<int>() ?? 0),
-                usage?["output_tokens"]?.GetValue<int>() ?? 0, cut.Length < clean.Length, json["model"]?.GetValue<string>() ?? model);
+            return (reply, (usage?["input_tokens"]?.GetValue<int>() ?? 0) + (usage?["cache_read_input_tokens"]?.GetValue<int>() ?? 0),
+                usage?["output_tokens"]?.GetValue<int>() ?? 0, json["model"]?.GetValue<string>() ?? model);
         }
     }
 
@@ -165,9 +189,10 @@ public sealed class AiReplies
     }
 
     /// <summary>Fits a reply into <paramref name="limit"/> characters: at the last full sentence, else the last word with "...".</summary>
-    public static string CutToLength(string text, int limit)
+    public static string CutToLength(string text, int limit) => CutTo(text, Math.Clamp(limit, 1, AiReplySettings.MaxLongest));
+
+    static string CutTo(string text, int limit)
     {
-        limit = Math.Clamp(limit, 1, AiReplySettings.MaxLongest);
         if (text.Length <= limit) return text;
         var head = text[..limit];
         var end = head.LastIndexOfAny(new[] { '.', '!', '?' });

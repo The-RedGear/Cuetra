@@ -390,6 +390,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
     {
         "Flow" => Glyphs.Command,
         "Chat" => Glyphs.Chat,
+        "AI" => Glyphs.Ai,
         "Variables" => Glyphs.Variables,
         "Text and math" => Glyphs.Data,
         "Points and timers" => Glyphs.Coin,

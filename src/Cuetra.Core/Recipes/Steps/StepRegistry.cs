@@ -29,6 +29,7 @@ public sealed class StepRegistry
         r.Register(new Scripting.PythonStep());
         r.Register(new Scripting.CSharpStep());
         r.Register(new AiReplyStep(ai));
+        foreach (var h in AiSteps.All(ai)) r.Register(h);
         foreach (var h in GroupSteps.All(groups)) r.Register(h);
         return r;
     }

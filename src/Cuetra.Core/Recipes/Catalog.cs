@@ -33,6 +33,14 @@ public sealed record StepInfo(string Kind, string Category, string Title, string
 }
 
 /// <summary>A kind of trigger people can add.</summary>
+/// <summary>Event types Cuetra publishes for what AI apps do, source "cuetra".</summary>
+public static class AiEvents
+{
+    public const string ToolUsed = "ai.tool-used";
+    public const string TurnedAway = "ai.turned-away";
+    public const string RecipeSaved = "ai.recipe-saved";
+}
+
 public sealed record TriggerInfo(string Id, string Category, string Title, string Description, TriggerKind Kind, string? Type = null, string? Source = null)
 {
     /// <summary>A second level in the Add menu, like Twitch > Ads.</summary>
@@ -92,7 +100,11 @@ public static class Catalog
     static readonly (string Kind, string Area, string? Group)[] Places =
     [
         ("chat.send", "Chat", null),
-        ("ai.reply", "Chat", null),
+
+        ("ai.reply", "AI", null),
+        ("ai.ask", "AI", null),
+        ("ai.summarize", "AI", null),
+        ("ai.moderate", "AI", null),
 
         ("if", "Flow", null),
         ("group", "Flow", null),
@@ -229,7 +241,7 @@ public static class Catalog
             new("optional", "Keep going if sending fails", ArgKind.Bool),
             new("channel", "Channel", ArgKind.Text, Help: "Leave empty for your own channel."),
         }),
-        new("ai.reply", "Chat", "AI reply", "Asks Claude to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
+        new("ai.reply", "AI", "AI reply", "Asks Claude to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
         {
             new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
             new("useOwn", "Use its own personality", ArgKind.Bool, Help: "Off: the default personality from Connections > AI assistants."),
@@ -240,6 +252,25 @@ public static class Catalog
             new("bot", "Send as bot", ArgKind.Bool, Default: "true") { ShownWhen = "send" },
             new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
         }),
+        new("ai.ask", "AI", "Ask AI", "Asks Claude anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
+        {
+            new("prompt", "Ask", ArgKind.LongText, true, "Use %variables%, like Write a one line welcome for %user%, who plays %game%."),
+            new("instructions", "Instructions", ArgKind.LongText, Help: "Who Claude is for this question and how to answer. Empty: a plain answer."),
+            new("longest", "Longest answer", ArgKind.Number, Help: "Characters, 20 to 4000.", Default: "500"),
+            new("saveAs", "Save the answer as", ArgKind.Text, Help: "A variable name. Empty: aiReply."),
+        }),
+        new("ai.summarize", "AI", "Summarize chat", "Sums up the last chat messages, for a recap when you come back from a break or for a mod. Sets %aiSummary% and %aiMessages%.", new ArgSpec[]
+        {
+            new("last", "Messages to read", ArgKind.Number, Default: "50") { Min = 5, Max = 300, Step = 5, Unit = "messages" },
+            new("focus", "Focus on", ArgKind.LongText, Help: "Optional, like questions people asked or anything about the giveaway."),
+            new("longest", "Longest summary", ArgKind.Number, Help: "Characters. Up to 500 when it goes to chat, 4000 otherwise."),
+            new("send", "Send it to chat", ArgKind.Bool, Default: "false"),
+        }),
+        new("ai.moderate", "AI", "If AI flags a message", "Claude checks a message against your rules. The True result runs when it breaks them: put a timeout or delete step there. Sets %aiFlagged% and %aiReason%.", new ArgSpec[]
+        {
+            new("message", "Message", ArgKind.Text, Help: "Empty: the chat message that started the recipe (%rawInput%)."),
+            new("rules", "Your rules", ArgKind.LongText, Help: "Empty: no hate, slurs, harassment, sexual content, spam or scam links."),
+        }, StepChildren.ThenElse),
         new("log", "Core", "Write to Activity", "Adds a note to Activity. Handy for checking what a recipe is doing.", new ArgSpec[]
         {
             new("message", "Note", ArgKind.LongText, true),
@@ -373,6 +404,14 @@ public static class Catalog
             { Group = "Subscriptions", Variables = new[] { "recipient", "recipientUserName", "tier" }, Shared = user, StreamerBotCode = 105 };
         yield return new("raid", "Twitch", "Raid", "Another channel raids you.", TriggerKind.Event, "raid", "twitch")
             { Group = "Raid", Variables = new[] { "viewers" }, Shared = user, StreamerBotCode = 107 };
+
+        // What AI apps do through Connections > AI assistants. Cuetra's own, so no Streamer.bot code.
+        yield return new("ai.tool-used", "AI", "AI app did something", "An AI app on this PC used one of Cuetra's tools, like reading or saving a recipe.", TriggerKind.Event, AiEvents.ToolUsed, "cuetra")
+            { Variables = new[] { "aiApp", "aiTool", "aiAction" } };
+        yield return new("ai.turned-away", "AI", "AI app was turned away", "An AI app asked for something you have switched off on Connections > AI assistants.", TriggerKind.Event, AiEvents.TurnedAway, "cuetra")
+            { Variables = new[] { "aiApp", "aiTool", "aiAction", "aiSwitch" } };
+        yield return new("ai.recipe-saved", "AI", "AI app saved a recipe", "An AI app created or changed a recipe. New ones start turned off.", TriggerKind.Event, AiEvents.RecipeSaved, "cuetra")
+            { Variables = new[] { "aiApp", "aiRecipeId", "aiRecipeName", "isNew" } };
     }
 
     static IEnumerable<TriggerInfo> LoadTriggerFile()

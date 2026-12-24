@@ -39,10 +39,20 @@ The server speaks MCP over Streamable HTTP with JSON replies (protocol versions 
 
 ## AI replies
 
-The same page has an AI replies section for the AI reply step (Add > Chat > AI reply). That step is the other way round from the assistants above: Cuetra asks Claude, and Claude only answers when a recipe reaches the step, like on a `!ask` command. Plain chat messages never reach Claude, so they cost nothing.
+The same page has an AI replies section for the steps under Add > AI (AI reply, Ask AI, Summarize chat and If AI flags a message). That step is the other way round from the assistants above: Cuetra asks Claude, and Claude only answers when a recipe reaches the step, like on a `!ask` command. Plain chat messages never reach Claude, so they cost nothing.
 
 - **Claude API key:** press Paste key and paste a key from console.anthropic.com (API keys). It is saved in SecretStore, encrypted on this PC, never in a file under Connections. Replies are billed to that Claude account.
 - **Model:** Claude Opus 5.5 by default. Sonnet 5.5 and Haiku 5.5 cost less per reply.
 - **Default personality:** Edit personality opens a big window to write who your bot is and how it talks. Click a variable on the right to put it where the cursor is: `%user%`, `%game%`, your global variables and the rest are filled in each time it answers. Longest reply (50 to 500 characters) is its own box. Try it asks Claude once, with Tester as `%user%`.
 
 A step can use its own personality instead, add extra instructions for one recipe, and set its own Longest reply (a `%variable%` works). Replies are told the limit and are also cut to it at the last full sentence, so nothing goes past Twitch's 500 characters. Activity shows what was asked, what came back, and the tokens used. A simulated run never calls Claude.
+
+## Triggers for what AI apps do
+
+Add trigger > AI has three triggers, so a recipe can react when an AI app works in Cuetra:
+
+| Trigger | Fires when | Variables |
+|---|---|---|
+| AI app did something | an AI app used any tool and it worked | `%aiApp%`, `%aiTool%`, `%aiAction%` |
+| AI app was turned away | it asked for something switched off on this page | `%aiApp%`, `%aiTool%`, `%aiAction%`, `%aiSwitch%` |
+| AI app saved a recipe | it created or changed a recipe | `%aiApp%`, `%aiRecipeId%`, `%aiRecipeName%`, `%isNew%` |

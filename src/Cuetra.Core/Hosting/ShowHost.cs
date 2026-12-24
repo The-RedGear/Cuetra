@@ -105,7 +105,7 @@ public sealed class ShowHost : IAsyncDisposable
         };
     }
 
-    Task PublishCuetraAsync(string type, Dictionary<string, object?>? data) =>
+    internal Task PublishCuetraAsync(string type, Dictionary<string, object?>? data) =>
         Bus.PublishAsync(new ShowEvent { Source = "cuetra", Type = type, Data = data ?? new() });
 
     public UserDataPaths Paths { get; }

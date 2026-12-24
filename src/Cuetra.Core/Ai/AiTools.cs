@@ -47,11 +47,14 @@ public sealed class AiTools
         if (!_settings().Allows(tool.Needs))
         {
             _host.Activity.Warn("ai", $"{caller} asked to {Verb(tool)}. Turned away: \"{AiSettings.Label(tool.Needs)}\" is off on Connections > AI assistants.");
+            _ = _host.PublishCuetraAsync(AiEvents.TurnedAway, new() { ["aiApp"] = caller, ["aiTool"] = tool.Name, ["aiAction"] = tool.Title, ["aiSwitch"] = AiSettings.Label(tool.Needs) });
             throw new AiToolException($"Not allowed. The streamer has \"{AiSettings.Label(tool.Needs)}\" turned off in Cuetra (Connections > AI assistants). Ask them to turn it on if they want you to do this.");
         }
         try
         {
-            return await tool.Run(args ?? new JsonObject(), caller, ct).ConfigureAwait(false);
+            var result = await tool.Run(args ?? new JsonObject(), caller, ct).ConfigureAwait(false);
+            _ = _host.PublishCuetraAsync(AiEvents.ToolUsed, new() { ["aiApp"] = caller, ["aiTool"] = tool.Name, ["aiAction"] = tool.Title });
+            return result;
         }
         catch (AiToolException ex)
         {
@@ -260,6 +263,7 @@ public sealed class AiTools
         _host.ReloadRecipes();
         var code = Count(recipe.Steps, s => s.Kind is CSharpStep.KindName or PythonStep.KindName);
         var codeNote = code > 0 ? $" with {code} code step(s)" : "";
+        _ = _host.PublishCuetraAsync(AiEvents.RecipeSaved, new() { ["aiApp"] = caller, ["aiRecipeId"] = recipe.Id, ["aiRecipeName"] = recipe.Name, ["isNew"] = existing is null });
         _host.Activity.Info("ai", existing is null
             ? $"{caller} created the recipe \"{recipe.Name}\"{codeNote}. It starts turned off."
             : $"{caller} changed the recipe \"{recipe.Name}\"{codeNote}.");
