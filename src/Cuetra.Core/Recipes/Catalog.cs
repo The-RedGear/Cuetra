@@ -396,6 +396,8 @@ public static class Catalog
             { Shared = chat, StreamerBotCode = 133 };
         yield return new("chat.first", "Chat", "First Words", "A viewer's first message this session.", TriggerKind.Event, "chat.first")
             { Variables = new[] { "firstWordsGroup" }, Shared = chat, StreamerBotCode = 120 };
+        yield return new("spam.caught", "Chat", "Spam caught", "The spam filter caught a message. It never reaches your other recipes.", TriggerKind.Event, Moderation.SpamFilter.CaughtEvent)
+            { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
             { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")

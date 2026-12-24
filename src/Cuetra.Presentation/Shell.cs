@@ -277,6 +277,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         FirstWords = new FirstWordsViewModel(session, ui);
         var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
+        var spamNode = new NavNode("Spam filter", Glyphs.Warning, new SpamFilterViewModel(session, ui));
         var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
         var groupsNode = new NavNode("Viewer Groups", Glyphs.People, new ViewerGroupsViewModel(session, ui));
         SimulateNode = simulateNode;
@@ -312,7 +313,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
         var live = new NavNode("Live", Glyphs.Live, Live);
         var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, queuesNode, historyNode, simulateNode);
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, viewersPlace, ConnectionsPlace };

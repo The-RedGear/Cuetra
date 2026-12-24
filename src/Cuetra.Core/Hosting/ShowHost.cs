@@ -38,6 +38,8 @@ public sealed class ShowHost : IAsyncDisposable
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
+        Spam = new Moderation.SpamFilter(Paths.Services, Bus, Chat, Groups, Twitch, Activity, time);
+        Chat.Screen = Spam.ScreenAsync;
         Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables)
         {
             Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters"))
@@ -131,6 +133,7 @@ public sealed class ShowHost : IAsyncDisposable
     public IconLibrary Icons { get; }
     public ViewerGroups Groups { get; }
     public FirstWordsService FirstWords { get; }
+    public Moderation.SpamFilter Spam { get; }
 
     /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
     public IconifyClient Iconify { get; set; } = new(SharedHttp);
@@ -200,6 +203,7 @@ public sealed class ShowHost : IAsyncDisposable
         Icons.Reload();
         Groups.Reload();
         FirstWords.Reload();
+        Spam.Reload();
         var problems = recipes.Problems.Select(p => p.File).Distinct().Count();
         var summary = $"Reloaded {recipes.Recipes.Count} recipe(s), {Math.Max(timers, 0)} timer(s), {currencies} currenc{(currencies == 1 ? "y" : "ies")}"
                       + (problems > 0 ? $". {problems} recipe file(s) have problems, see Recipes." : ".");

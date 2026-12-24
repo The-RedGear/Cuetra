@@ -3067,6 +3067,196 @@
             </StackPanel>
         </Grid>
     </DataTemplate>
+    <!-- ===================== Spam filter ===================== -->
+    <DataTemplate DataType="{x:Type vm:SpamFilterViewModel}">
+        <DockPanel Margin="24,18,24,18">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="2,10,0,0" TextWrapping="Wrap" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="330" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Rules -->
+                <Border Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="Turn the whole spam filter on or off" />
+                            <TextBlock Text="Spam filter" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource FlatButton}" views:RowMenu.DropDown="spam.add" Padding="10,3" MinHeight="30" FontSize="13" Margin="0,10,0,0" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                <TextBlock Text="Add rule" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <DataGrid ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" HeadersVisibility="None" RowHeight="36" BorderThickness="0" views:RowMenu.List="spam.rules">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding On}" Value="False">
+                                            <Setter Property="Opacity" Value="0.55" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding CountText}" Width="36" />
+                                <DataGridTemplateColumn Width="58">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+
+                <!-- The open rule -->
+                <Border Grid.Column="2" Style="{StaticResource Panel}" Visibility="{Binding HasSelected, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                    <!-- The tester checks every rule that is on, as the kind of viewer picked. -->
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource RowBrush}" CornerRadius="6" Padding="12,10" Margin="0,12,0,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentList}" ItemsSource="{Binding TryAsChoices}" SelectedIndex="{Binding TryAs}" />
+                                <TextBlock Text="Try a message, as" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0" />
+                            </DockPanel>
+                            <TextBox Text="{Binding TryText, UpdateSourceTrigger=PropertyChanged}" Tag="check out my stream at twitch.tv/somebody" />
+                            <TextBlock x:Name="SpamTry" Text="{Binding TryResult}" TextWrapping="Wrap" FontSize="12.5" Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Selected}">
+                        <StackPanel Margin="0,0,6,0">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold" MinHeight="34" Margin="0,0,14,0" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding KindText, StringFormat=Kind: {0}}" Style="{StaticResource FieldHint}" Margin="0,4,0,0" />
+
+                            <StackPanel Visibility="{Binding ShowWords, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="{Binding WordsLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                <TextBox Text="{Binding Words, UpdateSourceTrigger=PropertyChanged, Delay=300}" AcceptsReturn="True" MinHeight="70" MaxHeight="150"
+                                         VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}" FontSize="12.5" />
+                                <TextBlock Text="{Binding WordsHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Grid Margin="0,12,0,0" Visibility="{Binding ShowThreshold, Converter={StaticResource BoolToVisible}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ThresholdLabel}" Style="{StaticResource FieldLabel}" TextWrapping="Wrap" />
+                                    <TextBox Text="{Binding Threshold, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="90" HorizontalAlignment="Left" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="14,0,0,0" Visibility="{Binding ShowWindow, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="Within, seconds" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding Window, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="90" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="Who it applies to" Style="{StaticResource PanelTitle}" Margin="0,18,0,2" />
+                            <TextBlock Text="A viewer who fits several rows gets the kindest one: a VIP who does not follow is still allowed." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding Audience}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="140" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Who}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" FontSize="13" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedIndex="{Binding Choice}" IsEnabled="{Binding CanChange}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Note}" Style="{StaticResource Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Visibility="{Binding ShowWarnText, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Said to viewers who are only warned (their message is removed, no strike)" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding WarnText, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="@%user%, please don't post that here." />
+                            </StackPanel>
+
+                            <DockPanel Margin="0,18,0,2">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Strikes reset after" Style="{StaticResource Muted}" VerticalAlignment="Center" FontSize="12.5" />
+                                    <TextBox Text="{Binding ResetMinutes, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="54" Margin="8,0" />
+                                    <TextBlock Text="minutes" Style="{StaticResource Muted}" VerticalAlignment="Center" FontSize="12.5" />
+                                </StackPanel>
+                                <TextBlock Text="When caught" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Ladder}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Strike}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" FontSize="13" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding Actions}" SelectedIndex="{Binding ActionIndex}" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0" Visibility="{Binding ShowSeconds, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="70" ToolTip="Seconds, up to 1209600 (two weeks)" />
+                                                    <TextBlock Text="s" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="3" Margin="8,0,0,0">
+                                                    <TextBox Text="{Binding Say, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="Say in chat (optional): @%user%, ..." />
+                                                    <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="Reason your moderators see" Margin="0,4,0,0"
+                                                             Visibility="{Binding ShowReason, Converter={StaticResource BoolToVisible}}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Remove this step" Margin="6,0,0,0" VerticalAlignment="Top"
+                                                        Command="{Binding DataContext.RemoveStep, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Command="{Binding AddStep}" Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Padding="10,2" MinHeight="28" FontSize="12.5" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                    <TextBlock Text="Add a strike" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="%user%, %spamRule%, %spamMatch% and %spamStrike% work in what is said. Recipes can react too: add an event trigger of type Spam caught." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding TryCaught}" Value="True">
+                <Setter TargetName="SpamTry" Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding TryCaught}" Value="False">
+                <Setter TargetName="SpamTry" Property="Foreground" Value="{DynamicResource OkBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:FirstWordsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24">

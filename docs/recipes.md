@@ -141,7 +141,7 @@ A category can have folders, for recipes you want close at hand but out of the w
 | `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
 | `cooldown` | Command triggers: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this command alone, on top of the recipe's cooldown. Kept apart per command. A run needs both to be ready, and a skip uses up neither |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
-| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
+| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
@@ -150,6 +150,8 @@ A category can have folders, for recipes you want close at hand but out of the w
 A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
 
 `chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
+
+`spam.caught` comes from the spam filter (Viewers > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
 
 ## Steps
 

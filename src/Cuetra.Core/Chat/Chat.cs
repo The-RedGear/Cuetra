@@ -122,10 +122,14 @@ public sealed class ChatHub
         get { lock (_gate) return _history.ToArray(); }
     }
 
+    /// <summary>Checked before a message reaches recipes (the spam filter). True means it was caught: recipes never see it.</summary>
+    public Func<ChatMessage, CancellationToken, Task<bool>>? Screen { get; set; }
+
     public async Task IngestAsync(ChatMessage message, CancellationToken ct = default)
     {
         Remember(message);
         if (message.IsSelf) return;
+        if (Screen is { } screen && await screen(message, ct).ConfigureAwait(false)) return;
 
         await _bus.PublishAsync(new ShowEvent
         {
