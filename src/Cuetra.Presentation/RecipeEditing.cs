@@ -1113,7 +1113,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
         Mode = trigger.Mode;
         Location = trigger.Location;
         CaseSensitive = trigger.CaseSensitive;
-        _aliases = string.Join(Mode == CommandMode.Regex ? Environment.NewLine : " ", trigger.Aliases ?? new());
+        // One per line when any alias is a phrase or a pattern; otherwise on one line, separated by spaces.
+        _aliases = string.Join(Mode == CommandMode.Regex || (trigger.Aliases ?? new()).Any(a => a.Contains(' ')) ? Environment.NewLine : " ", trigger.Aliases ?? new());
         if (trigger.Options is { } options)
         {
             Deny = options.Deny;
@@ -1190,7 +1191,12 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     protected override bool TryAccept()
     {
-        var t = new Trigger { Kind = _original.Kind, Enabled = Enabled, IgnoreBots = IgnoreBots };
+        // What this dialog does not edit (the Commands page's name, cooldown, group, icon and color) is kept.
+        var t = new Trigger
+        {
+            Kind = _original.Kind, Enabled = Enabled, IgnoreBots = IgnoreBots,
+            Name = _original.Name, Cooldown = _original.Cooldown, Group = _original.Group, Icon = _original.Icon, Color = _original.Color,
+        };
         if (IsCommand)
         {
             var cmd = Command.Trim();
@@ -1199,7 +1205,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
             t.Location = Location;
             t.CaseSensitive = CaseSensitive;
             t.Command = cmd;
-            var separators = Mode == CommandMode.Regex ? "\r\n" : " ,\r\n\t";
+            // Lines (or commas) separate aliases when there are any, so an alias can be a phrase; else spaces do.
+            var separators = Mode == CommandMode.Regex ? "\r\n" : Aliases.Contains('\n') || Aliases.Contains(',') ? ",\r\n" : " ,\r\n\t";
             var aliases = Aliases.Split(separators.ToCharArray(), StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
             t.Aliases = aliases.Count > 0 ? aliases : null;
             const StringSplitOptions split = StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries;

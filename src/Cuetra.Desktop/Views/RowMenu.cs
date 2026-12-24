@@ -49,6 +49,14 @@ public static class RowMenu
         };
     }
 
+    /// <summary>The nearest element, from <paramref name="start"/> up, that has a list menu key.</summary>
+    static FrameworkElement? NearestList(DependencyObject start)
+    {
+        for (DependencyObject? d = start; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is FrameworkElement fe && GetList(fe) is not null) return fe;
+        return null;
+    }
+
     static IListMenus? FindMenus(DependencyObject start)
     {
         for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
@@ -67,12 +75,15 @@ public static class RowMenu
 
     static void OnListChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not FrameworkElement el || e.NewValue is not string) return;
+        // Bound keys (a group header's "group:Name") change; the handler is attached once and reads the key when it opens.
+        if (d is not FrameworkElement el || e.NewValue is not string || e.OldValue is string) return;
         el.ContextMenu ??= new ContextMenu();
         el.ContextMenuOpening += (s, args) =>
         {
             if (args.OriginalSource is DependencyObject src && FindRowElement(src) is not null) return; // the row handles it
-            var menu = (el.DataContext as IListMenus)?.ListMenu(GetList(el) ?? "");
+            if (args.OriginalSource is DependencyObject from && NearestList(from) is { } owner && !ReferenceEquals(owner, el)) return; // an inner list area, like a group header
+            // The nearest page with list menus: the list's own, or for a group header, the page around it.
+            var menu = FindMenus(el)?.ListMenu(GetList(el) ?? "");
             if (!Fill(el.ContextMenu, menu)) args.Handled = true;
         };
     }

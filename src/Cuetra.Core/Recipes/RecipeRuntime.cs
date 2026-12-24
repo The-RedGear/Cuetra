@@ -52,6 +52,10 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public CommandCounters Counters { get; init; } = new();
     public static string CounterKey(string recipeId, Trigger t) => recipeId + ":" + (t.Options?.Id ?? t.Command);
 
+    /// <summary>How many times a command has run: its %counter% now, without counting a use.</summary>
+    public long TimesUsed(string recipeId, Trigger t) =>
+        Math.Max(0, Counters.Update(CounterKey(recipeId, t) + ":total", "all", t.Options?.PersistCounter == true, preview: true) - 1);
+
     Dictionary<string, object?> Count(string recipeId, Trigger? t, ShowEvent ev, Dictionary<string, object?> vars, bool preview)
     {
         if (t?.Kind != TriggerKind.Command) return vars;
@@ -174,7 +178,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: command permission denied for {who}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
                     continue;
                 }
-                if (!PassCooldown(recipe, ev, out var wait))
+                if (!PassCooldowns(recipe, trigger, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
                     if (trigger.Kind == TriggerKind.Command) TellCooldown(recipe, trigger, ev, wait);
@@ -288,30 +292,43 @@ public sealed class RecipeRuntime : IAsyncDisposable
             await Task.WhenAll(_inFlight.Values.ToArray()).ConfigureAwait(false);
     }
 
-    bool PassCooldown(Recipe recipe, ShowEvent ev, out TimeSpan wait)
+    /// <summary>Where a command's own cooldown is kept, apart from its recipe's.</summary>
+    static string CommandCooldownKey(string recipeId, Trigger t) => "command|" + CounterKey(recipeId, t);
+
+    /// <summary>
+    /// Checks the recipe's cooldown and, for a command, the command's own, then stamps both only when
+    /// both pass, so a command on cooldown never uses up its recipe's cooldown (or the other way round).
+    /// </summary>
+    bool PassCooldowns(Recipe recipe, Trigger trigger, ShowEvent ev, out TimeSpan wait)
     {
         wait = TimeSpan.Zero;
-        var cd = recipe.Cooldown;
-        if (cd is null || (cd.GlobalSeconds <= 0 && cd.UserSeconds <= 0)) return true;
-        if (cd.ModsBypass && ev.Actor is { } a && (a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster))) return true;
+        var checks = new List<(string Key, Cooldown Cd)>(2);
+        void Add(string key, Cooldown? cd)
+        {
+            if (cd is null || (cd.GlobalSeconds <= 0 && cd.UserSeconds <= 0)) return;
+            if (cd.ModsBypass && ev.Actor is { } a && (a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster))) return;
+            checks.Add((key, cd));
+        }
+        Add(recipe.Id, recipe.Cooldown);
+        if (trigger.Kind == TriggerKind.Command) Add(CommandCooldownKey(recipe.Id, trigger), trigger.Cooldown);
+        if (checks.Count == 0) return true;
 
         var now = _time.GetUtcNow();
         var viewer = ev.Actor is null ? null : $"{ev.Actor.Platform}:{ev.Actor.UserId}";
         lock (_cooldownGate)
         {
-            if (cd.GlobalSeconds > 0 && _globalCooldown.TryGetValue(recipe.Id, out var g) && now < g)
+            foreach (var (key, cd) in checks)
             {
-                wait = g - now;
-                return false;
+                if (cd.GlobalSeconds > 0 && _globalCooldown.TryGetValue(key, out var g) && now < g && g - now > wait) wait = g - now;
+                if (cd.UserSeconds > 0 && viewer is not null && _userCooldown.TryGetValue((key, viewer), out var u) && now < u && u - now > wait) wait = u - now;
             }
-            if (cd.UserSeconds > 0 && viewer is not null && _userCooldown.TryGetValue((recipe.Id, viewer), out var u) && now < u)
-            {
-                wait = u - now;
-                return false;
-            }
+            if (wait > TimeSpan.Zero) return false;
             // Stamp inside the lock so two messages in the same instant cannot both pass.
-            if (cd.GlobalSeconds > 0) _globalCooldown[recipe.Id] = now.AddSeconds(cd.GlobalSeconds);
-            if (cd.UserSeconds > 0 && viewer is not null) _userCooldown[(recipe.Id, viewer)] = now.AddSeconds(cd.UserSeconds);
+            foreach (var (key, cd) in checks)
+            {
+                if (cd.GlobalSeconds > 0) _globalCooldown[key] = now.AddSeconds(cd.GlobalSeconds);
+                if (cd.UserSeconds > 0 && viewer is not null) _userCooldown[(key, viewer)] = now.AddSeconds(cd.UserSeconds);
+            }
             return true;
         }
     }

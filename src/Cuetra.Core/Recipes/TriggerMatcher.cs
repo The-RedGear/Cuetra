@@ -62,8 +62,10 @@ internal static class TriggerMatcher
         return Result.Yes with { Hit = hit };
     }
 
-    static bool SourceMatches(string? wanted, string actual) =>
-        string.IsNullOrWhiteSpace(wanted) || wanted == "*" || string.Equals(wanted, actual, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Empty or * is any platform; "twitch,kick" is either of them.</summary>
+    internal static bool SourceMatches(string? wanted, string actual) =>
+        string.IsNullOrWhiteSpace(wanted) || wanted == "*" ||
+        wanted.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(w => w == "*" || string.Equals(w, actual, StringComparison.OrdinalIgnoreCase));
 
     internal static string FirstWord(string text)
     {

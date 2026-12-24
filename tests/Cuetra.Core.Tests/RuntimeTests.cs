@@ -149,6 +149,39 @@ public class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_command_has_its_own_cooldown_and_never_uses_up_the_recipes()
+    {
+        var recipe = Make.Command("two", "!a", Make.Step("chat.send", ("text", "%command%")));
+        recipe.Triggers[0].Cooldown = new Cooldown { GlobalSeconds = 60 };
+        recipe.Triggers.Add(new Trigger { Kind = TriggerKind.Command, Command = "!b" });
+        recipe.Cooldown = new Cooldown { UserSeconds = 5 };
+        _runtime.Load(new[] { recipe });
+
+        await Chat("alice", "!a");
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await Chat("bob", "!a");     // !a's own cooldown: skipped
+        await Chat("bob", "!b");     // the recipe's cooldown was not used up by the skip, and !b has none of its own
+        Assert.Equal(new[] { "!a", "!b" }, _twitch.Sent.Select(s => s.Text));
+        Assert.True(Make.HasActivity(_log, "on cooldown for 54s more"));
+
+        _time.Advance(TimeSpan.FromSeconds(55));
+        await Chat("bob", "!a");
+        Assert.Equal(3, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task A_command_can_listen_on_several_platforms()
+    {
+        _runtime.Load(new[] { Make.Command("p", "!p", Make.Step("log", ("message", "ran on %eventSource%"))) });
+        _runtime.Recipes.Single().Triggers[0].Source = "twitch, kick";
+        foreach (var source in new[] { "kick", "youtube", "twitch" })
+            await _runtime.HandleEventAsync(new ShowEvent { Source = source, Type = EventTypes.ChatMessage, Actor = Make.Viewer("ava"), Channel = "c", Text = "!p" });
+        await _runtime.DrainAsync();
+        Assert.Equal(2, _log.Snapshot().Count(e => e.Message.StartsWith("ran on")));
+        Assert.DoesNotContain(_log.Snapshot(), e => e.Message == "ran on youtube");
+    }
+
+    [Fact]
     public async Task Bots_are_ignored_by_default()
     {
         _runtime.Load(new[] { Make.Command("hi", "!hi", Make.Step("chat.send", ("text", "x"))) });

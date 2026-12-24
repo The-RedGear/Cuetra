@@ -133,11 +133,13 @@ A category can have folders, for recipes you want close at hand but out of the w
 |---|---|
 | `kind` | `command`, `event` or `timer` |
 | `enabled` | Default true. A turned-off trigger is kept but never fires |
-| `command`, `aliases` | Try the command first, then aliases in list order. All use the same settings. |
+| `command`, `aliases` | Try the command first, then aliases in list order. All use the same settings. In Basic mode a command may be a phrase with spaces, like `buy followers` |
 | `mode` | `basic` (default): one literal word. `regex`: a .NET pattern per entry, up to 512 characters each. In the editor, separate Basic aliases with spaces or commas and Regex aliases with new lines. Invalid patterns block saving. Empty matches and timeouts (50 ms per match attempt) do not fire. |
 | `location` | `start` (default): first whole word for Basic, anchored prefix for Regex. `exact`: entire trimmed message. `anywhere`: substring anywhere in the trimmed message. |
 | `caseSensitive` | `false` by default. Set `true` to distinguish `!Hi` from `!hi`. |
-| `source` | Platform, for example `twitch`. Empty or `*` means any |
+| `source` | Platform, for example `twitch`, or several separated by commas, like `twitch,kick`. Empty or `*` means any |
+| `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
+| `cooldown` | Command triggers: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this command alone, on top of the recipe's cooldown. Kept apart per command. A run needs both to be ready, and a skip uses up neither |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |

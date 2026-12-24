@@ -228,9 +228,9 @@ public class StepEditingTests
             ui.Answers.Enqueue(dlg =>
             {
                 var e = (TriggerEditorDialog)dlg;
-                e.Command = "!hey there";
+                e.Command = "!";
                 e.Ok.Execute(null);
-                Assert.Contains("without spaces", e.Error);
+                Assert.Contains("Type the command", e.Error);
                 e.Command = "!hey";
                 e.Aliases = "!yo, !sup";
                 e.ModOnly = true;

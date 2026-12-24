@@ -137,6 +137,15 @@ public enum TriggerKind
 
 public sealed class Trigger
 {
+    /// <summary>Command triggers, display only: a name for the Commands page, like "Spam bot catcher". Empty shows the command.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// Command triggers: a cooldown for this command alone, on top of the recipe's own. Null or zero
+    /// seconds means none. Kept apart per command, so !hi and !hello on one recipe cool down separately.
+    /// </summary>
+    public Cooldown? Cooldown { get; set; }
+
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
 

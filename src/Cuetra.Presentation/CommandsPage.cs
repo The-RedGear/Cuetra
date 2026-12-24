@@ -1,0 +1,310 @@
+using System.Collections.ObjectModel;
+using Cuetra.Core.Recipes;
+
+namespace Cuetra.Presentation;
+
+/// <summary>One chat command on the Commands page: a command trigger of a recipe.</summary>
+public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigger, string Recipe, bool RecipeEnabled,
+    string Roles, string Cooldown, string Platform, long Used, ListLook Look, IconImage Image)
+{
+    public string Command => Trigger.Command ?? "";
+    /// <summary>The name if it has one, else the command.</summary>
+    public string Title => string.IsNullOrWhiteSpace(Trigger.Name) ? Command : Trigger.Name!;
+    public bool HasName => !string.IsNullOrWhiteSpace(Trigger.Name);
+    public string Aliases => string.Join("  ", Trigger.Aliases ?? new());
+    public bool On => Trigger.Enabled;
+    /// <summary>Kept for the Enabled column style: red text when it cannot run.</summary>
+    public bool Enabled => Trigger.Enabled && RecipeEnabled;
+    public string RecipeText => RecipeEnabled ? Recipe : Recipe + " (turned off)";
+    public string Group => Look.Group ?? "";
+    public string? Color => Look.Color;
+}
+
+/// <summary>
+/// Commands page: every chat command your recipes answer, grouped, with its own editor. New command
+/// makes one (and a recipe for it if you want), double-click edits, right-click anywhere for more.
+/// </summary>
+public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
+{
+    /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
+    static readonly string CommandGlyph = Glyphs.ForIcon("chat");
+    readonly AppSession _s;
+    readonly IShellServices _ui;
+    readonly ShellViewModel _shell;
+    readonly NavNode _recipesNode;
+    string _filter = "";
+    string? _message;
+
+    public CommandsViewModel(AppSession s, IShellServices ui, ShellViewModel shell, NavNode recipesNode)
+    {
+        _s = s;
+        _ui = ui;
+        _shell = shell;
+        _recipesNode = recipesNode;
+        s.Host.RecipesReloaded += _ => ui.Post(Refresh);
+        OpenRecipe = new RelayCommand(p => { if (p is CommandRow row) GoToRecipe(row.RecipeId); });
+        Edit = new RelayCommand(p => { if (p is CommandRow row) EditCommand(row); });
+        Toggle = new RelayCommand(p => { if (p is CommandRow row) SetOn(row, !row.On); });
+        NewCommand = new RelayCommand(() => Create(null));
+        Refresh();
+    }
+
+    public override string Title => "Commands";
+    public override string? Subtitle => "Every chat command your recipes answer. Double-click one to edit it, right-click for more.";
+    public ObservableCollection<CommandRow> Items { get; } = new();
+    public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
+    public RelayCommand OpenRecipe { get; }
+    public RelayCommand Edit { get; }
+    public RelayCommand Toggle { get; }
+    public RelayCommand NewCommand { get; }
+    string _summary = "";
+    public string Summary { get => _summary; private set => Set(ref _summary, value); }
+
+    /// <summary>What the last change did, or why it did not save.</summary>
+    public string? Message { get => _message; private set => Set(ref _message, value); }
+
+    static string Seconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60}m" : $"{s}s";
+
+    static string CooldownText(Cooldown? own, Cooldown? recipe)
+    {
+        var cd = own is { } c && (c.GlobalSeconds > 0 || c.UserSeconds > 0) ? own : recipe;
+        if (cd is null || cd.GlobalSeconds <= 0 && cd.UserSeconds <= 0) return "";
+        var parts = new List<string>();
+        if (cd.GlobalSeconds > 0) parts.Add(Seconds(cd.GlobalSeconds));
+        if (cd.UserSeconds > 0) parts.Add(Seconds(cd.UserSeconds) + " each");
+        return string.Join(", ", parts);
+    }
+
+    static string WhoText(Trigger t)
+    {
+        var o = t.Options;
+        var names = (o?.Groups ?? new()).Concat((o?.Users ?? new()).Select(u => "@" + u.TrimStart('@'))).ToList();
+        if (names.Count == 0 && t.Roles is { Count: > 0 } roles) names = roles.ToList();
+        if (names.Count == 0) return "Everyone";
+        var list = names.Count <= 2 ? string.Join(", ", names) : $"{names[0]} and {names.Count - 1} more";
+        return o?.Deny == true ? "All but " + list : list;
+    }
+
+    void Refresh()
+    {
+        Items.Clear();
+        var f = _filter.Trim();
+        var runtime = _s.Host.Runtime;
+        var rows = new List<CommandRow>();
+        foreach (var r in runtime.Recipes)
+            for (var i = 0; i < r.Triggers.Count; i++)
+            {
+                var t = r.Triggers[i];
+                if (t.Kind != TriggerKind.Command || t.Command is null) continue;
+                long used;
+                try { used = runtime.TimesUsed(r.Id, t); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { used = 0; }
+                var row = new CommandRow(r.Id, i, t, r.Name, r.Enabled, WhoText(t), CooldownText(t.Cooldown, r.Cooldown),
+                    string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : string.Join(", ", t.Source.Split(',').Select(x => x.Trim() switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", var o => o })),
+                    used, ListLook.Of(t.Group, t.Icon, t.Color), ListLooks.Image(t.Icon, CommandGlyph, _s));
+                if (f.Length == 0 || row.Command.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Title.Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || row.Recipe.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Group.Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || row.Aliases.Contains(f, StringComparison.OrdinalIgnoreCase))
+                    rows.Add(row);
+            }
+        foreach (var row in ListLooks.Sorted(rows.OrderBy(r => r.Command, StringComparer.OrdinalIgnoreCase), r => r.Look.Group)) Items.Add(row);
+        var all = runtime.Recipes.SelectMany(r => r.Triggers.Where(t => t.Kind == TriggerKind.Command && t.Command is not null).Select(t => t.Enabled && r.Enabled)).ToList();
+        var off = all.Count(on => !on);
+        Summary = (all.Count == 1 ? "1 command" : $"{all.Count} commands") + (off > 0 ? $", {off} off" : "");
+    }
+
+    void GoToRecipe(string recipeId)
+    {
+        _shell.Recipes.Filter = "";
+        _shell.Recipes.Selected = _shell.Recipes.Items.FirstOrDefault(r => r.Id == recipeId);
+        _shell.Go(_recipesNode);
+    }
+
+    IReadOnlyList<(string Id, string Name, Trigger Trigger)> OthersThan(CommandRow? row) =>
+        _s.Host.Runtime.Recipes.SelectMany(r => r.Triggers.Select((t, i) => (r, t, i)))
+            .Where(x => x.t.Kind == TriggerKind.Command && !(row is not null && x.r.Id == row.RecipeId && x.i == row.TriggerIndex) && x.r.Enabled)
+            .Select(x => (x.r.Id, x.r.Name, x.t)).ToList();
+
+    CommandEditorDialog Editor(Trigger t, string? recipeId, CommandRow? row, bool isNew) =>
+        new(t, recipeId, _s.Host.Runtime.Recipes.Select(r => (r.Id, r.Name)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+            Items.Select(i => i.Group), _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0);
+
+    /// <summary>Loads the recipe from disk, changes it, saves it and reloads. Problems show on the page and in Activity.</summary>
+    bool Change(string recipeId, string what, Action<Recipe> change)
+    {
+        try
+        {
+            var recipe = _s.Host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
+                ?? throw new InvalidOperationException("its recipe is not there any more. It may have been deleted.");
+            change(recipe);
+            var issues = _s.Host.Store.Validate(recipe);
+            if (issues.Count > 0) throw new InvalidOperationException(string.Join(" ", issues));
+            _s.Host.Store.Save(recipe);
+            _s.Host.ReloadRecipes();
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Message = $"Could not {what}: {ex.Message}";
+            _s.Host.Activity.Error("ui", Message);
+            return false;
+        }
+    }
+
+    /// <summary>The trigger at the row's place, checked to still be the same command.</summary>
+    static Trigger At(Recipe recipe, CommandRow row) =>
+        row.TriggerIndex < recipe.Triggers.Count && recipe.Triggers[row.TriggerIndex] is { Kind: TriggerKind.Command } t && string.Equals(t.Command, row.Command, StringComparison.Ordinal)
+            ? t : throw new InvalidOperationException($"{recipe.Name} changed since the list was drawn. Try again.");
+
+    internal void EditCommand(CommandRow row)
+    {
+        var dialog = Editor(row.Trigger, row.RecipeId, row, isNew: false);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var t = dialog.Result!;
+        if (dialog.ResultRecipeId == row.RecipeId)
+        {
+            if (Change(row.RecipeId, $"save {row.Command}", r => { At(r, row); r.Triggers[row.TriggerIndex] = t; })) Message = $"Saved {t.Command}.";
+            return;
+        }
+        // Moving to another recipe (or a new one): add it there first, then take it off the old one.
+        if (!AddTo(dialog.ResultRecipeId, t, dialog.Name)) return;
+        if (Change(row.RecipeId, $"take {row.Command} off {row.Recipe}", r => { At(r, row); r.Triggers.RemoveAt(row.TriggerIndex); }))
+            Message = $"Saved {t.Command}. It now runs {RecipeName(dialog.ResultRecipeId) ?? "its new recipe"}.";
+    }
+
+    string? RecipeName(string? id) => id is null ? null : _s.Host.Runtime.Find(id)?.Name;
+
+    /// <summary>Adds the command to a recipe; a null id makes a recipe for it, turned on, named after it.</summary>
+    bool AddTo(string? recipeId, Trigger t, string name)
+    {
+        if (recipeId is not null) return Change(recipeId, $"add {t.Command}", r => r.Triggers.Add(t));
+        try
+        {
+            var title = name.Trim().Length > 0 ? name.Trim() : t.Command!.TrimStart('!');
+            if (title.Length == 0) title = "New command";
+            var made = _s.Host.Store.Create(char.ToUpperInvariant(title[0]) + title[1..], t.Group, _s.Host.Runtime.Recipes.Select(r => r.Id));
+            made.Triggers.Add(t);
+            made.Enabled = true;
+            _s.Host.Store.Save(made);
+            _s.Host.ReloadRecipes();
+            Message = $"Made {t.Command} and a recipe for it, {made.Name}. It writes to Activity for now: right-click the command and pick Open recipe to add what it does.";
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Message = $"Could not make a recipe for {t.Command}: {ex.Message}";
+            _s.Host.Activity.Error("ui", Message);
+            return false;
+        }
+    }
+
+    internal void Create(string? group, Trigger? copyOf = null, string? recipeId = null)
+    {
+        var start = copyOf is null ? new Trigger { Kind = TriggerKind.Command, Command = "!", Group = group }
+            : new Trigger
+            {
+                Kind = TriggerKind.Command, Command = copyOf.Command, Aliases = copyOf.Aliases?.ToList(), Mode = copyOf.Mode, Location = copyOf.Location,
+                CaseSensitive = copyOf.CaseSensitive, IgnoreBots = copyOf.IgnoreBots, Source = copyOf.Source, Roles = copyOf.Roles?.ToList(),
+                Name = copyOf.Name is { } n ? n + " copy" : null, Group = copyOf.Group, Icon = copyOf.Icon, Color = copyOf.Color,
+                Cooldown = copyOf.Cooldown is { } c ? new Cooldown { GlobalSeconds = c.GlobalSeconds, UserSeconds = c.UserSeconds, ModsBypass = c.ModsBypass } : null,
+                Options = copyOf.Options is { } o ? new CommandOptions { Deny = o.Deny, Users = o.Users.ToList(), Groups = o.Groups.ToList(), PersistCounter = o.PersistCounter, PersistUserCounter = o.PersistUserCounter } : null,
+            };
+        if (start.Command == "!") start.Command = "";
+        var dialog = Editor(start, recipeId, null, isNew: true);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var t = dialog.Result!;
+        if (AddTo(dialog.ResultRecipeId, t, dialog.Name) && dialog.ResultRecipeId is not null) Message = $"Made {t.Command}. It runs {RecipeName(dialog.ResultRecipeId)}.";
+    }
+
+    void SetOn(CommandRow row, bool on)
+    {
+        if (Change(row.RecipeId, $"turn {(on ? "on" : "off")} {row.Command}", r => At(r, row).Enabled = on))
+            Message = on && !row.RecipeEnabled ? $"Turned on {row.Command}, but its recipe {row.Recipe} is off, so it still will not run." : $"Turned {(on ? "on" : "off")} {row.Command}.";
+    }
+
+    void Delete(CommandRow row)
+    {
+        var confirm = new ConfirmDialog($"Delete {row.Command}?", $"Takes {row.Command} off the recipe {row.Recipe}. The recipe and its steps stay.", "Delete command");
+        _ui.ShowDialog(confirm);
+        if (!confirm.Accepted) return;
+        if (Change(row.RecipeId, $"delete {row.Command}", r => { At(r, row); r.Triggers.RemoveAt(row.TriggerIndex); })) Message = $"Deleted {row.Command}.";
+    }
+
+    void ResetCounters(CommandRow row)
+    {
+        try
+        {
+            var key = RecipeRuntime.CounterKey(row.RecipeId, row.Trigger);
+            _s.Host.Runtime.Counters.Update(key + ":total", null, false);
+            _s.Host.Runtime.Counters.Update(key + ":users", null, false);
+            Message = $"Reset the counters of {row.Command}.";
+            Refresh();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = $"Could not reset the counters: {ex.Message}"; }
+    }
+
+    void RenameGroup(string group)
+    {
+        var prompt = new PromptDialog($"Rename {group}", "Group name", group, "Rename", t => ListLooks.CheckGroupName(t));
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        SetGroup(group, prompt.Text.Trim());
+    }
+
+    void SetGroup(string group, string? to)
+    {
+        foreach (var byRecipe in Items.Where(i => string.Equals(i.Group, group, StringComparison.OrdinalIgnoreCase)).GroupBy(i => i.RecipeId).ToList())
+        {
+            var rows = byRecipe.ToList();
+            if (!Change(byRecipe.Key, $"move the commands of {group}", r => { foreach (var row in rows) At(r, row).Group = to; })) return;
+        }
+        Message = to is null ? $"Took the commands out of {group}." : $"Renamed {group} to {to}.";
+    }
+
+    internal void SaveLook(CommandRow row, ListLook look)
+    {
+        if (!Change(row.RecipeId, $"change how {row.Command} is listed", r => { var t = At(r, row); (t.Group, t.Icon, t.Color) = (look.Group, look.Icon, look.Color); }))
+            throw new InvalidOperationException(Message ?? "it did not save.");
+        Message = null;
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row switch
+    {
+        CommandRow c => new[]
+        {
+            MenuEntry.Do("Edit command...", () => EditCommand(c), Glyphs.Edit),
+            MenuEntry.Do("Open recipe", () => GoToRecipe(c.RecipeId), Glyphs.Recipes),
+            MenuEntry.Do("Duplicate...", () => Create(c.Look.Group, c.Trigger, c.RecipeId), Glyphs.Copy),
+            MenuEntry.Do(c.On ? "Turn off" : "Turn on", () => SetOn(c, !c.On), c.On ? "\uE769" : Glyphs.Play),
+        }
+        .Concat(ListLooks.Entries(c.Command, c.Look, Items.Select(i => i.Look.Group), CommandGlyph, _s, _ui, look => SaveLook(c, look), m => Message = m))
+        .Concat(new[]
+        {
+            MenuEntry.Separator,
+            MenuEntry.Do("Copy command", () => _ui.CopyText(c.Command), Glyphs.Copy),
+            MenuEntry.Do("Reset counters", () => ResetCounters(c), Glyphs.Reload),
+            MenuEntry.Do("Delete command...", () => Delete(c), Glyphs.Delete),
+        }).ToArray(),
+        _ => null,
+    };
+
+    /// <summary>"commands": the empty space of the list. "group:Name": a group header.</summary>
+    public IReadOnlyList<MenuEntry>? ListMenu(string key)
+    {
+        if (key.StartsWith("group:", StringComparison.Ordinal) && key[6..] is { Length: > 0 } group)
+            return new[]
+            {
+                MenuEntry.Do("Add command here...", () => Create(group), Glyphs.Add),
+                MenuEntry.Do("Rename group...", () => RenameGroup(group), Glyphs.Edit),
+                MenuEntry.Do("Take them out of the group", () => SetGroup(group, null), Glyphs.Category),
+            };
+        if (key == "commands")
+            return new[]
+            {
+                MenuEntry.Do("New command...", () => Create(null), Glyphs.Add),
+                MenuEntry.Do("Clear the filter", () => Filter = "", Glyphs.Filter, enabled: _filter.Length > 0),
+            };
+        return null;
+    }
+}

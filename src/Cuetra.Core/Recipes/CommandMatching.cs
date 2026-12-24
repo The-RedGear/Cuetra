@@ -28,7 +28,7 @@ public static class CommandMatching
             if (string.IsNullOrWhiteSpace(word)) return "Enter a command and remove blank aliases.";
             if (t.Mode == CommandMode.Basic)
             {
-                if (word.Any(char.IsWhiteSpace)) return "Enter each Basic command or alias as one word, without spaces.";
+                if (word.Contains('\n') || word.Contains('\r') || word.Contains('\t')) return "Put each command on its own line.";
                 continue;
             }
             if (word.Length > 512) return "Keep each command regex under 513 characters.";
@@ -37,6 +37,9 @@ public static class CommandMatching
         }
         return null;
     }
+
+    /// <summary>For the command editor's tester: what a chat line would match, and the rest of the line (%rawInput%). Null: no match.</summary>
+    public static (string Command, string Input)? Test(Trigger t, string text) => Find(t, text) is { } hit ? (hit.Command, hit.Input) : null;
 
     internal static Hit? Find(Trigger t, string text)
     {
