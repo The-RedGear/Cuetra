@@ -130,7 +130,7 @@ public class EditorDialogTests
         var (session, shell, _, d) = await Open();
         using (d) await using (session)
         {
-            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Queues").Page;
+            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Queues").Page;
             var runtime = session.Host.Runtime;
             queues.PauseAll.Execute(null);
             Assert.True(runtime.IsPaused("default"));
@@ -161,7 +161,7 @@ public class EditorDialogTests
             var r = session.Host.Runtime.Find("hello")!;
             Assert.True(r.AlwaysRun && r.Random && r.Concurrent && r.ExcludeFromHistory);
 
-            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Queues").Page;
+            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Queues").Page;
             await session.Host.Runtime.RunAsync("hello", simulated: true);
             await Until(() => queues.Items.Any(q => q.Name == "default"));
             queues.MenuFor(queues.Items.Single(q => q.Name == "default"))!.Click("Pause");

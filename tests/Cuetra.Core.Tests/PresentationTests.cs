@@ -16,11 +16,11 @@ public class PresentationTests
             shell.OpenConnections.Execute(null);
             var hub = Assert.IsType<HubViewModel>(shell.Current);
             var meld = hub.Items.Single(i => i.Title == "Meld Studio").Target;
-            Assert.Contains(meld, shell.Nav.Single(n => n.Title == "Platforms").Children);
+            Assert.Contains(meld, shell.Nav.Single(n => n.Title == "Connections").Children);
             shell.Go(meld);
             Assert.Same(session.Meld, shell.Current);
             var obs = hub.Items.Single(i => i.Title == "OBS Studio").Target;
-            Assert.Contains(obs, shell.Nav.Single(n => n.Title == "Platforms").Children);
+            Assert.Contains(obs, shell.Nav.Single(n => n.Title == "Connections").Children);
             shell.Go(obs);
             Assert.Same(session.Obs, shell.Current);
             Assert.Same(shell.Settings.Obs, shell.Current);
@@ -107,51 +107,155 @@ public class PresentationTests
     }
 
     [Fact]
-    public async Task Sidebar_has_groups_with_hub_pages()
+    public async Task Rail_has_five_places_and_remembers_the_page_you_had_open()
     {
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Home", "Recipes & Queues", "Commands", "Platforms", "Services", "Viewers" }, shell.Nav.Select(n => n.Title));
-            var recipes = shell.Nav.Single(n => n.Title == "Recipes & Queues");
-            Assert.Equal(new[] { "Recipes", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
-            Assert.Same(session.Streamlabs, shell.Nav.Single(n => n.Title == "Platforms").Children.Single(n => n.Title == "Streamlabs Desktop").Page);
-            Assert.Equal(new[] { "Timers", "First Words", "Browser alerts", "Currencies", "Console" }, shell.Nav.Single(n => n.Title == "Services").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Live", "Recipes", "Viewers", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
+            var recipes = shell.Nav.Single(n => n.Title == "Recipes");
+            Assert.Equal(new[] { "Recipes", "Commands", "Timers", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Viewers", "Viewer Groups", "Currencies", "First Words" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
+            Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
+            // Connections come in two kinds, labelled the same in the tabs and on the overview.
+            Assert.Equal(new[] { null, "Platforms", "Services", null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            shell.OpenConnections.Execute(null);
+            var overview = Assert.IsType<HubViewModel>(shell.Current);
+            Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);
+            Assert.Equal("Services", overview.Items.Single(i => i.Title == "OBS Studio").SectionBefore);
+            Assert.Contains("Where you stream", overview.Items.Single(i => i.Title == "Twitch").SectionText);
+            shell.Navigate.Execute(shell.LiveNode);
+
+            // Live is one page: no list next to the rail.
+            Assert.Same(shell.Home, shell.Current);
+            Assert.False(shell.HasPlacePages);
+
+            // A place opens its first page and shows its pages next to the rail.
             shell.Navigate.Execute(recipes);
-            Assert.True(recipes.IsExpanded);
-            var hub = Assert.IsType<HubViewModel>(shell.Current);
-            Assert.Equal(4, hub.Items.Count);
+            Assert.Same(shell.Recipes, shell.Current);
+            Assert.True(shell.HasPlacePages);
+            Assert.Same(recipes, shell.Place);
+            Assert.True(recipes.IsSelected);
+            Assert.True(recipes.Children[0].IsSelected);
 
-            shell.Navigate.Execute(recipes); // clicking an open group folds it
-            Assert.False(recipes.IsExpanded);
-
-            var timers = shell.Nav.Single(n => n.Title == "Services").Children.Single(c => c.Title == "Timers");
+            // Going to another page in it, leaving, and coming back lands on that page again.
+            var timers = recipes.Children.Single(c => c.Title == "Timers");
             shell.Navigate.Execute(timers);
             Assert.IsType<TimersViewModel>(shell.Current);
             Assert.True(timers.IsSelected);
-            Assert.True(shell.Nav.Single(n => n.Title == "Services").IsExpanded);
-            Assert.False(shell.Nav[0].IsSelected);
-
-            // One group open at a time, so the sidebar never needs scrolling.
-            shell.Navigate.Execute(shell.Nav.Single(n => n.Title == "Platforms"));
-            Assert.Equal(new[] { "Platforms" }, shell.Nav.Where(n => n.IsExpanded).Select(n => n.Title));
-            shell.Go(shell.SimulateNode);
-            Assert.Equal(new[] { "Recipes & Queues" }, shell.Nav.Where(n => n.IsExpanded).Select(n => n.Title));
-            shell.Navigate.Execute(shell.Nav[0]);
-            Assert.Empty(shell.Nav.Where(n => n.IsExpanded));
+            Assert.False(recipes.Children[0].IsSelected);
+            shell.Navigate.Execute(shell.LiveNode);
+            Assert.False(recipes.IsSelected);
+            shell.Navigate.Execute(recipes);
+            Assert.IsType<TimersViewModel>(shell.Current);
+            Assert.True(timers.IsSelected && recipes.IsSelected);
         }
     }
 
     [Fact]
-    public async Task Chat_and_activity_open_in_their_own_windows()
+    public async Task Ctrl_K_finds_pages_actions_recipes_and_tests()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var search = shell.Search;
+            search.Open();
+            Assert.True(search.IsOpen);
+            Assert.Equal("", search.Query);
+            Assert.DoesNotContain(search.Results, i => i.Kind == "Recipe"); // an empty box shows places and actions, not every recipe
+            Assert.Equal(0, search.SelectedIndex);
+
+            search.Query = "run hist";
+            Assert.Equal("Run History", search.Results[0].Title);
+            search.RunSelected.Execute(null);
+            Assert.False(search.IsOpen);
+            Assert.IsType<RunHistoryViewModel>(shell.Current);
+            Assert.True(shell.Nav.Single(n => n.Title == "Recipes").IsSelected);
+
+            // Initials and letters in order both find things.
+            search.Open();
+            search.Query = "rh";
+            Assert.Equal("Run History", search.Results[0].Title);
+
+            // Recipes are found by name and open selected.
+            var recipe = shell.Recipes.Items.First();
+            search.Query = recipe.Name;
+            var hit = search.Results.First(i => i.Kind == "Recipe");
+            search.RunItem.Execute(hit);
+            Assert.Same(shell.Recipes, shell.Current);
+            Assert.Same(recipe, shell.Recipes.Selected);
+
+            // Arrow keys wrap, nonsense says so.
+            search.Open();
+            search.Query = "settings";
+            var count = search.Results.Count;
+            search.Previous.Execute(null);
+            Assert.Equal(count - 1, search.SelectedIndex);
+            search.Next.Execute(null);
+            Assert.Equal(0, search.SelectedIndex);
+            search.Query = "zzqqxx";
+            Assert.Empty(search.Results);
+            Assert.Equal("Nothing matches \"zzqqxx\".", search.NoResults);
+            search.Close.Execute(null);
+            Assert.False(search.IsOpen);
+
+            // Actions run from it.
+            search.Open();
+            search.Query = "show activity";
+            search.RunSelected.Execute(null);
+            Assert.True(shell.ActivityOpen);
+        }
+    }
+
+    [Theory]
+    [InlineData("Run History", "run", 0)]
+    [InlineData("Run History", "hist", 1)]
+    [InlineData("Run History", "un hi", 2)]
+    [InlineData("Run History", "rh", 3)]
+    [InlineData("Run History", "rnhy", 4)]
+    [InlineData("Run History", "xyz", -1)]
+    public void Search_ranks_start_then_word_then_anywhere_then_initials_then_letters(string title, string query, int score) =>
+        Assert.Equal(score, CommandPalette.Score(title, query));
+
+    [Fact]
+    public void Live_needs_a_connected_app_that_is_streaming()
+    {
+        Assert.Null(ShellViewModel.LiveState([]));
+        Assert.Null(ShellViewModel.LiveState([(ConnectionPhase.Problem, "Live")]));
+        Assert.Equal("Offline", ShellViewModel.LiveState([(ConnectionPhase.Connected, "Off")]));
+        Assert.Equal("Live", ShellViewModel.LiveState([(ConnectionPhase.Connected, "Off"), (ConnectionPhase.Connected, "Live")]));
+    }
+
+    [Fact]
+    public async Task Top_bar_shows_a_dot_per_platform_in_use_and_live_only_with_an_app()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            Assert.Equal(new[] { "Twitch" }, shell.StatusDots.Select(s => s.Title));
+            Assert.Null(shell.LiveText);
+            session.Meld.AddConnection(new ConnectionProfile { Name = "Meld Studio", Port = 1, AutoConnect = false }, null);
+            Assert.Equal(new[] { "Twitch", "Meld Studio" }, shell.StatusDots.Select(s => s.Title));
+            shell.Navigate.Execute(shell.StatusDots[1].Target);
+            Assert.Same(session.Meld, shell.Current);
+            Assert.Null(shell.LiveText); // added but not connected: Cuetra cannot know
+        }
+    }
+
+    [Fact]
+    public async Task Chat_opens_in_its_own_window_and_activity_in_the_drawer()
     {
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
             shell.OpenChat.Execute(null);
             shell.OpenActivity.Execute(null);
-            Assert.Equal(new[] { "Cuetra Chat", "Cuetra Activity" }, ui.Windows);
+            Assert.Equal(new[] { "Cuetra Chat" }, ui.Windows); // Activity is the drawer now, not a window
+            Assert.True(shell.ActivityOpen);
             Assert.Same(shell.Home, shell.Current); // the main window stays where it was
 
             shell.Chat.Simulate = true;
@@ -251,7 +355,7 @@ public class PresentationTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
-            var page = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Run History").Page;
+            var page = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Run History").Page;
             var runtime = session.Host.Runtime;
             await session.Host.SimulateChatAsync("Viewer", "!hello");
             await runtime.DrainAsync();
@@ -289,8 +393,8 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var history = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Run History").Page;
-            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes & Queues").Children.Single(c => c.Title == "Queues").Page;
+            var history = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Run History").Page;
+            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Queues").Page;
 
             await session.Host.SimulateChatAsync("Viewer", "!hello");
             await session.Host.Runtime.DrainAsync();
@@ -308,7 +412,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var page = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Commands").Page;
+            var page = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Commands").Page;
             Assert.Equal(new[] { "!brb", "!coins", "!hello", "!hydrate", "!top" }, page.Items.Select(c => c.Command));
             Assert.Equal("!hi", page.Items.Single(c => c.Command == "!hello").Aliases);
             Assert.Equal("moderator", page.Items.Single(c => c.Command == "!brb").Roles);
@@ -359,7 +463,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var currencies = (CurrenciesViewModel)shell.Nav.Single(n => n.Title == "Services").Children.Single(c => c.Title == "Currencies").Page;
+            var currencies = (CurrenciesViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Currencies").Page;
             currencies.NewId = "gems";
             currencies.Add.Execute(null);
             Assert.Contains(currencies.Items, c => c.Id == "gems" && c.Name == "gems" && c.PluralName == "gems");

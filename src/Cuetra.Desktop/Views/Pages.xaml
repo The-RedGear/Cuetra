@@ -98,9 +98,15 @@
                 <ItemsControl ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource ListRowButton}" Content="{Binding}" ContentTemplate="{StaticResource LinkRowContent}"
-                                    AutomationProperties.Name="{Binding Title}"
-                                    Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}" />
+                            <StackPanel>
+                                <StackPanel Margin="0,14,0,8" Visibility="{Binding SectionBefore, Converter={StaticResource NullToCollapsed}}">
+                                    <TextBlock Text="{Binding SectionBefore}" Style="{StaticResource SectionTitle}" Margin="0" />
+                                    <TextBlock Text="{Binding SectionText}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <Button Style="{StaticResource ListRowButton}" Content="{Binding}" ContentTemplate="{StaticResource LinkRowContent}"
+                                        AutomationProperties.Name="{Binding Title}"
+                                        Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}" />
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

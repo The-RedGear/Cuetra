@@ -15,201 +15,349 @@
                 <ResourceDictionary Source="Views/Pages.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Top bar item: icon + label -->
-            <Style x:Key="TopBarButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                <Setter Property="Height" Value="36" />
-                <Setter Property="Padding" Value="10,0,12,0" />
-                <Setter Property="Margin" Value="2,0" />
-            </Style>
-            <!-- Top bar menu title: plain text, opens a drop-down -->
-            <Style x:Key="TopBarMenu" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                <Setter Property="Height" Value="34" />
-                <Setter Property="Padding" Value="12,0" />
-                <Setter Property="Margin" Value="1,0" />
-                <Setter Property="FontSize" Value="14" />
-            </Style>
-            <Style x:Key="TopBarDivider" TargetType="Border">
-                <Setter Property="Width" Value="1" />
-                <Setter Property="Height" Value="22" />
-                <Setter Property="Margin" Value="6,0" />
-                <Setter Property="Background" Value="{DynamicResource LineBrush}" />
-            </Style>
-
-            <!-- Sidebar row -->
-            <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                <Setter Property="Height" Value="40" />
+            <!-- Rail: one of the five places. Icon with a small label under it, so nobody has to guess. -->
+            <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                <Setter Property="Width" Value="72" />
+                <Setter Property="Height" Value="52" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="Margin" Value="8,1" />
-                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="0,2" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="Command" Value="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" />
                 <Setter Property="CommandParameter" Value="{Binding}" />
-                <Setter Property="ToolTip" Value="{Binding Title}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                         <Setter Property="Background" Value="{DynamicResource NavSelectedBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
-
-            <DataTemplate x:Key="NavRow">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border x:Name="Bar" Width="3" Height="18" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Hidden" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="Indent" Width="0" />
-                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" Width="20" Margin="10,0,14,0" FontSize="15" />
-                        <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="14.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+            <DataTemplate x:Key="RailItem">
+                <Button Style="{StaticResource RailButton}">
+                    <StackPanel>
+                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                   Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
-                    <TextBlock x:Name="Chevron" Grid.Column="2" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,14,0"
-                               Visibility="{Binding HasChildren, Converter={StaticResource BoolToVisible}}" />
-                </Grid>
+                </Button>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                        <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                        <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsChild}" Value="True">
-                        <Setter TargetName="Indent" Property="Width" Value="30" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding DataContext.NavCollapsed, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                        <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
-                        <Setter TargetName="Chevron" Property="Visibility" Value="Collapsed" />
-                        <Setter TargetName="Indent" Property="Width" Value="0" />
+                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource TextBrush}" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
 
-            <!-- A top-level node plus its children when expanded -->
-            <DataTemplate x:Key="NavNode">
-                <StackPanel>
-                    <Border Height="1" Margin="12,6" Background="{DynamicResource LineBrush}"
-                            Visibility="{Binding SeparatorBefore, Converter={StaticResource BoolToVisible}}" />
-                    <Button Style="{StaticResource NavButton}" ContentTemplate="{StaticResource NavRow}" Content="{Binding}" />
-                    <ItemsControl x:Name="Kids" ItemsSource="{Binding Children}" Visibility="Collapsed">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource NavButton}" ContentTemplate="{StaticResource NavRow}" Content="{Binding}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-                <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                        <Setter TargetName="Kids" Property="Visibility" Value="Visible" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding DataContext.NavCollapsed, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                        <Setter TargetName="Kids" Property="Visibility" Value="Collapsed" />
-                    </DataTrigger>
-                </DataTemplate.Triggers>
+            <!-- Activity drawer line: time, level, what happened -->
+            <DataTemplate x:Key="ActivityLine">
+                <DockPanel Margin="0,1">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Width="64" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="12" Width="22" VerticalAlignment="Center" Tag="{Binding Level}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
+                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Headline}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Tag="{Binding Level}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
             </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
 
     <Window.InputBindings>
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding Save}" />
+        <KeyBinding Key="K" Modifiers="Control" Command="{Binding OpenPalette}" />
+        <KeyBinding Key="J" Modifiers="Control" Command="{Binding ToggleActivity}" />
     </Window.InputBindings>
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="52" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ============ Top bar ============ -->
-        <DockPanel Margin="10,0,14,0">
-            <Button DockPanel.Dock="Right" Style="{StaticResource TopBarButton}" Command="{Binding OpenConnections}" ToolTip="Platforms and connections">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding ConnectionText}" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                    <Ellipse Tag="{Binding ConnectionLevel}" Style="{StaticResource LevelDot}" Margin="10,0,8,0" />
-                    <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="11" />
-                </StackPanel>
-            </Button>
-            <Border DockPanel.Dock="Right" Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}"
-                    Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
-                    <TextBlock Text="{Binding Toast}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                </StackPanel>
+        <!-- ============ Top bar: logo, search, toast, status ============ -->
+        <DockPanel>
+            <Border DockPanel.Dock="Left" Width="80">
+                <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentBrush}" ToolTip="Cuetra">
+                    <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" />
+                </Border>
             </Border>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Margin="6,0,10,0" VerticalAlignment="Center">
-                    <Border Width="22" Height="22" CornerRadius="5" Background="{DynamicResource AccentBrush}">
-                        <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="Cuetra" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="SemiBold" Margin="9,0,0,1"
-                               VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+            <!-- Live or Offline, then a dot per platform. Click a dot to open that connection. -->
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding StatusDots}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource FlatButton}" Height="30" Padding="8,0" FontSize="13" ToolTip="{Binding Status.Headline}"
+                                    AutomationProperties.Name="{Binding Title}"
+                                    Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Tag="{Binding Status.Level}" Style="{StaticResource LevelDot}" />
+                                    <TextBlock Text="{Binding Title}" Margin="7,0,0,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Width="1" Height="18" Background="{DynamicResource LineBrush}" Margin="8,0" Visibility="{Binding LiveText, Converter={StaticResource NullToCollapsed}}" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0" Visibility="{Binding LiveText, Converter={StaticResource NullToCollapsed}}">
+                    <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLive}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding LiveText}" FontSize="13" Margin="7,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLive}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
-                <Border Style="{StaticResource TopBarDivider}" />
-
-                <!-- Menus like a desktop app (File, Window), so the bar fits a smaller window -->
-                <Button Style="{StaticResource TopBarMenu}" views:RowMenu.DropDown="file" Content="File" ToolTip="Save, reload, import, export, User Data" />
-                <Button Style="{StaticResource TopBarMenu}" views:RowMenu.DropDown="window" Content="Window" ToolTip="Chat, Activity, Variables, Simulate" />
-                <Border Style="{StaticResource TopBarDivider}" />
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding Save}" ToolTip="Save any unsaved edits and make a backup of your show (Ctrl+S)">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE74E;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Save" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource TopBarButton}" Command="{Binding OpenSimulate}" ToolTip="Fire pretend events and see which recipes react">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Glyph}" Margin="0,0,9,0" />
-                        <TextBlock Text="Simulate" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
             </StackPanel>
+
+            <Border DockPanel.Dock="Right" Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}"
+                    Background="{DynamicResource RowHoverBrush}" CornerRadius="4" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Toast}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+            </Border>
+
+            <!-- File and Window menus, like a desktop app -->
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="file" Content="File" Height="32" Padding="10,0" FontSize="13.5"
+                        ToolTip="Save, reload, import, export, User Data" />
+                <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="window" Content="Window" Height="32" Padding="10,0" FontSize="13.5"
+                        ToolTip="Chat, Variables, Activity" />
+            </StackPanel>
+
+            <!-- Looks like a search field, opens Ctrl+K -->
+            <Button Command="{Binding OpenPalette}" HorizontalAlignment="Left" Width="440" Height="32" Margin="0" Cursor="IBeam"
+                    AutomationProperties.Name="Search or run anything, Control K" ToolTip="Search or run anything (Ctrl+K)">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,0">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3" Padding="5,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Ctrl K" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                                </Border>
+                                <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Search or run anything" FontSize="13" Foreground="{DynamicResource FaintBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
         </DockPanel>
 
-        <!-- ============ Body ============ -->
+        <!-- ============ Body: rail, the place's pages, the page, the Activity drawer ============ -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="80" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Sidebar -->
-            <DockPanel x:Name="Sidebar">
-                <DockPanel.Style>
-                    <Style TargetType="DockPanel">
-                        <Setter Property="Width" Value="288" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding NavCollapsed}" Value="True">
-                                <Setter Property="Width" Value="64" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </DockPanel.Style>
-                <Button DockPanel.Dock="Top" Style="{StaticResource FlatButton}" Command="{Binding ToggleNav}" HorizontalAlignment="Left"
-                        Width="40" Height="36" Margin="8,2,0,8" Padding="0" HorizontalContentAlignment="Center" ToolTip="Collapse or expand the menu">
-                    <TextBlock Text="&#xE700;" Style="{StaticResource Glyph}" FontSize="15" />
-                </Button>
+            <DockPanel>
+                <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,10" />
+                <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource RailItem}" Margin="4,4,4,0" />
+            </DockPanel>
 
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,10">
-                    <Border Height="1" Margin="12,6" Background="{DynamicResource LineBrush}" />
-                    <ItemsControl ItemsSource="{Binding BottomNav}">
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.RowSpan="2" Background="{DynamicResource ContentBrush}" CornerRadius="8,0,0,0" />
+
+                <!-- The pages inside this place, as tabs. Small headings (Platforms, Services) group them. -->
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0,16,0"
+                        Visibility="{Binding HasPlacePages, Converter={StaticResource BoolToVisible}}">
+                    <ItemsControl ItemsSource="{Binding Place.Children}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource NavButton}" ContentTemplate="{StaticResource NavRow}" Content="{Binding}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SectionBefore, Converter={StaticResource NullToCollapsed}}">
+                                        <Border Width="1" Height="16" Background="{DynamicResource LineBrush}" Margin="10,0,14,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding SectionBefore}" FontSize="11.5" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    </StackPanel>
+                                    <Button Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Title}" Cursor="Hand" Focusable="True">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Grid Background="Transparent" Height="42" Margin="4,0">
+                                                    <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                                    <Border x:Name="Line" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Hidden" CornerRadius="1" />
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                        <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                </Border>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource NavNode}" />
-                </ScrollViewer>
-            </DockPanel>
+                <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" />
 
-            <!-- Page -->
-            <Border Grid.Column="1" Background="{DynamicResource ContentBrush}" CornerRadius="8,0,0,0">
-                <ContentControl Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" />
+                <!-- Activity drawer bar: always there. Closed, it shows the newest line. Ctrl+J opens it. -->
+                <Border Grid.Row="2" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">
+                    <DockPanel Height="34">
+                        <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Command="{Binding ToggleActivity}" Height="28" Padding="8,0" FontSize="13"
+                                ToolTip="Show or hide Activity (Ctrl+J)" AutomationProperties.Name="Activity">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="10" Margin="0,0,8,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                            <Setter Property="Text" Value="&#xE70E;" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActivityOpen}" Value="True">
+                                                    <Setter Property="Text" Value="&#xE70D;" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="Activity" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisible}}" DataContext="{Binding Activity}">
+                            <TextBox Style="{StaticResource SearchBox}" Tag="Search" Width="200" Height="26" FontSize="12.5" Margin="0,0,10,0"
+                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="Search Activity" />
+                            <CheckBox Content="Pause" IsChecked="{Binding Paused}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12.5" />
+                            <Button Style="{StaticResource FlatButton}" Content="Clear" Command="{Binding Clear}" Height="26" FontSize="12.5" />
+                            <Button Style="{StaticResource FlatButton}" Content="Logs" Command="{Binding OpenLogs}" Height="26" FontSize="12.5" ToolTip="Open the daily log files" />
+                        </StackPanel>
+                        <ListBox DockPanel.Dock="Left" Style="{StaticResource SegmentList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
+                                 Margin="10,6,0,0" Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}" />
+                        <ContentPresenter Content="{Binding Activity.Latest}" ContentTemplate="{StaticResource ActivityLine}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                          Visibility="{Binding ActivityOpen, Converter={StaticResource InverseBoolToVisible}}" />
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="3" Height="240" Background="{DynamicResource ContentBrush}" Padding="16,4,12,8"
+                        Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}">
+                    <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             AutomationProperties.Name="Activity">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="views:RowMenu.Enabled" Value="True" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ============ Ctrl+K ============ -->
+        <Grid Grid.RowSpan="2" DataContext="{Binding Search}" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+            <Border Background="#99000000">
+                <Border.InputBindings>
+                    <MouseBinding MouseAction="LeftClick" Command="{Binding Close}" />
+                </Border.InputBindings>
+            </Border>
+            <Border Width="600" VerticalAlignment="Top" Margin="0,90,0,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10">
+                <DockPanel>
+                    <TextBox x:Name="SearchInput" DockPanel.Dock="Top" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Height="48"
+                             Padding="16,0" VerticalContentAlignment="Center" BorderThickness="0,0,0,1" Background="Transparent"
+                             BorderBrush="{DynamicResource LineBrush}" AutomationProperties.Name="Search or run anything">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Down" Command="{Binding Next}" />
+                            <KeyBinding Key="Up" Command="{Binding Previous}" />
+                            <KeyBinding Key="Enter" Command="{Binding RunSelected}" />
+                            <KeyBinding Key="Escape" Command="{Binding Close}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <TextBlock DockPanel.Dock="Bottom" Text="Up and down to choose, Enter to run, Esc to close" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="16,8,16,10" />
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding NoResults}" Visibility="{Binding NoResults, Converter={StaticResource NullToCollapsed}}"
+                               Foreground="{DynamicResource MutedBrush}" Margin="16,14" />
+                    <ListBox x:Name="SearchResults" ItemsSource="{Binding Results}" SelectedIndex="{Binding SelectedIndex}" MaxHeight="380" Margin="6,6,6,0"
+                             Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="10,0" Height="36" Cursor="Hand">
+                                                <Border.InputBindings>
+                                                    <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.RunItem, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                                                </Border.InputBindings>
+                                                <ContentPresenter VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavSelectedBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="20" Margin="0,0,10,0" Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

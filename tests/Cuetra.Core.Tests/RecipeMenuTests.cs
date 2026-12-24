@@ -194,7 +194,7 @@ public class RecipeMenuTests
             timers.MenuFor(brb)!.Click("Copy timer id");
             Assert.Equal("brb", ui.Clipboard);
 
-            var commands = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Commands").Page;
+            var commands = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Commands").Page;
             commands.MenuFor(commands.Items.Single(c => c.Command == "!hello"))!.Click("Copy command");
             Assert.Equal("!hello", ui.Clipboard);
             Assert.Null(commands.MenuFor("not a row"));

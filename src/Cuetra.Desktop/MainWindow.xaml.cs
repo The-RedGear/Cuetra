@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Threading;
+using Cuetra.Presentation;
 
 namespace Cuetra.Desktop;
 
@@ -8,5 +11,19 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        DataContextChanged += (_, e) =>
+        {
+            if (e.NewValue is ShellViewModel shell) shell.Search.PropertyChanged += OnSearchChanged;
+        };
+    }
+
+    /// <summary>Glue only: put the cursor in the Ctrl+K box when it opens, and keep the chosen row in view.</summary>
+    void OnSearchChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not CommandPalette search) return;
+        if (e.PropertyName == nameof(CommandPalette.IsOpen) && search.IsOpen)
+            Dispatcher.BeginInvoke(() => { SearchInput.Focus(); SearchInput.SelectAll(); }, DispatcherPriority.Input);
+        if (e.PropertyName == nameof(CommandPalette.SelectedIndex) && search.Selected is { } item)
+            SearchResults.ScrollIntoView(item);
     }
 }

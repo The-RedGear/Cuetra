@@ -95,7 +95,7 @@ public class ToolPagesTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var console = (ConsoleViewModel)shell.Nav.Single(n => n.Title == "Services").Children.Single(c => c.Title == "Console").Page;
+            var console = (ConsoleViewModel)shell.BottomNav.Single().Children.Single(c => c.Title == "Console").Page;
             console.Input = "help";
             await console.Execute.ExecuteAsync();
             Assert.Contains(console.Lines, l => l.Kind == "result" && l.Text.Contains("timer start|pause|reset"));

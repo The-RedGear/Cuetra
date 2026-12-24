@@ -156,7 +156,7 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
         _menuUi = ui;
         foreach (var e in s.Host.Activity.Snapshot()) Add(ToItem(e));
         s.Host.Activity.Added += e => ui.Post(() => Add(ToItem(e)));
-        Clear = new RelayCommand(() => { _all.Clear(); Visible.Clear(); });
+        Clear = new RelayCommand(() => { _all.Clear(); Visible.Clear(); Latest = null; });
         OpenLogs = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Logs));
         ShowRun = new RelayCommand(p => { if (p is FeedItem { RunId: { } id }) { Group = "All"; Filter = id; } });
         ClearFilter = new RelayCommand(() => Filter = "");
@@ -177,9 +177,15 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
     public RelayCommand ShowRun { get; }
     public RelayCommand ClearFilter { get; }
 
+    FeedItem? _latest;
+
+    /// <summary>The newest entry, whatever the filter: the closed drawer shows it in one line.</summary>
+    public FeedItem? Latest { get => _latest; private set => Set(ref _latest, value); }
+
     void Add(FeedItem item)
     {
         _all.Add(item);
+        Latest = item;
         if (_all.Count > Max) _all.RemoveRange(0, _all.Count - Max);
         if (_paused || !Matches(item)) return;
         Visible.Insert(0, item); // newest on top, like a feed

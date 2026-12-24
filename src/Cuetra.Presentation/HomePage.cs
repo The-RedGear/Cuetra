@@ -16,7 +16,7 @@ public sealed class HomeViewModel : PageViewModel
         {
             new QuickCard(Glyphs.Recipes, "Recipes", "What happens when something happens on stream", recipes),
             new QuickCard(Glyphs.Command, "Commands", "Every chat command your recipes answer", commands),
-            new QuickCard(Glyphs.Platforms, "Platforms", "Connect Twitch and choose who speaks in chat", twitch),
+            new QuickCard(Glyphs.Platforms, "Connections", "Connect Twitch and choose who speaks in chat", twitch),
             new QuickCard(Glyphs.Timer, "Timers", "Countdowns and stopwatches for your show", timers),
         };
         Guide = new[]
@@ -27,7 +27,7 @@ public sealed class HomeViewModel : PageViewModel
                 new RelayCommand(() => shell.Go(shell.SimulateNode))),
             new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
                 new RelayCommand(() => shell.Go(shell.UserDataNode))),
-            new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity opens in its own window: every trigger, skip, step and error.",
+            new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity is the bar at the bottom of the window (Ctrl+J): every trigger, skip, step and error.",
                 new RelayCommand(() => shell.OpenActivity.Execute(null))),
         };
     }

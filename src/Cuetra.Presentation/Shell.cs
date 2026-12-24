@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Twitch;
@@ -97,7 +98,13 @@ public sealed class NavNode : ObservableObject
     /// <summary>Draw a divider line above this entry.</summary>
     public bool SeparatorBefore { get; init; }
 
+    /// <summary>A small heading above this entry in a place's page list, like "Platforms".</summary>
+    public string? SectionBefore { get; init; }
+
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
+
+    /// <summary>For a place: the page inside it that was open last.</summary>
+    public NavNode? LastOpened { get; set; }
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     /// <summary>What screen readers and UI automation hear for this entry.</summary>
@@ -107,6 +114,10 @@ public sealed class NavNode : ObservableObject
 /// <summary>A row on a hub page: icon, title, one line of description, opens a page.</summary>
 public sealed record HubItem(string Glyph, string Title, string Description, NavNode Target, PlatformStatus? Status = null)
 {
+    /// <summary>A heading and one line above this row, like "Platforms: where you stream".</summary>
+    public string? SectionBefore { get; init; }
+    public string? SectionText { get; init; }
+
     public override string ToString() => Title;
 }
 
@@ -120,6 +131,7 @@ public sealed class HubViewModel(string title, string subtitle) : PageViewModel
 
 public static class Glyphs
 {
+    public const string Live = "\uE93E";        // streaming
     public const string Home = "";
     public const string People = "";
     public const string Recipes = "";      // lightning bolt
@@ -208,11 +220,22 @@ public static class Glyphs
 
 public sealed class ShellViewModel : ObservableObject, IListMenus
 {
+    // Connections come in two kinds. Platforms are where you stream and where your viewers and chat
+    // come from. Services are apps and tools Cuetra controls or talks to. Said the same way everywhere.
+    internal const string PlatformsTitle = "Platforms";
+    internal const string PlatformsText = "Where you stream. Your chat, viewers, follows, subs and raids come from here.";
+    internal const string ServicesTitle = "Services";
+    internal const string ServicesText = "Apps and tools Cuetra controls, on this PC or another one: scenes, sources, audio, alerts.";
+
     readonly AppSession _s;
     readonly IShellServices _ui;
     PageViewModel _current;
     bool _isDark = true;
-    bool _navCollapsed;
+    bool _activityOpen;
+    NavNode? _place;
+    string? _liveText;
+    (ConnectionsPage Page, NavNode Node)[] _apps = [];
+    NavNode _twitchNode = null!;
     string _connectionText = "";
     string _connectionLevel = "idle";
     string? _toast;
@@ -241,7 +264,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var queuesNode = new NavNode("Queues", Glyphs.Queue, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.History, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
-        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch);
+        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { SectionBefore = PlatformsTitle };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
@@ -254,66 +277,49 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         SimulateNode = simulateNode;
         TwitchNode = twitchNode;
 
-        var recipesHub = new HubViewModel("Recipes & Queues", "What runs when something happens on stream, and in what order.");
-        var platformsHub = new HubViewModel("Platforms", "Where your show happens: the platform you stream to and the app you stream with.");
-        var servicesHub = new HubViewModel("Services", "Built-in tools your recipes can use.");
-
-        var recipesGroup = new NavNode("Recipes & Queues", Glyphs.Recipes, recipesHub, recipesNode, queuesNode, historyNode, simulateNode);
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
-        var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs);
+        var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs) { SectionBefore = ServicesTitle };
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
-        // One order everywhere: the sidebar, the Platforms page and the top bar.
-        var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, twitchNode, obsNode, slobsNode, meldNode);
-        // Same order as Streamer.bot: actions, commands, platforms, then services and people.
-        var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, overlayNode, currenciesNode, consoleNode) { SeparatorBefore = true };
-        var viewersHub = new HubViewModel("Viewers", "Everyone in your chat, and the groups you sort them into.");
-        var viewersNode = new NavNode("Viewers", Glyphs.People, viewersHub, viewerListNode, groupsNode);
-        // User Data has no sidebar entry: it is a shortcut row in Settings.
+        // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
-        recipesHub.Items.AddRange(new[]
+        // Connections opens on an overview: every platform and app with its status.
+        var connectionsHub = new HubViewModel("Connections", "Everything Cuetra talks to, and whether it is connected.");
+        var overviewNode = new NavNode("Overview", Glyphs.Platforms, connectionsHub);
+        connectionsHub.Items.AddRange(new[]
         {
-            new HubItem(Glyphs.Recipes, "Recipes", "Triggers and steps: what Cuetra does when something happens.", recipesNode),
-            new HubItem(Glyphs.Queue, "Queues", "See which recipes wait their turn and which run right away.", queuesNode),
-            new HubItem(Glyphs.History, "Run History", "Every recipe run, how long it took and whether it worked.", historyNode),
-            new HubItem(Glyphs.Simulate, "Simulate", "Fire a fake command, raid, sub or timer and see exactly which recipes react.", simulateNode),
-        });
-        platformsHub.Items.AddRange(new[]
-        {
-            new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus),
-            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Summary),
+            new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus)
+                { SectionBefore = PlatformsTitle, SectionText = PlatformsText },
+            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Summary)
+                { SectionBefore = ServicesTitle, SectionText = ServicesText },
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
-        });
-        servicesHub.Items.AddRange(new[]
-        {
-            new HubItem(Glyphs.Timer, "Timers", "Countdowns, stopwatches and schedules that recipes can start and react to.", timersNode),
-            new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS.", overlayNode),
-            new HubItem(Glyphs.Chat, "First Words", "Greet each viewer's first message of the stream, differently per group.", firstWordsNode),
-            new HubItem(Glyphs.Coin, "Currencies", "Cog Coins and any other points your viewers earn and spend.", currenciesNode),
-            new HubItem(Glyphs.Console, "Console", "Everything happening, live, and a command line to drive Cuetra.", consoleNode),
-        });
-
-        viewersHub.Items.AddRange(new[]
-        {
-            new HubItem(Glyphs.People, "Viewers", "Everyone who has chatted or earned points.", viewerListNode),
-            new HubItem(Glyphs.People, "Viewer Groups", "Role groups and your own, like Regulars.", groupsNode),
+            new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
-        var homeNode = new NavNode("Home", Glyphs.Home, Home);
-
-        Nav = new[] { homeNode, recipesGroup, commandsNode, platformsGroup, servicesGroup, viewersNode };
-        Twitch.OpenFirstWords = () => Go(firstWordsNode);
-        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings);
+        var settingsNode = new NavNode("Settings", Glyphs.Settings, Settings);
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
-        BottomNav = new[] { SettingsNode, AboutNode };
+
+        // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
+        var live = new NavNode("Live", Glyphs.Live, Home);
+        var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, queuesNode, historyNode, simulateNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode);
+        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
+        Nav = new[] { live, recipesPlace, viewersPlace, ConnectionsPlace };
+        BottomNav = new[] { SettingsNode };
+        LiveNode = live;
+        Twitch.OpenFirstWords = () => Go(firstWordsNode);
+        Search = new CommandPalette(PaletteItems);
 
         _current = Home;
-        homeNode.IsSelected = true;
+        live.IsSelected = true;
+        _place = live;
 
         Navigate = new RelayCommand(p => { if (p is NavNode n) Go(n, fromSidebar: true); });
-        ToggleNav = new RelayCommand(() => NavCollapsed = !NavCollapsed);
+        ToggleActivity = new RelayCommand(() => ActivityOpen = !ActivityOpen);
+        OpenPalette = new RelayCommand(() => Search.Open());
         Save = new RelayCommand(SaveAll);
         Reload = new RelayCommand(() => ShowToast(_s.ReloadAll()));
         OpenUserData = new RelayCommand(() => Show(UserData));
@@ -328,15 +334,26 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         };
         Recipes.ExportRequested = ids => { Export.Refresh(); Export.PickOnly(ids); Show(Export); };
         OpenChat = new RelayCommand(() => ui.ShowWindow(Chat, "Cuetra Chat", 460, 720));
-        OpenActivity = new RelayCommand(() => ui.ShowWindow(Activity, "Cuetra Activity", 760, 760));
+        OpenActivity = new RelayCommand(() => ActivityOpen = true);
         OpenSimulate = new RelayCommand(() => Go(simulateNode));
-        OpenConnections = new RelayCommand(() => Go(platformsGroup));
+        OpenConnections = new RelayCommand(() => Go(overviewNode));
         OpenImport = new RelayCommand(() => Show(Import));
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
 
         foreach (var page in new ConnectionsPage[] { session.Obs, session.Streamlabs, session.Meld }) page.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
+        _apps = new (ConnectionsPage, NavNode)[] { (session.Obs, obsNode), (session.Streamlabs, slobsNode), (session.Meld, meldNode) };
+        foreach (var (page, _) in _apps)
+        {
+            page.Links.CollectionChanged += (_, e) =>
+            {
+                foreach (var link in e.NewItems?.OfType<AppLink>() ?? []) link.PropertyChanged += OnLinkChanged;
+                ui.Post(UpdateConnection);
+            };
+            foreach (var link in page.Links) link.PropertyChanged += OnLinkChanged;
+        }
+        _twitchNode = twitchNode;
         UpdateConnection();
     }
 
@@ -368,7 +385,27 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         private set { if (Set(ref _current, value)) value.OnShown(); }
     }
 
-    public bool NavCollapsed { get => _navCollapsed; set => Set(ref _navCollapsed, value); }
+    /// <summary>The place the rail has selected. Its pages show in the list next to the rail.</summary>
+    public NavNode? Place { get => _place; private set { if (Set(ref _place, value)) Raise(nameof(HasPlacePages)); } }
+
+    /// <summary>The list next to the rail shows only for places with more than one page.</summary>
+    public bool HasPlacePages => _place?.HasChildren == true;
+
+    public NavNode LiveNode { get; }
+    public NavNode ConnectionsPlace { get; }
+
+    /// <summary>Ctrl+K: jump to or run anything.</summary>
+    public CommandPalette Search { get; }
+
+    /// <summary>The Activity drawer at the bottom of the window.</summary>
+    public bool ActivityOpen { get => _activityOpen; set => Set(ref _activityOpen, value); }
+
+    /// <summary>One dot per platform in the top bar: Twitch always, an app once it has a connection.</summary>
+    public ObservableCollection<HubItem> StatusDots { get; } = new();
+
+    /// <summary>"Live" while any connected app is streaming, "Offline" when none is, empty with no app connected.</summary>
+    public string? LiveText { get => _liveText; private set { if (Set(ref _liveText, value)) Raise(nameof(IsLive)); } }
+    public bool IsLive => _liveText == "Live";
 
     public bool IsDark
     {
@@ -417,7 +454,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>A short message in the top bar after Save or Reload. Clears itself.</summary>
     public string? Toast { get => _toast; private set => Set(ref _toast, value); }
 
-    /// <summary>The top bar menus, like a desktop app's File and Window menus.</summary>
+    /// <summary>The top bar menus, like a desktop app's File and Window menus. Ctrl+K reaches the same things.</summary>
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
         "file" => new[]
@@ -433,17 +470,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         "window" => new[]
         {
             new MenuEntry("Chat", OpenChat, Glyphs.Chat),
-            new MenuEntry("Activity", OpenActivity, Glyphs.Activity),
-            new MenuEntry("Variables", OpenVariables, Glyphs.Data),
-            MenuEntry.Separator,
-            new MenuEntry("Simulate events", OpenSimulate, Glyphs.Simulate),
-            new MenuEntry("Platforms and connections", OpenConnections, Glyphs.Plug),
+            new MenuEntry("Variables", OpenVariables, Glyphs.Variables),
+            MenuEntry.Check(ActivityOpen ? "Activity" : "Activity", ActivityOpen, () => ActivityOpen = !ActivityOpen),
         },
         _ => null,
     };
 
     public RelayCommand Navigate { get; }
-    public RelayCommand ToggleNav { get; }
+    public RelayCommand ToggleActivity { get; }
+    public RelayCommand OpenPalette { get; }
     public RelayCommand Save { get; }
     public RelayCommand Reload { get; }
     public RelayCommand OpenUserData { get; }
@@ -459,25 +494,24 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     IEnumerable<PageViewModel> AllPages => AllNodes.Select(n => n.Page).Concat(new PageViewModel[] { Chat, Activity, Import, Export });
 
-    /// <summary>Shows a node's page. Clicking an open group in the sidebar folds it.</summary>
+    /// <summary>
+    /// Shows a node's page. A place opens the page you last had open in it (its first page the
+    /// first time), so the rail always takes you back to where you were.
+    /// </summary>
     public void Go(NavNode node, bool fromSidebar = false)
     {
-        if (fromSidebar && node.HasChildren && node.IsSelected && node.IsExpanded)
-        {
-            node.IsExpanded = false;
-            return;
-        }
-        foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node);
-        // One group open at a time, so the sidebar fits without scrolling.
-        var open = node.HasChildren ? node : Nav.FirstOrDefault(n => n.Children.Contains(node));
-        foreach (var group in Nav.Where(n => n.HasChildren)) group.IsExpanded = ReferenceEquals(group, open);
+        if (node.HasChildren) node = node.LastOpened ?? node.Children[0];
+        var place = Nav.Concat(BottomNav).FirstOrDefault(p => ReferenceEquals(p, node) || p.Children.Contains(node));
+        foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node) || ReferenceEquals(n, place);
+        if (place is not null && !ReferenceEquals(place, node)) place.LastOpened = node;
+        if (place is not null) Place = place;
         Current = node.Page;
     }
 
     /// <summary>Shows a page that has no sidebar entry (Import, Export).</summary>
     public void Show(PageViewModel page)
     {
-        foreach (var n in AllNodes) n.IsSelected = false;
+        foreach (var n in AllNodes.Where(n => n.IsChild)) n.IsSelected = false;
         Current = page;
     }
 
@@ -535,5 +569,63 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             TwitchStatus.SetLimited("Read only", where, "Cuetra can read " + (where.Length > 0 ? where : "chat") + " but not send. Sign in on the Twitch page so recipes can talk.");
         else TwitchStatus.SetConnected(where);
         (ConnectionText, ConnectionLevel) = PlatformStatus.Summary(Platforms);
+
+        var dots = _apps.Where(a => !a.Page.IsEmpty).Select(a => new HubItem(Glyphs.Plug, a.Page.Summary.Name, "", a.Node, a.Page.Summary))
+            .Prepend(new HubItem(Glyphs.Twitch, "Twitch", "", _twitchNode, TwitchStatus)).ToList();
+        if (!StatusDots.Select(d => d.Target).SequenceEqual(dots.Select(d => d.Target)))
+        {
+            StatusDots.Clear();
+            foreach (var d in dots) StatusDots.Add(d);
+        }
+        LiveText = LiveState(_apps.SelectMany(a => a.Page.Links).Select(l => (l.Connection.Phase, l.Streaming)));
+    }
+
+    /// <summary>Live if any connected app streams, Offline if connected apps do not, nothing when no app is connected (Cuetra cannot know).</summary>
+    internal static string? LiveState(IEnumerable<(ConnectionPhase Phase, string Streaming)> links)
+    {
+        var connected = links.Where(l => l.Phase == ConnectionPhase.Connected).ToList();
+        return connected.Count == 0 ? null : connected.Any(l => l.Streaming == "Live") ? "Live" : "Offline";
+    }
+
+    void OnLinkChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppLink.Streaming)) _ui.Post(UpdateConnection);
+    }
+
+    /// <summary>Everything Ctrl+K can find, built fresh each time it opens so new recipes show up.</summary>
+    IEnumerable<PaletteItem> PaletteItems()
+    {
+        foreach (var place in Nav.Concat(BottomNav))
+            foreach (var node in place.HasChildren ? place.Children : [place])
+            {
+                var n = node;
+                yield return new PaletteItem(n.Title, place.HasChildren && n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n));
+            }
+        yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));
+        yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
+        yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));
+        yield return new PaletteItem("Import", "Action", Glyphs.Import, () => Show(Import));
+        yield return new PaletteItem("Export", "Action", Glyphs.Export, () => { Export.Refresh(); Show(Export); });
+        yield return new PaletteItem(ActivityOpen ? "Hide Activity" : "Show Activity", "Action", Glyphs.Activity, () => ActivityOpen = !ActivityOpen);
+        yield return new PaletteItem("Open chat window", "Action", Glyphs.Chat, () => OpenChat.Execute(null));
+        yield return new PaletteItem("Open variables window", "Action", Glyphs.Variables, () => OpenVariables.Execute(null));
+        yield return new PaletteItem(IsDark ? "Switch to light theme" : "Switch to dark theme", "Action", Glyphs.Settings, () => IsDark = !IsDark);
+        foreach (var preset in Simulate.Presets)
+        {
+            var p = preset;
+            yield return new PaletteItem("Test: " + p.Title, "Test", Glyphs.Simulate, () => Simulate.UsePreset.Execute(p));
+        }
+        foreach (var row in Recipes.Items.ToList())
+        {
+            var r = row;
+            yield return new PaletteItem(r.Name, "Recipe", Glyphs.Recipes, () => { Go(Nav[1].Children[0]); Recipes.Selected = r; });
+        }
+        foreach (var (page, node) in _apps)
+            foreach (var link in page.Links.ToList())
+            {
+                var (l, n) = (link, node);
+                yield return new PaletteItem((l.IsRunning ? "Disconnect " : "Connect ") + l.Name, "Connection", Glyphs.Plug,
+                    () => { if (l.IsRunning) l.Disconnect.Execute(null); else l.Connect.Execute(null); });
+            }
     }
 }

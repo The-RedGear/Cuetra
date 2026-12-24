@@ -210,9 +210,17 @@ public class OrderingTests
             Assert.Equal("Store", session.Host.Runtime.Find("hydrate")!.Group);
             Assert.Equal("Store", page.Rows.OfType<RecipeFolderRow>().Single().Group);
 
-            // The shell's top bar menus.
+            // The top bar menus, and the same things one Ctrl+K away.
             Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Import...");
-            Assert.Contains(shell.ListMenu("window")!, m => m.Header == "Activity");
+            Assert.Contains(shell.ListMenu("file")!, m => m.Header == "User Data");
+            Assert.Equal(new[] { "Chat", "Variables", "Activity" }, shell.ListMenu("window")!.Select(m => m.Header));
+            shell.ListMenu("window")!.Click("Activity");
+            Assert.True(shell.ActivityOpen);
+            Assert.True(shell.ListMenu("window")!.Find("Activity")!.IsChecked);
+            shell.ActivityOpen = false;
+            shell.Search.Open();
+            Assert.Contains(shell.Search.Results, i => i.Title == "Import");
+            Assert.Contains(shell.Search.Results, i => i.Title == "Show Activity");
         }
     }
 

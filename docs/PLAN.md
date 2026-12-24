@@ -208,6 +208,18 @@ Always present instead of being pages: **Ctrl+K** (jump to or run anything), an 
 
 Mockups shown and approved in chat: the Live control room, the sentence recipe editor, and the shell with the Recipes page inside.
 
+## 10. Run code (owner request, 23 December 2026)
+
+Streamer.bot runs C# code actions (it ships the Roslyn compiler). Cuetra must too, plus more languages, without letting a broken script take down a live show.
+
+- **Steps:** `code.csharp` first (compiled with Roslyn, cached per recipe, the same kind of access to arguments, variables and sending chat as Streamer.bot's CPH object, under a Cuetra name and API of our own), then `code.python` (uses the streamer's installed Python, run as a separate process), `code.javascript`, and `run.program` (any program or script: PowerShell, a batch file, Node, an exe) with arguments, working folder, timeout and captured output.
+- **Data in and out:** every language gets the recipe's variables in and can set variables out, as JSON over standard input and output for the out-of-process ones. Output and errors go to Activity, naming the recipe and the line.
+- **Safety:** a timeout on every run (default 10 seconds), out-of-process runs can be killed, compile errors show before the recipe is saved, a script that throws fails only its own run, and imported recipes that contain code are marked and turned off until the streamer reviews them.
+- **Editor:** a code box with syntax colors, Test with sample variables, and the error shown on the line.
+- **Not copied:** Streamer.bot's API is closed source. Cuetra designs its own, with a short guide for people moving C# code over.
+
+Slice order: after the shell and the Live control room, before moving pages. C# first, then run a program, then Python, then JavaScript, each with tests against real compilers or interpreters where installed and a clear "Python is not installed, get it from python.org" message where not.
+
 ## 8. Questions for the owner
 
 1. Is slice 1 (design system plus one connection template) the right first slice, or would you rather start with Recipes because you spend the most time there? *Answered: design system first.*
