@@ -185,7 +185,7 @@ public sealed class SpamRuleRow : ObservableObject
 /// kind of viewer is treated, the strike ladder, and a box to try a message as different viewers.
 /// Every change saves straight away.
 /// </summary>
-public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, ISavesEdits
+public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, ISavesEdits, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -206,6 +206,14 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
     }
 
     public override string Title => "Spam filter";
+
+    /// <summary>The right-click menu: turn the filter on or off, add a rule.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Check("Spam filter on", Enabled, () => Enabled = !Enabled),
+        MenuEntry.Separator,
+        MenuEntry.Sub("Add a rule", Glyphs.Add, ListMenu("spam.add")!.ToArray()),
+    };
     public override string? Subtitle => "Catch spam before it reaches your recipes. Pick a rule, decide who it applies to, and what happens on each strike. Needs Twitch signed in as a moderator.";
 
     public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) SaveEdits(); } }

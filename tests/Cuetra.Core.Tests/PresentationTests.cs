@@ -107,15 +107,16 @@ public class PresentationTests
     }
 
     [Fact]
-    public async Task Rail_has_five_places_and_remembers_the_page_you_had_open()
+    public async Task Rail_has_its_places_and_remembers_the_page_you_had_open()
     {
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Recipes", "Viewers", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Live", "Recipes", "Triggers", "Viewers", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
-            Assert.Equal(new[] { "Recipes", "Commands", "Timers", "Subathon", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Commands", "Timers", "Queues" }, shell.Nav.Single(n => n.Title == "Triggers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Currencies", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
@@ -143,15 +144,15 @@ public class PresentationTests
             Assert.True(recipes.Children[0].IsSelected);
 
             // Going to another page in it, leaving, and coming back lands on that page again.
-            var timers = recipes.Children.Single(c => c.Title == "Timers");
+            var timers = recipes.Children.Single(c => c.Title == "Run History");
             shell.Navigate.Execute(timers);
-            Assert.IsType<TimersViewModel>(shell.Current);
+            Assert.IsType<RunHistoryViewModel>(shell.Current);
             Assert.True(timers.IsSelected);
             Assert.False(recipes.Children[0].IsSelected);
             shell.Navigate.Execute(shell.LiveNode);
             Assert.False(recipes.IsSelected);
             shell.Navigate.Execute(recipes);
-            Assert.IsType<TimersViewModel>(shell.Current);
+            Assert.IsType<RunHistoryViewModel>(shell.Current);
             Assert.True(timers.IsSelected && recipes.IsSelected);
         }
     }
@@ -395,7 +396,7 @@ public class PresentationTests
         await using (session) using (d)
         {
             var history = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Run History").Page;
-            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Queues").Page;
+            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Queues").Page;
 
             await session.Host.SimulateChatAsync("Viewer", "!hello");
             await session.Host.Runtime.DrainAsync();
@@ -413,7 +414,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var page = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Commands").Page;
+            var page = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Commands").Page;
             Assert.Equal(new[] { "!brb", "!coins", "!hello", "!hydrate", "!top" }, page.Items.Select(c => c.Command));
             Assert.Equal("!hi", page.Items.Single(c => c.Command == "!hello").Aliases);
             Assert.Equal("moderator", page.Items.Single(c => c.Command == "!brb").Roles);

@@ -190,7 +190,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `subathon.add` | `amount` (like `5m` or `-10m`), `reason` (shown in the recent list), `happy` (default false: on, happy hour multiplies it). The cap applies | `%subathonAdded%` (seconds, after the cap) and the subathon variables |
 | `subathon.end` | Ends it now; Subathon ended fires | the subathon variables |
 | `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
-| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change on the Subathon page | the subathon variables |
+| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the Subathon window (Triggers > Timers > Open) | the subathon variables |
 | `subathon.get` | Reads it | `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |

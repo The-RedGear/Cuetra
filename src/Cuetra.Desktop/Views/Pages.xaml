@@ -1203,6 +1203,48 @@
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
+            <!-- The subathon and the hype train: always here, live. The subathon opens in its own window to edit and watch. -->
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Panel}" Padding="16,12">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Command="{Binding Subathon.StartOrResume}" Content="{Binding Subathon.StartText}" Margin="0,0,8,0"
+                                    Visibility="{Binding Subathon.IsRunning, Converter={StaticResource InverseBoolToVisible}}" />
+                            <Button Command="{Binding Subathon.Pause}" Content="Pause" Margin="0,0,8,0"
+                                    Visibility="{Binding Subathon.IsRunning, Converter={StaticResource BoolToVisible}}" />
+                            <Button Command="{Binding Subathon.AddFive}" Content="+ 5 min" Margin="0,0,8,0"
+                                    Visibility="{Binding Subathon.HasStarted, Converter={StaticResource BoolToVisible}}" />
+                            <Button Command="{Binding OpenSubathon}" Style="{StaticResource PrimaryButton}" Content="Open" ToolTip="Rules, happy hour, the hype train, where to show it and the recent list" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Subathon" Style="{StaticResource PanelTitle}" />
+                            <TextBlock Text="{Binding Subathon.Display}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="{Binding Subathon.StateText}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subathon.StateText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="16,12">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy the browser source address" Command="{Binding Subathon.CopyHypeUrl}" Margin="0,0,10,0" />
+                            <TextBlock Text="Follow Twitch" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Subathon.FollowHype}" VerticalAlignment="Center"
+                                      ToolTip="Keep the Hype train timer in step with Twitch. Every new level moves its end." />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Hype train" Style="{StaticResource PanelTitle}" />
+                            <TextBlock Text="{Binding Subathon.HypeDisplay}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="{Binding Subathon.HypeText}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subathon.HypeText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
             <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,14">
                 <StackPanel>
                     <TextBlock Text="New timer" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
@@ -2830,11 +2872,16 @@
                             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
                                      Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}" />
                             <DockPanel Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding SliderText}" Width="80" TextAlignment="Right" VerticalAlignment="Center" />
+                                <!-- The slider covers the usual range; the box takes any allowed number, even past the slider's end. -->
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SliderUnitText}" Style="{StaticResource Muted}" MinWidth="0" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                <TextBox DockPanel.Dock="Right" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="12,0,0,0" TextAlignment="Right"
+                                         AutomationProperties.Name="{Binding Label}" />
                                 <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" TickFrequency="{Binding SliderStep}" IsSnapToTickEnabled="True"
                                         SmallChange="{Binding SliderStep}" LargeChange="{Binding SliderStep}" Value="{Binding SliderValue}" VerticalAlignment="Center"
                                         AutomationProperties.Name="{Binding Label}" />
                             </DockPanel>
+                            <TextBlock Text="{Binding RangeProblem}" Visibility="{Binding RangeProblem, Converter={StaticResource NullToCollapsed}}"
+                                       Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,4,0,0" />
                             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
                                      VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
                                      Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />

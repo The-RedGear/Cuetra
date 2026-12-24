@@ -173,6 +173,18 @@ public sealed partial class RecipesViewModel : PageViewModel
     }
 
     public override string Title => "Recipes";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("New recipe", () => Add.Execute(null), Glyphs.Add),
+        MenuEntry.Separator,
+        MenuEntry.Do("Collapse all groups", () => CollapseAll.Execute(null)),
+        MenuEntry.Do("Expand all groups", () => ExpandAll.Execute(null)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Reload from disk", () => Reload.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Open the recipes folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+    };
     public override string? Subtitle => "Right-click a recipe, folder or category for everything you can do with it. Double-click to edit, drag the dots to move.";
 
     /// <summary>Recipes that match the filter, in list order (headers left out).</summary>
@@ -532,7 +544,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     }
 
     /// <summary>A new recipe that starts with this trigger, from Twitch features' New recipe. Named after it, starts off.</summary>
-    internal bool NewRecipeWith(TriggerInfo info)
+    internal bool NewRecipeWith(TriggerInfo info, Action<Trigger>? setUp = null)
     {
         var prompt = new PromptDialog("New recipe", "Name", info.Title, "Add",
             t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
@@ -542,7 +554,9 @@ public sealed partial class RecipesViewModel : PageViewModel
         Act(() =>
         {
             var made = _s.Host.Store.Create(prompt.Text.Trim(), null, _all.Select(r => r.Id));
-            made.Triggers.Add(info.Create());
+            var trigger = info.Create();
+            setUp?.Invoke(trigger);
+            made.Triggers.Add(trigger);
             _s.Host.Store.Save(made);
             _s.Host.ReloadRecipes();
             Selected = Items.FirstOrDefault(i => i.Id == made.Id);

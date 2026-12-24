@@ -48,7 +48,7 @@ public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewMo
 
 public sealed record AccentChoice(string Name, string Hex);
 
-public sealed class SettingsViewModel : PageViewModel
+public sealed class SettingsViewModel : PageViewModel, IPageMenu
 {
     public ObsSettings Obs => _s.Obs;
     readonly AppSession _s;
@@ -82,6 +82,16 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     public override string Title => "Settings";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open the User Data folder", () => OpenUserData.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Open the logs folder", () => OpenLogs.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Variables", () => OpenVariables.Execute(null), Glyphs.Variables),
+        MenuEntry.Separator,
+        MenuEntry.Do("Put back missing starter recipes", () => RestoreStarter.Execute(null), Glyphs.Reload),
+    };
 
     /// <summary>Settings > Platforms: one switch per platform. A platform that is off is hidden everywhere.</summary>
     public IReadOnlyList<PlatformSwitch> Platforms { get; private set; } = Array.Empty<PlatformSwitch>();

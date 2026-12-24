@@ -20,7 +20,7 @@ public sealed record SimRun(string Recipe, string Outcome, string Level, string 
 /// details you choose, then see which recipes ran, which skipped and why, and what they did.
 /// Simulated by default: nothing is posted and no real points change.
 /// </summary>
-public sealed class SimulateViewModel : PageViewModel
+public sealed class SimulateViewModel : PageViewModel, IPageMenu
 {
     public static readonly string[] Kinds = { "Chat message", "Subscription", "Resubscription", "Gift sub", "Raid", "Timer finished" };
 
@@ -59,6 +59,12 @@ public sealed class SimulateViewModel : PageViewModel
     }
 
     public override string Title => "Simulate";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Sub("Fire a test event", Glyphs.Play, Presets.Select(p => MenuEntry.Do(p.Title, () => UsePreset.Execute(p))).ToArray()),
+    };
     public override string? Subtitle => "Fire a pretend event the way it would arrive live, then see exactly which recipes react and what they do.";
 
     public IReadOnlyList<string> EventKinds => Kinds;
@@ -198,7 +204,7 @@ public sealed record DataFolder(string Name, string Glyph, string Description, s
 public sealed record DataFile(string Name, string FullPath, string Size, string Modified, long Bytes);
 
 /// <summary>Browse everything in UserData inside the app: recipes, currencies, timers, backups and logs.</summary>
-public sealed class UserDataViewModel : PageViewModel, IRowMenus
+public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     const int MaxPreviewBytes = 400_000;
     readonly AppSession _s;
@@ -234,6 +240,13 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "User Data";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Refresh", () => Refresh.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Open the User Data folder", () => _ui.OpenFolder(_s.Host.Paths.Root), Glyphs.Folder),
+    };
     public override string? Subtitle => "Everything Cuetra keeps for your show, readable right here. Edit files, then press Reload.";
     public override void OnShown() => LoadFiles();
 
@@ -337,7 +350,7 @@ public sealed record ConsoleLine(string Time, string Text, string Kind);
 /// Services > Console: a live, terminal-style view of everything happening (Activity, events,
 /// raw Twitch traffic) with a command line. Type help for commands.
 /// </summary>
-public sealed class ConsoleViewModel : PageViewModel
+public sealed class ConsoleViewModel : PageViewModel, IPageMenu
 {
     const int Max = 4000;
     readonly AppSession _s;
@@ -374,6 +387,12 @@ public sealed class ConsoleViewModel : PageViewModel
     }
 
     public override string Title => "Console";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Clear", () => Clear.Execute(null), Glyphs.Clear),
+    };
     public override string? Subtitle => "Everything happening right now, plus a command line. Type help.";
 
     public ObservableCollection<ConsoleLine> Lines { get; } = new();
@@ -418,7 +437,7 @@ public sealed class PickItem(string kind, string id, string name, string detail)
     public bool Picked { get => _picked; set => Set(ref _picked, value); }
 }
 
-public sealed class ExportViewModel : PageViewModel
+public sealed class ExportViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -437,6 +456,16 @@ public sealed class ExportViewModel : PageViewModel
     }
 
     public override string Title => "Export";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Pick everything", () => All.Execute(null)),
+        MenuEntry.Do("Pick nothing", () => None.Execute(null)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Save to a file", () => SaveFile.Execute(null), Glyphs.Save),
+        MenuEntry.Do("Copy as text", () => CopyText.Execute(null), Glyphs.Copy),
+    };
     public override string? Subtitle => "Share recipes, timers and currencies as a .cuetra file or as text to paste. Balances, sign-ins and logs are never included.";
 
     public ObservableCollection<PickItem> Items { get; } = new();
@@ -503,7 +532,7 @@ public sealed record ImportRow(string Kind, string Id, string Name, string Statu
     public bool HasNote => !string.IsNullOrEmpty(Note);
 }
 
-public sealed class ImportViewModel : PageViewModel
+public sealed class ImportViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -524,6 +553,13 @@ public sealed class ImportViewModel : PageViewModel
     }
 
     public override string Title => "Import";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open a file", () => OpenFile.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Paste text", () => PasteText.Execute(null), Glyphs.Copy),
+    };
     public override string? Subtitle => "Bring in a .cuetra file, a Cuetra import string or a Streamer.bot export. You see everything before it is added, and a backup is made first.";
 
     public ObservableCollection<ImportRow> Rows { get; } = new();

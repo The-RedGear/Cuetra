@@ -140,6 +140,8 @@ public static class Glyphs
     public const string Home = "";
     public const string People = "";
     public const string Recipes = "";      // lightning bolt
+    public const string Triggers = "";     // lightning bolt: what starts a recipe
+    public const string Book = "";         // open book: the Recipes place
     public const string Queue = "";        // bulleted list
     public const string History = "";
     public const string Command = "";      // command prompt
@@ -176,6 +178,10 @@ public static class Glyphs
     public const string Filter = "\uE71C";
     public const string Edit = "\uE70F";
     public const string Copy = "\uE8C8";
+    public const string Pause = "\uE769";
+    public const string Clear = "\uE894";
+    public const string Window = "\uE8A7";
+    public const string Minus = "\uE738";
     public const string Delete = "\uE74D";
     public const string Variables = "\uE943";
     public const string Link = "\uE71B";
@@ -274,11 +280,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { SectionBefore = PlatformsTitle };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
-        var subathonNode = new NavNode("Subathon", Glyphs.Timer, new SubathonViewModel(session, ui));
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
-        var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session));
+        var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
         var spamNode = new NavNode("Spam filter", Glyphs.Warning, new SpamFilterViewModel(session, ui));
         var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
@@ -315,16 +320,19 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
         var live = new NavNode("Live", Glyphs.Live, Live);
-        var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, subathonNode, queuesNode, historyNode, simulateNode);
+        // Recipes is what happens; Triggers is when: commands, timers (the subathon and hype train too), and the queues that line runs up.
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
+        var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
-        Nav = new[] { live, recipesPlace, viewersPlace, ConnectionsPlace };
+        Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
         Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
+        Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
 
         _current = Live;
@@ -636,6 +644,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 yield return new PaletteItem(n.Title, place.HasChildren && n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n));
             }
         yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));
+        yield return new PaletteItem("Subathon", "Timers", Glyphs.Timer, () => Timers.OpenSubathon.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
         yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));
         yield return new PaletteItem("Import", "Action", Glyphs.Import, () => Show(Import));

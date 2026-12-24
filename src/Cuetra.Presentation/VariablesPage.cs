@@ -66,7 +66,7 @@ public sealed record VariableKind(string Glyph, string Name, string Lives, strin
 /// they are: a name in percent signs that Cuetra swaps for a value when the recipe runs. Then the
 /// three kinds, how long each one lives, live tables you can edit, and a box to try templates in.
 /// </summary>
-public sealed class VariablesViewModel : PageViewModel
+public sealed class VariablesViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -93,6 +93,13 @@ public sealed class VariablesViewModel : PageViewModel
     }
 
     public override string Title => "Variables";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Refresh", () => Refresh.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Open the variables folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+    };
     public override string? Subtitle => "Names in %percent signs% that Cuetra replaces with a value when a recipe runs.";
 
     public IReadOnlyList<VariableKind> Kinds { get; } = new[]

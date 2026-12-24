@@ -11,7 +11,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control) : IStepHan
     [
         new("sound.play", "Sound", "Play Sound", "Replace the current sound with a trusted local audio file.", [
             new("path", "Full local file path", ArgKind.Text, true, "WAV, MP3, WMA or M4A. No variables or links."),
-            new("volume", "Volume (%)", ArgKind.Number, Default: "100"),
+            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
             new("wait", "Wait until finished", ArgKind.Bool, Default: "false")]),
         new("sound.folder", "Sound", "Play sound from folder", "Plays one audio file from a folder: at random, shuffled so none repeats until all have played, or in order. Add or remove files any time; the folder is read each run. Sets %soundFile% (the file name) and %soundPath%.", [
             new("folder", "Folder", ArgKind.Text, true, "A fixed local folder like C:\\Sounds\\Hype. No variables or links."),

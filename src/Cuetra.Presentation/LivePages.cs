@@ -23,7 +23,7 @@ public sealed class ChatLine
 }
 
 /// <summary>Chat. Opens in its own window so it can sit on a second monitor.</summary>
-public sealed class ChatViewModel : PageViewModel, IRowMenus
+public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     const int Max = 500;
     readonly AppSession _s;
@@ -50,6 +50,13 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Chat";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
+        MenuEntry.Do("Open in a window", () => _menuUi.ShowWindow(this, "Cuetra Chat", 460, 720), Glyphs.Window),
+    };
     public ObservableCollection<ChatLine> Messages { get; } = new();
     public string Draft { get => _draft; set => Set(ref _draft, value); }
 
@@ -151,7 +158,7 @@ public sealed class FeedItem
 /// Activity as a feed instead of a log: each entry gets an icon and a plain headline, problems
 /// stand out, and you can narrow it to one kind of thing or one run. Opens in its own window.
 /// </summary>
-public sealed class ActivityViewModel : PageViewModel, IRowMenus
+public sealed class ActivityViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     const int Max = 3000;
     static readonly string[] GroupNames = { "All", "Recipes", "Chat", "Points", "Timers", "Connections", "AI", "Problems" };
@@ -177,6 +184,15 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
     public RelayCommand ShowStep { get; }
 
     public override string Title => "Activity";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Show everything", () => ClearFilter.Execute(null), Glyphs.Filter),
+        MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
+        MenuEntry.Separator,
+        MenuEntry.Do("Open the logs folder", () => OpenLogs.Execute(null), Glyphs.Folder),
+    };
     public override string? Subtitle => "Everything Cuetra did and why. Click a run to see only that run.";
 
     public IReadOnlyList<string> Groups => GroupNames;

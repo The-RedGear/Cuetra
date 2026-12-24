@@ -118,7 +118,7 @@ public sealed class TwitchFeatureRow(TwitchFeature feature, string usage, string
 /// with Twitch, then settings. Signing in is one click: Cuetra ships its own Twitch app, so there is
 /// nothing to register. The link Twitch gives already holds the code, so you only press Authorize.
 /// </summary>
-public sealed class TwitchViewModel : PageViewModel, ISavesEdits
+public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -172,6 +172,15 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     }
 
     public override string Title => "Twitch";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Connect", () => Connect.Execute(null), Glyphs.Link),
+        MenuEntry.Do("Disconnect", () => Disconnect.Execute(null)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Copy the sign-in link", () => CopyLink.Execute(null), Glyphs.Copy),
+    };
     public override string? Subtitle => "Sign in once and Cuetra joins your channel. Right-click an account for more.";
 
     public TwitchAccountCard Streamer { get; }

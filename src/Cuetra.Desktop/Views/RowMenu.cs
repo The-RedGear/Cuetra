@@ -14,6 +14,50 @@ namespace Cuetra.Desktop.Views;
 /// </summary>
 public static class RowMenu
 {
+    /// <summary>
+    /// On the element that shows a page (a ContentControl whose Content is the page): right-clicking
+    /// empty space on the page opens the page's own menu (IPageMenu).
+    /// </summary>
+    public static readonly DependencyProperty PageProperty = DependencyProperty.RegisterAttached(
+        "Page", typeof(bool), typeof(RowMenu), new PropertyMetadata(false, OnPageChanged));
+
+    public static bool GetPage(DependencyObject o) => (bool)o.GetValue(PageProperty);
+    public static void SetPage(DependencyObject o, bool value) => o.SetValue(PageProperty, value);
+
+    static void OnPageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ContentControl host || e.NewValue is not true) return;
+        host.ContextMenu ??= new ContextMenu();
+        host.ContextMenuOpening += (_, args) =>
+        {
+            // Rows, lists and text boxes have menus of their own.
+            if (args.OriginalSource is DependencyObject src && HasOwnMenu(src, host)) return;
+            if (!Fill(host.ContextMenu, (host.Content as IPageMenu)?.PageMenu())) args.Handled = true;
+        };
+    }
+
+    /// <summary>True when something between the right-clicked element and the page host has its own menu.</summary>
+    static bool HasOwnMenu(DependencyObject start, DependencyObject host)
+    {
+        for (DependencyObject? d = start; d is not null && !ReferenceEquals(d, host); d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || d is FrameworkElement { ContextMenu: not null }) return true;
+        return false;
+    }
+
+    /// <summary>The page around a row, for the "This page" lines under the row's own.</summary>
+    static IPageMenu? PageAround(DependencyObject start)
+    {
+        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is ContentControl c && GetPage(c)) return c.Content as IPageMenu;
+        return null;
+    }
+
+    static IReadOnlyList<MenuEntry>? WithPage(IReadOnlyList<MenuEntry>? row, DependencyObject at)
+    {
+        if (row is not { Count: > 0 } || PageAround(at)?.PageMenu() is not { Count: > 0 } page) return row;
+        return row.Append(MenuEntry.Separator).Append(MenuEntry.Sub("This page", null, page.ToArray())).ToList();
+    }
+
     public static readonly DependencyProperty EnabledProperty = DependencyProperty.RegisterAttached(
         "Enabled", typeof(bool), typeof(RowMenu), new PropertyMetadata(false, OnEnabledChanged));
 
@@ -84,6 +128,8 @@ public static class RowMenu
             if (args.OriginalSource is DependencyObject from && NearestList(from) is { } owner && !ReferenceEquals(owner, el)) return; // an inner list area, like a group header
             // The nearest page with list menus: the list's own, or for a group header, the page around it.
             var menu = FindMenus(el)?.ListMenu(GetList(el) ?? "");
+            // A list with nothing of its own to offer shows the page's menu.
+            if (menu is not { Count: > 0 }) menu = PageAround(el)?.PageMenu();
             if (!Fill(el.ContextMenu, menu)) args.Handled = true;
         };
     }
@@ -98,7 +144,7 @@ public static class RowMenu
             null => null,
             _ => FindPage(el)?.MenuFor(row),
         };
-        if (!Fill(el.ContextMenu, entries)) e.Handled = true;
+        if (!Fill(el.ContextMenu, WithPage(entries, el))) e.Handled = true;
         else e.Handled = false;
     }
 

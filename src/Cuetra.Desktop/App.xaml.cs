@@ -203,7 +203,9 @@ sealed class PopoutWindow : Window
         SetResourceReference(FontFamilyProperty, "UiFont");
         // Same page templates as the main window.
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
-        Content = new ContentControl { Content = page, Focusable = false };
+        var host = new ContentControl { Content = page, Focusable = false };
+        Views.RowMenu.SetPage(host, true);
+        Content = host;
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
     }
 }

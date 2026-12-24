@@ -55,7 +55,7 @@ public sealed class DayToggle(DayOfWeek day) : ObservableObject
 }
 
 /// <summary>Timers page: countdowns, stopwatches and schedules, live, with controls and a form to add one.</summary>
-public sealed class TimersViewModel : PageViewModel, IRowMenus
+public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     public static readonly string[] Modes = { "Countdown", "Stopwatch", "Schedule" };
 
@@ -81,6 +81,9 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
         Delete = new RelayCommand(p => Do(p, id => _s.Host.Timers.Delete(id)));
         Add = new RelayCommand(AddTimer);
         OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Timers));
+        // The subathon and the hype train are cards at the top; the subathon opens in its own window.
+        Subathon = new SubathonViewModel(s, ui);
+        OpenSubathon = new RelayCommand(() => ui.ShowWindow(Subathon, "Subathon", 1180, 860));
         Days = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday }
             .Select(d => new DayToggle(d)).ToArray();
         s.Host.Timers.Changed += () => ui.Post(Rebuild);
@@ -89,6 +92,48 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Timers";
+
+    /// <summary>Makes a recipe that starts with this trigger; the shell opens Recipes on it.</summary>
+    public Action<Core.Recipes.TriggerInfo, Action<Core.Recipes.Trigger>?>? NewRecipeFor
+    {
+        get => _newRecipeFor;
+        set { _newRecipeFor = value; Subathon.NewRecipeFor = value; }
+    }
+    Action<Core.Recipes.TriggerInfo, Action<Core.Recipes.Trigger>?>? _newRecipeFor;
+
+    string Base => _s.Host.Overlay.Url.TrimEnd('/');
+    string TextPath(string id) => System.IO.Path.Combine(_s.Host.TimerOutputs.TextFolder, id + ".txt");
+
+    /// <summary>The right-click menu for the page: every timer at once, and the subathon.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Pause all running timers", PauseAll, Glyphs.Pause, Items.Any(i => _s.Host.Timers.Get(i.Id)?.State == TimerState.Running)),
+        MenuEntry.Do("Reset all timers", ResetAll, Glyphs.Reload, Items.Count > 0),
+        MenuEntry.Separator,
+        MenuEntry.Do("Open the subathon", () => OpenSubathon.Execute(null), Glyphs.Timer),
+        MenuEntry.Sub("Subathon", null, Subathon.PageMenu().ToArray()),
+        MenuEntry.Separator,
+        MenuEntry.Do("Open the timers folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Open the text files folder", () => Subathon.OpenTextFolder.Execute(null), Glyphs.Folder),
+    };
+
+    void PauseAll()
+    {
+        Error = null;
+        foreach (var row in Items.ToList())
+            if (_s.Host.Timers.Get(row.Id)?.State == TimerState.Running)
+                try { _s.Host.Timers.Pause(row.Id); } catch (Exception ex) { Error = ex.Message; }
+    }
+
+    void ResetAll()
+    {
+        var ask = new ConfirmDialog("Reset all timers?", "Every timer in this list goes back to its start, stopped. The subathon and hype train are not changed.", "Reset all");
+        _ui.ShowDialog(ask);
+        if (!ask.Accepted) return;
+        Error = null;
+        foreach (var row in Items.ToList())
+            try { _s.Host.Timers.Reset(row.Id); } catch (Exception ex) { Error = ex.Message; }
+    }
     public override string? Subtitle => "Countdowns, stopwatches and schedules. Recipes start them with timer.start and react with a timer trigger.";
 
     public ObservableCollection<TimerRow> Items { get; } = new();
@@ -121,6 +166,14 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
     public RelayCommand Delete { get; }
     public RelayCommand Add { get; }
     public RelayCommand OpenFolder { get; }
+
+    /// <summary>The subathon and hype train cards, and the Subathon window they open.</summary>
+    public SubathonViewModel Subathon { get; }
+    public RelayCommand OpenSubathon { get; }
+
+    /// <summary>Shown as cards, so not repeated in the list.</summary>
+    static bool IsCard(string id) => id.Equals(Cuetra.Core.Timers.Subathon.TimerId, StringComparison.OrdinalIgnoreCase) ||
+                                     id.Equals(Cuetra.Core.Timers.Subathon.HypeTimerId, StringComparison.OrdinalIgnoreCase);
 
     void Do(object? p, Action<string> act)
     {
@@ -164,7 +217,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
     void Rebuild()
     {
         Items.Clear();
-        foreach (var t in ListLooks.Sorted(_s.Host.Timers.All(), t => t.Group)) Items.Add(new TimerRow(t, ListLooks.Image(t.Icon, Glyphs.Timer, _s)));
+        foreach (var t in ListLooks.Sorted(_s.Host.Timers.All().Where(t => !IsCard(t.Id)), t => t.Group)) Items.Add(new TimerRow(t, ListLooks.Image(t.Icon, Glyphs.Timer, _s)));
     }
 
     void Tick()
@@ -180,6 +233,11 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
             MenuEntry.Do(t.StartTip, () => Start.Execute(t), Glyphs.Play),
             MenuEntry.Do(t.PauseTip, () => Pause.Execute(t)),
             MenuEntry.Do("Reset", () => Reset.Execute(t), Glyphs.Reload),
+            MenuEntry.Do("Add 1 min", () => Do(t, id => _s.Host.Timers.AddTime(id, TimeSpan.FromMinutes(1))), Glyphs.Add, t.Mode == nameof(TimerMode.Countdown)),
+            MenuEntry.Separator,
+            MenuEntry.Do("Copy the browser source address", () => _menuUi.CopyText($"{Base}/timer?id={Uri.EscapeDataString(t.Id)}"), Glyphs.Copy),
+            MenuEntry.Do("Copy the text file path", () => _menuUi.CopyText(TextPath(t.Id)), Glyphs.Copy),
+            MenuEntry.Do("New recipe when it ends", () => NewRecipeFor?.Invoke(Core.Recipes.Catalog.Triggers.Single(x => x.Id == "timer"), tr => tr.Timer = t.Id), Glyphs.Add),
             MenuEntry.Separator,
             MenuEntry.Do("Copy timer id", () => _menuUi.CopyText(t.Id), Glyphs.Copy),
             MenuEntry.Do("Copy start step", () => _menuUi.CopyText($"{{ \"kind\": \"timer.start\", \"args\": {{ \"timer\": \"{t.Id}\" }} }}"), Glyphs.Copy),
@@ -193,7 +251,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
 
 public sealed record CurrencyRow(string Id, string Name, string PluralName, int Holders, long Total);
 
-public sealed class CurrenciesViewModel : PageViewModel, IRowMenus
+public sealed class CurrenciesViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     readonly AppSession _s;
     string _newId = "";
@@ -214,6 +272,12 @@ public sealed class CurrenciesViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Currencies";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open the currencies folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+    };
     public override string? Subtitle => "Points viewers earn and spend. Every change is kept in Currencies/ledger.jsonl.";
     public ObservableCollection<CurrencyRow> Items { get; } = new();
 
@@ -267,7 +331,7 @@ public sealed class CurrenciesViewModel : PageViewModel, IRowMenus
 
 public sealed record ViewerRow(int Rank, string Name, string Platform, string UserId, long Balance);
 
-public sealed class ViewersViewModel : PageViewModel, IRowMenus
+public sealed class ViewersViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     public RelayCommand OpenProfile => new(p => { if (p is ViewerRow v) ShowProfile(v); });
 
@@ -298,6 +362,14 @@ public sealed class ViewersViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Viewers";
+
+    /// <summary>The right-click menu: which currency to rank by, and clearing the search.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() =>
+        new[] { MenuEntry.Sub("Rank by", null, Currencies.Select(c => MenuEntry.Check(c, c == Currency, () => Currency = c)).ToArray()) }
+            .Where(m => m.Children is { Count: > 0 })
+            .Append(MenuEntry.Do("Clear the search", () => Filter = "", Glyphs.Filter, Filter.Length > 0))
+            .Append(MenuEntry.Do("Refresh", Refresh, Glyphs.Reload))
+            .ToList();
     public override string? Subtitle => "Everyone who has earned points, by balance.";
     public override void OnShown() => Refresh();
 

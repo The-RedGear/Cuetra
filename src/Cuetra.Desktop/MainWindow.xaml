@@ -242,7 +242,7 @@
                     </ItemsControl>
                 </Border>
 
-                <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" />
+                <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
 
                 <!-- Activity drawer bar: always there. Closed, it shows the newest line. Ctrl+J opens it. -->
                 <Border Grid.Row="2" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">

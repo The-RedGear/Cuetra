@@ -71,7 +71,7 @@ public sealed class FeedEntry : ObservableObject
 /// feed of what just happened with what Cuetra did about it. Nothing reacted? Automate makes a
 /// recipe for it. A recipe failed? Fix opens it.
 /// </summary>
-public sealed class LiveRoomViewModel : PageViewModel
+public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
 {
     const int MaxFeed = 60;
     // Not worth a line: chat has its own window, and raw app events repeat what the named ones say.
@@ -114,6 +114,15 @@ public sealed class LiveRoomViewModel : PageViewModel
     }
 
     public override string Title => "Live";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open chat in a window", () => _shell.OpenChat.Execute(null), Glyphs.Window),
+        MenuEntry.Do("Try a recipe without going live", () => _shell.OpenSimulate.Execute(null), Glyphs.Play),
+        MenuEntry.Separator,
+        MenuEntry.Do("Open Connections", () => OpenConnections.Execute(null), Glyphs.Link),
+    };
     public override string Subtitle => "Your show, right now.";
 
     // ---- The app you stream with ----

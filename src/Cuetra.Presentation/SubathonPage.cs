@@ -55,7 +55,7 @@ public sealed class SubathonRule : ObservableObject
 /// The Subathon page: the subathon countdown with its buttons, what adds time, happy hour, the
 /// hype train follower, where to show it, and what added time recently.
 /// </summary>
-public sealed class SubathonViewModel : PageViewModel
+public sealed class SubathonViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -118,6 +118,36 @@ public sealed class SubathonViewModel : PageViewModel
     }
 
     public override string Title => "Subathon";
+
+    /// <summary>Makes a recipe that starts with this trigger; the shell opens Recipes on it.</summary>
+    public Action<Core.Recipes.TriggerInfo, Action<Core.Recipes.Trigger>?>? NewRecipeFor { get; set; }
+
+    static readonly (string Text, int Minutes)[] Amounts = { ("1 min", 1), ("5 min", 5), ("10 min", 10), ("30 min", 30), ("1 hour", 60) };
+
+    /// <summary>The right-click menu: run it, change the time, make recipes for its triggers, show it on stream.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu()
+    {
+        var triggers = Core.Recipes.Catalog.Triggers.Where(t => t.Source == Subathon.Source && t.Group == "Subathon")
+            .Select(t => MenuEntry.Do(t.Title, () => NewRecipeFor?.Invoke(t, Core.Recipes.Catalog.NeedsAt(t.Type) ? tr => tr.At = "1:00:00" : null)))
+            .ToArray();
+        return new[]
+        {
+            IsRunning ? MenuEntry.Do("Pause", () => Pause.Execute(null), Glyphs.Pause)
+                      : MenuEntry.Do(StartText, () => StartOrResume.Execute(null), Glyphs.Play),
+            MenuEntry.Sub("Add time", Glyphs.Add, Amounts.Select(a => MenuEntry.Do("+ " + a.Text, () => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(a.Minutes))), enabled: HasStarted)).ToArray()),
+            MenuEntry.Sub("Take time away", Glyphs.Minus, Amounts.Select(a => MenuEntry.Do("- " + a.Text, () => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(-a.Minutes))), enabled: HasStarted)).ToArray()),
+            MenuEntry.Do("Start happy hour", () => HappyHour.Execute(null), enabled: HasStarted && !IsHappy),
+            MenuEntry.Separator,
+            MenuEntry.Sub("New recipe for", Glyphs.Add, triggers),
+            MenuEntry.Separator,
+            MenuEntry.Do("Copy the browser source address", () => CopyTimerUrl.Execute(null), Glyphs.Copy),
+            MenuEntry.Do("Copy the text file path", () => CopyTextPath.Execute(null), Glyphs.Copy),
+            MenuEntry.Do("Copy the hype train browser source", () => CopyHypeUrl.Execute(null), Glyphs.Copy),
+            MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
+            MenuEntry.Separator,
+            MenuEntry.Do("Start over", () => Restart.Execute(null), Glyphs.Reload),
+        };
+    }
     public override string? Subtitle => "Subs, bits and more add time to one countdown. Show it on stream as a browser source or an OBS text source.";
 
     public string? Error { get => _error; internal set => Set(ref _error, value); }
@@ -200,6 +230,10 @@ public sealed class SubathonViewModel : PageViewModel
 
     public bool FollowHype { get => Engine.Settings.FollowHypeTrain; set => Change(s => s.FollowHypeTrain = value); }
 
+    /// <summary>The Hype train timer's time left, or --:-- with no train.</summary>
+    public string HypeDisplay => Engine.Hype.Active && Engine.HypeTimer is { } t ? t.Display : "--:--";
+    public bool HypeActive => Engine.Hype.Active;
+
     public string HypeText
     {
         get
@@ -270,6 +304,8 @@ public sealed class SubathonViewModel : PageViewModel
         Raise(nameof(Display));
         Raise(nameof(StateText));
         Raise(nameof(HypeText));
+        Raise(nameof(HypeDisplay));
+        Raise(nameof(HypeActive));
         Raise(nameof(IsHappy));
         Raise(nameof(HappyText));
     }

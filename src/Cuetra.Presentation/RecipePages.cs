@@ -10,7 +10,7 @@ public sealed record QueueRow(string Name, string Mode, int Pending, int Running
     public string State => Paused ? "Paused" : "Running";
 }
 
-public sealed class QueuesViewModel : PageViewModel, IRowMenus
+public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -30,6 +30,15 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Queues";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("New queue", () => NewQueue.Execute(null), Glyphs.Add),
+        MenuEntry.Separator,
+        MenuEntry.Do("Pause all queues", () => PauseAll.Execute(null), Glyphs.Pause),
+        MenuEntry.Do("Resume all queues", () => ResumeAll.Execute(null), Glyphs.Play),
+    };
     public override string? Subtitle => "Recipes on a blocking queue run one at a time, in order. Right-click a queue to pause it: its recipes wait until you resume, except ones set to Always Run.";
     public ObservableCollection<QueueRow> Items { get; } = new();
     public RelayCommand PauseAll { get; }
@@ -150,7 +159,7 @@ public sealed class RunVariablesDialog(string title, string text) : DialogViewMo
     protected override bool TryAccept() => true;
 }
 
-public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
+public sealed class RunHistoryViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     const int Max = 500;
     readonly IShellServices _ui;
@@ -195,6 +204,12 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Run History";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Clear finished runs", () => ClearHistory.Execute(null), Glyphs.Clear),
+    };
     public override string? Subtitle => "Newest first. Open Activity and filter by run id for every step of a run.";
     public ObservableCollection<RunRow> Items { get; } = new();
 

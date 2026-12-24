@@ -105,7 +105,7 @@ public sealed class StepItem : IHasMenu
 /// <summary>Lists the editors offer in drop-downs.</summary>
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null);
 
-public sealed partial class RecipesViewModel : IRowMenus, IListMenus
+public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
     string _stepSearch = "", _triggerSearch = "";
     UiLayout? _layout;
@@ -852,10 +852,27 @@ public sealed class ArgField : ObservableObject
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
-    bool HasSlider => Spec.Kind == ArgKind.Number && Spec.Min is not null && Spec.Max is not null;
+    // The slider covers the usual range (Min to SliderTo, or Max); the box beside it takes any
+    // allowed value, so a number past the slider's end can still be typed.
+    bool HasSlider => Spec.Kind == ArgKind.Number && Spec.Min is not null && (Spec.Max is not null || Spec.SliderTo is not null);
     public bool IsSlider => HasSlider && !_useVariable;
     public double SliderMin => Spec.Min ?? 0;
-    public double SliderMax => Spec.Max ?? 100;
+    public double SliderMax => Spec.SliderTo ?? Spec.Max ?? 100;
+
+    /// <summary>Why the typed number can't be used, like "Use 0 to 100". Null when it is fine.</summary>
+    public string? RangeProblem
+    {
+        get
+        {
+            if (!HasSlider || _useVariable || _value.Trim().Length == 0) return null;
+            var range = Spec.Max is { } max ? $"Use {Spec.Min} to {max}." : $"Use {Spec.Min} or more.";
+            if (!double.TryParse(_value.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var n)) return $"\"{_value.Trim()}\" is not a number. {range}";
+            return n < Spec.Min || (Spec.Max is { } top && n > top) ? range : null;
+        }
+    }
+
+    /// <summary>The typed number in words when it is seconds, like "= 5 min". Empty otherwise.</summary>
+    public string SliderUnitText => Spec.Unit == "seconds" && RangeProblem is null && _value.Trim().Length > 0 ? "= " + SliderText : "";
     public double SliderStep => Spec.Step;
 
     public double SliderValue
@@ -870,7 +887,7 @@ public sealed class ArgField : ObservableObject
     {
         get
         {
-            var n = (int)SliderValue;
+            var n = double.TryParse(_value, NumberStyles.Number, CultureInfo.InvariantCulture, out var typed) ? (int)typed : (int)SliderValue;
             if (Spec.Unit != "seconds") return n.ToString(CultureInfo.InvariantCulture);
             var (m, s) = (n / 60, n % 60);
             return m == 0 ? $"{s} s" : s == 0 ? $"{m} min" : $"{m} min {s} s";
@@ -922,7 +939,7 @@ public sealed class ArgField : ObservableObject
         set
         {
             if (!Set(ref _value, value)) return;
-            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(CounterText), nameof(OverLimit) }) Raise(n);
+            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit) }) Raise(n);
         }
     }
 

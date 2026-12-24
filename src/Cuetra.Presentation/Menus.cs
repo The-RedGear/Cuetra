@@ -74,6 +74,15 @@ public sealed class MenuEntry
     public override string ToString() => IsSeparator ? "---" : Header;
 }
 
+/// <summary>
+/// A page with a right-click menu of its own: what this page can do, shown when you right-click
+/// anywhere on it that is not a row or a text box, and under a row's own lines as "This page".
+/// </summary>
+public interface IPageMenu
+{
+    IReadOnlyList<MenuEntry> PageMenu();
+}
+
 public interface IHasMenu
 {
     IReadOnlyList<MenuEntry> BuildMenu();

@@ -125,7 +125,7 @@ The page asks Cuetra for new events a few times a second (`/events?after=N`). Cu
 
 ## Timers on stream
 
-Every countdown and stopwatch from Recipes > Timers (the subathon and the hype train too) can be shown three ways.
+Every countdown and stopwatch from Triggers > Timers (the subathon and the hype train too, shown as cards at the top) can be shown three ways.
 
 **The ready timer page.** Add a Browser Source with `http://127.0.0.1:18764/timer?id=brb`, using the timer's id from the Timers page. It counts by itself between updates, so it stays smooth. You can add to the address:
 

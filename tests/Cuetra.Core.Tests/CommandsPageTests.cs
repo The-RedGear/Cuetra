@@ -7,7 +7,7 @@ namespace Cuetra.Core.Tests;
 public class CommandsPageTests
 {
     static CommandsViewModel Page(ShellViewModel shell) =>
-        (CommandsViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Commands").Page!;
+        (CommandsViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Commands").Page!;
 
     static void Click(IReadOnlyList<MenuEntry>? menu, params string[] path) => menu!.Find(path)!.Command!.Execute(null);
 

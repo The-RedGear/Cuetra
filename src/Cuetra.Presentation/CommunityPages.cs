@@ -11,7 +11,7 @@ public sealed record MemberRow(string Login, string Platform, string UserId, str
 /// Viewers > Groups: the automatic role groups and your own. Custom groups hold viewers you add by
 /// name (or from the Viewers page); First Words and other features can treat each group differently.
 /// </summary>
-public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus
+public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -43,6 +43,12 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "Viewer Groups";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("New viewer group", () => NewGroup.Execute(null), Glyphs.Add),
+    };
     public override string? Subtitle => "Role groups fill themselves. Make your own, like Regulars, and add viewers by name or from the Viewers page.";
 
     public ObservableCollection<GroupRow> Groups { get; } = new();
@@ -123,9 +129,16 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus
     }
 }
 
-public sealed class OverlayPage(AppSession session) : PageViewModel
+public sealed class OverlayPage(AppSession session, IShellServices? ui = null) : PageViewModel, IPageMenu
 {
     public override string Title => "Browser alerts";
+
+    /// <summary>The right-click menu: a test alert, and the address to paste into OBS.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Show a test alert", () => Test.Execute(null), Glyphs.Play),
+        MenuEntry.Do("Copy the browser source address", () => ui?.CopyText(Url), Glyphs.Copy, ui is not null),
+    };
     public string Url => session.Host.Overlay.Url;
     public RelayCommand Test => new(() => {
         session.Host.Overlay.Show("Cuetra test alert");
@@ -179,7 +192,7 @@ public sealed record SpokenRow(string Name, string Platform, string UserId, stri
 /// recipes, and can greet them. Pick the platforms, and decide per viewer group: rules are checked
 /// top to bottom and the first group the viewer is in decides.
 /// </summary>
-public sealed class FirstWordsViewModel : PageViewModel, IRowMenus, ISavesEdits
+public sealed class FirstWordsViewModel : PageViewModel, IRowMenus, ISavesEdits, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -199,6 +212,13 @@ public sealed class FirstWordsViewModel : PageViewModel, IRowMenus, ISavesEdits
     }
 
     public override string Title => "First Words";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Add a rule", () => AddRule.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Start fresh: everyone's next message counts as their first", () => Reset.Execute(null), Glyphs.Reload),
+    };
     public override string? Subtitle => "Greet each viewer's first message of the stream. Add an event trigger of type First Words to a recipe, or type a greeting here.";
 
     public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) SaveEdits(); } }

@@ -5,7 +5,7 @@ using static Cuetra.Core.Tests.PresentationTests;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>The Subathon page under Recipes: start, add time, rules that save as you type, happy hour, where to show it.</summary>
+/// <summary>The Subathon window from the Timers page: start, add time, rules that save as you type, happy hour, where to show it.</summary>
 public class SubathonPageTests
 {
     [Fact]
@@ -14,8 +14,11 @@ public class SubathonPageTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
-            var node = shell.Nav.SelectMany(p => p.Children).Single(n => n.Title == "Subathon");
-            var page = (SubathonViewModel)node.Page;
+            // No tab of its own: a card on Timers, and Open shows it in its own window.
+            Assert.DoesNotContain(shell.Nav.SelectMany(n => n.Children), n => n.Title == "Subathon");
+            shell.Timers.OpenSubathon.Execute(null);
+            Assert.Contains("Subathon", ui.Windows);
+            var page = shell.Timers.Subathon;
             Assert.Equal("Start subathon", page.StartText);
             Assert.Equal("4:00:00", page.Display);
             Assert.Contains("Not started", page.StateText);
@@ -38,6 +41,8 @@ public class SubathonPageTests
 
             page.Pause.Execute(null);
             Assert.Equal("Resume", page.StartText);
+            Assert.DoesNotContain(shell.Timers.Items, r => r.Id == Subathon.TimerId);   // a card, not a row
+            Assert.Equal("--:--", page.HypeDisplay);
             page.HappyHour.Execute(null);
             Assert.True(page.IsHappy);
             Assert.Contains("happy hour x2", page.StateText);
@@ -65,5 +70,36 @@ public class SubathonTriggerEditorTests
         editor.Ok.Execute(null);
         Assert.Equal("1h30m", editor.Result!.At);
         Assert.Equal(Subathon.Source, editor.Result.Source);
+    }
+}
+
+public class SliderBoxTests
+{
+    static ArgField Field(string kind, string name)
+    {
+        var dlg = new StepEditorDialog(Catalog.Step(kind)!, new Step { Kind = kind }, new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>()), Cuetra.Core.Recipes.Steps.StepRegistry.CreateDefault(), isNew: true);
+        return dlg.Fields.Single(f => f.Spec.Name == name);
+    }
+
+    [Fact]
+    public void The_box_takes_numbers_past_the_slider_and_says_when_one_is_out_of_range()
+    {
+        var minutes = Field("subathon.happy", "minutes");
+        Assert.True(minutes.IsSlider);
+        Assert.Equal(120, minutes.SliderMax);                   // the slider's usual range
+        minutes.Value = "300";                                  // typed past it: fine
+        Assert.Equal(120, minutes.SliderValue);
+        Assert.Null(minutes.RangeProblem);
+        minutes.Value = "2000";
+        Assert.Equal("Use 0 to 1440.", minutes.RangeProblem);
+        minutes.Value = "lots";
+        Assert.Equal("\"lots\" is not a number. Use 0 to 1440.", minutes.RangeProblem);
+        minutes.SliderValue = 45;
+        Assert.Equal("45", minutes.Value);
+
+        var volume = Field("sound.folder", "volume");
+        Assert.True(volume.IsSlider);
+        volume.Value = "140";
+        Assert.Equal("Use 0 to 100.", volume.RangeProblem);
     }
 }

@@ -8,7 +8,7 @@ namespace Cuetra.Core.Tests;
 public class ListLooksTests
 {
     static PageViewModel Page(ShellViewModel shell, string title) =>
-        shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == title).Page!;
+        shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == title).Page!;
 
     static void Click(IReadOnlyList<MenuEntry>? menu, params string[] path) => menu!.Find(path)!.Command!.Execute(null);
 

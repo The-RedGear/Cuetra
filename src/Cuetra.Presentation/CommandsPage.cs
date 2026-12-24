@@ -26,7 +26,7 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
 /// Commands page: every chat command your recipes answer, grouped, with its own editor. New command
 /// makes one (and a recipe for it if you want), double-click edits, right-click anywhere for more.
 /// </summary>
-public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
+public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu
 {
     /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
     static readonly string CommandGlyph = Glyphs.ForIcon("chat");
@@ -55,6 +55,13 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
     }
 
     public override string Title => "Commands";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("New command", () => NewCommand.Execute(null), Glyphs.Add),
+        MenuEntry.Do("New group", () => NewGroupCommand.Execute(null)),
+    };
     public override string? Subtitle => "Every chat command your recipes answer. Double-click one to edit it, right-click for more.";
     public ObservableCollection<CommandRow> Items { get; } = new();
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }

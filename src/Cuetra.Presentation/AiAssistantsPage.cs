@@ -11,7 +11,7 @@ namespace Cuetra.Presentation;
 /// through MCP. Off until turned on; each kind of action has its own switch; the key lives in
 /// SecretStore and only leaves it when the streamer presses a Copy button.
 /// </summary>
-public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable
+public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMenu
 {
     readonly ShowHost _host;
     readonly AiSettings _settings;
@@ -86,6 +86,15 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable
     }
 
     public override string Title => "AI assistants";
+
+    /// <summary>The right-click menu: the personality, and the setup text for AI apps.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Edit the personality", () => EditPersonality.Execute(null), Glyphs.Edit),
+        MenuEntry.Separator,
+        MenuEntry.Do("Copy the setup for Claude Code", () => CopyClaudeCode.Execute(null), Glyphs.Copy, IsOn),
+        MenuEntry.Do("Copy the setup as JSON", () => CopyJson.Execute(null), Glyphs.Copy, IsOn),
+    };
     public override string? Subtitle => "Let Claude, ChatGPT or another AI app on this PC work with Cuetra through MCP.";
 
     public PlatformStatus Summary { get; } = new("AI assistants");

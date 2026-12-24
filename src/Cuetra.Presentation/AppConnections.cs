@@ -191,7 +191,7 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 /// Streamer.bot's, with a right-click menu, a live panel for the selected one and a Test button.
 /// Steps pick a connection by name; empty means the forced one, then the default, then the first.
 /// </summary>
-public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IAsyncDisposable
+public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IAsyncDisposable, IPageMenu
 {
     protected readonly ShowHost Host;
     readonly string _file;
@@ -461,6 +461,9 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
         MenuEntry.Separator,
         new MenuEntry("Copy name", new RelayCommand(() => _ui?.CopyText(link.Name))),
     } : null;
+
+    /// <summary>The right-click menu for the page: add a connection.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => [new MenuEntry("Add connection...", Add, "\uE710")];
 
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key == "connections"
         ? [new MenuEntry("Add connection...", Add, "\uE710")]
