@@ -15,6 +15,8 @@ Open Services > Browser alerts. Copy the URL into an OBS Browser Source on this 
 
 Use `overlay.alert` with a `message` argument. The newest message replaces the previous one for five seconds. Text is literal, not HTML. Simulated runs only log the alert.
 
+For anything more, like a wheel, a vote bar or a scoreboard, make your own page in UserData/Overlays and send it events with `overlay.send`. See [overlays.md](overlays.md).
+
 ## Calculations and text for one run
 
 Set `into` to a run variable name without percent signs. For example, use `random.integer` with `min` 1, `max` 6 and `into` roll, then send `You rolled %roll%!`. Both limits count. Inputs accept templates.
@@ -206,8 +208,19 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `list.undo` | `list`. Puts the last pick back where it was | `%undone%`, `%listItem%` |
 | `list.show` | `list`, `count` (default 5) | `%listItems%` like `1. Song (Ava), 2. Level (Bob)`, `%listCount%`, `%listItem%` |
 | `list.clear` | `list` | `%listCleared%` |
+| `random.pick` | `items` (one per line or comma separated; `Pizza:3` is three times as likely, a colon between digits like `12:30` is text), `noRepeat` (default false: every entry comes up once before any repeats), `round` (default this recipe; the same name shares used-up entries) | `%picked%`, `%pickedPosition%` (1 is the first entry), `%pickedCount%`, `%pickedWeight%`, `%pickedLeft%`, `%pickedList%` |
+| `overlay.send` | `event`, `data` (`key: value` lines, JSON, or plain text that arrives as `text`). Numbers and true or false keep their type. Simulated runs only log it | `%overlaySent%`, `%overlayListening%` (a page asked for events in the last 5 seconds) |
+| `vote.open` | `vote` (default `vote`), `options` (2 to 20), `seconds` (0: until Close vote), `allowChange` (default false). Viewers type `!1`, `!vote 1`, `!vote pizza` or the option's text | `%voteName%`, `%voteOptions%` like `1. Pizza, 2. Tacos`, `%voteSeconds%` |
+| `vote.close` | `vote`. Fires Vote ended; runs `then` when one option won, `else` on a tie or no votes | `%voteWinner%` (empty on a tie), `%voteWinnerVotes%`, `%voteTotal%`, `%voteTie%`, `%voteTied%`, `%voteResults%` like `Pizza 3 (60%), Tacos 2 (40%)` |
+| `vote.show` | `vote`. Reads without closing | as `vote.close`, plus `%voteOpen%` |
+| `chat.wait` | `seconds` (default 30, up to 3600), `match` (empty: any message), `how`: `contains`, `whole message` or `starts with`, `from` (a name, empty: anyone); runs `then` when a message came or `else` when time ran out | `%waitMessage%`, `%waitUser%`, `%waitUserName%`, `%waitUserId%`, `%waitTimedOut%` |
+| `score.add` | `board` (default `score`), `who` (a team or name; empty: the run's viewer), `amount` (default 1, minus to take away), `set` (default false) | `%score%`, `%scoreRank%`, `%scoreName%`, `%scoreCount%` |
+| `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
+| `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |
+| `score.reset` | `board` | `%scoreCleared%` |
+| `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%` |
 
-Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
+Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Scoreboards are in `scores.json`. Votes and No repeats rounds last until Cuetra closes. The Vote ended trigger (Core) fires when a vote closes, by Close vote or when its time runs out, with the same variables as `vote.close`. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
 
 `if` ops: `equals`, `notEquals`, `contains`, `startsWith` (text, ignoring case); `greaterThan`, `lessThan`, `atLeast`, `atMost` (numbers); `isEmpty`, `notEmpty`, `isTrue`.
 

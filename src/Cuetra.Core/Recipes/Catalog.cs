@@ -100,6 +100,7 @@ public static class Catalog
     static readonly (string Kind, string Area, string? Group)[] Places =
     [
         ("chat.send", "Chat", null),
+        ("chat.wait", "Chat", null),
 
         ("ai.reply", "AI", null),
         ("ai.ask", "AI", null),
@@ -145,6 +146,7 @@ public static class Catalog
         ("math.round", "Text and math", "Math"),
         ("math.abs", "Text and math", "Math"),
         ("random.integer", "Text and math", "Math"),
+        ("random.pick", "Text and math", "Random"),
 
         ("points.add", "Points and timers", "Points"),
         ("points.remove", "Points and timers", "Points"),
@@ -169,6 +171,13 @@ public static class Catalog
         ("list.undo", "Giveaways and lists", "Request lists"),
         ("list.show", "Giveaways and lists", "Request lists"),
         ("list.clear", "Giveaways and lists", "Request lists"),
+        ("vote.open", "Giveaways and lists", "Chat votes"),
+        ("vote.close", "Giveaways and lists", "Chat votes"),
+        ("vote.show", "Giveaways and lists", "Chat votes"),
+        ("score.add", "Giveaways and lists", "Scoreboards"),
+        ("score.get", "Giveaways and lists", "Scoreboards"),
+        ("score.top", "Giveaways and lists", "Scoreboards"),
+        ("score.reset", "Giveaways and lists", "Scoreboards"),
 
         ("twitch.title", "Twitch", "Channel"),
         ("twitch.category", "Twitch", "Channel"),
@@ -218,6 +227,8 @@ public static class Catalog
 
         ("sound.play", "Sound and overlays", null),
         ("sound.stop", "Sound and overlays", null),
+        ("sound.keyword", "Sound and overlays", null),
+        ("overlay.send", "Sound and overlays", null),
 
         ("code.python", "Code", null),
         ("code.csharp", "Code", null),
@@ -463,6 +474,70 @@ public static class Catalog
         {
             new("list", "List", ArgKind.Text, Default: "requests"),
         }),
+        new("random.pick", "Random", "Pick from list", "Picks one entry. Write Pizza:3 to make an entry three times as likely. Sets %picked%, %pickedPosition% (1 is the first entry), %pickedCount% and %pickedLeft%. Build a wheel by sending %picked% to your overlay.", new ArgSpec[]
+        {
+            new("items", "Entries", ArgKind.LongText, true, "One per line, or separated by commas. Add :weight to change the odds, like Pizza:3."),
+            new("noRepeat", "No repeats until every entry came up", ArgKind.Bool, Default: "false"),
+            new("round", "Round name", ArgKind.Text, Help: "Recipes with the same round name share which entries are used up. Empty: this recipe only."),
+        }),
+        new("overlay.send", "Overlays", "Send to overlay", "Sends an event to your own browser source pages in UserData/Overlays. A page reacts with Cuetra.on(\"name\", data => ...). See docs/overlays.md.", new ArgSpec[]
+        {
+            new("event", "Event name", ArgKind.Text, true, "Your page listens for this name, like wheel."),
+            new("data", "Data", ArgKind.LongText, Help: "Lines like picked: %picked%, or JSON. Plain text arrives as text."),
+        }),
+        new("vote.open", "Chat votes", "Open vote", "Starts a chat vote. Viewers type !1, !2 or the option's text, one vote each. Your overlay gets a vote event on every vote. Sets %voteOptions% like 1. Pizza, 2. Tacos.", new ArgSpec[]
+        {
+            new("vote", "Vote name", ArgKind.Text, Default: "vote"),
+            new("options", "Options", ArgKind.LongText, true, "One per line, or separated by commas. 2 to 20."),
+            new("seconds", "Close after (seconds)", ArgKind.Number, Default: "0", Help: "0: stays open until Close vote. When time runs out, the Vote ended trigger fires."),
+            new("allowChange", "Viewers can change their vote", ArgKind.Bool, Default: "false"),
+        }),
+        new("vote.close", "Chat votes", "Close vote", "Ends the vote and fires Vote ended. The True result runs when one option won, the False result on a tie or no votes. Sets %voteWinner%, %voteTotal%, %voteTie%, %voteTied% and %voteResults% like Pizza 3 (60%), Tacos 2 (40%).", new ArgSpec[]
+        {
+            new("vote", "Vote name", ArgKind.Text, Default: "vote"),
+        }, StepChildren.ThenElse),
+        new("vote.show", "Chat votes", "Get vote counts", "Reads a vote without closing it. Sets %voteResults%, %voteTotal%, %voteWinner% (empty on a tie) and %voteOpen%.", new ArgSpec[]
+        {
+            new("vote", "Vote name", ArgKind.Text, Default: "vote"),
+        }),
+        new("chat.wait", "Chat", "Wait for chat", "Pauses the recipe until someone answers in chat. The True result runs when a matching message came in, the False result when time ran out. Sets %waitMessage%, %waitUser% and %waitUserName%.", new ArgSpec[]
+        {
+            new("seconds", "Wait up to (seconds)", ArgKind.Number, Default: "30"),
+            new("match", "Message has", ArgKind.Text, Help: "Empty: any message."),
+            new("how", "Match", ArgKind.Choice, Default: "contains", Choices: new[] { "contains", "whole message", "starts with" }),
+            new("from", "Only from", ArgKind.Text, Help: "A viewer's name, like %user%. Empty: anyone."),
+        }, StepChildren.ThenElse),
+        new("score.add", "Scoreboards", "Add to score", "Adds points on a scoreboard, for the viewer or a team. Use a minus amount to take some away. Saved until you reset it. Sets %score% and %scoreRank% (1 is the top).", new ArgSpec[]
+        {
+            new("board", "Scoreboard", ArgKind.Text, Default: "score"),
+            new("who", "Who", ArgKind.Text, Help: "A team or a name, like Red team. Empty: the viewer who started the recipe."),
+            new("amount", "Amount", ArgKind.Number, Default: "1"),
+            new("set", "Set the score to the amount instead", ArgKind.Bool, Default: "false"),
+        }),
+        new("score.get", "Scoreboards", "Get score", "Reads one score. Sets %score%, %scoreRank% (0 when not on the board) and %scoreCount%.", new ArgSpec[]
+        {
+            new("board", "Scoreboard", ArgKind.Text, Default: "score"),
+            new("who", "Who", ArgKind.Text, Help: "Empty: the viewer who started the recipe."),
+        }),
+        new("score.top", "Scoreboards", "Top scores", "Sets %scoreTop% like 1. Ava 12, 2. Sam 9, plus %scoreLeader% and %scoreLeaderScore%.", new ArgSpec[]
+        {
+            new("board", "Scoreboard", ArgKind.Text, Default: "score"),
+            new("count", "How many", ArgKind.Number, Default: "5") { Min = 1, Max = 50 },
+        }),
+        new("score.reset", "Scoreboards", "Reset scores", "Empties a scoreboard. Sets %scoreCleared% to how many were on it.", new ArgSpec[]
+        {
+            new("board", "Scoreboard", ArgKind.Text, Default: "score"),
+        }),
+        new("sound.keyword", "Sound", "Keyword sounds", "Plays a sound when a chat message has one of your keywords. The True result runs when one played, the False result otherwise, with %keywordWhy% like on cooldown. Sets %keyword%.", new ArgSpec[]
+        {
+            new("keywords", "Keywords", ArgKind.LongText, true, "One per line: keyword = C:\\Sounds\\file.mp3"),
+            new("cooldown", "Cooldown (seconds)", ArgKind.Number, Default: "0", Help: "Each keyword has its own."),
+            new("perViewer", "Cooldown is per viewer", ArgKind.Bool, Default: "false"),
+            new("currency", "Cost currency", ArgKind.Currency),
+            new("cost", "Cost", ArgKind.Number, Default: "0", Help: "0: free."),
+            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            new("text", "Message", ArgKind.Text, Help: "Empty: the chat message that started the recipe."),
+        }, StepChildren.ThenElse),
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.pause", "Timers", "Pause timer", "Pauses a timer. Turns a schedule off.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.reset", "Timers", "Reset timer", "Puts a timer back to the start, stopped.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
@@ -493,6 +568,8 @@ public static class Catalog
             { Variables = new[] { "firstWordsGroup" }, Shared = chat, StreamerBotCode = 120 };
         yield return new("spam.caught", "Chat", "Spam caught", "The spam filter caught a message. It never reaches your other recipes.", TriggerKind.Event, Moderation.SpamFilter.CaughtEvent)
             { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
+        yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
+            { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
             { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
@@ -607,6 +684,7 @@ public static class Catalog
             if (s == 0) return 0;      // every word must match somewhere
             total += s;
         }
-        return total;
+        // Typing a whole title puts that one first: "wait" is Wait before Wait for chat.
+        return string.Equals(t.Title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? total + 4 : total;
     }
 }

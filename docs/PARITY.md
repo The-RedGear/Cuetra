@@ -18,14 +18,14 @@ Every Yes here is built and tested, but tested means against a local fake unless
 | Sub-actions (steps) | 421 | 68 | 6 | 347 |
 | Triggers that fire from the real platform | 439 | 128 | | 311 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
-| Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (overlay page for browser alerts) | 2 |
+| Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
 The docs' sidebar badges give higher sub-action counts (622 in all) than the 421 titles the index lists. Recheck when the docs fill in their "Documentation Needed" pages.
 
 **Cuetra has that Streamer.bot does not:** AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI steps: AI reply (Claude answers in a personality you write, only when a recipe asks), Ask AI, Summarize chat and If AI flags a message, plus triggers for what AI apps do in Cuetra. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error.
 
-**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, and the Live room's scene, audio and output buttons.
+**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, and the Live room's scene, audio and output buttons.
 
 ## Sub-actions
 
@@ -246,7 +246,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Speech to text | Whisper, push to talk | No |
 | Chat window | Multi-platform tabs, send to selected or all, slash commands, emotes, quick actions, highlights, OBS dock, overlay mode, custom CSS | Part (Twitch chat window). No: other platforms, quick actions, dock, overlay mode |
 | Decks | Web-based button deck | No |
-| HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`) |
+| HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`; your own pages in UserData/Overlays get events from `overlay.send`, votes and scoreboards. No modules or editor) |
 | WebSocket server | Requests and events, authentication | No |
 | HTTP server | Run actions, serve files, credits | No |
 | UDP server | Run actions | No |

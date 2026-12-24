@@ -19,6 +19,7 @@ public sealed class UserDataPaths
     public string Icons => Path.Combine(Root, "Icons");
     public string Groups => Path.Combine(Root, "Groups");
     public string Services => Path.Combine(Root, "Services");
+    public string Overlays => Path.Combine(Root, "Overlays");
 
     public UserDataPaths(string root) => Root = Path.GetFullPath(root);
 
@@ -52,8 +53,33 @@ public sealed class UserDataPaths
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
         Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
+        var newOverlays = !Directory.Exists(Overlays);
+        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the Browser alerts address plus /o/, so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\") and scoreboards (\"score\"). See docs/overlays.md.");
+        var example = Path.Combine(Overlays, "example.html");
+        if (newOverlays && !File.Exists(example)) AtomicFile.WriteAllText(example, ExamplePage);
         return this;
     }
+
+    /// <summary>A starting point for your own page: shows every event it gets. Written once, never overwritten.</summary>
+    const string ExamplePage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra example overlay</title>
+        <style>
+          body { margin: 0; font: 600 28px system-ui, sans-serif; color: white; text-shadow: 0 2px 6px black; }
+          #last { position: absolute; left: 24px; bottom: 24px; }
+        </style>
+        <div id="last">Waiting for Cuetra...</div>
+        <script src="/cuetra.js"></script>
+        <script>
+          // Every Send to overlay step, vote and scoreboard change arrives here.
+          Cuetra.onAny((name, data) => {
+            document.getElementById('last').textContent = name + ': ' + JSON.stringify(data);
+          });
+          // React to one event by name, for example a step that sends "wheel" with picked: %picked%
+          Cuetra.on('wheel', data => console.log('The wheel should land on', data.picked));
+        </script>
+        """;
 
     static void Ensure(string dir, string readme)
     {

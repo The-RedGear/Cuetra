@@ -1,0 +1,124 @@
+# Your own overlays
+
+Cuetra serves your own browser source pages, so you can build a wheel, a vote bar, a scoreboard or anything else in HTML, and drive it from recipes.
+
+## Where pages go
+
+Put files in `UserData/Overlays`. Every file there is served on this PC at the Browser alerts address (Connections > Services > Browser alerts) plus `/o/`:
+
+| File | Address |
+|---|---|
+| `UserData/Overlays/example.html` | `http://127.0.0.1:18764/o/example.html` |
+| `UserData/Overlays/wheel/index.html` | `http://127.0.0.1:18764/o/wheel/` |
+| `UserData/Overlays/wheel/tick.mp3` | `http://127.0.0.1:18764/o/wheel/tick.mp3` |
+
+Use the port your Browser alerts page shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
+
+Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
+
+## Getting events
+
+Add the script, then listen by name:
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  Cuetra.on('wheel', data => spinTo(data.picked));
+  Cuetra.onAny((name, data) => console.log(name, data));
+</script>
+```
+
+A page only gets events sent after it opened. If OBS reloads the page, it starts fresh.
+
+| Event | Sent by | Data |
+|---|---|---|
+| your name | Send to overlay (`overlay.send`) | what you wrote in Data |
+| `vote` | Open vote, every vote counted, Close vote | `name`, `open`, `total`, `endsAt` (milliseconds, or null), `options`: a list of `number`, `text`, `votes`, `percent` |
+| `score` | Add to score, Reset scores | `board`, `top`: the first 10 as `rank`, `name`, `score` |
+
+Simulated runs never send to overlays. Activity says what they would have sent.
+
+## Send to overlay
+
+Data can be written three ways:
+
+- `key: value` lines, one per line: `picked: %picked%`. Numbers and true or false arrive as numbers and true or false, so `spins: 3` is the number 3. A value like `007` stays text.
+- JSON, starting with `{` or `[`: `{"picked": "%picked%", "list": [1, 2]}`.
+- Anything else arrives as `{ "text": "..." }`.
+
+## Example: a wheel
+
+The recipe, for a `!spin` command:
+
+1. Pick from list: Entries `Pizza:3, Tacos, Sushi, Burgers`, No repeats on.
+2. Send to overlay: Event `wheel`, Data:
+   ```
+   picked: %picked%
+   position: %pickedPosition%
+   entries: %pickedList%
+   ```
+3. Wait: 5 seconds (so chat hears the answer when the wheel stops).
+4. Send message: `The wheel landed on %picked%!`
+
+The page, saved as `UserData/Overlays/wheel.html`:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; }
+  canvas { transition: transform 4.5s cubic-bezier(.17,.67,.21,1); }
+  #pointer { position: absolute; left: 196px; top: 0; width: 0; height: 0;
+             border: 14px solid transparent; border-top: 28px solid white; }
+</style>
+<div id="pointer"></div>
+<canvas id="wheel" width="420" height="420"></canvas>
+<script src="/cuetra.js"></script>
+<script>
+  const canvas = document.getElementById('wheel'), ctx = canvas.getContext('2d');
+  const colors = ['#e4572e', '#29335c', '#f3a712', '#669bbc', '#a8c686', '#8e5572'];
+  let turns = 0;
+
+  function draw(entries) {
+    const slice = 2 * Math.PI / entries.length;
+    ctx.clearRect(0, 0, 420, 420);
+    entries.forEach((text, i) => {
+      ctx.beginPath(); ctx.moveTo(210, 210);
+      ctx.arc(210, 210, 200, i * slice - Math.PI / 2, (i + 1) * slice - Math.PI / 2);
+      ctx.fillStyle = colors[i % colors.length]; ctx.fill();
+      ctx.save(); ctx.translate(210, 210); ctx.rotate((i + 0.5) * slice - Math.PI / 2);
+      ctx.fillStyle = 'white'; ctx.font = '600 20px system-ui'; ctx.textAlign = 'right';
+      ctx.fillText(text, 185, 7); ctx.restore();
+    });
+  }
+
+  Cuetra.on('wheel', data => {
+    const entries = String(data.entries).split(', ');
+    draw(entries);
+    const slice = 360 / entries.length;
+    turns += 5;   // five full turns, then stop with the picked slice under the pointer
+    const stop = 360 - (data.position - 0.5) * slice;
+    canvas.style.transform = `rotate(${turns * 360 + stop}deg)`;
+  });
+</script>
+```
+
+Weights change the odds, not the slice sizes: every entry gets the same slice, and the pick is made in Cuetra before the wheel spins.
+
+## Example: a vote bar
+
+```html
+<div id="bars"></div>
+<script src="/cuetra.js"></script>
+<script>
+  Cuetra.on('vote', v => {
+    document.getElementById('bars').innerHTML = v.options.map(o =>
+      `<div>!${o.number} ${o.text}: ${o.votes} (${o.percent}%)
+         <div style="background:#f3a712;height:8px;width:${o.percent}%"></div></div>`).join('');
+  });
+</script>
+```
+
+## How it works
+
+The page asks Cuetra for new events a few times a second (`/events?after=N`). Cuetra keeps the last 200, so a page that falls behind for a moment does not miss any. It is plain HTTP on this PC only, with no WebSocket and nothing to sign in to.

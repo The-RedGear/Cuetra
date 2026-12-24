@@ -37,6 +37,7 @@ public class CatalogTests
             foreach (var a in info.Args.Where(a => a.Required || a.Default is not null))
                 step.Args[a.Name] = a.Default ?? (a.Kind == ArgKind.Number ? "1" : "x");
             if (info.Kind == "sound.play") step.Args["path"] = @"C:\Sounds\alert.wav";
+            if (info.Kind == "sound.keyword") step.Args["keywords"] = @"bruh = C:\Sounds\bruh.mp3";
             if (info.Kind == "if") step.Args["right"] = "x";
             Assert.True(registry.Validate(new[] { step }).Count == 0, $"{info.Kind}: {string.Join("; ", registry.Validate(new[] { step }))}");
         }
@@ -76,8 +77,8 @@ public class AllTriggersTests
     [Fact]
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
-        // 13 built in (3 of them for AI apps, 1 for the spam filter), plus 439 from docs/streamerbot-triggers.md.
-        Assert.Equal(452, Catalog.Triggers.Count);
+        // 14 built in (3 of them for AI apps, 1 for the spam filter, 1 for chat votes), plus 439 from docs/streamerbot-triggers.md.
+        Assert.Equal(453, Catalog.Triggers.Count);
         Assert.Equal(311, Catalog.Triggers.Count(t => !t.Live));
         Assert.Equal(128, Catalog.Triggers.Count(t => t.Via is not null));
         Assert.Equal(7, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
