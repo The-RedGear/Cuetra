@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
     <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
+    <ProjectReference Include="..\Cuetra.Obs\Cuetra.Obs.csproj" />
   </ItemGroup>
 </Project>

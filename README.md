@@ -43,7 +43,8 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `src/Cuetra.Twitch` | Twitch chat over IRC WebSocket, sign-in, sub and raid events. |
 | `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
-| `src/Cuetra.Runner` | Headless host for the terminal. |
+| `src/Cuetra.Obs` | OBS Studio WebSocket v5, shared by the desktop app and the runner. |
+| `src/Cuetra.Runner` | Headless host for the terminal. Connects Twitch and the saved OBS connection. |
 | `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |
 | `docs/` | [Status](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md), [recipe format](docs/recipes.md), [Twitch setup](docs/twitch-setup.md). |
 

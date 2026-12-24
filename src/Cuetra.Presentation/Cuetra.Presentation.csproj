@@ -5,6 +5,7 @@
     <RootNamespace>Cuetra.Presentation</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Cuetra.Obs\Cuetra.Obs.csproj" />
     <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
     <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
   </ItemGroup>

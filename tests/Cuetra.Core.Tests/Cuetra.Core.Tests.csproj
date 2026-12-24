@@ -10,6 +10,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Cuetra.Obs\Cuetra.Obs.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Core\Cuetra.Core.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Twitch\Cuetra.Twitch.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Presentation\Cuetra.Presentation.csproj" />

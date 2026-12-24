@@ -210,7 +210,7 @@ public class EventSubTests
     }
 
     /// <summary>A local stand-in for wss://eventsub.wss.twitch.tv: accepts one socket and sends what the test says.</summary>
-    sealed class EventSubServer : IAsyncDisposable
+    internal sealed class EventSubServer : IAsyncDisposable
     {
         readonly HttpListener _listener = new();
         readonly TaskCompletionSource<WebSocket> _socket = new(TaskCreationOptions.RunContinuationsAsynchronously);

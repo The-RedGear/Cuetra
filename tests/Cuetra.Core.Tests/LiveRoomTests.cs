@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
 using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
 using Cuetra.Presentation;
 

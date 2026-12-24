@@ -15,6 +15,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cuetra.Core.Tests", "tests\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cuetra.Desktop", "src\Cuetra.Desktop\Cuetra.Desktop.csproj", "{45AB648A-5F16-434C-BF24-DB23DCF32842}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5A8F22A9-FB7E-4EBE-A585-2816325E2657}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cuetra.Obs", "src\Cuetra.Obs\Cuetra.Obs.csproj", "{7BF7DDEF-37DB-498F-9278-DA27E92FDC03}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -48,5 +52,12 @@ Global
 		{FA1B44EB-6E4E-46ED-A12F-29061718FB7E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FA1B44EB-6E4E-46ED-A12F-29061718FB7E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FA1B44EB-6E4E-46ED-A12F-29061718FB7E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7BF7DDEF-37DB-498F-9278-DA27E92FDC03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7BF7DDEF-37DB-498F-9278-DA27E92FDC03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7BF7DDEF-37DB-498F-9278-DA27E92FDC03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7BF7DDEF-37DB-498F-9278-DA27E92FDC03}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{7BF7DDEF-37DB-498F-9278-DA27E92FDC03} = {5A8F22A9-FB7E-4EBE-A585-2816325E2657}
 	EndGlobalSection
 EndGlobal

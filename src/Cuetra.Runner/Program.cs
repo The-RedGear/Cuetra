@@ -1,6 +1,7 @@
 using Cuetra.Core.Activity;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
+using Cuetra.Obs;
 using Cuetra.Twitch;
 
 // Cuetra headless runner: the same host as the desktop app, driven from a terminal.
@@ -56,6 +57,14 @@ if (connect && twitch.EffectiveChannel.Length > 0)
 }
 else if (connect)
     Console.WriteLine("No Twitch channel yet. Type login, start with --channel <name>, or use sim to test recipes offline.");
+
+// OBS: the default connection from Connections > OBS Studio, the same one the desktop app uses.
+await using var obs = connect ? ObsClient.FromSaved(host) : null;
+if (obs is not null)
+{
+    Console.WriteLine($"Connecting to OBS: {obs.Profile.Name} at {obs.Profile.Host}:{obs.Profile.Port}.");
+    obs.Start();
+}
 
 Console.WriteLine("Type help for commands.");
 while (Console.ReadLine() is { } line)
