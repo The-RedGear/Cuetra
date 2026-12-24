@@ -421,11 +421,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         {
             MenuEntry.Search("Search triggers", text =>
             {
-                var hits = Catalog.SearchTriggers(text).Take(12).Select(t => MenuEntry.Do($"{Title(t)}   {Where(t)}", () => Pick(t))).ToArray();
+                var hits = Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category)).Take(12).Select(t => MenuEntry.Do($"{Title(t)}   {Where(t)}", () => Pick(t))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
-        var recent = RecentTriggers.Kinds.Select(id => Catalog.Triggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().ToList();
+        var recent = RecentTriggers.Kinds.Select(id => Catalog.Triggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category)).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
@@ -433,7 +433,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
             menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
         }
         menu.Add(MenuEntry.Separator);
-        foreach (var area in Catalog.Triggers.GroupBy(t => t.Category))
+        foreach (var area in Catalog.Triggers.Where(t => !_s.Platforms.Hides(t.Category)).GroupBy(t => t.Category))
         {
             var loose = area.Where(t => t.Group is null).Select(Item);
             var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)

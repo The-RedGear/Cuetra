@@ -26,6 +26,7 @@ public sealed class AppSession : IAsyncDisposable
     public StreamlabsSettings Streamlabs { get; }
     public ConsoleCommands Commands { get; }
     public AiAssistantsPage Ai { get; }
+    public VisiblePlatforms Platforms { get; } = new();
 
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
@@ -252,6 +253,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _ui = ui;
         _prefs = Preferences.Load(Path.Combine(session.Host.Paths.Root, "preferences.json"));
         _isDark = _prefs.Dark;
+        session.Platforms.Load(_prefs.Platforms, on => { _prefs.Platforms = on.ToList(); _prefs.Save(PrefsPath); });
 
         Chat = new ChatViewModel(session, ui);
         Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
@@ -320,6 +322,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         BottomNav = new[] { SettingsNode };
         LiveNode = live;
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
+        Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
+        Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
 
         _current = Live;

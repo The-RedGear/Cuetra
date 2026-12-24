@@ -265,9 +265,11 @@ public class VariablesPageTests
             Assert.Equal("Broadcaster account", page.Streamer.RoleText);
             Assert.Equal("Bot account", page.Bot.RoleText);
             Assert.NotNull(page.Streamer.BuildMenu().Find("Copy sign-in link"));
-            Assert.Contains(page.Features, f => f.Name == "First Words" && f.Works);
-            Assert.Contains(page.Features, f => f.Name == "Follows and Channel Point Rewards" && f.Works);
-            Assert.Contains(page.Features, f => !f.Works);   // still honest about what does not arrive live
+            var follows = page.Features.Single(f => f.Name == "Follows and Channel Point Rewards");
+            Assert.Equal("Sign in as the streamer to get these", follows.Problem);
+            Assert.Equal("Sign in", follows.Actions[0].Text);
+            Assert.Equal(new[] { "Commands", "Spam filter" }, page.Features.Single(f => f.Name == "Chat and commands").Actions.Select(a => a.Text));
+            Assert.Null(page.Features.Single(f => f.Name == "Raids").Problem);  // from chat: no sign-in needed
             Assert.Contains("EventSub starts when you are signed in", page.EventSubText);
 
             page.Streamer.Account = new TwitchAccount { Login = "redgear", UserId = "1", DisplayName = "RedGear", BroadcasterType = "affiliate", Scopes = { "chat:read" } };
@@ -276,6 +278,35 @@ public class VariablesPageTests
             Assert.Equal("Broadcaster account (Affiliate)", page.Streamer.RoleText);
             Assert.NotNull(page.Streamer.BuildMenu().Find("Log out"));
             Assert.Contains("Recipes speak as RedGear", page.SpeaksAs);
+            Assert.Null(page.Features.Single(f => f.Name == "Follows and Channel Point Rewards").Problem);
+        }
+    }
+
+    [Fact]
+    public async Task Twitch_feature_rows_test_their_event_and_start_a_recipe_for_it()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Twitch;
+            FeatureAction Act(string row, string text) => page.Features.Single(f => f.Name == row).Actions.Single(a => a.Text == text);
+            int Raiders() => session.Host.Runtime.Recipes.Count(r => r.Triggers.Any(t => t.Type == "raid"));
+            var before = Raiders();
+
+            ui.Answers.Enqueue(p => { ((PromptDialog)p).Text = "Raid thanks"; p.Ok.Execute(null); });
+            Act("Raids", "New recipe").Command.Execute(null);
+            var made = session.Host.Runtime.Recipes.Single(r => r.Name == "Raid thanks");
+            Assert.Equal("raid", made.Triggers.Single().Type);
+            Assert.Same(shell.Recipes, shell.Current);
+            Assert.Equal(before + 1, Raiders());
+            Assert.Equal(before == 0 ? "1 recipe" : $"{before + 1} recipes", page.Features.Single(f => f.Name == "Raids").Usage);
+
+            Act("Subs, resubs and gift subs", "Test").Command.Execute(null);
+            await Until(() => page.Message?.StartsWith("Simulated a Subscription") == true);
+            Assert.DoesNotContain("failed", page.Message);
+
+            Act("Chat and commands", "Spam filter").Command.Execute(null);
+            Assert.IsType<SpamFilterViewModel>(shell.Current);
         }
     }
 }

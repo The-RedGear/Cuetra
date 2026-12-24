@@ -77,9 +77,20 @@ public sealed class SettingsViewModel : PageViewModel
         _accentText = shell.Accent;
         PickAccent = new RelayCommand(p => { if (p is AccentChoice c) shell.Accent = c.Hex; else if (p is string h) shell.Accent = h; });
         ResetAccent = new RelayCommand(() => shell.Accent = Appearance.DefaultAccent);
+        BuildPlatforms();
+        s.Platforms.Changed += BuildPlatforms;
     }
 
     public override string Title => "Settings";
+
+    /// <summary>Settings > Platforms: one switch per platform. A platform that is off is hidden everywhere.</summary>
+    public IReadOnlyList<PlatformSwitch> Platforms { get; private set; } = Array.Empty<PlatformSwitch>();
+
+    void BuildPlatforms()
+    {
+        Platforms = VisiblePlatforms.All.Select(p => new PlatformSwitch(p, _s.Platforms, m => Message = m)).ToList();
+        Raise(nameof(Platforms));
+    }
 
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
 

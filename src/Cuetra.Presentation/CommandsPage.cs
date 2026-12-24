@@ -44,6 +44,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         _shell = shell;
         _recipesNode = recipesNode;
         s.Host.RecipesReloaded += _ => ui.Post(Refresh);
+        s.Platforms.Changed += () => Raise(nameof(ShowPlatform));
         OpenRecipe = new RelayCommand(p => { if (p is CommandRow row) GoToRecipe(row.RecipeId); });
         Edit = new RelayCommand(p => { if (p is CommandRow row) EditCommand(row); });
         Toggle = new RelayCommand(p => { if (p is CommandRow row) SetOn(row, !row.On); });
@@ -62,6 +63,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
     public RelayCommand Toggle { get; }
     public RelayCommand NewCommand { get; }
     public RelayCommand NewGroupCommand { get; }
+    /// <summary>The Platform column, only when more than one platform is turned on in Settings.</summary>
+    public bool ShowPlatform => _s.Platforms.Several;
     /// <summary>The Used pill: change the count or copy its variable.</summary>
     public RelayCommand EditCount { get; }
     string _summary = "";
@@ -131,9 +134,25 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
             .Where(x => x.t.Kind == TriggerKind.Command && !(row is not null && x.r.Id == row.RecipeId && x.i == row.TriggerIndex) && x.r.Enabled)
             .Select(x => (x.r.Id, x.r.Name, x.t)).ToList();
 
-    CommandEditorDialog Editor(Trigger t, string? recipeId, CommandRow? row, bool isNew) =>
-        new(t, recipeId, _s.Host.Runtime.Recipes.Select(r => (r.Id, r.Name)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            Items.Select(i => i.Group), _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0);
+    CommandEditorDialog Editor(Trigger t, string? recipeId, CommandRow? row, bool isNew)
+    {
+        var dialog = new CommandEditorDialog(t, recipeId, _s.Host.Runtime.Recipes.Select(r => (r.Id, r.Name)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+            Items.Select(i => i.Group), _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0, _s.Platforms, MakeViewerGroup);
+        dialog.AskGroupName = () =>
+        {
+            var prompt = new PromptDialog("New viewer group", "Group name", "", "Create");
+            _ui.ShowDialog(prompt);
+            return prompt.Accepted ? prompt.Text : null;
+        };
+        return dialog;
+    }
+
+    /// <summary>A new viewer group from the command editor's + Group menu. Returns a problem, or null.</summary>
+    string? MakeViewerGroup(string name)
+    {
+        try { _s.Host.Groups.Create(name); return null; }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return ex.Message; }
+    }
 
     /// <summary>Loads the recipe from disk, changes it, saves it and reloads. Problems show on the page and in Activity.</summary>
     bool Change(string recipeId, string what, Action<Recipe> change)

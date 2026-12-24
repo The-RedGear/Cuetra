@@ -531,6 +531,27 @@ public sealed partial class RecipesViewModel : PageViewModel
         });
     }
 
+    /// <summary>A new recipe that starts with this trigger, from Twitch features' New recipe. Named after it, starts off.</summary>
+    internal bool NewRecipeWith(TriggerInfo info)
+    {
+        var prompt = new PromptDialog("New recipe", "Name", info.Title, "Add",
+            t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return false;
+        var ok = false;
+        Act(() =>
+        {
+            var made = _s.Host.Store.Create(prompt.Text.Trim(), null, _all.Select(r => r.Id));
+            made.Triggers.Add(info.Create());
+            _s.Host.Store.Save(made);
+            _s.Host.ReloadRecipes();
+            Selected = Items.FirstOrDefault(i => i.Id == made.Id);
+            LastResult = $"Added {made.Name} with a {info.Title} trigger. It starts turned off: add steps, then turn it on.";
+            ok = true;
+        });
+        return ok;
+    }
+
     public void EditRecipe(RecipeRow row)
     {
         var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _s.Host.Iconify, _ui);
