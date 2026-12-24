@@ -47,6 +47,10 @@ Right-click a recipe, a folder or a category header for everything you can do wi
 
 **Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
 
+## Sorting viewers into groups
+
+Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them.
+
 ## When a run fails
 
 A recipe whose last run failed gets a red dot in the list. Hover it to see when, which step and why. Open the recipe and that step is outlined in red with **Failed here**. In Activity, the error has **Show step**: it opens the recipe at that step, even when the step is folded inside an If / else or a Group. When a recipe run from another recipe fails, the inner recipe is the one marked, because that is where the fix goes.
@@ -173,6 +177,11 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |
 | `viewer.set` | `name`, `value`. For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
 | `viewer.add` | `name`, `amount` | `%value%`, `%viewer.name%` |
+| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
+| `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
+| `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
+| `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
+| `group.clear` | `group` | `%groupCount%` (how many left) |
 
 `if` ops: `equals`, `notEquals`, `contains`, `startsWith` (text, ignoring case); `greaterThan`, `lessThan`, `atLeast`, `atMost` (numbers); `isEmpty`, `notEmpty`, `isTrue`.
 

@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, Ai.AiReplies? ai = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -29,6 +29,7 @@ public sealed class StepRegistry
         r.Register(new Scripting.PythonStep());
         r.Register(new Scripting.CSharpStep());
         r.Register(new AiReplyStep(ai));
+        foreach (var h in GroupSteps.All(groups)) r.Register(h);
         return r;
     }
 

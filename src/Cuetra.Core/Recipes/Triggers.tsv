@@ -176,7 +176,7 @@ Cuetra	Global variables	Global Variable Deleted	cuetra	global-variables.global-v
 Cuetra	Global variables	Global Variable Updated	cuetra	global-variables.global-variable-updated	0.2.1	global.name,global.newValue,global.oldValue,global.persisted,global.lastWrite		Triggered when a global variable has been updated	709	cuetra
 Cuetra	Global variables	User Global Variable Updated	cuetra	global-variables.user-global-variable-updated	0.2.3	global.name,global.newValue,global.oldValue,global.persisted,global.lastWrite,global.userId,global.userType,global.userLogin,global.userName		Triggered when a user global variable has been updated	710	cuetra
 Cuetra	Groups	Added	cuetra	groups.added	0.2.5	group.id,group.name,group.bots		Triggers when a new group gets added.		cuetra
-Cuetra	Groups	Cleared	cuetra	groups.cleared	0.2.5	group.id,group.name,group.bots		Triggers when a group gets cleared.		
+Cuetra	Groups	Cleared	cuetra	groups.cleared	0.2.5	group.id,group.name,group.bots		Triggers when a group gets cleared.		cuetra
 Cuetra	Groups	Removed	cuetra	groups.removed	0.2.5	group.id,group.name,group.bots		Triggers when a group gets removed.		cuetra
 Cuetra	Groups	Users Added	cuetra	groups.users-added	0.2.5	group.id,group.name,group.bots,group.user.count,group.user#.userId,group.user#.user,group.user#.userName,group.user#.userType,group.user#.isSubscribed		Triggers when a user gets added to a group.		cuetra
 Cuetra	Groups	Users Removed	cuetra	groups.users-removed	0.2.5	group.id,group.name,group.bots,group.user.count,group.user#.userId,group.user#.user,group.user#.userName,group.user#.userType,group.user#.isSubscribed		Triggers when a user gets removed from a group.		cuetra

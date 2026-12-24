@@ -120,8 +120,50 @@ public sealed class ViewerGroups
         return removed;
     }
 
-    /// <summary>Adds a viewer. With only a login, the id is filled in the first time they chat.</summary>
-    public void Add(string group, string platform, string? userId, string login)
+    /// <summary>
+    /// Is this viewer in one of your groups? Matches by id, or by login for members added by
+    /// name who have not chatted yet. Automatic groups need roles, so use IsIn(Actor) for those.
+    /// </summary>
+    public bool HasMember(string group, string platform, string? userId, string login)
+    {
+        login = (login ?? "").Trim().TrimStart('@');
+        lock (_gate)
+        {
+            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
+            return g is not null && g.Members.Any(m => m.Platform == platform
+                && ((userId is { Length: > 0 } && m.UserId == userId) || (login.Length > 0 && string.Equals(m.Login, login, StringComparison.OrdinalIgnoreCase))));
+        }
+    }
+
+    /// <summary>The members of one of your groups, by login, in the order they joined.</summary>
+    public IReadOnlyList<GroupMember> MembersOf(string group)
+    {
+        lock (_gate)
+            return _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))?.Members
+                .Select(m => new GroupMember { Platform = m.Platform, UserId = m.UserId, Login = m.Login }).ToList() ?? new List<GroupMember>();
+    }
+
+    /// <summary>Takes everyone out of one of your groups. Returns how many left.</summary>
+    public int Clear(string group)
+    {
+        int count;
+        lock (_gate)
+        {
+            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ArgumentException($"{group} is automatic: viewers are in it by their role.");
+            count = g.Members.Count;
+            if (count == 0) return 0;
+            g.Members.Clear();
+            Save();
+        }
+        _activity.Info("groups", $"Took all {count} viewer(s) out of {group}.");
+        Raise();
+        TellGroup("cleared", group, null);
+        return count;
+    }
+
+    /// <summary>Adds a viewer. With only a login, the id is filled in the first time they chat. False when they were already in it.</summary>
+    public bool Add(string group, string platform, string? userId, string login)
     {
         login = (login ?? "").Trim().TrimStart('@').ToLowerInvariant();
         if (login.Length == 0 && string.IsNullOrEmpty(userId)) throw new ArgumentException("Type the viewer's name.");
@@ -129,25 +171,32 @@ public sealed class ViewerGroups
         {
             var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ArgumentException($"{group} is automatic: viewers join it by their role.");
-            if (g.Members.Any(m => m.Platform == platform && ((userId is { Length: > 0 } && m.UserId == userId) || string.Equals(m.Login, login, StringComparison.OrdinalIgnoreCase)))) return;
+            if (g.Members.Any(m => m.Platform == platform && ((userId is { Length: > 0 } && m.UserId == userId) || string.Equals(m.Login, login, StringComparison.OrdinalIgnoreCase)))) return false;
             g.Members.Add(new GroupMember { Platform = platform, UserId = userId ?? "", Login = login });
             Save();
         }
         _activity.Info("groups", $"Added {login} to {group}.");
         Raise();
         TellGroup("users-added", group, login);
+        return true;
     }
 
-    public void Remove(string group, string platform, string userIdOrLogin)
+    /// <summary>Takes a viewer out of one of your groups. False when they were not in it.</summary>
+    public bool Remove(string group, string platform, string userIdOrLogin)
     {
-        bool removed;
+        GroupMember? gone;
         lock (_gate)
         {
             var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
-            removed = g?.Members.RemoveAll(m => m.Platform == platform && (m.UserId == userIdOrLogin || string.Equals(m.Login, userIdOrLogin, StringComparison.OrdinalIgnoreCase))) > 0;
-            if (removed) Save();
+            gone = g?.Members.FirstOrDefault(m => m.Platform == platform && (m.UserId == userIdOrLogin || string.Equals(m.Login, userIdOrLogin, StringComparison.OrdinalIgnoreCase)));
+            if (gone is not null) { g!.Members.Remove(gone); Save(); }
         }
-        if (removed) { Raise(); TellGroup("users-removed", group, userIdOrLogin); }
+        if (gone is null) return false;
+        var who = gone.Login.Length > 0 ? gone.Login : userIdOrLogin;
+        _activity.Info("groups", $"Took {who} out of {group}.");
+        Raise();
+        TellGroup("users-removed", group, who);
+        return true;
     }
 
     /// <summary>Fills in ids for members added by login, once they show up. Called for each chatter.</summary>

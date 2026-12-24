@@ -1,6 +1,6 @@
 namespace Cuetra.Core.Recipes;
 
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -87,6 +87,8 @@ public static class Catalog
     /// for areas small enough not to need groups). The order here is the order in the menu. A test
     /// fails if a step is missing, so a new step cannot land loose at the bottom.
     /// </summary>
+    const string ViewerHelp = "Leave empty for the viewer who started the recipe, or type a name. %input0% works, for a command like !regular bob.";
+
     static readonly (string Kind, string Area, string? Group)[] Places =
     [
         ("chat.send", "Chat", null),
@@ -107,6 +109,12 @@ public static class Catalog
         ("global.add", "Variables", "Global variables"),
         ("viewer.set", "Variables", "Viewer variables"),
         ("viewer.add", "Variables", "Viewer variables"),
+
+        ("group.add", "Viewers", null),
+        ("group.remove", "Viewers", null),
+        ("group.if", "Viewers", null),
+        ("group.list", "Viewers", null),
+        ("group.clear", "Viewers", null),
 
         ("text.replace", "Text and math", "Text"),
         ("text.upper", "Text and math", "Text"),
@@ -273,6 +281,30 @@ public static class Catalog
         {
             new("name", "Name", ArgKind.Text, true),
             new("value", "Value", ArgKind.LongText),
+        }),
+        new("group.add", "Viewers", "Add viewer to group", "Puts a viewer in one of your groups, like Regulars. Sets %added% (false when they were already in it).", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Group, true),
+            new("user", "Viewer", ArgKind.Text, Help: ViewerHelp),
+            new("create", "Create the group if it is missing", ArgKind.Bool, Default: "false"),
+        }),
+        new("group.remove", "Viewers", "Remove viewer from group", "Takes a viewer out of one of your groups. Sets %removed% (false when they were not in it).", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Group, true),
+            new("user", "Viewer", ArgKind.Text, Help: ViewerHelp),
+        }),
+        new("group.if", "Viewers", "If viewer is in group", "Runs one set of steps for viewers in the group, another for everyone else. Role groups like Moderators work for the viewer who started the recipe. Sets %inGroup%.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Group, true),
+            new("user", "Viewer", ArgKind.Text, Help: ViewerHelp),
+        }, StepChildren.ThenElse),
+        new("group.list", "Viewers", "List group members", "Sets %groupCount%, %groupMembers% (names with commas) and %groupMember0%, %groupMember1% and so on.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Group, true),
+        }),
+        new("group.clear", "Viewers", "Empty group", "Takes everyone out of one of your groups, for example at the start of a stream. Sets %groupCount% to how many left.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Group, true),
         }),
         new("viewer.add", "Variables", "Add to viewer variable", "Adds to a number in %viewer.name% for this viewer.", new ArgSpec[]
         {

@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 64 | 6 | 351 |
-| Triggers that fire from the real platform | 439 | 127 | | 312 (simulate only) |
+| Sub-actions (steps) | 421 | 68 | 6 | 347 |
+| Triggers that fire from the real platform | 439 | 128 | | 311 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (overlay page for browser alerts) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 12, Part 5, No 58
+### Core (75): Yes 13, Part 5, No 57
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -96,10 +96,10 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset` |
 | Triggers | Custom Event Trigger | No |
 | | Set Trigger State | No |
-| Users | Clear Users From Group | No |
+| Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 36, Part 1, No 65
+### Twitch (102): Yes 39, Part 1, No 62
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -130,6 +130,9 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Get Follow Age Info for Target | `twitch.follow-age` |
 | Subscribers | Get Subscriber Count | `twitch.subscribers` |
 | User | Get User Info for Target | `twitch.user-info` |
+| User Groups | Add User To Group | `group.add` (the viewer who ran the recipe or any name; can create the group; tests in `GroupStepsTests`) |
+| | Remove User From Group | `group.remove` |
+| | User In Group | `group.if`, an If / else, role groups included for the run's own viewer |
 
 Not yet tried against the real Twitch, only the fake. Streamer.bot imports still turn these sub-actions into note steps; mapping them to the new steps is next.
 
@@ -147,7 +150,6 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Rewards (17):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Enabled, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Paused, Set Prompt, Set Title, Update, Update Redemption Status
 - **Sub Counter (2):** Get Count, Set Count
 - **Subscribers (1):** Get Latest Subscriber
-- **User Groups (3):** Add User To Group, Remove User From Group, User In Group (Cuetra has viewer groups, but no steps)
 - **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
 
 ### OBS Studio (29): Yes 6, No 23
@@ -210,13 +212,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 11 | 33 |
+| Cuetra (core) | 12 | 33 |
 | YouTube | 0 | 24 |
 | Kick | 0 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 0 | 2 |
-| **All** | **127** | **439** |
+| **All** | **128** | **439** |
 
 ## Features and settings
 

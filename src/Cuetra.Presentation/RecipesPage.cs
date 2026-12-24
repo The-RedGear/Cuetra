@@ -755,8 +755,14 @@ public sealed partial class RecipesViewModel : PageViewModel
         "points.add" or "points.remove" or "points.spend" => $"{s.Arg("amount")} {s.Arg("currency")}",
         "points.get" or "points.top" => s.Arg("currency") ?? "",
         "timer.start" or "timer.pause" or "timer.reset" => s.Arg("timer") ?? "",
+        "group.add" => $"{Who(s)} into {s.Arg("group")}",
+        "group.remove" => $"{Who(s)} out of {s.Arg("group")}",
+        "group.if" => $"{Who(s)} is in {s.Arg("group")}",
+        "group.list" or "group.clear" => s.Arg("group") ?? "",
         _ => string.Join(", ", s.Args.Select(kv => $"{kv.Key}={kv.Value}")),
     };
+
+    static string Who(Step s) => s.Arg("user") is { Length: > 0 } u ? u : "the viewer";
 
     async Task TestAsync(object? parameter)
     {
