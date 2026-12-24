@@ -6,7 +6,7 @@ namespace Cuetra.Twitch;
 ///
 /// To set it: create an app at https://dev.twitch.tv/console/apps/create with Client Type
 /// "Public", then paste its Client ID below. Until then, sign-in uses the Client ID entered under
-/// Platforms > Twitch > Advanced, and says so clearly when there is none.
+/// Connections > Twitch > Advanced, and says so clearly when there is none.
 /// </summary>
 public static class TwitchApp
 {

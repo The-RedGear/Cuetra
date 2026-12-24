@@ -8,7 +8,7 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Platforms > Meld Studio: on this PC, or another PC with remote connections allowed.</summary>
+/// <summary>Connections > Meld Studio: on this PC, or another PC with remote connections allowed.</summary>
 public sealed class MeldSettings(ShowHost host, int port = 13376) : ConnectionsPage(host, "meld.json", host.Meld, "Meld Studio")
 {
     public override string Subtitle => "Switch scenes, show and hide layers, mute tracks and toggle recording and streaming from recipes, and react when they change in Meld Studio. On this PC or another one.";
@@ -36,6 +36,10 @@ internal sealed class MeldLink(ShowHost host, ConnectionProfile profile, bool qu
 {
     protected override string LogSource => "meld";
     public override string ItemsLabel => "Layers in this scene";
+    protected override string StepPrefix => "meld";
+    protected override Dictionary<string, string> OutputToggle() => new();
+    public override Task ToggleMuteAsync(AudioSource source) =>
+        RunAsync("meld.mute", new() { ["track"] = source.Name, ["action"] = "toggle" });
     protected override string Describe(Exception ex) => Profile.IsThisPc
         ? "Cannot reach Meld Studio. Open it on this PC."
         : $"Cannot reach Meld Studio at {Profile.Host}. Check that it is open, Allow remote connections is on (File > Preferences > Advanced), and the firewall allows port {Profile.Port}.";
@@ -51,6 +55,10 @@ internal sealed class MeldLink(ShowHost host, ConnectionProfile profile, bool qu
     void ShowScene(JsonElement session)
     {
         Scene = CurrentScene(session) ?? "";
+        Scenes = Items(session).Where(i => Is(i.Item, "scene")).Select(i => Text(i.Item, "name") ?? "").Where(n => n.Length > 0).ToList();
+        // Global tracks only: the ones in Meld's mixer, not the audio inside each layer.
+        Audio = Items(session).Where(i => Is(i.Item, "track") && !i.Item.TryGetProperty("parent", out _))
+            .Select(i => new AudioSource(Text(i.Item, "name") ?? "", Flag(i.Item, "muted"))).Where(a => a.Name.Length > 0).ToList();
         var sceneId = Items(session).Where(i => Is(i.Item, "scene") && Flag(i.Item, "current")).Select(i => i.Id).FirstOrDefault();
         base.Items = sceneId == null ? [] : Items(session)
             .Where(i => Is(i.Item, "layer") && Text(i.Item, "parent") == sceneId)

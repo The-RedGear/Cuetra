@@ -22,15 +22,22 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
             var msg = JsonSerializer.Deserialize<JsonElement>((await reader.ReadLineAsync(ct))!);
             var method = msg.GetProperty("method").GetString();
             var resource = msg.GetProperty("params").GetProperty("resource").GetString();
+            // After the live scene's sources, the panel asks for every scene and the audio, once each.
             object? live = method == "activeScene" ? new { id = "live", name = "Live" }
                 : method == "getItems" && resource is "Scene[\"live\"]" or "Scene[\"s1\"]" ? new[] { new { name = "Webcam" }, new { name = "Mic" } }
+                : method == "getScenes" && liveScenes ? new[] { new { id = "live", name = "Live" }, new { id = "s1", name = "Intro" } }
+                : method == "getSourcesForCurrentScene" && liveAudio ? new[] { new { name = "Mic", muted = false } }
                 : null;
             if (live == null) return msg;
+            if (method == "getItems") liveScenes = liveAudio = true;
+            if (method == "getScenes") liveScenes = false;
+            if (method == "getSourcesForCurrentScene") liveAudio = false;
             LiveRequests++;
             await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = msg.GetProperty("id"), result = live }));
         }
     }
 
+    bool liveScenes, liveAudio;
     public int LiveRequests { get; private set; }
 
     public async Task<JsonElement> Respond(string method, object? result, string? resource = null)

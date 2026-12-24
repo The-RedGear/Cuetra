@@ -1,6 +1,6 @@
 # Control OBS Studio
 
-In OBS, enable Tools > WebSocket Server Settings (v5). In Cuetra open Platforms > OBS Studio and enter the same host, port (usually 4455) and password. Wait for Connected. Add steps under OBS Studio using exact names from OBS.
+In OBS, enable Tools > WebSocket Server Settings (v5). In Cuetra open Connections > OBS Studio and enter the same host, port (usually 4455) and password. Wait for Connected. Add steps under OBS Studio using exact names from OBS.
 
 | Recipe kind | Arguments | action |
 | --- | --- | --- |

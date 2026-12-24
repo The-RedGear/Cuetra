@@ -3,7 +3,7 @@ using Cuetra.Core.Hosting;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Platforms > OBS Studio: every OBS you connect to, on this PC or others.</summary>
+/// <summary>Connections > OBS Studio: every OBS you connect to, on this PC or others.</summary>
 public sealed class ObsSettings(ShowHost host) : ConnectionsPage(host, "obs.json", host.Obs, "OBS Studio")
 {
     public override string Subtitle => "Switch scenes, show and hide sources, mute audio, change filters and start or stop recording and streaming from recipes, and react when they change in OBS. Add one connection per OBS, on this PC or another one.";

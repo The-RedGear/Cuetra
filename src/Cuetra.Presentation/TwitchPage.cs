@@ -92,7 +92,7 @@ public sealed class TwitchAccountCard : ObservableObject, IHasMenu
 public sealed record TwitchFeature(string Glyph, string Name, string Description, bool Works);
 
 /// <summary>
-/// Platforms > Twitch, laid out like Streamer.bot: account cards at the top, then what Cuetra can do
+/// Connections > Twitch, laid out like Streamer.bot: account cards at the top, then what Cuetra can do
 /// with Twitch, then settings. Signing in is one click: Cuetra ships its own Twitch app, so there is
 /// nothing to register. The link Twitch gives already holds the code, so you only press Authorize.
 /// </summary>

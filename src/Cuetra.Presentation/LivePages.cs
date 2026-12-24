@@ -6,7 +6,7 @@ using Cuetra.Twitch;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Platforms > Twitch. One button signs in and connects your channel. An optional bot account
+/// Connections > Twitch. One button signs in and connects your channel. An optional bot account
 /// sends what recipes say; its sign-in link can be copied so you can open it in a browser where
 /// the bot is logged in, instead of your main account.
 /// </summary>
@@ -79,7 +79,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus
         var target = _s.Host.Chat.DefaultTarget;
         if (target is null)
         {
-            Error = "Not connected to a channel. Sign in under Platforms > Twitch, or tick Simulate to test recipes.";
+            Error = "Not connected to a channel. Sign in under Connections > Twitch, or tick Simulate to test recipes.";
             return;
         }
         var result = await _s.Host.Chat.SendAsync(target.Value.Platform, target.Value.Channel, text);

@@ -9,7 +9,7 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Platforms > Streamlabs Desktop: on this PC through its pipe, or on any PC through Remote Control.</summary>
+/// <summary>Connections > Streamlabs Desktop: on this PC through its pipe, or on any PC through Remote Control.</summary>
 public sealed class StreamlabsSettings(ShowHost host, string pipe = "slobs") : ConnectionsPage(host, "slobs.json", host.Streamlabs, "Streamlabs Desktop")
 {
     public override string Subtitle => "Switch scenes, show and hide sources, mute audio and start or stop recording and streaming from recipes, and react when they change in Streamlabs Desktop. On this PC or another one.";
@@ -40,6 +40,13 @@ internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, s
 {
     protected override string LogSource => "slobs";
     public override string ItemsLabel => "Sources in this scene";
+    protected override string StepPrefix => "slobs";
+    /// <summary>Streamlabs has mute and unmute, not toggle, and sends no event when audio changes, so the list is updated here.</summary>
+    public override async Task ToggleMuteAsync(AudioSource source)
+    {
+        await RunAsync(source.Muted ? "slobs.unmute" : "slobs.mute", new() { ["input"] = source.Name });
+        Audio = Audio.Select(a => a.Name == source.Name ? a with { Muted = !source.Muted } : a).ToList();
+    }
     bool UsesPipe => Profile.IsThisPc && string.IsNullOrEmpty(Secret);
     public override string Address => UsesPipe ? "This PC" : $"{Profile.Host}:{Profile.Port}";
 
@@ -215,7 +222,14 @@ internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, s
 
             Connected(Address);
             await Emit("connected");
-            _ = ShowSceneAsync(null, (r, m, a) => Call(r, m, life.Token, a));
+            // The live panel waits its turn with steps, so its questions never land in the middle of a step's.
+            Task LivePanel(JsonElement? scene) => Task.Run(async () =>
+            {
+                await gate.WaitAsync(life.Token);
+                try { await ShowSceneAsync(scene, (r, m, a) => Call(r, m, life.Token, a)); }
+                finally { gate.Release(); }
+            });
+            _ = LivePanel(null);
             await foreach (var ev in events.Reader.ReadAllAsync(life.Token))
             {
                 var resourceId = ev.GetProperty("resourceId").GetString();
@@ -224,7 +238,7 @@ internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, s
                     data.TryGetProperty("name", out var name) && name.GetString() is string scene)
                 {
                     await Emit("scene-changed", scene);
-                    _ = ShowSceneAsync(data.Clone(), (r, m, a) => Call(r, m, life.Token, a));
+                    _ = LivePanel(data.Clone());
                 }
                 else if (resourceId is StreamingChanged or RecordingChanged && data.ValueKind == JsonValueKind.String)
                 {
@@ -255,7 +269,7 @@ internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, s
         }
     }
 
-    /// <summary>Live panel: the scene and its sources. Best effort, never holds up the connection.</summary>
+    /// <summary>Live panel: the scene, its sources, every scene and the audio. Best effort, never holds up the connection.</summary>
     async Task ShowSceneAsync(JsonElement? scene, Func<string, string, object[], Task<JsonElement>> call)
     {
         try
@@ -267,6 +281,14 @@ internal sealed class StreamlabsLink(ShowHost host, ConnectionProfile profile, s
             Items = items.ValueKind == JsonValueKind.Array
                 ? items.EnumerateArray().Select(i => i.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList()
                 : [];
+            var scenes = await call("ScenesService", "getScenes", []);
+            if (scenes.ValueKind == JsonValueKind.Array)
+                Scenes = scenes.EnumerateArray().Select(x => x.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList();
+            var audio = await call("AudioService", "getSourcesForCurrentScene", []);
+            if (audio.ValueKind == JsonValueKind.Array)
+                Audio = audio.EnumerateArray()
+                    .Select(x => new AudioSource(x.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "", x.TryGetProperty("muted", out var m) && m.ValueKind == JsonValueKind.True))
+                    .Where(x => x.Name.Length > 0).ToList();
         }
         catch (Exception) { }
     }

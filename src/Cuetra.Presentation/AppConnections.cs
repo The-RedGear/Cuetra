@@ -33,6 +33,9 @@ public sealed record ConnectionProfile
 /// A live connection to one app. Subclasses speak the app's protocol in SessionAsync; this class keeps it
 /// going (retry, reconnect off, stop), tracks where it stands, and shows what the app is doing right now.
 /// </summary>
+/// <summary>One audio source or track an app can mute.</summary>
+public sealed record AudioSource(string Name, bool Muted);
+
 public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposable
 {
     protected readonly ShowHost Host;
@@ -73,6 +76,26 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     /// <summary>Sources (or layers) in the current scene.</summary>
     public IReadOnlyList<string> Items { get => _items; protected set => Set(ref _items, value); }
     public abstract string ItemsLabel { get; }
+
+    IReadOnlyList<string> _scenes = [];
+    IReadOnlyList<AudioSource> _audio = [];
+    /// <summary>Every scene, in the app's own order. Live shows these as buttons.</summary>
+    public IReadOnlyList<string> Scenes { get => _scenes; protected set => Set(ref _scenes, value); }
+    /// <summary>Audio the app can mute, with whether each is muted right now.</summary>
+    public IReadOnlyList<AudioSource> Audio { get => _audio; protected set => Set(ref _audio, value); }
+
+    /// <summary>The start of this app's step kinds: obs, slobs or meld.</summary>
+    protected abstract string StepPrefix { get; }
+
+    // Live room controls. They run the same code as recipe steps, so a button and a step behave the same.
+    public Task SwitchSceneAsync(string scene) => RunAsync(StepPrefix + ".scene", new() { ["scene"] = scene });
+    public Task ToggleStreamAsync() => RunAsync(StepPrefix + ".stream", OutputToggle());
+    public Task ToggleRecordAsync() => RunAsync(StepPrefix + ".record", OutputToggle());
+    public virtual Task ToggleMuteAsync(AudioSource source) =>
+        RunAsync(StepPrefix + ".mute", new() { ["input"] = source.Name, ["action"] = "toggle" });
+    protected virtual Dictionary<string, string> OutputToggle() => new() { ["action"] = "toggle" };
+    protected Task RunAsync(string kind, Dictionary<string, string> args) =>
+        (Execute ?? throw new StepException($"{Name} is not connected. Connect it on Connections, then try again."))(kind, args, CancellationToken.None);
 
     /// <summary>Set while connected: runs one step. The page routes steps here by connection name.</summary>
     internal volatile Func<string, Dictionary<string, string>, CancellationToken, Task>? Execute;
@@ -140,6 +163,8 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     {
         Scene = Streaming = Recording = Version = "";
         Items = [];
+        Scenes = [];
+        Audio = [];
     }
 
     async Task RunAsync(CancellationToken stop)
@@ -182,7 +207,7 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 }
 
 /// <summary>
-/// Platforms > OBS Studio, Streamlabs Desktop or Meld Studio: a list of named connections, like
+/// Connections > OBS Studio, Streamlabs Desktop or Meld Studio: a list of named connections, like
 /// Streamer.bot's, with a right-click menu, a live panel for the selected one and a Test button.
 /// Steps pick a connection by name; empty means the forced one, then the default, then the first.
 /// </summary>
@@ -216,7 +241,7 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
     public AppLink? Selected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(HasSelection)); } }
     public bool HasSelection => _selected != null;
     public bool IsEmpty => Links.Count == 0;
-    /// <summary>All connections as one status, for the Platforms page and the top bar.</summary>
+    /// <summary>All connections as one status, for the Connections overview and the top bar.</summary>
     public PlatformStatus Summary { get; }
     public ICommand Add { get; }
 
@@ -316,9 +341,9 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
         var link = Pick(name);
         if (link == null)
             throw new StepException(Links.Count == 0
-                ? $"Add a connection in Platforms > {AppName} before running this step."
-                : $"There is no {AppName} connection named \"{name}\". Check the name on Platforms > {AppName}, or leave it empty for the default.");
-        var execute = link.Execute ?? throw new StepException($"{AppName} connection \"{link.Name}\" is not connected. Open Platforms > {AppName} and press Connect.");
+                ? $"Add a connection in Connections > {AppName} before running this step."
+                : $"There is no {AppName} connection named \"{name}\". Check the name on Connections > {AppName}, or leave it empty for the default.");
+        var execute = link.Execute ?? throw new StepException($"{AppName} connection \"{link.Name}\" is not connected. Open Connections > {AppName} and press Connect.");
         await execute(kind, args, ct);
     }
 

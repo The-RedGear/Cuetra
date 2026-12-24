@@ -287,7 +287,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
         }
         _activity.Info("twitch", $"Twitch EventSub is listening for {_subscribed.Count} kinds of event.");
         if (missing.Count > 0)
-            _activity.Warn("twitch", $"Some Twitch events are off because your sign-in is from before Cuetra asked for them. Sign out and sign in again on Platforms > Twitch to turn on: {string.Join(", ", missing)}.");
+            _activity.Warn("twitch", $"Some Twitch events are off because your sign-in is from before Cuetra asked for them. Sign out and sign in again on Connections > Twitch to turn on: {string.Join(", ", missing)}.");
         if (failed.Count > 0)
             _activity.Warn("twitch", $"Twitch refused {failed.Count} event subscription(s): {string.Join(", ", failed)}.");
     }

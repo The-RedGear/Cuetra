@@ -494,7 +494,7 @@ In OBS, enable Tools > WebSocket Server Settings. In Cuetra Settings > OBS Studi
 
 ## Meld Studio
 
-Open Meld Studio on this PC. In Platforms > Meld Studio, select Connect. Cuetra uses Meld's [documented WebChannel API](https://github.com/MeldStudio/streamdeck/blob/main/WebChannelAPI.md) on port 13376 and reconnects automatically. Steps under Meld Studio switch scenes, show or hide layers, mute audio tracks, and toggle recording and streaming. Use exact names from Meld Studio.
+Open Meld Studio on this PC. In Connections > Meld Studio, select Connect. Cuetra uses Meld's [documented WebChannel API](https://github.com/MeldStudio/streamdeck/blob/main/WebChannelAPI.md) on port 13376 and reconnects automatically. Steps under Meld Studio switch scenes, show or hide layers, mute audio tracks, and toggle recording and streaming. Use exact names from Meld Studio.
 
 ### General
 
@@ -511,7 +511,7 @@ Open Meld Studio on this PC. In Platforms > Meld Studio, select Connect. Cuetra 
 
 ## Streamlabs Desktop
 
-Open Streamlabs Desktop on this PC. In Platforms > Streamlabs Desktop, enable automatic connection and select Save and apply. Cuetra uses the [documented local pipe](https://github.com/stream-labs/desktop/blob/master/docs/README.md) and reconnects automatically. Steps under Streamlabs Desktop switch scenes, show or hide sources, mute audio sources in the current scene, and start or stop recording and streaming. Use exact names from Streamlabs Desktop.
+Open Streamlabs Desktop on this PC. In Connections > Streamlabs Desktop, enable automatic connection and select Save and apply. Cuetra uses the [documented local pipe](https://github.com/stream-labs/desktop/blob/master/docs/README.md) and reconnects automatically. Steps under Streamlabs Desktop switch scenes, show or hide sources, mute audio sources in the current scene, and start or stop recording and streaming. Use exact names from Streamlabs Desktop.
 
 ### General
 

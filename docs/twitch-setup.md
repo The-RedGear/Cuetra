@@ -2,7 +2,7 @@
 
 ## Your account (all you need)
 
-Open **Platforms > Twitch** and press **Sign in with Twitch** on the Broadcaster account card. Your browser opens on Twitch's page with the code already filled in; press **Authorize**. That's it: Cuetra joins your own channel, reads chat, subs, raids, cheers and mod actions, connects to Twitch EventSub for follows, channel point rewards, hype trains, polls, predictions and the rest, and recipes can reply as you. The sign-in is stored encrypted for your Windows user in `UserData/Secrets/twitch-account.secret`, and Cuetra reconnects by itself next time.
+Open **Connections > Twitch** and press **Sign in with Twitch** on the Broadcaster account card. Your browser opens on Twitch's page with the code already filled in; press **Authorize**. That's it: Cuetra joins your own channel, reads chat, subs, raids, cheers and mod actions, connects to Twitch EventSub for follows, channel point rewards, hype trains, polls, predictions and the rest, and recipes can reply as you. The sign-in is stored encrypted for your Windows user in `UserData/Secrets/twitch-account.secret`, and Cuetra reconnects by itself next time.
 
 ## Signed in before EventSub was added?
 

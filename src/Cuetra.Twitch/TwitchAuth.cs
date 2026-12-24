@@ -218,7 +218,7 @@ public sealed class TwitchAuth
     static void RequireClientId(string clientId)
     {
         if (string.IsNullOrWhiteSpace(clientId))
-            throw new TwitchAuthException("Cuetra has no Twitch app Client ID yet. Add one under Platforms > Twitch > Advanced (see docs/twitch-setup.md).");
+            throw new TwitchAuthException("Cuetra has no Twitch app Client ID yet. Add one under Connections > Twitch > Advanced (see docs/twitch-setup.md).");
     }
 
     static FormUrlEncodedContent Form(params (string Key, string Value)[] pairs) =>

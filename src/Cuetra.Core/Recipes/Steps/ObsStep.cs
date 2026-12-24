@@ -9,7 +9,7 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
 {
     /// <summary>Every app step can name which connection runs it. Empty means the default connection.</summary>
     internal static readonly ArgSpec Connection = new("connection", "Connection", ArgKind.Text, false,
-        Help: "The connection's name from its Platforms page. Leave empty to use the default connection.");
+        Help: "The connection's name from its Connections page. Leave empty to use the default connection.");
     static StepInfo[] WithConnection(params StepInfo[] steps) => steps.Select(s => s with { Args = [.. s.Args, Connection] }).ToArray();
     public static readonly StepInfo[] MeldDefinitions = WithConnection(
         new("meld.record", "Meld Studio", "Toggle recording", "Start or stop recording in Meld Studio.", []),

@@ -836,7 +836,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         { Via: "meld-webchannel" } => "Connect Meld Studio under Platforms on this computer.",
         { Via: "obs-websocket" } => "Connect OBS Studio in Settings to receive this live.",
         { Live: false } i => $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built.",
-        { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Platforms > Twitch so Cuetra can ask Twitch for it.",
+        { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Connections > Twitch so Cuetra can ask Twitch for it.",
         _ => null,
     };
 

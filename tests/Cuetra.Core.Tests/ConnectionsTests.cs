@@ -56,7 +56,7 @@ public class ConnectionsTests
         var cancel = CancellationToken.None;
 
         var none = await Assert.ThrowsAsync<StepException>(() => host.Obs.Execute!("obs.scene", new() { ["scene"] = "Main" }, cancel));
-        Assert.Contains("Add a connection in Platforms > OBS Studio", none.Message);
+        Assert.Contains("Add a connection in Connections > OBS Studio", none.Message);
 
         var local = obs.AddConnection(new ConnectionProfile { Name = "Local", Port = 4455, AutoConnect = false }, "pw-local");
         var stream = obs.AddConnection(new ConnectionProfile { Name = "Stream PC", Host = "192.168.1.20", Port = 4455, AutoConnect = false }, null);

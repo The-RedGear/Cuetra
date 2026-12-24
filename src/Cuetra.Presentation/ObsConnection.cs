@@ -13,6 +13,7 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
 {
     protected override string LogSource => "obs";
     public override string ItemsLabel => "Sources in this scene";
+    protected override string StepPrefix => "obs";
     Uri Endpoint => new UriBuilder("ws", Profile.Host, Profile.Port).Uri;
 
     protected override string Describe(Exception ex) => ex switch
@@ -90,6 +91,13 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         await Ask("GetCurrentProgramScene", "initial");
         await Ask("GetStreamStatus", "live:stream");
         await Ask("GetRecordStatus", "live:record");
+        await Ask("GetSceneList", "live:scenes");
+        await Ask("GetInputList", "live:inputs");
+        // Audio: OBS has no list of only audio inputs, so every input is asked for its mute state and
+        // the ones that answer are the ones that have audio.
+        var inputOrder = new List<string>();
+        var muted = new Dictionary<string, bool>();
+        void ShowAudio() => Audio = inputOrder.Where(muted.ContainsKey).Select(n => new AudioSource(n, muted[n])).ToList();
         timeout.CancelAfter(Timeout.Infinite);
         var gate = new SemaphoreSlim(1);
         var pending = new System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<JsonElement>>();
@@ -155,6 +163,20 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
                         if (answered == "live:stream") Streaming = active.GetBoolean() ? "Live" : "Off";
                         else Recording = active.GetBoolean() ? "Recording" : "Off";
                     }
+                    else if (answered == "live:scenes" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("scenes", out var sceneList))
+                        Scenes = SceneNames(sceneList);
+                    else if (answered == "live:inputs" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputs", out var inputs))
+                    {
+                        inputOrder = inputs.EnumerateArray().Select(i => i.TryGetProperty("inputName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
+                        foreach (var gone in muted.Keys.Except(inputOrder).ToList()) muted.Remove(gone);
+                        ShowAudio();
+                        foreach (var input in inputOrder) _ = Ask("GetInputMute", "live:mute:" + input, new { inputName = input });
+                    }
+                    else if (answered.StartsWith("live:mute:", StringComparison.Ordinal) && Succeeded(d) && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputMuted", out var isMuted))
+                    {
+                        muted[answered["live:mute:".Length..]] = isMuted.GetBoolean();
+                        ShowAudio();
+                    }
                     else if (answered == "live:items" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sceneItems", out var list))
                         Items = list.EnumerateArray().Select(i => i.TryGetProperty("sourceName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
                 }
@@ -173,6 +195,16 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
                         ["obsVendorEvent.event"] = payload.GetProperty("eventType").GetString(),
                         ["obsVendorEvent.data"] = payload.TryGetProperty("eventData", out var body) ? body.GetRawText() : "{}"
                     });
+                if (kind == "SceneListChanged" && payload.TryGetProperty("scenes", out var changedScenes))
+                    Scenes = SceneNames(changedScenes);
+                if (kind == "InputMuteStateChanged" && payload.TryGetProperty("inputName", out var mutedName) && mutedName.GetString() is { } mutedInput
+                    && payload.TryGetProperty("inputMuted", out var nowMuted))
+                {
+                    muted[mutedInput] = nowMuted.GetBoolean();
+                    ShowAudio();
+                }
+                if (kind is "InputCreated" or "InputRemoved" or "InputNameChanged")
+                    _ = Ask("GetInputList", "live:inputs");
                 if (kind == "CurrentProgramSceneChanged")
                 {
                     var next = payload.GetProperty("sceneName").GetString();
@@ -205,6 +237,15 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
             await Emit("disconnected");
         }
     }
+    static bool Succeeded(JsonElement reply) => !reply.TryGetProperty("requestStatus", out var status) ||
+        (status.TryGetProperty("result", out var ok) && ok.ValueKind == JsonValueKind.True);
+
+    /// <summary>OBS lists scenes bottom first; its own window shows the highest index at the top.</summary>
+    static IReadOnlyList<string> SceneNames(JsonElement scenes) => scenes.ValueKind != JsonValueKind.Array ? [] :
+        scenes.EnumerateArray()
+            .Select(s => (Name: s.TryGetProperty("sceneName", out var n) ? n.GetString() ?? "" : "", Index: s.TryGetProperty("sceneIndex", out var i) && i.TryGetInt32(out var x) ? x : 0))
+            .Where(s => s.Name.Length > 0).OrderByDescending(s => s.Index).Select(s => s.Name).ToList();
+
     static async Task Apply(string kind, Dictionary<string,string> args, Func<string,object,Task<JsonElement>> request)
     {
         var action = args.GetValueOrDefault("action");

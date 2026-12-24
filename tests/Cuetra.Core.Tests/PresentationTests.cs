@@ -131,7 +131,7 @@ public class PresentationTests
             shell.Navigate.Execute(shell.LiveNode);
 
             // Live is one page: no list next to the rail.
-            Assert.Same(shell.Home, shell.Current);
+            Assert.Same(shell.Live, shell.Current);
             Assert.False(shell.HasPlacePages);
 
             // A place opens its first page and shows its pages next to the rail.
@@ -256,7 +256,7 @@ public class PresentationTests
             shell.OpenActivity.Execute(null);
             Assert.Equal(new[] { "Cuetra Chat" }, ui.Windows); // Activity is the drawer now, not a window
             Assert.True(shell.ActivityOpen);
-            Assert.Same(shell.Home, shell.Current); // the main window stays where it was
+            Assert.Same(shell.Live, shell.Current); // the main window stays where it was
 
             shell.Chat.Simulate = true;
             shell.Chat.SimulateAs = "Viewer";

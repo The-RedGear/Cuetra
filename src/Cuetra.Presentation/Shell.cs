@@ -260,7 +260,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Import = new ImportViewModel(session, ui);
         Export = new ExportViewModel(session, ui);
 
-        var recipesNode = new NavNode("Recipes", Glyphs.Recipes, Recipes);
+        var recipesNode = _recipesNode = new NavNode("Recipes", Glyphs.Recipes, Recipes);
         var queuesNode = new NavNode("Queues", Glyphs.Queue, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.History, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
@@ -302,7 +302,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
 
         // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
-        var live = new NavNode("Live", Glyphs.Live, Home);
+        Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
+        var live = new NavNode("Live", Glyphs.Live, Live);
         var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, queuesNode, historyNode, simulateNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode);
@@ -313,7 +314,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
         Search = new CommandPalette(PaletteItems);
 
-        _current = Home;
+        _current = Live;
         live.IsSelected = true;
         _place = live;
 
@@ -358,6 +359,18 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     }
 
     public HomeViewModel Home { get; }
+    public LiveRoomViewModel Live { get; }
+    readonly NavNode _recipesNode;
+
+    /// <summary>Recipes, with this recipe selected, and its editor open when edit is true.</summary>
+    public void OpenRecipe(string id, bool edit)
+    {
+        Go(_recipesNode);
+        var row = Recipes.Items.FirstOrDefault(r => r.Id == id);
+        if (row is null) { ShowToast($"There is no recipe {id} any more. It may have been deleted or renamed."); return; }
+        Recipes.Selected = row;
+        if (edit) Recipes.EditRecipe(row);
+    }
     public ChatViewModel Chat { get; }
     public ActivityViewModel Activity { get; }
     public TwitchViewModel Twitch { get; }
@@ -561,7 +574,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var where = channel is null ? "" : "#" + channel;
         if (twitch.Count == 0 || twitch.All(c => c.State == ConnectionState.Disconnected)) TwitchStatus.SetOff();
         else if (twitch.Any(c => c.State == ConnectionState.AuthFailed))
-            TwitchStatus.SetProblem("Twitch did not accept the sign-in. Open Platforms > Twitch and sign in again.", where);
+            TwitchStatus.SetProblem("Twitch did not accept the sign-in. Open Connections > Twitch and sign in again.", where);
         else if (twitch.FirstOrDefault(c => c.State == ConnectionState.Failed) is { } failed)
             TwitchStatus.SetProblem(failed.Detail.Length > 0 ? failed.Detail : "Cannot reach Twitch chat. Check your internet connection.", where);
         else if (twitch.Any(c => c.State is ConnectionState.Connecting or ConnectionState.Reconnecting)) TwitchStatus.SetConnecting(where);
