@@ -122,6 +122,9 @@ static class UiAudit
                     "a sideways scroll bar shows: the content is wider than its panel. Wrap it or let it shrink."));
                 continue;
             }
+            // A control sliced off by the panel or table cell it sits in (scrolling away does not count).
+            if (el is ButtonBase or TextBox or ComboBox && el.Name != "PART_FillerColumnHeader" && el is not DataGridColumnHeader { Content: null or "" } && Sliced(el, top) is { } cut)
+                findings.Add(new("CLIPPED", Describe(el, (el as ContentControl)?.Content as string ?? el.GetType().Name), cut));
             // Switches: the knob has to stand out from its track, on and off (WCAG: 3:1 for controls).
             if (el is System.Windows.Shapes.Ellipse { Name: "Knob" } knob)
             {
@@ -166,11 +169,14 @@ static class UiAudit
 
             if (!Bounds(el, top, out var box)) continue;
             // Cut off: one line, no ellipsis, wider than the room it has.
-            if (el is TextBlock t && t.TextWrapping == TextWrapping.NoWrap && t.TextTrimming == TextTrimming.None && !icon)
+            if (el is TextBlock t && t.TextWrapping == TextWrapping.NoWrap && !icon)
             {
                 var width = Measure(t);
                 var room = Math.Min(t.ActualWidth, box.Width);   // a cell or panel may clip it narrower than itself
-                if (width > room + 1.5)
+                // With an ellipsis the text shortens itself to its own width; it is still cut when something
+                // narrower (a cell, a panel) clips it, because then the ... never shows.
+                var chopped = t.TextTrimming == TextTrimming.None ? width > room + 1.5 : t.ActualWidth > box.Width + 1.5 && width > box.Width + 1.5;
+                if (chopped)
                     findings.Add(new("CUT OFF", where, $"needs {width:0} px, shows {room:0} px, with no ... to say there is more"));
                 box = new Rect(box.X + Align(t, width), box.Y, Math.Min(width, box.Width), box.Height);
             }
@@ -358,7 +364,32 @@ static class UiAudit
         catch { return null; }
     }
 
-        static IEnumerable<DependencyObject> Ancestors(DependencyObject d)
+        /// <summary>What part of a control its parents cut off, not counting scroll views; null when it shows whole.</summary>
+    static string? Sliced(FrameworkElement el, Visual top)
+    {
+        try
+        {
+            // Measure the control's inside: a switch can fit its cell while what it draws spills out and is cut.
+            var inner = VisualTreeHelper.GetChildrenCount(el) > 0 && VisualTreeHelper.GetChild(el, 0) is FrameworkElement r && r.ActualWidth > 0 ? r : el;
+            var full = inner.TransformToAncestor(top).TransformBounds(new Rect(0, 0, Math.Max(inner.ActualWidth, inner.DesiredSize.Width - inner.Margin.Left - inner.Margin.Right), inner.ActualHeight));
+            var box = full;
+            for (DependencyObject? d = inner; d is Visual v && d != top; d = VisualTreeHelper.GetParent(d))
+            {
+                if (d is ScrollContentPresenter or ScrollViewer or VirtualizingPanel) break;   // scrolled out of view is fine
+                var toTop = v.TransformToAncestor(top);
+                if (d is FrameworkElement fe && LayoutClip(fe) is { } layout) box.Intersect(toTop.TransformBounds(layout.Bounds));
+                if (d is FrameworkElement { ClipToBounds: true } c) box.Intersect(toTop.TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)));
+                if (VisualTreeHelper.GetClip(v) is { } clip) box.Intersect(toTop.TransformBounds(clip.Bounds));
+                if (box.IsEmpty) return null;   // wholly hidden: another check's business
+            }
+            var w = full.Width - box.Width;
+            var h = full.Height - box.Height;
+            return w > 1.5 || h > 1.5 ? $"{w:0} px of its width and {h:0} px of its height are cut off by what it sits in" : null;
+        }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    static IEnumerable<DependencyObject> Ancestors(DependencyObject d)
     {
         for (var p = VisualTreeHelper.GetParent(d); p is not null; p = VisualTreeHelper.GetParent(p)) yield return p;
     }

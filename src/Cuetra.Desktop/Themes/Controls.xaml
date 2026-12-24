@@ -390,13 +390,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ContentPresenter x:Name="Label" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <Grid Width="40" Height="20" VerticalAlignment="Center">
                             <Border x:Name="Track" CornerRadius="10" Background="Transparent" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1.5" />
                             <Ellipse x:Name="Knob" Width="12" Height="12" Fill="{DynamicResource MutedBrush}" HorizontalAlignment="Left" Margin="4,0,0,0" />
                         </Grid>
                     </StackPanel>
                     <ControlTemplate.Triggers>
+                        <!-- No label: no gap, so a switch is exactly 40 wide and lines up in columns. -->
+                        <Trigger Property="HasContent" Value="False">
+                            <Setter TargetName="Label" Property="Margin" Value="0" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <!-- On: a white knob on the accent, shaded so the knob always stands out (pink, gold, lime included). -->
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource SwitchOnBrush}" />
