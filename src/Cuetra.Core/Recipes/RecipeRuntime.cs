@@ -56,6 +56,26 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public long TimesUsed(string recipeId, Trigger t) =>
         Math.Max(0, Counters.Update(CounterKey(recipeId, t) + ":total", "all", t.Options?.PersistCounter == true, preview: true) - 1);
 
+    /// <summary>Sets how many times a command has run, so its next use is <paramref name="value"/> + 1.</summary>
+    public void SetTimesUsed(string recipeId, Trigger t, long value) =>
+        Counters.Set(CounterKey(recipeId, t) + ":total", "all", value, t.Options?.PersistCounter == true);
+
+    /// <summary>The name a command's count goes by in any recipe: !hydrate is %counter.hydrate%.</summary>
+    public static string CounterVariable(Trigger t)
+    {
+        var word = new string((t.Command ?? "").Trim().SkipWhile(c => !char.IsLetterOrDigit(c)).Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '_').ToArray()).Trim('_');
+        return "counter." + (word.Length == 0 ? "command" : word);
+    }
+
+    /// <summary>%counter.name%: the first command, on or off, whose counter goes by that name.</summary>
+    internal long? CounterByName(string variable)
+    {
+        foreach (var r in Recipes)
+            foreach (var t in r.Triggers.Where(t => t.Kind == TriggerKind.Command))
+                if (string.Equals(CounterVariable(t), variable, StringComparison.OrdinalIgnoreCase)) return TimesUsed(r.Id, t);
+        return null;
+    }
+
     Dictionary<string, object?> Count(string recipeId, Trigger? t, ShowEvent ev, Dictionary<string, object?> vars, bool preview)
     {
         if (t?.Kind != TriggerKind.Command) return vars;

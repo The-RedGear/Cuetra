@@ -113,6 +113,81 @@ public class CommandsPageTests
     }
 
     [Fact]
+    public async Task The_used_pill_sets_the_count_and_any_recipe_can_read_it_by_name()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var twitch = new FakeConnection();
+            host.Chat.Register(twitch);
+            host.Runtime.Load(new[]
+            {
+                Make.Command("burp", "!burp", Make.Step("chat.send", ("text", "burp %counter%"))),
+                Make.Command("reader", "!read", Make.Step("chat.send", ("text", "burps so far %counter.burp%"))),
+            });
+            var page = Page(shell);
+            page.Refresh();
+            Assert.False(page.Items.Single(r => r.Command == "!burp").WasUsed);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var c = (CounterDialog)dlg;
+                Assert.Equal("%counter.burp%", c.Anywhere);
+                c.Count = "-3"; c.Ok.Execute(null);
+                Assert.False(c.Accepted);           // refused, still open
+                c.Count = "41"; c.Ok.Execute(null);
+            });
+            page.EditCount.Execute(page.Items.Single(r => r.Command == "!burp"));
+            var row = page.Items.Single(r => r.Command == "!burp");
+            Assert.Equal(41, row.Used);
+            Assert.True(row.WasUsed);
+
+            await host.Chat.IngestAsync(Make.Chat("ava", "!burp"));
+            await host.Runtime.DrainAsync();
+            Assert.Equal("burp 42", twitch.Sent.Last().Text);
+            await host.Chat.IngestAsync(Make.Chat("bob", "!read"));
+            await host.Runtime.DrainAsync();
+            Assert.Equal("burps so far 42", twitch.Sent.Last().Text);
+        }
+    }
+
+    [Fact]
+    public async Task Simulate_runs_every_recipe_that_answers_the_command_or_just_one_and_sends_nothing()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var twitch = new FakeConnection();
+            host.Chat.Register(twitch);
+            var alias = Make.Command("b", "!hi", Make.Step("log", ("message", "second one ran")));
+            alias.Name = "Second";
+            alias.Triggers[0].Command = "!yo";
+            alias.Triggers[0].Aliases = new() { "!hi" };
+            var first = Make.Command("a", "!hi", Make.Step("chat.send", ("text", "hello %user%")));
+            first.Name = "First";
+            host.Runtime.Load(new[] { first, alias, Make.Command("c", "!other", Make.Step("log", ("message", "other ran"))) });
+            var page = Page(shell);
+            page.Refresh();
+            var row = page.Items.First(r => r.Command == "!hi");
+
+            var menu = page.MenuFor(row);
+            Assert.Equal(new[] { "First", "Second" }, menu!.Find("Simulate")!.Children!.Skip(2).Select(m => m.Header));
+            Click(menu, "Simulate", "Simulate all (2)");
+            await PresentationTests.Until(() => page.Message?.StartsWith("Simulated !hi") == true);
+            Assert.Contains("First, Second", page.Message);
+            Assert.True(Make.HasActivity(host.Activity, "second one ran"));
+            Assert.False(Make.HasActivity(host.Activity, "other ran"));
+            Assert.Empty(twitch.Sent);                       // simulated: nothing went to chat
+
+            Click(page.MenuFor(row), "Simulate", "Second");
+            await PresentationTests.Until(() => page.Message == "Simulated !hi: Second. See Activity for what each step would do.");
+            Assert.Equal(0, page.Items.First(r => r.Command == "!hi").Used);   // simulating does not count a use
+        }
+    }
+
+    [Fact]
     public async Task New_group_starts_with_its_first_command_and_a_cancelled_one_says_why_it_is_not_there()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

@@ -18,6 +18,8 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
     public string RecipeText => RecipeEnabled ? Recipe : Recipe + " (turned off)";
     public string Group => Look.Group ?? "";
     public string? Color => Look.Color;
+    /// <summary>The Used pill stands out once a command has been used.</summary>
+    public bool WasUsed => Used > 0;
 }
 
 /// <summary>
@@ -47,6 +49,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         Toggle = new RelayCommand(p => { if (p is CommandRow row) SetOn(row, !row.On); });
         NewCommand = new RelayCommand(() => Create(null));
         NewGroupCommand = new RelayCommand(NewGroup);
+        EditCount = new RelayCommand(o => { if (o is CommandRow r) EditCounter(r); });
         Refresh();
     }
 
@@ -59,6 +62,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
     public RelayCommand Toggle { get; }
     public RelayCommand NewCommand { get; }
     public RelayCommand NewGroupCommand { get; }
+    /// <summary>The Used pill: change the count or copy its variable.</summary>
+    public RelayCommand EditCount { get; }
     string _summary = "";
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
 
@@ -87,7 +92,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         return o?.Deny == true ? "All but " + list : list;
     }
 
-    void Refresh()
+    internal void Refresh()
     {
         Items.Clear();
         var f = _filter.Trim();
@@ -245,6 +250,58 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         if (Change(row.RecipeId, $"delete {row.Command}", r => { At(r, row); r.Triggers.RemoveAt(row.TriggerIndex); })) Message = $"Deleted {row.Command}.";
     }
 
+    /// <summary>Every recipe that answers this command (its main word or an alias), with the trigger that does.</summary>
+    internal IReadOnlyList<(Recipe Recipe, Trigger Trigger)> Answering(CommandRow row)
+    {
+        var words = new[] { row.Command }.Concat(row.Trigger.Aliases ?? new()).Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w.Trim()).ToList();
+        return _s.Host.Runtime.Recipes
+            .SelectMany(r => r.Triggers.Where(t => t.Kind == TriggerKind.Command && t.Command is not null
+                && new[] { t.Command }.Concat(t.Aliases ?? new()).Any(w => words.Contains(w!.Trim(), StringComparer.OrdinalIgnoreCase)))
+                .Take(1).Select(t => (r, t)))
+            .ToList();
+    }
+
+    MenuEntry SimulateMenu(CommandRow row)
+    {
+        var all = Answering(row);
+        var each = all.Select(a => MenuEntry.Do(a.Recipe.Name + (a.Recipe.Enabled && a.Trigger.Enabled ? "" : " (off)"),
+            () => _ = SimulateAsync(row, new[] { a }), Glyphs.Recipes)).ToList();
+        return MenuEntry.Sub("Simulate", Glyphs.Play, new[]
+        {
+            MenuEntry.Do(all.Count == 1 ? "Simulate it" : $"Simulate all ({all.Count})", () => _ = SimulateAsync(row, all.Where(a => a.Recipe.Enabled && a.Trigger.Enabled).ToList()), Glyphs.Play),
+            MenuEntry.Separator,
+        }.Concat(each).ToArray());
+    }
+
+    /// <summary>Simulated runs: chat sends and points are only logged, nothing real changes.</summary>
+    internal async Task SimulateAsync(CommandRow row, IReadOnlyList<(Recipe Recipe, Trigger Trigger)> which)
+    {
+        if (which.Count == 0) { Message = $"Nothing turned on answers {row.Command}, so nothing ran. Pick a recipe from the list to simulate it anyway."; return; }
+        Message = $"Simulating {row.Command}...";
+        var done = new List<string>();
+        foreach (var (recipe, trigger) in which)
+        {
+            var r = await _s.Host.Runtime.SimulateTriggerAsync(recipe.Id, trigger);
+            done.Add(recipe.Name + (r.Success ? "" : r.Stopped ? " (stopped)" : $" (failed: {r.Error})"));
+        }
+        Message = $"Simulated {row.Command}: {string.Join(", ", done)}. See Activity for what each step would do.";
+    }
+
+    internal void EditCounter(CommandRow row)
+    {
+        var dialog = new CounterDialog(row.Command, row.Used, RecipeRuntime.CounterVariable(row.Trigger), _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        try
+        {
+            _s.Host.Runtime.SetTimesUsed(row.RecipeId, row.Trigger, dialog.Value);
+            Message = row.Trigger.Options?.PersistCounter == true || dialog.Value == 0 ? $"{row.Command} is now at {dialog.Value}."
+                : $"{row.Command} is now at {dialog.Value}. Turn on Keep counters in the command to keep it after a restart.";
+            Refresh();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = $"Could not change the counter: {ex.Message}"; }
+    }
+
     void ResetCounters(CommandRow row)
     {
         try
@@ -291,6 +348,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
             MenuEntry.Do("Open recipe", () => GoToRecipe(c.RecipeId), Glyphs.Recipes),
             MenuEntry.Do("Duplicate...", () => Create(c.Look.Group, c.Trigger, c.RecipeId), Glyphs.Copy),
             MenuEntry.Do(c.On ? "Turn off" : "Turn on", () => SetOn(c, !c.On), c.On ? "\uE769" : Glyphs.Play),
+            SimulateMenu(c),
         }
         .Concat(ListLooks.Entries(c.Command, c.Look, Items.Select(i => i.Look.Group), CommandGlyph, _s, _ui, look => SaveLook(c, look), m => Message = m))
         .Concat(new[]
@@ -322,5 +380,43 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
                 MenuEntry.Do("Clear the filter", () => Filter = "", Glyphs.Filter, enabled: _filter.Length > 0),
             };
         return null;
+    }
+}
+
+/// <summary>The Used pill's editor: set the count, and copy the variables that read it.</summary>
+public sealed class CounterDialog : DialogViewModel
+{
+    string _count;
+
+    public CounterDialog(string command, long used, string anywhere, IShellServices ui)
+    {
+        Title = $"{command} counter";
+        _count = used.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Anywhere = "%" + anywhere + "%";
+        ResetToZero = new RelayCommand(() => Count = "0");
+        CopyHere = new RelayCommand(() => ui.CopyText(Here));
+        CopyAnywhere = new RelayCommand(() => ui.CopyText(Anywhere));
+    }
+
+    public override string Title { get; }
+    public override double Width => 380;
+    public string Count { get => _count; set => Set(ref _count, value); }
+    public long Value { get; private set; }
+    public string Here => "%counter%";
+    public string Anywhere { get; }
+    public RelayCommand ResetToZero { get; }
+    public RelayCommand CopyHere { get; }
+    public RelayCommand CopyAnywhere { get; }
+
+    protected override bool TryAccept()
+    {
+        if (long.TryParse(Count.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 0)
+        {
+            Value = n;
+            Error = null;
+            return true;
+        }
+        Error = "Type a whole number, 0 or more.";
+        return false;
     }
 }

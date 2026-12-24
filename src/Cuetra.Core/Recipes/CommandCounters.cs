@@ -28,6 +28,23 @@ public sealed class CommandCounters(string? directory = null)
     readonly object gate = new();
     readonly Dictionary<string, Dictionary<string,long>> cache = new();
 
+    /// <summary>Sets one count by hand (the Commands page's Used pill). The next use counts on from it.</summary>
+    public void Set(string key, string viewer, long value, bool persist)
+    {
+        lock (gate)
+        {
+            var path = PathOf(key);
+            if (!cache.TryGetValue(key, out var values))
+                values = persist && path != null && File.Exists(path) ? AtomicFile.ReadJson<Dictionary<string, long>>(path) ?? new() : new();
+            values[viewer] = Math.Max(0, value);
+            if (path != null && persist) AtomicFile.WriteJson(path, values);
+            cache[key] = values;
+        }
+    }
+
+    string? PathOf(string key) => directory == null ? null
+        : Path.Combine(directory, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key))) + ".json");
+
     public long Update(string key, string? viewer, bool persist, bool preview = false)
     {
         lock (gate)
