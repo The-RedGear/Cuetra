@@ -53,6 +53,14 @@ Right-click a recipe, a folder or a category header for everything you can do wi
 
 Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them.
 
+## Watch time and your own drops
+
+Viewers > Watch time counts how long each viewer has been in your chat, this stream and all time. Once a minute, everyone present gets the minute: anyone on Twitch's viewer list (it needs the streamer sign-in from this version, so sign in again once) and anyone who chatted in the last 10 minutes (you can change that). It counts only while you are live, unless you turn **Only while live** off. You, your bot, the bot list and the names under **Never count** never get time. A gap longer than two minutes (a sleeping PC) counts two minutes. It is saved in `UserData/Services/watchtime.json`; a file that cannot be read is left as it is and nothing counts until it is fixed.
+
+For a drops system, add the **Watch time reached** trigger (Core > Watch time) with **at** set to a milestone like `10h`, and give the reward in its steps. It fires once per viewer per milestone: taking time away and earning it back does not fire it again, but **Reset watch time** for all time does. **Watch time reached this stream** works the same per stream, like `2h` today. Both carry `%milestone%` (like `10h`), `%milestoneSeconds%`, the `%watchTime...%` variables below, and the viewer as `%user%`, `%userName%` and `%userId%`. Several milestones are several triggers, so 1h, 5h and 10h can each give something different.
+
+**If watch time is at least** is the if / else for a command: `!drop` with **at least** set to `10h`, or `%input0%`, or a viewer variable. A new stream starts This stream at zero when Twitch reports a new start time, or after 30 minutes offline when it gives none.
+
 ## When a run fails
 
 A recipe whose last run failed gets a red dot in the list. Hover it to see when, which step and why. Open the recipe and that step is outlined in red with **Failed here**. In Activity, the error has **Show step**: it opens the recipe at that step, even when the step is folded inside an If / else or a Group. When a recipe run from another recipe fails, the inner recipe is the one marked, because that is where the fix goes.
@@ -145,7 +153,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
 | `cooldown` | Command triggers: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this command alone, on top of the recipe's cooldown. Kept apart per command. A run needs both to be ready, and a skip uses up neither |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
-| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
+| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
@@ -207,6 +215,10 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
 | `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
 | `group.clear` | `group` | `%groupCount%` (how many left) |
+| `watchtime.if` | `at` (like `10h`, `90m` or a %variable%), `count` (`all time` or `this stream`), `user`; runs `then` or `else` | the `%watchTime...%` variables, `%watchTimeLeft%` (seconds, 0 once reached), `%watchTimeLeftDisplay%`, `%watchTimeReached%` |
+| `watchtime.get` | `user` | `%watchTime%` (seconds, all time), `%watchTimeDisplay%` (like `3h 20m`), `%watchTimeHours%`, `%streamWatchTime%`, `%streamWatchTimeDisplay%`, `%watchTimeLastSeen%` |
+| `watchtime.add` | `amount` (like `30m`, or `-15m` to take; never below zero), `user`. Counts for this stream and all time, and fires a milestone it crosses | the `%watchTime...%` variables |
+| `watchtime.reset` | `count` (`this stream`, or `all time and this stream`), `user`. Its milestones can fire again | the `%watchTime...%` variables |
 | `cooldown.if` | `name` (empty: this recipe; the same name in several recipes shares it), `everyone` and `each` in seconds, `modsSkip` (default true); runs `then` when ready (and starts the cooldown) or `else` | `%cooldownReady%`, `%cooldownLeft%` (seconds), `%cooldownLeftText%` like `1m 29s` |
 | `cooldown.reset` | `name` | `%cooldownsReset%` |
 | `points.reserve` | `currency`, `amount`; runs `then` when taken, `else` when they cannot afford it. Kept when the run finishes, given back when it fails, and given back on the next start if Cuetra stopped first | `%reserved%`, `%reservation%`, `%balance%` |

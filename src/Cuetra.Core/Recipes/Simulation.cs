@@ -60,7 +60,7 @@ public static class Simulation
         {
             Source = source, Type = t.Type!, Actor = ActorFor("Tester", t.Roles, PlatformOf(source)), Channel = "simulated", Simulated = true,
             Data = WithDefaults(Catalog.NeedsAt(t.Type) && Timers.TimerSnapshot.ParseDuration(t.At ?? "") is { } mark
-                    ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)) } : new(),
+                    ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)), ["milestone"] = Viewers.WatchTimeService.Format(mark), ["milestoneSeconds"] = mark } : new(),
                 info is null ? Samples(t.Type!) : Samples(info)),
         };
         // A subathon trigger that watches one subathon gets that one's id, so the simulated run matches it.

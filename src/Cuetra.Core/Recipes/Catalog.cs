@@ -130,11 +130,15 @@ public static class Catalog
         ("viewer.set", "Variables", "Viewer variables"),
         ("viewer.add", "Variables", "Viewer variables"),
 
-        ("group.add", "Viewers", null),
-        ("group.remove", "Viewers", null),
-        ("group.if", "Viewers", null),
-        ("group.list", "Viewers", null),
-        ("group.clear", "Viewers", null),
+        ("group.add", "Viewers", "Groups"),
+        ("group.remove", "Viewers", "Groups"),
+        ("group.if", "Viewers", "Groups"),
+        ("group.list", "Viewers", "Groups"),
+        ("group.clear", "Viewers", "Groups"),
+        ("watchtime.if", "Viewers", "Watch time"),
+        ("watchtime.get", "Viewers", "Watch time"),
+        ("watchtime.add", "Viewers", "Watch time"),
+        ("watchtime.reset", "Viewers", "Watch time"),
 
         ("text.replace", "Text and math", "Text"),
         ("text.upper", "Text and math", "Text"),
@@ -583,6 +587,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).ToArray();
@@ -610,6 +615,11 @@ public static class Catalog
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
         foreach (var t in SubathonTriggers()) yield return t;
+        string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
+        yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
+            { Group = "Watch time", Variables = watch, Shared = user };
+        yield return new(global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, "Core", "Watch time reached this stream", "A viewer has watched this stream for a time you pick, like 2h. Once per viewer per stream.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
+            { Group = "Watch time", Variables = watch, Shared = user };
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
             { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
@@ -677,7 +687,8 @@ public static class Catalog
 
     /// <summary>Which catalog entry a trigger is (null for one written by hand that matches none).</summary>
     /// <summary>True for triggers that fire at a time they name in At, like Subathon time left reached.</summary>
-    public static bool NeedsAt(string? type) => type is Timers.Subathon.TimeLeftType or Timers.Subathon.RunningForType;
+    public static bool NeedsAt(string? type) => type is Timers.Subathon.TimeLeftType or Timers.Subathon.RunningForType
+        or global::Cuetra.Core.Viewers.WatchTimeService.ReachedType or global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType;
 
     static IEnumerable<TriggerInfo> SubathonTriggers()
     {

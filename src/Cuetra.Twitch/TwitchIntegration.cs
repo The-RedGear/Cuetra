@@ -62,6 +62,14 @@ public sealed class TwitchIntegration : IAsyncDisposable
         };
         Reader.EventReceived += PublishAsync;
         EventSub.EventReceived += PublishAsync;
+        EventSub.PresenceChecked += report =>
+        {
+            var watch = _host.WatchTime;
+            watch.SetLive(TwitchChatConnection.PlatformName, report.Live, report.StartedAt);
+            if (report.Chatters is { } chatters) watch.SetViewers(TwitchChatConnection.PlatformName, chatters);
+            else if (report.Live) watch.SetListProblem(TwitchChatConnection.PlatformName, report.Problem);
+            return Task.CompletedTask;
+        };
         // Connected and disconnected, for the Connections triggers. Only real changes count.
         Reader.StatusChanged += s => OnStatus(s, "broadcaster", ref _readerUp);
         Writer.StatusChanged += s => OnStatus(s, "bot", ref _writerUp);
@@ -99,7 +107,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     public static IReadOnlyList<string> ScopesFor(TwitchRole role) =>
         role == TwitchRole.Bot
             ? TwitchAuth.ChatScopes.Concat(PinScopes).ToArray()
-            : TwitchAuth.ChatScopes.Concat(PinScopes).Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Distinct().ToArray();
+            : TwitchAuth.ChatScopes.Concat(PinScopes).Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Append(TwitchEventSub.ChattersScope).Distinct().ToArray();
 
     /// <summary>Send message with Pin it posts through Twitch's API and pins: either account may do it.</summary>
     static readonly string[] PinScopes = { "user:write:chat", "moderator:manage:chat_messages" };
@@ -298,6 +306,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         // EventSub listens to your own channel, so it needs your sign-in (not a channel you only read).
         if (Streamer is not null && string.IsNullOrWhiteSpace(Settings.Channel) || Streamer is not null && string.Equals(Settings.Channel, Streamer.Login, StringComparison.OrdinalIgnoreCase))
         {
+            _host.WatchTime.OwnLogins.Add(Streamer.Login);
             await PublishAsync(new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = "connections.broadcaster-authenticated", Channel = Streamer.Login }).ConfigureAwait(false);
             await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
         }

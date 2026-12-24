@@ -287,6 +287,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
         var spamNode = new NavNode("Spam filter", Glyphs.Warning, new SpamFilterViewModel(session, ui));
+        WatchTime = new WatchTimeViewModel(session, ui);
+        var watchTimeNode = new NavNode("Watch time", Glyphs.Timer, WatchTime);
         var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
         var groupsNode = new NavNode("Viewer Groups", Glyphs.People, new ViewerGroupsViewModel(session, ui));
         SimulateNode = simulateNode;
@@ -324,7 +326,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode, spamNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
@@ -334,6 +336,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
 
         _current = Live;
@@ -410,6 +413,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
+    public WatchTimeViewModel WatchTime { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }

@@ -797,6 +797,10 @@ public sealed partial class RecipesViewModel : PageViewModel
         "group.remove" => $"{Who(s)} out of {s.Arg("group")}",
         "group.if" => $"{Who(s)} is in {s.Arg("group")}",
         "group.list" or "group.clear" => s.Arg("group") ?? "",
+        "watchtime.if" => $"{Who(s)} has watched {s.Arg("at")}" + (s.Arg("count") == "this stream" ? " this stream" : ""),
+        "watchtime.add" => $"{s.Arg("amount")} for {Who(s)}",
+        "watchtime.get" => Who(s),
+        "watchtime.reset" => $"{Who(s)}, {s.Arg("count") ?? "this stream"}",
         _ => string.Join(", ", s.Args.Select(kv => $"{kv.Key}={kv.Value}")),
     };
 

@@ -34,7 +34,8 @@ public sealed class ShowHost : IAsyncDisposable
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl);
+        WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -54,6 +55,7 @@ public sealed class ShowHost : IAsyncDisposable
 
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
+        WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
@@ -143,6 +145,8 @@ public sealed class ShowHost : IAsyncDisposable
     public IconLibrary Icons { get; }
     public ViewerGroups Groups { get; }
     public FirstWordsService FirstWords { get; }
+    /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
+    public WatchTimeService WatchTime { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
@@ -261,6 +265,7 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
+        WatchTime.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
         Subathon.Dispose();

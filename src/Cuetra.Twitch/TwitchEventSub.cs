@@ -126,6 +126,18 @@ public sealed class TwitchEventSub : IAsyncDisposable
     /// <summary>Permissions the sign-in is missing, so some events are off until the streamer signs in again.</summary>
     public IReadOnlyList<string> MissingScopes { get; private set; } = Array.Empty<string>();
 
+    /// <summary>The permission Twitch's chatters list needs. Asked for at sign-in; older sign-ins lack it.</summary>
+    public const string ChattersScope = "moderator:read:chatters";
+
+    /// <summary>Most chatters read in one check (Twitch sends 1000 a page).</summary>
+    const int MaxChatterPages = 20;
+
+    /// <summary>
+    /// After each minute's check: live or not, when the stream started, and who is in chat (null
+    /// when Twitch's list could not be read, with Problem saying why). Watch time listens.
+    /// </summary>
+    public event Func<PresenceReport, Task>? PresenceChecked;
+
     /// <summary>How often the viewer count is checked. Shorter in tests.</summary>
     public TimeSpan ViewerPoll { get; set; } = TimeSpan.FromMinutes(1);
 
@@ -327,7 +339,15 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
                 if (!res.IsSuccessStatusCode) continue;
                 using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-                if (!doc.RootElement.TryGetProperty("data", out var data) || data.GetArrayLength() == 0) { _lastViewers = null; continue; }
+                if (!doc.RootElement.TryGetProperty("data", out var data) || data.GetArrayLength() == 0)
+                {
+                    _lastViewers = null;
+                    await ReportAsync(new PresenceReport(false, null, null, null)).ConfigureAwait(false);
+                    continue;
+                }
+                var startedAt = data[0].TryGetProperty("started_at", out var sa) && DateTimeOffset.TryParse(sa.GetString(), out var when) ? when : (DateTimeOffset?)null;
+                var (chatters, problem) = await ChattersAsync(ct).ConfigureAwait(false);
+                await ReportAsync(new PresenceReport(true, startedAt, chatters, problem)).ConfigureAwait(false);
                 var count = data[0].TryGetProperty("viewer_count", out var vc) && vc.TryGetInt32(out var n) ? n : 0;
                 if (count == _lastViewers) continue;
                 _lastViewers = count;
@@ -337,6 +357,42 @@ public sealed class TwitchEventSub : IAsyncDisposable
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException) { }
         }
+    }
+
+    async Task ReportAsync(PresenceReport report)
+    {
+        if (PresenceChecked is not { } handler) return;
+        try { await handler(report).ConfigureAwait(false); }
+        catch (Exception ex) { _activity.Error("twitch", $"Watch time could not take Twitch's viewer list: {ex.Message}"); }
+    }
+
+    /// <summary>Everyone in chat, from Twitch's chatters list. Null with a reason when it cannot be read.</summary>
+    async Task<(IReadOnlyList<(string UserId, string Login, string Name)>?, string?)> ChattersAsync(CancellationToken ct)
+    {
+        var account = _account!;
+        if (!account.Scopes.Contains(ChattersScope, StringComparer.OrdinalIgnoreCase))
+            return (null, "Twitch's viewer list needs a newer sign-in. Sign in again as the streamer on Connections > Twitch. Until then, only viewers who chat get watch time.");
+        var list = new List<(string, string, string)>();
+        string? cursor = null;
+        for (var page = 0; page < MaxChatterPages; page++)
+        {
+            var id = Uri.EscapeDataString(account.UserId);
+            var url = $"{_helix}/chat/chatters?broadcaster_id={id}&moderator_id={id}&first=1000" + (cursor is null ? "" : "&after=" + Uri.EscapeDataString(cursor));
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            Authorize(req);
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (res.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                return (null, "Twitch turned down the viewer list. Sign in again as the streamer on Connections > Twitch. Until then, only viewers who chat get watch time.");
+            if (!res.IsSuccessStatusCode)
+                return (null, $"Twitch's viewer list did not load ({(int)res.StatusCode}). Cuetra tries again in a minute; viewers who chat still count.");
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            if (doc.RootElement.TryGetProperty("data", out var data))
+                foreach (var c in data.EnumerateArray())
+                    list.Add((Str(c, "user_id") ?? "", Str(c, "user_login") ?? "", Str(c, "user_name") ?? ""));
+            cursor = doc.RootElement.TryGetProperty("pagination", out var p) && p.TryGetProperty("cursor", out var cur) ? cur.GetString() : null;
+            if (string.IsNullOrEmpty(cursor)) break;
+        }
+        return (list, null);
     }
 
     // ------------------------------------------------------------------ notifications to events
@@ -639,3 +695,6 @@ public sealed class TwitchEventSub : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
 }
+
+/// <summary>One minute's check of your channel: live or not, and who is in chat.</summary>
+public sealed record PresenceReport(bool Live, DateTimeOffset? StartedAt, IReadOnlyList<(string UserId, string Login, string Name)>? Chatters, string? Problem);

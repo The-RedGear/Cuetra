@@ -3854,6 +3854,99 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- Viewers > Watch time: counting now or paused, the settings, and everyone's time. Right-click a viewer to add, take or reset. -->
+    <DataTemplate DataType="{x:Type vm:WatchTimeViewModel}">
+        <DockPanel Margin="24,18,24,24">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+            <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="16,12" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Tag="{Binding StatusLevel}" Style="{StaticResource LevelDot}" Width="10" Height="10" />
+                        <TextBlock Text="{Binding Status}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,1" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource WarnBrush}"
+                               FontSize="12.5" Margin="20,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Top" Style="{StaticResource SettingRow}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Count watch time" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="Count watch time" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Once a minute, everyone in your chat gets the minute: Twitch's viewer list, plus anyone who chatted." Style="{StaticResource RowText}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource SettingRow}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding OnlyWhileLive}" VerticalAlignment="Center" AutomationProperties.Name="Only while live" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="Only while live" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Off: time counts whenever Cuetra sees viewers, live or not." Style="{StaticResource RowText}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource SettingRow}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Text="{Binding ChatMinutes, UpdateSourceTrigger=PropertyChanged}" Width="60" MinHeight="30" AutomationProperties.Name="Minutes a chatter counts for" />
+                        <TextBlock Text="minutes" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="A chatter counts for" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Someone who chats keeps getting watch time this long, even if Twitch's list misses them." Style="{StaticResource RowText}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource SettingRow}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveSettings}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBox DockPanel.Dock="Right" Text="{Binding Excluded, UpdateSourceTrigger=PropertyChanged}" Width="380" MinHeight="30" VerticalAlignment="Center"
+                             AutomationProperties.Name="Never count these names" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="Never count" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Names with commas. You, your bot and the bot list never count anyway." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap" />
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,16,0,8">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBox Style="{StaticResource SearchBox}" Tag="Filter viewers" Width="260" HorizontalAlignment="Left" MinHeight="30"
+                         Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="Filter viewers" />
+            </DockPanel>
+            <Border Style="{StaticResource Panel}" Padding="0">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="34" views:RowMenu.List="watchtime">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Viewer" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="{Binding Login}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                       Visibility="{Binding HasName, Converter={StaticResource BoolToVisible}}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="This stream" Binding="{Binding Stream}" Width="120" SortMemberPath="StreamSeconds" />
+                            <DataGridTextColumn Header="All time" Binding="{Binding Total}" Width="120" SortMemberPath="TotalSeconds" />
+                            <DataGridTextColumn Header="Last seen" Binding="{Binding Seen}" Width="110" SortMemberPath="LastSeen" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="Nobody has watch time yet. It starts counting the first minute you are live with viewers in chat." Style="{StaticResource Muted}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                </Grid>
+            </Border>
+        </DockPanel>
+    </DataTemplate>
+
     <!-- ===================== Connection pages =====================
          Every app or service Cuetra connects to uses this card: where it stands, what is wrong and what to do,
          and Connect / Disconnect. Connect saves the settings below it. The content is the page (IConnectionPage). -->

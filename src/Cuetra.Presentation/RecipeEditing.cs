@@ -1196,7 +1196,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
     public bool HasAt => IsEvent && Catalog.NeedsAt(Type.Trim());
-    public string AtLabel => Type.Trim() == Cuetra.Core.Timers.Subathon.RunningForType ? "When the subathon has run for" : "When the time left reaches";
+    public string AtLabel => Type.Trim() switch
+    {
+        Cuetra.Core.Timers.Subathon.RunningForType => "When the subathon has run for",
+        Cuetra.Core.Viewers.WatchTimeService.ReachedType => "When a viewer has watched, all time, for",
+        Cuetra.Core.Viewers.WatchTimeService.StreamReachedType => "When a viewer has watched this stream for",
+        _ => "When the time left reaches",
+    };
     public string At { get => _at; set => Set(ref _at, value); }
     string _at = "";
     public IReadOnlyList<string> Timers { get; }

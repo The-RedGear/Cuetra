@@ -78,8 +78,8 @@ public class AllTriggersTests
     [Fact]
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
-        // 23 built in (3 of them for AI apps, 1 for the spam filter, 1 for chat votes, 9 for the subathon), plus 439 from docs/streamerbot-triggers.md.
-        Assert.Equal(462, Catalog.Triggers.Count);
+        // 25 built in (3 of them for AI apps, 1 for the spam filter, 1 for chat votes, 9 for the subathon, 2 for watch time), plus 439 from docs/streamerbot-triggers.md.
+        Assert.Equal(464, Catalog.Triggers.Count);
         Assert.Equal(311, Catalog.Triggers.Count(t => !t.Live));
         Assert.Equal(128, Catalog.Triggers.Count(t => t.Via is not null));
         Assert.Equal(7, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
