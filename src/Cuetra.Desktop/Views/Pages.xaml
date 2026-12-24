@@ -875,6 +875,13 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                                Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
                     <DataGrid x:Name="CommandsGrid" ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="38" views:GroupRows.By="Group" views:RowMenu.List="commands">
+                        <DataGrid.Resources>
+                            <!-- One line per row: long text ends in ... instead of making the row taller. -->
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="NoWrap" />
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            </Style>
+                        </DataGrid.Resources>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.Edit, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
@@ -890,12 +897,12 @@
                             <DataGridTemplateColumn Header="Command" Width="240">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                                            <TextBlock Text="{Binding Command}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                       Visibility="{Binding HasName, Converter={StaticResource BoolToVisible}}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Aliases}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                        <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="150" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Command}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="90"
+                                                       Visibility="{Binding HasName, Converter={StaticResource BoolToVisible}}" />
+                                            <TextBlock Text="{Binding Aliases}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="{Binding Aliases}" />
+                                        </DockPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -904,7 +911,7 @@
                             <DataGridTextColumn Header="Cooldown" Binding="{Binding Cooldown}" Width="110" />
                             <DataGridTextColumn Header="Used" Binding="{Binding Used}" Width="70" />
                             <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="100" />
-                            <DataGridTemplateColumn Header="On" Width="64">
+                            <DataGridTemplateColumn Header="On" Width="80" MinWidth="80">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On, Mode=OneWay}" VerticalAlignment="Center"
