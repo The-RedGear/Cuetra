@@ -1,5 +1,7 @@
 # Plan: make Cuetra a professional tool
 
+**Current direction: section 9, a stream control room. Its build order replaces slices 2 to 4 below.**
+
 Written 23 December 2026, after going through every page of the running app. For the owner to review before anything is built. Once agreed, each numbered slice is built and tested one at a time (AGENTS.md rule 1), and `docs/STATUS.md` stays the only status document.
 
 The goal: easy for a beginner on day one, fast for a veteran on day three hundred, and flexible enough for any setup, including two PCs and remote PCs.
@@ -149,7 +151,7 @@ Read from the owner's install at `R:\RedGear\[1] Applications\Streamerbot [1.10]
 Each slice ends with tests, an updated STATUS.md, a build that passes, and something the owner can click and judge.
 
 1. **Design system and connection template**: shared styles, readable forms, the color rules, instant page changes, accessibility names. OBS, Streamlabs Desktop, Meld and Twitch moved onto the one connection template. Biggest visible change for the least risk. *Done 23 December 2026, except the Twitch page itself: Twitch has its status card data and shows on the Platforms page and top bar, but its page (two accounts, sign-in) still needs moving onto the card. That carries into slice 2.*
-2. **Navigation and Home**: sidebar groups that work, a Home dashboard with real status, the first-run setup guide and the starter gallery.
+2. **Navigation and Home**: *replaced by section 9 (control room). Kept from this slice: the sidebar opens one group at a time. A dashboard Home was built and rejected by the owner, then removed.*
 3. **Recipes page**: roomier triggers and steps, name pickers from connected apps, multi-select and bulk edit, keyboard shortcuts, undo.
 4. **Commands editor**: add, edit, turn on and off, permissions, cooldowns and aliases right on the page.
 5. **Named connections** *(done 23 December 2026, moved ahead of slice 2 at the owner's request)* (prerequisite for two PCs).
@@ -172,6 +174,39 @@ Streamer.bot is known for being hard to get into. Cuetra should feel easy on day
 9. **Calm screens.** Fewer borders and boxes, more space, one accent color with a job, status colors only for status.
 
 Slice for this: after named connections, redo Home and navigation with these rules (slice 2), then the Recipes page in list view with the guided builder and templates (slice 3), then the node view (its own slice, scoped and shown to the owner before building).
+
+## 9. Direction: a stream control room (approved by the owner, 23 December 2026)
+
+Streamer.bot is an automation engine with a database UI, which is why people bounce off it. Cuetra is a **stream control room**: the first screen is your live show, and recipes power it from behind. A streamer with zero recipes still gets value in minute one, because Cuetra is the best remote for OBS, Streamlabs Desktop and Meld they have used. Every event in the live feed has Automate (make a recipe from it) or Fix (go to the problem). Control first, automation second, the feed turns one into the other.
+
+**Five places instead of seventeen**
+
+| Today | New |
+|---|---|
+| Home | **Live**: scenes, audio, stream, record and clip controls, and a "Just happened" feed |
+| Recipes, Queues, Run History, Simulate, Commands, Timers | **Recipes**: commands and timers are recipes with a different trigger; history and Test live inside each recipe |
+| Viewers, Viewer Groups, Currencies, First Words | **Viewers** |
+| Twitch, OBS, Streamlabs, Meld, the Platforms hub | **Connections**: one list, every app and account, status on each row |
+| Settings, About, Console, User Data | **Settings** |
+
+Always present instead of being pages: **Ctrl+K** (jump to or run anything), an **Activity drawer** that slides up from the bottom, and a **status bar** with each connection and Live or Offline.
+
+**Rules that keep it from looking generated**
+- One surface color with hairline dividers. No boxes inside boxes.
+- The accent marks three things only: the main action, the selection, and Live. Status is a colored dot plus a word.
+- 13 px text, 32 px rows, three type sizes. Poppins stays.
+- No help paragraphs at the top of pages. Empty states teach once.
+- Menus stay around eight items, grouped. Rare actions live in Ctrl+K.
+- Show names, never ids or hex codes.
+- Show the owner a mockup before building anything visible (agreed after the Home rebuild was rejected on 23 December 2026).
+
+**Build order** (replaces slices 2 to 4 of section 6)
+1. **Shell**: icon rail with the five places, Ctrl+K, status bar, Activity drawer. Today's pages keep working inside it.
+2. **Live control room**: scenes, audio, stream and record controls, the feed with Automate and Fix.
+3. **Recipe editor as sentences** ("When, Only if, Do", with Test), then the node view.
+4. **Moving pages**: Commands and Timers into Recipes, the platform pages into Connections, Services split up.
+
+Mockups shown and approved in chat: the Live control room, the sentence recipe editor, and the shell with the Recipes page inside.
 
 ## 8. Questions for the owner
 
