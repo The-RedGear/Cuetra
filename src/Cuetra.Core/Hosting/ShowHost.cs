@@ -31,7 +31,8 @@ public sealed class ShowHost : IAsyncDisposable
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
         Groups = new ViewerGroups(Paths.Groups, Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups);
+        Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools);
         Steps.Register(Overlay);
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
@@ -45,6 +46,7 @@ public sealed class ShowHost : IAsyncDisposable
             Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters"))
         };
 
+        Runtime.RunEnded += Tools.RunEnded;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
@@ -134,6 +136,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ViewerGroups Groups { get; }
     public FirstWordsService FirstWords { get; }
     public Moderation.SpamFilter Spam { get; }
+    /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
+    public Tools.ShowTools Tools { get; }
 
     /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
     public IconifyClient Iconify { get; set; } = new(SharedHttp);

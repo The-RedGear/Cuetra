@@ -109,6 +109,8 @@ public static class Catalog
         ("if", "Flow", null),
         ("group", "Flow", null),
         ("wait", "Flow", null),
+        ("cooldown.if", "Flow", null),
+        ("cooldown.reset", "Flow", null),
         ("run", "Flow", null),
         ("stop", "Flow", null),
         ("log", "Flow", null),
@@ -147,11 +149,26 @@ public static class Catalog
         ("points.add", "Points and timers", "Points"),
         ("points.remove", "Points and timers", "Points"),
         ("points.spend", "Points and timers", "Points"),
+        ("points.reserve", "Points and timers", "Points"),
+        ("points.refund", "Points and timers", "Points"),
+        ("points.keep", "Points and timers", "Points"),
         ("points.get", "Points and timers", "Points"),
         ("points.top", "Points and timers", "Points"),
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
         ("timer.reset", "Points and timers", "Timers"),
+
+        ("giveaway.open", "Giveaways and lists", "Giveaways"),
+        ("giveaway.enter", "Giveaways and lists", "Giveaways"),
+        ("giveaway.pause", "Giveaways and lists", "Giveaways"),
+        ("giveaway.draw", "Giveaways and lists", "Giveaways"),
+        ("giveaway.end", "Giveaways and lists", "Giveaways"),
+        ("list.add", "Giveaways and lists", "Request lists"),
+        ("list.next", "Giveaways and lists", "Request lists"),
+        ("list.pass", "Giveaways and lists", "Request lists"),
+        ("list.undo", "Giveaways and lists", "Request lists"),
+        ("list.show", "Giveaways and lists", "Request lists"),
+        ("list.clear", "Giveaways and lists", "Request lists"),
 
         ("twitch.title", "Twitch", "Channel"),
         ("twitch.category", "Twitch", "Channel"),
@@ -367,6 +384,84 @@ public static class Catalog
             new("currency", "Currency", ArgKind.Currency, true),
             new("count", "How many", ArgKind.Number, Default: "5"),
             new("into", "Save as", ArgKind.Text, Help: "Leave empty for %top%."),
+        }),
+        new("points.reserve", "Points", "Hold points", "Takes points now and keeps them only if the recipe finishes. If a later step fails, the viewer gets them back by themselves. The True result runs when they can afford it, the False result when they cannot. Sets %reserved%, %reservation% and %balance%.", new ArgSpec[]
+        {
+            new("currency", "Currency", ArgKind.Currency, true),
+            new("amount", "Amount", ArgKind.Number, true, Default: "100"),
+        }, StepChildren.ThenElse),
+        new("points.refund", "Points", "Give held points back", "Gives back what Hold points took, for when it did not work out (the sound is off, the queue is full). Sets %refunded%.", new ArgSpec[]
+        {
+            new("reservation", "Held points", ArgKind.Text, Help: "Leave empty for the last Hold points in this recipe (%reservation%)."),
+        }),
+        new("points.keep", "Points", "Keep held points", "Keeps what Hold points took right now, so a later failure no longer gives it back. Without this step they are kept when the recipe finishes. Sets %kept%.", new ArgSpec[]
+        {
+            new("reservation", "Held points", ArgKind.Text, Help: "Leave empty for the last Hold points in this recipe (%reservation%)."),
+        }),
+        new("cooldown.if", "Flow", "If cooldown is ready", "The True result runs when the cooldown has run out, and starts it again. The False result runs otherwise, with %cooldownLeftText% like 12s. Use it to give one part of a recipe its own cooldown, or share one between recipes by giving them the same name.", new ArgSpec[]
+        {
+            new("name", "Name", ArgKind.Text, Help: "Recipes with the same name share the cooldown. Empty: this recipe only."),
+            new("everyone", "For everyone, seconds", ArgKind.Number, Default: "30"),
+            new("each", "For each viewer, seconds", ArgKind.Number, Default: "0"),
+            new("modsSkip", "Moderators skip it", ArgKind.Bool, Default: "true"),
+        }, StepChildren.ThenElse),
+        new("cooldown.reset", "Flow", "Reset cooldown", "Clears an If cooldown is ready cooldown early, for everyone and every viewer.", new ArgSpec[]
+        {
+            new("name", "Name", ArgKind.Text, Help: "The name used in If cooldown is ready. Empty: this recipe's own."),
+        }),
+        new("giveaway.open", "Giveaways", "Open giveaway", "Opens a giveaway for entries. Sets %giveawayName% and %entryCount%.", new ArgSpec[]
+        {
+            new("giveaway", "Giveaway", ArgKind.Text, Default: "giveaway", Help: "Name it to run more than one at a time."),
+            new("currency", "Entry cost currency", ArgKind.Currency),
+            new("cost", "Entry cost", ArgKind.Number, Default: "0", Help: "0: free to enter."),
+            new("fresh", "Start fresh (forget earlier entries and winners)", ArgKind.Bool, Default: "true"),
+        }),
+        new("giveaway.enter", "Giveaways", "Enter giveaway", "Puts the viewer who started the recipe in the giveaway, charging the entry cost. The True result runs when they got in, the False result otherwise, with %giveawayWhy% like already entered. Sets %entered% and %entryCount%.", new ArgSpec[]
+        {
+            new("giveaway", "Giveaway", ArgKind.Text, Default: "giveaway"),
+        }, StepChildren.ThenElse),
+        new("giveaway.pause", "Giveaways", "Pause or close giveaway", "Pause and resume entries, or close them for good before the draw.", new ArgSpec[]
+        {
+            new("giveaway", "Giveaway", ArgKind.Text, Default: "giveaway"),
+            new("action", "Do", ArgKind.Choice, true, Default: "pause", Choices: new[] { "pause", "resume", "close" }),
+        }),
+        new("giveaway.draw", "Giveaways", "Draw giveaway winner", "Closes entries and picks a winner at random. Draw again to reroll: earlier winners are left out. The True result runs with %winner% and %winnerUserName%, the False result when no one is left.", new ArgSpec[]
+        {
+            new("giveaway", "Giveaway", ArgKind.Text, Default: "giveaway"),
+        }, StepChildren.ThenElse),
+        new("giveaway.end", "Giveaways", "End giveaway", "Clears the entries and winners. Can give everyone their entry cost back, for a giveaway you call off. Sets %refundedCount%.", new ArgSpec[]
+        {
+            new("giveaway", "Giveaway", ArgKind.Text, Default: "giveaway"),
+            new("refund", "Give entry costs back", ArgKind.Bool, Default: "false"),
+        }),
+        new("list.add", "Request lists", "Add to list", "Adds a request from the viewer who started the recipe, like a song or a level code. The True result runs when it went on, the False result otherwise, with %listWhy%. Sets %listPosition% and %listCount%.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests", Help: "Name it to keep more than one list."),
+            new("item", "Request", ArgKind.Text, Default: "%rawInput%", Help: "%rawInput% is what they typed after the command."),
+            new("perViewer", "Most per viewer", ArgKind.Number, Default: "1", Help: "0: no limit."),
+        }, StepChildren.ThenElse),
+        new("list.next", "Request lists", "Pick next from list", "Takes the next request off the list. The True result runs with %listItem%, %listUser% and %listUserName%, the False result when the list is empty.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
+            new("how", "Pick", ArgKind.Choice, true, Default: "first", Choices: new[] { "first", "random" }),
+        }, StepChildren.ThenElse),
+        new("list.pass", "Request lists", "Pass and pick again", "For when the picked viewer is away: their request goes to the back of the list and the next one is picked. Same results as Pick next.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
+            new("how", "Pick", ArgKind.Choice, true, Default: "first", Choices: new[] { "first", "random" }),
+        }, StepChildren.ThenElse),
+        new("list.undo", "Request lists", "Undo pick", "Puts the last picked request back where it was. Sets %undone%.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
+        }),
+        new("list.show", "Request lists", "Show list", "Sets %listCount%, %listItems% like 1. Song (Ava), 2. Level (Bob), and %listItem% for the first.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
+            new("count", "How many", ArgKind.Number, Default: "5"),
+        }),
+        new("list.clear", "Request lists", "Clear list", "Empties a list. Sets %listCleared% to how many were on it.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
         }),
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.pause", "Timers", "Pause timer", "Pauses a timer. Turns a schedule off.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),

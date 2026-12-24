@@ -190,6 +190,24 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
 | `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
 | `group.clear` | `group` | `%groupCount%` (how many left) |
+| `cooldown.if` | `name` (empty: this recipe; the same name in several recipes shares it), `everyone` and `each` in seconds, `modsSkip` (default true); runs `then` when ready (and starts the cooldown) or `else` | `%cooldownReady%`, `%cooldownLeft%` (seconds), `%cooldownLeftText%` like `1m 29s` |
+| `cooldown.reset` | `name` | `%cooldownsReset%` |
+| `points.reserve` | `currency`, `amount`; runs `then` when taken, `else` when they cannot afford it. Kept when the run finishes, given back when it fails, and given back on the next start if Cuetra stopped first | `%reserved%`, `%reservation%`, `%balance%` |
+| `points.refund` | optional `reservation` (default `%reservation%`). Gives it back now | `%refunded%`, `%balance%` |
+| `points.keep` | optional `reservation`. Keeps it now, so a later failure no longer gives it back | `%kept%` |
+| `giveaway.open` | `giveaway` (default `giveaway`), optional `currency` and `cost`, `fresh` (default true: forget entries and winners) | `%giveawayName%`, `%entryCount%` |
+| `giveaway.enter` | `giveaway`. The run's viewer, once each, paying the cost; runs `then` or `else` | `%entered%`, `%giveawayWhy%`, `%entryCount%` |
+| `giveaway.pause` | `giveaway`, `action`: `pause`, `resume` or `close` | `%giveawayOpen%` |
+| `giveaway.draw` | `giveaway`. Closes entries, picks at random, leaves earlier winners out (draw again to reroll); runs `then` or `else` | `%drawn%`, `%winner%`, `%winnerUserName%`, `%winnerCount%`, `%poolCount%` |
+| `giveaway.end` | `giveaway`, `refund` (default false: give entry costs back) | `%refundedCount%` |
+| `list.add` | `list` (default `requests`), `item` (default `%rawInput%`), `perViewer` (default 1, 0 for no limit); runs `then` or `else` | `%added%`, `%listWhy%`, `%listPosition%`, `%listCount%` |
+| `list.next` | `list`, `how`: `first` or `random`; runs `then` with a pick or `else` when empty | `%picked%`, `%listItem%`, `%listUser%`, `%listUserName%`, `%listCount%` |
+| `list.pass` | Like `list.next`, after sending the last pick to the back of the list | as `list.next` |
+| `list.undo` | `list`. Puts the last pick back where it was | `%undone%`, `%listItem%` |
+| `list.show` | `list`, `count` (default 5) | `%listItems%` like `1. Song (Ava), 2. Level (Bob)`, `%listCount%`, `%listItem%` |
+| `list.clear` | `list` | `%listCleared%` |
+
+Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
 
 `if` ops: `equals`, `notEquals`, `contains`, `startsWith` (text, ignoring case); `greaterThan`, `lessThan`, `atLeast`, `atMost` (numbers); `isEmpty`, `notEmpty`, `isTrue`.
 

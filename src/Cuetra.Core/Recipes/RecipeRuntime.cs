@@ -517,8 +517,15 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Snapshot(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, RecordFailure(run, ctx, msg), run.Simulated);
         }
+        try { RunEnded?.Invoke(run.RunId, result.Success, result.Error); }
+        catch (Exception ex) { Activity.Error("recipe", $"After {run.Recipe.Name} finished, cleaning up failed: {ex.Message}", run.RunId, simulated: run.Simulated); }
         run.Completion.TrySetResult(result);
     }
+
+    /// <summary>Raised when a run ends, before its caller hears: run id, whether it finished, and the error if not. Held points are kept or given back here.</summary>
+    public event Action<string, bool, string?>? RunEnded;
+
+    internal DateTimeOffset Now => _time.GetUtcNow();
 
     readonly ConcurrentDictionary<string, RecipeFailure> _failures = new(StringComparer.OrdinalIgnoreCase);
 

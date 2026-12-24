@@ -41,6 +41,8 @@ public sealed class RunContext
     public ActivityLog Activity => Runtime.Activity;
     public ChatHub Chat => Runtime.Chat;
     public PointsLedger Points => Runtime.Points;
+    /// <summary>The runtime's clock (a fake one in tests).</summary>
+    public DateTimeOffset Now => Runtime.Now;
 
     internal int StepsRun { get; set; }
 
