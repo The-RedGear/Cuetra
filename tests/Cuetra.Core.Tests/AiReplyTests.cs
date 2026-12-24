@@ -163,7 +163,7 @@ public class AiReplyTests
         Assert.True(dlg.Accepted);
         Assert.Equal("You are Gromit. Greet %user%.", AiReplySettings.Load(temp.Paths).DefaultPersonality.Text);
 
-        var key = new ClaudeKeyDialog(host.Replies) { Secret = "hello" };
+        var key = new AiKeyDialog(host.Replies, AiService.Claude) { Secret = "hello" };
         key.Ok.Execute(null);
         Assert.Contains("start with sk-ant-", key.Error);
         key.Secret = " sk-ant-test ";

@@ -36,8 +36,12 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         CopyClaudeCode = new RelayCommand(() => Copy(ClaudeCodeSetup()), () => IsOn);
         CopyJson = new RelayCommand(() => Copy(JsonSetup()), () => IsOn);
         NewKey = new RelayCommand(MakeNewKey, () => IsOn);
-        SetClaudeKey = new RelayCommand(() => Show(new ClaudeKeyDialog(host.Replies), RaiseReplies));
-        RemoveClaudeKey = new RelayCommand(() => { host.Replies.SetKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the Claude API key. AI reply steps stop until a new one is pasted."); }, () => host.Replies.HasKey);
+        SetClaudeKey = new RelayCommand(() => Show(new AiKeyDialog(host.Replies, AiService.Claude), RaiseReplies));
+        RemoveClaudeKey = new RelayCommand(() => { host.Replies.SetKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the Claude API key. AI steps that use Claude stop until a new one is pasted."); }, () => host.Replies.HasKey);
+        SetOpenAiKey = new RelayCommand(() => Show(new AiKeyDialog(host.Replies, AiService.ChatGpt), () => { RaiseReplies(); LoadModels.Execute(null); }));
+        RemoveOpenAiKey = new RelayCommand(() => { host.Replies.SetOpenAiKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the OpenAI API key. AI steps that use ChatGPT stop until a new one is pasted."); }, () => host.Replies.HasOpenAiKey);
+        LoadModels = new AsyncCommand(_ => LoadModelsAsync(), ex => ModelsNote = "Could not load the models: " + ex.Message, _ => host.Replies.HasOpenAiKey && !_loadingModels);
+        _openAiModels = host.Replies.Settings.OpenAiModel is { Length: > 0 } m ? new[] { m } : Array.Empty<string>();
         NewPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
         Models = AiReplySettings.Models.Select(m => new ChoiceItem(m.Id, m.Label)).ToList();
         _longest = host.Replies.Settings.Longest.ToString();
@@ -50,6 +54,82 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     public RelayCommand SetClaudeKey { get; }
     public RelayCommand RemoveClaudeKey { get; }
     public RelayCommand NewPersonality { get; }
+
+    // ---- which AI answers: Claude or ChatGPT, each with its own key and model
+
+    public RelayCommand SetOpenAiKey { get; }
+    public RelayCommand RemoveOpenAiKey { get; }
+    public AsyncCommand LoadModels { get; }
+
+    bool UsesChatGpt => _host.Replies.Settings.Service == AiService.ChatGpt;
+    public bool IsClaude { get => !UsesChatGpt; set { if (value) SetService(AiService.Claude); } }
+    public bool IsChatGpt { get => UsesChatGpt; set { if (value) SetService(AiService.ChatGpt); } }
+    public string ClaudeTag => UsesChatGpt ? "" : "In use";
+    public string ChatGptTag => UsesChatGpt ? "In use" : "";
+    /// <summary>Beside the service's name when it can't answer yet, in muted text rather than a tag.</summary>
+    public string ClaudeMissing => _host.Replies.HasKey ? "" : "Not set up";
+    public string ChatGptMissing => _host.Replies.HasOpenAiKey && _host.Replies.Settings.OpenAiModel.Length > 0 ? "" : "Not set up";
+
+    void SetService(string service)
+    {
+        if (_host.Replies.Settings.Service == service) return;
+        var s = _host.Replies.Settings.Copy();
+        s.Service = service;
+        _host.Replies.Save(s);
+        var label = AiService.Label(service);
+        var ready = _host.Replies.HasKeyFor(service) && (service == AiService.Claude || s.OpenAiModel.Length > 0);
+        _host.Activity.Info("ai", ready
+            ? $"AI steps now ask {label}, unless a step picks the other one."
+            : $"AI steps now ask {label}, unless a step picks the other one. Paste a {label} key{(service == AiService.ChatGpt ? " and pick a model" : "")} first, or they stop with a message.");
+    }
+
+    public string OpenAiKeyStatus => _host.Replies.HasOpenAiKey ? "Saved, encrypted on this PC." : "Not set. Make one at platform.openai.com.";
+
+    IReadOnlyList<string> _openAiModels;
+    bool _loadingModels;
+    string _modelsNote = "";
+
+    /// <summary>The OpenAI models this key can chat with, newest first, from the account itself.</summary>
+    public IReadOnlyList<string> OpenAiModels { get => _openAiModels; private set => Set(ref _openAiModels, value); }
+    public string ModelsNote { get => _modelsNote; private set => Set(ref _modelsNote, value); }
+    public bool CanPickOpenAiModel => _host.Replies.HasOpenAiKey && _openAiModels.Count > 0;
+
+    public string? OpenAiModel
+    {
+        get => _host.Replies.Settings.OpenAiModel is { Length: > 0 } m ? m : null;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value) || value == _host.Replies.Settings.OpenAiModel) return;
+            var s = _host.Replies.Settings.Copy();
+            s.OpenAiModel = value;
+            _host.Replies.Save(s);
+            Raise();
+        }
+    }
+
+    internal async Task LoadModelsAsync()
+    {
+        _loadingModels = true;
+        LoadModels.NotifyCanExecuteChanged();
+        ModelsNote = "Loading the models your OpenAI account offers...";
+        try
+        {
+            var models = await _host.Replies.OpenAiModelsAsync();
+            OpenAiModels = models;
+            if (models.Count == 0) { ModelsNote = "This OpenAI key offers no chat models. Check the key's project at platform.openai.com."; return; }
+            // A new key: start on the newest model. A saved pick stays, even if it is not listed any more.
+            if (OpenAiModel is null) OpenAiModel = models[0];
+            ModelsNote = OpenAiModel is { } m && !models.Contains(m) ? $"{m} is not offered to this key any more. Pick another." : "";
+        }
+        catch (AiReplyException ex) { ModelsNote = ex.Message; }
+        finally
+        {
+            _loadingModels = false;
+            LoadModels.NotifyCanExecuteChanged();
+            Raise(nameof(CanPickOpenAiModel));
+            Raise(nameof(OpenAiModel));
+        }
+    }
     public IReadOnlyList<ChoiceItem> Models { get; }
 
     /// <summary>The saved personalities, the default first, then by name.</summary>
@@ -109,7 +189,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
 
     public string LongestNote { get => _longestNote; private set => Set(ref _longestNote, value); }
 
-    public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. AI reply steps stop with a message until you add one.";
+    public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. Make one at console.anthropic.com.";
 
     public ChoiceItem? Model
     {
@@ -133,8 +213,11 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
 
     void RaiseReplies()
     {
-        foreach (var n in new[] { nameof(KeyStatus), nameof(Personalities), nameof(Model) }) Raise(n);
+        foreach (var n in new[] { nameof(KeyStatus), nameof(Personalities), nameof(Model), nameof(OpenAiKeyStatus), nameof(IsClaude), nameof(IsChatGpt),
+                                  nameof(ClaudeTag), nameof(ChatGptTag), nameof(ClaudeMissing), nameof(ChatGptMissing), nameof(CanPickOpenAiModel), nameof(OpenAiModel) }) Raise(n);
         RemoveClaudeKey.NotifyCanExecuteChanged();
+        RemoveOpenAiKey.NotifyCanExecuteChanged();
+        LoadModels.NotifyCanExecuteChanged();
     }
 
     public override string Title => "AI assistants";

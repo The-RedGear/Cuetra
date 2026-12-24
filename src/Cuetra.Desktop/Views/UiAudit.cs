@@ -58,15 +58,24 @@ static class UiAudit
                     var found = Check(window, page);
                     if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)}.png"));
 
-                    // A page taller than the window: what is below the fold gets checked too, scrolled to the end.
+                    // A page taller than the window: page down one screen at a time, so nothing below the fold is skipped.
                     var scrollers = Walk(window).OfType<ScrollViewer>()
                         .Where(v => v.IsVisible && v.ScrollableHeight > 0 && v.ActualHeight > 300 && v.TemplatedParent is not (ListBox or DataGrid or TextBox or ComboBox)).ToList();
+                    for (var screen = 2; scrollers.Count > 0 && screen <= 12; screen++)
+                    {
+                        var moved = false;
+                        foreach (var v in scrollers.Where(v => v.VerticalOffset < v.ScrollableHeight - 1))
+                        {
+                            v.ScrollToVerticalOffset(Math.Min(v.ScrollableHeight, v.VerticalOffset + v.ViewportHeight * 0.85));
+                            moved = true;
+                        }
+                        if (!moved) break;
+                        await Settle();
+                        found.AddRange(Check(window, page + $" (screen {screen})"));
+                        if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)} {screen}.png"));
+                    }
                     if (scrollers.Count > 0)
                     {
-                        foreach (var v in scrollers) v.ScrollToEnd();
-                        await Settle();
-                        found.AddRange(Check(window, page + " (scrolled to the end)"));
-                        if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)} end.png"));
                         foreach (var v in scrollers) v.ScrollToHome();
                         await Settle();
                     }
@@ -110,6 +119,11 @@ static class UiAudit
         if (window.Content is not FrameworkElement root || root.ActualWidth < 1) return;
         var dpi = VisualTreeHelper.GetDpi(root);
         var bmp = new RenderTargetBitmap((int)(root.ActualWidth * dpi.DpiScaleX), (int)(root.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        // The title bar and rail show the window's own background through the content, so paint it first;
+        // without it they come out see-through (black in most viewers) instead of what is on screen.
+        var back = new DrawingVisual();
+        using (var dc = back.RenderOpen()) dc.DrawRectangle(window.Background ?? Brushes.White, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+        bmp.Render(back);
         bmp.Render(root);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bmp));

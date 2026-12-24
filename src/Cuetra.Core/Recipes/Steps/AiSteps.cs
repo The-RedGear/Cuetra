@@ -26,11 +26,19 @@ static class AiSteps
         return n;
     }
 
-    internal static async Task<AiAnswer> Ask(AiReplies ai, string title, string instructions, string prompt, int longest, RunContext ctx)
+    /// <summary>The service the step picks (Claude or ChatGPT, or a %variable% with one). Empty is the default from the AI page.</summary>
+    internal static string Service(AiReplies ai, Step step, RunContext ctx, string title)
     {
+        try { return AiService.Parse(ctx.OptionalArg(step, "service"), ai.Settings.Service); }
+        catch (AiReplyException ex) { throw new StepException($"{title}: {ex.Message}"); }
+    }
+
+    internal static async Task<AiAnswer> Ask(AiReplies ai, string title, string instructions, string prompt, int longest, RunContext ctx, Step step)
+    {
+        var service = Service(ai, step, ctx, title);
         try
         {
-            var answer = await ai.CompleteAsync(instructions, prompt, longest, ct: ctx.CancellationToken).ConfigureAwait(false);
+            var answer = await ai.CompleteAsync(instructions, prompt, longest, ct: ctx.CancellationToken, service: service).ConfigureAwait(false);
             return answer;
         }
         catch (AiReplyException ex) { throw new StepException($"{title}: {ex.Message}"); }
@@ -54,7 +62,7 @@ static class AiSteps
         ctx.Activity.Info("ai", $"{title}: asked \"{Short(asked)}\", {a.Model} answered \"{Short(a.Text)}\" ({a.InputTokens} in, {a.OutputTokens} out{(a.Cut ? ", cut to fit" : "")}).", ctx.RunId);
 
     internal static void Skipped(RunContext ctx, string title, string asked) =>
-        ctx.Activity.Info("ai", $"[simulated] {title}: asked \"{Short(asked)}\". Claude was not called, so no tokens were spent.", ctx.RunId, simulated: true);
+        ctx.Activity.Info("ai", $"[simulated] {title}: asked \"{Short(asked)}\". No AI was called, so no tokens were spent.", ctx.RunId, simulated: true);
 }
 
 /// <summary>ai.ask: Claude's answer into a variable, for any step after it. Sends nothing.</summary>
@@ -81,6 +89,7 @@ sealed class AiAskStep(AiReplies? ai) : IStepHandler
         var name = ctx.OptionalArg(step, "saveAs") is { Length: > 0 } n ? n.Trim('%') : "aiReply";
 
         string text;
+        AiSteps.Service(replies, step, ctx, Title);   // a bad service name stops even a simulated run
         if (ctx.Simulated)
         {
             text = $"(simulated AI answer to: {prompt})";
@@ -88,7 +97,7 @@ sealed class AiAskStep(AiReplies? ai) : IStepHandler
         }
         else
         {
-            var answer = await AiSteps.Ask(replies, Title, instructions, prompt, longest, ctx).ConfigureAwait(false);
+            var answer = await AiSteps.Ask(replies, Title, instructions, prompt, longest, ctx, step).ConfigureAwait(false);
             AiSteps.Log(ctx, Title, prompt, answer);
             text = answer.Text;
         }
@@ -109,6 +118,7 @@ sealed class AiSummarizeStep(AiReplies? ai) : IStepHandler
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var replies = AiSteps.Need(ai, Title);
+        AiSteps.Service(replies, step, ctx, Title);   // a bad service name stops before anything else
         var lastText = ctx.OptionalArg(step, "last") is { Length: > 0 } l ? l : "50";
         if (!int.TryParse(lastText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var last) || last < 5 || last > MaxMessages)
             throw new StepException($"{Title}: Messages to read is \"{lastText}\". It needs to be a whole number from 5 to {MaxMessages}.");
@@ -132,7 +142,7 @@ sealed class AiSummarizeStep(AiReplies? ai) : IStepHandler
         }
         else
         {
-            var answer = await AiSteps.Ask(replies, Title, instructions, "Chat, oldest first:\n" + transcript, longest, ctx).ConfigureAwait(false);
+            var answer = await AiSteps.Ask(replies, Title, instructions, "Chat, oldest first:\n" + transcript, longest, ctx, step).ConfigureAwait(false);
             AiSteps.Log(ctx, Title, $"{messages.Count} messages", answer);
             text = answer.Text;
         }
@@ -167,6 +177,7 @@ sealed class AiModerateStep(AiReplies? ai) : IStepHandler
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var replies = AiSteps.Need(ai, Title);
+        AiSteps.Service(replies, step, ctx, Title);   // a bad service name stops before anything else
         var message = ctx.OptionalArg(step, "message") is { Length: > 0 } m ? m : ctx.Render("%rawInput%");
         if (string.IsNullOrWhiteSpace(message) || message == "%rawInput%")
             throw new StepException($"{Title}: there is no message to check. Use a Chat message trigger, or fill in Message.");
@@ -177,15 +188,15 @@ sealed class AiModerateStep(AiReplies? ai) : IStepHandler
         if (ctx.Simulated)
         {
             flagged = false;
-            reason = "simulated: Claude was not asked";
+            reason = "simulated: no AI was asked";
             AiSteps.Skipped(ctx, Title, message);
         }
         else
         {
             var instructions = "You moderate a stream's live chat. Read the viewer's message and decide if it breaks the channel's rules. Answer with exactly one line: OK, or FLAG followed by a colon and a reason of a few words. Judge only the message, not the viewer.\n\nThe rules:\n" + rules;
-            var answer = await AiSteps.Ask(replies, Title, instructions, "Message: " + message, 200, ctx).ConfigureAwait(false);
+            var answer = await AiSteps.Ask(replies, Title, instructions, "Message: " + message, 200, ctx, step).ConfigureAwait(false);
             (flagged, reason) = Read(answer.Text)
-                ?? throw new StepException($"{Title}: Claude answered \"{AiSteps.Short(answer.Text)}\" instead of OK or FLAG, so Cuetra could not tell. The message was let through.");
+                ?? throw new StepException($"{Title}: the AI answered \"{AiSteps.Short(answer.Text)}\" instead of OK or FLAG, so Cuetra could not tell. The message was let through.");
             AiSteps.Log(ctx, Title, message, answer);
         }
         ctx.Vars["aiFlagged"] = flagged;

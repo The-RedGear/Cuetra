@@ -34,6 +34,15 @@ public sealed class AiReplySettings
     };
 
     public string Model { get; set; } = Models[0].Id;
+
+    /// <summary>Which AI answers in AI steps that do not pick one: <see cref="AiService.Claude"/> or <see cref="AiService.ChatGpt"/>.</summary>
+    public string Service { get; set; } = AiService.Claude;
+
+    /// <summary>The OpenAI model ChatGPT answers with. Picked from the account's list once a key is saved.</summary>
+    public string OpenAiModel { get; set; } = "";
+
+    /// <summary>The OpenAI API key lives in SecretStore under this name, never in this file.</summary>
+    public const string OpenAiKeyName = "openai-api-key";
     public int Longest { get; set; } = DefaultLongest;
 
     /// <summary>The name the first personality gets: the one every new show starts with.</summary>
@@ -69,6 +78,7 @@ public sealed class AiReplySettings
         if (Personalities.Count == 0)
             Personalities.Add(new AiPersonality { Name = FirstName, Text = string.IsNullOrWhiteSpace(Personality) ? DefaultPersonalityText : Personality.Trim() });
         Personality = null;
+        if (Service != AiService.ChatGpt) Service = AiService.Claude;
         if (Find(Default) is not { } d) Default = Personalities[0].Name;
         else Default = d.Name;
         return this;
@@ -91,7 +101,7 @@ public sealed class AiReplySettings
     /// <summary>A copy, so a change can be made and saved without touching the settings in use.</summary>
     public AiReplySettings Copy() => new()
     {
-        Model = Model, Longest = Longest, Default = Default,
+        Model = Model, Longest = Longest, Default = Default, Service = Service, OpenAiModel = OpenAiModel,
         Personalities = Personalities.Select(p => new AiPersonality { Name = p.Name, Text = p.Text }).ToList(),
     };
 }
@@ -104,6 +114,28 @@ public sealed class AiPersonality
 }
 
 public sealed record AiAnswer(string Text, int InputTokens, int OutputTokens, bool Cut, string Model);
+
+/// <summary>The AI services the AI steps can ask. Steps and settings name them in plain words.</summary>
+public static class AiService
+{
+    public const string Claude = "claude";
+    public const string ChatGpt = "chatgpt";
+
+    public static string Label(string service) => service == ChatGpt ? "ChatGPT" : "Claude";
+
+    /// <summary>
+    /// A service as a step names it: Claude, ChatGPT (or OpenAI). Empty or Default is <paramref name="fallback"/>.
+    /// Anything else stops with a message.
+    /// </summary>
+    public static string Parse(string? text, string fallback)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase) || t.StartsWith("default ", StringComparison.OrdinalIgnoreCase)) return fallback;
+        if (t.Equals("claude", StringComparison.OrdinalIgnoreCase)) return Claude;
+        if (t.Equals("chatgpt", StringComparison.OrdinalIgnoreCase) || t.Equals("openai", StringComparison.OrdinalIgnoreCase) || t.Equals("gpt", StringComparison.OrdinalIgnoreCase)) return ChatGpt;
+        throw new AiReplyException($"AI service is \"{t}\". Use Claude or ChatGPT, or leave it empty for your default.");
+    }
+}
 
 public sealed class AiReplyException(string message) : Exception(message);
 
@@ -121,6 +153,12 @@ public sealed class AiReplies
 
     /// <summary>Tests point this at a fake Claude.</summary>
     internal void Redirect(HttpClient http, string endpoint) { _http = http; _endpoint = endpoint; }
+
+    public const string DefaultOpenAiBase = "https://api.openai.com/v1";
+    string _openAiBase = DefaultOpenAiBase;
+
+    /// <summary>Tests point this at a fake OpenAI. <paramref name="baseUrl"/> is the part before /chat/completions.</summary>
+    internal void RedirectOpenAi(HttpClient http, string baseUrl) { _http = http; _openAiBase = baseUrl.TrimEnd('/'); }
 
     public AiReplies(UserDataPaths paths, SecretStore secrets, HttpClient? http = null, string? endpoint = null)
     {
@@ -196,15 +234,45 @@ public sealed class AiReplies
     }
 
     public bool HasKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.KeyName));
+    public bool HasOpenAiKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.OpenAiKeyName));
+    public void SetOpenAiKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.OpenAiKeyName); else _secrets.Save(AiReplySettings.OpenAiKeyName, key.Trim()); }
+    public bool HasKeyFor(string service) => service == AiService.ChatGpt ? HasOpenAiKey : HasKey;
+
+    /// <summary>
+    /// The chat models this OpenAI key can use, newest first. Speech, image, embedding and other
+    /// models that can't answer a chat message are left out.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> OpenAiModelsAsync(CancellationToken ct = default)
+    {
+        var key = _secrets.Load(AiReplySettings.OpenAiKeyName);
+        if (string.IsNullOrEmpty(key)) throw new AiReplyException("Paste an OpenAI API key first.");
+        using var request = new HttpRequestMessage(HttpMethod.Get, _openAiBase + "/models");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        var json = await SendOpenAiAsync(request, ct).ConfigureAwait(false);
+        return (json["data"] as JsonArray ?? new JsonArray())
+            .Select(m => (Id: m?["id"]?.GetValue<string>() ?? "", Created: m?["created"]?.GetValue<long>() ?? 0))
+            .Where(m => IsChatModel(m.Id))
+            .OrderByDescending(m => m.Created).ThenBy(m => m.Id, StringComparer.Ordinal)
+            .Select(m => m.Id).ToList();
+    }
+
+    static readonly string[] NotChat = { "audio", "realtime", "transcribe", "tts", "image", "search", "embedding", "instruct", "dall-e", "whisper", "moderation", "codex", "computer-use" };
+
+    internal static bool IsChatModel(string id)
+    {
+        if (id.Length == 0 || NotChat.Any(n => id.Contains(n, StringComparison.OrdinalIgnoreCase))) return false;
+        return id.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("chatgpt-", StringComparison.OrdinalIgnoreCase)
+               || (id.Length > 1 && id[0] is 'o' && char.IsDigit(id[1]));
+    }
     public void SetKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.KeyName); else _secrets.Save(AiReplySettings.KeyName, key.Trim()); }
 
     /// <summary>Asks once. The reply is held to <paramref name="longest"/> characters, cut at the last full sentence.</summary>
-    public async Task<AiAnswer> AskAsync(string personality, string question, int longest, string? model = null, CancellationToken ct = default)
+    public async Task<AiAnswer> AskAsync(string personality, string question, int longest, string? model = null, CancellationToken ct = default, string? service = null)
     {
         if (string.IsNullOrWhiteSpace(question)) throw new AiReplyException("There is nothing to answer: the question came out empty.");
         longest = Math.Clamp(longest, AiReplySettings.MinLongest, AiReplySettings.MaxLongest);
         var system = personality.Trim() + $"\n\nReply in plain text for a Twitch chat message, no markdown. Keep the whole reply under {longest} characters.";
-        var (reply, inTokens, outTokens, used) = await CallAsync(system, question, model, ct).ConfigureAwait(false);
+        var (reply, inTokens, outTokens, used) = await CallAsync(system, question, model, service, ct).ConfigureAwait(false);
         var clean = Flatten(reply);
         var cut = CutToLength(clean, longest);
         return new AiAnswer(cut, inTokens, outTokens, cut.Length < clean.Length, used);
@@ -217,19 +285,88 @@ public sealed class AiReplies
     /// Asks Claude for text that goes into a variable (Ask AI, Summarize chat, Moderate): line
     /// breaks are kept, markdown bold is dropped, and the answer is cut to <paramref name="longest"/>.
     /// </summary>
-    public async Task<AiAnswer> CompleteAsync(string instructions, string prompt, int longest, string? model = null, CancellationToken ct = default)
+    public async Task<AiAnswer> CompleteAsync(string instructions, string prompt, int longest, string? model = null, CancellationToken ct = default, string? service = null)
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new AiReplyException("There is nothing to ask: the prompt came out empty.");
         longest = Math.Clamp(longest, 1, MaxAnswer);
         var system = (instructions.Trim().Length > 0 ? instructions.Trim() + "\n\n" : "") + $"Answer in plain text, no markdown. Keep the whole answer under {longest} characters.";
-        var (reply, inTokens, outTokens, used) = await CallAsync(system, prompt, model, ct).ConfigureAwait(false);
+        var (reply, inTokens, outTokens, used) = await CallAsync(system, prompt, model, service, ct).ConfigureAwait(false);
         var clean = reply.Replace("**", "").Replace("__", "").Replace("\r\n", "\n").Trim();
         var cut = CutTo(clean, longest);
         return new AiAnswer(cut, inTokens, outTokens, cut.Length < clean.Length, used);
     }
 
+    /// <summary>One call to the service the step picked (empty: the default). Returns the text, the token counts and who answered.</summary>
+    Task<(string Text, int In, int Out, string Model)> CallAsync(string system, string user, string? model, string? service, CancellationToken ct) =>
+        (service ?? Settings.Service) == AiService.ChatGpt ? CallOpenAiAsync(system, user, ct) : CallClaudeAsync(system, user, model, ct);
+
+    /// <summary>One Chat Completions call to OpenAI. The model that answered is shown as "ChatGPT (model)".</summary>
+    async Task<(string Text, int In, int Out, string Model)> CallOpenAiAsync(string system, string user, CancellationToken ct)
+    {
+        var key = _secrets.Load(AiReplySettings.OpenAiKeyName);
+        if (string.IsNullOrEmpty(key))
+            throw new AiReplyException("This AI step uses ChatGPT, which needs an OpenAI API key. Paste one on Connections > AI assistants > AI replies.");
+        var model = Settings.OpenAiModel;
+        if (string.IsNullOrWhiteSpace(model))
+            throw new AiReplyException("Pick a ChatGPT model on Connections > AI assistants > AI replies.");
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            // Room for any thinking the model does and the answer; the length is held by the prompt and the cut.
+            ["max_completion_tokens"] = 2000,
+            ["messages"] = new JsonArray(
+                new JsonObject { ["role"] = "system", ["content"] = system },
+                new JsonObject { ["role"] = "user", ["content"] = user }),
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, _openAiBase + "/chat/completions") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        var json = await SendOpenAiAsync(request, ct).ConfigureAwait(false);
+
+        var choice = (json["choices"] as JsonArray)?.FirstOrDefault();
+        var message = choice?["message"];
+        if (message?["refusal"]?.GetValue<string>() is { Length: > 0 }) throw new AiReplyException("ChatGPT chose not to answer this one. Nothing was sent.");
+        var finish = choice?["finish_reason"]?.GetValue<string>();
+        if (finish == "content_filter") throw new AiReplyException("OpenAI's filter stopped this answer. Nothing was sent.");
+        var reply = (message?["content"]?.GetValue<string>() ?? "").Trim();
+        if (reply.Length == 0)
+            throw new AiReplyException(finish == "length" ? "ChatGPT ran out of room before it answered. Try a shorter question or personality, or another model." : "ChatGPT answered with nothing to say.");
+        var usage = json["usage"];
+        return (reply, usage?["prompt_tokens"]?.GetValue<int>() ?? 0, usage?["completion_tokens"]?.GetValue<int>() ?? 0,
+            $"ChatGPT ({json["model"]?.GetValue<string>() ?? model})");
+    }
+
+    /// <summary>Sends one OpenAI request and returns its JSON, or stops with a message that says what to do.</summary>
+    async Task<JsonNode> SendOpenAiAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        HttpResponseMessage response;
+        try { response = await _http.SendAsync(request, ct).ConfigureAwait(false); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiReplyException("ChatGPT took longer than a minute to answer. Try again."); }
+        catch (HttpRequestException ex) { throw new AiReplyException($"Could not reach OpenAI ({ex.Message}). Check the internet connection."); }
+        using (response)
+        {
+            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            JsonNode? json = null;
+            try { json = JsonNode.Parse(text); } catch (JsonException) { }
+            if (!response.IsSuccessStatusCode)
+                throw new AiReplyException(ExplainOpenAi(response.StatusCode, json?["error"]?["code"]?.GetValue<string>(), json?["error"]?["message"]?.GetValue<string>()));
+            return json ?? throw new AiReplyException("OpenAI sent back something Cuetra could not read.");
+        }
+    }
+
+    static string ExplainOpenAi(HttpStatusCode status, string? code, string? message) => (int)status switch
+    {
+        401 => "OpenAI did not accept the API key. Paste a new one on Connections > AI assistants > AI replies.",
+        429 when code == "insufficient_quota" => "Your OpenAI account is out of credits. Add some under Billing at platform.openai.com (a ChatGPT Plus plan does not cover this).",
+        429 => "OpenAI says too many requests right now. Wait a minute and try again.",
+        404 when code == "model_not_found" => "OpenAI does not offer that model to this key. Pick another ChatGPT model on Connections > AI assistants > AI replies.",
+        403 => $"OpenAI says this key may not do that: {message}",
+        >= 500 => "OpenAI had a problem on its side. Try again in a moment.",
+        _ => $"OpenAI turned the request down: {message ?? code ?? status.ToString()}",
+    };
+
     /// <summary>One Messages API call. Returns the answer's text blocks joined, the token counts and the model that answered.</summary>
-    async Task<(string Text, int In, int Out, string Model)> CallAsync(string system, string user, string? model, CancellationToken ct)
+    async Task<(string Text, int In, int Out, string Model)> CallClaudeAsync(string system, string user, string? model, CancellationToken ct)
     {
         var key = _secrets.Load(AiReplySettings.KeyName);
         if (string.IsNullOrEmpty(key))

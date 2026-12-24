@@ -43,16 +43,17 @@ sealed class AiReplyStep(AiReplies? replies) : IStepHandler
                 throw new StepException($"AI reply: Longest reply is {longest}. It can be {AiReplySettings.MinLongest} to {AiReplySettings.MaxLongest} characters (Twitch's limit).");
         }
 
+        var service = AiSteps.Service(replies, step, ctx, "AI reply");
         string answer;
         if (ctx.Simulated)
         {
             answer = $"(simulated AI reply to: {question})";
-            ctx.Activity.Info("ai", $"[simulated] AI reply: asked \"{question}\". Claude was not called, so no tokens were spent.", ctx.RunId, simulated: true);
+            ctx.Activity.Info("ai", $"[simulated] AI reply: asked \"{question}\". No AI was called, so no tokens were spent.", ctx.RunId, simulated: true);
         }
         else
         {
             AiAnswer result;
-            try { result = await replies.AskAsync(personality, question, longest, ct: ctx.CancellationToken).ConfigureAwait(false); }
+            try { result = await replies.AskAsync(personality, question, longest, ct: ctx.CancellationToken, service: service).ConfigureAwait(false); }
             catch (AiReplyException ex) { throw new StepException("AI reply: " + ex.Message); }
             answer = result.Text;
             ctx.Activity.Info("ai", $"AI reply: asked \"{question}\", {result.Model} answered \"{answer}\" ({result.InputTokens} in, {result.OutputTokens} out{(result.Cut ? ", cut to fit" : "")}).", ctx.RunId);

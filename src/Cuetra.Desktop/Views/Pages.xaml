@@ -3447,30 +3447,82 @@
 
                 <!-- AI replies: what the AI steps use. -->
                 <TextBlock Text="AI replies" Style="{StaticResource SectionTitle}" Margin="0,24,0,2" />
-                <TextBlock Text="For the AI steps, like AI reply on a !ask command. Claude only answers when a recipe reaches one, so plain chat costs nothing."
+                <TextBlock Text="For the AI steps, like AI reply on a !ask command. The AI only answers when a recipe reaches one, so plain chat costs nothing."
                            Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Remove" Command="{Binding RemoveClaudeKey}" Margin="0,0,8,0" />
-                            <Button Content="Paste key..." Command="{Binding SetClaudeKey}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="Claude" IsChecked="{Binding IsClaude}" GroupName="AiService" />
+                            <RadioButton Style="{StaticResource Segment}" Content="ChatGPT" IsChecked="{Binding IsChatGpt}" GroupName="AiService" />
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Claude API key" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" />
+                            <TextBlock Text="AI service" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Which AI answers in AI steps. A step can pick the other one." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Width="260"
-                                  VerticalAlignment="Center" AutomationProperties.Name="Model" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Model" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Which Claude answers. Smarter models cost more per reply." Style="{StaticResource RowText}" />
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Claude -->
+                    <Border Style="{StaticResource SettingRow}" Margin="0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="Claude" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding ClaudeTag, Converter={StaticResource NullToCollapsed}}">
+                                    <TextBlock Text="{Binding ClaudeTag}" FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding ClaudeMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
+                            <DockPanel Margin="0,2,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Remove" Command="{Binding RemoveClaudeKey}" Margin="0,0,8,0" />
+                                    <Button Content="Paste key..." Command="{Binding SetClaudeKey}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                            </DockPanel>
+                            <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Margin="0,2,0,0" AutomationProperties.Name="Claude model" />
+                            <TextBlock Text="Smarter models cost more per answer." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
                         </StackPanel>
-                    </DockPanel>
-                </Border>
+                    </Border>
+                    <!-- ChatGPT -->
+                    <Border Grid.Column="2" Style="{StaticResource SettingRow}" Margin="0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="ChatGPT" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding ChatGptTag, Converter={StaticResource NullToCollapsed}}">
+                                    <TextBlock Text="{Binding ChatGptTag}" FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding ChatGptMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
+                            <DockPanel Margin="0,2,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Remove" Command="{Binding RemoveOpenAiKey}" Margin="0,0,8,0" />
+                                    <Button Content="Paste key..." Command="{Binding SetOpenAiKey}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding OpenAiKeyStatus}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                            </DockPanel>
+                            <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
+                            <DockPanel Margin="0,2,0,0">
+                                <Button DockPanel.Dock="Right" Command="{Binding LoadModels}" Margin="8,0,0,0" ToolTip="Load the models your OpenAI account offers" AutomationProperties.Name="Refresh models">
+                                    <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
+                                </Button>
+                                <ComboBox ItemsSource="{Binding OpenAiModels}" SelectedItem="{Binding OpenAiModel}" IsEnabled="{Binding CanPickOpenAiModel}" AutomationProperties.Name="ChatGPT model" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding ModelsNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
+                                       Visibility="{Binding ModelsNote, Converter={StaticResource NullToCollapsed}}" />
+                            <TextBlock Text="Loaded from your OpenAI account once a key is saved. Billed to platform.openai.com, not a ChatGPT Plus plan." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -3528,10 +3580,10 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:ClaudeKeyDialog}">
+    <DataTemplate DataType="{x:Type vm:AiKeyDialog}">
         <StackPanel>
-            <TextBlock Text="Claude API key" Style="{StaticResource FieldLabel}" />
-            <PasswordBox views:SecretInput.Enabled="True" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Claude API key" />
+            <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
+            <PasswordBox views:SecretInput.Enabled="True" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="{Binding Label}" />
             <TextBlock Text="{Binding Hint}" Style="{StaticResource FieldHint}" />
         </StackPanel>
     </DataTemplate>

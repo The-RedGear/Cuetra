@@ -9,21 +9,34 @@ public interface ISecretField
     string Secret { set; }
 }
 
-/// <summary>Paste Claude API key: saved to SecretStore on Save, never shown again.</summary>
-public sealed class ClaudeKeyDialog(AiReplies replies) : DialogViewModel, ISecretField
+/// <summary>Paste a Claude or OpenAI API key: saved to SecretStore on Save, never shown again.</summary>
+public sealed class AiKeyDialog(AiReplies replies, string service) : DialogViewModel, ISecretField
 {
-    public override string Title => "Claude API key";
+    bool IsOpenAi => service == AiService.ChatGpt;
+    public override string Title => IsOpenAi ? "OpenAI API key" : "Claude API key";
+    public string Label => Title;
     public string Secret { private get; set; } = "";
-    public string Hint => replies.HasKey
+    public string Hint => replies.HasKeyFor(service)
         ? "A key is saved, encrypted on this PC. Paste a new one to replace it."
-        : "Make one at console.anthropic.com under API keys. Replies are billed to that account.";
+        : IsOpenAi
+            ? "Make one at platform.openai.com under API keys. Answers are billed to that account, not to a ChatGPT Plus plan."
+            : "Make one at console.anthropic.com under API keys. Replies are billed to that account.";
 
     protected override bool TryAccept()
     {
         var key = Secret.Trim();
         if (key.Length == 0) { Error = "Paste the key first."; return false; }
-        if (!key.StartsWith("sk-ant-", StringComparison.Ordinal)) { Error = "That does not look like a Claude API key. They start with sk-ant-."; return false; }
-        replies.SetKey(key);
+        if (IsOpenAi)
+        {
+            if (key.StartsWith("sk-ant-", StringComparison.Ordinal)) { Error = "That is a Claude key. Paste it under Claude instead."; return false; }
+            if (!key.StartsWith("sk-", StringComparison.Ordinal)) { Error = "That does not look like an OpenAI API key. They start with sk-."; return false; }
+            replies.SetOpenAiKey(key);
+        }
+        else
+        {
+            if (!key.StartsWith("sk-ant-", StringComparison.Ordinal)) { Error = "That does not look like a Claude API key. They start with sk-ant-."; return false; }
+            replies.SetKey(key);
+        }
         return true;
     }
 }
@@ -115,10 +128,11 @@ public sealed class PersonalityDialog : DialogViewModel
 
     public string Question { get => _question; set => Set(ref _question, value); }
     public string TryAnswer { get => _tryAnswer; private set => Set(ref _tryAnswer, value); }
-    public bool CanTry => _replies.HasKey;
-    public string TryHint => _replies.HasKey
-        ? "Asks Claude once with %user% as Tester. It uses a few tokens from your Claude account."
-        : "Add a Claude API key on the AI assistants page to try it.";
+    string Service => AiService.Label(_replies.Settings.Service);
+    public bool CanTry => _replies.HasKeyFor(_replies.Settings.Service);
+    public string TryHint => CanTry
+        ? $"Asks {Service} once with %user% as Tester. It uses a few tokens from your {Service} account."
+        : $"Add a {Service} API key on the AI assistants page to try it.";
 
     /// <summary>The personality with sample values, the way Try it sends it.</summary>
     internal string Sample() => _text
@@ -127,11 +141,11 @@ public sealed class PersonalityDialog : DialogViewModel
 
     async Task TryAsync()
     {
-        if (!_replies.HasKey) { TryAnswer = TryHint; return; }
+        if (!CanTry) { TryAnswer = TryHint; return; }
         Error = null;
         _trying = true;
         TryIt.NotifyCanExecuteChanged();
-        TryAnswer = "Asking Claude...";
+        TryAnswer = $"Asking {Service}...";
         try
         {
             var answer = await _replies.AskAsync(Sample(), _question, _replies.Settings.Longest);
