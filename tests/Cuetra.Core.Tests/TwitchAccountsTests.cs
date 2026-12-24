@@ -89,10 +89,11 @@ public class TwitchAccountsTests
         }
     }
 
-    sealed class MultiServer : IAsyncDisposable
+    internal sealed class MultiServer : IAsyncDisposable
     {
         readonly HttpListener _listener = new();
-        readonly ConcurrentBag<Session> _sessions = new();
+        // A queue keeps connection order, so the last one for a login is the newest (a reconnect).
+        readonly ConcurrentQueue<Session> _sessions = new();
         public Uri Uri { get; private set; } = null!;
 
         public static Task<MultiServer> StartAsync()
@@ -118,7 +119,7 @@ public class TwitchAccountsTests
                     var ctx = await _listener.GetContextAsync();
                     var ws = (await ctx.AcceptWebSocketAsync(null)).WebSocket;
                     var session = new Session(ws);
-                    _sessions.Add(session);
+                    _sessions.Enqueue(session);
                     _ = session.ReadLoop();
                 }
                 catch { return; }
@@ -135,6 +136,9 @@ public class TwitchAccountsTests
             }
             throw new TimeoutException("No connection for " + nick);
         }
+
+        /// <summary>How many times this login has connected.</summary>
+        public int Count(string nick) => _sessions.Count(x => x.Nick == nick);
 
         public ValueTask DisposeAsync()
         {

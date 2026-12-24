@@ -47,6 +47,12 @@ public sealed class TwitchIntegration : IAsyncDisposable
         ApplyBotLogins();
 
         EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
+        Api = new TwitchApi(_http, helixBase, () => ClientId, ApiAccountAsync);
+        host.Twitch.Execute = Api.RunAsync;
+        // When Twitch refuses a sign-in on reconnect, renew it once and try again before giving up.
+        Reader.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
+        Writer.RenewSignIn = ct => RenewAsync(TwitchRole.Bot, ct);
+        EventSub.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
 
         host.Chat.Register(_channel);
         Reader.MessageReceived += async m =>
@@ -86,9 +92,119 @@ public sealed class TwitchIntegration : IAsyncDisposable
     /// <summary>Follows, rewards, polls, hype trains and the rest: needs the streamer signed in.</summary>
     public TwitchEventSub EventSub { get; }
 
-    /// <summary>What a sign-in asks for. The streamer's also lets EventSub listen; the bot only chats.</summary>
+    /// <summary>Runs the Twitch steps (title, clips, moderation, raids, ads) as the streamer.</summary>
+    public TwitchApi Api { get; }
+
+    /// <summary>What a sign-in asks for. The streamer's also lets EventSub listen and steps act; the bot only chats.</summary>
     public static IReadOnlyList<string> ScopesFor(TwitchRole role) =>
-        role == TwitchRole.Bot ? TwitchAuth.ChatScopes : TwitchAuth.ChatScopes.Concat(TwitchEventSub.Scopes).ToArray();
+        role == TwitchRole.Bot ? TwitchAuth.ChatScopes : TwitchAuth.ChatScopes.Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Distinct().ToArray();
+
+    /// <summary>The streamer account for a Twitch step, renewed when Twitch says the token ran out.</summary>
+    async Task<TwitchAccount> ApiAccountAsync(bool renew, CancellationToken ct)
+    {
+        var account = Streamer ?? throw new Cuetra.Core.Recipes.StepException(
+            "Twitch steps act on your own channel: sign in with Twitch on Connections > Twitch and connect first.");
+        if (!renew) return account;
+        if (!await RenewAsync(TwitchRole.Streamer, ct).ConfigureAwait(false))
+            throw new Cuetra.Core.Recipes.StepException("Twitch did not accept your sign-in and Cuetra could not renew it. Activity says why; sign in again on Connections > Twitch if it asks.");
+        return Streamer ?? account;
+    }
+
+    // ------------------------------------------------------------------ keeping the sign-in alive
+
+    /// <summary>How often Twitch asks apps to check each sign-in.</summary>
+    internal TimeSpan CheckEvery { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>After a passing problem (Twitch or the network down), check again this soon.</summary>
+    internal TimeSpan RetryAfterProblem { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// Renew when less than this is left. A sign-in lasts about 4 hours and is checked hourly, so
+    /// renewing under 75 minutes means it never runs out between checks, even mid-stream.
+    /// </summary>
+    internal TimeSpan RenewWithin { get; set; } = TimeSpan.FromMinutes(75);
+
+    CancellationTokenSource? _checkStop;
+    Task _checkLoop = Task.CompletedTask;
+
+    void StartChecks()
+    {
+        if (_checkStop is not null) return;
+        var stop = _checkStop = new CancellationTokenSource();
+        _checkLoop = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var ok = true;
+                try { await Task.Delay(CheckEvery, stop.Token).ConfigureAwait(false); ok = await CheckSignInsAsync(stop.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                while (!ok && !stop.IsCancellationRequested)
+                {
+                    try { await Task.Delay(RetryAfterProblem, stop.Token).ConfigureAwait(false); ok = await CheckSignInsAsync(stop.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { return; }
+                }
+            }
+        });
+    }
+
+    async Task StopChecksAsync()
+    {
+        var stop = _checkStop;
+        _checkStop = null;
+        if (stop is null) return;
+        stop.Cancel();
+        try { await _checkLoop.ConfigureAwait(false); } catch (Exception) { }
+        stop.Dispose();
+    }
+
+    /// <summary>
+    /// Checks both sign-ins with Twitch and renews any that run out soon. False when Twitch could not be
+    /// reached, so the caller checks again sooner. A sign-in Twitch no longer accepts is reported and dropped.
+    /// </summary>
+    public async Task<bool> CheckSignInsAsync(CancellationToken ct = default)
+    {
+        var ok = true;
+        foreach (var role in new[] { TwitchRole.Streamer, TwitchRole.Bot })
+        {
+            var account = role == TwitchRole.Bot ? Bot : Streamer;
+            if (account is null) continue;
+            try
+            {
+                if (await Auth.CheckAsync(ClientId, account, role, RenewWithin, ct).ConfigureAwait(false))
+                    _host.Activity.Info("twitch", $"Renewed the Twitch sign-in for {account.Login}.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { ok &= Report(role, account, ex); }
+        }
+        return ok;
+    }
+
+    /// <summary>Renews one sign-in now (Twitch refused it). True when there is a fresh token to use.</summary>
+    async Task<bool> RenewAsync(TwitchRole role, CancellationToken ct)
+    {
+        var account = role == TwitchRole.Bot ? Bot : Streamer;
+        if (account is null) return false;
+        try
+        {
+            await Auth.RenewAsync(ClientId, account, role, ct).ConfigureAwait(false);
+            _host.Activity.Info("twitch", $"Renewed the Twitch sign-in for {account.Login}.");
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Report(role, account, ex); return false; }
+    }
+
+    /// <summary>Says what went wrong. Drops a sign-in Twitch no longer accepts. True when nothing needs retrying.</summary>
+    bool Report(TwitchRole role, TwitchAccount account, Exception ex)
+    {
+        var label = role == TwitchRole.Bot ? $"bot account {account.Login}" : account.Login;
+        if (ex is TwitchAuthException { NeedsSignIn: true })
+        {
+            _host.Activity.Error("twitch", $"{ex.Message} ({label})");
+            if (role == TwitchRole.Bot) { _host.Chat.BotLogins.Remove(account.Login); Bot = null; } else Streamer = null;
+            AccountsChanged?.Invoke();
+            return true;
+        }
+        var why = ex is TwitchAuthException ? ex.Message : $"Could not reach Twitch to check the sign-in ({ex.Message}). Cuetra keeps it and tries again in a few minutes.";
+        _host.Activity.Warn("twitch", $"{why} ({label})");
+        return false;
+    }
 
     /// <summary>Joins as the streamer (or anonymously) and receives chat.</summary>
     public TwitchChatConnection Reader { get; }
@@ -164,11 +280,13 @@ public sealed class TwitchIntegration : IAsyncDisposable
             await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
         }
         else await EventSub.StopAsync().ConfigureAwait(false);
+        if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
     }
 
     public async Task DisconnectAsync()
     {
+        await StopChecksAsync().ConfigureAwait(false);
         await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
         await Reader.StopAsync().ConfigureAwait(false);
@@ -215,14 +333,23 @@ public sealed class TwitchIntegration : IAsyncDisposable
         try
         {
             var valid = await Auth.EnsureValidAsync(ClientId, saved, ct, role).ConfigureAwait(false);
+            // Would run out before the first hourly check: renew now.
+            if (valid.ExpiresAt - DateTimeOffset.UtcNow < RenewWithin && !string.IsNullOrEmpty(valid.RefreshToken))
+                valid = await Auth.RenewAsync(ClientId, valid, role, ct).ConfigureAwait(false);
             Auth.SaveAccount(valid, role);
             if (valid.ProfileError is { } why) _host.Activity.Warn("twitch", $"Could not load the profile for {valid.Login} ({why}). The account still works.");
             return valid;
         }
+        catch (TwitchAuthException ex) when (ex.NeedsSignIn)
+        {
+            _host.Activity.Error("twitch", $"{ex.Message} ({label})");
+            return null;
+        }
         catch (TwitchAuthException ex)
         {
+            // A passing problem on Twitch's side: keep the sign-in, the hourly check renews it.
             _host.Activity.Warn("twitch", $"{ex.Message} ({label})");
-            return null;
+            return saved;
         }
         catch (HttpRequestException ex)
         {
@@ -249,6 +376,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
+        await StopChecksAsync().ConfigureAwait(false);
         await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);
         await Reader.DisposeAsync().ConfigureAwait(false);

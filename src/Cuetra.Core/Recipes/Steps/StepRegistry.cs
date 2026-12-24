@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -25,6 +25,7 @@ public sealed class StepRegistry
         foreach (var info in ObsStep.Definitions) r.Register(new ObsStep(info, info.Kind.StartsWith("slobs.") ? streamlabs : obs));
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound));
         foreach (var h in UtilitySteps.All) r.Register(h);
+        foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
         return r;
     }
 

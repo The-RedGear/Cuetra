@@ -203,10 +203,15 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
             if (!es.IsRunning) return "EventSub starts when you are signed in as the streamer and connected.";
             if (!es.IsConnected) return "EventSub is connecting...";
             var text = $"EventSub is listening for {es.Subscribed.Count} kinds of Twitch event.";
-            return es.MissingScopes.Count == 0 ? text
-                : text + " Some are off because you signed in before Cuetra asked for them: sign out and sign in again to turn them on.";
+            if (es.MissingScopes.Count > 0)
+                text += " Some are off because you signed in before Cuetra asked for them: sign out and sign in again to turn them on.";
+            else if (MissingStepScopes)
+                text += " Some Twitch steps (title, clips, moderation, raids, ads) need permissions added after you signed in: sign out and sign in again to allow them.";
+            return text;
         }
     }
+
+    bool MissingStepScopes => _s.Twitch.Streamer is { } me && Cuetra.Twitch.TwitchApi.Scopes.Except(me.Scopes, StringComparer.OrdinalIgnoreCase).Any();
 
     public RelayCommand CancelSignIn { get; }
     public RelayCommand CopyLink { get; }

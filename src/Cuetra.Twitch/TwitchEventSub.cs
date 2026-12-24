@@ -98,6 +98,9 @@ public sealed class TwitchEventSub : IAsyncDisposable
     Task? _loop, _viewers;
     string _clientId = "";
     TwitchAccount? _account;
+
+    /// <summary>Asked once when Twitch says the sign-in ran out while subscribing: renew it, then retry.</summary>
+    public Func<CancellationToken, Task<bool>>? RenewSignIn { get; set; }
     int? _lastHypeLevel;
     int? _lastViewers;
     (string Title, string GameId, string GameName)? _lastChannel;
@@ -264,6 +267,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
         var missing = Subscriptions.Where(s => s.Scope is not null && !have.Contains(s.Scope)).Select(s => s.Scope!).Distinct().ToList();
         MissingScopes = missing;
         var failed = new List<string>();
+        var renewTried = false;
         foreach (var sub in Subscriptions.Where(s => s.Scope is null || have.Contains(s.Scope)))
         {
             var condition = sub.Condition switch
@@ -279,11 +283,21 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 condition,
                 transport = new { method = "websocket", session_id = SessionId },
             });
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_helix}/eventsub/subscriptions") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            Authorize(req);
-            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
-            if (res.IsSuccessStatusCode || res.StatusCode == HttpStatusCode.Conflict) _subscribed.Add(sub.Type);
-            else failed.Add($"{sub.Type} ({(int)res.StatusCode})");
+            async Task<HttpStatusCode> Post()
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, $"{_helix}/eventsub/subscriptions") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                Authorize(req);
+                using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                return res.StatusCode;
+            }
+            var status = await Post().ConfigureAwait(false);
+            if (status == HttpStatusCode.Unauthorized && !renewTried && RenewSignIn is { } renew)
+            {
+                renewTried = true;
+                if (await renew(ct).ConfigureAwait(false)) status = await Post().ConfigureAwait(false);
+            }
+            if ((int)status is >= 200 and < 300 || status == HttpStatusCode.Conflict) _subscribed.Add(sub.Type);
+            else failed.Add($"{sub.Type} ({(int)status})");
         }
         _activity.Info("twitch", $"Twitch EventSub is listening for {_subscribed.Count} kinds of event.");
         if (missing.Count > 0)

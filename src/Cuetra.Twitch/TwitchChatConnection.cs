@@ -25,6 +25,12 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     Task? _loop;
     ClientWebSocket? _socket;
     TwitchAccount? _account;
+
+    /// <summary>
+    /// Asked once when Twitch refuses the sign-in: renew it and say whether to try again. The account
+    /// object is renewed in place, so the next PASS sends the new token.
+    /// </summary>
+    public Func<CancellationToken, Task<bool>>? RenewSignIn { get; set; }
     string _channel = "";
     string _selfDisplay = "";
     string? _selfColor;
@@ -107,6 +113,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     async Task RunAsync(CancellationToken ct)
     {
         var attempt = 0;
+        var renewed = false;
         while (!ct.IsCancellationRequested)
         {
             var authFailed = false;
@@ -131,7 +138,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 }
                 await SendRawAsync("JOIN #" + _channel, ct).ConfigureAwait(false);
 
-                authFailed = await ReadLoopAsync(socket, ct, onJoined: () => attempt = 0).ConfigureAwait(false);
+                authFailed = await ReadLoopAsync(socket, ct, onJoined: () => { attempt = 0; renewed = false; }).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -148,7 +155,18 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 _socket = null;
             }
 
-            if (authFailed || ct.IsCancellationRequested) break;
+            if (ct.IsCancellationRequested) break;
+            if (authFailed)
+            {
+                // Usually the token ran out (a PC that slept through the hourly check). Renew once and retry.
+                if (renewed || _account is null || RenewSignIn is not { } renew) break;
+                renewed = true;
+                bool ok;
+                try { ok = await renew(ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
+                if (!ok) break;
+                continue;
+            }
 
             attempt++;
             var delay = TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(attempt, 5)))) + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 1000));

@@ -29,7 +29,7 @@ public sealed class ShowHost : IAsyncDisposable
         Chat = new ChatHub(Bus, Activity);
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch);
         Steps.Register(Overlay);
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted"));
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
@@ -116,6 +116,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ObsControl Obs { get; } = new();
     public SoundControl Sound { get; } = new();
     public ObsControl Streamlabs { get; } = new();
+    /// <summary>Set by Cuetra.Twitch while the streamer is signed in: runs the Twitch steps.</summary>
+    public TwitchControl Twitch { get; } = new();
     public AlertOverlay Overlay { get; } = new();
     public StepRegistry Steps { get; }
     public RecipeStore Store { get; }

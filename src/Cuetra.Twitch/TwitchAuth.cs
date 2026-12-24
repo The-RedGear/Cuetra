@@ -38,7 +38,14 @@ public sealed class TwitchAccount
 
 public sealed record DeviceCode(string Code, string UserCode, string VerificationUri, TimeSpan ExpiresIn, TimeSpan Interval);
 
-public sealed class TwitchAuthException(string message) : Exception(message);
+/// <summary>
+/// A sign-in problem in words for the streamer. NeedsSignIn means Twitch no longer accepts the
+/// sign-in at all; otherwise it may be a passing problem and the sign-in is kept.
+/// </summary>
+public sealed class TwitchAuthException(string message, bool needsSignIn = false) : Exception(message)
+{
+    public bool NeedsSignIn { get; } = needsSignIn;
+}
 
 /// <summary>Streamer: your own account, joins your channel. Bot: a second account that sends what recipes say.</summary>
 public enum TwitchRole { Streamer, Bot }
@@ -55,6 +62,9 @@ public sealed class TwitchAuth
 
     readonly HttpClient _http;
     readonly SecretStore _secrets;
+    // Twitch refresh tokens work once. Two renewals at the same time would spend the same one and the
+    // second would be refused, so renewals for one account wait for each other.
+    readonly SemaphoreSlim[] _renewing = [new(1), new(1)];
 
     public TwitchAuth(HttpClient http, SecretStore secrets)
     {
@@ -107,7 +117,10 @@ public sealed class TwitchAuth
             var message = ErrorMessage(body);
             if (message.Contains("authorization_pending", StringComparison.OrdinalIgnoreCase)) continue;
             if (message.Contains("slow_down", StringComparison.OrdinalIgnoreCase)) { interval += TimeSpan.FromSeconds(5); continue; }
-            if (message.Contains("expired", StringComparison.OrdinalIgnoreCase)) break;
+            // Twitch answers "invalid device code" once the code has run out or was already used.
+            if (message.Contains("expired", StringComparison.OrdinalIgnoreCase) || message.Contains("invalid device code", StringComparison.OrdinalIgnoreCase)) break;
+            if (message.Contains("denied", StringComparison.OrdinalIgnoreCase) || message.Contains("declined", StringComparison.OrdinalIgnoreCase))
+                throw new TwitchAuthException("The sign-in was cancelled on Twitch. Press Sign in to try again.");
             throw new TwitchAuthException($"Sign-in failed: {message}");
         }
         throw new TwitchAuthException("The sign-in code expired. Start again.");
@@ -130,21 +143,83 @@ public sealed class TwitchAuth
             }
             return account;
         }
-        if (string.IsNullOrEmpty(account.RefreshToken))
-            throw new TwitchAuthException("The saved Twitch sign-in expired. Sign in again.");
+        return await RenewAsync(clientId, account, role, ct).ConfigureAwait(false);
+    }
 
-        RequireClientId(clientId);
-        using var res = await _http.PostAsync($"{Base}/token", Form(
-            ("client_id", clientId),
-            ("grant_type", "refresh_token"),
-            ("refresh_token", account.RefreshToken)), ct).ConfigureAwait(false);
-        var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!res.IsSuccessStatusCode)
+    /// <summary>
+    /// Checks the sign-in with Twitch (Twitch asks apps to do this at start and every hour) and renews
+    /// it when Twitch says it ran out or less than renewWithin is left. Changes the account in place, so
+    /// chat, EventSub and steps holding it use the new token. True when it was renewed.
+    /// </summary>
+    public async Task<bool> CheckAsync(string clientId, TwitchAccount account, TwitchRole role, TimeSpan renewWithin, CancellationToken ct = default)
+    {
+        var validated = await ValidateAsync(account.AccessToken, ct).ConfigureAwait(false);
+        if (validated is not null)
         {
-            SignOut(role);
-            throw new TwitchAuthException($"Twitch would not renew the sign-in ({ErrorMessage(body)}). Sign in again.");
+            account.Login = validated.Login;
+            account.UserId = validated.UserId;
+            account.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(validated.ExpiresIn);
+            if (validated.ExpiresIn > renewWithin.TotalSeconds) return false;
         }
-        return await FinishAsync(clientId, JsonSerializer.Deserialize<TokenDto>(body)!, role, ct).ConfigureAwait(false);
+        await RenewAsync(clientId, account, role, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Trades the refresh token for a new access token and changes the account in place. Signs out only
+    /// when Twitch says the refresh token is no good (400 or 401: revoked, password changed, or unused
+    /// for 30 days). Any other failure keeps the sign-in so a Twitch outage never logs you out.
+    /// </summary>
+    public async Task<TwitchAccount> RenewAsync(string clientId, TwitchAccount account, TwitchRole role, CancellationToken ct = default)
+    {
+        var stale = account.AccessToken;
+        var gate = _renewing[(int)role];
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Renewed by someone else while this waited: take theirs instead of spending the old refresh token again.
+            if (account.AccessToken != stale) return account;
+            if (LoadAccount(role) is { } saved && saved.UserId == account.UserId && saved.AccessToken != stale && !string.IsNullOrEmpty(saved.RefreshToken))
+            {
+                CopyTokens(saved, account);
+                return account;
+            }
+            if (string.IsNullOrEmpty(account.RefreshToken))
+                throw new TwitchAuthException("The saved Twitch sign-in expired. Sign in again on Connections > Twitch.", needsSignIn: true);
+            RequireClientId(clientId);
+            using var res = await _http.PostAsync($"{Base}/token", Form(
+                ("client_id", clientId),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", account.RefreshToken)), ct).ConfigureAwait(false);
+            var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (res.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+            {
+                SignOut(role);
+                throw new TwitchAuthException("Twitch no longer accepts this sign-in (it was disconnected, the password changed, or it went unused for 30 days). Sign in again on Connections > Twitch.", needsSignIn: true);
+            }
+            if (!res.IsSuccessStatusCode)
+                throw new TwitchAuthException($"Twitch could not renew the sign-in right now ({(int)res.StatusCode}: {ErrorMessage(body)}). Cuetra keeps the sign-in and tries again.");
+            var token = JsonSerializer.Deserialize<TokenDto>(body) ?? throw new TwitchAuthException("Twitch sent an empty response while renewing the sign-in. Cuetra tries again.");
+            var v = await ValidateAsync(token.AccessToken, ct).ConfigureAwait(false)
+                    ?? throw new TwitchAuthException("Twitch issued a token that does not validate. Cuetra tries again.");
+            account.AccessToken = token.AccessToken;
+            account.RefreshToken = token.RefreshToken ?? account.RefreshToken;
+            account.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn);
+            if (token.Scope is { Length: > 0 }) account.Scopes = token.Scope.ToList();
+            account.Login = v.Login;
+            account.UserId = v.UserId;
+            SaveAccount(account, role);
+            return account;
+        }
+        finally { gate.Release(); }
+    }
+
+    static void CopyTokens(TwitchAccount from, TwitchAccount to)
+    {
+        to.AccessToken = from.AccessToken;
+        to.RefreshToken = from.RefreshToken;
+        to.ExpiresAt = from.ExpiresAt;
+        to.Scopes = from.Scopes.ToList();
     }
 
     async Task<TwitchAccount> FinishAsync(string clientId, TokenDto token, TwitchRole role, CancellationToken ct)
@@ -218,7 +293,7 @@ public sealed class TwitchAuth
     static void RequireClientId(string clientId)
     {
         if (string.IsNullOrWhiteSpace(clientId))
-            throw new TwitchAuthException("Cuetra has no Twitch app Client ID yet. Add one under Connections > Twitch > Advanced (see docs/twitch-setup.md).");
+            throw new TwitchAuthException("This copy of Cuetra has no Twitch app built in yet. Add a Client ID under Connections > Twitch > Advanced (see docs/twitch-setup.md).");
     }
 
     static FormUrlEncodedContent Form(params (string Key, string Value)[] pairs) =>

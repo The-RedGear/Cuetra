@@ -1,0 +1,159 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Twitch;
+
+namespace Cuetra.Core.Tests;
+
+public class TwitchStepTests
+{
+    /// <summary>A small Helix: knows two users, one category, answers each call the way Twitch does.</summary>
+    sealed class FakeHelix : HttpMessageHandler
+    {
+        public ConcurrentQueue<(string Method, string Path, string Body, string Token)> Calls { get; } = new();
+        public string ValidToken { get; set; } = "good";
+        public List<string> Tags { get; } = new() { "English", "Chill" };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.PathAndQuery.Replace("/helix/", "");
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            var token = request.Headers.Authorization!.Parameter!;
+            Calls.Enqueue((request.Method.Method, path, body, token));
+            if (token != ValidToken) return Reply(HttpStatusCode.Unauthorized, """{"error":"Unauthorized","status":401,"message":"Invalid OAuth token"}""");
+            string Data(string inner) => $$"""{"data":[{{inner}}]}""";
+            if (path.StartsWith("users?login=ava")) return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png"}"""));
+            if (path.StartsWith("users?login=")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
+            if (path == "games?name=Just%20Chatting") return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
+            if (path.StartsWith("games?")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
+            if (path.StartsWith("search/categories")) return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
+            if (path == "channels?broadcaster_id=999" && request.Method == HttpMethod.Get)
+                return Reply(HttpStatusCode.OK, Data($$"""{"tags":{{JsonSerializer.Serialize(Tags)}},"game_name":"Art","title":"Painting"}"""));
+            if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","title":"Ava plays chess"}"""));
+            if (path.StartsWith("clips")) return Reply(HttpStatusCode.Accepted, Data("""{"id":"FunnyClip","edit_url":"https://clips.twitch.tv/FunnyClip/edit"}"""));
+            if (path.StartsWith("channels/followers?broadcaster_id=999&first=1")) return Reply(HttpStatusCode.OK, """{"total":1234,"data":[{"user_name":"Bo"}]}""");
+            if (path.StartsWith("raids") && request.Method == HttpMethod.Post) return Reply(HttpStatusCode.Conflict, """{"error":"Conflict","status":409,"message":"The channel is already being raided."}""");
+            if (path.StartsWith("channels/commercial")) return Reply(HttpStatusCode.OK, Data("""{"length":90,"message":"","retry_after":480}"""));
+            return Reply(HttpStatusCode.NoContent, "");
+        }
+
+        static HttpResponseMessage Reply(HttpStatusCode code, string json) =>
+            new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    }
+
+    static TwitchAccount Streamer(params string[] scopes) => new()
+    {
+        Login = "me", UserId = "999", AccessToken = "good",
+        Scopes = scopes.Length > 0 ? scopes.ToList() : TwitchApi.Scopes.ToList(),
+    };
+
+    static async Task<RunResult> Run(ShowHost host, params Step[] steps)
+    {
+        host.Runtime.Load([new Recipe { Id = "t", Name = "Twitch test", Steps = steps.ToList() }]);
+        return await host.Runtime.RunAsync("t");
+    }
+
+    static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+
+    [Fact]
+    public async Task Steps_call_Twitch_as_the_streamer_and_set_variables()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        var api = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account));
+        host.Twitch.Execute = api.RunAsync;
+
+        var result = await Run(host,
+            new Step { Kind = "twitch.title", Args = { ["title"] = "Raid night with %user%" } },
+            new Step { Kind = "twitch.category", Args = { ["category"] = "Just Chatting" } },
+            new Step { Kind = "twitch.tags", Args = { ["action"] = "add", ["tags"] = "Cozy, chill" } },
+            new Step { Kind = "twitch.clip" },
+            new Step { Kind = "twitch.announce", Args = { ["message"] = "Hi all", ["color"] = "Purple" } },
+            new Step { Kind = "twitch.chat-mode", Args = { ["mode"] = "slow", ["state"] = "on", ["value"] = "10" } },
+            new Step { Kind = "twitch.timeout", Args = { ["user"] = "@Ava", ["seconds"] = "60", ["reason"] = "spam" } },
+            new Step { Kind = "twitch.vip", Args = { ["user"] = "ava", ["action"] = "remove" } },
+            new Step { Kind = "twitch.shoutout", Args = { ["channel"] = "ava" } },
+            new Step { Kind = "twitch.ad", Args = { ["length"] = "90" } },
+            new Step { Kind = "twitch.followers" },
+            new Step { Kind = "twitch.user-info", Args = { ["user"] = "ava" } },
+            new Step { Kind = "log", Args = { ["message"] = "clip %clipUrl% ad %adLength% next %adRetryAfter% followers %followerCount% latest %latestFollower% who %targetUser% plays %targetGame%" } });
+        Assert.True(result.Success, result.Error);
+
+        var calls = helix.Calls.ToList();
+        Assert.All(calls, c => Assert.Equal("good", c.Token));
+        Assert.Contains(calls, c => c is { Method: "PATCH", Path: "channels?broadcaster_id=999" } && c.Body.Contains("\"title\":\"Raid night with "));
+        Assert.Contains(calls, c => c is { Method: "PATCH" } && c.Body == """{"game_id":"509658"}""");
+        Assert.Contains(calls, c => c is { Method: "PATCH" } && c.Body == """{"tags":["English","Chill","Cozy"]}"""); // "chill" was already there
+        Assert.Contains(calls, c => c is { Method: "POST", Path: "chat/announcements?broadcaster_id=999&moderator_id=999" } && c.Body.Contains("\"color\":\"purple\""));
+        Assert.Contains(calls, c => c is { Method: "PATCH", Path: "chat/settings?broadcaster_id=999&moderator_id=999" } && c.Body == """{"slow_mode":true,"slow_mode_wait_time":10}""");
+        Assert.Contains(calls, c => c is { Method: "POST", Path: "moderation/bans?broadcaster_id=999&moderator_id=999" } && c.Body == """{"data":{"user_id":"111","duration":60,"reason":"spam"}}""");
+        Assert.Contains(calls, c => c is { Method: "DELETE", Path: "channels/vips?broadcaster_id=999&user_id=111" });
+        Assert.Contains(calls, c => c is { Method: "POST", Path: "chat/shoutouts?from_broadcaster_id=999&to_broadcaster_id=111&moderator_id=999" });
+        Assert.Contains("clip https://clips.twitch.tv/FunnyClip ad 90 next 480 followers 1234 latest Bo who Ava plays Chess", Logged(host));
+    }
+
+    [Fact]
+    public async Task Problems_are_said_in_plain_words()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        var renewed = 0;
+        var api = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (renew, _) =>
+        {
+            if (renew) { renewed++; account.AccessToken = "good"; }
+            return Task.FromResult(account);
+        });
+        host.Twitch.Execute = api.RunAsync;
+
+        // Unknown viewer, unknown category, Twitch's own reason, out-of-range input.
+        Assert.Contains("no Twitch account named \"nobody\"", (await Run(host, new Step { Kind = "twitch.ban", Args = { ["user"] = "nobody" } })).Error);
+        Assert.Contains("Did you mean \"Just Chatting\"?", (await Run(host, new Step { Kind = "twitch.category", Args = { ["category"] = "just chat" } })).Error);
+        Assert.Contains("already being raided", (await Run(host, new Step { Kind = "twitch.raid", Args = { ["channel"] = "ava" } })).Error);
+        Assert.Contains("1 to 1209600", (await Run(host, new Step { Kind = "twitch.timeout", Args = { ["user"] = "ava", ["seconds"] = "0" } })).Error);
+        Assert.Contains("must be one of", (await Run(host, new Step { Kind = "twitch.shield", Args = { ["state"] = "maybe" } })).Error);
+
+        // An expired token is renewed once and the step goes through.
+        account.AccessToken = "old";
+        Assert.True((await Run(host, new Step { Kind = "twitch.marker" })).Success);
+        Assert.Equal(1, renewed);
+
+        // Signed in before these steps existed: say how to fix it, and do not call Twitch.
+        var before = helix.Calls.Count;
+        account.Scopes = TwitchEventSub.Scopes.ToList();
+        var missing = await Run(host, new Step { Kind = "twitch.clip" });
+        Assert.Contains("Sign out and sign in again on Connections > Twitch", missing.Error);
+        Assert.Equal(before, helix.Calls.Count);
+
+        // Simulated runs never touch Twitch.
+        host.Runtime.Load([new Recipe { Id = "s", Steps = [new Step { Kind = "twitch.raid", Args = { ["channel"] = "ava" } }] }]);
+        Assert.True((await host.Runtime.RunAsync("s", simulated: true)).Success);
+        Assert.Equal(before, helix.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Sign_in_asks_for_step_permissions_and_steps_need_a_signed_in_streamer()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var scopes = TwitchIntegration.ScopesFor(TwitchRole.Streamer);
+        Assert.Contains("channel:manage:broadcast", scopes);
+        Assert.Contains("moderator:manage:banned_users", scopes);
+        Assert.Contains("clips:edit", scopes);
+        Assert.DoesNotContain("clips:edit", TwitchIntegration.ScopesFor(TwitchRole.Bot));
+
+        await using (var twitch = new TwitchIntegration(host, new HttpClient(new FakeHelix())))
+        {
+            var result = await Run(host, new Step { Kind = "twitch.clip" });
+            Assert.Contains("sign in with Twitch on Connections > Twitch", result.Error);
+        }
+        Assert.Null(host.Twitch.Execute); // closing the integration takes the steps with it
+        Assert.Contains("sign in with Twitch on Connections > Twitch first", (await Run(host, new Step { Kind = "twitch.clip" })).Error);
+    }
+}

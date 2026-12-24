@@ -151,7 +151,8 @@ public static class Catalog
     }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
-     .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info)).ToArray();
+     .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

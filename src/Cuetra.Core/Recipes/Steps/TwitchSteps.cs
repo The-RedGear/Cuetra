@@ -1,0 +1,104 @@
+namespace Cuetra.Core.Recipes.Steps;
+
+/// <summary>
+/// Set by the Twitch integration while the streamer is signed in. Runs one Twitch step and returns
+/// the variables it produced (a clip link, a follower count), or nothing.
+/// </summary>
+public sealed class TwitchControl
+{
+    public volatile Func<string, Dictionary<string, string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? Execute;
+}
+
+/// <summary>
+/// Steps that change your Twitch channel through Twitch's API: title and category, clips and
+/// markers, announcements, chat modes, moderation, raids, ads, and looking things up. The
+/// definitions live here; Cuetra.Twitch does the talking.
+/// </summary>
+internal sealed class TwitchStep(StepInfo info, TwitchControl? control) : IStepHandler
+{
+    const string Cat = "Twitch";
+    static ArgSpec Text(string key, string label, bool required = true, string? help = null, string? def = null) =>
+        new(key, label, ArgKind.Text, required, help, def);
+    static ArgSpec Choice(string key, string label, string def, params string[] choices) =>
+        new(key, label, ArgKind.Choice, true, null, def, choices);
+    static ArgSpec Number(string key, string label, string def, string help) => new(key, label, ArgKind.Number, true, help, def);
+    static readonly ArgSpec User = Text("user", "Viewer", help: "Their Twitch name. %userName% is whoever started this recipe, %targetUser% the name after a command.", def: "%userName%");
+    static readonly ArgSpec Reason = Text("reason", "Reason", required: false, help: "Shown to your moderators. Optional.");
+
+    public static readonly StepInfo[] Definitions =
+    {
+        // Channel
+        new("twitch.title", Cat, "Set stream title", "Change your stream title.", [Text("title", "Title")]),
+        new("twitch.category", Cat, "Set category", "Change the game or category you are streaming in.", [Text("category", "Category", help: "Its name as Twitch shows it, like Just Chatting.")]),
+        new("twitch.tags", Cat, "Change tags", "Add, remove, replace or clear your stream tags.",
+            [Choice("action", "Action", "add", "add", "remove", "set", "clear"), Text("tags", "Tags", required: false, help: "Separate tags with commas. Not needed for clear.")]),
+        new("twitch.branded", Cat, "Branded content", "Turn the branded content label on or off.", [Choice("state", "Label", "on", "on", "off")]),
+        new("twitch.marker", Cat, "Add stream marker", "Mark this moment in your VOD. Sets %markerId%.", [Text("description", "Description", required: false)]),
+        new("twitch.clip", Cat, "Create clip", "Clip the last moments of your stream. Sets %clipId% and %clipUrl%.", []),
+        // Chat
+        new("twitch.announce", Cat, "Send announcement", "Post a highlighted announcement in your chat.",
+            [Text("message", "Message"), Choice("color", "Color", "primary", "primary", "blue", "green", "orange", "purple")]),
+        new("twitch.clear-chat", Cat, "Clear chat", "Remove every message in your chat.", []),
+        new("twitch.delete-message", Cat, "Delete message", "Remove one chat message. %msgId% is the message that started this recipe.", [Text("message", "Message id", def: "%msgId%")]),
+        new("twitch.chat-mode", Cat, "Chat mode", "Turn emote-only, followers-only, slow, subscribers-only or unique chat on or off.",
+            [Choice("mode", "Mode", "emote-only", "emote-only", "followers-only", "slow", "subscribers-only", "unique"), Choice("state", "State", "on", "on", "off"),
+             new("value", "Minutes or seconds", ArgKind.Number, false, "Followers-only: minutes they must have followed. Slow: seconds between messages.")]),
+        new("twitch.shield", Cat, "Shield mode", "Turn shield mode on or off.", [Choice("state", "State", "on", "on", "off")]),
+        // Moderation
+        new("twitch.timeout", Cat, "Timeout viewer", "Stop a viewer chatting for a while.", [User, Number("seconds", "Seconds", "600", "From 1 to 1209600 (two weeks)."), Reason]),
+        new("twitch.ban", Cat, "Ban viewer", "Ban a viewer from your chat.", [User, Reason]),
+        new("twitch.unban", Cat, "Unban viewer", "Lift a ban or a timeout.", [User]),
+        new("twitch.warn", Cat, "Warn viewer", "Send a viewer a warning they must acknowledge before chatting again.", [User, Text("reason", "Reason")]),
+        new("twitch.vip", Cat, "Add or remove VIP", "Give or take away VIP.", [User, Choice("action", "Action", "add", "add", "remove")]),
+        new("twitch.mod", Cat, "Add or remove moderator", "Make a viewer a moderator, or stop them being one.", [User, Choice("action", "Action", "add", "add", "remove")]),
+        new("twitch.shoutout", Cat, "Send shoutout", "Twitch's own shoutout card for another channel.", [Text("channel", "Channel", def: "%targetUser%")]),
+        // Raids and ads
+        new("twitch.raid", Cat, "Start raid", "This sends your viewers to another channel. Twitch shows the raid countdown.", [Text("channel", "Channel")]),
+        new("twitch.raid-cancel", Cat, "Cancel raid", "Stop a raid that has not gone yet.", []),
+        new("twitch.ad", Cat, "Run ad break", "Start an ad break now. Sets %adLength% and %adRetryAfter%.", [Choice("length", "Seconds", "60", "30", "60", "90", "120", "150", "180")]),
+        new("twitch.ad-snooze", Cat, "Snooze next ad", "Push your next scheduled ad back five minutes.", []),
+        new("twitch.ad-schedule", Cat, "Get ad schedule", "Sets %nextAdAt%, %adSnoozes%, %prerollFreeSeconds% and %lastAdAt%.", []),
+        // Look up
+        new("twitch.followers", Cat, "Get follower count", "Sets %followerCount% and %latestFollower%.", []),
+        new("twitch.follow-age", Cat, "Get follow age", "When a viewer followed you. Sets %followedAt% and %followDays% (empty if they do not follow).", [User]),
+        new("twitch.subscribers", Cat, "Get subscriber count", "Sets %subscriberCount% and %subscriberPoints%.", []),
+        new("twitch.user-info", Cat, "Get viewer info", "Sets %targetUser%, %targetUserId%, %targetDescription%, %targetCreatedAt%, %targetGame%, %targetTitle% and %targetProfileImage%.", [User]),
+    };
+
+    public string Kind => info.Kind;
+    public string Summary => info.Description;
+
+    public IEnumerable<string> Validate(Step step) =>
+        BuiltInSteps.Need(step, info.Args.Where(a => a.Required && a.Default is null).Select(a => a.Name).ToArray());
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var args = new Dictionary<string, string>();
+        foreach (var spec in info.Args)
+        {
+            var raw = ctx.OptionalArg(step, spec.Name);
+            if (string.IsNullOrWhiteSpace(raw) && spec.Default is { } def && step.Arg(spec.Name) is null) raw = ctx.Render(def);
+            raw = raw?.Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                if (spec.Required) throw new StepException($"{info.Title}: {spec.Label} is empty. Fill it in, or check the variable it uses.");
+                continue;
+            }
+            if (spec.Choices is { } choices && !choices.Contains(raw, StringComparer.OrdinalIgnoreCase))
+                throw new StepException($"{info.Title}: {spec.Label} must be one of {string.Join(", ", choices)}.");
+            if (spec.Kind == ArgKind.Number && !long.TryParse(raw, out _))
+                throw new StepException($"{info.Title}: {spec.Label} must be a whole number, not \"{raw}\".");
+            args[spec.Name] = spec.Choices is null ? raw : raw.ToLowerInvariant();
+        }
+        if (Kind == "twitch.timeout" && long.Parse(args["seconds"]) is < 1 or > 1209600)
+            throw new StepException("Timeout viewer: choose from 1 to 1209600 seconds (two weeks).");
+        if (Kind == "twitch.tags" && args["action"] != "clear" && !args.ContainsKey("tags"))
+            throw new StepException("Change tags: list the tags, separated by commas.");
+        if (ctx.Simulated) return StepOutcome.Continue;
+
+        var execute = control?.Execute ?? throw new StepException($"{info.Title}: sign in with Twitch on Connections > Twitch first.");
+        var produced = await execute(Kind, args, ctx.CancellationToken);
+        foreach (var (name, value) in produced) ctx.Vars[name] = value;
+        return StepOutcome.Continue;
+    }
+}
