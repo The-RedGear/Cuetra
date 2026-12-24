@@ -46,6 +46,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         Edit = new RelayCommand(p => { if (p is CommandRow row) EditCommand(row); });
         Toggle = new RelayCommand(p => { if (p is CommandRow row) SetOn(row, !row.On); });
         NewCommand = new RelayCommand(() => Create(null));
+        NewGroupCommand = new RelayCommand(NewGroup);
         Refresh();
     }
 
@@ -57,6 +58,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
     public RelayCommand Edit { get; }
     public RelayCommand Toggle { get; }
     public RelayCommand NewCommand { get; }
+    public RelayCommand NewGroupCommand { get; }
     string _summary = "";
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
 
@@ -198,6 +200,18 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
         }
     }
 
+    /// <summary>A group is the commands in it, so a new one starts with its first command.</summary>
+    void NewGroup()
+    {
+        var prompt = new PromptDialog("New group", "Group name", "", "Next", t => ListLooks.CheckGroupName(t));
+        _ui.ShowDialog(prompt);
+        if (!prompt.Accepted) return;
+        var name = prompt.Text.Trim();
+        Create(name);
+        if (!Items.Any(r => string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase)))
+            Message = $"No group {name} yet: a group shows up once it has a command. Right-click a command and pick Group to move it in.";
+    }
+
     internal void Create(string? group, Trigger? copyOf = null, string? recipeId = null)
     {
         var start = copyOf is null ? new Trigger { Kind = TriggerKind.Command, Command = "!", Group = group }
@@ -303,6 +317,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus
             return new[]
             {
                 MenuEntry.Do("New command...", () => Create(null), Glyphs.Add),
+                MenuEntry.Do("New group...", NewGroup, Glyphs.NewFolder),
+                MenuEntry.Separator,
                 MenuEntry.Do("Clear the filter", () => Filter = "", Glyphs.Filter, enabled: _filter.Length > 0),
             };
         return null;

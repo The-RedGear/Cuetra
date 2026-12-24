@@ -868,6 +868,12 @@
                                 <TextBlock Text="New command" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button DockPanel.Dock="Left" Command="{Binding NewGroupCommand}" Style="{StaticResource FlatButton}" Margin="0,0,10,0" Padding="12,3" MinHeight="30" FontSize="13">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8F4;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" />
+                                <TextBlock Text="New group" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                         <TextBox Style="{StaticResource SearchBox}" Tag="Filter commands" Width="260" HorizontalAlignment="Left"
                                  Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />

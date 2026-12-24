@@ -113,6 +113,25 @@ public class CommandsPageTests
     }
 
     [Fact]
+    public async Task New_group_starts_with_its_first_command_and_a_cancelled_one_says_why_it_is_not_there()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = Page(shell);
+            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Sound effects"; dlg.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { var e = (CommandEditorDialog)dlg; Assert.Equal("Sound effects", e.Group); e.Commands = "!burp"; e.Ok.Execute(null); });
+            Click(page.ListMenu("commands"), "New group...");
+            await PresentationTests.Until(() => page.Items.Any(r => r.Command == "!burp"));
+            Assert.Equal("Sound effects", page.Items.Single(r => r.Command == "!burp").Group);
+
+            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Empty one"; dlg.Ok.Execute(null); });
+            page.NewGroupCommand.Execute(null);   // the command editor is cancelled
+            Assert.StartsWith("No group Empty one yet", page.Message);
+        }
+    }
+
+    [Fact]
     public async Task The_recipe_trigger_editor_keeps_what_the_commands_page_set()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
