@@ -8,23 +8,37 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password, Action<string> status)
+internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password, PlatformStatus status)
 {
     public async Task RunAsync(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
+            status.SetConnecting(Address);
             try { await Session(stop); }
             catch (Exception) when (stop.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                const string message = "Check OBS WebSocket settings and password. Retrying in 3 seconds.";
-                status(message);
+                var message = ex is ObsClosedException { Code: 4009 }
+                    ? "OBS says the password is wrong. Copy it from Tools > WebSocket Server Settings > Show Connect Info, then press Connect. Retrying in 3 seconds."
+                    : ex is ObsClosedException closed
+                        ? $"OBS closed the connection ({closed.Reason}). Retrying in 3 seconds."
+                        : "Cannot reach OBS. Check that OBS is open, its WebSocket server is on (Tools > WebSocket Server Settings), and the host and port match. Retrying in 3 seconds.";
+                status.SetProblem(message, Address);
                 host.Activity.Error("obs", $"{message} ({ex.GetType().Name})");
                 try { await Task.Delay(3000, stop); }
                 catch (OperationCanceledException) { return; }
             }
         }
+    }
+
+    string Address => $"{endpoint.Host}:{endpoint.Port}";
+
+    /// <summary>OBS closed the socket on purpose, with a close code from its protocol (4009 is a wrong password).</summary>
+    sealed class ObsClosedException(int code, string reason) : IOException(reason)
+    {
+        public int Code { get; } = code;
+        public string Reason { get; } = reason.Length > 0 ? reason : $"code {code}";
     }
 
     static string Hash(string text) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -43,6 +57,8 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
             while (true)
             {
                 var part = await socket.ReceiveAsync(buffer.AsMemory(), ct);
+                if (part.MessageType == WebSocketMessageType.Close)
+                    throw new ObsClosedException((int?)socket.CloseStatus ?? 0, socket.CloseStatusDescription ?? "");
                 if (part.MessageType != WebSocketMessageType.Text || bytes.Length + part.Count > 1048576)
                     throw new InvalidDataException();
                 bytes.Write(buffer, 0, part.Count);
@@ -104,7 +120,7 @@ internal sealed class ObsConnection(ShowHost host, Uri endpoint, string password
             }
         }
         host.Obs.Execute = Execute;
-        status("Connected");
+        status.SetConnected(metadata["obs.studioVersion"] is string { Length: > 0 } studio ? $"{Address}, OBS {studio}" : Address);
         host.Activity.Info("obs", "Connected to OBS Studio.");
         string? scene = null;
         try

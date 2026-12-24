@@ -99,10 +99,16 @@ public sealed class NavNode : ObservableObject
 
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+
+    /// <summary>What screen readers and UI automation hear for this entry.</summary>
+    public override string ToString() => Title;
 }
 
 /// <summary>A row on a hub page: icon, title, one line of description, opens a page.</summary>
-public sealed record HubItem(string Glyph, string Title, string Description, NavNode Target);
+public sealed record HubItem(string Glyph, string Title, string Description, NavNode Target, PlatformStatus? Status = null)
+{
+    public override string ToString() => Title;
+}
 
 /// <summary>The page a sidebar group opens: a list of what is inside it.</summary>
 public sealed class HubViewModel(string title, string subtitle) : PageViewModel
@@ -249,16 +255,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         TwitchNode = twitchNode;
 
         var recipesHub = new HubViewModel("Recipes & Queues", "What runs when something happens on stream, and in what order.");
-        var platformsHub = new HubViewModel("Platforms", "Connect the places your show streams to.");
+        var platformsHub = new HubViewModel("Platforms", "Where your show happens: the platform you stream to and the app you stream with.");
         var servicesHub = new HubViewModel("Services", "Built-in tools your recipes can use.");
 
         var recipesGroup = new NavNode("Recipes & Queues", Glyphs.Recipes, recipesHub, recipesNode, queuesNode, historyNode, simulateNode);
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
         var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs);
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
-        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio, recording and streaming on this PC.", meldNode));
-        var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, meldNode, twitchNode, obsNode, slobsNode);
-        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming on this PC.", slobsNode));
+        // One order everywhere: the sidebar, the Platforms page and the top bar.
+        var platformsGroup = new NavNode("Platforms", Glyphs.Platforms, platformsHub, twitchNode, obsNode, slobsNode, meldNode);
         // Same order as Streamer.bot: actions, commands, platforms, then services and people.
         var servicesGroup = new NavNode("Services", Glyphs.Services, servicesHub, timersNode, firstWordsNode, overlayNode, currenciesNode, consoleNode) { SeparatorBefore = true };
         var viewersHub = new HubViewModel("Viewers", "Everyone in your chat, and the groups you sort them into.");
@@ -273,8 +278,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.History, "Run History", "Every recipe run, how long it took and whether it worked.", historyNode),
             new HubItem(Glyphs.Simulate, "Simulate", "Fire a fake command, raid, sub or timer and see exactly which recipes react.", simulateNode),
         });
-        platformsHub.Items.Add(new HubItem(Glyphs.Twitch, "Twitch", "Sign in, add a bot account, and react to subs and raids.", twitchNode));
-        platformsHub.Items.Add(new HubItem(Glyphs.Plug, "OBS Studio", "Connect OBS and trigger recipes when scenes, recording or streaming change.", obsNode));
+        platformsHub.Items.AddRange(new[]
+        {
+            new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus),
+            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Connection),
+            new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Connection),
+            new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Connection),
+        });
         servicesHub.Items.AddRange(new[]
         {
             new HubItem(Glyphs.Timer, "Timers", "Countdowns, stopwatches and schedules that recipes can start and react to.", timersNode),
@@ -325,6 +335,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
 
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
+        foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         UpdateConnection();
     }
 
@@ -502,26 +513,26 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         });
     }
 
+    /// <summary>Twitch chat as one status, like the other platforms.</summary>
+    public PlatformStatus TwitchStatus { get; } = new("Twitch");
+
+    /// <summary>Every platform, in the same order as the sidebar. The top bar sums these up.</summary>
+    public IReadOnlyList<PlatformStatus> Platforms => new[] { TwitchStatus, _s.Obs.Connection, _s.Streamlabs.Connection, _s.Meld.Connection };
+
     void UpdateConnection()
     {
-        var all = _s.Host.Chat.Connections;
-        var live = all.Count(c => c.State is ConnectionState.Connected or ConnectionState.ReadOnly);
-        var bad = all.Any(c => c.State is ConnectionState.AuthFailed or ConnectionState.Failed);
-        var signedIn = all.Count(c => c.State == ConnectionState.Connected);
-        if (all.Count == 0 || live == 0)
-        {
-            ConnectionText = bad ? "Connection problem" : "Not connected";
-            ConnectionLevel = bad ? "error" : "idle";
-        }
-        else if (signedIn == all.Count)
-        {
-            ConnectionText = $"Connected ({live}/{all.Count})";
-            ConnectionLevel = "ok";
-        }
-        else
-        {
-            ConnectionText = $"Partially connected ({live}/{all.Count})";
-            ConnectionLevel = "warn";
-        }
+        var twitch = _s.Host.Chat.Connections.ToList();
+        var channel = twitch.Select(c => c.Channel).FirstOrDefault(c => !string.IsNullOrEmpty(c));
+        var where = channel is null ? "" : "#" + channel;
+        if (twitch.Count == 0 || twitch.All(c => c.State == ConnectionState.Disconnected)) TwitchStatus.SetOff();
+        else if (twitch.Any(c => c.State == ConnectionState.AuthFailed))
+            TwitchStatus.SetProblem("Twitch did not accept the sign-in. Open Platforms > Twitch and sign in again.", where);
+        else if (twitch.FirstOrDefault(c => c.State == ConnectionState.Failed) is { } failed)
+            TwitchStatus.SetProblem(failed.Detail.Length > 0 ? failed.Detail : "Cannot reach Twitch chat. Check your internet connection.", where);
+        else if (twitch.Any(c => c.State is ConnectionState.Connecting or ConnectionState.Reconnecting)) TwitchStatus.SetConnecting(where);
+        else if (twitch.All(c => c.State == ConnectionState.ReadOnly))
+            TwitchStatus.SetLimited("Read only", where, "Cuetra can read " + (where.Length > 0 ? where : "chat") + " but not send. Sign in on the Twitch page so recipes can talk.");
+        else TwitchStatus.SetConnected(where);
+        (ConnectionText, ConnectionLevel) = PlatformStatus.Summary(Platforms);
     }
 }

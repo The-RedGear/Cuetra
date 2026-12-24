@@ -49,7 +49,7 @@ public class StreamlabsPipeTests
         var host = new ShowHost(temp.Paths);
         var events = Channel.CreateUnbounded<ShowEvent>();
         host.Bus.Subscribe("pipe", (e, t) => e.Source == "slobs" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
-        var page = new StreamlabsSettings(host, pipe) { Enabled = true };
+        var page = new StreamlabsSettings(host, pipe);
         await Task.Yield();
         return (host, page, events);
     }
@@ -67,7 +67,7 @@ public class StreamlabsPipeTests
         for (int pass = 0; pass < 2; pass++)
         {
             using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-            if (pass == 0) page.Apply.Execute(null);
+            if (pass == 0) await page.ConnectAsync();
             else Assert.Equal("disconnected", (await events.Reader.ReadAsync(ct)).Type);
             await server.WaitForConnectionAsync(ct);
             var slobs = new FakeStreamlabs(server, ct);
@@ -99,7 +99,7 @@ public class StreamlabsPipeTests
         await using var _ = host;
         await using var __ = page;
         using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        page.Apply.Execute(null);
+        await page.ConnectAsync();
         await server.WaitForConnectionAsync(ct);
         var slobs = new FakeStreamlabs(server, ct);
         await slobs.Open(recording: "recording");
@@ -129,7 +129,7 @@ public class StreamlabsPipeTests
         await using var _ = host;
         await using var __ = page;
         using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        page.Apply.Execute(null);
+        await page.ConnectAsync();
         await server.WaitForConnectionAsync(ct);
         var slobs = new FakeStreamlabs(server, ct);
         await slobs.Open();

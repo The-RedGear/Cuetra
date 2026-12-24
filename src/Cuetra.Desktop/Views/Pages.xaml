@@ -25,7 +25,15 @@
                 <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
                 <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" />
             </StackPanel>
-            <TextBlock Grid.Column="2" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" Margin="12,0,6,0" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Platforms: where each connection stands, so you see it without opening the page -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,4,0"
+                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                    <Ellipse Tag="{Binding Status.Level}" Style="{StaticResource LevelDot}" />
+                    <TextBlock Text="{Binding Status.Headline}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" Margin="12,0,6,0" />
+            </StackPanel>
         </Grid>
     </DataTemplate>
 
@@ -91,6 +99,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button Style="{StaticResource ListRowButton}" Content="{Binding}" ContentTemplate="{StaticResource LinkRowContent}"
+                                    AutomationProperties.Name="{Binding Title}"
                                     Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -183,7 +192,7 @@
                 <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <TextBlock Grid.Column="1" Text="{Binding TriggerSummary}" FontSize="13" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+            <TextBlock Grid.Column="1" Text="{Binding TriggerSummary}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
             <TextBlock Grid.Column="2" Text="{Binding Queue}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
             <CheckBox Grid.Column="3" IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" ToolTip="Turn this recipe on or off" />
         </Grid>
@@ -421,7 +430,7 @@
                                         <DataGridTemplateColumn Header="Trigger" Width="*">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding What}" FontSize="13" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding What}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
@@ -582,7 +591,7 @@
                             <DataGridTemplateColumn Header="Command" Width="160">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Command}" FontSize="13.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Command}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -2528,31 +2537,71 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:MeldSettings}">
-        <StackPanel Margin="24,18,24,24">
-            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <TextBlock Text="{Binding Status}" Margin="0,8" />
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Connect and reconnect automatically" Command="{Binding Connect}" />
-                <Button Content="Disconnect" Command="{Binding Disconnect}" Margin="8,0" />
-            </StackPanel>
-        </StackPanel>
+    <!-- ===================== Connection pages =====================
+         Every app or service Cuetra connects to uses this card: where it stands, what is wrong and what to do,
+         and Connect / Disconnect. Connect saves the settings below it. The content is the page (IConnectionPage). -->
+    <DataTemplate x:Key="ConnectionCard">
+        <Border Style="{StaticResource Panel}" Padding="18,16" Margin="0,0,0,18">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                    <Button Style="{StaticResource PrimaryButton}" Content="Connect" Command="{Binding Connect}" MinWidth="104"
+                            Visibility="{Binding Connection.IsOff, Converter={StaticResource BoolToVisible}}"
+                            ToolTip="Save these settings, connect, and connect again whenever Cuetra starts" />
+                    <Button Content="Reconnect" Command="{Binding Connect}" Margin="0,0,8,0"
+                            Visibility="{Binding Connection.IsOn, Converter={StaticResource BoolToVisible}}"
+                            ToolTip="Save any changes and connect again" />
+                    <Button Content="Disconnect" Command="{Binding Disconnect}"
+                            Visibility="{Binding Connection.IsOn, Converter={StaticResource BoolToVisible}}"
+                            ToolTip="Stop, and stay off after a restart" />
+                </StackPanel>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Tag="{Binding Connection.Level}" Style="{StaticResource LevelDot}" Width="10" Height="10" />
+                        <TextBlock Text="{Binding Connection.Headline}" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,1"
+                                   Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Connection.Detail}" Style="{StaticResource RowText}" Margin="20,2,0,0"
+                               Visibility="{Binding Connection.Detail, Converter={StaticResource NullToCollapsed}}" />
+                    <TextBlock Text="{Binding Connection.Problem}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="20,8,0,0"
+                               Visibility="{Binding Connection.Problem, Converter={StaticResource NullToCollapsed}}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
     </DataTemplate>
-    <DataTemplate DataType="{x:Type vm:StreamlabsSettings}">
-        <StackPanel Margin="24,18,24,24">
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <CheckBox Content="Connect automatically on this PC" IsChecked="{Binding Enabled}" />
-            <Button Command="{Binding Apply}" Content="Save and apply" HorizontalAlignment="Left" Margin="0,12" />
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-        </StackPanel>
-    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ObsSettings}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <Border Style="{StaticResource SettingRow}">
-                    <views:ObsPanel />
-                </Border>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
+                <TextBlock Text="Connection settings" Style="{StaticResource SectionTitle}" />
+                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,14"
+                           Text="In OBS, open Tools > WebSocket Server Settings, turn on Enable WebSocket server, then click Show Connect Info. Copy the address, port and password here." />
+                <views:ObsPanel />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:StreamlabsSettings}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
+                <TextBlock Text="How it connects" Style="{StaticResource SectionTitle}" />
+                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                           Text="Streamlabs Desktop must run on this PC. Cuetra talks to it directly, so there is nothing to set up in Streamlabs and no password. If Streamlabs is closed, Cuetra waits and connects as soon as you open it." />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:MeldSettings}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionCard}" />
+                <TextBlock Text="How it connects" Style="{StaticResource SectionTitle}" />
+                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                           Text="Meld Studio must run on this PC. It listens on port 13376 and needs no password. If Meld Studio is closed, Cuetra waits and connects as soon as you open it." />
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -2563,10 +2612,6 @@
             <StackPanel Margin="24,18,24,24">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-                <TextBlock Text="OBS Studio" Style="{StaticResource SectionTitle}" />
-                <Border Style="{StaticResource SettingRow}">
-                    <views:ObsPanel DataContext="{Binding Obs}" />
-                </Border>
                 <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>

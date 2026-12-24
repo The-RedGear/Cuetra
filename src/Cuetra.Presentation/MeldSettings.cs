@@ -8,32 +8,37 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
-public sealed class MeldSettings : PageViewModel, IAsyncDisposable
+public sealed class MeldSettings : PageViewModel, IConnectionPage, IAsyncDisposable
 {
     public override string Title => "Meld Studio";
-    public override string Subtitle => "Open Meld Studio on this computer. Cuetra reacts to scene, streaming and recording changes and can switch scenes, show or hide layers, mute tracks, and toggle recording and streaming. Meld Studio listens on port 13376.";
+    public override string Subtitle => "Switch scenes, show and hide layers, mute tracks and toggle recording and streaming from recipes, and react when they change in Meld Studio.";
     readonly ShowHost host;
     readonly string file;
     readonly Uri endpoint;
     readonly CancellationTokenSource stop = new();
     readonly SemaphoreSlim changes = new(1);
     Task? loop;
-    string status = "Off";
-    public string Status { get => status; private set => Set(ref status, value); }
-    public RelayCommand Connect { get; }
-    public RelayCommand Disconnect { get; }
+    public PlatformStatus Connection { get; } = new("Meld Studio");
+    public System.Windows.Input.ICommand Connect { get; }
+    public System.Windows.Input.ICommand Disconnect { get; }
+    string Where => $"This PC, port {endpoint.Port}";
     public MeldSettings(ShowHost host, int port = 13376)
     {
         this.host = host;
         endpoint = new($"ws://127.0.0.1:{port}/");
         file = Path.Combine(host.Paths.Connections, "meld.json");
-        Connect = new(() => _ = EnableAsync(true));
-        Disconnect = new(() => _ = EnableAsync(false));
+        Connect = new AsyncCommand(() => EnableAsync(true), ex => Problem("Cannot connect: " + ex.Message));
+        Disconnect = new AsyncCommand(() => EnableAsync(false), ex => Problem("Cannot disconnect: " + ex.Message));
     }
     public void Start()
     {
         try { if (AtomicFile.ReadJson<bool>(file)) _ = EnableAsync(true); }
-        catch (Exception ex) { host.Activity.Error("meld", ex.Message); }
+        catch (Exception ex) { Problem("Cannot read Connections/meld.json. Fix or delete the file, then press Connect. " + ex.Message); }
+    }
+    void Problem(string message)
+    {
+        Connection.SetProblem(message, Where);
+        host.Activity.Error("meld", message);
     }
     public async Task EnableAsync(bool enabled)
     {
@@ -49,7 +54,7 @@ public sealed class MeldSettings : PageViewModel, IAsyncDisposable
                 loop = Task.Run(() => Run(active.Token));
             }
         }
-        catch (Exception ex) { host.Activity.Error("meld", ex.Message); }
+        catch (Exception ex) { Problem("Cannot save the Meld Studio setting. Check UserData access. " + ex.Message); }
         finally { changes.Release(); }
     }
     CancellationTokenSource? active;
@@ -60,7 +65,7 @@ public sealed class MeldSettings : PageViewModel, IAsyncDisposable
         active?.Dispose();
         active = null;
         loop = null;
-        Status = "Off";
+        Connection.SetOff();
     }
     public async ValueTask DisposeAsync()
     {
@@ -73,12 +78,13 @@ public sealed class MeldSettings : PageViewModel, IAsyncDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            Status = "Connecting...";
+            Connection.SetConnecting(Where);
             try { await Session(ct); }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                Status = "Check Meld Studio. Retrying in 3 seconds.";
-                host.Activity.Error("meld", Status + " " + ex.Message);
+                const string message = "Cannot reach Meld Studio. Open it on this PC. Cuetra keeps trying every 3 seconds.";
+                Connection.SetProblem(message, Where);
+                host.Activity.Error("meld", message + " (" + ex.Message + ")");
                 try { await Task.Delay(3000, ct); } catch (OperationCanceledException) { return; }
             }
             catch (Exception) when (ct.IsCancellationRequested) { return; }
@@ -208,7 +214,7 @@ public sealed class MeldSettings : PageViewModel, IAsyncDisposable
                 default: throw new StepException($"Meld Studio cannot run {kind}.");
             }
         };
-        Status = "Connected";
+        Connection.SetConnected(Where);
         host.Activity.Info("meld", "Connected to Meld Studio.");
         try
         {

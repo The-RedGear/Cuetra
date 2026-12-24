@@ -4,7 +4,7 @@ Windows tests now close Cuetra before reopening saved recipe sorting, category i
 
 The only status document for Cuetra. Updated in the same change as the code. "Works" means it runs end to end and has tests.
 
-Last updated: 23 December 2026. Streamlabs Desktop and Meld Studio now fire all their triggers live and have scene, source or layer, audio and output steps.
+Last updated: 23 December 2026. Design system slice 1: one connection page layout for OBS, Streamlabs Desktop and Meld Studio, connection status on the Platforms page and in the top bar, shared form styles. See PLAN.md for the rest of the overhaul.
 
 OBS WebSocket v5: all nine catalogue triggers including generic and vendor events. Steps control scenes, sources, mute, filters, recording and streaming. Simulation sends no commands. Tested against a local socket server, not a live OBS installation. See obs.md.
 
@@ -22,7 +22,11 @@ Platforms > Streamlabs Desktop: local pipe with reconnect. All 7 Streamlabs Desk
 
 Services > Browser alerts provides a local browser source URL and test button. Use overlay.alert in recipes. Key Press triggers register Windows shortcuts. Covered by OverlayTests and HotkeyTests. Physical shortcut activation still needs a Windows check.
 
-Platforms > OBS Studio and Settings share one OBS connection. Window > Platforms and connections opens the platform chooser instead of going straight to Twitch. Covered by PresentationTests.
+Connection pages (OBS Studio, Streamlabs Desktop, Meld Studio) all look and work the same: a status card that says Off, Connecting, Connected or Problem, where it is connected (address, OBS version), what went wrong in plain words (for OBS, a wrong password is named as such), and Connect, Reconnect and Disconnect. Connect saves the settings and reconnects after a restart; Disconnect stays off after a restart. The OBS password is saved only through SecretStore and only when you press Connect. Settings no longer has its own copy of the OBS form. Covered by PlatformStatusTests, ObsTests and StreamlabsPipeTests.
+
+Platforms page shows each platform's status on its row, in the same order as the sidebar (Twitch, OBS, Streamlabs, Meld). The top bar sums up every platform that is on: "OBS Studio connected", "Twitch: read only", "OBS Studio: problem" in red. Platforms that are off are left out. Covered by PlatformStatusTests.
+
+Design system so far: field label, field hint and themed password box styles (Controls.xaml), icon buttons and sidebar entries have names for screen readers, page changes take 90 ms and never show a blank page, trigger summaries and command names in Recipes use normal text color instead of the accent. Window > Platforms and connections opens the platform chooser.
 
 Queues: use Pause all queues or Resume all queues above the list or by right-clicking a queue. Running recipes continue and Always Run still works. Tested in EditorDialogTests.
 
@@ -94,6 +98,7 @@ In rough priority order. Each becomes a slice when it is started, not before.
 
 1. YouTube, Kick, Streamlabs, StreamElements, Elgato and remaining triggers in docs/streamerbot-triggers.md. Twitch still missing: whispers, guest star, custom power ups, emote add-ons (BTTV, 7TV), untimeouts, blocked terms, upcoming ads, present viewers. Twitch pages for rewards, polls and predictions.
 2. Verify OBS Studio, Streamlabs Desktop and Meld Studio against real installations (all three are tested against local fakes only). Expand the remaining controls: OBS media and transitions, Streamlabs replay buffer, Meld effects, gain, monitoring, staged scenes and commands like screenshot and clip.
+2b. Move the Twitch page onto the shared connection card (its status already shows on Platforms and in the top bar). Planned in PLAN.md slice 2.
 3. Add browser source testing to top-bar Simulate.
 4. Verify viewer profiles with live platform accounts.
 5. Rewards with the Twitch Channel Points or internal currency toggle.

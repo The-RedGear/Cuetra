@@ -75,7 +75,9 @@ Cuetra should be a better Streamer.bot: Streamer.bot is essential but updates sl
 
 Done in December 2026: OBS WebSocket v5, Streamlabs Desktop and Meld Studio connections. All their triggers fire live (9 OBS, 7 Streamlabs, 8 Meld), with steps for scenes, sources or layers, audio and recording and streaming. None of them has been tried against the real app yet; see STATUS.md "Not built yet" item 2.
 
-Agreed next step: write a concrete plan, reviewed by the owner before building, covering (1) a UI overhaul, (2) a gap list against Streamer.bot's sub-actions, triggers and settings, plus options Streamer.bot lacks, and (3) a design for running Cuetra across two PCs and remote PCs. Then build it one tested slice at a time. Still queued after that: the services you log into (YouTube, Kick, StreamElements, Streamlabs, Ko-fi) and the remaining Twitch gaps (whispers, guest star, custom power ups, BTTV and 7TV emotes, untimeouts).
+The plan is written: `docs/PLAN.md`. The owner chose "design system first". Slice 1 is done (shared connection page and status, Platforms and top-bar status, form styles); see STATUS.md. The Twitch page itself is not on the connection card yet. Next is slice 2 in PLAN.md (navigation and Home). Open questions in PLAN.md section 7: which PC runs Cuetra in a two-PC setup, and auto-save with Undo or an explicit Save.
+
+Original brief for the plan: covering (1) a UI overhaul, (2) a gap list against Streamer.bot's sub-actions, triggers and settings, plus options Streamer.bot lacks, and (3) a design for running Cuetra across two PCs and remote PCs. Then build it one tested slice at a time. Still queued after that: the services you log into (YouTube, Kick, StreamElements, Streamlabs, Ko-fi) and the remaining Twitch gaps (whispers, guest star, custom power ups, BTTV and 7TV emotes, untimeouts).
 
 Also on the list (see STATUS.md "Not built yet"): browser-source overlay testing from the top-bar Simulate button, Twitch pages for rewards, polls and predictions, TTS, Stream Deck plugin, an Execute C# code step, and more Streamer.bot sub-actions.
 

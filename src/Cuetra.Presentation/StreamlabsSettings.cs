@@ -12,18 +12,19 @@ namespace Cuetra.Presentation;
 /// Streamlabs Desktop on this PC, through its documented JSON-RPC named pipe "slobs".
 /// Follows scene, streaming and recording changes and runs the slobs.* steps.
 /// </summary>
-public sealed class StreamlabsSettings : PageViewModel, IAsyncDisposable
+public sealed class StreamlabsSettings : PageViewModel, IConnectionPage, IAsyncDisposable
 {
     public override string Title => "Streamlabs Desktop";
-    public override string Subtitle => "Open Streamlabs Desktop on this PC. Cuetra reacts to scene, streaming and recording changes and can switch scenes, show or hide sources, mute audio, and start or stop recording and streaming.";
+    public override string Subtitle => "Switch scenes, show and hide sources, mute audio and start or stop recording and streaming from recipes, and react when they change in Streamlabs Desktop.";
     readonly ShowHost host;
     readonly string file, pipe;
     CancellationTokenSource? stop;
     Task? worker;
-    string status = "Off";
-    public string Status { get => status; private set => Set(ref status, value); }
-    public bool Enabled { get; set; }
-    public AsyncCommand Apply { get; }
+    public PlatformStatus Connection { get; } = new("Streamlabs Desktop");
+    /// <summary>Remembered: connect again when Cuetra starts.</summary>
+    public bool Enabled { get; private set; }
+    public System.Windows.Input.ICommand Connect { get; }
+    public System.Windows.Input.ICommand Disconnect { get; }
 
     public StreamlabsSettings(ShowHost host, string pipe = "slobs")
     {
@@ -31,39 +32,67 @@ public sealed class StreamlabsSettings : PageViewModel, IAsyncDisposable
         this.pipe = pipe;
         file = Path.Combine(host.Paths.Connections, "slobs.json");
         try { Enabled = File.Exists(file) && AtomicFile.ReadJson<bool>(file); }
-        catch (Exception) { Error("Check Connections/slobs.json. Cannot read settings."); }
-        Apply = new AsyncCommand(async _ => {
-            AtomicFile.WriteJson(file, Enabled);
-            await DisposeAsync();
-            Start();
-        }, _ => Error("Cannot apply settings. Check UserData access."));
+        catch (Exception) { Error("Cannot read Connections/slobs.json. Fix or delete the file, then press Connect."); }
+        Connect = new AsyncCommand(ConnectAsync, ex => Error("Cannot connect: " + ex.Message));
+        Disconnect = new AsyncCommand(DisconnectAsync, ex => Error("Cannot disconnect: " + ex.Message));
     }
-    void Error(string text) => host.Activity.Error("slobs", Status = text);
+    void Error(string text)
+    {
+        Connection.SetProblem(text, "This PC");
+        host.Activity.Error("slobs", text);
+    }
+
+    /// <summary>Connects and keeps reconnecting, also after a restart.</summary>
+    public async Task ConnectAsync()
+    {
+        Enabled = true;
+        AtomicFile.WriteJson(file, true);
+        await StopAsync();
+        Start();
+    }
+
+    /// <summary>Stops and stays off after a restart.</summary>
+    public async Task DisconnectAsync()
+    {
+        Enabled = false;
+        AtomicFile.WriteJson(file, false);
+        await StopAsync();
+    }
+
     internal void Start()
     {
         if (!Enabled || stop != null) return;
         stop = new();
         var ct = stop.Token;
-        Status = "Connecting...";
+        Connection.SetConnecting("This PC");
         worker = Task.Run(async () => {
             while (!ct.IsCancellationRequested)
             {
                 try { await Listen(ct); }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
-                { Error($"Open Streamlabs Desktop. Retrying in 3 seconds ({ex.GetType().Name})."); }
+                {
+                    Error(ex is TimeoutException
+                        ? "Cannot find Streamlabs Desktop. Open it on this PC. Cuetra keeps trying every 3 seconds."
+                        : $"Streamlabs Desktop stopped answering ({ex.GetType().Name}). Cuetra keeps trying every 3 seconds.");
+                }
                 catch (Exception) when (ct.IsCancellationRequested) { return; }
                 try { await Task.Delay(3000, ct); } catch (OperationCanceledException) { return; }
             }
         });
     }
-    public async ValueTask DisposeAsync()
+
+    async Task StopAsync()
     {
         stop?.Cancel();
         if (worker != null) await worker.ConfigureAwait(false);
         stop?.Dispose();
         stop = null;
-        Status = "Off";
+        worker = null;
+        Connection.SetOff();
     }
+
+    public ValueTask DisposeAsync() => new(StopAsync());
+
     Task Emit(string type, string? scene = null)
     {
         Dictionary<string, object?> data = new() { ["sd.id"] = "default", ["sd.name"] = Title, ["sd.host"] = "localhost" };
@@ -160,7 +189,7 @@ public sealed class StreamlabsSettings : PageViewModel, IAsyncDisposable
                 finally { gate.Release(); }
             };
 
-            Status = "Connected";
+            Connection.SetConnected("This PC");
             host.Activity.Info("slobs", "Connected to Streamlabs Desktop.");
             await Emit("connected");
             await foreach (var ev in events.Reader.ReadAllAsync(life.Token))
@@ -189,7 +218,7 @@ public sealed class StreamlabsSettings : PageViewModel, IAsyncDisposable
             life.Cancel();
             foreach (var reply in pending.Values) reply.TrySetCanceled();
             try { await reading; } catch (Exception) { }
-            if (Status == "Connected")
+            if (Connection.Phase == ConnectionPhase.Connected)
             {
                 host.Activity.Info("slobs", "Disconnected from Streamlabs Desktop.");
                 await Emit("disconnected");

@@ -37,8 +37,9 @@ public class ObsTests
             Assert.Equal(type, ev.Type);
             return ev;
         }
-        await using var settings = new ObsSettings(host) { Enabled = true, Port = port.ToString() };
-        await settings.ApplyAsync("private-test");
+        await using var settings = new ObsSettings(host) { Port = port.ToString() };
+        await settings.ConnectAsync("private-test");
+        Assert.True(settings.HasSavedPassword);
         Assert.DoesNotContain("private-test", File.ReadAllText(Path.Combine(temp.Paths.Connections, "obs.json")));
         Assert.Equal(port.ToString(), new ObsSettings(host).Port);
         static string Hash(string s) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
@@ -106,10 +107,13 @@ public class ObsTests
                 await Expect("event");
                 await Expect(prefix + "-stopped");
             }
+            Assert.Equal(ConnectionPhase.Connected, settings.Connection.Phase);
+            Assert.Equal($"127.0.0.1:{port}, OBS 31", settings.Connection.Detail);
             if (attempt == 0) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
-            else { settings.Enabled = false; await settings.ApplyAsync(""); }
+            else await settings.DisconnectAsync();
             await Expect("disconnected");
         }
-        Assert.Equal("Off", settings.Status);
+        Assert.Equal(ConnectionPhase.Off, settings.Connection.Phase);
+        Assert.False(new ObsSettings(host).Enabled);
     }
 }

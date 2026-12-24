@@ -1,22 +1,32 @@
+using System.Windows.Input;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
-public sealed class ObsSettings : PageViewModel, IAsyncDisposable
+/// <summary>Platforms > OBS Studio. Connect saves the settings and keeps OBS connected, also after a restart.</summary>
+public sealed class ObsSettings : PageViewModel, IConnectionPage, IAsyncDisposable
 {
     public override string Title => "OBS Studio";
-    public override string Subtitle => "In OBS, open Tools > WebSocket Server Settings and enable the server. Enter its port and password below.";
+    public override string Subtitle => "Switch scenes, show and hide sources, mute audio and start or stop recording and streaming from recipes, and react when they change in OBS.";
     sealed record Options(string Host, int Port, bool Enabled);
     readonly ShowHost _host;
     readonly string _file;
     CancellationTokenSource? _stop;
     Task _loop = Task.CompletedTask;
-    string _status = "Off";
-    public string Status { get => _status; private set => Set(ref _status, value); }
-    public string Host { get; set; } = "127.0.0.1";
-    public string Port { get; set; } = "4455";
-    public bool Enabled { get; set; }
+    string _hostName = "127.0.0.1", _port = "4455";
+
+    public PlatformStatus Connection { get; } = new("OBS Studio");
+    public string Host { get => _hostName; set => Set(ref _hostName, value.Trim()); }
+    public string Port { get => _port; set => Set(ref _port, value.Trim()); }
+    /// <summary>Remembered: connect again when Cuetra starts.</summary>
+    public bool Enabled { get; private set; }
+    /// <summary>What the password box holds. The view copies it here; it is never saved anywhere but SecretStore.</summary>
+    public string PendingPassword { get; set; } = "";
+    public bool HasSavedPassword => _host.Secrets.Load("obs") is { Length: > 0 };
+    public string PasswordHint => HasSavedPassword ? "A password is saved. Leave this empty to keep it." : "From OBS: Tools > WebSocket Server Settings > Show Connect Info.";
+    public ICommand Connect { get; }
+    public ICommand Disconnect { get; }
 
     public ObsSettings(ShowHost host)
     {
@@ -25,56 +35,67 @@ public sealed class ObsSettings : PageViewModel, IAsyncDisposable
         try
         {
             if (AtomicFile.ReadJson<Options>(_file) is { } saved)
-                (Host, Port, Enabled) = (saved.Host, saved.Port.ToString(), saved.Enabled);
+                (_hostName, _port, Enabled) = (saved.Host, saved.Port.ToString(), saved.Enabled);
         }
-        catch (Exception) { Error("Cannot read Connections/obs.json. Check the file."); }
+        catch (Exception) { Problem("Cannot read Connections/obs.json. Fix or delete the file, then press Connect."); }
+        Connect = new AsyncCommand(() => ConnectAsync(PendingPassword), ex => Problem("Cannot connect: " + ex.Message));
+        Disconnect = new AsyncCommand(DisconnectAsync, ex => Problem("Cannot disconnect: " + ex.Message));
     }
 
-    void Error(string message)
+    void Problem(string message)
     {
-        Status = message;
+        Connection.SetProblem(message);
         _host.Activity.Error("obs", message);
     }
 
-    Uri Endpoint()
+    bool TryEndpoint(out Uri endpoint)
     {
-        if (Uri.CheckHostName(Host) == UriHostNameType.Unknown || !int.TryParse(Port, out var port) || port is < 1 or > 65535)
-            throw new ArgumentException();
-        return new UriBuilder("ws", Host, port).Uri;
+        endpoint = null!;
+        if (Uri.CheckHostName(Host) == UriHostNameType.Unknown) { Problem("Enter the address of the PC running OBS, like 127.0.0.1 for this PC or 192.168.1.20 for another one."); return false; }
+        if (!int.TryParse(Port, out var port) || port is < 1 or > 65535) { Problem("Enter the port from OBS's WebSocket Server Settings, usually 4455."); return false; }
+        endpoint = new UriBuilder("ws", Host, port).Uri;
+        return true;
     }
 
     internal void Start()
     {
-        if (!Enabled || _stop != null) return;
-        try
-        {
-            var client = new ObsConnection(_host, Endpoint(), _host.Secrets.Load("obs") ?? "", text => Status = text);
-            var stop = _stop = new CancellationTokenSource();
-            Status = "Connecting...";
-            _loop = Task.Run(() => client.RunAsync(stop.Token));
-        }
-        catch (Exception) { Error("Cannot connect. Check OBS host, port and saved password."); }
+        if (!Enabled || _stop != null || !TryEndpoint(out var endpoint)) return;
+        var client = new ObsConnection(_host, endpoint, _host.Secrets.Load("obs") ?? "", Connection);
+        var stop = _stop = new CancellationTokenSource();
+        Connection.SetConnecting($"{endpoint.Host}:{endpoint.Port}");
+        _loop = Task.Run(() => client.RunAsync(stop.Token));
     }
 
-    public async Task ApplyAsync(string password)
+    /// <summary>Saves host, port and (if given) the password, then connects and keeps reconnecting.</summary>
+    public async Task ConnectAsync(string? password = null)
     {
-        try
-        {
-            var endpoint = Endpoint();
-            if (password.Length > 0) _host.Secrets.Save("obs", password);
-            AtomicFile.WriteJson(_file, new Options(Host, endpoint.Port, Enabled));
-            await DisposeAsync();
-            Start();
-        }
-        catch (Exception) { Error("Cannot save OBS settings. Check host, port and UserData access."); }
+        if (!TryEndpoint(out var endpoint)) return;
+        if (!string.IsNullOrEmpty(password)) _host.Secrets.Save("obs", password);
+        PendingPassword = "";
+        Enabled = true;
+        AtomicFile.WriteJson(_file, new Options(Host, endpoint.Port, true));
+        Raise(nameof(HasSavedPassword));
+        Raise(nameof(PasswordHint));
+        await StopAsync();
+        Start();
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>Stops the connection and stays off after a restart.</summary>
+    public async Task DisconnectAsync()
+    {
+        Enabled = false;
+        if (TryEndpoint(out var endpoint)) AtomicFile.WriteJson(_file, new Options(Host, endpoint.Port, false));
+        await StopAsync();
+    }
+
+    async Task StopAsync()
     {
         _stop?.Cancel();
         await _loop.ConfigureAwait(false);
         _stop?.Dispose();
         _stop = null;
-        Status = "Off";
+        Connection.SetOff();
     }
+
+    public ValueTask DisposeAsync() => new(StopAsync());
 }
