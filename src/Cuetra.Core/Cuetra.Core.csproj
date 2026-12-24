@@ -12,5 +12,7 @@
     <EmbeddedResource Include="Hosting\StreamerBotNames.tsv" LogicalName="Cuetra.Core.Hosting.StreamerBotNames.tsv" />
     <!-- Every Streamer.bot trigger, for the Add trigger list, Simulate and imports. -->
     <EmbeddedResource Include="Recipes\Triggers.tsv" LogicalName="Cuetra.Core.Recipes.Triggers.tsv" />
+    <!-- The Python side of the script contract, sent to Python with -c for every Run Python step. -->
+    <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.py" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.py" />
   </ItemGroup>
 </Project>

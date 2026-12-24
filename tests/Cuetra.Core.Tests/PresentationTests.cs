@@ -117,12 +117,12 @@ public class PresentationTests
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Commands", "Timers", "Queues", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Currencies", "First Words" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
             // Connections come in two kinds, labelled the same in the tabs and on the overview.
-            Assert.Equal(new[] { null, "Platforms", "Services", null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            Assert.Equal(new[] { null, "Platforms", "Services", null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<HubViewModel>(shell.Current);
             Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);
@@ -265,9 +265,10 @@ public class PresentationTests
 
             await Until(() => shell.Chat.Messages.Any(m => m.IsSelf && m.Text == "Hi Viewer, welcome in!"));
             Assert.Equal("", shell.Chat.Draft);
-            await Until(() => shell.Activity.Visible.Any(r => r.Headline.Contains("Done Say hello")));
-            var done = shell.Activity.Visible.First(r => r.Headline.Contains("Done Say hello"));
-            Assert.Equal("Recipe finished", done.Kind);
+            // Read the row inside Until: Activity may still be adding rows, and a read that collides is retried.
+            FeedItem? done = null;
+            await Until(() => (done = shell.Activity.Visible.FirstOrDefault(r => r.Headline.Contains("Done Say hello"))) is not null);
+            Assert.Equal("Recipe finished", done!.Kind);
             Assert.Equal("Recipes", done.Group);
         }
     }

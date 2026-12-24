@@ -60,6 +60,9 @@
                         </TextBlock.Style>
                     </TextBlock>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Right" Content="{Binding ShowStepText}" ToolTip="{Binding ShowStepTip}" Style="{StaticResource LinkButton}" FontSize="12" Margin="12,0,0,0"
+                            VerticalAlignment="Center" Visibility="{Binding CanShowStep, Converter={StaticResource BoolToVisible}}"
+                            Command="{Binding DataContext.Activity.ShowStep, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
                     <TextBlock Text="{Binding Headline}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Tag="{Binding Level}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
@@ -270,13 +273,14 @@
                             <Button Style="{StaticResource FlatButton}" Content="Clear" Command="{Binding Clear}" Height="26" FontSize="12.5" />
                             <Button Style="{StaticResource FlatButton}" Content="Logs" Command="{Binding OpenLogs}" Height="26" FontSize="12.5" ToolTip="Open the daily log files" />
                         </StackPanel>
-                        <ListBox DockPanel.Dock="Left" Style="{StaticResource SegmentList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
-                                 Margin="10,6,0,0" Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}" />
+                        <ListBox DockPanel.Dock="Left" Style="{StaticResource TabStripList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
+                                 Margin="16,0,0,0" VerticalAlignment="Stretch" Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}" />
+                        <!-- Closed only. The window's state, not the line's: the line is this presenter's DataContext. -->
                         <ContentPresenter Content="{Binding Activity.Latest}" ContentTemplate="{StaticResource ActivityLine}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                          Visibility="{Binding ActivityOpen, Converter={StaticResource InverseBoolToVisible}}" />
+                                          Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisible}}" />
                     </DockPanel>
                 </Border>
-                <Border Grid.Row="3" Height="240" Background="{DynamicResource ContentBrush}" Padding="16,4,12,8"
+                <Border Grid.Row="3" Height="240" Background="{DynamicResource ContentBrush}" Padding="14,8,14,10"
                         Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}">
                     <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -286,7 +290,16 @@
                                 <Setter Property="views:RowMenu.Enabled" Value="True" />
                                 <Setter Property="Template">
                                     <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="10,5,10,5">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>
                             </Style>

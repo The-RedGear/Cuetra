@@ -97,4 +97,7 @@ public interface IShellServices
 
     /// <summary>Shows a modal dialog and returns when it closes. Check dialog.Accepted afterwards.</summary>
     void ShowDialog(DialogViewModel dialog);
+
+    /// <summary>Opens a code file in VS Code, or the app Windows uses for it. Returns what was used, for the status line.</summary>
+    string OpenCodeFile(string path) => throw new NotSupportedException("Opening files is not available here.");
 }

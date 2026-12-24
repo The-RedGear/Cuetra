@@ -35,4 +35,13 @@
         <GradientStop Color="#F1E6EE" Offset="0.55" />
         <GradientStop Color="#E3EAF3" Offset="1" />
     </LinearGradientBrush>
+
+    <!-- WPF's own selection colors. Lists and grids fall back to these when a selected row is not
+         focused, and their default is black text, unreadable in dark mode. Keep them in step with
+         TextBrush and SelectedRowBrush above. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#1D191B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#1D191B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#FBE0D8" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E0482A" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#1D191B" />
 </ResourceDictionary>

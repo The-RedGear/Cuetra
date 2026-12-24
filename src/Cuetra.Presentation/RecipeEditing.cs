@@ -93,6 +93,10 @@ public sealed class StepItem : IHasMenu
     public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
     public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step);
     public bool Enabled => Step?.Enabled ?? Owner?.Enabled ?? true;
+
+    /// <summary>This is the step the recipe's last failed run stopped at: the outline draws it in red.</summary>
+    public bool IsFailed => Step is not null && _page.IsFailedStep(Step);
+    public string FailureText => IsFailed && _page.SelectedFailure is { } f ? RecipesViewModel.FailureLine(f) : "";
     public RelayCommand EditCommand => new(() => { if (Step is not null) _page.EditStep(this); else if (CanFold) _page.ToggleStep(this); });
     public RelayCommand Toggle => new(() => _page.ToggleStep(this));
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.StepMenu(this);
@@ -273,6 +277,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
 
     void ShowDetails()
     {
+        _shownFailure = SelectedFailure;
         Triggers.Clear();
         Steps.Clear();
         var keep = _selectedScenario?.Name;
@@ -344,29 +349,110 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
 
     // ------------------------------------------------------------------ menus
 
-    /// <summary>Add > Chat > Send message, and so on: one submenu per category.</summary>
-    static MenuEntry[] StepAddMenu(Action<StepInfo> pick) =>
-        Catalog.Steps.GroupBy(s => s.Category)
-            .Select(g => MenuEntry.Sub(g.Key, null, g.Select(s => MenuEntry.Do(s.Title, () => pick(s))).ToArray()))
-            .ToArray();
+    RecentSteps? _recent;
+    RecentSteps Recent => _recent ??= new RecentSteps(Path.Combine(_s.Host.Paths.Root, "recent-steps.json"));
 
     /// <summary>
-    /// Add > area > group > trigger, like Streamer.bot's menu (Twitch > Ads > Ad Run). Triggers Cuetra does
-    /// not receive live yet say so, so nobody counts on one firing during a show.
+    /// Add > Twitch > Moderation > Timeout viewer: a search box, the last steps added, then one submenu
+    /// per area and, in the bigger areas, one per group. Catalog.Places decides the layout.
     /// </summary>
-    static MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick)
+    MenuEntry[] StepAddMenu(Action<StepInfo> pick)
     {
-        MenuEntry Item(TriggerInfo t) => MenuEntry.Do(t.Live ? t.Title : t.Title + "  (simulate only)", () => pick(t));
-        return Catalog.Triggers.GroupBy(t => t.Category)
-            .Select(area =>
+        void Pick(StepInfo s) => pick(s);
+        MenuEntry Item(StepInfo s) => MenuEntry.Do(s.Title, () => Pick(s));
+
+        var menu = new List<MenuEntry>
+        {
+            MenuEntry.Search("Search steps", text =>
             {
-                var loose = area.Where(t => t.Group is null).Select(Item);
-                var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
-                    .Select(g => MenuEntry.Sub(g.Key, null, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
-                return MenuEntry.Sub(area.Key, null, loose.Concat(groups).ToArray());
-            })
-            .ToArray();
+                var hits = Catalog.SearchSteps(text).Take(12).Select(s => MenuEntry.Do($"{s.Title}   {s.Category}{(s.Group is null ? "" : " > " + s.Group)}", () => Pick(s))).ToArray();
+                return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No steps match. Try fewer words.") };
+            }),
+        };
+        var recent = Recent.Kinds.Select(Catalog.Step).OfType<StepInfo>().ToList();
+        if (recent.Count > 0)
+        {
+            menu.Add(MenuEntry.Separator);
+            menu.Add(MenuEntry.Label("Recent"));
+            menu.AddRange(recent.Select(Item));
+        }
+        menu.Add(MenuEntry.Separator);
+        foreach (var area in Catalog.Steps.GroupBy(s => s.Category))
+        {
+            var loose = area.Where(s => s.Group is null).Select(Item);
+            var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
+            menu.Add(MenuEntry.Sub(area.Key, AreaGlyph(area.Key), loose.Concat(groups).ToArray()));
+        }
+        return menu.ToArray();
     }
+
+    static string? AreaGlyph(string area) => area switch
+    {
+        "Flow" => Glyphs.Command,
+        "Chat" => Glyphs.Chat,
+        "Variables" => Glyphs.Variables,
+        "Text and math" => Glyphs.Data,
+        "Points and timers" => Glyphs.Coin,
+        "Twitch" => Glyphs.Twitch,
+        "Streaming apps" => Glyphs.Services,
+        "Sound and overlays" => Glyphs.Play,
+        "Code" => Glyphs.Console,
+        _ => null,
+    };
+
+    RecentSteps RecentTriggers => _recentTriggers ??= new RecentSteps(Path.Combine(_s.Host.Paths.Root, "recent-triggers.json"));
+    RecentSteps? _recentTriggers;
+
+    /// <summary>
+    /// Laid out like the step Add menu: a search box, the last triggers added, then one submenu per area
+    /// (Twitch > Raid > Raid Start). Triggers Cuetra does not receive live yet say so, so nobody counts on
+    /// one firing during a show.
+    /// </summary>
+    MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick)
+    {
+        void Pick(TriggerInfo t) { RecentTriggers.Used(t.Id); pick(t); }
+        string Title(TriggerInfo t) => t.Live ? t.Title : t.Title + "  (simulate only)";
+        MenuEntry Item(TriggerInfo t) => MenuEntry.Do(Title(t), () => Pick(t));
+        string Where(TriggerInfo t) => t.Group is null ? t.Category : $"{t.Category} > {t.Group}";
+
+        var menu = new List<MenuEntry>
+        {
+            MenuEntry.Search("Search triggers", text =>
+            {
+                var hits = Catalog.SearchTriggers(text).Take(12).Select(t => MenuEntry.Do($"{Title(t)}   {Where(t)}", () => Pick(t))).ToArray();
+                return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
+            }),
+        };
+        var recent = RecentTriggers.Kinds.Select(id => Catalog.Triggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().ToList();
+        if (recent.Count > 0)
+        {
+            menu.Add(MenuEntry.Separator);
+            menu.Add(MenuEntry.Label("Recent"));
+            menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
+        }
+        menu.Add(MenuEntry.Separator);
+        foreach (var area in Catalog.Triggers.GroupBy(t => t.Category))
+        {
+            var loose = area.Where(t => t.Group is null).Select(Item);
+            var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
+                .Select(g => MenuEntry.Sub(g.Key, null, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
+            menu.Add(MenuEntry.Sub(area.Key, TriggerAreaGlyph(area.Key), loose.Concat(groups).ToArray()));
+        }
+        return menu.ToArray();
+    }
+
+    static string? TriggerAreaGlyph(string area) => area switch
+    {
+        "Core" => Glyphs.Command,
+        "Chat" => Glyphs.Chat,
+        "Twitch" or "YouTube" or "Kick" => Glyphs.Twitch,
+        "Cuetra" => Glyphs.Recipes,
+        "OBS Studio" or "Meld Studio" or "Streamlabs Desktop" => Glyphs.Live,
+        "Integrations" => Glyphs.Plug,
+        "Elgato" => Glyphs.Platforms,
+        "Custom" => Glyphs.Edit,
+        _ => null,
+    };
 
     internal IReadOnlyList<MenuEntry> TriggerMenu(TriggerItem item)
     {
@@ -459,6 +545,15 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
         if (info.Children == StepChildren.Inside) step.Steps = new();
 
         // Steps with nothing to fill in go straight in; the rest open their editor first.
+        if (Cuetra.Core.Recipes.Scripting.CodeSteps.IsCode(info.Kind))
+        {
+            if (OpenCodeEditor(info, step, into, index, isNew: true))
+            {
+                Recent.Used(info.Kind);
+                LastResult = $"Added {info.Title}.";
+            }
+            return;
+        }
         if (info.Args.Count > 0)
         {
             var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true);
@@ -467,20 +562,107 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus
             step = dialog.Result!;
         }
         ChangeSelected(_ => into.Insert(Math.Clamp(index, 0, into.Count), step));
+        Recent.Used(info.Kind);
         LastResult = $"Added {info.Title}.";
     }
 
     internal void EditStep(StepItem item)
     {
         if (item.Step is not { } step || Selected is null) return;
+        if (Cuetra.Core.Recipes.Scripting.CodeSteps.IsCode(step.Kind) && Catalog.Step(step.Kind) is { } codeInfo)
+        {
+            OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
+            return;
+        }
         var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
+        if (item.IsFailed) _s.Host.Runtime.ClearFailure(Selected.Id);
         ChangeSelected(_ =>
         {
             var at = item.Parent.IndexOf(step);
             if (at >= 0) item.Parent[at] = dialog.Result!;
         });
+    }
+
+    /// <summary>Lets tests check code without Python on the machine.</summary>
+    internal Func<string, CancellationToken, Task<Cuetra.Core.Recipes.Scripting.CodeProblem?>>? CodeChecker { get; set; }
+
+    /// <summary>
+    /// Opens the code editor. Its Save puts the step in the recipe at once and keeps the editor open,
+    /// like Streamer.bot; saving reloads the recipe, so the step is found again by its place in it.
+    /// Returns true when the step was saved at least once.
+    /// </summary>
+    bool OpenCodeEditor(StepInfo info, Step step, List<Step> into, int index, bool isNew)
+    {
+        var recipe = Selected!.Recipe;
+        var recipeId = recipe.Id;
+        var path = PathTo(recipe.Steps, into);
+        var at = isNew ? Math.Clamp(index, 0, into.Count) : index;
+        var placed = !isNew;
+        var saved = false;
+        var wasFailed = !isNew && IsFailedStep(step);
+
+        bool Put(Step s)
+        {
+            if (Items.FirstOrDefault(r => r.Id == recipeId) is not { } row || path is null) return false;
+            var ok = false;
+            Change(row, r =>
+            {
+                if (Resolve(r.Steps, path) is not { } list) return;
+                if (placed)
+                {
+                    if (at < 0 || at >= list.Count) return;
+                    list[at] = s;
+                }
+                else
+                {
+                    at = Math.Clamp(at, 0, list.Count);
+                    list.Insert(at, s);
+                    placed = true;
+                }
+                ok = true;
+            });
+            if (!ok) LastResult = "Could not save the code step: the recipe changed while the editor was open. Copy your code, close the editor and open the step again.";
+            saved |= ok;
+            if (ok && wasFailed) _s.Host.Runtime.ClearFailure(recipeId);
+            return ok;
+        }
+
+        var dialog = new CodeEditorDialog(info, step, recipe, _s.Host.Steps, _s.Host.Runtime, _s.Host.Paths.Root, isNew, CodeChecker)
+        {
+            SaveNow = Put,
+            FileFor = s => _s.Host.Store.Scripts?.PathOf(s.Arg("file")) is { } p && File.Exists(p) ? p : null,
+            OpenCodeFile = _ui.OpenCodeFile,
+        };
+        _ui.ShowDialog(dialog);
+        if (dialog.Accepted) Put(dialog.Result!);
+        return saved;
+    }
+
+    /// <summary>Where a step list sits in a recipe: the steps and branches to follow from the top.</summary>
+    static List<(int Index, string Slot)>? PathTo(List<Step> root, List<Step> target)
+    {
+        if (ReferenceEquals(root, target)) return new();
+        for (var i = 0; i < root.Count; i++)
+            foreach (var (slot, list) in new[] { ("then", root[i].Then), ("else", root[i].Else), ("steps", root[i].Steps) })
+                if (list is not null && PathTo(list, target) is { } found)
+                {
+                    found.Insert(0, (i, slot));
+                    return found;
+                }
+        return null;
+    }
+
+    static List<Step>? Resolve(List<Step> root, List<(int Index, string Slot)> path)
+    {
+        List<Step>? list = root;
+        foreach (var (i, slot) in path)
+        {
+            if (list is null || i >= list.Count) return null;
+            list = slot switch { "then" => list[i].Then, "else" => list[i].Else, _ => list[i].Steps };
+        }
+        return list;
     }
 
     void DeleteStep(StepItem item)
@@ -656,18 +838,90 @@ public sealed class ArgField : ObservableObject
         Spec = spec;
         _value = value ?? "";
         Choices = choices;
+        _useVariable = CanUseVariable && _value.Contains('%');
+        ToggleVariable = new RelayCommand(() => UseVariable = !UseVariable);
     }
+
+    bool _useVariable;
+
+    /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer || HasSlider;
+
+    // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
+
+    bool HasSlider => Spec.Kind == ArgKind.Number && Spec.Min is not null && Spec.Max is not null;
+    public bool IsSlider => HasSlider && !_useVariable;
+    public double SliderMin => Spec.Min ?? 0;
+    public double SliderMax => Spec.Max ?? 100;
+    public double SliderStep => Spec.Step;
+
+    public double SliderValue
+    {
+        get => double.TryParse(_value, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, SliderMin, SliderMax)
+            : double.TryParse(Spec.Default, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : SliderMin;
+        set => Value = (Math.Round(value / SliderStep) * SliderStep).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What the slider is at, in words: "5 min", "1 min 30 s", "45 s".</summary>
+    public string SliderText
+    {
+        get
+        {
+            var n = (int)SliderValue;
+            if (Spec.Unit != "seconds") return n.ToString(CultureInfo.InvariantCulture);
+            var (m, s) = (n / 60, n % 60);
+            return m == 0 ? $"{s} s" : s == 0 ? $"{m} min" : $"{m} min {s} s";
+        }
+    }
+
+    // ---- text with a length limit, like 500 characters for a chat message
+
+    public bool HasCounter => Spec.Max is not null && Spec.Kind is ArgKind.Text or ArgKind.LongText;
+    public string CounterText => $"{_value.Length} / {Spec.Max}";
+    public bool OverLimit => HasCounter && _value.Length > Spec.Max;
+
+    // ---- settings that only make sense while another switch is on (Pin for under Pin it)
+
+    Func<bool>? _shownWhen;
+    internal void ShowOnlyWhen(Func<bool> rule) { _shownWhen = rule; Raise(nameof(IsShown)); }
+    public bool IsShown => _shownWhen?.Invoke() ?? true;
+    internal void Recheck() => Raise(nameof(IsShown));
+    public RelayCommand ToggleVariable { get; }
+
+    public bool UseVariable
+    {
+        get => _useVariable;
+        set
+        {
+            if (!CanUseVariable || !Set(ref _useVariable, value)) return;
+            // Back to the switch or list: a variable it cannot show goes back to the default.
+            if (!value && _value.Contains('%')) Value = IsBool ? (Spec.Default ?? "false") : Spec.Default ?? "";
+            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch) }) Raise(n);
+        }
+    }
+
+    /// <summary>The switch shows on the label line, unless the setting is a variable now.</summary>
+    public bool ShowsSwitch => IsBool;
+    public string VariableTip => UseVariable ? "Back to the switch or list" : "Use a %variable% instead";
 
     public ArgSpec Spec { get; }
     public string Label => Spec.Required ? Spec.Label + " *" : Spec.Label;
     public string? Help => Spec.Help;
     public IReadOnlyList<string> Choices { get; }
-    public bool IsBool => Spec.Kind == ArgKind.Bool;
+    public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer;
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer && !_useVariable;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider;
 
-    public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(BoolValue)); } }
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            if (!Set(ref _value, value)) return;
+            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(CounterText), nameof(OverLimit) }) Raise(n);
+        }
+    }
 
     public bool BoolValue
     {
@@ -712,6 +966,14 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         })).ToList();
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
             Others.Add(new ArgRow(k, v));
+        // Pin for shows under Pin it, and hides again while Until the stream ends is on.
+        ArgField? Named(string? name) => name is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == name);
+        foreach (var f in Fields.Where(f => f.Spec.ShownWhen is not null || f.Spec.HiddenWhen is not null))
+        {
+            var (on, off) = (Named(f.Spec.ShownWhen), Named(f.Spec.HiddenWhen));
+            f.ShowOnlyWhen(() => (on is null || on.UseVariable || on.BoolValue) && (off is null || off.UseVariable || !off.BoolValue));
+            foreach (var c in new[] { on, off }.OfType<ArgField>()) c.PropertyChanged += (_, _) => f.Recheck();
+        }
         AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));
     }
 
@@ -744,6 +1006,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             if (f.Spec.Required && v.Length == 0) { Error = $"Fill in {f.Spec.Label}."; return false; }
             if (f.Spec.Kind == ArgKind.Number && v.Length > 0 && !v.Contains('%') && !decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
             { Error = $"{f.Spec.Label} must be a number (or a %variable%)."; return false; }
+            if (f.UseVariable && v.Length == 0) { Error = $"Type a %variable% for {f.Spec.Label}, or press {{x}} to go back."; return false; }
+            if (f.OverLimit && !f.Value.Contains('%')) { Error = $"{f.Spec.Label} is {f.Value.Length} characters. Twitch takes up to {f.Spec.Max}."; return false; }
             if (f.IsBool)
             {
                 var isDefaultTrue = f.Spec.Default == "true";
@@ -765,10 +1029,56 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     }
 }
 
+/// <summary>One event in the trigger editor's list: its plain name and where it comes from, never its code.</summary>
+public sealed record EventChoice(string Type, string Label, string Where)
+{
+    public override string ToString() => Label;
+}
+
 public sealed class TriggerEditorDialog : DialogViewModel
 {
     static readonly string[] EventTypeChoices = Catalog.Triggers.Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
         .Select(t => t.Type!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t == "*" ? "~" : t, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    /// <summary>
+    /// Every event, named as the catalogue names it ("Raid Cancelled"), with the areas that send it
+    /// ("OBS Studio, Meld Studio"). Sorted by area, then name, with the catch-all Any event last.
+    /// </summary>
+    static readonly EventChoice[] EventChoiceList = Catalog.Triggers
+        .Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
+        .GroupBy(t => t.Type!, StringComparer.OrdinalIgnoreCase)
+        .Select(g =>
+        {
+            var areas = g.Select(t => Area(t.Category)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var label = g.Select(t => Plain(t.Title, Area(t.Category))).OrderBy(l => l.Length).First();
+            return new EventChoice(g.Key, label, string.Join(", ", areas));
+        })
+        .OrderBy(c => c.Type == "*" ? 1 : 0)
+        .ThenBy(c => c.Where, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(c => c.Label, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    static string Area(string category) => category.Split('>', 2)[0].Trim();
+
+    /// <summary>"OBS Recording Started" under OBS Studio reads as "Recording Started": the area already says OBS.</summary>
+    static string Plain(string title, string area)
+    {
+        foreach (var prefix in new[] { area + " ", area.Split(' ')[0] + " " })
+            if (title.Length > prefix.Length + 2 && title.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return title[prefix.Length..];
+        return title;
+    }
+
+    /// <summary>The events to pick from. A type Cuetra does not list (written by hand) is kept, named by its code.</summary>
+    public IReadOnlyList<EventChoice> EventChoices =>
+        _type.Trim().Length == 0 || EventChoiceList.Any(c => string.Equals(c.Type, _type.Trim(), StringComparison.OrdinalIgnoreCase))
+            ? EventChoiceList
+            : EventChoiceList.Prepend(new EventChoice(_type.Trim(), _type.Trim(), "Not in Cuetra's list")).ToArray();
+
+    public EventChoice? SelectedEvent
+    {
+        get => EventChoices.FirstOrDefault(c => string.Equals(c.Type, _type.Trim(), StringComparison.OrdinalIgnoreCase));
+        set { if (value is not null) Type = value.Type; }
+    }
     static readonly string[] SourceChoices = new[] { "Any" }.Concat(Catalog.Triggers.Select(t => t.Source).OfType<string>()
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToArray();
     readonly Trigger _original;
@@ -863,7 +1173,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(SelectedEvent)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }

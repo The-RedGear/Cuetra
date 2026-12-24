@@ -42,7 +42,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         Auth = new TwitchAuth(_http, host.Secrets);
         Reader = new TwitchChatConnection(host.Activity, ircEndpoint);
         Writer = new TwitchChatConnection(host.Activity, ircEndpoint) { EchoSends = false };
-        _channel = new TwitchChannel(Reader, Writer);
+        _channel = new TwitchChannel(Reader, Writer, SendPinnedAsync);
         Settings = LoadSettings();
         ApplyBotLogins();
 
@@ -97,7 +97,29 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     /// <summary>What a sign-in asks for. The streamer's also lets EventSub listen and steps act; the bot only chats.</summary>
     public static IReadOnlyList<string> ScopesFor(TwitchRole role) =>
-        role == TwitchRole.Bot ? TwitchAuth.ChatScopes : TwitchAuth.ChatScopes.Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Distinct().ToArray();
+        role == TwitchRole.Bot
+            ? TwitchAuth.ChatScopes.Concat(PinScopes).ToArray()
+            : TwitchAuth.ChatScopes.Concat(PinScopes).Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Distinct().ToArray();
+
+    /// <summary>Send message with Pin it posts through Twitch's API and pins: either account may do it.</summary>
+    static readonly string[] PinScopes = { "user:write:chat", "moderator:manage:chat_messages" };
+
+    Task<SendResult> SendPinnedAsync(bool asBot, string channel, string text, string? replyTo, SendOptions options, CancellationToken ct)
+    {
+        var role = asBot ? TwitchRole.Bot : TwitchRole.Streamer;
+        TwitchAccount? Current() => asBot ? Bot : Streamer;
+        async Task<TwitchAccount> Account(bool renew, CancellationToken c)
+        {
+            var account = Current() ?? throw new Cuetra.Core.Recipes.StepException(asBot
+                ? "Pinning as the bot needs the bot signed in on Connections > Twitch."
+                : "Pinning as you needs you signed in on Connections > Twitch.");
+            if (renew && !await RenewAsync(role, c).ConfigureAwait(false))
+                throw new Cuetra.Core.Recipes.StepException("Twitch did not accept the sign-in and Cuetra could not renew it. Sign in again on Connections > Twitch.");
+            return Current() ?? account;
+        }
+        var broadcasterId = Streamer is { } me && string.Equals(me.Login, channel.TrimStart('#'), StringComparison.OrdinalIgnoreCase) ? me.UserId : null;
+        return Api.SendPinnedAsync(Account, channel, broadcasterId, text, replyTo, options, asBot ? "bot" : "broadcaster", ct);
+    }
 
     /// <summary>The streamer account for a Twitch step, renewed when Twitch says the token ran out.</summary>
     async Task<TwitchAccount> ApiAccountAsync(bool renew, CancellationToken ct)
@@ -393,11 +415,13 @@ internal sealed class TwitchChannel : IChatConnection
 {
     readonly TwitchChatConnection _reader;
     readonly TwitchChatConnection _writer;
+    readonly Func<bool, string, string, string?, SendOptions, CancellationToken, Task<SendResult>> _pin;
 
-    public TwitchChannel(TwitchChatConnection reader, TwitchChatConnection writer)
+    public TwitchChannel(TwitchChatConnection reader, TwitchChatConnection writer, Func<bool, string, string, string?, SendOptions, CancellationToken, Task<SendResult>> pin)
     {
         _reader = reader;
         _writer = writer;
+        _pin = pin;
         reader.StatusChanged += _ => Raise();
         writer.StatusChanged += _ => Raise();
     }
@@ -420,7 +444,21 @@ internal sealed class TwitchChannel : IChatConnection
     }
 
     public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct) =>
-        _writer.IsJoined ? _writer.SendAsync(channel, text, replyToMessageId, ct) : _reader.SendAsync(channel, text, replyToMessageId, ct);
+        SendAsync(channel, text, replyToMessageId, SendOptions.Default, ct);
+
+    /// <summary>As the bot when it is in chat (or as the broadcaster when allowed to fall back), or as the broadcaster.</summary>
+    public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct)
+    {
+        bool asBot;
+        if (!options.AsBot) asBot = false;
+        else if (_writer.IsJoined) asBot = true;
+        else if (options.Fallback) asBot = false;
+        else return SendResult.Fail("No bot account is in chat, and Fall back to broadcaster is off. Sign in the bot on Connections > Twitch, or turn the fallback on.");
+
+        if (options.Pin) return await _pin(asBot, channel, text, replyToMessageId, options, ct).ConfigureAwait(false);
+        var result = await (asBot ? _writer : _reader).SendAsync(channel, text, replyToMessageId, ct).ConfigureAwait(false);
+        return result with { SentAs = asBot ? "bot" : "broadcaster" };
+    }
 
     void Raise()
     {

@@ -200,7 +200,7 @@ public sealed class VariablesViewModel : PageViewModel
         if (name.StartsWith("global.", StringComparison.OrdinalIgnoreCase)) name = name[7..];
         if (!VariableStore.IsValidName(name))
         {
-            Message = name.Length == 0 ? "Type a name first, like deaths." : $"\"{name}\" cannot be a name. Use letters, digits, _ and - only.";
+            Message = name.Length == 0 ? "Type a name first, like deaths." : $"\"{name}\" cannot be a name. Use letters, digits and _ - . : only.";
             return;
         }
         _store.SetGlobal(name, _newValue, _newRemembered);

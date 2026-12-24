@@ -37,11 +37,50 @@ sealed class ChatSendStep : IStepHandler
 {
     public string Kind => "chat.send";
     public string Summary => "Send a message in chat";
+
+    static bool On(Step step, string name, bool fallback) =>
+        step.Arg(name) is { Length: > 0 } v ? !v.Equals("false", StringComparison.OrdinalIgnoreCase) : fallback;
+
+    /// <summary>Bot or broadcaster, and the pin. Values came through StepSettings, so a %variable% is filled in already.</summary>
+    internal static Chat.SendOptions Options(Step step, RunContext ctx)
+    {
+        var pin = On(step, "pin", false);
+        int? seconds = null;
+        if (pin && !On(step, "pinUntilEnd", false))
+        {
+            var raw = ctx.OptionalArg(step, "pinFor") is { Length: > 0 } p ? p : "300";
+            if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) || n != Math.Floor(n))
+                throw new StepException($"Send message: Pin for must be a whole number of seconds, not \"{raw}\".");
+            if (n is < Chat.SendOptions.MinPin or > Chat.SendOptions.MaxPin)
+                throw new StepException($"Send message: Pin for is {n} seconds. Twitch pins for {Chat.SendOptions.MinPin} to {Chat.SendOptions.MaxPin} seconds (30 minutes), or turn on Until the stream ends.");
+            seconds = (int)n;
+        }
+        return new Chat.SendOptions(On(step, "bot", true), On(step, "fallback", true), pin, seconds);
+    }
     public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "text");
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var text = ctx.RequireArg(step, "text");
+        var (platform, channel) = Target(step, ctx);
+
+        string? replyTo = null;
+        if (string.Equals(ctx.OptionalArg(step, "reply"), "true", StringComparison.OrdinalIgnoreCase))
+            replyTo = ctx.Vars.GetValueOrDefault("msgId")?.ToString();
+
+        var result = await ctx.Chat.SendAsync(platform, channel, text, replyTo, ctx.Simulated, ctx.CancellationToken, ctx.RunId, Options(step, ctx)).ConfigureAwait(false);
+        ctx.Vars["sent"] = result.Ok;
+        ctx.Vars["messageId"] = result.MessageId ?? "";
+        ctx.Vars["sentAs"] = result.SentAs ?? "";
+        ctx.Vars["pinnedUntil"] = !result.Pinned ? "" : result.PinnedUntil is { } end ? end.ToLocalTime().ToString("HH:mm:ss") : "stream end";
+        if (!result.Ok && !string.Equals(step.Arg("optional"), "true", StringComparison.OrdinalIgnoreCase))
+            throw new StepException($"Chat send failed: {result.Error}");
+        return StepOutcome.Continue;
+    }
+
+    /// <summary>Where to send: the step's platform and channel, the chat that started the recipe, or the joined channel.</summary>
+    internal static (string Platform, string Channel) Target(Step step, RunContext ctx)
+    {
         var platform = ctx.OptionalArg(step, "platform") ?? ctx.Vars.GetValueOrDefault("platform")?.ToString();
         var channel = ctx.OptionalArg(step, "channel") ?? ctx.Vars.GetValueOrDefault("channel")?.ToString();
         if (string.IsNullOrEmpty(platform) || string.IsNullOrEmpty(channel))
@@ -55,16 +94,7 @@ sealed class ChatSendStep : IStepHandler
             if (string.IsNullOrEmpty(platform)) platform = fallback.Value.Platform;
             if (string.IsNullOrEmpty(channel)) channel = fallback.Value.Channel;
         }
-
-        string? replyTo = null;
-        if (string.Equals(ctx.OptionalArg(step, "reply"), "true", StringComparison.OrdinalIgnoreCase))
-            replyTo = ctx.Vars.GetValueOrDefault("msgId")?.ToString();
-
-        var result = await ctx.Chat.SendAsync(platform, channel, text, replyTo, ctx.Simulated, ctx.CancellationToken, ctx.RunId).ConfigureAwait(false);
-        ctx.Vars["sent"] = result.Ok;
-        if (!result.Ok && !string.Equals(step.Arg("optional"), "true", StringComparison.OrdinalIgnoreCase))
-            throw new StepException($"Chat send failed: {result.Error}");
-        return StepOutcome.Continue;
+        return (platform, channel);
     }
 }
 
@@ -375,7 +405,7 @@ sealed class VariableStep(string kind, string summary) : IStepHandler
         foreach (var p in BuiltInSteps.Need(step, "name")) yield return p;
         if (IsAdd) foreach (var p in BuiltInSteps.Need(step, "amount")) yield return p;
         if (step.Arg("name") is { } n && !n.Contains('%') && !Variables.VariableStore.IsValidName(n))
-            yield return $"'{n}' cannot be a variable name. Use letters, digits, _ and -.";
+            yield return $"'{n}' cannot be a variable name. Use letters, digits and _ - . :";
     }
 
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)

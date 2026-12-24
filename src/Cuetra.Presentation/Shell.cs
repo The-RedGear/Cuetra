@@ -16,6 +16,7 @@ public sealed class AppSession : IAsyncDisposable
         Streamlabs = new(host);
         Twitch = twitch ?? new TwitchIntegration(host);
         Commands = new ConsoleCommands(host);
+        Ai = new AiAssistantsPage(host);
     }
 
     public ShowHost Host { get; }
@@ -24,6 +25,7 @@ public sealed class AppSession : IAsyncDisposable
     public ObsSettings Obs { get; }
     public StreamlabsSettings Streamlabs { get; }
     public ConsoleCommands Commands { get; }
+    public AiAssistantsPage Ai { get; }
 
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
@@ -32,6 +34,7 @@ public sealed class AppSession : IAsyncDisposable
         Meld.Start();
         Obs.Start();
         Streamlabs.Start();
+        Ai.Start();
         if (Twitch.Settings.AutoConnect && Twitch.EffectiveChannel.Length > 0)
         {
             try { await Twitch.ConnectAsync(); }
@@ -48,6 +51,7 @@ public sealed class AppSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await Ai.DisposeAsync().ConfigureAwait(false);
         await Streamlabs.DisposeAsync().ConfigureAwait(false);
         await Meld.DisposeAsync().ConfigureAwait(false);
         await Obs.DisposeAsync().ConfigureAwait(false);
@@ -176,6 +180,7 @@ public static class Glyphs
     public const string Link = "\uE71B";
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
+    public const string Ai = "\uE99A";        // robot
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
     public static string ForIcon(string? name) => (name ?? "").ToLowerInvariant() switch
@@ -249,7 +254,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _isDark = _prefs.Dark;
 
         Chat = new ChatViewModel(session, ui);
-        Activity = new ActivityViewModel(session, ui);
+        Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
         Twitch = new TwitchViewModel(session, ui);
         Recipes = new RecipesViewModel(session, ui);
         Timers = new TimersViewModel(session, ui);
@@ -280,6 +285,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
         var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs) { SectionBefore = ServicesTitle };
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
+        var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
@@ -295,6 +301,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
             new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
+            new HubItem(Glyphs.Ai, "AI assistants", "Let Claude, ChatGPT or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
@@ -306,7 +313,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var live = new NavNode("Live", Glyphs.Live, Live);
         var recipesPlace = new NavNode("Recipes", Glyphs.Recipes, Recipes, recipesNode, commandsNode, timersNode, queuesNode, historyNode, simulateNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, viewersPlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
@@ -342,6 +349,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
 
         foreach (var page in new ConnectionsPage[] { session.Obs, session.Streamlabs, session.Meld }) page.AttachUi(ui);
+        session.Ai.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         _apps = new (ConnectionsPage, NavNode)[] { (session.Obs, obsNode), (session.Streamlabs, slobsNode), (session.Meld, meldNode) };
@@ -361,6 +369,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public HomeViewModel Home { get; }
     public LiveRoomViewModel Live { get; }
     readonly NavNode _recipesNode;
+
+    /// <summary>Recipes, opened at the step where a run of this recipe failed.</summary>
+    public void OpenStep(string recipeId, string? stepPath, string? stepKind)
+    {
+        Go(_recipesNode);
+        Recipes.ShowStep(recipeId, stepPath, stepKind);
+    }
 
     /// <summary>Recipes, with this recipe selected, and its editor open when edit is true.</summary>
     public void OpenRecipe(string id, bool edit)

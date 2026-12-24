@@ -98,7 +98,11 @@ public class VariableTests
         var log = new Activity.ActivityLog(null);
         var store = new VariableStore(d.Paths.Variables, log);
         Assert.Throws<ArgumentException>(() => store.SetGlobal("has space", "1"));
-        Assert.False(VariableStore.IsValidName("a.b"));
+        Assert.False(VariableStore.IsValidName("a%b"));
+        Assert.False(VariableStore.IsValidName("a/b"));
+        // Streamer.bot scripts name globals like mlb.awayScore and gwHub:state.
+        Assert.True(VariableStore.IsValidName("mlb.awayScore"));
+        Assert.True(VariableStore.IsValidName("gwHub:state"));
 
         store.SetGlobal("kept", "1");
         store.SetGlobal("temp", "x", remembered: false);

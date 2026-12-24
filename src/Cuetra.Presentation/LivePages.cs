@@ -134,6 +134,17 @@ public sealed class FeedItem
     public bool Simulated { get; init; }
     public bool IsProblem => Level != "info";
     public string Group { get; init; } = "Other";
+
+    /// <summary>For a failed run: the recipe and the step it stopped at, so Show step can open it there.</summary>
+    public string? RecipeId { get; init; }
+    public string? StepPath { get; init; }
+    public string? StepKind { get; init; }
+    public string? StepTitle { get; init; }
+    public bool CanShowStep => Level == "error" && RecipeId is not null;
+    public string ShowStepText => StepPath is null ? "Open recipe" : "Show step";
+    public string ShowStepTip => StepPath is null
+        ? "Open the recipe that failed."
+        : $"Open the recipe at {Cuetra.Core.Recipes.StepPath.Describe(StepPath)}{(StepTitle is null ? "" : $" ({StepTitle})")}, where it failed.";
 }
 
 /// <summary>
@@ -143,7 +154,7 @@ public sealed class FeedItem
 public sealed class ActivityViewModel : PageViewModel, IRowMenus
 {
     const int Max = 3000;
-    static readonly string[] GroupNames = { "All", "Recipes", "Chat", "Points", "Timers", "Connections", "Problems" };
+    static readonly string[] GroupNames = { "All", "Recipes", "Chat", "Points", "Timers", "Connections", "AI", "Problems" };
     readonly List<FeedItem> _all = new();
     string _filter = "";
     string _group = "All";
@@ -160,7 +171,10 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
         OpenLogs = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Logs));
         ShowRun = new RelayCommand(p => { if (p is FeedItem { RunId: { } id }) { Group = "All"; Filter = id; } });
         ClearFilter = new RelayCommand(() => Filter = "");
+        ShowStep = new RelayCommand(p => { if (p is FeedItem { RecipeId: { } id } f) OpenStep?.Invoke(id, f.StepPath, f.StepKind); });
     }
+
+    public RelayCommand ShowStep { get; }
 
     public override string Title => "Activity";
     public override string? Subtitle => "Everything Cuetra did and why. Click a run to see only that run.";
@@ -229,6 +243,7 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
             "twitch" => (Glyphs.Twitch, "Twitch", "Connections"),
             "connection" => (Glyphs.Plug, "Connection", "Connections"),
             "import" => (Glyphs.Import, "Import", "Other"),
+            "ai" => (Glyphs.Ai, "AI", "AI"),
             _ => (Glyphs.Info, char.ToUpperInvariant(e.Category[0]) + e.Category[1..], "Other"),
         };
         if (level == "error") glyph = Glyphs.Error;
@@ -244,13 +259,23 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus
             RunId = e.RunId,
             Simulated = e.Simulated,
             Group = group,
+            RecipeId = e.Level == ActivityLevel.Error ? Text(e, "recipeId") : null,
+            StepPath = Text(e, "stepPath"),
+            StepKind = Text(e, "stepKind"),
+            StepTitle = Text(e, "stepTitle"),
         };
     }
+
+    static string? Text(ActivityEntry e, string key) => e.Data?.GetValueOrDefault(key)?.ToString() is { Length: > 0 } v ? v : null;
+
+    /// <summary>Set by the shell: opens Recipes at a recipe's step.</summary>
+    public Action<string, string?, string?>? OpenStep { get; set; }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row switch
     {
         FeedItem f => new[]
         {
+            MenuEntry.Do(f.StepPath is null ? "Open recipe" : "Show the step that failed", () => ShowStep.Execute(f), Glyphs.Error, f.CanShowStep),
             MenuEntry.Do("Show only this run", () => ShowRun.Execute(f), Glyphs.Filter, f.RunId is not null),
             MenuEntry.Do("Copy text", () => _menuUi.CopyText($"{f.Time} {f.Kind}: {f.Headline}"), Glyphs.Copy),
             MenuEntry.Do("Copy run id", () => _menuUi.CopyText(f.RunId ?? ""), Glyphs.Copy, f.RunId is not null),

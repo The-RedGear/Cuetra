@@ -25,7 +25,7 @@ Set `into` to a run variable name without percent signs. For example, use `rando
 
 In a Random recipe, give each enabled top-level step a positive whole number `weight` (default 1). A step with weight 3 is three times as likely to run as one with weight 1. Disabled steps are skipped.
 
-You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
+You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. The Add step menu goes area, then group, then step, like Twitch > Moderation > Timeout viewer; it opens with its own search box (Enter adds the first match) and your most recent steps. The Add trigger menu works the same way: search, recent triggers, then area and group. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
 
 In the app, recipes are sorted into **categories** (the files call them groups, `"group"`). They are saved **one file per category** in `UserData/Recipes`: `points.json` holds every recipe in the Points category with all its triggers and steps, and `ungrouped.json` holds the ones without a category.
 
@@ -46,6 +46,12 @@ Changing a recipe in the app rewrites its category's file, which drops any `//` 
 Right-click a recipe, a folder or a category header for everything you can do with it. Above the list, **New** adds a recipe, a category or a folder, and **Tools** has sorting, collapse and expand all, and the files underneath.
 
 **Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+
+## When a run fails
+
+A recipe whose last run failed gets a red dot in the list. Hover it to see when, which step and why. Open the recipe and that step is outlined in red with **Failed here**. In Activity, the error has **Show step**: it opens the recipe at that step, even when the step is folded inside an If / else or a Group. When a recipe run from another recipe fails, the inner recipe is the one marked, because that is where the fix goes.
+
+The mark goes away when the recipe next runs cleanly, when you edit that step, or from **Clear failed mark** in the recipe's right-click menu. If you changed the recipe since and that place now holds a different step, Show step tells you instead of marking the wrong one. Marks are kept until you close Cuetra.
 
 ## Simulate
 
@@ -140,11 +146,14 @@ A recipe with no triggers is allowed. It runs from the Simulate button or from a
 
 ## Steps
 
-All `args` values may use `%variables%`. Numbers and true/false can be written without quotes.
+All `args` values may use `%variables%`, except code (see below). Numbers and true/false can be written without quotes.
+
+In the step editor, switches, lists and sliders have a {x} button beside their name. Press it to type a `%variable%` instead, like `%secs%` for how long a pin lasts. When the recipe runs, the variable is filled in and checked: a switch takes true, false, yes, no, on, off, 1 or 0, a list takes one of its own choices, and a number must be a number. Anything else stops the recipe with a message naming the step, the setting and what the variable came out as.
 
 | Kind | Args | Sets |
 |---|---|---|
-| `chat.send` | `text`, optional `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%` |
+| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
+| `ai.reply` | optional `ask` (default `%rawInput%`), `useOwn: true` with `own` (its own personality instead of the default one), `extra` (added instructions), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`. Claude is only called when a recipe reaches this step, and never in a simulated run. Needs a Claude API key on Connections > AI assistants > AI replies | `%aiReply%`, `%sent%` |
 | `log` | `message` | |
 | `wait` | `ms` (up to 600000) | |
 | `set` | `name`, `value` | `%name%` |
@@ -216,6 +225,15 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+
+### Code
+
+| Kind | Args | Sets |
+|---|---|---|
+| `code.python` | `code` (run as written, never filled in with %variables%), optional `timeout` in seconds (default 10, up to 600) | whatever the code puts in `args` |
+| `code.csharp` | the same, in C# | whatever the code puts in `args` |
+
+See [scripting.md](scripting.md) for what code can do and how errors show.
 
 ## Variables
 

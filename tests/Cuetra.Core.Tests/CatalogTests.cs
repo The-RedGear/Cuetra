@@ -15,6 +15,18 @@ public class CatalogTests
     }
 
     [Fact]
+    public void Every_step_has_a_place_in_the_add_menu()
+    {
+        Assert.Empty(Catalog.Steps.Where(s => s.Category == Catalog.Unplaced).Select(s => s.Kind));
+        Assert.Empty(Catalog.PlacesWithoutStep);
+        // An area either has groups or it does not: no steps left loose next to groups.
+        foreach (var area in Catalog.Steps.GroupBy(s => s.Category))
+            Assert.True(area.All(s => s.Group is null) || area.All(s => s.Group is not null), $"{area.Key} mixes grouped and loose steps");
+        Assert.Equal("Twitch > Moderation > Ban viewer", Catalog.Step("twitch.ban")!.Path);
+        Assert.Equal("Flow > Wait", Catalog.Step("wait")!.Path);
+    }
+
+    [Fact]
     public void Required_arguments_match_what_the_engine_checks()
     {
         var registry = StepRegistry.CreateDefault();

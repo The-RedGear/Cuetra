@@ -22,6 +22,26 @@ public sealed record SendResult(bool Ok, string? Error = null)
 {
     public static readonly SendResult Success = new(true);
     public static SendResult Fail(string error) => new(false, error);
+
+    /// <summary>The platform's id for the message, when it gives one (Twitch does for pinned messages).</summary>
+    public string? MessageId { get; init; }
+    /// <summary>"bot" or "broadcaster": which account it went out as.</summary>
+    public string? SentAs { get; init; }
+    /// <summary>When the pin ends. Null with Pinned set: until the stream ends.</summary>
+    public DateTimeOffset? PinnedUntil { get; init; }
+    public bool Pinned { get; init; }
+    /// <summary>Sent, but the pin did not take, and why.</summary>
+    public string? PinProblem { get; init; }
+}
+
+/// <summary>
+/// How to send: as the bot or as the broadcaster (with or without falling back to the broadcaster
+/// when no bot is signed in), and whether to pin it, for 30 to 1800 seconds or until the stream ends.
+/// </summary>
+public sealed record SendOptions(bool AsBot = true, bool Fallback = true, bool Pin = false, int? PinSeconds = null)
+{
+    public static readonly SendOptions Default = new();
+    public const int MinPin = 30, MaxPin = 1800;
 }
 
 /// <summary>One platform's chat connection. Twitch, YouTube, Kick each implement this.</summary>
@@ -31,6 +51,12 @@ public interface IChatConnection
     ConnectionStatus Status { get; }
     event Action<ConnectionStatus>? StatusChanged;
     Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct);
+
+    /// <summary>Sends with a choice of account and pinning. Platforms without either send as they always do.</summary>
+    Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct) =>
+        options.Pin
+            ? Task.FromResult(SendResult.Fail($"{Platform} chat has no pinned messages in Cuetra."))
+            : SendAsync(channel, text, replyToMessageId, ct);
 }
 
 /// <summary>
@@ -114,25 +140,38 @@ public sealed class ChatHub
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<SendResult> SendAsync(string platform, string channel, string text, string? replyTo = null, bool simulated = false, CancellationToken ct = default, string? runId = null)
+    public async Task<SendResult> SendAsync(string platform, string channel, string text, string? replyTo = null, bool simulated = false, CancellationToken ct = default, string? runId = null, SendOptions? options = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return SendResult.Fail("Message is empty.");
+        options ??= SendOptions.Default;
+        if (options.Pin && options.PinSeconds is { } secs && secs is < SendOptions.MinPin or > SendOptions.MaxPin)
+            return SendResult.Fail($"A pin lasts {SendOptions.MinPin} to {SendOptions.MaxPin} seconds, not {secs}.");
 
         if (simulated)
         {
-            _activity.Info("chat.send", $"[simulated] {platform}/{channel}: {text}", runId, simulated: true);
+            var how = (options.AsBot ? "" : " as broadcaster") + (options.Pin ? options.PinSeconds is { } s ? $", pinned for {s} s" : ", pinned until the stream ends" : "");
+            _activity.Info("chat.send", $"[simulated] {platform}/{channel}{how}: {text}", runId, simulated: true);
             Remember(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel,
                 new Actor(platform, "self", "cuetra", "Cuetra (simulated)", Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true));
-            return SendResult.Success;
+            return new SendResult(true)
+            {
+                MessageId = "simulated-" + Guid.NewGuid().ToString("n")[..8],
+                SentAs = options.AsBot ? "bot" : "broadcaster",
+                Pinned = options.Pin,
+                PinnedUntil = options.Pin && options.PinSeconds is { } until ? DateTimeOffset.UtcNow.AddSeconds(until) : null,
+            };
         }
 
         IChatConnection? conn;
         lock (_gate) _connections.TryGetValue(platform, out conn);
         if (conn is null) return SendResult.Fail($"No {platform} connection is set up.");
 
-        var result = await conn.SendAsync(channel, text, replyTo, ct).ConfigureAwait(false);
-        if (result.Ok) _activity.Info("chat.send", $"{platform}/{channel}: {text}", runId);
+        var result = await conn.SendAsync(channel, text, replyTo, options, ct).ConfigureAwait(false);
+        var who = result.SentAs is { } a ? $" as {a}" : "";
+        var pin = result.Pinned ? result.PinnedUntil is { } end ? $", pinned until {end.ToLocalTime():HH:mm:ss}" : ", pinned until the stream ends" : "";
+        if (result.Ok) _activity.Info("chat.send", $"{platform}/{channel}{who}{pin}: {text}", runId);
         else _activity.Warn("chat.send", $"Could not send to {platform}/{channel}: {result.Error}", runId);
+        if (result.Ok && result.PinProblem is { } why) _activity.Warn("chat.send", $"Sent to {platform}/{channel}, but it was not pinned: {why}", runId);
         return result;
     }
 

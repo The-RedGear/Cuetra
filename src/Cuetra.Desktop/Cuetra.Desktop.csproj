@@ -22,5 +22,12 @@
     <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
     <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
     <ProjectReference Include="..\Cuetra.Presentation\Cuetra.Presentation.csproj" />
+    <ProjectReference Include="..\Cuetra.CSharpWorker\Cuetra.CSharpWorker.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- AvalonEdit (MIT, the editor from SharpDevelop and ILSpy): the code editor for code steps. Line
+         numbers, syntax colors, undo, find and smooth handling of long scripts in WPF. Writing our own
+         would take weeks and be worse. Used only in this project; Core and Presentation stay free of it. -->
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
   </ItemGroup>
 </Project>

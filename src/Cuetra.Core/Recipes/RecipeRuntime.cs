@@ -248,6 +248,26 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return RunAsync(recipeId, Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true), ev, simulated: true);
     }
 
+    /// <summary>
+    /// A test run of steps that are not saved yet, like the code in an open editor: always simulated,
+    /// left out of Run History, on its own so it never waits behind a queue.
+    /// </summary>
+    public Task<RunResult> TestAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars = null)
+    {
+        var recipe = new Recipe { Id = "test-" + Guid.NewGuid().ToString("n")[..8], Name = name, Steps = steps.ToList(), ExcludeFromHistory = true, AlwaysRun = true };
+        var bag = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["eventType"] = EventTypes.Manual, ["simulated"] = true };
+        if (vars is not null) foreach (var kv in vars) bag[kv.Key] = kv.Value;
+        var key = Interlocked.Increment(ref _runCounter);
+        var runId = Guid.NewGuid().ToString("n")[..12];
+        bag["runId"] = runId;
+        bag["recipeName"] = name;
+        var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _inFlight[key] = tcs.Task;
+        _ = tcs.Task.ContinueWith(_ => _inFlight.TryRemove(key, out Task? _), TaskScheduler.Default);
+        _ = Task.Run(() => ExecuteRunAsync(new QueuedRun(runId, recipe, null, bag, true, tcs)));
+        return tcs.Task;
+    }
+
     public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)
     {
         var recipe = Find(recipeId);
@@ -434,6 +454,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             await Task.WhenAll(steps.Select((step, i) => Task.Run(() => ExecuteStepsAsync(new[] { step }, branches[i])))).ConfigureAwait(false);
         }
+        catch
+        {
+            ctx.FailedAt ??= branches.Select(b => b.FailedAt).FirstOrDefault(f => f is not null);
+            throw;
+        }
         finally
         {
             ctx.StepsRun += branches.Sum(b => b.StepsRun);
@@ -459,6 +484,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             result = new RunResult(run.RunId, run.Recipe.Id, true, outcome == StepOutcome.Stop, null, sw.Elapsed, ctx.StepsRun);
             if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Snapshot(ctx.Vars));
             Activity.Info("recipe", $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
+            ClearFailure(run.Recipe.Id);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -472,9 +498,44 @@ public sealed class RecipeRuntime : IAsyncDisposable
             var msg = ex is StepException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, msg, sw.Elapsed, ctx.StepsRun);
             if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Snapshot(ctx.Vars));
-            Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, simulated: run.Simulated);
+            Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, RecordFailure(run, ctx, msg), run.Simulated);
         }
         run.Completion.TrySetResult(result);
+    }
+
+    readonly ConcurrentDictionary<string, RecipeFailure> _failures = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The last failure of each recipe that has not run cleanly since. Keyed by recipe id.</summary>
+    public IReadOnlyDictionary<string, RecipeFailure> Failures => _failures;
+
+    /// <summary>Raised when a recipe fails, or a failed recipe runs cleanly again or is cleared.</summary>
+    public event Action? FailuresChanged;
+
+    public RecipeFailure? FailureOf(string recipeId) => _failures.GetValueOrDefault(recipeId);
+
+    /// <summary>Forgets a recipe's last failure, for example after it was edited.</summary>
+    public void ClearFailure(string recipeId)
+    {
+        if (_failures.TryRemove(recipeId, out _)) FailuresChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Remembers which recipe and step failed, so the recipe list can mark it and Activity can
+    /// jump to it. The recipe is the one holding the step: for a recipe run from another
+    /// recipe, that is the inner one, because that is where the fix goes.
+    /// </summary>
+    IReadOnlyDictionary<string, object?> RecordFailure(QueuedRun run, RunContext ctx, string msg)
+    {
+        var where = ctx.FailedAt;
+        var recipe = where?.Recipe ?? run.Recipe;
+        var path = where is { } w ? StepPath.Find(w.Recipe.Steps, w.Step) : null;
+        var title = where is { } f ? Catalog.Step(f.Step.Kind)?.Title ?? f.Step.Kind : null;
+        _failures[recipe.Id] = new RecipeFailure(recipe.Id, recipe.Name, path, where?.Step.Kind, title, msg, _time.GetUtcNow(), run.RunId, run.Simulated);
+        FailuresChanged?.Invoke();
+        var data = new Dictionary<string, object?> { ["recipeId"] = recipe.Id };
+        if (path is not null) { data["stepPath"] = path; data["stepKind"] = where!.Value.Step.Kind; }
+        if (title is not null) data["stepTitle"] = title;
+        return data;
     }
 
     /// <summary>Runs a list of steps in order. Used by recipes and by steps with children (if, group).</summary>
@@ -485,9 +546,19 @@ public sealed class RecipeRuntime : IAsyncDisposable
             ctx.CancellationToken.ThrowIfCancellationRequested();
             if (!step.Enabled) continue;
 
-            var handler = _steps.Find(step.Kind) ?? throw new StepException($"Unknown step kind '{step.Kind}'.");
-            ctx.StepsRun++;
-            var outcome = await handler.ExecuteAsync(step, ctx).ConfigureAwait(false);
+            StepOutcome outcome;
+            try
+            {
+                var handler = _steps.Find(step.Kind) ?? throw new StepException($"Unknown step kind '{step.Kind}'.");
+                ctx.StepsRun++;
+                outcome = await handler.ExecuteAsync(Cuetra.Core.Recipes.Steps.StepSettings.Resolve(step, ctx), ctx).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The innermost step wins: steps inside an If / else or Group record first.
+                ctx.FailedAt ??= (ctx.Recipe, step);
+                throw;
+            }
             if (outcome == StepOutcome.Stop) return StepOutcome.Stop;
         }
         return StepOutcome.Continue;
@@ -500,8 +571,19 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
         var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.Simulated, parent.Depth + 1, this, parent.CancellationToken);
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
-        await RunRecipeStepsAsync(recipe, child).ConfigureAwait(false);
-        parent.StepsRun += child.StepsRun;
+        try
+        {
+            await RunRecipeStepsAsync(recipe, child).ConfigureAwait(false);
+        }
+        catch
+        {
+            parent.FailedAt ??= child.FailedAt;
+            throw;
+        }
+        finally
+        {
+            parent.StepsRun += child.StepsRun;
+        }
     }
 
     public async ValueTask DisposeAsync()

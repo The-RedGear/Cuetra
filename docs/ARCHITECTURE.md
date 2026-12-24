@@ -15,6 +15,7 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 - **Cuetra.Core** owns all rules. `ShowHost` is the composition root that every surface creates: desktop app, runner, tests.
 - **Cuetra.Twitch** turns Twitch IRC into `ChatMessage`s and `ShowEvent`s and implements `IChatConnection` for sending. `TwitchIntegration` wires it into a `ShowHost` and owns settings and sign-in.
+- **Cuetra.Mcp** is the AI assistants server: MCP over HTTP on 127.0.0.1, with a key. It only carries calls; the tools and their permission switches are `Cuetra.Core.Ai.AiTools` and `AiSettings`, which use the same RecipeStore, runtime and code checks as the app's pages.
 - **Cuetra.Obs** speaks OBS WebSocket v5. `ObsSession` is one session; `ObsClient` keeps one going without a window (runner, tests); the desktop page wraps the same session. Streamlabs Desktop and Meld Studio still live in Presentation and move out the same way when next touched.
 - **Cuetra.Presentation** holds view models with no WPF types. `IShellServices` is the only thing the UI provides (dispatch to the UI thread, open folder, open URL, copy).
 - **Cuetra.Desktop** is XAML plus glue.

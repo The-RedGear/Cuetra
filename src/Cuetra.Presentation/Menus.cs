@@ -47,6 +47,19 @@ public sealed class MenuEntry
     public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
         new(header, null, glyph, null, children);
 
+    /// <summary>
+    /// A search box at the top of a menu. While it has text, the lines below it are replaced by what
+    /// Find returns for that text; Enter picks the first one.
+    /// </summary>
+    public static MenuEntry Search(string placeholder, Func<string, IReadOnlyList<MenuEntry>> find) =>
+        new(placeholder) { Find = find };
+
+    /// <summary>Set on a search box line: the matches for what was typed.</summary>
+    public Func<string, IReadOnlyList<MenuEntry>>? Find { get; private init; }
+
+    /// <summary>A grey line that cannot be clicked, like "Recent" or "No steps match".</summary>
+    public static MenuEntry Label(string text) => new(text, new RelayCommand(() => { }, () => false));
+
     public string Header { get; }
     /// <summary>"#RRGGBB" for color choices: drawn as a dot instead of an icon.</summary>
     public string? Swatch { get; private init; }
@@ -84,6 +97,10 @@ public interface IRowMenus
 /// <summary>Finds a menu line by its path of headers, for tests ("Group", "Alerts").</summary>
 public static class MenuExtensions
 {
+    /// <summary>What a menu's search box shows for this text, for tests.</summary>
+    public static IReadOnlyList<MenuEntry> SearchFor(this IReadOnlyList<MenuEntry> menu, string text) =>
+        (menu.FirstOrDefault(m => m.Find is not null) ?? throw new InvalidOperationException("This menu has no search box.")).Find!(text);
+
     public static MenuEntry? Find(this IReadOnlyList<MenuEntry> menu, params string[] path)
     {
         IReadOnlyList<MenuEntry>? level = menu;

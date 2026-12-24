@@ -29,9 +29,10 @@ public sealed class ShowHost : IAsyncDisposable
         Chat = new ChatHub(Bus, Activity);
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch);
+        Replies = new Ai.AiReplies(Paths, Secrets);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies);
         Steps.Register(Overlay);
-        Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted"));
+        Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
@@ -48,6 +49,7 @@ public sealed class ShowHost : IAsyncDisposable
             Activity.Info("host", "Installed starter recipes and Cog Coins. Open UserData/Recipes to see how they work.");
 
         ReloadRecipes();
+        WatchScripts();
         WireCuetraEvents();
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
         _ = PublishCuetraAsync("cuetra-started", null);
@@ -118,6 +120,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ObsControl Streamlabs { get; } = new();
     /// <summary>Set by Cuetra.Twitch while the streamer is signed in: runs the Twitch steps.</summary>
     public TwitchControl Twitch { get; } = new();
+    /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
+    public Ai.AiReplies Replies { get; }
     public AlertOverlay Overlay { get; } = new();
     public StepRegistry Steps { get; }
     public RecipeStore Store { get; }
@@ -136,6 +140,40 @@ public sealed class ShowHost : IAsyncDisposable
     public RecipeLoadReport LastLoad { get; private set; } = new(Array.Empty<Recipe>(), Array.Empty<QueueDefinition>(), Array.Empty<RecipeProblem>());
 
     public event Action<RecipeLoadReport>? RecipesReloaded;
+
+    // ------------------------------------------------------------------ code files edited outside Cuetra
+
+    FileSystemWatcher? _scriptWatcher;
+    Timer? _scriptDebounce;
+
+    /// <summary>
+    /// Saving a .cs or .py file under Scripts (in VS Code, say) reloads the recipes so the step runs the
+    /// new code. Cuetra's own writes are ignored. Editors save in bursts, so it waits for a quiet half second.
+    /// </summary>
+    void WatchScripts()
+    {
+        try
+        {
+            _scriptDebounce = new Timer(_ => { try { ReloadRecipes(); } catch (Exception ex) { Activity.Error("recipes", $"Could not pick up a script edit: {ex.Message}"); } });
+            _scriptWatcher = new FileSystemWatcher(Paths.Scripts) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            FileSystemEventHandler changed = (_, e) =>
+            {
+                if (!(e.FullPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase))) return;
+                if (!File.Exists(e.FullPath) || Store.Scripts?.ChangedOutside(e.FullPath) != true) return;
+                _scriptDebounce?.Change(ScriptQuietTime, Timeout.InfiniteTimeSpan);
+            };
+            _scriptWatcher.Changed += changed;
+            _scriptWatcher.Created += changed;
+            _scriptWatcher.Renamed += (s, e) => changed(s, e);
+            _scriptWatcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or PlatformNotSupportedException)
+        {
+            Activity.Warn("recipes", $"Cuetra cannot watch the Scripts folder ({ex.Message}). Edits made in VS Code are picked up when you press Reload.");
+        }
+    }
+
+    internal TimeSpan ScriptQuietTime { get; set; } = TimeSpan.FromMilliseconds(500);
 
     public RecipeLoadReport ReloadRecipes()
     {
@@ -197,6 +235,8 @@ public sealed class ShowHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        _scriptWatcher?.Dispose();
+        _scriptDebounce?.Dispose();
         FirstWords.Dispose();
         Overlay.Dispose();
         await Timers.DisposeAsync().ConfigureAwait(false);

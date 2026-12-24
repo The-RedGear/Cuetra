@@ -3,14 +3,33 @@ namespace Cuetra.Core.Recipes;
 public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
-public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null);
+public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
+{
+    /// <summary>Numbers with both set show as a slider in the step editor (still a %variable% with {x}).</summary>
+    public int? Min { get; init; }
+    public int? Max { get; init; }
+    /// <summary>Slider steps, like 30 for seconds in half minutes.</summary>
+    public int Step { get; init; } = 1;
+    /// <summary>"seconds": the slider reads 5 min, 1 min 30 s.</summary>
+    public string? Unit { get; init; }
+    /// <summary>Only shown in the editor while this switch is on, like Pin for under Pin it.</summary>
+    public string? ShownWhen { get; init; }
+    /// <summary>Hidden in the editor while this switch is on, like Pin for while Until the stream ends is on.</summary>
+    public string? HiddenWhen { get; init; }
+}
 
 public enum StepChildren { None, ThenElse, Inside }
 
-/// <summary>A step as people pick it from the Add menu or search: category, friendly title, settings.</summary>
+/// <summary>
+/// A step as people pick it from the Add menu or search. Category is the area (Twitch), Group the
+/// second level (Moderation) for areas big enough to need one. Catalog.Steps sets both from its
+/// Places table, so the whole menu is laid out in one spot.
+/// </summary>
 public sealed record StepInfo(string Kind, string Category, string Title, string Description, IReadOnlyList<ArgSpec> Args, StepChildren Children = StepChildren.None)
 {
-    public string Path => $"{Category} > {Title}";
+    public string? Group { get; init; }
+
+    public string Path => Group is null ? $"{Category} > {Title}" : $"{Category} > {Group} > {Title}";
 }
 
 /// <summary>A kind of trigger people can add.</summary>
@@ -63,14 +82,155 @@ public static class Catalog
         "equals", "notEquals", "contains", "startsWith", "greaterThan", "lessThan", "atLeast", "atMost", "isEmpty", "notEmpty", "isTrue",
     };
 
-    public static readonly IReadOnlyList<StepInfo> Steps = new StepInfo[]
+    /// <summary>
+    /// Where every step sits in the Add menu: area, then group (null puts it straight in the area,
+    /// for areas small enough not to need groups). The order here is the order in the menu. A test
+    /// fails if a step is missing, so a new step cannot land loose at the bottom.
+    /// </summary>
+    static readonly (string Kind, string Area, string? Group)[] Places =
+    [
+        ("chat.send", "Chat", null),
+        ("ai.reply", "Chat", null),
+
+        ("if", "Flow", null),
+        ("group", "Flow", null),
+        ("wait", "Flow", null),
+        ("run", "Flow", null),
+        ("stop", "Flow", null),
+        ("log", "Flow", null),
+
+        ("set", "Variables", "Run variables"),
+        ("variable.append", "Variables", "Run variables"),
+        ("variable.increment", "Variables", "Run variables"),
+        ("variable.default", "Variables", "Run variables"),
+        ("global.set", "Variables", "Global variables"),
+        ("global.add", "Variables", "Global variables"),
+        ("viewer.set", "Variables", "Viewer variables"),
+        ("viewer.add", "Variables", "Viewer variables"),
+
+        ("text.replace", "Text and math", "Text"),
+        ("text.upper", "Text and math", "Text"),
+        ("text.lower", "Text and math", "Text"),
+        ("text.trim", "Text and math", "Text"),
+        ("text.length", "Text and math", "Text"),
+        ("math.add", "Text and math", "Math"),
+        ("math.subtract", "Text and math", "Math"),
+        ("math.multiply", "Text and math", "Math"),
+        ("math.divide", "Text and math", "Math"),
+        ("math.mod", "Text and math", "Math"),
+        ("math.min", "Text and math", "Math"),
+        ("math.max", "Text and math", "Math"),
+        ("math.round", "Text and math", "Math"),
+        ("math.abs", "Text and math", "Math"),
+        ("random.integer", "Text and math", "Math"),
+
+        ("points.add", "Points and timers", "Points"),
+        ("points.remove", "Points and timers", "Points"),
+        ("points.spend", "Points and timers", "Points"),
+        ("points.get", "Points and timers", "Points"),
+        ("points.top", "Points and timers", "Points"),
+        ("timer.start", "Points and timers", "Timers"),
+        ("timer.pause", "Points and timers", "Timers"),
+        ("timer.reset", "Points and timers", "Timers"),
+
+        ("twitch.title", "Twitch", "Channel"),
+        ("twitch.category", "Twitch", "Channel"),
+        ("twitch.tags", "Twitch", "Channel"),
+        ("twitch.branded", "Twitch", "Channel"),
+        ("twitch.marker", "Twitch", "Channel"),
+        ("twitch.clip", "Twitch", "Channel"),
+        ("twitch.announce", "Twitch", "Chat"),
+        ("twitch.chat-mode", "Twitch", "Chat"),
+        ("twitch.shield", "Twitch", "Chat"),
+        ("twitch.delete-message", "Twitch", "Chat"),
+        ("twitch.clear-chat", "Twitch", "Chat"),
+        ("twitch.timeout", "Twitch", "Moderation"),
+        ("twitch.ban", "Twitch", "Moderation"),
+        ("twitch.unban", "Twitch", "Moderation"),
+        ("twitch.warn", "Twitch", "Moderation"),
+        ("twitch.vip", "Twitch", "Moderation"),
+        ("twitch.mod", "Twitch", "Moderation"),
+        ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
+        ("twitch.raid", "Twitch", "Raids and shoutouts"),
+        ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),
+        ("twitch.ad", "Twitch", "Ads"),
+        ("twitch.ad-snooze", "Twitch", "Ads"),
+        ("twitch.ad-schedule", "Twitch", "Ads"),
+        ("twitch.followers", "Twitch", "Look up"),
+        ("twitch.follow-age", "Twitch", "Look up"),
+        ("twitch.subscribers", "Twitch", "Look up"),
+        ("twitch.user-info", "Twitch", "Look up"),
+
+        ("obs.scene", "Streaming apps", "OBS Studio"),
+        ("obs.source", "Streaming apps", "OBS Studio"),
+        ("obs.filter", "Streaming apps", "OBS Studio"),
+        ("obs.mute", "Streaming apps", "OBS Studio"),
+        ("obs.stream", "Streaming apps", "OBS Studio"),
+        ("obs.record", "Streaming apps", "OBS Studio"),
+        ("slobs.scene", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.source", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.mute", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.unmute", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.stream", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.record", "Streaming apps", "Streamlabs Desktop"),
+        ("meld.scene", "Streaming apps", "Meld Studio"),
+        ("meld.layer", "Streaming apps", "Meld Studio"),
+        ("meld.mute", "Streaming apps", "Meld Studio"),
+        ("meld.stream", "Streaming apps", "Meld Studio"),
+        ("meld.record", "Streaming apps", "Meld Studio"),
+
+        ("sound.play", "Sound and overlays", null),
+        ("sound.stop", "Sound and overlays", null),
+
+        ("code.python", "Code", null),
+        ("code.csharp", "Code", null),
+    ];
+
+    /// <summary>The area steps go to when Places forgets them. A test keeps it empty.</summary>
+    public const string Unplaced = "Other";
+
+    /// <summary>Every step, in menu order, with its area and group from Places.</summary>
+    public static readonly IReadOnlyList<StepInfo> Steps = Place(Definitions());
+
+    /// <summary>The kinds Places lists that no step has, for the test.</summary>
+    internal static IEnumerable<string> PlacesWithoutStep => Places.Select(p => p.Kind).Except(Definitions().Select(s => s.Kind), StringComparer.OrdinalIgnoreCase);
+
+    static IReadOnlyList<StepInfo> Place(IReadOnlyList<StepInfo> defined)
     {
-        new("chat.send", "Chat", "Send message", "Says something in chat, as your bot if you have one.", new ArgSpec[]
+        var order = Places.Select((p, i) => (p, i)).ToDictionary(x => x.p.Kind, x => x, StringComparer.OrdinalIgnoreCase);
+        return defined
+            .Select(s => order.TryGetValue(s.Kind, out var at)
+                ? (Info: s with { Category = at.p.Area, Group = at.p.Group }, Index: at.i)
+                : (Info: s with { Category = Unplaced, Group = null }, Index: int.MaxValue))
+            .OrderBy(x => x.Index)
+            .Select(x => x.Info)
+            .ToArray();
+    }
+
+    static IReadOnlyList<StepInfo> Definitions() => new StepInfo[]
+    {
+        new("chat.send", "Chat", "Send message", "Says something in chat, as your bot or as you, and can pin it. Sets %messageId%, %sentAs% and %pinnedUntil%.", new ArgSpec[]
         {
-            new("text", "Message", ArgKind.LongText, true, "Use %variables%, like Hi %user%!"),
+            new("text", "Message", ArgKind.LongText, true, "Use %variables%, like Hi %user%!") { Max = 500 },
+            new("bot", "Send as bot", ArgKind.Bool, Default: "true", Help: "Off: sends as you, the broadcaster."),
+            new("fallback", "Fall back to broadcaster", ArgKind.Bool, Default: "true", Help: "With no bot signed in, send as you instead of failing.") { ShownWhen = "bot" },
+            new("pin", "Pin it", ArgKind.Bool, Help: "Twitch only. Whoever sends it must be you or a mod."),
+            new("pinUntilEnd", "Until the stream ends", ArgKind.Bool) { ShownWhen = "pin" },
+            new("pinFor", "Pin for", ArgKind.Number, Default: "300") { Min = Chat.SendOptions.MinPin, Max = Chat.SendOptions.MaxPin, Step = 30, Unit = "seconds", ShownWhen = "pin", HiddenWhen = "pinUntilEnd" },
             new("reply", "Reply to the viewer", ArgKind.Bool, Help: "Shows as a reply to the message that started the recipe."),
             new("optional", "Keep going if sending fails", ArgKind.Bool),
             new("channel", "Channel", ArgKind.Text, Help: "Leave empty for your own channel."),
+        }),
+        new("ai.reply", "Chat", "AI reply", "Asks Claude to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
+        {
+            new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
+            new("useOwn", "Use its own personality", ArgKind.Bool, Help: "Off: the default personality from Connections > AI assistants."),
+            new("own", "Personality", ArgKind.LongText, Help: "Who the AI is and how it talks. Use %variables% like %user% and %game%.") { ShownWhen = "useOwn" },
+            new("extra", "Extra instructions", ArgKind.LongText, Help: "Added to the personality for this recipe only, like Answer as a pirate."),
+            new("longest", "Longest reply", ArgKind.Number, Help: "Characters, 50 to 500. Empty: the personality's limit."),
+            new("send", "Send it to chat", ArgKind.Bool, Default: "true", Help: "Off: only sets %aiReply% for a later step."),
+            new("bot", "Send as bot", ArgKind.Bool, Default: "true") { ShownWhen = "send" },
+            new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
         }),
         new("log", "Core", "Write to Activity", "Adds a note to Activity. Handy for checking what a recipe is doing.", new ArgSpec[]
         {
@@ -152,7 +312,8 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
-     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions).ToArray();
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has
@@ -247,7 +408,7 @@ public static class Catalog
     }
 
     /// <summary>Search by words, matching title, category, kind and description. Best matches first.</summary>
-    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(Steps, query, s => (s.Title, s.Category, s.Kind, s.Description));
+    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(Steps, query, s => (s.Title, s.Group is null ? s.Category : $"{s.Category} {s.Group}", s.Kind, s.Description));
 
     public static IReadOnlyList<TriggerInfo> SearchTriggers(string query) =>
         Search(Triggers, query, t => (t.Title, t.Group is null ? t.Category : $"{t.Category} {t.Group}", t.Type ?? t.Id, t.Description));

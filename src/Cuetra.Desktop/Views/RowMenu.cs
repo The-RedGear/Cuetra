@@ -95,15 +95,80 @@ public static class RowMenu
     {
         menu.Items.Clear();
         if (entries is null || entries.Count == 0) return false;
-        foreach (var item in Build(entries)) menu.Items.Add(item);
+        AddItems(menu.Items, entries);
         return true;
     }
 
-    static IEnumerable<object> Build(IReadOnlyList<MenuEntry> entries)
+    /// <summary>Adds the lines; a search box line takes over everything after it while it has text.</summary>
+    static void AddItems(ItemCollection items, IReadOnlyList<MenuEntry> entries)
     {
-        foreach (var e in entries)
+        for (var i = 0; i < entries.Count; i++)
         {
-            if (e.IsSeparator) { yield return new Separator(); continue; }
+            if (entries[i].Find is null) { items.Add(Build(entries[i])); continue; }
+            var rest = entries.Skip(i + 1).ToList();
+            items.Add(SearchBox(entries[i], items, rest));
+            foreach (var e in rest) items.Add(Build(e));
+            return;
+        }
+    }
+
+    static MenuItem SearchBox(MenuEntry entry, ItemCollection items, IReadOnlyList<MenuEntry> rest)
+    {
+        var box = new TextBox { MinWidth = 240, Margin = new Thickness(0, 2, 0, 2), ToolTip = entry.Header };
+        var hint = new TextBlock
+        {
+            Text = entry.Header,
+            IsHitTestVisible = false,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.6,
+        };
+        var holder = new Grid();
+        holder.Children.Add(box);
+        holder.Children.Add(hint);
+        var line = new MenuItem { Header = holder, StaysOpenOnClick = true, Focusable = false };
+
+        box.TextChanged += (_, _) =>
+        {
+            hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            while (items.Count > 0 && !ReferenceEquals(items[^1], line)) items.RemoveAt(items.Count - 1);
+            var shown = box.Text.Trim().Length == 0 ? rest : entry.Find!(box.Text);
+            foreach (var e in shown) items.Add(Build(e));
+        };
+        box.PreviewKeyDown += (_, k) =>
+        {
+            var first = items.OfType<MenuItem>().FirstOrDefault(m => !ReferenceEquals(m, line) && m.Command is not null && m.Command.CanExecute(null));
+            if (k.Key == Key.Enter && box.Text.Trim().Length > 0 && first is not null)
+            {
+                k.Handled = true;
+                CloseMenus(line);
+                first.Command!.Execute(null);
+            }
+            else if (k.Key == Key.Down && first is not null)
+            {
+                k.Handled = true;
+                first.Focus();
+            }
+        };
+        // Ready to type the moment the menu opens.
+        box.IsVisibleChanged += (_, v) =>
+        {
+            if (v.NewValue is true)
+                box.Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); }, System.Windows.Threading.DispatcherPriority.Input);
+        };
+        return line;
+    }
+
+    static void CloseMenus(DependencyObject from)
+    {
+        for (DependencyObject? d = from; d is not null; d = LogicalTreeHelper.GetParent(d) ?? VisualTreeHelper.GetParent(d))
+            if (d is ContextMenu cm) { cm.IsOpen = false; return; }
+    }
+
+    static object Build(MenuEntry e)
+    {
+        {
+            if (e.IsSeparator) return new Separator();
             var item = new MenuItem
             {
                 Header = e.Header,
@@ -124,8 +189,8 @@ public static class RowMenu
                     FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
                 };
             if (e.Children is { Count: > 0 } kids)
-                foreach (var k in Build(kids)) item.Items.Add(k);
-            yield return item;
+                AddItems(item.Items, kids);
+            return item;
         }
     }
 

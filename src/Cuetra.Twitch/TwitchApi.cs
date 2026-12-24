@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Cuetra.Core.Chat;
 using Cuetra.Core.Recipes;
 
 namespace Cuetra.Twitch;
@@ -261,12 +262,56 @@ public sealed class TwitchApi
             : $"Twitch has no category called \"{name}\".");
     }
 
-    /// <summary>One Helix call. Renews the sign-in once if Twitch says the token ran out.</summary>
-    async Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct)
+    /// <summary>
+    /// Send message with Pin it: posts through Helix as <paramref name="sender"/> (so Twitch hands back
+    /// the message id), then pins it for the given seconds or until the stream ends. A message that went
+    /// out but did not pin is still sent; PinProblem says why.
+    /// </summary>
+    public async Task<SendResult> SendPinnedAsync(Func<bool, CancellationToken, Task<TwitchAccount>> sender, string channel, string? broadcasterId,
+        string text, string? replyTo, SendOptions options, string sentAs, CancellationToken ct)
+    {
+        try
+        {
+            var me = await sender(false, ct).ConfigureAwait(false);
+            var broadcaster = broadcasterId ?? (await FindUserAs(sender, channel, ct).ConfigureAwait(false)).Id;
+            var body = new Dictionary<string, object?> { ["broadcaster_id"] = broadcaster, ["sender_id"] = me.UserId, ["message"] = text };
+            if (replyTo is not null) body["reply_parent_message_id"] = replyTo;
+            var posted = First(await SendAs(sender, HttpMethod.Post, "chat/messages", body, ct).ConfigureAwait(false));
+            if (!(posted.ValueKind == JsonValueKind.Object && posted.TryGetProperty("is_sent", out var ok) && ok.ValueKind == JsonValueKind.True))
+            {
+                var why = posted.ValueKind == JsonValueKind.Object && posted.TryGetProperty("drop_reason", out var drop) ? Str(drop, "message") : "";
+                return SendResult.Fail($"Twitch did not post it: {(why.Length > 0 ? why : "no reason given")}");
+            }
+            var sent = new SendResult(true) { MessageId = Str(posted, "message_id"), SentAs = sentAs };
+            var pin = $"chat/pins?broadcaster_id={Uri.EscapeDataString(broadcaster)}&moderator_id={Uri.EscapeDataString(me.UserId)}&message_id={Uri.EscapeDataString(sent.MessageId!)}"
+                + (options.PinSeconds is { } secs ? $"&duration_seconds={secs}" : "");
+            try { await SendAs(sender, HttpMethod.Put, pin, null, ct).ConfigureAwait(false); }
+            catch (StepException ex)
+            {
+                return sent with { PinProblem = ex.Message + (sentAs == "bot" ? " Only you and your mods can pin, so make the bot a mod in your channel." : "") };
+            }
+            return sent with { Pinned = true, PinnedUntil = options.PinSeconds is { } s ? DateTimeOffset.UtcNow.AddSeconds(s) : null };
+        }
+        catch (StepException ex) { return SendResult.Fail(ex.Message); }
+    }
+
+    async Task<TwitchUser> FindUserAs(Func<bool, CancellationToken, Task<TwitchAccount>> account, string name, CancellationToken ct)
+    {
+        var login = name.Trim().TrimStart('@', '#').ToLowerInvariant();
+        var user = First(await SendAs(account, HttpMethod.Get, $"users?login={Uri.EscapeDataString(login)}", null, ct).ConfigureAwait(false));
+        if (user.ValueKind != JsonValueKind.Object) throw new StepException($"There is no Twitch account named \"{login}\". Check the spelling.");
+        return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
+    }
+
+    /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>
+    Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct) => SendAs(_account, method, path, body, ct);
+
+    /// <summary>One Helix call as the given account. Renews the sign-in once if Twitch says the token ran out.</summary>
+    async Task<JsonElement> SendAs(Func<bool, CancellationToken, Task<TwitchAccount>> account, HttpMethod method, string path, object? body, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
-            var me = await _account(attempt > 0, ct).ConfigureAwait(false);
+            var me = await account(attempt > 0, ct).ConfigureAwait(false);
             using var req = new HttpRequestMessage(method, $"{_helix}/{path}");
             req.Headers.Add("Client-Id", _clientId());
             req.Headers.Authorization = new("Bearer", me.AccessToken);
@@ -283,6 +328,7 @@ public sealed class TwitchApi
                     "Cuetra does not have Twitch's permission for this step. Sign out and sign in again on Connections > Twitch.",
                 HttpStatusCode.Unauthorized => "Twitch did not accept your sign-in. Sign in again on Connections > Twitch.",
                 HttpStatusCode.TooManyRequests => "Twitch says too many requests right now. Wait a minute and try again.",
+                HttpStatusCode.Forbidden => $"Twitch said this account may not do that here: {message}",
                 _ => $"Twitch said no: {message}",
             });
         }

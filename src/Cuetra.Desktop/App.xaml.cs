@@ -261,10 +261,33 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         w.Show();
     }
 
+    /// <summary>VS Code when it is installed (per user, for everyone, or code on PATH), else whatever Windows opens the file with.</summary>
+    public string OpenCodeFile(string path)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var exe = new[] { Path.Combine(local, "Programs", "Microsoft VS Code", "Code.exe"), Path.Combine(programs, "Microsoft VS Code", "Code.exe") }.FirstOrDefault(File.Exists);
+        if (exe is not null)
+        {
+            Process.Start(new ProcessStartInfo(exe) { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
+            return "VS Code";
+        }
+        var cmd = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(d => { try { return Path.Combine(d.Trim(), "code.cmd"); } catch (ArgumentException) { return ""; } })
+            .FirstOrDefault(File.Exists);
+        if (cmd is not null)
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", cmd, path }, UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+            return "VS Code";
+        }
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+        return $"the app Windows uses for {Path.GetExtension(path)} files (VS Code is not installed)";
+    }
+
     public void ShowDialog(DialogViewModel dialog)
     {
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
-        var w = new DialogWindow(dialog);
+        Window w = dialog is CodeEditorDialog code ? new Views.CodeEditorWindow(code) : new DialogWindow(dialog);
         if (owner is not null && owner.IsLoaded) w.Owner = owner;
         w.ShowDialog();
     }

@@ -1,0 +1,48 @@
+# AI assistants
+
+Connections > AI assistants lets an AI app on your PC (Claude Code, Claude Desktop, Cursor, VS Code and other apps that speak MCP, the Model Context Protocol) work with Cuetra: read your recipes, build new ones, write and check C# and Python code, and simulate. It uses the same code the Recipes page uses, so whatever the AI makes is an ordinary recipe you can open and change.
+
+## Turning it on
+
+1. Open Connections > AI assistants and turn on **Allow AI assistants**. Cuetra starts listening at `http://127.0.0.1:7474/mcp` (change the port on the page if 7474 is taken).
+2. Press **Copy setup for Claude Code** and paste the line into a terminal, or **Copy JSON setup** and paste it into the MCP settings of Cursor, VS Code or another app.
+3. Ask your AI app something like "List my Cuetra recipes" or "Make a !wheel command in Cuetra that picks a random prize in C#".
+
+Claude Desktop and ChatGPT's own app only connect to MCP servers on the internet, not on your PC. For Claude Desktop, run the JSON setup through `npx mcp-remote` (its readme shows how). Cuetra does not open itself to the internet.
+
+## What keeps it safe
+
+- Off until you turn it on. Turning it off closes the door at once.
+- Only apps on this PC can reach it (127.0.0.1). Web pages in a browser are turned away, even on this PC.
+- Apps need your key. It is kept in UserData/Secrets, never in the settings file or the logs, and only leaves when you press a Copy button. **New key** locks out every app set up with the old one.
+- Each kind of action has its own switch. Read, Simulate and check code, and Create and edit recipes start on. Test code (it runs code on this PC), Run recipes for real, Send chat messages and Change variables start off.
+- New recipes an AI makes start turned off. Turning one on is its own step that you can see.
+- Every call shows in Activity under the AI tab, with the app's name: "Claude created the recipe "Wheel spin" with 1 code step(s). It starts turned off." Refused calls show too, with the switch that refused them.
+- An AI can not delete recipes.
+
+## Tools
+
+| Tool | Switch | What it does |
+|---|---|---|
+| list_recipes, get_recipe | Read | Recipes as JSON, exactly as Cuetra saves them |
+| find_steps, find_triggers | Read | The step kinds and triggers there are, with their args |
+| read_activity, list_variables | Read | Recent Activity lines, global variables |
+| simulate_recipe | Simulate | Runs a recipe as a simulation and reports what it did |
+| check_code | Simulate | Finds mistakes in C# or Python without running it, with the line |
+| save_recipe, set_recipe_enabled | Create and edit | Creates or replaces a recipe; turns one on or off |
+| test_code | Test code | Runs C# or Python once, like the editor's Test button |
+| run_recipe | Run for real | Runs a recipe the way a trigger would |
+| send_chat | Send chat | Sends a message to your chat |
+| set_variable | Change variables | Sets a global variable |
+
+The server speaks MCP over Streamable HTTP with JSON replies (protocol versions 2024-11-05 to 2025-11-25). Code: `src/Cuetra.Mcp` (the server) and `src/Cuetra.Core/Ai` (the tools and switches). Tests: `AiAssistantsTests`.
+
+## AI replies
+
+The same page has an AI replies section for the AI reply step (Add > Chat > AI reply). That step is the other way round from the assistants above: Cuetra asks Claude, and Claude only answers when a recipe reaches the step, like on a `!ask` command. Plain chat messages never reach Claude, so they cost nothing.
+
+- **Claude API key:** press Paste key and paste a key from console.anthropic.com (API keys). It is saved in SecretStore, encrypted on this PC, never in a file under Connections. Replies are billed to that Claude account.
+- **Model:** Claude Opus 5.5 by default. Sonnet 5.5 and Haiku 5.5 cost less per reply.
+- **Default personality:** Edit personality opens a big window to write who your bot is and how it talks. Click a variable on the right to put it where the cursor is: `%user%`, `%game%`, your global variables and the rest are filled in each time it answers. Longest reply (50 to 500 characters) is its own box. Try it asks Claude once, with Tester as `%user%`.
+
+A step can use its own personality instead, add extra instructions for one recipe, and set its own Longest reply (a `%variable%` works). Replies are told the limit and are also cut to it at the last full sentence, so nothing goes past Twitch's 500 characters. Activity shows what was asked, what came back, and the tokens used. A simulated run never calls Claude.

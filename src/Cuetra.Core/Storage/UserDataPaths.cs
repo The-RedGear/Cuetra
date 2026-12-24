@@ -8,6 +8,7 @@ public sealed class UserDataPaths
 {
     public string Root { get; }
     public string Recipes => Path.Combine(Root, "Recipes");
+    public string Scripts => Path.Combine(Root, "Scripts");
     public string Currencies => Path.Combine(Root, "Currencies");
     public string Timers => Path.Combine(Root, "Timers");
     public string Connections => Path.Combine(Root, "Connections");
@@ -40,6 +41,7 @@ public sealed class UserDataPaths
     {
         Ensure(Root, "Cuetra UserData. Everything your show needs lives in the folders here. Back this folder up to back up your show.");
         Ensure(Recipes, "Recipes: one .json file per group, holding its recipes with their triggers and steps. Build recipes in the app; if you edit a file, press Reload. Files starting with _ are settings (like _queues.json).");
+        Ensure(Scripts, "Scripts: every Run C# and Run Python step as a .cs or .py file, one folder per recipe. Open them in VS Code or any editor: when you save, Cuetra picks up the change. The recipe keeps a copy too, so exports and backups still have the code.");
         Ensure(Currencies, "Currencies: currencies.json lists your currencies. ledger.jsonl is the full history of every point change. Do not hand-edit the ledger; use the app or a recipe to adjust balances.");
         Ensure(Timers, "Timers: timers.json lists your countdowns and stopwatches. Edit them on the Timers page.");
         Ensure(Connections, "Connections: platform settings like which Twitch channel to join. No passwords or tokens are stored here.");

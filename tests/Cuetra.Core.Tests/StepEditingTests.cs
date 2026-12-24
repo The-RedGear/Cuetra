@@ -55,11 +55,11 @@ public class StepEditingTests
         await using (session) using (d)
         {
             var page = Pick(shell, "hello");
-            page.Steps[0].BuildMenu().Click("Add after", "Core", "Write to Activity");   // needs no editor? it has a note, so it asks
+            page.Steps[0].BuildMenu().Click("Add after", "Flow", "Write to Activity");   // needs no editor? it has a note, so it asks
             Assert.Single(session.Host.Runtime.Find("hello")!.Steps);                      // cancelled: nothing added
 
             ui.Answers.Enqueue(dlg => { ((StepEditorDialog)dlg).Fields[0].Value = "noted"; dlg.Ok.Execute(null); });
-            page.Steps[0].BuildMenu().Click("Add after", "Core", "Write to Activity");
+            page.Steps[0].BuildMenu().Click("Add after", "Flow", "Write to Activity");
             Assert.Equal(new[] { "chat.send", "log" }, session.Host.Runtime.Find("hello")!.Steps.Select(s => s.Kind).ToArray());
 
             page.Steps[1].BuildMenu().Click("Move up");
@@ -81,6 +81,44 @@ public class StepEditingTests
     }
 
     [Fact]
+    public async Task The_add_menu_goes_area_group_step_with_search_and_recent_steps()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = Pick(shell, "hello");
+            var add = page.StepListMenu().Find("Add")!.Children!;
+
+            // Areas in a set order; the small ones open straight onto steps, the big ones onto groups.
+            Assert.Equal(new[] { "Chat", "Flow", "Variables", "Text and math", "Points and timers", "Twitch", "Streaming apps", "Sound and overlays", "Code" },
+                add.Where(m => m.Children is not null).Select(m => m.Header).ToArray());
+            Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Raids and shoutouts", "Ads", "Look up" },
+                add.Find("Twitch")!.Children!.Select(m => m.Header).ToArray());
+            Assert.NotNull(add.Find("Twitch", "Moderation", "Timeout viewer"));
+            Assert.NotNull(add.Find("Streaming apps", "OBS Studio", "Switch scene"));
+            Assert.NotNull(add.Find("Flow", "Wait"));
+            Assert.Null(add.Find("Recent"));
+
+            // The search box finds a step by any word and says where it lives.
+            var hits = add.SearchFor("timeout");
+            Assert.Equal("Timeout viewer   Twitch > Moderation", hits[0].Header);
+            Assert.Equal("No steps match. Try fewer words.", Assert.Single(add.SearchFor("zzz")).Header);
+            Assert.False(add.SearchFor("zzz")[0].Command!.CanExecute(null));
+
+            // Picking a search result adds the step, and it shows under Recent next time.
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            add.SearchFor("wait")[0].Command!.Execute(null);
+            Assert.Equal("wait", session.Host.Runtime.Find("hello")!.Steps.Last().Kind);
+            page.StepListMenu().Click("Add", "Flow", "Stop");
+
+            var again = page.StepListMenu().Find("Add")!.Children!;
+            var recent = again.SkipWhile(m => m.Header != "Recent").Skip(1).TakeWhile(m => !m.IsSeparator).Select(m => m.Header).ToArray();
+            Assert.Equal(new[] { "Stop", "Wait" }, recent);
+            Assert.True(File.Exists(Path.Combine(session.Host.Paths.Root, "recent-steps.json")));
+        }
+    }
+
+    [Fact]
     public async Task If_steps_show_empty_branches_you_can_add_into()
     {
         var (session, shell, ui, d) = await Open();
@@ -94,12 +132,12 @@ public class StepEditingTests
                 e.Fields.Single(f => f.Spec.Name == "op").Value = "isTrue";
                 e.Ok.Execute(null);
             });
-            page.StepListMenu().Click("Add", "Logic", "If / else");
+            page.StepListMenu().Click("Add", "Flow", "If / else");
             var branches = page.Steps.Where(s => s.IsBranch).ToList();
             Assert.Equal(new[] { "then", "else" }, branches.Select(p => p.Branch).ToArray());
             Assert.Equal("(0)", branches[0].CountText);
 
-            page.Steps.Single(s => s.IsBranch && s.Branch == "then").BuildMenu().Click("Add", "Core", "Stop");
+            page.Steps.Single(s => s.IsBranch && s.Branch == "then").BuildMenu().Click("Add", "Flow", "Stop");
             var iff = session.Host.Runtime.Find("hello")!.Steps.Last();
             Assert.Equal("stop", iff.Then!.Single().Kind);
 
@@ -109,6 +147,70 @@ public class StepEditingTests
             ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
             page.Steps.Single(s => s.Kind == "if").BuildMenu().Click("Delete");
             Assert.Single(session.Host.Runtime.Find("hello")!.Steps);
+        }
+    }
+
+    [Fact]
+    public async Task The_trigger_Add_menu_has_search_recent_triggers_and_area_icons_like_the_step_menu()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = Pick(shell, "hello");
+            IReadOnlyList<MenuEntry> Add() => page.TriggerListMenu().Find("Add")!.Children!;
+
+            var menu = Add();
+            Assert.NotNull(menu[0].Find);                                   // a search box comes first
+            Assert.Null(menu.Find("Recent"));                               // nothing added yet
+            Assert.NotNull(menu.Find("Twitch")!.Glyph);
+            Assert.NotNull(menu.Find("OBS Studio")!.Glyph);
+
+            var hit = menu[0].Find!("raid start").First();
+            Assert.Contains("Twitch > Raid", hit.Header);
+            hit.Command!.Execute(null);
+            Assert.Contains(session.Host.Runtime.Find("hello")!.Triggers, t => t.Type == "raid.start");
+
+            // Added once, it is under Recent the next time, and still there after a restart.
+            Assert.NotNull(Add().Find("Recent"));
+            Assert.Contains(Add(), m => m.Header.StartsWith("Raid Start") && m.Header.EndsWith("Twitch"));
+            var raidStart = Catalog.Triggers.First(t => t.Type == "raid.start").Id;
+            Assert.Contains(raidStart, File.ReadAllText(Path.Combine(session.Host.Paths.Root, "recent-triggers.json")));
+            Assert.Empty(menu[0].Find!("zzqqxx").Where(m => m.Command?.CanExecute(null) == true));
+        }
+    }
+
+    [Fact]
+    public async Task The_event_list_shows_plain_names_and_where_they_come_from_not_codes()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = Pick(shell, "hello");
+            page.TriggerSearch = "raid";
+            page.PickTrigger.Execute(page.TriggerMatches.First());
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (TriggerEditorDialog)dlg;
+                Assert.Equal("Raid", e.SelectedEvent!.Label);
+                Assert.Equal("Twitch", e.SelectedEvent.Where);
+                // "OBS Recording Started" reads as "Recording Started": the area already says OBS.
+                var recording = e.EventChoices.Single(c => c.Type == "recording-started");
+                Assert.Equal("Recording Started", recording.Label);
+                Assert.Contains("OBS Studio", recording.Where);
+                Assert.Contains("Meld Studio", recording.Where);
+                Assert.Equal("*", e.EventChoices.Last().Type);
+                Assert.DoesNotContain(e.EventChoices, c => c.Label.Contains('.') || c.Label.Contains('-'));
+
+                e.SelectedEvent = e.EventChoices.Single(c => c.Type == "raid.cancelled");
+                Assert.Equal("raid.cancelled", e.Type);
+                Assert.Equal("Raid Cancelled", e.SelectedEvent!.Label);
+                // A type written by hand that Cuetra does not list is kept, named by its code.
+                e.Type = "my.custom-thing";
+                Assert.Equal("Not in Cuetra's list", e.SelectedEvent!.Where);
+                e.Cancel.Execute(null);
+            });
+            page.Triggers.Last().EditCommand.Execute(null);
+            Assert.Empty(ui.Answers);
         }
     }
 

@@ -15,19 +15,21 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 64 | 4 | 353 |
+| Sub-actions (steps) | 421 | 64 | 6 | 351 |
 | Triggers that fire from the real platform | 439 | 127 | | 312 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (overlay page for browser alerts) | 2 |
-| C# methods for scripts | about 690 | 0 (no code step yet) | | all |
+| C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
 The docs' sidebar badges give higher sub-action counts (622 in all) than the 421 titles the index lists. Recheck when the docs fill in their "Documentation Needed" pages.
+
+**Cuetra has that Streamer.bot does not:** AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI reply step: Claude answers in a personality you write, only when a recipe asks. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error.
 
 **Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, and the Live room's scene, audio and output buttons.
 
 ## Sub-actions
 
-### Core (75): Yes 12, Part 4, No 59
+### Core (75): Yes 12, Part 5, No 58
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -53,7 +55,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Get Commands | No |
 | | Set Command Group State | No |
 | | Set Command State | No |
-| C# Code | Execute C# Code | No (PLAN.md section 10) |
+| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python |
 | | Execute C# Method | No |
 | File I/O | File Exists | No |
 | | Folder Exists | No |
@@ -97,7 +99,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Users | Clear Users From Group | No |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 36, No 66
+### Twitch (102): Yes 36, Part 1, No 65
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -109,7 +111,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Create Clip | `twitch.clip` |
 | | Create Stream Marker | `twitch.marker` |
 | Tags | Add, Remove, Set, Clear Channel Tags (4) | `twitch.tags` |
-| Chat | Send Message to Channel, Reply To Message | `chat.send` |
+| Chat | Send Message to Channel, Reply To Message | `chat.send`, with Send as bot and Fall back to broadcaster like Streamer.bot's switches |
+| | Pin Chat Message (Part) | `chat.send` with Pin it: pins the message it sends, for 30 seconds to 30 minutes or until the stream ends. Pinning a message someone else sent is not built |
 | | Send Announcement to Channel | `twitch.announce` |
 | | Clear Chat Messages | `twitch.clear-chat` (and `twitch.delete-message` for one message) |
 | Moderation | Chat Modes | `twitch.chat-mode` |
@@ -134,7 +137,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 
 - **Channel (1):** Add Viewer Count
 - **Charity (1):** Get Latest Charity Campaign
-- **Chat (4):** Get Pinned Chat Message, Pin Chat Message, Unpin Chat Message, Update Pinned Message Duration
+- **Chat (3):** Get Pinned Chat Message, Unpin Chat Message, Update Pinned Message Duration
 - **Clips (1):** Get Clip Download Urls
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
 - **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings

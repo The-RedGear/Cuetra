@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs Run C# steps for Cuetra: one process per run, spoken to over script contract version 1
+    (docs/scripting.md), so a crash or endless loop in streamer code never touches the app.
+    Also checks code for mistakes and formats it for the code editor.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Cuetra.CSharpWorker</AssemblyName>
+    <RootNamespace>Cuetra.Scripting.Worker</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Roslyn (MIT, Microsoft's own C# compiler): the only way to compile streamer C# at run time,
+         and it names the line of every mistake. Lives in this worker only, never in the app. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <!-- Roslyn's formatter (MIT): Format Document in the code editor, the same rules as Visual Studio. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
+    <!-- Newtonsoft.Json (MIT): most Streamer.bot C# scripts use it (262 of one streamer's 435), and
+         Streamer.bot gives it to every script, so Run C# does too. Also turns globals into lists and objects. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

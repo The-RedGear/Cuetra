@@ -158,7 +158,7 @@ public class StreamerBotImportTests
         Assert.False(r.Steps[0].Enabled);
         Assert.Contains("If/Else", r.Steps[0].Steps![0].Arg("message"));
         Assert.Equal("viewer.add", r.Steps[1].Kind);
-        Assert.Equal("my_count", r.Steps[1].Arg("name"));
+        Assert.Equal("my.count", r.Steps[1].Arg("name"));
         Assert.Equal("-3", r.Steps[1].Arg("amount"));
     }
 

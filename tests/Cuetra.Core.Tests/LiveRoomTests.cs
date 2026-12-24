@@ -103,7 +103,14 @@ public class LiveRoomTests
             var ct = limit.Token;
             var requests = Channel.CreateUnbounded<JsonElement>();
             WebSocket? server = null;
-            Task Send(object frame) => server!.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, true, ct);
+            // The fake answers requests while the test pushes events, so sends take turns, as a WebSocket needs.
+            var sending = new SemaphoreSlim(1);
+            async Task Send(object frame)
+            {
+                await sending.WaitAsync(ct);
+                try { await server!.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, true, ct); }
+                finally { sending.Release(); }
+            }
 
             // A small OBS: three scenes, an image (no audio) and two audio inputs.
             var serving = Task.Run(async () =>

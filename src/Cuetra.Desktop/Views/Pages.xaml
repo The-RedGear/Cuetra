@@ -435,6 +435,9 @@
                 </Border>
                 <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- Red dot: the last run failed. Hover for where and why; right-click for Show failed step. -->
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource ErrorBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                         Visibility="{Binding HasFailure, Converter={StaticResource BoolToVisible}}" ToolTip="{Binding FailureText}" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding TriggerSummary}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
             <TextBlock Grid.Column="2" Text="{Binding Queue}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
@@ -457,6 +460,10 @@
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <!-- The step the last failed run stopped at: a red box, and "Failed here" with the reason on hover -->
+            <Border x:Name="FailBox" Grid.Column="1" CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource ErrorBrush}" Margin="0,2" IsHitTestVisible="False" Visibility="Collapsed">
+                <Border Background="{DynamicResource ErrorBrush}" Opacity="0.12" CornerRadius="3" />
+            </Border>
             <views:DragGrip />
             <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4">
                 <Border DockPanel.Dock="Left" Width="{Binding Indent}" />
@@ -484,12 +491,18 @@
                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                     <TextBlock Text="{Binding CountText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
                 </StackPanel>
+                <TextBlock x:Name="FailText" DockPanel.Dock="Right" Text="Failed here" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="10,0,6,0"
+                           VerticalAlignment="Center" ToolTip="{Binding FailureText}" Visibility="Collapsed" />
                 <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding CanFold}" Value="True">
                 <Setter TargetName="Fold" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                <Setter TargetName="FailBox" Property="Visibility" Value="Visible" />
+                <Setter TargetName="FailText" Property="Visibility" Value="Visible" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Enabled}" Value="False">
                 <Setter TargetName="Row" Property="Opacity" Value="0.45" />
@@ -724,7 +737,8 @@
                                         </TextBox.InputBindings>
                                     </TextBox>
                                 </DockPanel>
-                                <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True" />
+                                <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
+                                         SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True" />
                             </DockPanel>
                             <Border VerticalAlignment="Top" Margin="64,40,40,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="340" Visibility="{Binding HasStepMatches, Converter={StaticResource BoolToVisible}}">
@@ -1364,6 +1378,11 @@
                                         <Border Visibility="{Binding Simulated, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="5,0" Margin="8,0,0,0">
                                             <TextBlock Text="simulated" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                                         </Border>
+                                        <StackPanel Orientation="Horizontal" Visibility="{Binding CanShowStep, Converter={StaticResource BoolToVisible}}">
+                                            <TextBlock Text="  ·  " FontSize="11.5" Foreground="{DynamicResource FaintBrush}" />
+                                            <Button Content="{Binding ShowStepText}" ToolTip="{Binding ShowStepTip}" Style="{StaticResource LinkButton}" FontSize="11.5"
+                                                    Command="{Binding DataContext.ShowStep, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
@@ -2154,14 +2173,38 @@
             <ItemsControl ItemsSource="{Binding Fields}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,0,10" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
                             <DockPanel>
+                                <!-- Characters used, for settings with a limit like a chat message. -->
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CounterText}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,4"
+                                           Visibility="{Binding HasCounter, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OverLimit}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <!-- {x}: this switch or list takes a %variable% instead, filled in when the recipe runs. -->
+                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="10,0,0,4"
+                                              ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+                                              Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
                                 <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center"
                                           Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
                                 <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,4" />
                             </DockPanel>
                             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
                                      Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}" />
+                            <DockPanel Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SliderText}" Width="80" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" TickFrequency="{Binding SliderStep}" IsSnapToTickEnabled="True"
+                                        SmallChange="{Binding SliderStep}" LargeChange="{Binding SliderStep}" Value="{Binding SliderValue}" VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding Label}" />
+                            </DockPanel>
                             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
                                      VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
                                      Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />
@@ -2257,7 +2300,18 @@
 
             <StackPanel Visibility="{Binding IsEvent, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="Event" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <ComboBox IsEditable="True" ItemsSource="{Binding EventTypes}" Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}" />
+                <!-- Plain names with where they come from; typing a letter jumps to names that start with it. -->
+                <ComboBox ItemsSource="{Binding EventChoices}" SelectedItem="{Binding SelectedEvent, Mode=TwoWay}"
+                          IsTextSearchEnabled="True" TextSearch.TextPath="Label" MaxDropDownHeight="420">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Where}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
             </StackPanel>
 
             <StackPanel Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}">
@@ -2660,6 +2714,167 @@
             <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" Margin="0,12" />
             <Button Content="Test alert" Command="{Binding Test}" HorizontalAlignment="Left" />
         </StackPanel>
+    </DataTemplate>
+    <!-- Connections > AI assistants: off switch, what AI apps may do, and how to connect one. -->
+    <DataTemplate DataType="{x:Type vm:AiAssistantsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Allow AI assistants" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Allow AI assistants" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Only apps on this PC that have your key can connect. Everything they do shows in Activity under AI." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="What they may do" Style="{StaticResource SectionTitle}" Margin="0,18,0,6" />
+                <ItemsControl ItemsSource="{Binding Permissions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Label}" />
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Help}" Style="{StaticResource RowText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Connect an app" Style="{StaticResource SectionTitle}" Margin="0,18,0,6" />
+                <Border Style="{StaticResource SettingRow}">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Port" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged, Delay=500}" Width="70" AutomationProperties.Name="Port" />
+                            </StackPanel>
+                            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Margin="0,0,16,0" AutomationProperties.Name="Address" />
+                        </DockPanel>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Copy setup for Claude Code" Command="{Binding CopyClaudeCode}" Margin="0,0,8,0"
+                                    ToolTip="A command for a terminal: adds Cuetra to Claude Code." />
+                            <Button Content="Copy JSON setup" Command="{Binding CopyJson}" Margin="0,0,8,0"
+                                    ToolTip="The mcpServers block that Cursor, VS Code and other MCP apps read." />
+                            <Button Content="New key" Command="{Binding NewKey}" ToolTip="Apps set up with the old key stop working until you copy the setup again." />
+                        </WrapPanel>
+                        <TextBlock Text="Turn AI assistants on first. The setup holds your key, so paste it only into your own AI app." Style="{StaticResource RowText}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- AI replies: what the AI reply step uses. -->
+                <TextBlock Text="AI replies" Style="{StaticResource SectionTitle}" Margin="0,24,0,2" />
+                <TextBlock Text="For the AI reply step, like a !ask command. Claude only answers when a recipe reaches that step, so plain chat costs nothing."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Remove" Command="{Binding RemoveClaudeKey}" Margin="0,0,8,0" />
+                            <Button Content="Paste key..." Command="{Binding SetClaudeKey}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Claude API key" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Width="260"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Model" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Model" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Which Claude answers. Smarter models cost more per reply." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Edit personality..." Command="{Binding EditPersonality}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Default personality" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding PersonalityPreview}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ClaudeKeyDialog}">
+        <StackPanel>
+            <TextBlock Text="Claude API key" Style="{StaticResource FieldLabel}" />
+            <PasswordBox views:SecretInput.Enabled="True" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Claude API key" />
+            <TextBlock Text="{Binding Hint}" Style="{StaticResource FieldHint}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PersonalityDialog}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="230" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" />
+                    <TextBlock Text="Who your bot is and how it talks" Style="{StaticResource FieldLabel}" Margin="0" />
+                </DockPanel>
+                <TextBox x:Name="PersonalityEditor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" AcceptsTab="True"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="380" VerticalContentAlignment="Top" Padding="10,8"
+                         views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Personality" />
+                <TextBlock Text="Write as much as you like: backstory, running jokes, what it never says. Variables are filled in each time it answers."
+                           Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+
+                <DockPanel Margin="0,14,0,0">
+                    <Button DockPanel.Dock="Right" Content="Reset to default" Command="{Binding Reset}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Longest reply" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBox Text="{Binding Longest, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Longest reply" />
+                        <TextBlock Text="characters (50 to 500)" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <TextBlock Text="Try it" Style="{StaticResource FieldLabel}" Margin="0,18,0,6" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Ask" Command="{Binding TryIt}" Margin="8,0,0,0" MinWidth="70" />
+                    <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Question to try" />
+                </DockPanel>
+                <TextBlock Text="{Binding TryHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding TryAnswer}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Variables" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
+                <TextBlock Text="Click one to put it where the cursor is." Style="{StaticResource FieldHint}" Margin="0,0,0,8" TextWrapping="Wrap" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="460">
+                    <ItemsControl ItemsSource="{Binding Variables}" views:InsertText.Into="{Binding ElementName=PersonalityEditor}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Tag="{Binding Token}" HorizontalContentAlignment="Left" Margin="0,0,0,6" Padding="10,6"
+                                        views:InsertText.Enabled="True" ToolTip="{Binding Help}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Token}" FontFamily="{StaticResource MonoFont}" />
+                                        <TextBlock Text="{Binding Help}" Style="{StaticResource Muted}" FontSize="11.5" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Grid>
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:FirstWordsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">

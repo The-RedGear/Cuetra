@@ -36,10 +36,15 @@ public sealed partial class RecipeStore
 
     public string Folder => _dir;
 
+    /// <summary>Code steps as .cs and .py files under UserData/Scripts. Null: code lives only in the recipe.</summary>
+    public ScriptFiles? Scripts { get; init; }
+
     public RecipeLoadReport LoadAll()
     {
         var recipes = new List<Recipe>();
         var problems = new List<RecipeProblem>();
+        var edited = new List<(Recipe Recipe, IReadOnlyList<string> Files)>();
+        var unfiled = new List<Recipe>();
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         void Take(Recipe? recipe, string file, string label, string? group, bool isGroupFile, string fallbackId)
@@ -59,6 +64,8 @@ public sealed partial class RecipeStore
             }
             seen[recipe.Id] = label;
             recipes.Add(recipe);
+            if (Scripts?.Read(recipe) is { Count: > 0 } files) edited.Add((recipe, files));
+            else if (Scripts?.Missing(recipe) == true) unfiled.Add(recipe);
         }
 
         foreach (var file in GroupFiles.RecipeFiles(_dir))
@@ -88,6 +95,32 @@ public sealed partial class RecipeStore
                 catch (JsonException ex) { problems.Add(new RecipeProblem(name, $"Not a valid recipe: {ex.Message}")); }
             }
         }
+
+        // Code changed in VS Code (or any editor): the recipe takes it and is saved with it.
+        foreach (var (recipe, files) in edited)
+        {
+            try
+            {
+                Save(recipe);
+                _activity.Info("recipes", $"{recipe.Name}: took your edit to {string.Join(", ", files.Select(f => "Scripts/" + f))}.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                _activity.Error("recipes", $"{recipe.Name}: your edit to {string.Join(", ", files)} runs, but could not be saved into the recipe: {ex.Message}");
+            }
+        }
+
+        // Code steps from before Scripts existed (or whose file was deleted) get their file now.
+        var filed = 0;
+        foreach (var recipe in unfiled)
+        {
+            try { Save(recipe); filed++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                _activity.Error("recipes", $"{recipe.Name}: could not save its code as a file under Scripts: {ex.Message}");
+            }
+        }
+        if (filed > 0) _activity.Info("recipes", $"Saved the code of {filed} recipe(s) as .cs and .py files under Scripts, so you can open them in VS Code.");
 
         var queues = LoadQueues(problems);
         var groups = LoadGroups(problems, recipes);
@@ -177,6 +210,7 @@ public sealed partial class RecipeStore
     {
         var issues = Validate(recipe);
         if (issues.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, issues));
+        Scripts?.Write(recipe);
         var target = recipe.SourceFile is { } current && File.Exists(current) && GroupFiles.Read(current) is { IsGroupFile: true } c
                      && string.Equals(c.Group ?? "", recipe.Group?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)
             ? current

@@ -38,6 +38,17 @@ public sealed class FakeConnection(string platform = "twitch") : IChatConnection
         lock (Sent) Sent.Add((channel, text, replyToMessageId));
         return Task.FromResult(SendResult.Success);
     }
+
+    /// <summary>How the last message was asked to go out: bot or broadcaster, pinned or not.</summary>
+    public SendOptions? LastOptions { get; private set; }
+
+    public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct)
+    {
+        LastOptions = options;
+        lock (Sent) Sent.Add((channel, text, replyToMessageId));
+        return Task.FromResult(new SendResult(true) { SentAs = options.AsBot ? "bot" : "broadcaster", MessageId = "m1", Pinned = options.Pin,
+            PinnedUntil = options.PinSeconds is { } s ? DateTimeOffset.UtcNow.AddSeconds(s) : null });
+    }
 }
 
 public static class Make

@@ -19,6 +19,6 @@ public static class SecretInput
     static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not PasswordBox box || e.NewValue is not true) return;
-        box.PasswordChanged += (_, _) => { if (box.DataContext is ConnectionDialog dialog) dialog.Secret = box.Password; };
+        box.PasswordChanged += (_, _) => { if (box.DataContext is ISecretField dialog) dialog.Secret = box.Password; };
     }
 }

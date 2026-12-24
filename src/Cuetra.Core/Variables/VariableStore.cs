@@ -54,7 +54,7 @@ public sealed class VariableStore
     public event Action<VariableChange>? VariableChanged;
 
     public static bool IsValidName(string name) =>
-        !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '-');
+        !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '-' or '.' or ':');
 
     // ------------------------------------------------------------- globals
 
@@ -205,7 +205,7 @@ public sealed class VariableStore
     static void RequireName(string name)
     {
         if (!IsValidName(name))
-            throw new ArgumentException($"\"{name}\" cannot be a variable name. Use letters, digits, _ and - only, like deathCount.");
+            throw new ArgumentException($"\"{name}\" cannot be a variable name. Use letters, digits and _ - . : only, like deathCount.");
     }
 
     internal static decimal Num(string? s) =>

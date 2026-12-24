@@ -227,7 +227,7 @@ public class RuntimeTests : IAsyncLifetime
     {
         _runtime.Load(new[] { Make.Command("bad", "!bad", Make.Step("wait", ("ms", "%input0%"))) });
         await Chat("alice", "!bad soon");
-        Assert.True(Make.HasActivity(_log, "bad failed: wait: 'ms' must be a whole number, got \"soon\""));
+        Assert.True(Make.HasActivity(_log, "bad failed: Wait: Milliseconds: %input0% came out as \"soon\". It needs to be a number."));
     }
 
     [Fact]

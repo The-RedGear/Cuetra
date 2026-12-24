@@ -27,6 +27,12 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public string Group => Recipe.Group ?? "";
     public string Folder => Recipe.Folder ?? "";
 
+    /// <summary>Set when the last run failed and no run has gone cleanly since: the list shows a red dot.</summary>
+    public RecipeFailure? Failure => _page.FailureOf(Id);
+    public bool HasFailure => Failure is not null;
+    public string FailureText => Failure is { } f ? RecipesViewModel.FailureLine(f) : "";
+    internal void RaiseFailure() { Raise(nameof(Failure)); Raise(nameof(HasFailure)); Raise(nameof(FailureText)); }
+
     /// <summary>Recipes inside a folder sit further right, under the folder line.</summary>
     public double Indent { get; internal set; } = 18;
     public string Queue => Recipe.Queue;
@@ -156,6 +162,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         OpenFile = new RelayCommand(() => { if (Selected?.Recipe.SourceFile is { } f) ui.OpenFile(f); });
         Test = new AsyncCommand(p => TestAsync(p), ex => ui.Post(() => LastResult = ex.Message));
         InitEditing();
+        s.Host.Runtime.FailuresChanged += () => ui.Post(RefreshFailures);
         InitOrdering();
         Add = new RelayCommand(() => AddRecipe(null));
         Edit = new RelayCommand(() => { if (Selected is { } r) EditRecipe(r); }, () => Selected is not null);
@@ -442,6 +449,8 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Do("Delete...", () => DeleteRecipe(row), Glyphs.Delete),
             MenuEntry.Separator,
             MenuEntry.Do("Simulate", () => _ = Test.ExecuteAsync(row), Glyphs.Play),
+            MenuEntry.Do("Show failed step", () => ShowStep(row.Id, row.Failure?.StepPath, row.Failure?.StepKind), Glyphs.Error, row.HasFailure),
+            MenuEntry.Do("Clear failed mark", () => _s.Host.Runtime.ClearFailure(row.Id), Glyphs.Skip, row.HasFailure),
             MenuEntry.Do("Open file", () => { if (row.Recipe.SourceFile is { } f) _ui.OpenFile(f); }, Glyphs.Document, row.Recipe.SourceFile is not null),
             MenuEntry.Do("Copy recipe id", () => { _ui.CopyText(row.Id); LastResult = $"Copied \"{row.Id}\". Use it in a run step: {{ \"kind\": \"run\", \"args\": {{ \"recipe\": \"{row.Id}\" }} }}"; }, Glyphs.Link),
             MenuEntry.Separator,
@@ -722,10 +731,19 @@ public sealed partial class RecipesViewModel : PageViewModel
         };
     }
 
+    /// <summary>A code step in the list: its name and how long it is, never the code itself.</summary>
+    internal static string CodeSummary(string? name, string? code)
+    {
+        var count = (code ?? "").Replace("\r", "").Split('\n').Count(l => l.Trim().Length > 0);
+        var lines = count == 0 ? "no code yet" : count == 1 ? "1 line" : $"{count} lines";
+        return string.IsNullOrWhiteSpace(name) ? lines : $"{name.Trim()}   ({lines})";
+    }
+
     internal static string Summarize(Step s) => s.Kind switch
     {
         "chat.send" => $"\"{s.Arg("text")}\"" + (s.Arg("reply") == "true" ? " as a reply" : ""),
         "log" => s.Arg("message") ?? "",
+        "code.python" or "code.csharp" => CodeSummary(s.Arg("name"), s.Arg("code")),
         "wait" => $"{s.Arg("ms")} ms",
         "set" => $"{s.Arg("name")} = {s.Arg("value")}",
         "global.set" => $"global.{s.Arg("name")} = {s.Arg("value")}",

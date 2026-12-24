@@ -243,7 +243,7 @@ public class OrderingTests
             Assert.Null(page.DropAt(ifRow, page.Steps.Single(s => s.IsBranch && s.Branch == "then"), DropPlace.Into));
 
             // Dropping onto the middle of a Group puts the step inside it.
-            page.StepListMenu().Click("Add", "Logic", "Group");
+            page.StepListMenu().Click("Add", "Flow", "Group");
             var group = page.Steps.Last(s => s.Kind == "group");
             var send = page.Steps.First(s => s.Kind == "chat.send");
             Assert.Equal(DropPlace.Into, page.DropAt(send, group, DropPlace.Into));

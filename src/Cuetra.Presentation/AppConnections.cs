@@ -494,7 +494,7 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
 }
 
 /// <summary>Add or edit one connection. Test checks the settings without saving them.</summary>
-public sealed class ConnectionDialog : DialogViewModel
+public sealed class ConnectionDialog : DialogViewModel, ISecretField
 {
     readonly ConnectionsPage _page;
     readonly AppLink? _editing;

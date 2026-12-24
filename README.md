@@ -44,11 +44,13 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
 | `src/Cuetra.Obs` | OBS Studio WebSocket v5, shared by the desktop app and the runner. |
+| `src/Cuetra.Mcp` | Connections > AI assistants: a local MCP server so AI apps can use Cuetra's tools ([how](docs/ai-assistants.md)). |
+| `src/Cuetra.CSharpWorker` | Compiles and runs Run C# steps with Roslyn, one process per run. Ships next to Cuetra.exe. |
 | `src/Cuetra.Runner` | Headless host for the terminal. Connects Twitch and the saved OBS connection. |
 | `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |
 | `docs/` | [Status](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md), [recipe format](docs/recipes.md), [Twitch setup](docs/twitch-setup.md). |
 
-No third-party packages outside the test project. Keep it that way unless there is a strong reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
+Third-party packages outside the test project: AvalonEdit (MIT), the code editor, in Cuetra.Desktop only; Roslyn (MIT, Microsoft's C# compiler and formatter) and Newtonsoft.Json (MIT, for Streamer.bot style scripts), in Cuetra.CSharpWorker only. The reasons are next to them in the project files. Add another only with a strong, written reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
 
 ## Rules for this repo
 

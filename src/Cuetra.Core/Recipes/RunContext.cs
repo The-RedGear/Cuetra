@@ -44,6 +44,9 @@ public sealed class RunContext
 
     internal int StepsRun { get; set; }
 
+    /// <summary>The innermost step that threw, and the recipe it belongs to, so Activity can point at it.</summary>
+    internal (Recipe Recipe, Step Step)? FailedAt { get; set; }
+
     /// <summary>Expands %variables% and warns in Activity about any name that does not exist.</summary>
     public string Render(string? template)
     {

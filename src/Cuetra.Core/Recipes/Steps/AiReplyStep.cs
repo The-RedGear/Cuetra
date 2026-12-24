@@ -1,0 +1,69 @@
+using System.Globalization;
+using Cuetra.Core.Ai;
+using Cuetra.Core.Chat;
+
+namespace Cuetra.Core.Recipes.Steps;
+
+/// <summary>
+/// ai.reply: asks Claude to answer, in the default personality or the step's own, and sends the answer
+/// to chat. Sets %aiReply%. Only runs when a recipe reaches it, so a !ask command spends tokens and a
+/// plain chat message does not. Simulated runs never call Claude.
+/// </summary>
+sealed class AiReplyStep(AiReplies? replies) : IStepHandler
+{
+    public string Kind => "ai.reply";
+    public string Summary => "Ask AI and reply in chat";
+    public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+
+    static bool On(Step step, string name, bool fallback) =>
+        step.Arg(name) is { Length: > 0 } v ? !v.Equals("false", StringComparison.OrdinalIgnoreCase) : fallback;
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        if (replies is null) throw new StepException("AI reply is not available here.");
+        var question = ctx.OptionalArg(step, "ask") is { Length: > 0 } q ? q : ctx.Render("%rawInput%");
+        if (string.IsNullOrWhiteSpace(question) || question == "%rawInput%")
+            throw new StepException("AI reply: there is nothing to answer. Run it from a command like !ask, or fill in What to answer.");
+
+        var personality = On(step, "useOwn", false)
+            ? ctx.OptionalArg(step, "own") is { Length: > 0 } own ? own : throw new StepException("AI reply: Use its own personality is on, but the personality is empty.")
+            : ctx.Render(replies.Settings.Personality);
+        if (ctx.OptionalArg(step, "extra") is { Length: > 0 } extra) personality += "\n\n" + extra;
+
+        var longest = replies.Settings.Longest;
+        if (ctx.OptionalArg(step, "longest") is { Length: > 0 } raw)
+        {
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out longest))
+                throw new StepException($"AI reply: Longest reply must be a whole number of characters, not \"{raw}\".");
+            if (longest is < AiReplySettings.MinLongest or > AiReplySettings.MaxLongest)
+                throw new StepException($"AI reply: Longest reply is {longest}. It can be {AiReplySettings.MinLongest} to {AiReplySettings.MaxLongest} characters (Twitch's limit).");
+        }
+
+        string answer;
+        if (ctx.Simulated)
+        {
+            answer = $"(simulated AI reply to: {question})";
+            ctx.Activity.Info("ai", $"[simulated] AI reply: asked \"{question}\". Claude was not called, so no tokens were spent.", ctx.RunId, simulated: true);
+        }
+        else
+        {
+            AiAnswer result;
+            try { result = await replies.AskAsync(personality, question, longest, ct: ctx.CancellationToken).ConfigureAwait(false); }
+            catch (AiReplyException ex) { throw new StepException("AI reply: " + ex.Message); }
+            answer = result.Text;
+            ctx.Activity.Info("ai", $"AI reply: asked \"{question}\", {result.Model} answered \"{answer}\" ({result.InputTokens} in, {result.OutputTokens} out{(result.Cut ? ", cut to fit" : "")}).", ctx.RunId);
+        }
+        ctx.Vars["aiReply"] = answer;
+
+        if (On(step, "send", true))
+        {
+            var (platform, channel) = ChatSendStep.Target(step, ctx);
+            var replyTo = On(step, "reply", false) ? ctx.Vars.GetValueOrDefault("msgId")?.ToString() : null;
+            var sent = await ctx.Chat.SendAsync(platform, channel, answer, replyTo, ctx.Simulated, ctx.CancellationToken, ctx.RunId,
+                new SendOptions(AsBot: On(step, "bot", true))).ConfigureAwait(false);
+            ctx.Vars["sent"] = sent.Ok;
+            if (!sent.Ok) throw new StepException($"AI reply: the answer was ready but did not send: {sent.Error}");
+        }
+        return StepOutcome.Continue;
+    }
+}

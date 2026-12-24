@@ -170,6 +170,12 @@ public static class Packages
                     var r = p.Recipes.First(x => x.Id == item.Id);
                     // Into its group's file. A recipe it replaces is taken out of wherever it was.
                     r.SourceFile = host.Runtime.Find(r.Id)?.SourceFile;
+                    // Code runs on this PC with the streamer's rights, so imported code waits to be read first.
+                    if (r.Enabled && Recipes.Scripting.CodeSteps.Contain(r.Steps))
+                    {
+                        r.Enabled = false;
+                        problems.Add($"Recipe {r.Name} runs code, so it was turned off. Read its code steps, then turn it on if you trust them.");
+                    }
                     try { host.Store.Save(r); }
                     catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException)
                     { problems.Add($"Recipe {item.Id}: {ex.Message}"); skipped++; continue; }
