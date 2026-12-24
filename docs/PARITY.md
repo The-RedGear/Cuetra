@@ -9,11 +9,13 @@ Source: Streamer.bot's public docs at docs.streamer.bot (sub-action index, guide
 - **Part**: Cuetra does some of it, or does it in the app but not as a step.
 - **No**: missing.
 
+Every Yes here is built and tested, but tested means against a local fake unless STATUS.md "How sure we are" says live-verified. Only Twitch sign-in, chat and EventSub subscriptions are live-verified so far. A trigger in the list or a simulation that passes is not a Yes for the real platform.
+
 ## Totals
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 30 | 4 | 387 |
+| Sub-actions (steps) | 421 | 64 | 4 | 353 |
 | Triggers that fire from the real platform | 439 | 127 | | 312 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (overlay page for browser alerts) | 2 |
@@ -95,28 +97,55 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Users | Clear Users From Group | No |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 2, No 100
+### Twitch (102): Yes 36, No 66
 
-Cuetra has `chat.send` (Send Message to Channel, Reply To Message). Every other Twitch sub-action is missing:
+**Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
-- **Ads (4):** Get Ad Schedule, Get Pre-roll Free Time, Run Commercial, Snooze Ad
-- **Channel (6):** Add Viewer Count, Create Clip, Create Stream Marker, Set Channel Branded Content, Set Channel Game, Set Channel Title
+| Group | Sub-action | Cuetra |
+|---|---|---|
+| Channel | Set Channel Title | `twitch.title` |
+| | Set Channel Game | `twitch.category` (suggests the closest name when it does not match) |
+| | Set Channel Branded Content | `twitch.branded` |
+| | Create Clip | `twitch.clip` |
+| | Create Stream Marker | `twitch.marker` |
+| Tags | Add, Remove, Set, Clear Channel Tags (4) | `twitch.tags` |
+| Chat | Send Message to Channel, Reply To Message | `chat.send` |
+| | Send Announcement to Channel | `twitch.announce` |
+| | Clear Chat Messages | `twitch.clear-chat` (and `twitch.delete-message` for one message) |
+| Moderation | Chat Modes | `twitch.chat-mode` |
+| | Shield | `twitch.shield` |
+| | Timeout User, Ban User, Unban User, UnTimeout User (4) | `twitch.timeout`, `twitch.ban`, `twitch.unban` |
+| | Warn User | `twitch.warn` |
+| | Add VIP, Remove VIP | `twitch.vip` |
+| | Add Moderator, Remove Moderator | `twitch.mod` |
+| | Send Shoutout | `twitch.shoutout` |
+| Raid | Start Raid, Cancel Raid | `twitch.raid`, `twitch.raid-cancel` |
+| Ads | Run Commercial | `twitch.ad` |
+| | Snooze Ad | `twitch.ad-snooze` |
+| | Get Ad Schedule, Get Pre-roll Free Time | `twitch.ad-schedule` |
+| Followers | Get Follower Count, Get Latest Follower | `twitch.followers` |
+| | Get Follow Age Info for Target | `twitch.follow-age` |
+| Subscribers | Get Subscriber Count | `twitch.subscribers` |
+| User | Get User Info for Target | `twitch.user-info` |
+
+Not yet tried against the real Twitch, only the fake. Streamer.bot imports still turn these sub-actions into note steps; mapping them to the new steps is next.
+
+**No:**
+
+- **Channel (1):** Add Viewer Count
 - **Charity (1):** Get Latest Charity Campaign
-- **Chat (6 missing):** Clear Chat Messages, Get Pinned Chat Message, Pin Chat Message, Send Announcement, Unpin Chat Message, Update Pinned Message Duration
+- **Chat (4):** Get Pinned Chat Message, Pin Chat Message, Unpin Chat Message, Update Pinned Message Duration
 - **Clips (1):** Get Clip Download Urls
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
-- **Followers (3):** Get Follow Age for Target, Get Follower Count, Get Latest Follower
 - **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
-- **Moderation (14):** Add Moderator, Add Suspicious Status, Add VIP, Ban, Chat Modes, Remove Moderator, Remove Suspicious Status, Remove VIP, Send Shoutout, Shield Mode, Timeout, Unban, Untimeout, Warn
+- **Moderation (2):** Add Suspicious Status, Remove Suspicious Status
 - **Polls (4):** Archive Active Poll, Create Poll, Get Active Poll, Terminate Active Poll
 - **Predictions (6):** Cancel, Create, Get Active, Lock, Resolve Last, Resolve Last By Title
-- **Raid (2):** Cancel Raid, Start Raid
 - **Rewards (17):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Enabled, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Paused, Set Prompt, Set Title, Update, Update Redemption Status
 - **Sub Counter (2):** Get Count, Set Count
-- **Subscribers (2):** Get Latest Subscriber, Get Subscriber Count
-- **Tags (4):** Add, Clear, Remove, Set Channel Tags
+- **Subscribers (1):** Get Latest Subscriber
 - **User Groups (3):** Add User To Group, Remove User From Group, User In Group (Cuetra has viewer groups, but no steps)
-- **User (5):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target, Get User Info for Target
+- **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
 
 ### OBS Studio (29): Yes 6, No 23
 
@@ -229,7 +258,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (about 45 steps). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook, sound from folder. Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook, sound from folder. Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

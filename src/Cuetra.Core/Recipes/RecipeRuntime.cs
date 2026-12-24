@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Threading.Channels;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
@@ -15,7 +14,9 @@ namespace Cuetra.Core.Recipes;
 /// with the run id, so any run can be explained after the fact.
 ///
 /// Queue semantics: a blocking queue runs one recipe at a time in arrival order. A non-blocking
-/// queue starts every run immediately. "default" is non-blocking unless _queues.json says otherwise.
+/// queue starts runs immediately, up to its MaxRunning; more wait in arrival order. A queue holds at
+/// most MaxWaiting runs (waiting or paused); past that, new runs are turned away and Activity says
+/// so. "default" is non-blocking unless _queues.json says otherwise.
 /// </summary>
 public sealed class RecipeRuntime : IAsyncDisposable
 {
@@ -24,7 +25,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
     readonly StepRegistry _steps;
     readonly TimeProvider _time;
     readonly CancellationTokenSource _shutdown = new();
-    readonly ConcurrentDictionary<string, BlockingQueue> _blockingQueues = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Lane> _lanes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (DateTimeOffset At, int Since)> _turnedAwayNotes = new(StringComparer.OrdinalIgnoreCase);
     readonly ConcurrentDictionary<long, Task> _inFlight = new();
     readonly ConcurrentDictionary<string, PauseGate> _paused = new(StringComparer.OrdinalIgnoreCase);
     readonly object _cooldownGate = new();
@@ -326,9 +328,22 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (paused && !recipe.AlwaysRun)
         {
             var held = false;
+            var full = false;
+            var limit = QueueFor(recipe.Queue).WaitingLimit;
             lock (gate!)
             {
-                if (!gate.Released) { gate.Held.Add(work); held = true; }
+                if (!gate.Released)
+                {
+                    if (gate.Held.Count >= limit) full = true;
+                    else { gate.Held.Add(work); held = true; }
+                }
+            }
+            if (full)
+            {
+                TurnAway(work, limit == 0
+                    ? $"{recipe.Name} was skipped: queue '{recipe.Queue}' is paused and lets no runs wait."
+                    : $"{recipe.Name} was turned away: queue '{recipe.Queue}' is paused and already holds {limit} waiting runs, its limit. Resume the queue, or raise \"maxWaiting\" for it in Recipes/_queues.json.");
+                return tcs.Task;
             }
             if (held)
             {
@@ -341,21 +356,59 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return tcs.Task;
     }
 
+    /// <summary>The queue's settings, or the defaults for a queue that _queues.json does not list.</summary>
+    QueueDefinition QueueFor(string name) => _snapshot.Queues.GetValueOrDefault(name) ?? new QueueDefinition { Name = name };
+
     void Dispatch(QueuedRun work, bool bypassBlocking)
     {
         var recipe = work.Recipe;
-        var queueDef = _snapshot.Queues.GetValueOrDefault(recipe.Queue);
-        if (queueDef?.Blocking == true && !bypassBlocking)
-        {
-            var q = _blockingQueues.GetOrAdd(recipe.Queue, name => new BlockingQueue(name, this));
-            var depth = q.Post(work);
-            Activity.Info("queue", $"{recipe.Name} queued on '{recipe.Queue}' (position {depth}).", work.RunId, simulated: work.Simulated);
-        }
-        else
+        if (bypassBlocking)
         {
             _ = Task.Run(() => ExecuteRunAsync(work));
+            return;
         }
+        var def = QueueFor(recipe.Queue);
+        var lane = _lanes.GetOrAdd(recipe.Queue, name => new Lane(name, this));
+        var posted = lane.Post(work, def.RunningLimit, def.WaitingLimit, out var position, out var running);
+        if (posted == Lane.Posted.Full)
+        {
+            var limit = def.WaitingLimit;
+            TurnAway(work, limit == 0
+                ? $"{recipe.Name} was skipped: queue '{recipe.Queue}' is busy and lets no runs wait."
+                : $"{recipe.Name} was turned away: queue '{recipe.Queue}' already has {limit} runs waiting, its limit. Check what is holding the queue up (a long wait step, or a flood of events), or raise \"maxWaiting\" for it in Recipes/_queues.json.");
+        }
+        else if (def.Blocking)
+            Activity.Info("queue", $"{recipe.Name} queued on '{recipe.Queue}' (position {position}).", work.RunId, simulated: work.Simulated);
+        else if (posted == Lane.Posted.Waiting)
+            Activity.Info("queue", $"{recipe.Name} is waiting its turn on '{recipe.Queue}': {running} runs are already going, its limit (position {position}).", work.RunId, simulated: work.Simulated);
     }
+
+    /// <summary>
+    /// Finishes a run that never started because its queue was full. Activity gets one warning per
+    /// queue every 10 seconds, with a count of the rest, so a flood cannot drown the log.
+    /// </summary>
+    void TurnAway(QueuedRun work, string why)
+    {
+        if (!work.Recipe.ExcludeFromHistory) History.TurnedAway(work.RunId, _time.GetUtcNow(), why);
+        work.Completion.TrySetResult(new RunResult(work.RunId, work.Recipe.Id, false, false, why, TimeSpan.Zero, 0));
+        var now = _time.GetUtcNow();
+        int since;
+        lock (_turnedAwayNotes)
+        {
+            var queue = work.Recipe.Queue;
+            if (_turnedAwayNotes.TryGetValue(queue, out var note) && now - note.At < TurnedAwayNoteEvery)
+            {
+                _turnedAwayNotes[queue] = (note.At, note.Since + 1);
+                return;
+            }
+            since = note.Since;
+            _turnedAwayNotes[queue] = (now, 0);
+        }
+        Activity.Warn("queue", since > 0 ? $"{why} ({since} more run(s) on this queue were turned away since the last note.)" : why,
+            work.RunId, simulated: work.Simulated);
+    }
+
+    internal static readonly TimeSpan TurnedAwayNoteEvery = TimeSpan.FromSeconds(10);
 
     /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once).</summary>
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
@@ -454,7 +507,6 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _shutdown.Cancel();
-        foreach (var q in _blockingQueues.Values) q.Complete();
         // Runs held by a paused queue never started: finish them as cancelled so nothing waits forever.
         foreach (var name in _paused.Keys.ToList())
         {
@@ -476,42 +528,61 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     internal sealed record QueuedRun(string RunId, Recipe Recipe, ShowEvent? Event, Dictionary<string, object?> Vars, bool Simulated, TaskCompletionSource<RunResult> Completion);
 
-    /// <summary>One consumer per blocking queue, so runs on it never overlap.</summary>
-    sealed class BlockingQueue
+    /// <summary>
+    /// The runs of one queue: at most maxRunning go at once (one on a blocking queue), the rest wait
+    /// in arrival order, and at most maxWaiting may wait. Limits are read on every post, so a reload
+    /// of _queues.json applies to the next run.
+    /// </summary>
+    sealed class Lane(string name, RecipeRuntime owner)
     {
-        readonly Channel<QueuedRun> _channel = Channel.CreateUnbounded<QueuedRun>(new UnboundedChannelOptions { SingleReader = true });
-        readonly RecipeRuntime _owner;
-        int _depth;
+        readonly object _gate = new();
+        readonly Queue<QueuedRun> _waiting = new();
+        int _running;
 
-        public BlockingQueue(string name, RecipeRuntime owner)
+        public enum Posted { Started, Waiting, Full }
+
+        /// <summary>Position counts the runs going plus those waiting, this one included.</summary>
+        public Posted Post(QueuedRun run, int maxRunning, int maxWaiting, out int position, out int running)
         {
-            Name = name;
-            _owner = owner;
-            _ = Task.Run(ConsumeAsync);
-        }
-
-        public string Name { get; }
-
-        public int Post(QueuedRun run)
-        {
-            var d = Interlocked.Increment(ref _depth);
-            _channel.Writer.TryWrite(run);
-            return d;
-        }
-
-        public void Complete() => _channel.Writer.TryComplete();
-
-        async Task ConsumeAsync()
-        {
-            await foreach (var run in _channel.Reader.ReadAllAsync().ConfigureAwait(false))
+            lock (_gate)
             {
-                try
+                running = _running;
+                if (_running < maxRunning && _waiting.Count == 0)
                 {
-                    try { await _owner.WaitIfPausedAsync(Name).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { }
-                    await _owner.ExecuteRunAsync(run).ConfigureAwait(false);
+                    _running++;
+                    position = _running;
+                    Start(run);
+                    return Posted.Started;
                 }
-                finally { Interlocked.Decrement(ref _depth); }
+                if (_waiting.Count >= maxWaiting)
+                {
+                    position = _running + _waiting.Count;
+                    return Posted.Full;
+                }
+                _waiting.Enqueue(run);
+                position = _running + _waiting.Count;
+                return Posted.Waiting;
+            }
+        }
+
+        void Start(QueuedRun run) => _ = Task.Run(() => RunAsync(run));
+
+        async Task RunAsync(QueuedRun run)
+        {
+            try
+            {
+                try { await owner.WaitIfPausedAsync(name).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                await owner.ExecuteRunAsync(run).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Hand the slot straight to the next run in line, so arrival order holds.
+                lock (_gate)
+                {
+                    if (_waiting.TryDequeue(out var next)) Start(next);
+                    else _running--;
+                }
             }
         }
     }

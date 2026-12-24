@@ -171,7 +171,7 @@ Points and viewer steps act on the viewer who triggered the recipe. Simulated ru
 
 ### Streaming apps (this PC or another one)
 
-These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Platforms. Names must match the app exactly. Simulated runs send nothing. Every one of them also takes an optional `connection` arg: the connection's name from its Platforms page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
+These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Connections. Names must match the app exactly. Simulated runs send nothing. Every one of them also takes an optional `connection` arg: the connection's name from its Connections page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
 
 | Kind | Args | What it does |
 |---|---|---|
@@ -183,6 +183,39 @@ These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are
 | `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
 | `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
 | `meld.record`, `meld.stream` | none | Toggles recording or streaming in Meld Studio |
+
+### Twitch
+
+These act on your own channel as the streamer account you signed in with on Connections > Twitch. Simulated runs send nothing. A viewer or channel can be written with or without `@`. If you signed in before these steps existed, the step says so: sign out and sign in again so Cuetra can ask Twitch for the new permissions. Twitch's own reason is shown when it says no ("The channel is already being raided").
+
+| Kind | Args | Sets |
+|---|---|---|
+| `twitch.title` | `title` | |
+| `twitch.category` | `category`, its name as Twitch shows it. Suggests the closest one if it does not match | |
+| `twitch.tags` | `action`: `add`, `remove`, `set` or `clear`; `tags` separated by commas (up to 10 in all) | `%tags%` |
+| `twitch.branded` | `state`: `on` or `off` | |
+| `twitch.marker` | optional `description` | `%markerId%`, `%markerSeconds%` |
+| `twitch.clip` | none | `%clipId%`, `%clipUrl%`, `%clipEditUrl%` |
+| `twitch.announce` | `message`, `color`: `primary`, `blue`, `green`, `orange` or `purple` | |
+| `twitch.clear-chat` | none | |
+| `twitch.delete-message` | `message` (default `%msgId%`, the message that started the recipe) | |
+| `twitch.chat-mode` | `mode`: `emote-only`, `followers-only`, `slow`, `subscribers-only` or `unique`; `state`: `on` or `off`; optional `value` (followers-only: minutes; slow: seconds, default 30) | |
+| `twitch.shield` | `state`: `on` or `off` | |
+| `twitch.timeout` | `user` (default `%userName%`), `seconds` (1 to 1209600), optional `reason` | |
+| `twitch.ban` | `user`, optional `reason` | |
+| `twitch.unban` | `user`. Also ends a timeout | |
+| `twitch.warn` | `user`, `reason` | |
+| `twitch.vip`, `twitch.mod` | `user`, `action`: `add` or `remove` | |
+| `twitch.shoutout` | `channel` (default `%targetUser%`) | |
+| `twitch.raid` | `channel` | `%raidTarget%` |
+| `twitch.raid-cancel` | none | |
+| `twitch.ad` | `length`: 30, 60, 90, 120, 150 or 180 seconds | `%adLength%`, `%adRetryAfter%` |
+| `twitch.ad-snooze` | none | `%adSnoozes%`, `%nextAdAt%` |
+| `twitch.ad-schedule` | none | `%nextAdAt%`, `%lastAdAt%`, `%adDuration%`, `%prerollFreeSeconds%`, `%adSnoozes%` |
+| `twitch.followers` | none | `%followerCount%`, `%latestFollower%` |
+| `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
+| `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
+| `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
 
 ## Variables
 
@@ -240,10 +273,19 @@ Running countdowns and stopwatches do not survive closing Cuetra.
 `UserData/Recipes/_queues.json`:
 
 ```json
-[ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true } ]
+[ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true, "maxWaiting": 100 } ]
 ```
 
 Recipes on a blocking queue run one at a time in the order they were triggered (good for alerts that must not overlap). Others start right away. A queue not listed is non-blocking.
+
+Limits keep a flood of events (a big gift bomb, a follow bot) from piling up runs without end:
+
+| Field | What it does | When left out |
+|---|---|---|
+| `maxRunning` | How many recipes on a non-blocking queue may run at the same time. More wait their turn, in order. Ignored on a blocking queue, which always runs one | 25 |
+| `maxWaiting` | How many runs may wait their turn, including runs held while the queue is paused. Past this, new runs are turned away. `0` means "skip it if the queue is busy", handy for a scene change that should never stack up | 500 |
+
+A turned-away run shows in Run History as cancelled with the reason. Activity writes one warning per queue every 10 seconds, with a count of the others, so it stays readable during a flood. A limit below the allowed value (`maxRunning` under 1, `maxWaiting` under 0) is reported when recipes load, and the default is used.
 
 ## Currencies
 

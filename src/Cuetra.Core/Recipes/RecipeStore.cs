@@ -295,7 +295,21 @@ public sealed partial class RecipeStore
         var path = Path.Combine(_dir, QueuesFile);
         try
         {
-            return AtomicFile.ReadJson<List<QueueDefinition>>(path) ?? new List<QueueDefinition>();
+            var queues = AtomicFile.ReadJson<List<QueueDefinition>>(path) ?? new List<QueueDefinition>();
+            foreach (var q in queues)
+            {
+                if (q.MaxRunning is < 1)
+                {
+                    problems.Add(new RecipeProblem(QueuesFile, $"Queue '{q.Name}': maxRunning must be 1 or more, not {q.MaxRunning}. Using {QueueDefinition.DefaultMaxRunning}."));
+                    q.MaxRunning = null;
+                }
+                if (q.MaxWaiting is < 0)
+                {
+                    problems.Add(new RecipeProblem(QueuesFile, $"Queue '{q.Name}': maxWaiting must be 0 or more, not {q.MaxWaiting}. Using {QueueDefinition.DefaultMaxWaiting}."));
+                    q.MaxWaiting = null;
+                }
+            }
+            return queues;
         }
         catch (JsonException ex)
         {

@@ -153,6 +153,20 @@ public sealed class RunHistory
         return r;
     }
 
+    /// <summary>A run that never started because its queue was full.</summary>
+    internal void TurnedAway(string runId, DateTimeOffset at, string error)
+    {
+        RunRecord r;
+        lock (_gate)
+        {
+            r = Update(runId, x => x with { State = RunState.Cancelled, CompletedAt = at, Error = error });
+            var c = CounterFor(r.Queue);
+            c.Pending = Math.Max(0, c.Pending - 1);
+            c.Failed++;
+        }
+        Raise(r);
+    }
+
     internal void Finished(string runId, RunState state, DateTimeOffset at, int steps, string? error, string? snapshot = null)
     {
         RunRecord r;

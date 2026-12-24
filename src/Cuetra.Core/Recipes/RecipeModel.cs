@@ -206,8 +206,27 @@ public sealed class QueueDefinition
 {
     public string Name { get; set; } = "default";
 
+    public const int DefaultMaxRunning = 25;
+    public const int DefaultMaxWaiting = 500;
+
     /// <summary>True: one run at a time, in order. False: runs start immediately and overlap.</summary>
     public bool Blocking { get; set; }
+
+    /// <summary>
+    /// How many runs may go at the same time on a non-blocking queue. Further runs wait their turn.
+    /// Blocking queues always run one. Empty means 25.
+    /// </summary>
+    public int? MaxRunning { get; set; }
+
+    /// <summary>
+    /// How many runs may wait their turn, or wait while the queue is paused. Past this, new runs are
+    /// turned away with an Activity warning instead of piling up. 0 means "skip it if the queue is busy".
+    /// Empty means 500.
+    /// </summary>
+    public int? MaxWaiting { get; set; }
+
+    [JsonIgnore] public int RunningLimit => Blocking ? 1 : Math.Max(1, MaxRunning ?? DefaultMaxRunning);
+    [JsonIgnore] public int WaitingLimit => Math.Max(0, MaxWaiting ?? DefaultMaxWaiting);
 }
 
 /// <summary>Lets people write "amount": 5 or "enabled": true in step args without quoting.</summary>

@@ -25,7 +25,7 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 - Dark theme by default, orange accent `#FF6B4A` (users can pick any accent in Settings). Avoid a page that is mostly black and orange ("Halloween"); keep panels on the panel color and use neutral chips.
 - The UI must not overlap or clip when the window is not full screen.
 - Asked once to decompile Streamer.bot and copy it. That was declined: Streamer.bot is closed source and its license forbids it. Cuetra uses only Streamer.bot's **public docs** (trigger names, variable names) and the open-source description of its export format. Keep it that way, and say so kindly if it comes up again.
-- Still owed by the owner: the **Twitch app Client ID** to put in `src/Cuetra.Twitch/TwitchApp.cs`, so sign-in works with no setup. Ask for it if it is still empty.
+- The **Twitch app Client ID** is set in `src/Cuetra.Twitch/TwitchApp.cs`: the owner registered the "Cuetra" app (Public client) on 24 December 2026. Streamers just press Sign in.
 
 ## Hard rules (from AGENTS.md, enforced)
 
@@ -46,8 +46,9 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 | `src/Cuetra.Twitch` | Twitch: IRC chat (`TwitchChatConnection`, `IrcMessage`), `TwitchEventSub` (WebSocket + Helix subscriptions), `TwitchAuth` (device code sign-in, Helix profile), `TwitchIntegration` (wires it to the host), `PyramidWatcher` |
 | `src/Cuetra.Presentation` | View models, hand-written MVVM (`ObservableObject`, `RelayCommand`, `AsyncCommand`). Recipes page is split across `RecipesPage.cs`, `RecipeEditing.cs`, `RecipeOrdering.cs`. Menus and dialogs in `Menus.cs` (`MenuEntry`, `IHasMenu`, `IRowMenus`, `IListMenus`, `DialogViewModel`, `IDragRows`) |
 | `src/Cuetra.Desktop` | WPF. `Views/Pages.xaml` has every page and dialog template. Behaviors: `RowMenu` (right-click and drop-down buttons), `DoubleClick`, `DragRows` + `DragGrip`, `ResizeThumb`, `SizeReport`, `PageTransition`, `IconView`. Themes in `Themes/` (Dark, Light, Controls). Fonts in `Assets/Fonts` |
-| `src/Cuetra.Runner` | Headless runner |
-| `tests/Cuetra.Core.Tests` | xUnit tests, 225 passing at last run |
+| `src/Cuetra.Obs` | OBS WebSocket v5: `ObsSession` (one session: sign-in, requests, events) and `ObsClient` (headless connection with retry). The desktop page `ObsLink` wraps the same session |
+| `src/Cuetra.Runner` | Headless runner. Connects Twitch and the saved default OBS connection |
+| `tests/Cuetra.Core.Tests` | xUnit tests, 248 passing at last run (210 facts plus theories). `FollowToObsTests` runs the whole loop |
 
 Key formats: recipes are saved **one JSON file per category** in `UserData/Recipes` (categories are called "group" in the files; `ungrouped.json` for the rest), categories and folders in `_groups.json`, queues in `_queues.json`, layout in `ui-layout.json`, preferences in `preferences.json`. `docs/recipes.md` documents the recipe format and every step and trigger.
 
@@ -63,7 +64,7 @@ Commits go to `rebuild` with author `RedGear <jackhredgear@gmail.com>` and are p
 - Simulate button with multiple scenarios (picked, in order, random), plus right-click a trigger to simulate it or everything on it.
 - Variables: run, global and per viewer. Points and currencies, timers, cooldowns, queues (pause and resume), run history, Activity log, Chat window.
 - Twitch: sign-in for streamer and bot, chat, commands, subs, raids, and live triggers from chat (cheers, gift bombs, announcements, chat modes, bans, timeouts, pyramids and more) and from **EventSub** (follows, channel point rewards, hype trains, polls, predictions, goals, charity, ads, stream online and offline, mods, VIPs, shoutouts and more). Older sign-ins must sign in again to grant the EventSub permissions.
-- All **449 Streamer.bot triggers** are in the trigger list (from `docs/streamerbot-triggers.md`). **137 fire live** (10 built in plus 127 more: Twitch chat, Twitch EventSub, Cuetra's own, OBS, Streamlabs Desktop, Meld Studio). The other 312 work with Simulate only until their platform connection is built; the app labels them "simulate only".
+- All **439 triggers in Streamer.bot's trigger reference** are in the trigger list, plus 9 built in (448 entries). **127 of the 439 fire live** ( Twitch chat, Twitch EventSub, Cuetra's own, OBS, Streamlabs Desktop, Meld Studio). The other 312 work with Simulate only until their platform connection is built; the app labels them "simulate only".
 - Streamer.bot import: paste an export string or open `actions.json`; what maps is converted, the rest is kept as turned-off notes naming the original.
 - First Words as its own service with rules per viewer group and per platform. Viewer Groups page. Accent color setting, page transitions, Poppins, dark and light themes. Import and export of `.cuetra` packages with backups.
 
