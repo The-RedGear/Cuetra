@@ -52,13 +52,14 @@ public sealed class SubathonRule : ObservableObject
 }
 
 /// <summary>
-/// The Subathon page: the subathon countdown with its buttons, what adds time, happy hour, the
-/// hype train follower, where to show it, and what added time recently.
+/// One subathon's window, opened from its row on Triggers > Timers: the countdown with its buttons,
+/// what adds time, happy hour, where to show it, and what added time recently.
 /// </summary>
 public sealed class SubathonViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
+    readonly string _id;
     string? _error;
     string _addAmount = "5:00";
     string _happyMinutes = "30";
@@ -67,11 +68,12 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
 
     Subathon Engine => _s.Host.Subathon;
 
-    public SubathonViewModel(AppSession s, IShellServices ui)
+    public SubathonViewModel(AppSession s, IShellServices ui, string id)
     {
         _s = s;
         _ui = ui;
-        var now = Engine.Settings;
+        _id = id;
+        var now = Engine.Settings(id);
         _multiplier = now.HappyMultiplier.ToString("0.##", CultureInfo.InvariantCulture);
         Rules = new[]
         {
@@ -86,29 +88,27 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
         StartLength = new SubathonRule(this, "Starts at", "", x => x.StartSeconds, (x, v) => x.StartSeconds = Math.Max(v, 60), now);
         Cap = new SubathonRule(this, "Never more than", "", x => x.CapSeconds, (x, v) => x.CapSeconds = v, now);
 
-        StartOrResume = new RelayCommand(() => Try(() => { if (HasStarted) Engine.Resume(); else Engine.Start(); }));
-        Pause = new RelayCommand(() => Try(() => Engine.Pause()));
-        AddFive = new RelayCommand(() => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(5))));
-        TakeFive = new RelayCommand(() => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(-5))));
-        AddTyped = new RelayCommand(() => Try(() => Engine.AddByHand(Typed())));
-        TakeTyped = new RelayCommand(() => Try(() => Engine.AddByHand(-Typed())));
+        StartOrResume = new RelayCommand(() => Try(() => Engine.Start(_id)));
+        Pause = new RelayCommand(() => Try(() => Engine.Pause(_id)));
+        AddFive = new RelayCommand(() => Try(() => Engine.AddByHand(_id, TimeSpan.FromMinutes(5))));
+        TakeFive = new RelayCommand(() => Try(() => Engine.AddByHand(_id, TimeSpan.FromMinutes(-5))));
+        AddTyped = new RelayCommand(() => Try(() => Engine.AddByHand(_id, Typed())));
+        TakeTyped = new RelayCommand(() => Try(() => Engine.AddByHand(_id, -Typed())));
         HappyHour = new RelayCommand(() => Try(() =>
         {
-            if (Engine.HappyHour(out _)) Engine.SetHappyHour(0);
-            else if (int.TryParse(_happyMinutes.Trim(), out var m) && m is > 0 and <= 1440) Engine.SetHappyHour(m);
+            if (Engine.HappyHour(_id, out _)) Engine.SetHappyHour(_id, 0);
+            else if (int.TryParse(_happyMinutes.Trim(), out var m) && m is > 0 and <= 1440) Engine.SetHappyHour(_id, m);
             else throw new ArgumentException("Happy hour: type how many minutes, 1 to 1440.");
         }));
         Restart = new RelayCommand(() =>
         {
-            var ask = new ConfirmDialog("Start over?", "The subathon timer goes back to its starting length, stopped. Start subathon begins a new one.", "Start over");
+            var ask = new ConfirmDialog("Start over?", $"{Name} goes back to its starting length, stopped. Start subathon begins a new one.", "Start over");
             _ui.ShowDialog(ask);
             if (!ask.Accepted) return;
-            Try(() => _s.Host.Timers.Reset(Subathon.TimerId));
+            Try(() => _s.Host.Timers.Reset(_id));
         });
         CopyTimerUrl = new RelayCommand(() => _ui.CopyText(TimerUrl));
-        CopyHypeUrl = new RelayCommand(() => _ui.CopyText(HypeUrl));
         CopyTextPath = new RelayCommand(() => _ui.CopyText(TextPath));
-        CopyHypeTextPath = new RelayCommand(() => _ui.CopyText(HypeTextPath));
         OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(_s.Host.TimerOutputs.TextFolder); _ui.OpenFolder(_s.Host.TimerOutputs.TextFolder); });
 
         Engine.Changed += () => ui.Post(RefreshAll);
@@ -117,38 +117,40 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
         _ = ui.Every(TimeSpan.FromMilliseconds(250), Tick);
     }
 
-    public override string Title => "Subathon";
+    /// <summary>The subathon timer's id, which recipes and links use.</summary>
+    public string Id => _id;
+    public string Name => _s.Host.Timers.Get(_id)?.Name ?? _id;
+    public override string Title => Name;
+    public override string? Subtitle => $"A subathon timer, id {_id}. Subs, bits and more add time to it. Show it on stream as a browser source or an OBS text source.";
 
     /// <summary>Makes a recipe that starts with this trigger; the shell opens Recipes on it.</summary>
     public Action<Core.Recipes.TriggerInfo, Action<Core.Recipes.Trigger>?>? NewRecipeFor { get; set; }
 
-    static readonly (string Text, int Minutes)[] Amounts = { ("1 min", 1), ("5 min", 5), ("10 min", 10), ("30 min", 30), ("1 hour", 60) };
+    public static readonly (string Text, int Minutes)[] Amounts = { ("1 min", 1), ("5 min", 5), ("10 min", 10), ("30 min", 30), ("1 hour", 60) };
 
     /// <summary>The right-click menu: run it, change the time, make recipes for its triggers, show it on stream.</summary>
     public IReadOnlyList<MenuEntry> PageMenu()
     {
         var triggers = Core.Recipes.Catalog.Triggers.Where(t => t.Source == Subathon.Source && t.Group == "Subathon")
-            .Select(t => MenuEntry.Do(t.Title, () => NewRecipeFor?.Invoke(t, Core.Recipes.Catalog.NeedsAt(t.Type) ? tr => tr.At = "1:00:00" : null)))
+            .Select(t => MenuEntry.Do(t.Title, () => NewRecipeFor?.Invoke(t, tr => { tr.Timer = _id; if (Core.Recipes.Catalog.NeedsAt(t.Type)) tr.At = "1:00:00"; })))
             .ToArray();
         return new[]
         {
             IsRunning ? MenuEntry.Do("Pause", () => Pause.Execute(null), Glyphs.Pause)
                       : MenuEntry.Do(StartText, () => StartOrResume.Execute(null), Glyphs.Play),
-            MenuEntry.Sub("Add time", Glyphs.Add, Amounts.Select(a => MenuEntry.Do("+ " + a.Text, () => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(a.Minutes))), enabled: HasStarted)).ToArray()),
-            MenuEntry.Sub("Take time away", Glyphs.Minus, Amounts.Select(a => MenuEntry.Do("- " + a.Text, () => Try(() => Engine.AddByHand(TimeSpan.FromMinutes(-a.Minutes))), enabled: HasStarted)).ToArray()),
+            MenuEntry.Sub("Add time", Glyphs.Add, Amounts.Select(a => MenuEntry.Do("+ " + a.Text, () => Try(() => Engine.AddByHand(_id, TimeSpan.FromMinutes(a.Minutes))), enabled: HasStarted)).ToArray()),
+            MenuEntry.Sub("Take time away", Glyphs.Minus, Amounts.Select(a => MenuEntry.Do("- " + a.Text, () => Try(() => Engine.AddByHand(_id, TimeSpan.FromMinutes(-a.Minutes))), enabled: HasStarted)).ToArray()),
             MenuEntry.Do("Start happy hour", () => HappyHour.Execute(null), enabled: HasStarted && !IsHappy),
             MenuEntry.Separator,
             MenuEntry.Sub("New recipe for", Glyphs.Add, triggers),
             MenuEntry.Separator,
             MenuEntry.Do("Copy the browser source address", () => CopyTimerUrl.Execute(null), Glyphs.Copy),
             MenuEntry.Do("Copy the text file path", () => CopyTextPath.Execute(null), Glyphs.Copy),
-            MenuEntry.Do("Copy the hype train browser source", () => CopyHypeUrl.Execute(null), Glyphs.Copy),
             MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
             MenuEntry.Separator,
             MenuEntry.Do("Start over", () => Restart.Execute(null), Glyphs.Reload),
         };
     }
-    public override string? Subtitle => "Subs, bits and more add time to one countdown. Show it on stream as a browser source or an OBS text source.";
 
     public string? Error { get => _error; internal set => Set(ref _error, value); }
 
@@ -160,12 +162,12 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
 
     // ------------------------------------------------------------------ the countdown
 
-    TimerSnapshot? Timer => Engine.Timer;
+    TimerSnapshot? Timer => Engine.Timer(_id);
     public bool HasStarted => Timer is { State: TimerState.Running or TimerState.Paused };
     public bool IsRunning => Timer is { State: TimerState.Running };
     public bool IsOver => Timer is { State: TimerState.Finished };
     public string StartText => Timer is { State: TimerState.Paused } ? "Resume" : "Start subathon";
-    public string Display => Timer is { } t && t.State != TimerState.Stopped ? t.Display : TimerSnapshot.Format(TimeSpan.FromSeconds(Engine.Settings.StartSeconds));
+    public string Display => Timer is { } t && t.State != TimerState.Stopped ? t.Display : TimerSnapshot.Format(TimeSpan.FromSeconds(Rules_.StartSeconds));
 
     public string StateText
     {
@@ -180,9 +182,10 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
                 TimerState.Finished => "Ended",
                 _ => "Not started",
             });
-            if (Engine.TotalAdded > TimeSpan.Zero) parts.Add($"{TimerSnapshot.Format(Engine.TotalAdded)} added");
-            if (Engine.Settings.CapSeconds > 0) parts.Add($"never more than {TimerSnapshot.Format(TimeSpan.FromSeconds(Engine.Settings.CapSeconds))}");
-            if (Engine.HappyHour(out var left)) parts.Add($"happy hour x{_multiplier} for {TimerSnapshot.Format(left)}");
+            if (t is null) return "This subathon was deleted.";
+            if (Engine.TotalAdded(_id) > TimeSpan.Zero) parts.Add($"{TimerSnapshot.Format(Engine.TotalAdded(_id))} added");
+            if (Rules_.CapSeconds > 0) parts.Add($"never more than {TimerSnapshot.Format(TimeSpan.FromSeconds(Rules_.CapSeconds))}");
+            if (Engine.HappyHour(_id, out var left)) parts.Add($"happy hour x{_multiplier} for {TimerSnapshot.Format(left)}");
             return string.Join(" · ", parts);
         }
     }
@@ -205,8 +208,11 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
 
     // ------------------------------------------------------------------ rules and happy hour
 
-    public bool Resubs { get => Engine.Settings.Resubs; set => Change(s => s.Resubs = value); }
-    public bool GiftSubs { get => Engine.Settings.GiftSubs; set => Change(s => s.GiftSubs = value); }
+    /// <summary>The rules now. A deleted subathon reads as the usual rules, so the open window does not fail.</summary>
+    SubathonSettings Rules_ { get { try { return Engine.Settings(_id); } catch (InvalidOperationException) { return new(); } } }
+
+    public bool Resubs { get => Rules_.Resubs; set => Change(s => s.Resubs = value); }
+    public bool GiftSubs { get => Rules_.GiftSubs; set => Change(s => s.GiftSubs = value); }
 
     public string HappyMinutes { get => _happyMinutes; set => Set(ref _happyMinutes, value); }
 
@@ -222,40 +228,17 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
         }
     }
 
-    public bool IsHappy => Engine.HappyHour(out _);
+    public bool IsHappy { get { try { return Engine.HappyHour(_id, out _); } catch (InvalidOperationException) { return false; } } }
     public string HappyText => IsHappy ? "End happy hour" : "Start happy hour";
     public RelayCommand HappyHour { get; }
-
-    // ------------------------------------------------------------------ hype train
-
-    public bool FollowHype { get => Engine.Settings.FollowHypeTrain; set => Change(s => s.FollowHypeTrain = value); }
-
-    /// <summary>The Hype train timer's time left, or --:-- with no train.</summary>
-    public string HypeDisplay => Engine.Hype.Active && Engine.HypeTimer is { } t ? t.Display : "--:--";
-    public bool HypeActive => Engine.Hype.Active;
-
-    public string HypeText
-    {
-        get
-        {
-            var h = Engine.Hype;
-            if (!h.Active) return FollowHype ? "No hype train right now. When one starts, the Hype train timer follows it." : "Off. The Hype train timer is left alone.";
-            var left = Engine.HypeTimer?.Display;
-            return $"Level {h.Level} · {h.Percent}%{(left is null ? "" : $" · {left} left")}";
-        }
-    }
 
     // ------------------------------------------------------------------ where to show it
 
     string Base => _s.Host.Overlay.Url.TrimEnd('/');
-    public string TimerUrl => $"{Base}/timer?id={Subathon.TimerId}";
-    public string HypeUrl => $"{Base}/timer?id={Subathon.HypeTimerId}";
-    public string TextPath => Path.Combine(_s.Host.TimerOutputs.TextFolder, Subathon.TimerId + ".txt");
-    public string HypeTextPath => Path.Combine(_s.Host.TimerOutputs.TextFolder, Subathon.HypeTimerId + ".txt");
+    public string TimerUrl => $"{Base}/timer?id={Uri.EscapeDataString(_id)}";
+    public string TextPath => Path.Combine(_s.Host.TimerOutputs.TextFolder, _id + ".txt");
     public RelayCommand CopyTimerUrl { get; }
-    public RelayCommand CopyHypeUrl { get; }
     public RelayCommand CopyTextPath { get; }
-    public RelayCommand CopyHypeTextPath { get; }
     public RelayCommand OpenTextFolder { get; }
 
     // ------------------------------------------------------------------ plumbing
@@ -266,12 +249,12 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
         try
         {
             _saving = true;
-            var s = Engine.Settings;
+            var s = Engine.Settings(_id);
             edit(s);
-            Engine.Save(s);
+            Engine.Save(_id, s);
             Error = null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             Error = $"Could not save the subathon rules: {ex.Message}";
         }
@@ -287,14 +270,14 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
 
     void RefreshAll()
     {
-        var s = Engine.Settings;
+        var s = Rules_;
         foreach (var r in Rules) r.Refresh(s);
         StartLength.Refresh(s);
         Cap.Refresh(s);
         Recent.Clear();
-        foreach (var e in Engine.Recent.Take(12))
+        foreach (var e in Engine.Recent(_id).Take(12))
             Recent.Add($"{e.At.ToLocalTime():h:mm tt}  {(e.Simulated ? "[simulated] " : "")}{e.Text}{(e.Added != TimeSpan.Zero ? (e.Added > TimeSpan.Zero ? "  +" : "  -") + TimerSnapshot.Format(e.Added.Duration()) : "")}");
-        foreach (var name in new[] { nameof(HasStarted), nameof(IsRunning), nameof(IsOver), nameof(StartText), nameof(Resubs), nameof(GiftSubs), nameof(FollowHype), nameof(HasRecent) })
+        foreach (var name in new[] { nameof(HasStarted), nameof(IsRunning), nameof(IsOver), nameof(StartText), nameof(Resubs), nameof(GiftSubs), nameof(HasRecent), nameof(Title), nameof(Name) })
             Raise(name);
         Tick();
     }
@@ -303,9 +286,6 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
     {
         Raise(nameof(Display));
         Raise(nameof(StateText));
-        Raise(nameof(HypeText));
-        Raise(nameof(HypeDisplay));
-        Raise(nameof(HypeActive));
         Raise(nameof(IsHappy));
         Raise(nameof(HappyText));
     }

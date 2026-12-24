@@ -434,13 +434,19 @@ public class PresentationTests
             var page = shell.Timers;
             Assert.Contains(page.Items, t => t.Id == "brb");
 
-            page.NewName = "Hydrate";
-            page.NewLength = "soon";
-            page.Add.Execute(null);
-            Assert.Contains("not a length", page.Error);
-
-            page.NewLength = "10m";
-            page.Add.Execute(null);
+            string? firstTry = null;
+            ui.Answers.Enqueue(dlg =>
+            {
+                var editor = (TimerEditorDialog)dlg;
+                editor.Name = "Hydrate";
+                editor.Length = "soon";
+                editor.Ok.Execute(null);
+                firstTry = editor.Error;
+                editor.Length = "10m";
+                editor.Ok.Execute(null);
+            });
+            page.ListMenu("timers.new")!.Click("Countdown");
+            Assert.Contains("not a length", firstTry);
             Assert.Null(page.Error);
             var row = page.Items.Single(t => t.Name == "Hydrate");
             Assert.Equal("10:00", row.Display);
@@ -453,6 +459,7 @@ public class PresentationTests
             foreach (var tick in ui.Tickers) tick();
             Assert.Equal("9:59", row.Display);
 
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));          // asks first
             page.Delete.Execute(row);
             Assert.DoesNotContain(page.Items, t => t.Name == "Hydrate");
             Assert.Null(session.Host.Timers.Get("hydrate"));

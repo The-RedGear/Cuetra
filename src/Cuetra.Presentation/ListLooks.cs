@@ -2,11 +2,12 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-/// <summary>What a Commands, Timers or Queues row is listed as: its group, icon and color.</summary>
-public sealed record ListLook(string? Group, string? Icon, string? Color)
+/// <summary>What a Commands, Timers or Queues row is listed as: its group, icon and color, and for Timers a folder in the group.</summary>
+public sealed record ListLook(string? Group, string? Icon, string? Color, string? Folder = null)
 {
-    public static ListLook Of(string? group, string? icon, string? color) =>
-        new(string.IsNullOrWhiteSpace(group) ? null : group.Trim(), string.IsNullOrWhiteSpace(icon) ? null : icon, string.IsNullOrWhiteSpace(color) ? null : color);
+    public static ListLook Of(string? group, string? icon, string? color, string? folder = null) =>
+        new(string.IsNullOrWhiteSpace(group) ? null : group.Trim(), string.IsNullOrWhiteSpace(icon) ? null : icon, string.IsNullOrWhiteSpace(color) ? null : color,
+            string.IsNullOrWhiteSpace(folder) ? null : folder.Trim());
 }
 
 /// <summary>
@@ -32,7 +33,7 @@ public static class ListLooks
     /// readable message when it cannot; the message is then shown on the page and in Activity.
     /// </summary>
     public static IEnumerable<MenuEntry> Entries(string name, ListLook look, IEnumerable<string?> groupsInUse, string defaultGlyph,
-        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem)
+        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem, IEnumerable<string?>? foldersInGroup = null)
     {
         void Try(ListLook next)
         {
@@ -46,15 +47,17 @@ public static class ListLooks
 
         var groups = groupsInUse.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g!.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
-        var groupMenu = groups.Select(g => MenuEntry.Check(g, string.Equals(look.Group, g, StringComparison.OrdinalIgnoreCase), () => Try(look with { Group = g })))
+        // Moving to another group leaves the folder behind: folders belong to one group.
+        ListLook To(string? g) => string.Equals(g, look.Group, StringComparison.OrdinalIgnoreCase) ? look with { Group = g } : look with { Group = g, Folder = null };
+        var groupMenu = groups.Select(g => MenuEntry.Check(g, string.Equals(look.Group, g, StringComparison.OrdinalIgnoreCase), () => Try(To(g))))
             .Append(MenuEntry.Separator)
             .Append(MenuEntry.Do("New group...", () =>
             {
                 var prompt = new PromptDialog($"Group for {name}", "Group name", look.Group ?? "", "Move", t => CheckGroupName(t));
                 ui.ShowDialog(prompt);
-                if (prompt.Accepted) Try(look with { Group = prompt.Text.Trim() });
+                if (prompt.Accepted) Try(To(prompt.Text.Trim()));
             }, Glyphs.Add))
-            .Append(MenuEntry.Check("No group", look.Group is null, () => Try(look with { Group = null })))
+            .Append(MenuEntry.Check("No group", look.Group is null, () => Try(To(null))))
             .ToArray();
 
         void Picker()
@@ -66,6 +69,22 @@ public static class ListLooks
 
         yield return MenuEntry.Separator;
         yield return MenuEntry.Sub("Group", Glyphs.Category, groupMenu);
+        if (foldersInGroup is not null)
+        {
+            var folders = foldersInGroup.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var folderMenu = folders.Select(f => MenuEntry.Check(f, string.Equals(look.Folder, f, StringComparison.OrdinalIgnoreCase), () => Try(look with { Folder = f })))
+                .Append(MenuEntry.Separator)
+                .Append(MenuEntry.Do("New folder...", () =>
+                {
+                    var prompt = new PromptDialog($"Folder for {name}", look.Group is null ? "Folder name" : $"Folder name in {look.Group}", look.Folder ?? "", "Move", t => CheckGroupName(t)?.Replace("group", "folder"));
+                    ui.ShowDialog(prompt);
+                    if (prompt.Accepted) Try(look with { Folder = prompt.Text.Trim() });
+                }, Glyphs.Add))
+                .Append(MenuEntry.Check("No folder", look.Folder is null, () => Try(look with { Folder = null })))
+                .ToArray();
+            yield return MenuEntry.Sub("Folder", Glyphs.Folder, folderMenu);
+        }
         yield return RecipesViewModel.ColorMenu(look.Color, c => Try(look with { Color = c }), Picker);
         yield return MenuEntry.Do("Icon and color...", Picker, Glyphs.Color);
     }

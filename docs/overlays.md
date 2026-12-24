@@ -125,7 +125,7 @@ The page asks Cuetra for new events a few times a second (`/events?after=N`). Cu
 
 ## Timers on stream
 
-Every countdown and stopwatch from Triggers > Timers (the subathon and the hype train too, shown as cards at the top) can be shown three ways.
+Every timer from Triggers > Timers (subathons and hype trains are timer types too) can be shown three ways.
 
 **The ready timer page.** Add a Browser Source with `http://127.0.0.1:18764/timer?id=brb`, using the timer's id from the Timers page. It counts by itself between updates, so it stays smooth. You can add to the address:
 
@@ -137,7 +137,7 @@ Every countdown and stopwatch from Triggers > Timers (the subathon and the hype 
 | `&align=center` | `left`, `center` or `right` |
 | `&done=Time's up` | Shown when a countdown reaches zero |
 
-**Your own page.** Listen for `timer` events. Each has `id`, `name`, `mode` (`countdown` or `stopwatch`), `state` (`running`, `paused`, `stopped`, `finished`), `display` like `4:59:59`, `left` and `length` in seconds, and `endsAt` (milliseconds, while a countdown runs). A page that just opened reads every timer from `/timers`. Count down from `endsAt` yourself; Cuetra sends an event only when something changes.
+**Your own page.** Listen for `timer` events. Each has `id`, `name`, `mode` (`countdown` or `stopwatch`; subathons and hype trains count down), `type` (`countdown`, `stopwatch`, `schedule`, `subathon` or `hype-train`), `state` (`running`, `paused`, `stopped`, `finished`), `display` like `4:59:59`, `left` and `length` in seconds, and `endsAt` (milliseconds, while a countdown runs). A page that just opened reads every timer from `/timers`. Count down from `endsAt` yourself; Cuetra sends an event only when something changes.
 
 ```html
 <script src="/cuetra.js"></script>

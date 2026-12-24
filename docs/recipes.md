@@ -186,12 +186,14 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `timer.set` | `timer`, `left` (like `10:00`) or `endsAt` (a date and time, like a hype train's `%expiresAt%`), `start` (default true) | `%timerId%`, `%timerDisplay%`, `%timerLeft%` |
 | `timer.create` | `name`, `mode` (`countdown` or `stopwatch`), `length` (default `5:00`), `start` (default false). One that exists is kept as it is | `%timerId%`, `%timerCreated%`, `%timerDisplay%` |
 | `subathon.start` | Starts the subathon at its starting length, or resumes it when paused | the subathon variables below |
+
+Every subathon step has `subathon` first: the subathon's name or id. Empty or `*` means the only subathon; with two or more the step stops and says to pick one.
 | `subathon.pause` | `action`: `pause`, `resume` or `toggle` | the subathon variables |
 | `subathon.add` | `amount` (like `5m` or `-10m`), `reason` (shown in the recent list), `happy` (default false: on, happy hour multiplies it). The cap applies | `%subathonAdded%` (seconds, after the cap) and the subathon variables |
 | `subathon.end` | Ends it now; Subathon ended fires | the subathon variables |
 | `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
-| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the Subathon window (Triggers > Timers > Open) | the subathon variables |
-| `subathon.get` | Reads it | `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
+| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Triggers > Timers, Edit on its row) | the subathon variables |
+| `subathon.get` | Reads it | `%subathonId%`, `%subathonName%`, `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
@@ -232,7 +234,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `sound.folder` | `folder` (a fixed local folder, no variables), `order` (`shuffle` plays each once before repeats, `random`, `in order`), `subfolders`, `volume`, `wait`. Read each run, so new files count at once | `%soundFile%`, `%soundPath%` |
 | `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%` |
 
-Subathon triggers (Core > Subathon) all give the subathon variables: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
+Subathon triggers (Core > Subathon) listen to one subathon, saved in the trigger's `timer` field, or to any (`*` or empty). They all give the subathon variables, `%subathonId%` and `%subathonName%` included: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
 
 Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Scoreboards are in `scores.json`. Votes and No repeats rounds last until Cuetra closes. The Vote ended trigger (Core) fires when a vote closes, by Close vote or when its time runs out, with the same variables as `vote.close`. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
 
@@ -334,11 +336,15 @@ A global or viewer variable that was never set is empty, not an error. Names use
 
 ## Timers
 
-Make timers on the Timers page (Services > Timers). They are saved in `UserData/Timers/timers.json`.
+Make timers on Triggers > Timers with New timer. They are saved in `UserData/Timers/timers.json`, each with an optional `group` and `folder` inside it, an icon and a color.
 
 - **Countdown**: fires a `timer` trigger when it reaches zero. With Repeat on it starts over by itself.
 - **Stopwatch**: counts up until you pause or reset it.
 - **Schedule**: fires a `timer` trigger at a time of day (this PC's time zone), every day or on the days you pick. `timer.start` turns a schedule on, `timer.pause` turns it off. Schedules stay on after a restart; fires missed while Cuetra was closed are not made up.
+- **Subathon** (`subathon`): a countdown that subs, bits, follows and raids add time to by its own rules (`subathon` in timers.json: what each adds, a cap, the starting length, happy hour's multiplier). Make as many as you like; each gets its own window from Edit on its row. The subathon steps and triggers above work on it.
+- **Hype train** (`hypeTrain`): a countdown that follows Twitch's hype train while `followTwitch` is on: every start, update and level up moves its end to Twitch's new expiresAt, and the train ending finishes it. It never starts by itself otherwise.
+
+A Cuetra that had the older single subathon (`Services/subathon.json`) turns it into a Subathon timer with id `subathon` the first time it starts, and the `hype-train` countdown into a Hype train timer. The old file is kept as `subathon.json.old`.
 
 Running countdowns and stopwatches do not survive closing Cuetra.
 

@@ -177,6 +177,7 @@ public static class Glyphs
     public const string Add = "\uE710";
     public const string Filter = "\uE71C";
     public const string Edit = "\uE70F";
+    public const string Calendar = "\uE787";
     public const string Copy = "\uE8C8";
     public const string Pause = "\uE769";
     public const string Clear = "\uE894";
@@ -320,7 +321,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
         var live = new NavNode("Live", Glyphs.Live, Live);
-        // Recipes is what happens; Triggers is when: commands, timers (the subathon and hype train too), and the queues that line runs up.
+        // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, currenciesNode, firstWordsNode, spamNode);
@@ -644,7 +645,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 yield return new PaletteItem(n.Title, place.HasChildren && n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n));
             }
         yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));
-        yield return new PaletteItem("Subathon", "Timers", Glyphs.Timer, () => Timers.OpenSubathon.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
         yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));
         yield return new PaletteItem("Import", "Action", Glyphs.Import, () => Show(Import));
@@ -653,6 +653,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         yield return new PaletteItem("Open chat window", "Action", Glyphs.Chat, () => OpenChat.Execute(null));
         yield return new PaletteItem("Open variables window", "Action", Glyphs.Variables, () => OpenVariables.Execute(null));
         yield return new PaletteItem(IsDark ? "Switch to light theme" : "Switch to dark theme", "Action", Glyphs.Settings, () => IsDark = !IsDark);
+        foreach (var t in _s.Host.Subathon.Subathons)
+            yield return new PaletteItem(t.Name, "Subathon", Glyphs.Timer, () => Timers.OpenSubathon(t.Id));
+        foreach (var mode in TimersViewModel.Types)
+            yield return new PaletteItem($"New {Cuetra.Core.Timers.TimerModes.Title(mode).ToLowerInvariant()}", "Timers", Glyphs.Add, () => Timers.NewTimer(mode));
         foreach (var preset in Simulate.Presets)
         {
             var p = preset;

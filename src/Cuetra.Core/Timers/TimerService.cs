@@ -16,6 +16,21 @@ public enum TimerMode
 
     /// <summary>Fires timer.finished at a time of day (local time), on chosen days.</summary>
     Schedule,
+
+    /// <summary>A countdown that subs, bits, follows and raids add time to, by its own rules (TimerDefinition.Subathon).</summary>
+    Subathon,
+
+    /// <summary>A countdown that follows Twitch's hype train: every start, update and level up moves its end.</summary>
+    HypeTrain,
+}
+
+public static class TimerModes
+{
+    /// <summary>True for every kind of timer that has time left: countdowns, subathons and hype trains.</summary>
+    public static bool CountsDown(this TimerMode mode) => mode is TimerMode.Countdown or TimerMode.Subathon or TimerMode.HypeTrain;
+
+    /// <summary>How a person reads the type: Countdown, Stopwatch, Schedule, Subathon, Hype train.</summary>
+    public static string Title(this TimerMode mode) => mode == TimerMode.HypeTrain ? "Hype train" : mode.ToString();
 }
 
 public enum TimerState { Stopped, Running, Paused, Finished }
@@ -50,6 +65,15 @@ public sealed class TimerDefinition
 
     /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
     public string? Color { get; set; }
+
+    /// <summary>Display only: the folder inside its group. Empty means not in a folder.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Subathons: what adds time, the cap and happy hour. Made with the defaults when missing.</summary>
+    public SubathonSettings? Subathon { get; set; }
+
+    /// <summary>Hype trains: keep this timer in step with Twitch. Off leaves it alone.</summary>
+    public bool FollowTwitch { get; set; } = true;
 }
 
 public sealed record TimerSnapshot(
@@ -67,10 +91,11 @@ public sealed record TimerSnapshot(
     string? Group = null,
     string? Icon = null,
     string? Color = null,
-    DateTimeOffset? EndsAt = null)
+    DateTimeOffset? EndsAt = null,
+    string? Folder = null)
 {
-    /// <summary>The countdown's length this run, with time added or taken away by recipes or the Subathon page.</summary>
-    public TimeSpan? Length => Mode == TimerMode.Countdown && Remaining is { } r ? Elapsed + r : null;
+    /// <summary>The countdown's length this run, with time added or taken away by recipes or by hand.</summary>
+    public TimeSpan? Length => Mode.CountsDown() && Remaining is { } r ? Elapsed + r : null;
 
     /// <summary>What a person reads: remaining time for countdowns and schedules, elapsed for stopwatches.</summary>
     public string Display => Mode switch
@@ -213,6 +238,44 @@ public sealed class TimerService : IAsyncDisposable
         RaiseChanged();
     }
 
+    /// <summary>A copy of a timer's saved settings, or null.</summary>
+    public TimerDefinition? Definition(string id)
+    {
+        lock (_gate) return _timers.TryGetValue(id, out var t) ? Clone(t.Definition) : null;
+    }
+
+    /// <summary>
+    /// Changes a timer's saved settings in place: its name, folder, subathon rules and the rest. A
+    /// running timer keeps running unless its type changes. Throws with a readable message when the
+    /// change is not valid, and then nothing is saved.
+    /// </summary>
+    public TimerSnapshot Update(string id, Action<TimerDefinition> change)
+    {
+        TimerSnapshot snap;
+        lock (_gate)
+        {
+            var t = Require(id);
+            var next = Clone(t.Definition);
+            change(next);
+            next.Id = t.Definition.Id;
+            if (string.IsNullOrWhiteSpace(next.Name)) throw new ArgumentException("Give the timer a name.");
+            next.Name = next.Name.Trim();
+            next.Folder = string.IsNullOrWhiteSpace(next.Folder) ? null : next.Folder.Trim();
+            Validate(next);
+            var modeChanged = t.Definition.Mode != next.Mode;
+            t.Definition = next;
+            if (modeChanged) { t.State = TimerState.Stopped; t.Accumulated = TimeSpan.Zero; t.Bonus = TimeSpan.Zero; }
+            Arm(t);
+            Save();
+            snap = Snap(t);
+        }
+        RaiseChanged();
+        RaiseTimer(snap);
+        return snap;
+    }
+
+    static TimerDefinition Clone(TimerDefinition d) => JsonSerializer.Deserialize<TimerDefinition>(JsonSerializer.Serialize(d))!;
+
     public TimerSnapshot Upsert(TimerDefinition def)
     {
         if (string.IsNullOrWhiteSpace(def.Name)) throw new ArgumentException("Give the timer a name.");
@@ -247,6 +310,16 @@ public sealed class TimerService : IAsyncDisposable
         {
             case TimerMode.Countdown when def.DurationSeconds <= 0:
                 throw new ArgumentException("A countdown needs a length above zero, like 5:00.");
+            case TimerMode.Subathon:
+                def.Subathon ??= new SubathonSettings { StartSeconds = def.DurationSeconds >= 60 ? def.DurationSeconds : 4 * 3600 };
+                if (def.Subathon.StartSeconds < 60) throw new ArgumentException("A subathon starts at one minute or more, like 4:00:00.");
+                if (def.DurationSeconds < 60) def.DurationSeconds = def.Subathon.StartSeconds;
+                def.Repeat = false;
+                break;
+            case TimerMode.HypeTrain:
+                if (def.DurationSeconds <= 0) def.DurationSeconds = 300;
+                def.Repeat = false;
+                break;
             case TimerMode.Schedule:
                 def.At = TimerSnapshot.ParseTimeOfDay(def.At)
                          ?? throw new ArgumentException($"\"{def.At}\" is not a time of day. Try 18:00, 6pm or 6:30 pm.");
@@ -371,8 +444,8 @@ public sealed class TimerService : IAsyncDisposable
         lock (_gate)
         {
             t = Require(id);
-            if (t.Definition.Mode != TimerMode.Countdown)
-                throw new InvalidOperationException($"{t.Definition.Name} is a {t.Definition.Mode.ToString().ToLowerInvariant()}. Only countdowns have time left to change.");
+            if (!t.Definition.Mode.CountsDown())
+                throw new InvalidOperationException($"{t.Definition.Name} is a {t.Definition.Mode.Title().ToLowerInvariant()}. Only countdowns, subathons and hype trains have time left to change.");
             var now = _time.GetUtcNow();
             if (t.State is TimerState.Stopped or TimerState.Finished)
             {
@@ -455,7 +528,7 @@ public sealed class TimerService : IAsyncDisposable
                 if (t.State != TimerState.Running) continue;
                 switch (t.Definition.Mode)
                 {
-                    case TimerMode.Countdown when Elapsed(t, now) >= TimeSpan.FromSeconds(t.Definition.DurationSeconds) + t.Bonus:
+                    case var mode when mode.CountsDown() && Elapsed(t, now) >= TimeSpan.FromSeconds(t.Definition.DurationSeconds) + t.Bonus:
                         fired.Add(t);
                         if (t.Definition.Repeat)
                         {
@@ -576,6 +649,7 @@ public sealed class TimerService : IAsyncDisposable
                 ["timerId"] = t.Definition.Id,
                 ["timerName"] = t.Definition.Name,
                 ["timerDuration"] = TimerSnapshot.Format(TimeSpan.FromSeconds(t.Definition.DurationSeconds)),
+                ["timerType"] = t.Definition.Mode.Title(),
             },
         };
         // Fire and forget: the bus isolates subscribers, and a slow recipe must not stall the clock.
@@ -593,13 +667,13 @@ public sealed class TimerService : IAsyncDisposable
         var now = _time.GetUtcNow();
         var d = t.Definition;
         if (d.Mode == TimerMode.Schedule)
-            return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, TimeSpan.Zero, t.NextFire is { } n ? n - now : null, 0, false, d.At, d.Days.ToArray(), t.NextFire, d.Group, d.Icon, d.Color);
+            return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, TimeSpan.Zero, t.NextFire is { } n ? n - now : null, 0, false, d.At, d.Days.ToArray(), t.NextFire, d.Group, d.Icon, d.Color, Folder: d.Folder);
 
         var elapsed = Elapsed(t, now);
-        TimeSpan? remaining = d.Mode == TimerMode.Countdown ? TimeSpan.FromSeconds(d.DurationSeconds) + t.Bonus - elapsed : null;
+        TimeSpan? remaining = d.Mode.CountsDown() ? TimeSpan.FromSeconds(d.DurationSeconds) + t.Bonus - elapsed : null;
         if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
-        var endsAt = d.Mode == TimerMode.Countdown && t.State == TimerState.Running ? now + remaining : null;
-        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat, Group: d.Group, Icon: d.Icon, Color: d.Color, EndsAt: endsAt);
+        var endsAt = d.Mode.CountsDown() && t.State == TimerState.Running ? now + remaining : null;
+        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat, Group: d.Group, Icon: d.Icon, Color: d.Color, EndsAt: endsAt, Folder: d.Folder);
     }
 
     string Local(DateTimeOffset? t) =>

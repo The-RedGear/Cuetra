@@ -1,6 +1,6 @@
 namespace Cuetra.Core.Recipes;
 
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -681,10 +681,10 @@ public static class Catalog
 
     static IEnumerable<TriggerInfo> SubathonTriggers()
     {
-        string[] common = { "subathonDisplay", "subathonLeft", "subathonState", "subathonEndsAt", "subathonElapsed", "subathonElapsedDisplay", "subathonTotalAdded", "subathonHappyHour" };
+        string[] common = { "subathonId", "subathonName", "subathonDisplay", "subathonLeft", "subathonState", "subathonEndsAt", "subathonElapsed", "subathonElapsedDisplay", "subathonTotalAdded", "subathonHappyHour" };
         TriggerInfo T(string type, string title, string description, params string[] more) =>
             new(type, "Core", title, description, TriggerKind.Event, type, Timers.Subathon.Source) { Group = "Subathon", Variables = more.Concat(common).ToArray() };
-        yield return T(Timers.Subathon.StartedType, "Subathon started", "The subathon started, from the Subathon page or Start subathon.");
+        yield return T(Timers.Subathon.StartedType, "Subathon started", "A subathon started, from Triggers > Timers or Start subathon. Pick one subathon, or any.");
         yield return T(Timers.Subathon.PausedType, "Subathon paused", "The subathon was paused.");
         yield return T(Timers.Subathon.ResumedType, "Subathon resumed", "The subathon went on after a pause.");
         yield return T(Timers.Subathon.EndedType, "Subathon ended", "The subathon's time ran out, or End subathon ended it.");

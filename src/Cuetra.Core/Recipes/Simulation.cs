@@ -56,13 +56,17 @@ public static class Simulation
     {
         var info = Catalog.TriggerFor(t);
         var source = t.Source is { Length: > 0 } src && src != "*" ? src : info?.Source ?? "twitch";
-        return new ShowEvent
+        var ev = new ShowEvent
         {
             Source = source, Type = t.Type!, Actor = ActorFor("Tester", t.Roles, PlatformOf(source)), Channel = "simulated", Simulated = true,
             Data = WithDefaults(Catalog.NeedsAt(t.Type) && Timers.TimerSnapshot.ParseDuration(t.At ?? "") is { } mark
                     ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)) } : new(),
                 info is null ? Samples(t.Type!) : Samples(info)),
         };
+        // A subathon trigger that watches one subathon gets that one's id, so the simulated run matches it.
+        if (t.Type!.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && t.Timer is { Length: > 0 } which && which != "*")
+            ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Timers.Subathon.IdKey] = which } };
+        return ev;
     }
 
     /// <summary>Sample values for every variable a trigger gives, so a simulated run has something in each one.</summary>

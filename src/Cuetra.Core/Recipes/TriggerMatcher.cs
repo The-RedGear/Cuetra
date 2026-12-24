@@ -41,6 +41,9 @@ internal static class TriggerMatcher
                 if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A trigger at a time (Subathon time left reached) matches only the mark it names.
                 if (Catalog.NeedsAt(trigger.Type) && !AtMatches(trigger.At, ev.Data.GetValueOrDefault(Timers.Subathon.MarkKey))) return Result.No;
+                // A subathon trigger can watch one subathon (its id in Timer), or any with * or nothing.
+                if (trigger.Type.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
+                    && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Timers.Subathon.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 break;
 
             default:

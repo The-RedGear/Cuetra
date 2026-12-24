@@ -103,7 +103,7 @@ public sealed class StepItem : IHasMenu
 }
 
 /// <summary>Lists the editors offer in drop-downs.</summary>
-public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null);
+public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null);
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -537,7 +537,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _all.Select(r => r.Id).ToList(),
         _s.Host.Points.Currencies.Select(c => c.Id).ToList(),
         _s.Host.Timers.All().Select(t => t.Id).ToList(),
-        _s.Host.Groups.All.Select(g => g.Name).ToList());
+        _s.Host.Groups.All.Select(g => g.Name).ToList(),
+        _s.Host.Subathon.Subathons.Select(t => t.Id).ToList());
 
     void AddStep(StepInfo info, List<Step> into, int index)
     {
@@ -848,7 +849,7 @@ public sealed class ArgField : ObservableObject
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -930,7 +931,7 @@ public sealed class ArgField : ObservableObject
     public IReadOnlyList<string> Choices { get; }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group && !_useVariable;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon && !_useVariable;
     public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider;
 
     public string Value
@@ -983,6 +984,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.Currency => choices.Currencies,
             ArgKind.Timer => choices.Timers,
             ArgKind.Group => choices.Groups ?? Array.Empty<string>(),
+            ArgKind.Subathon => choices.Subathons ?? Array.Empty<string>(),
             _ => Array.Empty<string>(),
         })).ToList();
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
@@ -1153,7 +1155,14 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _vip = roles.Contains(Roles.Vip, StringComparer.OrdinalIgnoreCase);
         _sub = roles.Contains(Roles.Subscriber, StringComparer.OrdinalIgnoreCase);
         Timers = new[] { "*" }.Concat(choices.Timers).ToList();
+        Subathons = new[] { "*" }.Concat(choices.Subathons ?? Array.Empty<string>()).ToList();
+        _subathon = trigger.Kind == TriggerKind.Event && (trigger.Type ?? "").StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && trigger.Timer is { Length: > 0 } which ? which : "*";
     }
+
+    /// <summary>Subathon triggers: which subathon, or * for any.</summary>
+    public string Subathon { get => _subathon; set => Set(ref _subathon, value); }
+    string _subathon;
+    public IReadOnlyList<string> Subathons { get; }
 
     public override string Title => (_isNew ? "Add trigger: " : "Edit trigger: ") + (_info?.Path ?? _original.Kind.ToString());
     public override string OkText => _isNew ? "Add" : "Save";
@@ -1183,7 +1192,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first";
     // Subathon triggers have no viewer, so bots and roles do not apply to them.
     public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon;
-    bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
+    public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
     public bool HasAt => IsEvent && Catalog.NeedsAt(Type.Trim());
@@ -1204,7 +1213,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(SelectedEvent)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(SelectedEvent)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1253,6 +1262,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         {
             if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
             t.Type = Type.Trim();
+            if (IsSubathon) t.Timer = string.IsNullOrWhiteSpace(Subathon) || Subathon.Trim() == "*" ? null : Subathon.Trim();
         }
         if (HasAt)
         {

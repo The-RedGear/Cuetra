@@ -787,6 +787,25 @@
         </GroupStyle.HeaderTemplate>
     </GroupStyle>
 
+    <!-- A folder inside a group, for lists grouped twice (Timers). Rows outside a folder get no header. -->
+    <GroupStyle x:Key="RowFolderHeader">
+        <GroupStyle.HeaderTemplate>
+            <DataTemplate>
+                <StackPanel x:Name="Head" Orientation="Horizontal" Margin="26,8,0,2" Background="Transparent"
+                            views:RowMenu.List="{Binding Name, StringFormat=folder:{0}}">
+                    <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ItemCount}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Name}" Value="">
+                        <Setter TargetName="Head" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </GroupStyle.HeaderTemplate>
+    </GroupStyle>
+
     <!-- The icon tile at the start of a Commands, Timers or Queues row: the row's icon in its color. -->
     <DataTemplate x:Key="LookCell">
         <Border Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center" HorizontalAlignment="Left"
@@ -1203,135 +1222,93 @@
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-            <!-- The subathon and the hype train: always here, live. The subathon opens in its own window to edit and watch. -->
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource Panel}" Padding="16,12">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Command="{Binding Subathon.StartOrResume}" Content="{Binding Subathon.StartText}" Margin="0,0,8,0"
-                                    Visibility="{Binding Subathon.IsRunning, Converter={StaticResource InverseBoolToVisible}}" />
-                            <Button Command="{Binding Subathon.Pause}" Content="Pause" Margin="0,0,8,0"
-                                    Visibility="{Binding Subathon.IsRunning, Converter={StaticResource BoolToVisible}}" />
-                            <Button Command="{Binding Subathon.AddFive}" Content="+ 5 min" Margin="0,0,8,0"
-                                    Visibility="{Binding Subathon.HasStarted, Converter={StaticResource BoolToVisible}}" />
-                            <Button Command="{Binding OpenSubathon}" Style="{StaticResource PrimaryButton}" Content="Open" ToolTip="Rules, happy hour, the hype train, where to show it and the recent list" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Text="Subathon" Style="{StaticResource PanelTitle}" />
-                            <TextBlock Text="{Binding Subathon.Display}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="{Binding Subathon.StateText}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subathon.StateText}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="16,12">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy the browser source address" Command="{Binding Subathon.CopyHypeUrl}" Margin="0,0,10,0" />
-                            <TextBlock Text="Follow Twitch" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Subathon.FollowHype}" VerticalAlignment="Center"
-                                      ToolTip="Keep the Hype train timer in step with Twitch. Every new level moves its end." />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Text="Hype train" Style="{StaticResource PanelTitle}" />
-                            <TextBlock Text="{Binding Subathon.HypeDisplay}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="{Binding Subathon.HypeText}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subathon.HypeText}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-            </Grid>
-
-            <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,14">
-                <StackPanel>
-                    <TextBlock Text="New timer" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                    <WrapPanel>
-                        <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" Tag="Name, like Be right back" Width="250" Margin="0,0,10,4" />
-                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding ModeNames}" SelectedItem="{Binding NewMode}" VerticalAlignment="Center" Margin="0,0,10,0" />
-
-                        <!-- Countdown -->
-                        <StackPanel Orientation="Horizontal" Visibility="{Binding NewIsCountdown, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,4">
-                            <TextBox Text="{Binding NewLength, UpdateSourceTrigger=PropertyChanged}" Tag="5:00" Width="96" Margin="0,0,14,0" ToolTip="Length: 5:00, 90, 10m or 1:00:00" />
-                            <CheckBox Content="Repeat" IsChecked="{Binding NewRepeat}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                        </StackPanel>
-
-                        <!-- Schedule -->
-                        <StackPanel Orientation="Horizontal" Visibility="{Binding NewIsSchedule, Converter={StaticResource BoolToVisible}}">
-                            <TextBlock Text="at" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,4" />
-                            <TextBox Text="{Binding NewAt, UpdateSourceTrigger=PropertyChanged}" Tag="6:00 PM" Width="96" Margin="0,0,12,4" ToolTip="Time of day: 18:00, 6pm or 6:30 pm (this PC's time zone)" />
-                            <ItemsControl ItemsSource="{Binding Days}" VerticalAlignment="Center" ToolTip="Pick days, or none for every day">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource Chip}" Content="{Binding Label}" IsChecked="{Binding On}" MinWidth="40" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="none = every day" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="6,0,14,4" />
-                        </StackPanel>
-
-                        <Button Command="{Binding Add}" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                <TextBlock Text="Add timer" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
-                               Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
+            <!-- One toolbar: New timer (every type, subathons and hype trains too), a filter, the count. -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="timers.new" Padding="11,3" MinHeight="30" FontSize="13" Margin="0,0,10,0"
+                        ToolTip="A countdown, stopwatch, schedule, subathon or hype train">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                        <TextBlock Text="New timer" VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" Foreground="{DynamicResource OnAccentBrush}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Tag="Filter timers" MinHeight="30" AutomationProperties.Name="Filter timers" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
 
             <Border Style="{StaticResource Panel}">
-                <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="40" views:GroupRows.By="Group">
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="" Width="48" CellTemplate="{StaticResource LookCell}" />
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                        <DataGridTextColumn Header="Type" Binding="{Binding Mode}" Width="104" />
-                        <DataGridTextColumn Header="Length or when" Binding="{Binding Length}" Width="200" />
-                        <DataGridTemplateColumn Header="State" Width="100">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,8,0" />
-                                        <TextBlock Text="{Binding State}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Time" Width="150">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Display}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="" Width="150">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource IconButton}" Content="&#xE768;" ToolTip="{Binding StartTip}"
-                                                Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisible}}"
-                                                Command="{Binding DataContext.Start, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource IconButton}" Content="&#xE769;" ToolTip="{Binding PauseTip}"
-                                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisible}}"
-                                                Command="{Binding DataContext.Pause, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource IconButton}" Content="&#xE777;" ToolTip="Reset"
-                                                Command="{Binding DataContext.Reset, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Delete"
-                                                Command="{Binding DataContext.Delete, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Id (for recipes)" Binding="{Binding Id}" Width="150" />
-                    </DataGrid.Columns>
-                </DataGrid>
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="46" views:GroupRows.By="Group,Folder" views:RowMenu.List="timers">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.Edit, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="48" CellTemplate="{StaticResource LookCell}" />
+                            <DataGridTemplateColumn Header="Name" Width="*" MinWidth="220">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
+                            <DataGridTemplateColumn Header="Time" Width="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Display}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="State" Width="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding State}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="" Width="190">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <!-- Each type shows its own buttons; the rest is on the right-click menu. -->
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="+ 5 min" Padding="8,1" MinHeight="26" FontSize="12" Margin="0,0,4,0"
+                                                    Visibility="{Binding ShowAddFive, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.AddFive, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE768;" ToolTip="{Binding StartTip}"
+                                                    Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.Start, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE769;" ToolTip="{Binding PauseTip}"
+                                                    Visibility="{Binding ShowPause, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.Pause, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE777;" ToolTip="Reset"
+                                                    Visibility="{Binding ShowReset, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.Reset, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy the browser source address"
+                                                    Visibility="{Binding ShowCopy, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.Copy, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                            <Button Content="Edit" Padding="10,1" MinHeight="26" FontSize="12" Margin="4,0,0,0"
+                                                    Visibility="{Binding ShowEdit, Converter={StaticResource BoolToVisible}}"
+                                                    Command="{Binding DataContext.Edit, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No timers yet. New timer makes a countdown, stopwatch, schedule, subathon or hype train." Style="{StaticResource Muted}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                </Grid>
             </Border>
         </DockPanel>
     </DataTemplate>
@@ -1339,292 +1316,124 @@
     <!-- ===================== Subathon ===================== -->
 
     <DataTemplate DataType="{x:Type vm:SubathonViewModel}">
-
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-
         <StackPanel Margin="24,18,24,18">
-
             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-
             <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
-
                        Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,10" TextWrapping="Wrap" />
-
             <Grid>
-
                 <Grid.ColumnDefinitions>
-
                     <ColumnDefinition Width="1.15*" />
-
                     <ColumnDefinition Width="12" />
-
                     <ColumnDefinition Width="*" />
-
                 </Grid.ColumnDefinitions>
-
-
-
-                <!-- The countdown, happy hour and the hype train -->
-
+                <!-- The countdown and happy hour -->
                 <StackPanel Grid.Column="0">
-
                     <Border Style="{StaticResource Panel}" Padding="20,16">
-
                         <StackPanel>
-
                             <TextBlock Text="Time left" Style="{StaticResource Muted}" />
-
                             <TextBlock Text="{Binding Display}" FontSize="54" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,2" />
-
                             <TextBlock Text="{Binding StateText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14" />
-
                             <WrapPanel>
-
                                 <Button Command="{Binding StartOrResume}" Content="{Binding StartText}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"
-
                                         Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisible}}" />
-
                                 <Button Command="{Binding Pause}" Content="Pause" Margin="0,0,8,6"
-
                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisible}}" />
-
                                 <Button Command="{Binding AddFive}" Content="+ 5 min" Margin="0,0,8,6" />
-
                                 <Button Command="{Binding TakeFive}" Content="- 5 min" Margin="0,0,8,6" />
-
                                 <Button Command="{Binding Restart}" Content="Start over" Style="{StaticResource FlatButton}" Margin="0,0,0,6"
-
                                         Visibility="{Binding HasStarted, Converter={StaticResource BoolToVisible}}" />
-
                             </WrapPanel>
-
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-
                                 <TextBox Text="{Binding AddAmount, UpdateSourceTrigger=PropertyChanged}" Width="90" Tag="10:00" Margin="0,0,8,0" ToolTip="Like 10:00, 90s or 1h" />
-
                                 <Button Command="{Binding AddTyped}" Content="Add" Margin="0,0,8,0" />
-
                                 <Button Command="{Binding TakeTyped}" Content="Take away" />
-
                             </StackPanel>
-
                         </StackPanel>
-
                     </Border>
-
-
-
                     <Border Style="{StaticResource Panel}" Padding="20,14" Margin="0,12,0,0">
-
                         <StackPanel>
-
                             <TextBlock Text="Happy hour" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-
                             <StackPanel Orientation="Horizontal">
-
                                 <TextBlock Text="Time added x" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="0,0,6,0" />
-
                                 <TextBox Text="{Binding Multiplier}" Width="56" Margin="0,0,14,0" />
-
                                 <TextBlock Text="for" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="0,0,6,0" />
-
                                 <TextBox Text="{Binding HappyMinutes, UpdateSourceTrigger=PropertyChanged}" Width="56" Margin="0,0,6,0" />
-
                                 <TextBlock Text="min" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="0,0,14,0" />
-
                                 <Button Command="{Binding HappyHour}" Content="{Binding HappyText}" />
-
                             </StackPanel>
-
                         </StackPanel>
-
                     </Border>
-
-
-
-                    <Border Style="{StaticResource Panel}" Padding="20,14" Margin="0,12,0,0">
-
-                        <StackPanel>
-
-                            <DockPanel>
-
-                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding FollowHype}" VerticalAlignment="Center" />
-
-                                <TextBlock Text="Follow the hype train" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
-
-                            </DockPanel>
-
-                            <TextBlock Text="{Binding HypeText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
-
-                        </StackPanel>
-
-                    </Border>
-
                 </StackPanel>
-
-
-
                 <!-- What adds time, and where to show it -->
-
                 <StackPanel Grid.Column="2">
-
                     <Border Style="{StaticResource Panel}" Padding="20,14">
-
                         <StackPanel>
-
                             <TextBlock Text="Adds time" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-
                             <ItemsControl ItemsSource="{Binding Rules}">
-
                                 <ItemsControl.ItemTemplate>
-
                                     <DataTemplate>
-
                                         <DockPanel Margin="0,3">
-
                                             <TextBox DockPanel.Dock="Right" Text="{Binding Text}" Width="90" Tag="off" />
-
                                             <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" ToolTip="{Binding Hint}" />
-
                                         </DockPanel>
-
                                     </DataTemplate>
-
                                 </ItemsControl.ItemTemplate>
-
                             </ItemsControl>
-
                             <DockPanel Margin="0,8,0,3">
-
                                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Resubs}" />
-
                                 <TextBlock Text="Resubs count like subs" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-
                             </DockPanel>
-
                             <DockPanel Margin="0,3">
-
                                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GiftSubs}" />
-
                                 <TextBlock Text="Gift subs count like subs" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-
                             </DockPanel>
-
                             <Separator Margin="0,10" />
-
                             <DockPanel Margin="0,3" DataContext="{Binding StartLength}">
-
                                 <TextBox DockPanel.Dock="Right" Text="{Binding Text}" Width="90" />
-
                                 <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-
                             </DockPanel>
-
                             <DockPanel Margin="0,3" DataContext="{Binding Cap}">
-
                                 <TextBox DockPanel.Dock="Right" Text="{Binding Text}" Width="90" Tag="no cap" />
-
                                 <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" ToolTip="The time left never goes above this" />
-
                             </DockPanel>
-
                         </StackPanel>
-
                     </Border>
-
-
-
                     <Border Style="{StaticResource Panel}" Padding="20,14" Margin="0,12,0,0">
-
                         <StackPanel>
-
                             <TextBlock Text="Show it" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-
                             <TextBlock Text="Browser source" Style="{StaticResource FieldLabel}" />
-
                             <DockPanel Margin="0,2,0,8">
-
                                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyTimerUrl}" />
-
                                 <TextBox Text="{Binding TimerUrl, Mode=OneWay}" IsReadOnly="True" />
-
                             </DockPanel>
-
                             <TextBlock Text="OBS Text source, Read from file" Style="{StaticResource FieldLabel}" />
-
-                            <DockPanel Margin="0,2,0,8">
-
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="Open the folder" Command="{Binding OpenTextFolder}" />
-
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyTextPath}" />
-
-                                <TextBox Text="{Binding TextPath, Mode=OneWay}" IsReadOnly="True" />
-
-                            </DockPanel>
-
-                            <TextBlock Text="Hype train: browser source and text file" Style="{StaticResource FieldLabel}" />
-
-                            <DockPanel Margin="0,2,0,4">
-
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyHypeUrl}" />
-
-                                <TextBox Text="{Binding HypeUrl, Mode=OneWay}" IsReadOnly="True" />
-
-                            </DockPanel>
-
                             <DockPanel Margin="0,2,0,0">
-
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyHypeTextPath}" />
-
-                                <TextBox Text="{Binding HypeTextPath, Mode=OneWay}" IsReadOnly="True" />
-
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="Open the folder" Command="{Binding OpenTextFolder}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyTextPath}" />
+                                <TextBox Text="{Binding TextPath, Mode=OneWay}" IsReadOnly="True" />
                             </DockPanel>
-
                         </StackPanel>
-
                     </Border>
-
                 </StackPanel>
-
             </Grid>
-
-
-
             <Border Style="{StaticResource Panel}" Padding="20,14" Margin="0,12,0,0">
-
                 <StackPanel>
-
                     <TextBlock Text="Recent" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-
                     <TextBlock Text="Nothing has added time yet." Style="{StaticResource Muted}"
-
                                Visibility="{Binding HasRecent, Converter={StaticResource InverseBoolToVisible}}" />
-
                     <ItemsControl ItemsSource="{Binding Recent}">
-
                         <ItemsControl.ItemTemplate>
-
                             <DataTemplate>
-
                                 <TextBlock Text="{Binding}" Foreground="{DynamicResource TextBrush}" Margin="0,2" />
-
                             </DataTemplate>
-
                         </ItemsControl.ItemTemplate>
-
                     </ItemsControl>
-
                 </StackPanel>
-
             </Border>
-
         </StackPanel>
-
         </ScrollViewer>
-
     </DataTemplate>
-
-
 
     <!-- ===================== Currencies ===================== -->
     <DataTemplate DataType="{x:Type vm:CurrenciesViewModel}">
@@ -2458,6 +2267,78 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:TimerEditorDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Hint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="Like Be right back" views:FocusOnLoad.Enabled="True" Margin="0,0,0,12" />
+
+            <StackPanel Visibility="{Binding IsCountdown, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                <TextBlock Text="Length" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBox Text="{Binding Length, UpdateSourceTrigger=PropertyChanged}" Tag="5:00" Width="110" Margin="0,0,14,0" ToolTip="5:00, 90, 10m or 1:00:00" />
+                    <CheckBox Content="Starts over at zero" IsChecked="{Binding Repeat}" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding IsSchedule, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                <TextBlock Text="Fires at" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Tag="6:00 PM" Width="110" HorizontalAlignment="Left" Margin="0,0,0,8" ToolTip="18:00, 6pm or 6:30 pm, in this PC's time zone" />
+                <ItemsControl ItemsSource="{Binding Days}" ToolTip="Pick days, or none for every day">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Style="{StaticResource Chip}" Content="{Binding Label}" IsChecked="{Binding On}" MinWidth="40" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="No days picked: every day." Style="{StaticResource Muted}" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <Grid Visibility="{Binding IsSubathon, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Starts at" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding StartLength, UpdateSourceTrigger=PropertyChanged}" Tag="4:00:00" ToolTip="Like 4:00:00 or 8h" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Never more than" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding Cap, UpdateSourceTrigger=PropertyChanged}" Tag="no cap" ToolTip="The time left never goes above this. Empty: no cap." />
+                </StackPanel>
+            </Grid>
+
+            <DockPanel Visibility="{Binding IsHype, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding FollowTwitch}" VerticalAlignment="Center" AutomationProperties.Name="Follow Twitch" />
+                <StackPanel>
+                    <TextBlock Text="Follow Twitch" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="Every start, update and level up moves this timer's end. Off leaves it alone." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Group" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <ComboBox IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Group" ToolTip="Pick one, or type a new group. Empty: no group." />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Folder" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <ComboBox IsEditable="True" ItemsSource="{Binding Folders}" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Folder" ToolTip="A folder inside the group. Pick one, or type a new folder. Empty: no folder." />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:PromptDialog}">
         <StackPanel>
             <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
@@ -2963,6 +2844,11 @@
                     <Button Content="Reset command counter now" Command="{Binding ResetTotal}" />
                     <Button Content="Reset user counters now" Command="{Binding ResetUsers}" />
                 </WrapPanel>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding IsSubathon, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <TextBlock Text="Which subathon (* for any)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <ComboBox ItemsSource="{Binding Subathons}" SelectedItem="{Binding Subathon}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Which subathon" />
             </StackPanel>
 
             <StackPanel Visibility="{Binding HasAt, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">

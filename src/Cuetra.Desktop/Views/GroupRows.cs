@@ -9,7 +9,8 @@ namespace Cuetra.Desktop.Views;
 /// Attached behavior: groups a DataGrid's rows by a property and draws a header above each group,
 /// using the RowGroupHeader style. Rows with an empty group get no header. The view model keeps
 /// rows sorted by group, so groups appear in that order.
-/// Usage: views:GroupRows.By="Group" on a DataGrid.
+/// Usage: views:GroupRows.By="Group" on a DataGrid. "Group,Folder" groups twice: folders inside
+/// each group, with the RowFolderHeader style for the second level.
 /// </summary>
 public static class GroupRows
 {
@@ -36,10 +37,15 @@ public static class GroupRows
         var grid = (DataGrid)sender;
         var by = GetBy(grid);
         if (string.IsNullOrEmpty(by)) return;
-        if (grid.GroupStyle.Count == 0 && grid.TryFindResource("RowGroupHeader") is GroupStyle style) grid.GroupStyle.Add(style);
+        var names = by.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (grid.GroupStyle.Count == 0)
+        {
+            if (grid.TryFindResource("RowGroupHeader") is GroupStyle style) grid.GroupStyle.Add(style);
+            if (names.Length > 1 && grid.TryFindResource("RowFolderHeader") is GroupStyle folder) grid.GroupStyle.Add(folder);
+        }
         var groups = grid.Items.GroupDescriptions;
-        if (groups.Count == 1 && groups[0] is PropertyGroupDescription p && p.PropertyName == by) return;
+        if (groups.Count == names.Length && groups.Cast<PropertyGroupDescription>().Select(g => g.PropertyName).SequenceEqual(names)) return;
         groups.Clear();
-        groups.Add(new PropertyGroupDescription(by));
+        foreach (var name in names) groups.Add(new PropertyGroupDescription(name));
     }
 }

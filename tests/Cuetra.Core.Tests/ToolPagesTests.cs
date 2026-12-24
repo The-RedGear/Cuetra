@@ -166,20 +166,25 @@ public class ToolPagesTests
     [Fact]
     public async Task Timers_page_makes_a_schedule()
     {
-        var (session, shell, _, d) = await Open();
+        var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
             var page = shell.Timers;
-            page.NewMode = "Schedule";
-            Assert.True(page.NewIsSchedule);
-            page.NewName = "Drop";
-            page.NewAt = "lunchtime";
-            page.Add.Execute(null);
-            Assert.Contains("not a time of day", page.Error);
-
-            page.NewAt = "7:30 pm";
-            page.Days.Single(x => x.Day == DayOfWeek.Friday).On = true;
-            page.Add.Execute(null);
+            string? firstTry = null;
+            ui.Answers.Enqueue(dlg =>
+            {
+                var editor = (TimerEditorDialog)dlg;
+                Assert.True(editor.IsSchedule);
+                editor.Name = "Drop";
+                editor.At = "lunchtime";
+                editor.Ok.Execute(null);
+                firstTry = editor.Error;
+                editor.At = "7:30 pm";
+                editor.Days.Single(x => x.Day == DayOfWeek.Friday).On = true;
+                editor.Ok.Execute(null);
+            });
+            Assert.Equal("drop", page.NewTimer(TimerMode.Schedule));
+            Assert.Contains("not a time of day", firstTry);
             Assert.Null(page.Error);
             var row = page.Items.Single(t => t.Name == "Drop");
             Assert.Equal("Fri at 7:30 PM", row.Length);

@@ -48,7 +48,9 @@ public sealed class TimerOutputs : IAsyncDisposable
         {
             id = t.Id,
             name = t.Name,
-            mode = t.Mode.ToString().ToLowerInvariant(),
+            // Subathons and hype trains count down like any countdown; type says which.
+            mode = t.Mode.CountsDown() ? "countdown" : t.Mode.ToString().ToLowerInvariant(),
+            type = t.Mode == TimerMode.HypeTrain ? "hype-train" : t.Mode.ToString().ToLowerInvariant(),
             state = t.State.ToString().ToLowerInvariant(),
             display = t.Display,
             left = t.Remaining is { } r ? Math.Round(r.TotalSeconds, 1) : (double?)null,
