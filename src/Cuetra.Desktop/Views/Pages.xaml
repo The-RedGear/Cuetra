@@ -768,6 +768,33 @@
     </DataTemplate>
 
     <!-- ===================== Queues ===================== -->
+    <!-- Group headers for the Commands, Timers and Queues lists (views:GroupRows.By). Rows with no group get no header. -->
+    <GroupStyle x:Key="RowGroupHeader">
+        <GroupStyle.HeaderTemplate>
+            <DataTemplate>
+                <StackPanel x:Name="Head" Orientation="Horizontal" Margin="6,12,0,4">
+                    <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ItemCount}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Name}" Value="">
+                        <Setter TargetName="Head" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </GroupStyle.HeaderTemplate>
+    </GroupStyle>
+
+    <!-- The icon tile at the start of a Commands, Timers or Queues row: the row's icon in its color. -->
+    <DataTemplate x:Key="LookCell">
+        <Border Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="4,0,0,0"
+                Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
+            <views:IconView Icon="{Binding Image}" Size="13" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:QueuesViewModel}">
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
@@ -782,8 +809,9 @@
             </WrapPanel>
             <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"><Run Text="Right-click a queue to edit. " /><Run Text="{Binding Message, Mode=OneWay}" /></TextBlock>
             <Border Style="{StaticResource Panel}">
-                <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
+                <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" views:GroupRows.By="Group">
                     <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="38" CellTemplate="{StaticResource LookCell}" />
                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="260" />
                         <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="120" />
                         <DataGridTextColumn Header="State" Binding="{Binding State}" Width="110" />
@@ -834,7 +862,9 @@
                 <DockPanel>
                     <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Filter commands" Width="280" HorizontalAlignment="Left" Margin="0,0,0,10"
                              Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
-                    <DataGrid x:Name="CommandsGrid" ItemsSource="{Binding Items}" BorderThickness="0">
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                               Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+                    <DataGrid x:Name="CommandsGrid" ItemsSource="{Binding Items}" BorderThickness="0" views:GroupRows.By="Group">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.OpenRecipe, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
@@ -846,6 +876,7 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="38" CellTemplate="{StaticResource LookCell}" />
                             <DataGridTemplateColumn Header="Command" Width="160">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -946,8 +977,9 @@
             </Border>
 
             <Border Style="{StaticResource Panel}">
-                <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="40">
+                <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="40" views:GroupRows.By="Group">
                     <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="38" CellTemplate="{StaticResource LookCell}" />
                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
                         <DataGridTextColumn Header="Type" Binding="{Binding Mode}" Width="104" />
                         <DataGridTextColumn Header="Length or when" Binding="{Binding Length}" Width="200" />

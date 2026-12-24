@@ -337,7 +337,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     /// <summary>
     /// Color submenu shared by categories and folders: named color dots, No color, and the full picker last.
     /// </summary>
-    static MenuEntry ColorMenu(string? current, Action<string?> set, Action openPicker) => MenuEntry.Sub("Color", Glyphs.Color,
+    internal static MenuEntry ColorMenu(string? current, Action<string?> set, Action openPicker) => MenuEntry.Sub("Color", Glyphs.Color,
         NamedColor.Presets.Select(c => MenuEntry.Color(c, string.Equals(current, c.Hex, StringComparison.OrdinalIgnoreCase), () => set(c.Hex)))
             .Append(MenuEntry.Separator)
             .Append(MenuEntry.Check("No color", current is null, () => set(null)))

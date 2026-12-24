@@ -41,6 +41,15 @@ public sealed class TimerDefinition
 
     /// <summary>Schedules: armed. Saved, so a schedule stays on after a restart.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Display only: the group it is listed under. Empty means no group.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
+    public string? Color { get; set; }
 }
 
 public sealed record TimerSnapshot(
@@ -54,7 +63,10 @@ public sealed record TimerSnapshot(
     bool Repeat,
     string? At = null,
     IReadOnlyList<DayOfWeek>? Days = null,
-    DateTimeOffset? NextFire = null)
+    DateTimeOffset? NextFire = null,
+    string? Group = null,
+    string? Icon = null,
+    string? Color = null)
 {
     /// <summary>What a person reads: remaining time for countdowns and schedules, elapsed for stopwatches.</summary>
     public string Display => Mode switch
@@ -168,6 +180,20 @@ public sealed class TimerService : IAsyncDisposable
     public TimerSnapshot? Get(string id)
     {
         lock (_gate) return _timers.TryGetValue(id, out var t) ? Snap(t) : null;
+    }
+
+    /// <summary>Changes only how a timer is listed: its group, icon and color. A running timer keeps running.</summary>
+    public void SetLook(string id, string? group, string? icon, string? color)
+    {
+        lock (_gate)
+        {
+            if (!_timers.TryGetValue(id, out var t)) throw new ArgumentException($"There is no timer with the id {id}. It may have been deleted.");
+            t.Definition.Group = string.IsNullOrWhiteSpace(group) ? null : group.Trim();
+            t.Definition.Icon = string.IsNullOrWhiteSpace(icon) ? null : icon;
+            t.Definition.Color = string.IsNullOrWhiteSpace(color) ? null : color;
+            Save();
+        }
+        RaiseChanged();
     }
 
     public TimerSnapshot Upsert(TimerDefinition def)
@@ -457,12 +483,12 @@ public sealed class TimerService : IAsyncDisposable
         var now = _time.GetUtcNow();
         var d = t.Definition;
         if (d.Mode == TimerMode.Schedule)
-            return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, TimeSpan.Zero, t.NextFire is { } n ? n - now : null, 0, false, d.At, d.Days.ToArray(), t.NextFire);
+            return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, TimeSpan.Zero, t.NextFire is { } n ? n - now : null, 0, false, d.At, d.Days.ToArray(), t.NextFire, d.Group, d.Icon, d.Color);
 
         var elapsed = Elapsed(t, now);
         TimeSpan? remaining = d.Mode == TimerMode.Countdown ? TimeSpan.FromSeconds(d.DurationSeconds) - elapsed : null;
         if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
-        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat);
+        return new TimerSnapshot(d.Id, d.Name, d.Mode, t.State, elapsed, remaining, d.DurationSeconds, d.Repeat, Group: d.Group, Icon: d.Icon, Color: d.Color);
     }
 
     string Local(DateTimeOffset? t) =>

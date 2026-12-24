@@ -138,6 +138,7 @@ A category can have folders, for recipes you want close at hand but out of the w
 | `location` | `start` (default): first whole word for Basic, anchored prefix for Regex. `exact`: entire trimmed message. `anywhere`: substring anywhere in the trimmed message. |
 | `caseSensitive` | `false` by default. Set `true` to distinguish `!Hi` from `!hi`. |
 | `source` | Platform, for example `twitch`. Empty or `*` means any |
+| `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
@@ -305,6 +306,8 @@ Running countdowns and stopwatches do not survive closing Cuetra.
 ```json
 [ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true, "maxWaiting": 100 } ]
 ```
+
+Each queue may also have `group`, `icon` and `color` (display only, for the Queues page; right-click a queue there to set them). Timers have the same three fields in `UserData/Timers/timers.json`.
 
 Recipes on a blocking queue run one at a time in the order they were triggered (good for alerts that must not overlap). Others start right away. A queue not listed is non-blocking.
 

@@ -8,7 +8,11 @@ public sealed class TimerRow : ObservableObject
 {
     TimerSnapshot _snap;
 
-    public TimerRow(TimerSnapshot snap) => _snap = snap;
+    public TimerRow(TimerSnapshot snap, IconImage image) { _snap = snap; Image = image; }
+    public ListLook Look => ListLook.Of(_snap.Group, _snap.Icon, _snap.Color);
+    public string Group => Look.Group ?? "";
+    public string? Color => Look.Color;
+    public IconImage Image { get; }
 
     public string Id => _snap.Id;
     public string Name => _snap.Name;
@@ -160,7 +164,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
     void Rebuild()
     {
         Items.Clear();
-        foreach (var t in _s.Host.Timers.All()) Items.Add(new TimerRow(t));
+        foreach (var t in ListLooks.Sorted(_s.Host.Timers.All(), t => t.Group)) Items.Add(new TimerRow(t, ListLooks.Image(t.Icon, Glyphs.Timer, _s)));
     }
 
     void Tick()
@@ -181,7 +185,8 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus
             MenuEntry.Do("Copy start step", () => _menuUi.CopyText($"{{ \"kind\": \"timer.start\", \"args\": {{ \"timer\": \"{t.Id}\" }} }}"), Glyphs.Copy),
             MenuEntry.Separator,
             MenuEntry.Do("Delete", () => Delete.Execute(t), Glyphs.Delete),
-        },
+        }.Concat(ListLooks.Entries(t.Name, t.Look, Items.Select(i => i.Look.Group), Glyphs.Timer, _s, _menuUi,
+            look => _s.Host.Timers.SetLook(t.Id, look.Group, look.Icon, look.Color), m => Error = m)).ToArray(),
         _ => null,
     };
 }

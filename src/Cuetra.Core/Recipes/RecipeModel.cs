@@ -137,6 +137,15 @@ public enum TriggerKind
 
 public sealed class Trigger
 {
+    /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
+    public string? Color { get; set; }
+
     public TriggerKind Kind { get; set; } = TriggerKind.Command;
 
     /// <summary>A turned-off trigger is kept but never fires.</summary>
@@ -205,6 +214,15 @@ public sealed class Step
 public sealed class QueueDefinition
 {
     public string Name { get; set; } = "default";
+
+    /// <summary>Display only: the group it is listed under. Empty means no group.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
+    public string? Color { get; set; }
 
     public const int DefaultMaxRunning = 25;
     public const int DefaultMaxWaiting = 500;

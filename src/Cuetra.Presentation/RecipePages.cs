@@ -3,18 +3,22 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-public sealed record QueueRow(string Name, string Mode, int Pending, int Running, long Completed, long Failed, bool Paused)
+public sealed record QueueRow(string Name, string Mode, int Pending, int Running, long Completed, long Failed, bool Paused, ListLook Look, IconImage Image)
 {
+    public string Group => Look.Group ?? "";
+    public string? Color => Look.Color;
     public string State => Paused ? "Paused" : "Running";
 }
 
 public sealed class QueuesViewModel : PageViewModel, IRowMenus
 {
     readonly AppSession _s;
+    readonly IShellServices _ui;
 
     public QueuesViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
+        _ui = ui;
         PauseAll = new RelayCommand(_ => PauseQueues());
         SaveQueue = new RelayCommand(_ => Save());
         NewQueue = new RelayCommand(_ => Edit(null));
@@ -65,9 +69,11 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
                 if (_original != null && (index < 0 || comparer.Equals(_original, "default") || host.Runtime.IsPaused(_original) || data.Recipes.Any(r => comparer.Equals(r.Queue, _original))))
                 { Message = "Only unused, unpaused custom queues can be renamed."; return; }
             }
-            var definition = new QueueDefinition { Name = name, Blocking = Blocking };
+            // Keep what this form does not edit (limits, group, icon, color) when changing a queue.
+            var definition = index >= 0 ? queues[index] : new QueueDefinition();
+            definition.Name = name;
+            definition.Blocking = Blocking;
             if (index < 0) queues.Add(definition);
-            else queues[index] = definition;
             host.Store.SaveQueues(queues);
             host.ReloadRecipes();
             Edit(null);
@@ -93,8 +99,32 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
     void Refresh()
     {
         Items.Clear();
-        foreach (var q in _s.Host.Runtime.History.Queues(_s.Host.Runtime.QueueDefinitions))
-            Items.Add(new QueueRow(q.Name, q.Blocking ? "Blocking" : "Parallel", q.Pending, q.Running, q.Completed, q.Failed, _s.Host.Runtime.IsPaused(q.Name)));
+        var defs = _s.Host.Runtime.QueueDefinitions;
+        var rows = _s.Host.Runtime.History.Queues(defs).Select(q =>
+        {
+            var d = defs.FirstOrDefault(x => string.Equals(x.Name, q.Name, StringComparison.OrdinalIgnoreCase));
+            return new QueueRow(q.Name, q.Blocking ? "Blocking" : "Parallel", q.Pending, q.Running, q.Completed, q.Failed, _s.Host.Runtime.IsPaused(q.Name),
+                ListLook.Of(d?.Group, d?.Icon, d?.Color), ListLooks.Image(d?.Icon, Glyphs.Queue, _s));
+        });
+        foreach (var row in ListLooks.Sorted(rows, r => r.Look.Group)) Items.Add(row);
+    }
+
+    /// <summary>
+    /// Saves a queue's group, icon and color in _queues.json. A queue only recipes name (not in the
+    /// file yet) is added to it, as a parallel queue, which is what it already was.
+    /// </summary>
+    internal void SaveLook(QueueRow row, ListLook look)
+    {
+        var host = _s.Host;
+        var data = host.Store.LoadAll();
+        if (data.Problems.Any(p => p.File == RecipeStore.QueuesFile)) throw new InvalidOperationException("_queues.json has a problem. Fix it first (see Activity).");
+        var queues = data.Queues.ToList();
+        var q = queues.FirstOrDefault(x => string.Equals(x.Name, row.Name, StringComparison.OrdinalIgnoreCase));
+        if (q is null) queues.Add(q = new QueueDefinition { Name = row.Name, Blocking = row.Mode == "Blocking" });
+        (q.Group, q.Icon, q.Color) = (look.Group, look.Icon, look.Color);
+        host.Store.SaveQueues(queues);
+        host.ReloadRecipes();
+        Message = "";
     }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is QueueRow q
@@ -106,7 +136,7 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus
             MenuEntry.Do("Edit queue", () => Edit(q), Glyphs.Edit),
             MenuEntry.Do("Pause all queues", PauseQueues, "\uE769"),
             MenuEntry.Do("Resume all queues", ResumeQueues, Glyphs.Play),
-        }
+        }.Concat(ListLooks.Entries(q.Name, q.Look, Items.Select(i => i.Look.Group), Glyphs.Queue, _s, _ui, look => SaveLook(q, look), m => Message = $"Not saved: {m}")).ToArray()
         : null;
 }
 
@@ -221,7 +251,13 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus
     };
 }
 
-public sealed record CommandRow(string Command, string Aliases, string Recipe, string RecipeId, bool Enabled, string Roles, string Cooldown, string Platform);
+public sealed record CommandRow(string Command, string Aliases, string Recipe, string RecipeId, bool Enabled, string Roles, string Cooldown, string Platform,
+    ListLook Look, IconImage Image)
+{
+    /// <summary>The header it is listed under. Empty: no group, no header.</summary>
+    public string Group => Look.Group ?? "";
+    public string? Color => Look.Color;
+}
 
 public sealed class CommandsViewModel : PageViewModel, IRowMenus
 {
@@ -250,6 +286,26 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus
     public ObservableCollection<CommandRow> Items { get; } = new();
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
     public RelayCommand OpenRecipe { get; }
+    string? _message;
+    /// <summary>Why the last group, icon or color change did not save. Null when it did.</summary>
+    public string? Message { get => _message; private set => Set(ref _message, value); }
+
+    /// <summary>
+    /// Saves a command's group, icon and color on its command trigger, in the recipe's file. Throws
+    /// when the recipe or the command is gone, or the file cannot be written.
+    /// </summary>
+    internal void SaveLook(CommandRow row, ListLook look)
+    {
+        var host = _s.Host;
+        var recipe = host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == row.RecipeId)
+            ?? throw new InvalidOperationException($"the recipe {row.Recipe} is not there any more.");
+        var trigger = recipe.Triggers.FirstOrDefault(t => t.Kind == TriggerKind.Command && string.Equals(t.Command, row.Command, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"{row.Recipe} no longer answers {row.Command}.");
+        (trigger.Group, trigger.Icon, trigger.Color) = (look.Group, look.Icon, look.Color);
+        host.Store.Save(recipe);
+        host.ReloadRecipes();
+        Message = null;
+    }
 
     void Refresh()
     {
@@ -266,11 +322,14 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus
                        r.Enabled,
                        t.Roles is { Count: > 0 } roles ? string.Join(", ", roles) : "Everyone",
                        RecipeRow.CooldownText(r.Cooldown),
-                       string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : t.Source!)
+                       string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : t.Source!,
+                       ListLook.Of(t.Group, t.Icon, t.Color),
+                       ListLooks.Image(t.Icon, Glyphs.Command, _s))
                    where f.Length == 0 || row.Command.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Recipe.Contains(f, StringComparison.OrdinalIgnoreCase)
+                       || row.Group.Contains(f, StringComparison.OrdinalIgnoreCase)
                    orderby row.Command
                    select row;
-        foreach (var row in rows) Items.Add(row);
+        foreach (var row in ListLooks.Sorted(rows, r => r.Look.Group)) Items.Add(row);
     }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row switch
@@ -280,7 +339,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus
             MenuEntry.Do("Open recipe", () => OpenRecipe.Execute(c), Glyphs.Recipes),
             MenuEntry.Do("Copy command", () => _menuUi.CopyText(c.Command), Glyphs.Copy),
             MenuEntry.Do("Copy recipe id", () => _menuUi.CopyText(c.RecipeId), Glyphs.Copy),
-        },
+        }.Concat(ListLooks.Entries(c.Command, c.Look, Items.Select(i => i.Look.Group), Glyphs.Command, _s, _menuUi, look => SaveLook(c, look), m => Message = m)).ToArray(),
         _ => null,
     };
 }
