@@ -3750,6 +3750,127 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:YouTubePage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <!-- Sign-in in progress -->
+                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="18,14" Margin="0,0,0,12"
+                        Visibility="{Binding IsSigningIn, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="Finish signing in on Google's page in your browser" Style="{StaticResource RowTitle}" FontSize="15" />
+                        <TextBlock Text="Pick the account your channel is on and allow Cuetra. The browser comes back here by itself. If Google warns the app is unverified, that is your own app: press Continue." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Open in browser again" Command="{Binding OpenLink}" Margin="0,0,8,0" />
+                            <Button Content="Copy link" Command="{Binding CopyLink}" Margin="0,0,8,0" />
+                            <Button Content="Cancel" Command="{Binding CancelSignIn}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
+                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                           Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
+
+                <!-- Channel -->
+                <TextBlock Text="Channel" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Sign in" Command="{Binding SignIn}" Style="{StaticResource PrimaryButton}"
+                                    Visibility="{Binding CanSignIn, Converter={StaticResource BoolToVisible}}" />
+                            <Button Content="Sign out" Command="{Binding SignOut}" Visibility="{Binding SignedIn, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding AccountText}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding AccountDetail}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}" MinHeight="0" Padding="16,10" Visibility="{Binding SignedIn, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Connect" Command="{Binding Connect}" Margin="0,0,8,0" />
+                            <Button Content="Disconnect" Command="{Binding Disconnect}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <Ellipse Tag="{Binding ConnectionLevel}" Style="{StaticResource LevelDot}" Margin="0,0,10,0" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding Status.Headline}" Style="{StaticResource RowTitle}" FontSize="13.5" />
+                                <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Your Google app -->
+                <TextBlock Text="Your Google app" Style="{StaticResource SectionTitle}" />
+                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="YouTube gives every Google app its own daily limit, so Cuetra uses yours. Set it up once, free: in the Google Cloud Console make a project, turn on YouTube Data API v3, set up the OAuth consent screen (External, add yourself as a test user), then Credentials > Create credentials > OAuth client ID > Desktop app. Paste its Client ID and client secret here." />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open Google Cloud Console" Command="{Binding OpenConsole}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Google Cloud Console" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Opens the YouTube Data API v3 page, where you turn it on for your project." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="320" Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalAlignment="Center" AutomationProperties.Name="Client ID" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Client ID" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Ends in .apps.googleusercontent.com. Not a secret." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <PasswordBox DockPanel.Dock="Right" Width="320" views:SecretInput.Enabled="True" VerticalAlignment="Center" AutomationProperties.Name="Client secret" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Client secret" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding SecretHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Button Content="Save Google app" Command="{Binding SaveApp}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+
+                <!-- Settings -->
+                <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AutoConnect}" VerticalAlignment="Center" AutomationProperties.Name="Connect when Cuetra starts" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Connect when Cuetra starts" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Look for your live broadcast as soon as the app opens." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox Width="70" Text="{Binding ReadSeconds, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" AutomationProperties.Name="Seconds between chat reads" />
+                            <TextBlock Text="seconds" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Read chat every" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding QuotaText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Content="Save settings" Command="{Binding SaveSettings}" Margin="0,0,8,0" />
+                    <Button Content="Google account permissions" Command="{Binding OpenPermissions}" Style="{StaticResource FlatButton}"
+                            ToolTip="Where to take away Cuetra's access to your Google account completely" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:DiscordPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">

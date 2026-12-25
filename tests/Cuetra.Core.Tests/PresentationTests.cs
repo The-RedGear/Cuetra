@@ -118,12 +118,12 @@ public class PresentationTests
             Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Commands", "Timers", "Queues" }, shell.Nav.Single(n => n.Title == "Triggers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "Rewards", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
             // Connections come in two kinds, labelled the same in the tabs and on the overview.
-            Assert.Equal(new[] { null, "Platforms", "Services", null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            Assert.Equal(new[] { null, "Platforms", null, "Services", null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<HubViewModel>(shell.Current);
             Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);

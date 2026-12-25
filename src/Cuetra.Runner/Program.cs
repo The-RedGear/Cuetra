@@ -58,6 +58,14 @@ if (connect && twitch.EffectiveChannel.Length > 0)
 else if (connect)
     Console.WriteLine("No Twitch channel yet. Type login, start with --channel <name>, or use sim to test recipes offline.");
 
+// YouTube: uses the sign-in made on Connections > YouTube in the desktop app.
+await using var youtube = new Cuetra.YouTube.YouTubeIntegration(host);
+if (connect && youtube.Settings.AutoConnect && youtube.HasApp && youtube.Account is not null)
+{
+    try { await youtube.ConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+
 // OBS: the default connection from Connections > OBS Studio, the same one the desktop app uses.
 await using var obs = connect ? ObsClient.FromSaved(host) : null;
 if (obs is not null)

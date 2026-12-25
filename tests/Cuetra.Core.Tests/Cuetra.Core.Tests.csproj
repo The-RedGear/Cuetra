@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\Cuetra.Obs\Cuetra.Obs.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Core\Cuetra.Core.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Twitch\Cuetra.Twitch.csproj" />
+    <ProjectReference Include="..\..\src\Cuetra.YouTube\Cuetra.YouTube.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Presentation\Cuetra.Presentation.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.CSharpWorker\Cuetra.CSharpWorker.csproj" />
     <ProjectReference Include="..\..\src\Cuetra.Mcp\Cuetra.Mcp.csproj" />

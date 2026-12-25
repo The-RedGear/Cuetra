@@ -124,27 +124,27 @@ Twitch	Subscriptions	Prime Paid Upgrade	twitch	subscriptions.prime-paid-upgrade	
 Twitch	Subscriptions	Sub Counter Rollover	twitch	subscriptions.sub-counter-rollover		subCounter,rollover,rolloverCount	TwitchBroadcaster	Trigger for a Twitch Sub Counter Rollover	121	
 YouTube	Broadcast	Broadcast Added	youtube	broadcast.added	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast being created	4021	
 YouTube	Broadcast	Broadcast Ended	youtube	broadcast.ended			YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast ending	4002	
-YouTube	Broadcast	Broadcast Monitoring Ended	youtube	broadcast.monitoring-ended	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for ending the monitoring of a YouTube broadcast	4020	
-YouTube	Broadcast	Broadcast Monitoring Started	youtube	broadcast.monitoring-started	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for starting the monitoring of a YouTube broadcast	4019	
+YouTube	Broadcast	Broadcast Monitoring Ended	youtube	broadcast.monitoring-ended	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for ending the monitoring of a YouTube broadcast	4020	youtube-api
+YouTube	Broadcast	Broadcast Monitoring Started	youtube	broadcast.monitoring-started	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for starting the monitoring of a YouTube broadcast	4019	youtube-api
 YouTube	Broadcast	Broadcast Removed	youtube	broadcast.removed	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast being removed	4022	
 YouTube	Broadcast	Broadcast Started	youtube	broadcast.started			YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast starting	4001	
 YouTube	Broadcast	Broadcast Updated	youtube	broadcast.updated			YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast changes	4013	
 YouTube	Broadcast	Statistics Updated	youtube	broadcast.statistics-updated		likeCount,dislikeCount,viewCount,favoriteCount,commentCount,concurrentViewers	YouTubeBroadcaster,YouTubeBroadcast	Trigger for changes to YouTube broadcast stats	4012	
 YouTube	Chat	First Words	youtube	chat.first-words		messageId,message,publishedAt,rawInput,rawInputEscaped,input#,input#Escaped	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for a YouTube chatter's first message	4016	
 YouTube	Chat	Jewels Gifted	youtube	chat.jewels-gifted	1.0.5	publishedAt,gift.jewelsAmount,gift.name,gift.url,gift.durationInSeconds,gift.durationInNanoSeconds,gift.hasVisualEffect,gift.isCombo,gift.comboCount,gift.altText,gift.altTextLanguage	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for a when jewels have been spent to send a gift to the broadcaster	4030	
-YouTube	Chat	Message	youtube	chat.message		messageId,message,publishedAt,parts,emotes	YouTubeUser,YouTubeBroadcaster,YouTubeBroadcast	Trigger for incoming YouTube chat messages	4003	
-YouTube	Chat	Super Chat	youtube	chat.super-chat		messageId,message,publishedAt,tier,amount,microAmount,currencyCode	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube Super Chat events	4006	
-YouTube	Chat	Super Sticker	youtube	chat.super-sticker		messageId,publishedAt,tier,amount,microAmount,currencyCode,stickerId,stickerAltText,stickerLanguage,stickerImageUrl	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube Super Sticker events	4007	
-YouTube	General	New Sponsor	youtube	general.new-sponsor		messageId,publishedAt,isUpgrade,levelName	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube sponsor events	4008	
+YouTube	Chat	Message	youtube	chat.message		messageId,message,publishedAt,parts,emotes	YouTubeUser,YouTubeBroadcaster,YouTubeBroadcast	Trigger for incoming YouTube chat messages	4003	youtube-api
+YouTube	Chat	Super Chat	youtube	chat.super-chat		messageId,message,publishedAt,tier,amount,microAmount,currencyCode	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube Super Chat events	4006	youtube-api
+YouTube	Chat	Super Sticker	youtube	chat.super-sticker		messageId,publishedAt,tier,amount,microAmount,currencyCode,stickerId,stickerAltText,stickerLanguage,stickerImageUrl	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube Super Sticker events	4007	youtube-api
+YouTube	General	New Sponsor	youtube	general.new-sponsor		messageId,publishedAt,isUpgrade,levelName	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube sponsor events	4008	youtube-api
 YouTube	General	New Subscriber	youtube	general.new-subscriber			YouTubeUser,YouTubeBroadcaster	Trigger for new YouTube subscriptions	4018	
 YouTube	General	Present Viewers	youtube	general.present-viewers		isTest,isLive,users	YouTubeBroadcaster	Trigger for YouTube viewer changes	4017	
-YouTube	General	Sponsor Only Ended	youtube	general.sponsor-only-ended		messageId,publishedAt	YouTubeBroadcast,YouTubeBroadcaster	Trigger for sponsor only mode ending		
-YouTube	General	Sponsor Only Started	youtube	general.sponsor-only-started		messageId,publishedAt	YouTubeBroadcast,YouTubeBroadcaster	Trigger for sponsor only mode starting		
-YouTube	General	User Banned	youtube	general.user-banned		banType,banDuration	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube user banned events	4005	
-YouTube	General	User Timed Out	youtube	general.user-timed-out	1.0.5	banDuration	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube user timedout events	4031	
-YouTube	Membership	Gift Membership Received	youtube	membership.gift-membership-received		id,tier,gifterUser,gifterUserName,gifterUserId,gifterUserType,gifterProfileUrl,gifterIsSponsor	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for new YouTube gift memberships	4015	
-YouTube	Membership	Member Milestone	youtube	membership.member-milestone		messageId,publishedAt,months,levelName,message	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube member milestone events	4009	
-YouTube	Membership	Membership Gift	youtube	membership.gift		id,count,tier	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube gift memberships	4014	
+YouTube	General	Sponsor Only Ended	youtube	general.sponsor-only-ended		messageId,publishedAt	YouTubeBroadcast,YouTubeBroadcaster	Trigger for sponsor only mode ending		youtube-api
+YouTube	General	Sponsor Only Started	youtube	general.sponsor-only-started		messageId,publishedAt	YouTubeBroadcast,YouTubeBroadcaster	Trigger for sponsor only mode starting		youtube-api
+YouTube	General	User Banned	youtube	general.user-banned		banType,banDuration	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube user banned events	4005	youtube-api
+YouTube	General	User Timed Out	youtube	general.user-timed-out	1.0.5	banDuration	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube user timedout events	4031	youtube-api
+YouTube	Membership	Gift Membership Received	youtube	membership.gift-membership-received		id,tier,gifterUser,gifterUserName,gifterUserId,gifterUserType,gifterProfileUrl,gifterIsSponsor	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for new YouTube gift memberships	4015	youtube-api
+YouTube	Membership	Member Milestone	youtube	membership.member-milestone		messageId,publishedAt,months,levelName,message	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube member milestone events	4009	youtube-api
+YouTube	Membership	Membership Gift	youtube	membership.gift		id,count,tier	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger for YouTube gift memberships	4014	youtube-api
 YouTube	Polls	Poll Closed	youtube	polls.poll-closed		poll.question,poll.totalVotes,poll.options.count,poll.option0.text,poll.option0.votes,poll.option1.text,poll.option1.votes,poll.winningOption.text,poll.winningOption.votes	YouTubeUser,YouTubeBroadcast,YouTubeBroadcaster	Trigger that occurs when a poll is closed	4027	
 Kick	Channel	Follow	kick	channel.follow			KickBroadcaster,KickUser	Trigger for a Kick Follow	35011	
 Kick	Channel	Stream Offline	kick	channel.stream-offline		startedAt,endedAt,title	KickBroadcaster	Trigger for when your Kick stream ends	35013	
