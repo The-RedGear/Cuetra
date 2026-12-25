@@ -367,6 +367,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 catch (Exception ex) when (ex is HttpRequestException or JsonException) { }
                 var (chatters, problem) = await ChattersAsync(ct).ConfigureAwait(false);
                 await ReportAsync(new PresenceReport(true, startedAt, chatters, problem)).ConfigureAwait(false);
+                if (chatters is not null && EventReceived is { } present) await present(PresentViewers(chatters)).ConfigureAwait(false);
                 var count = data[0].TryGetProperty("viewer_count", out var vc) && vc.TryGetInt32(out var n) ? n : 0;
                 if (count == _lastViewers) continue;
                 _lastViewers = count;
@@ -412,6 +413,23 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 Data = Broadcaster(("minutes", (int)Math.Ceiling(left.TotalMinutes)), ("nextAdAt", nextAt.ToString("o")),
                     ("snoozesLeft", Int(ad, "snooze_count")), ("adLength", Int(ad, "duration"))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.OrdinalIgnoreCase),
             }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The Present Viewers trigger, once a check while live. %users% is everyone by display name,
+    /// %userCount% how many, and users.0.id, users.0.login, users.0.display and so on one by one.
+    /// </summary>
+    internal ShowEvent PresentViewers(IReadOnlyList<(string UserId, string Login, string Name)> chatters)
+    {
+        var data = Broadcaster(("isTest", false), ("isLive", true), ("users", string.Join(", ", chatters.Select(c => c.Name))), ("userCount", chatters.Count))
+            .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < chatters.Count; i++)
+        {
+            data[$"users.{i}.id"] = chatters[i].UserId;
+            data[$"users.{i}.login"] = chatters[i].Login;
+            data[$"users.{i}.display"] = chatters[i].Name;
+        }
+        return new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = "general.present-viewers", Data = data };
     }
 
     async Task ReportAsync(PresenceReport report)

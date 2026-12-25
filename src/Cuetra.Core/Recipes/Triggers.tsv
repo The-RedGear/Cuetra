@@ -49,7 +49,7 @@ Twitch	Emotes	BetterTTV Emote Removed	twitch	emotes.betterttv-emote-removed	0.2.
 Twitch	Emotes	SevenTV Emote Added	twitch	emotes.seventv-emote-added	0.2.3	emote,imageUrl	TwitchBroadcaster	Trigger for when a SevenTV emote has been added to the channel	180	
 Twitch	Emotes	SevenTV Emote Removed	twitch	emotes.seventv-emote-removed	0.2.3	emote,imageUrl	TwitchBroadcaster	Trigger for when a SevenTV emote has been removed from the channel	181	
 Twitch	General	Announcement	twitch	general.announcement	0.1.9	announceColor	TwitchBroadcaster,TwitchUser,TwitchChat	Trigger for a Twitch Announcement	138	twitch-chat
-Twitch	General	Present Viewers	twitch	general.present-viewers	0.0.50	isTest,isLive,users	TwitchBroadcaster	Trigger for the Twitch present viewers event	124	
+Twitch	General	Present Viewers	twitch	general.present-viewers	0.0.50	isTest,isLive,users,userCount	TwitchBroadcaster	Trigger for the Twitch present viewers event	124	twitch-eventsub
 Twitch	General	Shoutout Received	twitch	general.shoutout-received	0.1.17	viewerCount	TwitchBroadcaster,TwitchUser	Trigger for when a Twitch Shoutout is Received	156	twitch-eventsub
 Twitch	General	Stream Update	twitch	general.stream-update	0.0.30	status,gameUpdate,statusUpdate,gameId,gameName,oldStatus,oldGameId,oldGameName,gameBoxArt,oldGameBoxArt	TwitchBroadcaster,TwitchUser	Trigger for a Twitch Stream Update	118	twitch-eventsub
 Twitch	Guest star	Guest Star Guest Update	twitch	guest-star.guest-update	0.2.3	sessionId,moderatorUserName,moderatorUserLogin,moderatorUserId,guestUserName,guestUserLogin,guestUserId,slotId,state,hostVideoEnabled,hostAudioEnabled,hostVolume	TwitchBroadcaster,TwitchUser	Trigger for when a Guest Star guest receives an update	167	

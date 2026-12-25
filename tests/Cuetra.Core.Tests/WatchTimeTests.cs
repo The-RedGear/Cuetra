@@ -377,6 +377,21 @@ public class TwitchChattersTests
     }
 
     [Fact]
+    public async Task Each_live_check_fires_Present_Viewers_with_everyone_in_chat()
+    {
+        var log = new ActivityLog();
+        await using var es = new TwitchEventSub(log, new HttpClient(new Helix()), new Uri("ws://127.0.0.1:1/"), "https://helix.test") { ViewerPoll = TimeSpan.FromMilliseconds(50) };
+        var got = new TaskCompletionSource<ShowEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        es.EventReceived += e => { if (e.Type == "general.present-viewers") got.TrySetResult(e); return Task.CompletedTask; };
+        await es.StartAsync("client-1", Account(TwitchEventSub.ChattersScope));
+        Assert.Same(got.Task, await Task.WhenAny(got.Task, Task.Delay(5000)));
+        var ev = await got.Task;
+        Assert.Equal(("Alice, Bob, Carl", 3, true, false), (ev.Data["users"], ev.Data["userCount"], ev.Data["isLive"], ev.Data["isTest"]));
+        Assert.Equal(("12", "carl", "Carl"), (ev.Data["users.2.id"], ev.Data["users.2.login"], ev.Data["users.2.display"]));
+        Assert.Equal("twitch-eventsub", Catalog.Triggers.Single(t => t.Source == "twitch" && t.Type == "general.present-viewers").Via);
+    }
+
+    [Fact]
     public void The_streamer_sign_in_asks_for_the_chatters_permission()
     {
         Assert.Contains(TwitchEventSub.ChattersScope, TwitchIntegration.ScopesFor(TwitchRole.Streamer));

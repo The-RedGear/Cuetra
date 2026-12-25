@@ -16,7 +16,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
 | Sub-actions (steps) | 421 | 122 | 5 | 294 |
-| Triggers that fire from the real platform | 439 | 150 | | 289 (simulate only) |
+| Triggers that fire from the real platform | 439 | 151 | | 288 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -222,7 +222,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 | Area | Live | Total |
 |---|---|---|
-| Twitch | 99 | 120 |
+| Twitch | 100 | 120 |
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
@@ -232,7 +232,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **150** | **439** |
+| **All** | **151** | **439** |
 
 ## Features and settings
 
@@ -266,7 +266,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
-| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). Polls and predictions are steps, with their triggers live. No: a polls and predictions page, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. No: a polls and predictions page, pyramids, sub counter, emote handlers or the Add Present User step |
 | YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel through your own Google app, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
 | Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API with your own Kick app; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
