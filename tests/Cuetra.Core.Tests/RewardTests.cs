@@ -470,9 +470,49 @@ public class RewardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Steps_change_name_description_color_cooldown_and_limits_and_Twitch_follows()
+    {
+        var fake = new FakeTwitchRewards();
+        _host.Rewards.Twitch.Api = fake;
+        var hydrate = Hydrate(twitch: 500);
+        hydrate.Group = "Game";
+        await Saved(hydrate);
+        var stretch = new Reward { Name = "Stretch", TwitchCost = 100, Group = "game" };
+        await Saved(stretch);
+        _host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "edit", Name = "edit", Steps =
+            {
+                Make.Step("rewards.change", ("reward", "Hydrate"), ("change", "rename"), ("value", "Drink water")),
+                Make.Step("rewards.change", ("reward", "Drink water"), ("change", "description"), ("value", "Take a sip")),
+                Make.Step("rewards.change", ("reward", "Drink water"), ("change", "color"), ("value", "9146ff")),
+                Make.Step("rewards.change", ("reward", "Drink water"), ("change", "cooldown"), ("value", "120")),
+                Make.Step("rewards.change", ("reward", "Drink water"), ("change", "max per stream"), ("value", "10")),
+                Make.Step("rewards.change", ("reward", "Drink water"), ("change", "max per viewer"), ("value", "2")),
+                Make.Step("rewards.group", ("group", "GAME"), ("change", "pause")),
+                Make.Step("rewards.get", ("reward", "Drink water")),
+                Make.Step("log", ("message", "INFO %rewardName%|%rewardDescription%|%rewardColor%|%rewardCooldown%|%rewardMaxPerStream%|%rewardMaxPerViewer%|%rewardPaused%|%rewardTwitchPrice%|%rewardCount%")),
+                Make.Step("rewards.reset-counts"),
+            } },
+            new Recipe { Id = "bad", Name = "bad", Steps = { Make.Step("rewards.change", ("reward", "Stretch"), ("change", "max per viewer"), ("value", "20")), Make.Step("rewards.change", ("reward", "Stretch"), ("change", "color"), ("value", "purple")) } },
+        });
+        var result = await _host.Runtime.RunAsync("edit");
+        Assert.True(result.Success, result.Error);
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message.StartsWith("INFO Drink water|Take a sip|#9146FF|120|10|2|", StringComparison.Ordinal) && e.Message.EndsWith("|500|2", StringComparison.Ordinal));
+        var onTwitch = fake.OnTwitch.Values.Single(r => r.Name == "Drink water");
+        Assert.Equal(("Take a sip", "#9146FF", 120, 10, 2, true), (onTwitch.Prompt, onTwitch.Color, onTwitch.CooldownSeconds, onTwitch.MaxPerStream, onTwitch.MaxPerViewer, onTwitch.Paused));
+        Assert.True(fake.OnTwitch.Values.Single(r => r.Name == "Stretch").Paused);
+        Assert.NotNull(Rewards.StreamStarted);
+
+        var bad = await _host.Runtime.RunAsync("bad");
+        Assert.False(bad.Success);
+        Assert.Contains("is not a color", bad.Error);   // the per-viewer limit with no per-stream limit is fine; the color is not
+    }
+
+    [Fact]
     public void Every_reward_step_is_in_the_catalog()
     {
-        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change" })
+        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.reset-counts" })
         {
             Assert.NotNull(_host.Steps.Find(kind));
             Assert.Contains(Catalog.Steps, s => s.Kind == kind);

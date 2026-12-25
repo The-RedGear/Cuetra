@@ -211,6 +211,9 @@ public static class Catalog
         ("rewards.done", "Points and timers", "Rewards"),
         ("rewards.refund", "Points and timers", "Rewards"),
         ("rewards.change", "Points and timers", "Rewards"),
+        ("rewards.get", "Points and timers", "Rewards"),
+        ("rewards.group", "Points and timers", "Rewards"),
+        ("rewards.reset-counts", "Points and timers", "Rewards"),
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
         ("timer.reset", "Points and timers", "Timers"),
@@ -512,12 +515,22 @@ public static class Catalog
         {
             new("redemption", "Redemption", ArgKind.Text, true, "Its id. %redemptionId% is the one that started a Reward redeemed recipe.", "%redemptionId%"),
         }),
-        new("rewards.change", "Rewards", "Change reward", "Turns a reward on or off, pauses or resumes it, or changes a price. Twitch follows when the reward is on Twitch. Sets %rewardEnabled% and %rewardPaused%.", new ArgSpec[]
+        new("rewards.change", "Rewards", "Change reward", "Turns a reward on or off, pauses or resumes it, or changes its price, name, description, color, cooldown or limits. Twitch follows when the reward is on Twitch. Sets %rewardEnabled% and %rewardPaused%.", new ArgSpec[]
         {
             new("reward", "Reward", ArgKind.Text, true, "Its name on the Rewards page."),
-            new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: new[] { "turn on", "turn off", "pause", "resume", "Twitch price", "points price" }),
-            new("value", "New price", ArgKind.Number, false, "For a price change: a whole number of at least 1.") { ShownWhen = "change=Twitch price|points price" },
+            new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Changes),
+            new("value", "New value", ArgKind.Text, false, "A price of at least 1; a name; a description; a color like #9146FF; seconds for a cooldown; or a limit, where 0 means none.") { ShownWhen = "change=Twitch price|points price|rename|description|color|cooldown|max per stream|max per viewer" },
         }),
+        new("rewards.get", "Rewards", "Get reward info", "Sets %rewardName%, %rewardDescription%, %rewardEnabled%, %rewardPaused%, %rewardTwitchPrice%, %rewardPointsPrice%, %rewardCooldown%, %rewardMaxPerStream%, %rewardMaxPerViewer%, %rewardRedeemed% (this stream), %rewardColor% and %rewardGroup%.", new ArgSpec[]
+        {
+            new("reward", "Reward", ArgKind.Text, true, "Its name on the Rewards page."),
+        }),
+        new("rewards.group", "Rewards", "Change reward group", "Turns on, turns off, pauses or resumes every reward in a group from the Rewards page, like all game rewards when you switch games. Sets %rewardCount%.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Text, true, "The group set on the rewards."),
+            new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Switches),
+        }),
+        new("rewards.reset-counts", "Rewards", "Start reward counts over", "Every reward's per-stream count starts over, as if you just went live, so max per stream and max per viewer count from now.", Array.Empty<ArgSpec>()),
         new("recipe.state", "Recipes", "Turn recipe on or off", "Turns a recipe on or off, like the switch on the Recipes page. It stays that way after a restart. A run already going finishes. Sets %recipeEnabled%.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
