@@ -555,6 +555,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             {
                 RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",
                 RecipeType.Momentary => $"Added {made.Name}. It starts turned off. Add a start trigger, like Hype Train Starts: its end trigger comes with it.",
                 _ => $"Added {made.Name}. It starts turned off. Give Turning on and Turning off their steps, then add a trigger: right-click it to pick what it does.",
             };
@@ -1216,11 +1217,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
         {
             // Put the recipe back as it was, so a failed save never leaves half an edit in memory.
             var old = System.Text.Json.JsonSerializer.Deserialize<Recipe>(before, Core.Storage.Json.Pretty)!;
-            _recipe.Name = old.Name; _recipe.Group = old.Group; _recipe.Queue = old.Queue; _recipe.Icon = old.Icon;
-            _recipe.Color = old.Color; _recipe.Enabled = old.Enabled; _recipe.LogSkips = old.LogSkips; _recipe.Cooldown = old.Cooldown;
-            _recipe.AlwaysRun = old.AlwaysRun; _recipe.Random = old.Random; _recipe.Concurrent = old.Concurrent; _recipe.ExcludeFromHistory = old.ExcludeFromHistory;
-            _recipe.Type = old.Type; _recipe.States = old.States; _recipe.Steps = old.Steps; _recipe.Triggers = old.Triggers;
-            _recipe.HoldSeconds = old.HoldSeconds; _recipe.HoldAgain = old.HoldAgain;
+            foreach (var p in typeof(Recipe).GetProperties().Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0))
+                p.SetValue(_recipe, p.GetValue(old));
             Error = "Could not save: " + ex.Message;
             return false;
         }

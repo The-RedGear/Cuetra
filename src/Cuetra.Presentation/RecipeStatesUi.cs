@@ -36,8 +36,31 @@ public sealed partial class RecipesViewModel
     /// <summary>True when the selected recipe has states: the Steps panel shows a tab per state.</summary>
     public bool HasStates => Selected is { } r && RecipeStates.HasStates(r.Recipe);
 
-    /// <summary>Cycle recipes can add, rename, move and delete states; the on/off kinds always have On and Off.</summary>
-    public bool CanAddState => Selected is { } r && r.Recipe.Type == RecipeType.Cycle;
+    /// <summary>Cycle and Stages recipes can add, rename, move and delete states; the on/off kinds always have On and Off.</summary>
+    public bool CanAddState => Selected is { } r && RecipeStates.IsOrdered(r.Recipe.Type);
+
+    /// <summary>What a state is called for this type: a stage, or a state.</summary>
+    public static string StateWord(RecipeType t) => t == RecipeType.Stages ? "stage" : "state";
+
+    /// <summary>A line under the tabs about the shown state's settings, like when a stage moves on. Empty hides it.</summary>
+    public string StateNote
+    {
+        get
+        {
+            if (Selected is not { } row || !RecipeStates.HasStates(row.Recipe) || row.Recipe.States is not { } s || _stateTab >= s.Count) return "";
+            var st = s[_stateTab];
+            return row.Recipe.Type switch
+            {
+                RecipeType.Stages when st.AfterSeconds is { } after =>
+                    $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? s[(_stateTab + 1) % s.Count].Name : st.Then.Trim())} by itself after {Seconds(after)}. Right-click the tab to change it.",
+                RecipeType.Stages => "Waits here for a trigger. Right-click the tab > Settings to make it move on by itself.",
+                _ => "",
+            };
+        }
+    }
+    public bool HasStateNote => StateNote.Length > 0;
+
+    static string Seconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60} min" : s == 1 ? "1 second" : $"{s} seconds";
 
     /// <summary>The state whose steps the Steps list shows.</summary>
     public int StateTabIndex
@@ -49,6 +72,8 @@ public sealed partial class RecipesViewModel
             _stateTab = value;
             Raise(nameof(StateTabIndex));
             Raise(nameof(TestStateText));
+            Raise(nameof(StateNote));
+            Raise(nameof(HasStateNote));
             RefreshSteps();
         }
     }
@@ -62,7 +87,7 @@ public sealed partial class RecipesViewModel
 
     void InitStates()
     {
-        AddState = new RelayCommand(AddCycleState);
+        AddState = new RelayCommand(AddOrderedState);
         TestState = new AsyncCommand(TestStateAsync, ex => _ui.Post(() => LastResult = ex.Message));
         _s.Host.Runtime.StateBook.Changed += id => _ui.Post(() =>
         {
@@ -93,6 +118,8 @@ public sealed partial class RecipesViewModel
         Raise(nameof(CanAddState));
         Raise(nameof(StateTabIndex));
         Raise(nameof(TestStateText));
+        Raise(nameof(StateNote));
+        Raise(nameof(HasStateNote));
     }
 
     void RefreshSteps()
@@ -108,13 +135,14 @@ public sealed partial class RecipesViewModel
         {
             MenuEntry.Do(TestLabel(row.Recipe, tab.Index), () => { StateTabIndex = tab.Index; TestState!.Execute(null); }, Glyphs.Play),
         };
-        if (row.Recipe.Type != RecipeType.Cycle) return list;
+        if (!RecipeStates.IsOrdered(row.Recipe.Type)) return list;
         var count = row.Recipe.States!.Count;
+        var word = StateWord(row.Recipe.Type);
         list.AddRange(new[]
         {
             MenuEntry.Separator,
-            MenuEntry.Do("Add state", AddCycleState, Glyphs.Add),
-            MenuEntry.Do("Rename...", () => RenameState(tab), Glyphs.Edit),
+            MenuEntry.Do("Add " + word, AddOrderedState, Glyphs.Add),
+            row.Recipe.Type == RecipeType.Cycle ? MenuEntry.Do("Rename...", () => RenameState(tab), Glyphs.Edit) : MenuEntry.Do("Settings...", () => EditState(tab), Glyphs.Edit),
             MenuEntry.Do("Move left", () => MoveState(tab, -1), "", tab.Index > 0),
             MenuEntry.Do("Move right", () => MoveState(tab, +1), "", tab.Index < count - 1),
             MenuEntry.Do("Delete", () => DeleteState(tab), Glyphs.Delete, count > 2),
@@ -125,20 +153,21 @@ public sealed partial class RecipesViewModel
     static string TestLabel(Recipe r, int index) =>
         RecipeStates.IsOnOff(r.Type) ? (index == 0 ? "Test on" : "Test off") : "Test " + r.States![index].Name;
 
-    void AddCycleState()
+    void AddOrderedState()
     {
-        if (Selected is not { Recipe.Type: RecipeType.Cycle } row) return;
+        if (Selected is not { } row || !RecipeStates.IsOrdered(row.Recipe.Type)) return;
+        var word = StateWord(row.Recipe.Type);
         var names = row.Recipe.States!.Select(s => s.Name).ToList();
-        var dialog = new PromptDialog("Add state", "Name", $"State {names.Count + 1}", "Add", t => StateNameProblem(t, names));
+        var dialog = new PromptDialog("Add " + word, "Name", $"{char.ToUpperInvariant(word[0])}{word[1..]} {names.Count + 1}", "Add", t => StateNameProblem(t, names));
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         var at = row.Recipe.States!.Count;
         ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Text.Trim() }));
         _stateTab = at;
-        LastResult = $"Added the state {dialog.Text.Trim()}. Give it steps, and a trigger set to Go to {dialog.Text.Trim()} if you want one.";
+        LastResult = $"Added the {word} {dialog.Text.Trim()}. Give it steps, and a trigger set to Go to {dialog.Text.Trim()} if you want one.";
     }
 
-    static string? StateNameProblem(string name, IEnumerable<string> others) =>
+    internal static string? StateNameProblem(string name, IEnumerable<string> others) =>
         string.IsNullOrWhiteSpace(name) ? "Type a name first."
         : others.Any(o => o.Equals(name, StringComparison.OrdinalIgnoreCase)) ? "Another state already has that name."
         : name.Equals(RecipeStates.Next, StringComparison.OrdinalIgnoreCase) || name.Equals(RecipeStates.Previous, StringComparison.OrdinalIgnoreCase)
@@ -153,12 +182,36 @@ public sealed partial class RecipesViewModel
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         var name = dialog.Text.Trim();
+        ChangeSelected(r => RenameIn(r, tab.Name, name));
+    }
+
+    /// <summary>Triggers, Only works in and Moves on to follow a state's new name.</summary>
+    static void RenameIn(Recipe r, string old, string name)
+    {
+        foreach (var t in r.Triggers)
+        {
+            if (string.Equals(t.Does?.Trim(), old, StringComparison.OrdinalIgnoreCase)) t.Does = name;
+            if (RecipeStates.OnlyIn(t) is { Count: > 0 } only)
+                t.OnlyIn = string.Join(", ", only.Select(n => n.Equals(old, StringComparison.OrdinalIgnoreCase) ? name : n));
+        }
+        foreach (var s in r.States!)
+            if (string.Equals(s.Then?.Trim(), old, StringComparison.OrdinalIgnoreCase)) s.Then = name;
+        r.States.First(s => s.Name.Equals(old, StringComparison.OrdinalIgnoreCase)).Name = name;
+    }
+
+    void EditState(StateTab tab)
+    {
+        if (Selected is not { } row) return;
+        var dialog = new StateSettingsDialog(row.Recipe, tab.Index);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
         ChangeSelected(r =>
         {
-            // Triggers set to go to it follow the new name.
-            foreach (var t in r.Triggers.Where(t => string.Equals(t.Does?.Trim(), tab.Name, StringComparison.OrdinalIgnoreCase))) t.Does = name;
-            r.States![tab.Index].Name = name;
+            if (!dialog.Name.Equals(tab.Name, StringComparison.Ordinal)) RenameIn(r, tab.Name, dialog.Name);
+            var st = r.States![tab.Index];
+            if (r.Type == RecipeType.Stages) { st.AfterSeconds = dialog.After; st.Then = dialog.Then; }
         });
+        _stateTab = tab.Index;
     }
 
     void MoveState(StateTab tab, int by)
@@ -180,11 +233,22 @@ public sealed partial class RecipesViewModel
         var steps = row.Recipe.States[tab.Index].Steps.Count;
         var used = row.Recipe.Triggers.Count(t => string.Equals(t.Does?.Trim(), tab.Name, StringComparison.OrdinalIgnoreCase));
         var why = (steps > 0 ? $" and its {steps} step(s)" : "") + (used > 0 ? $". {used} trigger(s) set to go to it will go to the next state instead" : "");
-        ConfirmThen("Delete state", $"Delete the state {tab.Name}{why}?", () =>
+        var word = StateWord(row.Recipe.Type);
+        ConfirmThen("Delete " + word, $"Delete the {word} {tab.Name}{why}?", () =>
         {
             ChangeSelected(r =>
             {
-                foreach (var t in r.Triggers.Where(t => string.Equals(t.Does?.Trim(), tab.Name, StringComparison.OrdinalIgnoreCase))) t.Does = null;
+                foreach (var t in r.Triggers)
+                {
+                    if (string.Equals(t.Does?.Trim(), tab.Name, StringComparison.OrdinalIgnoreCase)) t.Does = null;
+                    if (RecipeStates.OnlyIn(t) is { Count: > 0 } only)
+                    {
+                        var left = only.Where(n => !n.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                        t.OnlyIn = left.Count == 0 ? null : string.Join(", ", left);
+                    }
+                }
+                foreach (var s in r.States!)
+                    if (string.Equals(s.Then?.Trim(), tab.Name, StringComparison.OrdinalIgnoreCase)) s.Then = null;
                 r.States!.RemoveAt(tab.Index);
             });
             _stateTab = Math.Max(0, tab.Index - 1);
@@ -216,7 +280,8 @@ public sealed partial class RecipesViewModel
     {
         if (Selected is not { } row || !RecipeStates.HasStates(row.Recipe)) return "";
         var does = string.IsNullOrWhiteSpace(t.Does) ? RecipeStates.DefaultDoes(row.Recipe.Type) : t.Does.Trim();
-        return RecipeStates.DoesChoices(row.Recipe).FirstOrDefault(c => c.Value.Equals(does, StringComparison.OrdinalIgnoreCase)).Label ?? does;
+        var label = RecipeStates.DoesChoices(row.Recipe).FirstOrDefault(c => c.Value.Equals(does, StringComparison.OrdinalIgnoreCase)).Label ?? does;
+        return RecipeStates.OnlyIn(t) is { Count: > 0 } only ? $"{label}, only in {string.Join(" or ", only)}" : label;
     }
 
     internal string? StateOf(Recipe r) => RecipeStates.HasStates(r)
@@ -232,7 +297,24 @@ public sealed partial class RecipesViewModel
             .Select(c => MenuEntry.Check(c.Label, c.Value.Equals(current, StringComparison.OrdinalIgnoreCase),
                 () => ChangeSelected(_ => item.Trigger.Does = c.Value.Equals(RecipeStates.DefaultDoes(row.Recipe.Type), StringComparison.OrdinalIgnoreCase) ? null : c.Value)))
             .ToArray();
-        return new[] { MenuEntry.Sub("Does", null, entries), MenuEntry.Separator };
+        var list = new List<MenuEntry> { MenuEntry.Sub("Does", null, entries) };
+        if (RecipeStates.RemembersState(row.Recipe.Type))
+        {
+            var only = RecipeStates.OnlyIn(item.Trigger);
+            var word = StateWord(row.Recipe.Type);
+            var choices = new List<MenuEntry> { MenuEntry.Check("Any " + word, only.Count == 0, () => ChangeSelected(_ => item.Trigger.OnlyIn = null)), MenuEntry.Separator };
+            choices.AddRange(row.Recipe.States!.Select(s => MenuEntry.Check(s.Name, only.Contains(s.Name, StringComparer.OrdinalIgnoreCase), () => ChangeSelected(_ =>
+            {
+                // Each name toggles in or out of the list, kept in the order of the states.
+                var now = RecipeStates.OnlyIn(item.Trigger).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (!now.Remove(s.Name)) now.Add(s.Name);
+                var ordered = row.Recipe.States!.Select(x => x.Name).Where(now.Contains).ToList();
+                item.Trigger.OnlyIn = ordered.Count == 0 ? null : string.Join(", ", ordered);
+            }))));
+            list.Add(MenuEntry.Sub("Only works in", null, choices.ToArray()));
+        }
+        list.Add(MenuEntry.Separator);
+        return list;
     }
 
     /// <summary>

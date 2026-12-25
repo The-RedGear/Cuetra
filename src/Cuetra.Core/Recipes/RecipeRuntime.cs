@@ -194,6 +194,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     continue;
                 }
 
+                if (RecipeStates.OnlyIn(trigger) is { Count: > 0 } onlyIn && RecipeStates.RemembersState(recipe.Type)
+                    && !onlyIn.Contains(StateBook.NameOf(recipe) ?? "", StringComparer.OrdinalIgnoreCase))
+                {
+                    if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, this trigger only works in {string.Join(" or ", onlyIn)} and it is in {StateBook.NameOf(recipe) ?? "no state yet"}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
+
                 if (trigger.Kind == TriggerKind.Command && trigger.Options?.Allows(ev.Actor, Groups) == false)
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: command permission denied for {who}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
@@ -702,15 +709,16 @@ public sealed class RecipeRuntime : IAsyncDisposable
             }
             if (!ctx.Simulated)
             {
-                DateTimeOffset? until = recipe.Type == RecipeType.Hold && to == 0 ? Now + TimeSpan.FromSeconds(recipe.HoldSeconds) : null;
+                var until = TimedUntil(recipe, to);
                 if (StateBook.Set(recipe.Id, states[to].Name, until) is { } error)
                     Activity.Warn("recipe", $"{recipe.Name} is now {states[to].Name}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
-                if (recipe.Type == RecipeType.Hold) { if (until is { } u) ArmHold(recipe.Id, u); else DisarmHold(recipe.Id); }
+                if (until is { } u) ArmHold(recipe.Id, u); else DisarmHold(recipe.Id);
             }
         }
         SetStateVars(ctx, recipe, from, to);
         var was = from >= 0 ? $" (was {states[from].Name})" : "";
-        var hold = recipe.Type == RecipeType.Hold && to == 0 ? $", turns off in {ToolDuration(recipe.HoldSeconds)}" : "";
+        var hold = recipe.Type == RecipeType.Hold && to == 0 ? $", turns off in {ToolDuration(recipe.HoldSeconds)}"
+            : recipe.Type == RecipeType.Stages && states[to].AfterSeconds is { } after ? $", moves on to {MoveOnTarget(recipe, to)} in {ToolDuration(after)}" : "";
         Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change)." : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
         return states[to].Steps;
     }
@@ -723,6 +731,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
         ctx.Vars["previousState"] = from >= 0 ? states[from].Name : "";
         if (RecipeStates.IsOnOff(recipe.Type)) ctx.Vars["isOn"] = to == 0;
     }
+
+    /// <summary>When the state just entered ends by itself: a Hold turning off, or a stage moving on. Null when it waits for a trigger.</summary>
+    DateTimeOffset? TimedUntil(Recipe recipe, int state) => recipe.Type switch
+    {
+        RecipeType.Hold when state == 0 => Now + TimeSpan.FromSeconds(recipe.HoldSeconds),
+        RecipeType.Stages when recipe.States![state].AfterSeconds is { } after => Now + TimeSpan.FromSeconds(after),
+        _ => null,
+    };
+
+    static string MoveOnTarget(Recipe recipe, int state) =>
+        recipe.States![state].Then is { Length: > 0 } then && !string.IsNullOrWhiteSpace(then) ? then.Trim() : recipe.States[(state + 1) % recipe.States.Count].Name;
 
     static string ToolDuration(int seconds) => seconds % 60 == 0 && seconds >= 60 ? $"{seconds / 60} min" : $"{seconds} s";
 
@@ -777,19 +796,34 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (StateBook.HoldUntil(recipeId) is { } current && current != until) return;
             if (_holdTimers.Remove(recipeId, out var t)) t.Dispose();
         }
-        if (Find(recipeId) is not { Type: RecipeType.Hold } recipe || StateBook.IndexOf(recipe) != 0) return;
-        _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = RecipeStates.TurnOff, ["holdEnded"] = true });
+        if (Find(recipeId) is not { } recipe) return;
+        if (recipe.Type == RecipeType.Hold && StateBook.IndexOf(recipe) == 0)
+            _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = RecipeStates.TurnOff, ["holdEnded"] = true });
+        else if (recipe.Type == RecipeType.Stages && StateBook.IndexOf(recipe) is var at and >= 0 && recipe.States![at].AfterSeconds is not null)
+            _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = MoveOnTarget(recipe, at), ["movedOn"] = true });
     }
 
-    /// <summary>After loading recipes: Hold recipes that are on get their turn-off time back, or turn off now if it passed.</summary>
+    /// <summary>After loading recipes: Hold recipes that are on, and stages that move on by themselves, get their time back, or end now if it passed.</summary>
     void RearmHolds(Snapshot snap)
     {
         foreach (var r in snap.Recipes.Values)
         {
-            if (r.Type != RecipeType.Hold) { DisarmHold(r.Id); continue; }
-            if (StateBook.IndexOf(r) != 0) { DisarmHold(r.Id); continue; }
+            var timed = r.Type switch
+            {
+                RecipeType.Hold => StateBook.IndexOf(r) == 0,
+                RecipeType.Stages => StateBook.IndexOf(r) is var at and >= 0 && r.States is { } st && at < st.Count && st[at].AfterSeconds is not null,
+                _ => false,
+            };
+            if (!timed) { DisarmHold(r.Id); continue; }
             lock (_holdTimers) if (_holdTimers.ContainsKey(r.Id)) continue;
-            ArmHold(r.Id, StateBook.HoldUntil(r.Id) ?? Now);
+            var until = StateBook.HoldUntil(r.Id);
+            if (until is null && r.Type == RecipeType.Stages)
+            {
+                // The stage was given a time while the recipe was already in it: the time starts now.
+                until = TimedUntil(r, StateBook.IndexOf(r));
+                StateBook.SetHoldUntil(r.Id, until);
+            }
+            ArmHold(r.Id, until ?? Now);
         }
     }
 

@@ -1,0 +1,63 @@
+using System.Globalization;
+using Cuetra.Core.Recipes;
+
+namespace Cuetra.Presentation;
+
+/// <summary>
+/// One state's settings, from right-click a tab > Settings: its name, and for Stages whether it
+/// moves on by itself and where to.
+/// </summary>
+public sealed class StateSettingsDialog : DialogViewModel
+{
+    readonly Recipe _recipe;
+    readonly int _index;
+    string _name, _after;
+    int _then;
+
+    public StateSettingsDialog(Recipe recipe, int index)
+    {
+        _recipe = recipe;
+        _index = index;
+        var state = recipe.States![index];
+        _name = state.Name;
+        _after = state.AfterSeconds?.ToString(CultureInfo.InvariantCulture) ?? "";
+        ThenChoices = new[] { "The next stage" }.Concat(recipe.States.Select(s => s.Name)).ToList();
+        _then = string.IsNullOrWhiteSpace(state.Then) ? 0 : 1 + recipe.States.FindIndex(s => s.Name.Equals(state.Then.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (_then < 0) _then = 0;
+    }
+
+    public string Noun => RecipesViewModel.StateWord(_recipe.Type);
+    public override string Title => $"{char.ToUpperInvariant(Noun[0])}{Noun[1..]} settings";
+    public string Name { get => _name; set => Set(ref _name, value); }
+
+    public bool IsStage => _recipe.Type == RecipeType.Stages;
+    /// <summary>Seconds before it moves on by itself. Empty: it waits for a trigger.</summary>
+    public string AfterSeconds { get => _after; set { if (Set(ref _after, value)) Raise(nameof(MovesOn)); } }
+    public bool MovesOn => !string.IsNullOrWhiteSpace(_after);
+    public IReadOnlyList<string> ThenChoices { get; }
+    public int ThenIndex { get => _then; set => Set(ref _then, value); }
+
+    /// <summary>The checked values, set once Save passes.</summary>
+    public int? After { get; private set; }
+    public string? Then { get; private set; }
+
+    protected override bool TryAccept()
+    {
+        var name = Name.Trim();
+        Error = RecipesViewModel.StateNameProblem(name, _recipe.States!.Where((_, i) => i != _index).Select(s => s.Name));
+        if (Error is not null) return false;
+        Name = name;
+        if (IsStage && MovesOn)
+        {
+            if (!int.TryParse(AfterSeconds.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var after) || after < 1 || after > 86400)
+            {
+                Error = "Moves on after: type a number of seconds from 1 to 86400 (24 hours), or leave it empty to wait for a trigger.";
+                return false;
+            }
+            After = after;
+            Then = ThenIndex <= 0 ? null : ThenChoices[ThenIndex];
+            if (Then is not null && Then.Equals(_recipe.States![_index].Name, StringComparison.OrdinalIgnoreCase)) Then = name;
+        }
+        return true;
+    }
+}

@@ -148,3 +148,87 @@ public class RecipeStateEditorTests
         }
     }
 }
+
+public class RecipeStagesEditorTests
+{
+    [Fact]
+    public async Task Stage_settings_and_Only_works_in_are_set_from_the_menus_and_follow_renames()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe
+            {
+                Id = "show", Name = "Show", Type = RecipeType.Stages, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!go" } },
+                States = new() { new() { Name = "Intro" }, new() { Name = "Game" }, new() { Name = "Outro" } },
+            };
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "show");
+            Assert.True(page.CanAddState);
+            Assert.Contains("Waits here for a trigger", page.StateNote);
+
+            // Intro moves on to Outro after 30 seconds; a bad number is refused first.
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsStage);
+                s.AfterSeconds = "soon";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.AfterSeconds = "30";
+                s.ThenIndex = s.ThenChoices.ToList().IndexOf("Outro");
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            var saved = session.Host.Runtime.Find("show")!;
+            Assert.Equal(30, saved.States![0].AfterSeconds);
+            Assert.Equal("Outro", saved.States[0].Then);
+            Assert.Equal("Moves on to Outro by itself after 30 seconds. Right-click the tab to change it.", page.StateNote);
+
+            // The trigger only works in Game.
+            var only = page.Triggers.Single().BuildMenu().Single(m => m.Header == "Only works in");
+            only.Children!.Single(m => m.Header == "Game").Command!.Execute(null);
+            Assert.Equal("Game", session.Host.Runtime.Find("show")!.Triggers[0].OnlyIn);
+            Assert.Equal("Next, only in Game", page.Triggers.Single().Does);
+
+            // Renaming Outro and Game carries through Then and Only works in.
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; s.Name = "Ending"; s.Ok.Execute(null); });
+            page.StateTabs[2].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; s.Name = "Play"; s.Ok.Execute(null); });
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            saved = session.Host.Runtime.Find("show")!;
+            Assert.Equal("Ending", saved.States![0].Then);
+            Assert.Equal("Play", saved.Triggers[0].OnlyIn);
+
+            // Deleting Play leaves the trigger working in any stage.
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Delete").Command!.Execute(null);
+            Assert.Null(session.Host.Runtime.Find("show")!.Triggers[0].OnlyIn);
+        }
+    }
+}
+
+public class RecipeTypeNewMenuTests
+{
+    [Fact]
+    public async Task Every_type_in_New_makes_a_recipe_that_saves_with_no_steps_yet()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var page = new RecipesViewModel(session, ui);
+            var types = page.NewMenu().Single(m => m.Header == "Recipe type").Children!;
+            foreach (var entry in types)
+            {
+                var name = "New " + entry.Header.TrimEnd('.');
+                ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = name; p.Ok.Execute(null); });
+                entry.Command!.Execute(null);
+                var made = session.Host.Runtime.Recipes.SingleOrDefault(r => r.Name == name);
+                Assert.True(made is not null, $"{name} was not saved: {page.LastResult}");
+                Assert.True(RecipeStates.HasStates(made!));
+            }
+        }
+    }
+}

@@ -19,6 +19,17 @@ public static class RecipeStates
     /// <summary>Every top-level step: a normal recipe's steps, or the steps of all its states.</summary>
     public static IEnumerable<Step> TopSteps(Recipe r) => r.States is { Count: > 0 } s && r.Type != RecipeType.Normal ? r.Steps.Concat(s.SelectMany(x => x.Steps)) : r.Steps;
 
+    /// <summary>Types whose states move along by name in order (next, back, go to).</summary>
+    public static bool IsOrdered(RecipeType t) => t is RecipeType.Cycle or RecipeType.Stages;
+
+    /// <summary>Types that remember which state they are in between runs, so triggers can be limited to some states.</summary>
+    public static bool RemembersState(RecipeType t) => IsOnOff(t) || IsOrdered(t);
+
+    /// <summary>The OnlyIn names of a trigger, or empty for any state.</summary>
+    public static IReadOnlyList<string> OnlyIn(Trigger t) => string.IsNullOrWhiteSpace(t.OnlyIn)
+        ? Array.Empty<string>()
+        : t.OnlyIn.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Switch, Hold and Momentary: On is state 1, Off is state 2.</summary>
     public static bool IsOnOff(RecipeType t) => t is RecipeType.Switch or RecipeType.Hold or RecipeType.Momentary;
 
@@ -28,6 +39,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Cycle",
         RecipeType.Hold => "Hold",
         RecipeType.Momentary => "Momentary",
+        RecipeType.Stages => "Stages",
         _ => "Normal",
     };
 
@@ -37,6 +49,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
         RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
         RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        RecipeType.Stages => "Named stages, like Intro, Game and Outro. A trigger can work only in some stages, and a stage can move on by itself after a while.",
         _ => "Runs its steps every time a trigger fires.",
     };
 
@@ -71,7 +84,12 @@ public static class RecipeStates
                 if (string.IsNullOrWhiteSpace(states[i].Name))
                     states[i].Name = UniqueName(states, $"State {i + 1}");
         }
-        foreach (var s in states) s.Steps ??= new List<Step>();
+        foreach (var s in states)
+        {
+            s.Steps ??= new List<Step>();
+            if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
+        }
+        if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
         if (r.HoldSeconds < 1) r.HoldSeconds = 60;
     }
@@ -93,6 +111,17 @@ public static class RecipeStates
             yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
         if (s.Any(x => string.IsNullOrWhiteSpace(x.Name))) yield return "Every state needs a name.";
         if (r.Type == RecipeType.Hold && (r.HoldSeconds < 1 || r.HoldSeconds > 86400)) yield return "Hold time must be from 1 second to 24 hours.";
+        if (r.Type == RecipeType.Stages)
+            foreach (var st in s)
+            {
+                if (st.AfterSeconds is { } after && (after < 1 || after > 86400)) yield return $"{st.Name} moves on after {after} seconds. Use 1 second to 24 hours.";
+                if (!string.IsNullOrWhiteSpace(st.Then) && !s.Any(x => x.Name.Equals(st.Then.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    yield return $"{st.Name} moves on to \"{st.Then}\", but there is no stage with that name.";
+            }
+        foreach (var t in r.Triggers)
+            foreach (var name in OnlyIn(t))
+                if (!RemembersState(r.Type)) { yield return $"A trigger only works in \"{name}\", but a {Title(r.Type).ToLowerInvariant()} recipe has no state to be in."; break; }
+                else if (!s.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) yield return $"A trigger only works in \"{name}\", but there is no state with that name.";
         foreach (var t in r.Triggers)
             if (!string.IsNullOrWhiteSpace(t.Does) && !IsKnownDoes(r, t.Does))
                 yield return $"A trigger is set to \"{t.Does}\", which is not something a {Title(r.Type).ToLowerInvariant()} recipe can do.";
@@ -102,7 +131,7 @@ public static class RecipeStates
     public static string DefaultDoes(RecipeType t) => t switch
     {
         RecipeType.Switch => Flip,
-        RecipeType.Cycle => Next,
+        RecipeType.Cycle or RecipeType.Stages => Next,
         _ => TurnOn,
     };
 
@@ -110,14 +139,14 @@ public static class RecipeStates
     public static IReadOnlyList<(string Value, string Label)> DoesChoices(Recipe r) => r.Type switch
     {
         RecipeType.Normal => Array.Empty<(string, string)>(),
-        RecipeType.Cycle => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
+        RecipeType.Cycle or RecipeType.Stages => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
 
     static bool IsKnownDoes(Recipe r, string does) =>
         DoesChoices(r).Any(c => c.Value.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase))
         || (IsOnOff(r.Type) && (does.Trim().Equals(On, StringComparison.OrdinalIgnoreCase) || does.Trim().Equals(Off, StringComparison.OrdinalIgnoreCase)))
-        || (r.Type == RecipeType.Cycle && does.Trim().Equals(Flip, StringComparison.OrdinalIgnoreCase));
+        || (IsOrdered(r.Type) && does.Trim().Equals(Flip, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Which state a run moves to from the current one (-1 when none yet). Throws a readable error
@@ -218,6 +247,7 @@ public sealed class RecipeStateBook
 
     public string? NameOf(Recipe r) => IndexOf(r) is var i && i >= 0 && r.States is { } s && i < s.Count ? s[i].Name : null;
 
+    /// <summary>When a Hold turns itself off, or a stage moves on by itself.</summary>
     public DateTimeOffset? HoldUntil(string recipeId) { lock (_gate) return _states.GetValueOrDefault(recipeId)?.HoldUntil; }
 
     /// <summary>Keeps the new state. Returns why saving it failed, or null when it was saved.</summary>

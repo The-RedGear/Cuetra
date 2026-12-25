@@ -202,7 +202,6 @@ public sealed partial class RecipeStore
         {
             RecipeStates.Normalize(recipe);
             issues.AddRange(RecipeStates.Problems(recipe));
-            if (!recipe.States!.Any(s => s.Steps.Count > 0)) issues.Add("Has no steps in any state.");
             foreach (var state in recipe.States!) issues.AddRange(_steps.Validate(state.Steps).Select(i => $"{state.Name}: {i}"));
         }
         else

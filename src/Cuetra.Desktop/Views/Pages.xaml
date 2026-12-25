@@ -852,6 +852,9 @@
                                         </ListBox>
                                     </Border>
                                 </DockPanel>
+                                <!-- The shown state's settings in a sentence, like when a stage moves on by itself. -->
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding StateNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,0,0,6"
+                                           Visibility="{Binding HasStateNote, Converter={StaticResource BoolToVisible}}" />
                                 <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
                                          SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True" />
                             </DockPanel>
@@ -2503,6 +2506,25 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:StateSettingsDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" />
+            <StackPanel Visibility="{Binding IsStage, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
+                <TextBlock Text="Moves on by itself after" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <TextBox Text="{Binding AfterSeconds, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Seconds" />
+                </DockPanel>
+                <TextBlock Text="Leave it empty to wait here for a trigger." Style="{StaticResource FieldHint}" Margin="0,4,0,0" />
+                <StackPanel Visibility="{Binding MovesOn, Converter={StaticResource BoolToVisible}}" Margin="0,12,0,0">
+                    <TextBlock Text="Then goes to" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <ComboBox ItemsSource="{Binding ThenChoices}" SelectedIndex="{Binding ThenIndex}" MinHeight="34" MinWidth="200" HorizontalAlignment="Left" AutomationProperties.Name="Then goes to" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:PromptDialog}">
         <StackPanel>
             <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
@@ -2773,7 +2795,7 @@
 
             <!-- What kind of recipe: normal, or one that remembers a state -->
             <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" />
+            <ComboBox ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" MinWidth="200" MinHeight="34" AutomationProperties.Name="Type" />
             <TextBlock Text="{Binding TypeHelp}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,2,0,12" />
             <Grid Margin="0,0,0,12" Visibility="{Binding IsHold, Converter={StaticResource BoolToVisible}}">
                 <Grid.ColumnDefinitions>

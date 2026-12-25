@@ -100,9 +100,9 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 
 Right-click a category or a folder > **Icon and color** to give it its own icon (any built-in or imported one) and color; pick **Default** and clear the color to go back. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
 
-### Recipe types: switch, cycle, hold, momentary
+### Recipe types
 
-A normal recipe runs its steps every time. The other types remember a **state** and run that state's steps when they move into it. Pick the type in Edit recipe, or New > Recipe with states. The Steps panel then shows a tab per state, and the Recipes list shows the state as a pill: click it to flip a switch or move a cycle on (its steps run for real).
+A normal recipe runs its steps every time. The other types remember a **state** and run that state's steps when they move into it. Pick the type in Edit recipe, or New > Recipe type. The Steps panel then shows a tab per state, and the Recipes list shows the state as a pill: click it to flip a switch or move a cycle on (its steps run for real).
 
 | Type | States | What a trigger does |
 |---|---|---|
@@ -110,10 +110,11 @@ A normal recipe runs its steps every time. The other types remember a **state** 
 | `cycle` | Two or more, named, in order. Add with + and right-click a tab to rename, move or delete | Next (usual, wraps round), Back, or Go to a state |
 | `hold` | On and Off | Turn on (usual). It turns itself off after `holdSeconds` and runs the Off steps. `holdAgain` says what turning it on again does: `restart` the time, `addTime`, or `ignore` |
 | `momentary` | On and Off | For things that start and end. Adding a start trigger like Hype Train Starts also adds its end trigger, set to Turn off |
+| `stages` | Two or more named stages, like Intro, Game, Outro | Next (usual), Back, or Go to a stage. Right-click a stage tab > Settings to make it move on by itself after some seconds (`afterSeconds`), to the next stage or the one you pick (`then`) |
 
-Right-click a trigger > **Does** to change what it does; the Triggers table shows it in the Does column. In the file, each state is `{ "name": "On", "steps": [...] }` under `states`, and a trigger's `does` is `flip`, `on`, `off`, `next`, `previous` or a state's name (empty means the usual one). The state lives in `UserData/Services/recipe-states.json`, so it lasts after a restart; a Hold that was on when Cuetra closed turns off at its time, or straight away if that time has passed.
+Right-click a trigger > **Does** to change what it does, and > **Only works in** to make it work only while the recipe is in some states (`onlyIn`, names separated by commas). The Triggers table shows both in the Does column, like "Next, only in Game". A trigger used in another state is skipped, and Activity says why when the recipe logs skips. In the file, each state is `{ "name": "On", "steps": [...] }` under `states`, and a trigger's `does` is `flip`, `on`, `off`, `next`, `previous` or a state's name (empty means the usual one). The state lives in `UserData/Services/recipe-states.json`, so it lasts after a restart; a Hold that was on when Cuetra closed turns off at its time, or straight away if that time has passed.
 
-Runs set `%state%`, `%stateNumber%` (1 for the first), `%previousState%`, and `%isOn%` for the on/off types. A Hold that turned itself off also sets `%holdEnded%`. **Test on**, **Test off** or **Test <state>** over the Steps runs that state's steps simulated, without changing the saved state. From other recipes, use the On and off steps **Set state** and **If state**; Run recipe on a recipe with states does what its triggers usually do. Turning a cycle into a switch, or a recipe with states back into a normal one, is refused while steps would be lost: move or delete them first.
+Runs set `%state%`, `%stateNumber%` (1 for the first), `%previousState%`, and `%isOn%` for the on/off types. A Hold that turned itself off also sets `%holdEnded%`, and a stage that moved on by itself sets `%movedOn%`. A stage's time is saved too: if it should have moved on while Cuetra was closed, it moves on when Cuetra starts. **Test on**, **Test off** or **Test <state>** over the Steps runs that state's steps simulated, without changing the saved state. From other recipes, use the On and off steps **Set state** and **If state**; Run recipe on a recipe with states does what its triggers usually do. Turning a cycle into a switch, or a recipe with states back into a normal one, is refused while steps would be lost: move or delete them first.
 
 ### Folders
 

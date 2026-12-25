@@ -86,6 +86,8 @@ public enum RecipeType
     Hold,
     /// <summary>A switch for things that start and end, like a hype train: one trigger turns it on, its partner turns it off.</summary>
     Momentary,
+    /// <summary>A general state machine: named stages, triggers that only work in some stages, and stages that move on by themselves.</summary>
+    Stages,
 }
 
 /// <summary>Hold: turning it on while it is already on.</summary>
@@ -104,6 +106,12 @@ public sealed class RecipeState
 {
     public string Name { get; set; } = "";
     public List<Step> Steps { get; set; } = new();
+
+    /// <summary>Stages: after this many seconds in this stage it moves on by itself. Null means it waits for a trigger.</summary>
+    public int? AfterSeconds { get; set; }
+
+    /// <summary>Stages: where it moves on to by itself. Empty means the next stage.</summary>
+    public string? Then { get; set; }
 }
 
 /// <summary>
@@ -215,6 +223,12 @@ public sealed class Trigger
     /// switch, next for a cycle, on for hold and momentary. Also on, off, next, previous or a state's name.
     /// </summary>
     public string? Does { get; set; }
+
+    /// <summary>
+    /// For recipes that remember a state: this trigger only works while the recipe is in one of these
+    /// states (names, separated by commas). Empty means any state.
+    /// </summary>
+    public string? OnlyIn { get; set; }
 
     /// <summary>A turned-off trigger is kept but never fires.</summary>
     public bool Enabled { get; set; } = true;
