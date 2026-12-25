@@ -44,6 +44,10 @@ internal static class TriggerMatcher
                 // A custom event trigger listens for one name, from Fire custom event.
                 if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
                     && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
+                if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
+                    && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardName")?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A subathon trigger can watch one subathon (its id in Timer), or any with * or nothing.
                 if (trigger.Type.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
                     && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Timers.Subathon.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;

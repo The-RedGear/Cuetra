@@ -191,6 +191,9 @@ public static class Catalog
         ("points.keep", "Points and timers", "Points"),
         ("points.get", "Points and timers", "Points"),
         ("points.top", "Points and timers", "Points"),
+        ("rewards.done", "Points and timers", "Rewards"),
+        ("rewards.refund", "Points and timers", "Rewards"),
+        ("rewards.change", "Points and timers", "Rewards"),
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
         ("timer.reset", "Points and timers", "Timers"),
@@ -439,6 +442,20 @@ public static class Catalog
             new("path", "File or folder", ArgKind.Text, true, FileHelp),
             new("kind", "Look for", ArgKind.Choice, Default: "file or folder", Choices: new[] { "file or folder", "file", "folder" }),
         }, StepChildren.ThenElse),
+        new("rewards.done", "Rewards", "Mark redemption done", "Marks a redemption from the Rewards page done, like the check mark in its queue. For Twitch redemptions Twitch is told too. %redemptionId% is the one that started this recipe.", new ArgSpec[]
+        {
+            new("redemption", "Redemption", ArgKind.Text, true, "Its id. %redemptionId% is the one that started a Reward redeemed recipe.", "%redemptionId%"),
+        }),
+        new("rewards.refund", "Rewards", "Refund redemption", "Gives the points back for a redemption: Cuetra points to the viewer's balance, Channel Points through Twitch. Use it when a reward can't happen, like a song that isn't allowed.", new ArgSpec[]
+        {
+            new("redemption", "Redemption", ArgKind.Text, true, "Its id. %redemptionId% is the one that started a Reward redeemed recipe.", "%redemptionId%"),
+        }),
+        new("rewards.change", "Rewards", "Change reward", "Turns a reward on or off, pauses or resumes it, or changes a price. Twitch follows when the reward is on Twitch. Sets %rewardEnabled% and %rewardPaused%.", new ArgSpec[]
+        {
+            new("reward", "Reward", ArgKind.Text, true, "Its name on the Rewards page."),
+            new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: new[] { "turn on", "turn off", "pause", "resume", "Twitch price", "points price" }),
+            new("value", "New price", ArgKind.Number, false, "For a price change: a whole number of at least 1.") { ShownWhen = "change=Twitch price|points price" },
+        }),
         new("recipe.state", "Recipes", "Turn recipe on or off", "Turns a recipe on or off, like the switch on the Recipes page. It stays that way after a restart. A run already going finishes. Sets %recipeEnabled%.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
@@ -777,6 +794,8 @@ public static class Catalog
             { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
+        yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
+            { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform" }, Shared = user };
         foreach (var t in SubathonTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)

@@ -118,8 +118,27 @@ static class UiAudit
         {
             shell.IsDark = dark;
             var theme = dark ? "dark" : "light";
-            foreach (var r in recipes)
+            // Every reward's editor, and a new one, alongside the recipes with tabs.
+            var units = recipes.Select(r => (Recipe: (Recipe?)r, Reward: (Core.Rewards.Reward?)null))
+                .Concat(session.Host.Rewards.Rewards.Prepend(null).Select(w => (Recipe: (Recipe?)null, Reward: w))).ToList();
+            foreach (var (recipe, reward) in units)
             {
+                if (recipe is null)
+                {
+                    var name = reward is null ? "New reward" : $"{reward.Name} Edit reward";
+                    var editor = new DialogWindow(new RewardEditorDialog(session.Host, reward, ui)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                    editor.Show();
+                    await Settle();
+                    foreach (var f in Check(editor, name).Distinct())
+                    {
+                        report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}");
+                        total++;
+                    }
+                    SaveWhole(editor, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                    editor.Close();
+                    continue;
+                }
+                var r = recipe;
                 var dialogs = new List<(string Name, DialogViewModel Dialog)>
                 {
                     ($"{r.Name} Edit recipe", new RecipeEditorDialog(r, Array.Empty<string>(), new[] { "default" }, session.Host.Store, session.Host.Icons, session.Host.Iconify, ui)),
@@ -141,7 +160,7 @@ static class UiAudit
                 }
             }
         }
-        report.Insert(0, $"Cuetra dialog audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {recipes.Count} recipes, dark and light. {total} findings.\n\n");
+        report.Insert(0, $"Cuetra dialog audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {recipes.Count} recipes and {session.Host.Rewards.Rewards.Count + 1} reward editors, dark and light. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
     }

@@ -29,6 +29,10 @@
     <SolidColorBrush x:Key="FolderBrush" Color="#E8B64C" />
     <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
     <SolidColorBrush x:Key="ChipBrush" Color="#3E3E45" />
+    <!-- Twitch purple, for Channel Points prices and redemptions on the Rewards page -->
+    <SolidColorBrush x:Key="TwitchSoftBrush" Color="#302A4D" />
+    <SolidColorBrush x:Key="TwitchTextBrush" Color="#BCA9FF" />
+    <SolidColorBrush x:Key="PointsTextBrush" Color="#FF8466" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#43302B" />
     <SolidColorBrush x:Key="MenuBrush" Color="#28282C" />
     <SolidColorBrush x:Key="PanelLineBrush" Color="#3A3A40" />

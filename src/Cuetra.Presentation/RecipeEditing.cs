@@ -15,7 +15,7 @@ public sealed class TriggerItem : IHasMenu
     {
         Trigger = trigger;
         _page = page;
-        var d = RecipesViewModel.Describe(trigger);
+        var d = RecipesViewModel.Describe(trigger, page.RewardName);
         Kind = d.Kind;
         What = d.What;
         Source = d.Source;
@@ -106,7 +106,8 @@ public sealed class StepItem : IHasMenu
 }
 
 /// <summary>Lists the editors offer in drop-downs.</summary>
-public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null);
+public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
+    IReadOnlyList<KeyValuePair<string, string>>? Rewards = null);
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -548,7 +549,13 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Groups.All.Select(g => g.Name).ToList(),
         _s.Host.Subathon.Subathons.Select(t => t.Id).ToList(),
         _s.Host.Replies.Settings.Personalities.Select(p => p.Name).ToList(),
-        _s.Host.Discord.All.Select(h => h.Name).ToList());
+        _s.Host.Discord.All.Select(h => h.Name).ToList(),
+        RewardChoices());
+
+    /// <summary>Rewards a trigger can pick: Cuetra's by id, then the ones made on Twitch by title.</summary>
+    internal List<KeyValuePair<string, string>> RewardChoices() =>
+        _s.Host.Rewards.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(r => KeyValuePair.Create(r.Id, r.Name))
+            .Concat(_s.Host.Rewards.TwitchOwn.Select(t => KeyValuePair.Create(t.Title, t.Title + " (made on Twitch)"))).ToList();
 
     void AddStep(StepInfo info, List<Step> into, int index)
     {
@@ -1006,10 +1013,11 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
             Others.Add(new ArgRow(k, v));
         // Pin for shows under Pin it, and hides again while Until the stream ends is on.
-        // A rule is a switch's name ("pin"), or a choice and the value it must have ("read=line number").
+        // A rule is a switch's name ("pin"), or a choice and the value it must have ("read=line number"),
+        // or one of several values ("change=Twitch price|points price").
         ArgField? Named(string? rule) => rule is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == rule.Split('=')[0]);
         static bool Holds(ArgField field, string rule) => field.UseVariable ||
-            (rule.Contains('=') ? string.Equals(field.Value.Trim(), rule[(rule.IndexOf('=') + 1)..], StringComparison.OrdinalIgnoreCase) : field.BoolValue);
+            (rule.Contains('=') ? rule[(rule.IndexOf('=') + 1)..].Split('|').Any(v => string.Equals(field.Value.Trim(), v, StringComparison.OrdinalIgnoreCase)) : field.BoolValue);
         foreach (var f in Fields.Where(f => f.Spec.ShownWhen is not null || f.Spec.HiddenWhen is not null))
         {
             var (on, off) = (Named(f.Spec.ShownWhen), Named(f.Spec.HiddenWhen));
@@ -1177,8 +1185,23 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _sub = roles.Contains(Roles.Subscriber, StringComparer.OrdinalIgnoreCase);
         Timers = new[] { "*" }.Concat(choices.Timers).ToList();
         Subathons = new[] { "*" }.Concat(choices.Subathons ?? Array.Empty<string>()).ToList();
+        _rewards = choices.Rewards ?? Array.Empty<KeyValuePair<string, string>>();
+        RewardNames = new[] { AnyReward }.Concat(_rewards.Select(r => r.Value)).ToList();
+        _reward = trigger.Reward is { Length: > 0 } rw && rw != "*"
+            ? _rewards.FirstOrDefault(r => r.Key.Equals(rw, StringComparison.OrdinalIgnoreCase) || r.Value.Equals(rw, StringComparison.OrdinalIgnoreCase)).Value ?? rw
+            : AnyReward;
+        if (!RewardNames.Contains(_reward)) RewardNames = RewardNames.Append(_reward).ToList();
         _subathon = trigger.Kind == TriggerKind.Event && (trigger.Type ?? "").StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && trigger.Timer is { Length: > 0 } which ? which : "*";
     }
+
+    const string AnyReward = "Any reward";
+    readonly IReadOnlyList<KeyValuePair<string, string>> _rewards;
+    string _reward;
+
+    /// <summary>Reward redeemed triggers: which reward, or any.</summary>
+    public string Reward { get => _reward; set => Set(ref _reward, value); }
+    public IReadOnlyList<string> RewardNames { get; private set; }
+    public bool IsReward => IsEvent && Type.Trim().Equals(Cuetra.Core.Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Subathon triggers: which subathon, or * for any.</summary>
     public string Subathon { get => _subathon; set => Set(ref _subathon, value); }
@@ -1245,7 +1268,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsCustomEvent)); Raise(nameof(SelectedEvent)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(SelectedEvent)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1295,6 +1318,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
             if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
             t.Type = Type.Trim();
             if (IsSubathon) t.Timer = string.IsNullOrWhiteSpace(Subathon) || Subathon.Trim() == "*" ? null : Subathon.Trim();
+            t.Reward = !IsReward || string.IsNullOrWhiteSpace(Reward) || Reward == AnyReward ? null
+                : _rewards.FirstOrDefault(r => r.Value == Reward).Key ?? Reward.Trim();
         }
         if (HasAt)
         {

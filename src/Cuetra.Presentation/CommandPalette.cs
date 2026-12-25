@@ -16,6 +16,8 @@ public sealed record PaletteItem(string Title, string Kind, string Glyph, Action
 public sealed class CommandPalette : ObservableObject
 {
     const int MaxResults = 30;
+    // Opened with nothing typed, the list shows every page and action, so none is cut off as pages are added.
+    const int MaxEmpty = 80;
     static readonly string[] EmptyKinds = ["Page", "Action", "Test"];
     readonly Func<IEnumerable<PaletteItem>> _source;
     List<PaletteItem> _all = new();
@@ -78,7 +80,7 @@ public sealed class CommandPalette : ObservableObject
     {
         var q = _query.Trim();
         var found = q.Length == 0
-            ? _all.Where(i => EmptyKinds.Contains(i.Kind) || i.Kind != "Recipe" && i.Kind != "Connection").Take(MaxResults)
+            ? _all.Where(i => EmptyKinds.Contains(i.Kind) || i.Kind != "Recipe" && i.Kind != "Connection").Take(MaxEmpty)
             : _all.Select(i => (Item: i, Score: Score(i.Title, q)))
                 .Where(x => x.Score >= 0)
                 .OrderBy(x => x.Score).ThenBy(x => x.Item.Title.Length)

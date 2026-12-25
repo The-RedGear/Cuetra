@@ -298,6 +298,9 @@ public sealed class Trigger
     /// <summary>For Custom event triggers: the event name from Fire custom event. Empty or * is any.</summary>
     public string? EventName { get; set; }
 
+    /// <summary>For Reward redeemed triggers: the reward's id on the Rewards page. Empty or * is any reward.</summary>
+    public string? Reward { get; set; }
+
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
     public List<string>? Roles { get; set; }
 

@@ -87,4 +87,19 @@ public class AppearanceTests
             Assert.Equal("#2EC4A0", shell.Accent);
         }
     }
+
+    [Fact]
+    public void Icon_tiles_have_white_icons_in_the_light_theme_on_a_fill_deep_enough_for_them()
+    {
+        foreach (var color in new[] { "#F2C14E", "#4CC38A", "#2EC4C4", "#A0A0A8", "#FF6B4A", "#3BA7FF", "#9B7BFF", "#FFFFFF" })
+        {
+            var (fill, icon) = Appearance.Tile(color, dark: false)!.Value;
+            Assert.Equal("#FFFFFF", icon);
+            Assert.True(Appearance.Contrast(fill, "#FFFFFF") >= 3.0, $"{color} became {fill}");
+        }
+        Assert.Equal("#9B7BFF", Appearance.Tile("#9B7BFF", dark: false)!.Value.Fill);  // already deep enough: unchanged
+        Assert.Equal(("#F2C14E", "#111111"), Appearance.Tile("#F2C14E", dark: true));   // dark theme: as picked, black icon on yellow
+        Assert.Null(Appearance.Tile("", dark: false));
+        Assert.Null(Appearance.Tile("not a color", dark: true));
+    }
 }

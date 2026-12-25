@@ -309,14 +309,32 @@ public sealed class TwitchIntegration : IAsyncDisposable
             _host.WatchTime.OwnLogins.Add(Streamer.Login);
             await PublishAsync(new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = "connections.broadcaster-authenticated", Channel = Streamer.Login }).ConfigureAwait(false);
             await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
+            // The Rewards page can now make and change Channel Point rewards: bring Twitch up to date.
+            _host.Rewards.Twitch.Api = Api;
+            _ = SyncRewardsAsync();
         }
-        else await EventSub.StopAsync().ConfigureAwait(false);
+        else
+        {
+            await EventSub.StopAsync().ConfigureAwait(false);
+            if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+        }
         if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
     }
 
+    async Task SyncRewardsAsync()
+    {
+        try
+        {
+            if (_host.Rewards.Rewards.Any(r => r.OnTwitch || r.TwitchId is not null) || Streamer?.Scopes.Contains(TwitchApi.RewardsScope, StringComparer.OrdinalIgnoreCase) == true)
+                await _host.Rewards.SyncTwitchAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) { _host.Activity.Error("rewards", $"Could not bring your Twitch rewards up to date: {ex.Message}"); }
+    }
+
     public async Task DisconnectAsync()
     {
+        if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
@@ -408,6 +426,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
+        if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);

@@ -776,7 +776,10 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     // ------------------------------------------------------------------ text helpers
 
-    internal static TriggerRow Describe(Trigger t)
+    /// <summary>A reward's name from its id, for trigger lines. Twitch's own rewards are stored by title already.</summary>
+    internal string RewardName(string id) => _s.Host.Rewards.Find(id)?.Name ?? id;
+
+    internal static TriggerRow Describe(Trigger t, Func<string, string>? rewardName = null)
     {
         var criteria = new List<string>();
         if (t.Roles is { Count: > 0 } r) criteria.Add("roles: " + string.Join(", ", r));
@@ -788,6 +791,8 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             TriggerKind.Command => new TriggerRow("Command", string.Join(" ", new[] { t.Command ?? "" }.Concat(t.Aliases ?? new())), source, string.Join("; ", criteria)),
             TriggerKind.Timer => new TriggerRow("Timer", t.Timer == "*" ? "any timer finished" : $"{t.Timer} finished", "Cuetra", string.Join("; ", criteria)),
+            _ when t.Type == Core.Rewards.RewardService.RedeemedType => new TriggerRow("Event",
+                t.Reward is { Length: > 0 } rw && rw != "*" ? $"{rewardName?.Invoke(rw) ?? rw} redeemed" : "any reward redeemed", "Cuetra", string.Join("; ", criteria)),
             _ => new TriggerRow("Event", t.Type == Core.Events.EventTypes.FirstWords ? "first words" : t.Type ?? "", source, string.Join("; ", criteria)),
         };
     }

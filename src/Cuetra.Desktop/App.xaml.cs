@@ -19,6 +19,9 @@ public partial class App : Application
 
     public static bool IsDark { get; private set; } = true;
 
+    /// <summary>Raised after the light or dark theme is switched, for colors worked out in code (Tile).</summary>
+    public static event Action? ThemeChanged;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -96,6 +99,7 @@ public partial class App : Application
         var uri = dark ? "pack://application:,,,/Themes/Dark.xaml" : "pack://application:,,,/Themes/Light.xaml";
         Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(uri, UriKind.Absolute) };
         foreach (Window w in Windows) DarkTitleBar.Apply(w, dark);
+        ThemeChanged?.Invoke();
     }
 
     /// <summary>

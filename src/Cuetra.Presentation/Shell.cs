@@ -150,6 +150,7 @@ public static class Glyphs
     public const string Services = "";     // tiles
     public const string Timer = "";        // stopwatch
     public const string Coin = "";
+    public const string Star = "\uE734";      // star: the Rewards page
     public const string Console = "";
     public const string Settings = "";
     public const string Info = "";
@@ -282,6 +283,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
+        Rewards = new RewardsPage(session.Host, ui);
+        var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
         var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session, ui));
@@ -328,7 +331,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, spamNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
@@ -339,6 +342,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        Rewards.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
 
         _current = Live;
@@ -416,6 +420,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
     public WatchTimeViewModel WatchTime { get; private set; } = null!;
+    public RewardsPage Rewards { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }

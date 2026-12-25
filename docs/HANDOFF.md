@@ -95,7 +95,7 @@ Since then (23 December 2026): the shell is done (rail with five places, tabs, F
 3. Scan changed files for em dashes and en dashes.
 3a. Run the UI audit when the owner asks, or when a change notably alters the look of more than one page (for a
     one-page fix, check that page directly: add `--ui-audit-page "<part of its title>"`; for the Edit recipe and tab
-    Settings dialogs, add `--ui-audit-dialogs`, which opens them for every recipe with tabs). Get it to 0 findings, then look at its screenshots yourself:
+    Settings dialogs, add `--ui-audit-dialogs`, which opens them for every recipe with tabs, plus every reward editor and New reward). Get it to 0 findings, then look at its screenshots yourself:
     `Cuetra.exe --userdata <scratch folder> --ui-audit <output folder>`. It opens every page in the dark and light
     themes, at 1440x900 and the smallest window, with the Activity drawer open and closed, a tall page checked one screen
     at a time from top to bottom, and each page's right-click menu, and reports text that is hard to read (WCAG contrast), text drawn over other text, text cut off without "...",

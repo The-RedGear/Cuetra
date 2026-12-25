@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 96 | 5 | 320 |
+| Sub-actions (steps) | 421 | 100 | 5 | 316 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -99,7 +99,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 39, Part 1, No 62
+### Twitch (102): Yes 43, Part 1, No 58
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -133,6 +133,9 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | User Groups | Add User To Group | `group.add` (the viewer who ran the recipe or any name; can create the group; tests in `GroupStepsTests`) |
 | | Remove User From Group | `group.remove` |
 | | User In Group | `group.if`, an If / else, role groups included for the run's own viewer |
+| Rewards | Set Cost | `rewards.change` with Twitch price (or points price for Cuetra points). Tests in `RewardTests` and `TwitchRewardsTests` |
+| | Set Enabled, Set Paused | `rewards.change` with turn on, turn off, pause or resume |
+| | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Viewers > Rewards |
 
 Not yet tried against the real Twitch, only the fake. Streamer.bot imports still turn these sub-actions into note steps; mapping them to the new steps is next.
 
@@ -147,7 +150,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Moderation (2):** Add Suspicious Status, Remove Suspicious Status
 - **Polls (4):** Archive Active Poll, Create Poll, Get Active Poll, Terminate Active Poll
 - **Predictions (6):** Cancel, Create, Get Active, Lock, Resolve Last, Resolve Last By Title
-- **Rewards (17):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Enabled, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Paused, Set Prompt, Set Title, Update, Update Redemption Status
+- **Rewards (13):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Prompt, Set Title, Update (the Rewards page edits all of these by hand)
 - **Sub Counter (2):** Get Count, Set Count
 - **Subscribers (1):** Get Latest Subscriber
 - **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
@@ -255,7 +258,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
-| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time). No: rewards page, polls, predictions, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). No: polls, predictions, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
 | YouTube platform | Accounts, stream info, first words, present viewers | No |
 | Kick platform | OAuth plus webhooks | No |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |

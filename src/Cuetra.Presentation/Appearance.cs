@@ -90,6 +90,18 @@ public static class Appearance
         return onBlack >= onWhite ? "#111111" : "#FFFFFF";
     }
 
+    /// <summary>
+    /// An icon tile's fill and icon color, or null with no color. Light theme: the icon is always
+    /// white and the fill is deepened only as far as white needs to read at 3:1 (what an icon
+    /// needs). Dark theme: the color as picked, with a black or white icon.
+    /// </summary>
+    public static (string Fill, string Icon)? Tile(string? color, bool dark)
+    {
+        if (NormalizeHex(color) is not { } hex) return null;
+        if (dark) return (hex, ContrastText(hex));
+        return (Readable(hex, 3.0, "#FFFFFF"), "#FFFFFF");
+    }
+
     /// <summary>WCAG contrast ratio between two colors, 1 to 21.</summary>
     public static double Contrast(string a, string b)
     {

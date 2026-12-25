@@ -27,6 +27,9 @@
     <SolidColorBrush x:Key="FolderBrush" Color="#B8860B" />
     <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
     <SolidColorBrush x:Key="ChipBrush" Color="#E2DEE0" />
+    <SolidColorBrush x:Key="TwitchSoftBrush" Color="#ECE6FF" />
+    <SolidColorBrush x:Key="TwitchTextBrush" Color="#5532C8" />
+    <SolidColorBrush x:Key="PointsTextBrush" Color="#9E2C14" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#FBE0D8" />
     <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PanelLineBrush" Color="#DCD6D9" />

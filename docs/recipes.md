@@ -175,6 +175,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
+| `reward` | `rewards.redeemed` triggers: the reward's id from Viewers > Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
 | `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
@@ -460,6 +461,27 @@ A turned-away run shows in Run History as cancelled with the reason. Activity wr
 ## Currencies
 
 `UserData/Currencies/currencies.json` lists currencies (`id`, `name`, `pluralName`, optional `allowNegative`). Balances come from `ledger.jsonl`, which records every change with its reason and run id. Do not edit the ledger by hand.
+
+## Rewards
+
+Viewers > Rewards keeps one list of rewards in `UserData/Rewards/rewards.json`. Each reward can be redeemed two ways, or both:
+
+- **Twitch Channel Points**: Cuetra makes the reward on your Twitch channel and keeps it up to date (name, description, price, color, cooldown, limits, paused, on or off). It needs the streamer signed in on Connections > Twitch with the `channel:manage:redemptions` permission (sign in again once if you signed in before rewards existed), and a channel with Affiliate or Partner. Saved while Twitch is not connected, it is added the next time you connect or press Sync with Twitch.
+- **Cuetra points, from chat**: viewers type `!redeem` and the reward's name, plus text if the reward asks for it, in any chat Cuetra is connected to (Twitch, YouTube or Kick). `!rewards` lists the rewards and prices. Both words can be changed on the page. Cuetra answers in that chat and takes the points from the currency you picked.
+
+Cooldown, max per stream and max per viewer per stream count both ways together. Per-stream counts start over when Twitch says you went live, or with Start this stream's counts over.
+
+Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets an app change rewards it made), but they are listed under Made on Twitch and still start recipes.
+
+Redemptions wait in the queue at the top of the page until you press Done or Refund, unless the reward has Skip the queue. Refunding a Twitch redemption gives the Channel Points back through Twitch; refunding a chat redemption gives the Cuetra points back. The queue and the last 500 settled redemptions are kept in `UserData/Rewards/redemptions.json`.
+
+The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for both ways. It sets `%rewardId%`, `%rewardName%`, `%rewardPrompt%`, `%rewardCost%`, `%rewardInput%` (and `%rawInput%`), `%redemptionId%`, `%redemptionSource%` (`twitch` or `points`), `%redeemedWith%` (`Twitch Channel Points` or the currency's name), `%currency%`, `%redemptionStatus%`, `%platform%`, `%twitchRedemptionId%` and `%twitchRewardId%`, plus the usual viewer variables. Right-click a reward on the page for a new recipe already set up for it. A simulated chat redeem checks the balance but charges nothing and keeps nothing.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `rewards.done` | `redemption` (default `%redemptionId%`) | marks it done, on Twitch too |
+| `rewards.refund` | `redemption` (default `%redemptionId%`) | gives the points back, on Twitch too |
+| `rewards.change` | `reward` (its name), `change` (`turn on`, `turn off`, `pause`, `resume`, `Twitch price`, `points price`), `value` (the price, for the two price changes) | `%rewardEnabled%`, `%rewardPaused%`; saved and sent to Twitch, and the recipe stops with Twitch's reason if Twitch refuses |
 
 ## Importing from Streamer.bot
 

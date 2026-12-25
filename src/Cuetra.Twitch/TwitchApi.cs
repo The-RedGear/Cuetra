@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Rewards;
 
 namespace Cuetra.Twitch;
 
@@ -11,7 +12,7 @@ namespace Cuetra.Twitch;
 /// becomes a StepException in words a streamer can act on: a missing permission, a name Twitch does
 /// not know, or Twitch's own reason.
 /// </summary>
-public sealed class TwitchApi
+public sealed class TwitchApi : ITwitchRewards
 {
     readonly HttpClient _http;
     readonly string _helix;
@@ -47,7 +48,12 @@ public sealed class TwitchApi
         ["twitch.followers"] = "moderator:read:followers",
         ["twitch.follow-age"] = "moderator:read:followers",
         ["twitch.subscribers"] = "channel:read:subscriptions",
+        // The Rewards page: make, change and delete Channel Point rewards, and mark redemptions done or refunded.
+        [RewardsScopeKey] = RewardsScope,
     };
+
+    const string RewardsScopeKey = "rewards";
+    public const string RewardsScope = "channel:manage:redemptions";
 
     /// <summary>Asked for when the streamer signs in, so every Twitch step can run.</summary>
     public static IReadOnlyList<string> Scopes { get; } = ScopeFor.Values.Distinct().ToArray();
@@ -303,11 +309,86 @@ public sealed class TwitchApi
         return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
     }
 
-    /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>
-    Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct) => SendAs(_account, method, path, body, ct);
+    // ------------------------------------------------------------------ Channel Point rewards (the Rewards page)
 
-    /// <summary>One Helix call as the given account. Renews the sign-in once if Twitch says the token ran out.</summary>
-    async Task<JsonElement> SendAs(Func<bool, CancellationToken, Task<TwitchAccount>> account, HttpMethod method, string path, object? body, CancellationToken ct)
+    async Task<string> RewardsChannel(CancellationToken ct)
+    {
+        var me = await _account(false, ct).ConfigureAwait(false);
+        if (!me.Scopes.Contains(RewardsScope, StringComparer.OrdinalIgnoreCase))
+            throw new StepException($"Cuetra does not have Twitch's permission to manage your rewards yet ({RewardsScope}). Sign out and sign in again as the streamer on Connections > Twitch.");
+        return Uri.EscapeDataString(me.UserId);
+    }
+
+    public async Task<IReadOnlyList<TwitchRewardInfo>> ListAsync(CancellationToken ct)
+    {
+        var id = await RewardsChannel(ct).ConfigureAwait(false);
+        var all = await Send(HttpMethod.Get, $"channel_points/custom_rewards?broadcaster_id={id}", null, ct).ConfigureAwait(false);
+        var mine = await Send(HttpMethod.Get, $"channel_points/custom_rewards?broadcaster_id={id}&only_manageable_rewards=true", null, ct).ConfigureAwait(false);
+        var manageable = Items(mine).Select(r => Str(r, "id")).ToHashSet();
+        return Items(all).Select(r => new TwitchRewardInfo(Str(r, "id"), Str(r, "title"), long.TryParse(Str(r, "cost"), out var c) ? c : 0,
+            Str(r, "prompt") is { Length: > 0 } p ? p : null, Str(r, "is_enabled") == "True" || Str(r, "is_enabled") == "true",
+            Str(r, "is_paused") is "True" or "true", manageable.Contains(Str(r, "id")), Str(r, "background_color") is { Length: > 0 } bg ? bg : null)).ToList();
+    }
+
+    public async Task<string> CreateAsync(Reward reward, CancellationToken ct)
+    {
+        var id = await RewardsChannel(ct).ConfigureAwait(false);
+        var made = First(await Send(HttpMethod.Post, $"channel_points/custom_rewards?broadcaster_id={id}", RewardBody(reward, paused: false), ct).ConfigureAwait(false));
+        var twitchId = Str(made, "id");
+        if (twitchId.Length == 0) throw new StepException("Twitch made the reward but did not say its id. Press Sync on the Rewards page.");
+        // Twitch makes new rewards unpaused; pausing is a change after.
+        if (reward.Paused)
+            await Send(HttpMethod.Patch, $"channel_points/custom_rewards?broadcaster_id={id}&id={Uri.EscapeDataString(twitchId)}", new { is_paused = true }, ct).ConfigureAwait(false);
+        return twitchId;
+    }
+
+    public async Task UpdateAsync(Reward reward, CancellationToken ct)
+    {
+        var id = await RewardsChannel(ct).ConfigureAwait(false);
+        await Send(HttpMethod.Patch, $"channel_points/custom_rewards?broadcaster_id={id}&id={Uri.EscapeDataString(reward.TwitchId ?? "")}", RewardBody(reward, reward.Paused), ct, missingIsGone: true).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(string twitchId, CancellationToken ct)
+    {
+        var id = await RewardsChannel(ct).ConfigureAwait(false);
+        await Send(HttpMethod.Delete, $"channel_points/custom_rewards?broadcaster_id={id}&id={Uri.EscapeDataString(twitchId)}", null, ct, missingIsGone: true).ConfigureAwait(false);
+    }
+
+    public async Task SetRedemptionAsync(string twitchRewardId, string twitchRedemptionId, bool fulfilled, CancellationToken ct)
+    {
+        var id = await RewardsChannel(ct).ConfigureAwait(false);
+        await Send(HttpMethod.Patch, $"channel_points/custom_rewards/redemptions?broadcaster_id={id}&reward_id={Uri.EscapeDataString(twitchRewardId)}&id={Uri.EscapeDataString(twitchRedemptionId)}",
+            new { status = fulfilled ? "FULFILLED" : "CANCELED" }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What Twitch's Create and Update Custom Reward calls take. Limits of 0 turn the limit off.</summary>
+    static Dictionary<string, object?> RewardBody(Reward r, bool paused)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["title"] = r.Name, ["cost"] = r.TwitchCost ?? 1, ["prompt"] = r.Prompt ?? "", ["is_enabled"] = r.Enabled,
+            ["is_user_input_required"] = r.AsksForText, ["should_redemptions_skip_request_queue"] = r.SkipQueue,
+            ["is_max_per_stream_enabled"] = r.MaxPerStream > 0, ["is_max_per_user_per_stream_enabled"] = r.MaxPerViewer > 0,
+            ["is_global_cooldown_enabled"] = r.CooldownSeconds > 0, ["is_paused"] = paused,
+        };
+        if (r.MaxPerStream > 0) body["max_per_stream"] = r.MaxPerStream;
+        if (r.MaxPerViewer > 0) body["max_per_user_per_stream"] = r.MaxPerViewer;
+        if (r.CooldownSeconds > 0) body["global_cooldown_seconds"] = r.CooldownSeconds;
+        if (r.Color is { Length: 7 } color && color[0] == '#') body["background_color"] = color.ToUpperInvariant();
+        return body;
+    }
+
+    static IEnumerable<JsonElement> Items(JsonElement reply) =>
+        reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array ? data.EnumerateArray() : Enumerable.Empty<JsonElement>();
+
+    /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>
+    Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct, bool missingIsGone = false) => SendAs(_account, method, path, body, ct, missingIsGone);
+
+    /// <summary>
+    /// One Helix call as the given account. Renews the sign-in once if Twitch says the token ran out.
+    /// With missingIsGone, Twitch's 404 becomes TwitchRewardGoneException, for rewards deleted on Twitch's own page.
+    /// </summary>
+    async Task<JsonElement> SendAs(Func<bool, CancellationToken, Task<TwitchAccount>> account, HttpMethod method, string path, object? body, CancellationToken ct, bool missingIsGone = false)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -321,6 +402,7 @@ public sealed class TwitchApi
             if (res.IsSuccessStatusCode)
                 return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
             var message = Message(text);
+            if (missingIsGone && res.StatusCode == HttpStatusCode.NotFound) throw new TwitchRewardGoneException(message);
             if (res.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && !message.Contains("scope", StringComparison.OrdinalIgnoreCase)) continue;
             throw new StepException(res.StatusCode switch
             {

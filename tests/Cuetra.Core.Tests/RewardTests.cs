@@ -1,0 +1,558 @@
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Points;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Rewards;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>A Twitch that keeps rewards in memory, so the Rewards page can be tested without the real one.</summary>
+sealed class FakeTwitchRewards : ITwitchRewards
+{
+    public Dictionary<string, Reward> OnTwitch { get; } = new();
+    public List<TwitchRewardInfo> MadeElsewhere { get; } = new();
+    public List<(string Redemption, bool Fulfilled)> Settled { get; } = new();
+    public string? Refuse { get; set; }
+    int _next;
+
+    public Task<IReadOnlyList<TwitchRewardInfo>> ListAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<TwitchRewardInfo>>(OnTwitch.Select(kv => new TwitchRewardInfo(kv.Key, kv.Value.Name, kv.Value.TwitchCost ?? 0, kv.Value.Prompt, kv.Value.Enabled, kv.Value.Paused, true, kv.Value.Color))
+            .Concat(MadeElsewhere).ToList());
+
+    public Task<string> CreateAsync(Reward reward, CancellationToken ct)
+    {
+        if (Refuse is { } why) throw new InvalidOperationException(why);
+        var id = "tw" + ++_next;
+        OnTwitch[id] = reward.Copy();
+        return Task.FromResult(id);
+    }
+
+    public Task UpdateAsync(Reward reward, CancellationToken ct)
+    {
+        if (Refuse is { } why) throw new InvalidOperationException(why);
+        if (reward.TwitchId is null || !OnTwitch.ContainsKey(reward.TwitchId)) throw new TwitchRewardGoneException("gone");
+        OnTwitch[reward.TwitchId] = reward.Copy();
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string twitchId, CancellationToken ct)
+    {
+        if (!OnTwitch.Remove(twitchId)) throw new TwitchRewardGoneException("gone");
+        return Task.CompletedTask;
+    }
+
+    public Task SetRedemptionAsync(string twitchRewardId, string twitchRedemptionId, bool fulfilled, CancellationToken ct)
+    {
+        Settled.Add((twitchRedemptionId, fulfilled));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, one queue, one trigger.</summary>
+public class RewardTests : IAsyncLifetime
+{
+    readonly TempUserData _data = new();
+    ShowHost _host = null!;
+    FakeConnection _twitch = null!;
+    FakeConnection _youtube = null!;
+    RewardService Rewards => _host.Rewards;
+
+    public Task InitializeAsync()
+    {
+        Start();
+        return Task.CompletedTask;
+    }
+
+    void Start()
+    {
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        _twitch = new FakeConnection();
+        _youtube = new FakeConnection("youtube");
+        _host.Chat.Register(_twitch);
+        _host.Chat.Register(_youtube);
+        if (_host.Points.GetCurrency("gears") is null)
+            _host.Points.UpsertCurrency(new Currency { Id = "gears", Name = "Gear", PluralName = "Gears" });
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _host.DisposeAsync();
+        _data.Dispose();
+    }
+
+    List<string> Said(FakeConnection c) { lock (c.Sent) return c.Sent.Select(s => s.Text).ToList(); }
+    void Give(string login, long amount, string platform = "twitch") => _host.Points.Add(new ViewerKey(platform, "id-" + login), "gears", amount, "test", login);
+    long Balance(string login, string platform = "twitch") => _host.Points.Get(new ViewerKey(platform, "id-" + login), "gears");
+
+    static Reward Hydrate(long? points = 250, long? twitch = null) => new() { Name = "Hydrate", PointsCost = points, Currency = points is null ? null : "gears", TwitchCost = twitch };
+
+    async Task<Reward> Saved(Reward r)
+    {
+        await Rewards.SaveAsync(r);
+        return Rewards.Rewards.Single(x => x.Name == r.Name);
+    }
+
+    Task Chat(string login, string text, string platform = "twitch") =>
+        _host.Chat.IngestAsync(new Chat.ChatMessage(Guid.NewGuid().ToString("n"), platform, "chan", new Actor(platform, "id-" + login, login, login, Array.Empty<string>()), text, DateTimeOffset.UtcNow));
+
+    async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 150 && !done(); i++) { await Task.Delay(20); await _host.Runtime.DrainAsync(); }
+        Assert.True(done(), string.Join("\n", _host.Activity.Snapshot().TakeLast(15).Select(e => e.Category + ": " + e.Message)));
+    }
+
+    static Recipe OnReward(string id, string? reward, params Step[] steps)
+    {
+        var r = new Recipe { Id = id, Name = id, Triggers = { new Trigger { Kind = TriggerKind.Event, Type = RewardService.RedeemedType, Source = RewardService.Source, Reward = reward } } };
+        r.Steps.AddRange(steps);
+        return r;
+    }
+
+    // ------------------------------------------------------------------ Cuetra points from any chat
+
+    [Fact]
+    public async Task A_viewer_on_youtube_redeems_with_points_and_the_reward_trigger_runs()
+    {
+        var hydrate = await Saved(Hydrate());
+        _host.Runtime.Load(new[]
+        {
+            OnReward("drink", hydrate.Id, Make.Step("chat.send", ("text", "%user% made you drink with %redeemedWith% (%rewardCost%) on %platform%"))),
+            OnReward("other", "Something else", Make.Step("chat.send", ("text", "wrong one"))),
+        });
+        Give("ana", 400, "youtube");
+
+        await Chat("ana", "!redeem hydrate", "youtube");
+        await Until(() => Said(_youtube).Any(t => t.Contains("made you drink")));
+
+        Assert.Equal(150, Balance("ana", "youtube"));
+        Assert.Contains("@ana redeemed Hydrate for 250 Gears.", Said(_youtube));
+        Assert.Contains("ana made you drink with Gears (250) on youtube", Said(_youtube));
+        Assert.DoesNotContain("wrong one", Said(_youtube));
+        var waiting = Assert.Single(Rewards.Waiting);
+        Assert.Equal(("Hydrate", "youtube", Redemption.FromPoints, 250L), (waiting.RewardName, waiting.Platform, waiting.Source, waiting.Cost));
+    }
+
+    [Fact]
+    public async Task Text_after_the_name_is_the_input_and_the_longest_name_wins()
+    {
+        await Saved(new Reward { Name = "Song", PointsCost = 10, Currency = "gears" });
+        var request = await Saved(new Reward { Name = "Song request", PointsCost = 50, Currency = "gears", AsksForText = true });
+        _host.Runtime.Load(new[] { OnReward("song", null, Make.Step("chat.send", ("text", "%rewardName%: %rewardInput%"))) });
+        Give("bob", 100);
+
+        await Chat("bob", "!redeem song request Never Gonna Give You Up");
+        await Until(() => Said(_twitch).Any(t => t.StartsWith("Song request:")));
+
+        Assert.Contains("Song request: Never Gonna Give You Up", Said(_twitch));
+        Assert.Equal(50, Balance("bob"));
+        Assert.Equal(request.Id, Assert.Single(Rewards.Waiting).RewardId);
+    }
+
+    [Fact]
+    public async Task A_viewer_who_cannot_redeem_is_told_why_and_nothing_is_taken()
+    {
+        await Saved(new Reward { Name = "Song request", PointsCost = 50, Currency = "gears", AsksForText = true });
+        await Saved(new Reward { Name = "Wheel", PointsCost = 500, Currency = "gears" });
+        await Saved(new Reward { Name = "Nap", PointsCost = 5, Currency = "gears", Paused = true });
+        Give("cat", 100);
+
+        await Chat("cat", "!redeem wheel");
+        await Chat("cat", "!redeem song request");
+        await Chat("cat", "!redeem nap");
+        await Chat("cat", "!redeem pizza");
+        await Until(() => Said(_twitch).Count >= 4);
+
+        var said = Said(_twitch);
+        Assert.Contains("@cat Wheel costs 500 Gears. You have 100.", said);
+        Assert.Contains("@cat Song request needs some text: !redeem Song request your text", said);
+        Assert.Contains("@cat Nap is paused right now.", said);
+        Assert.Contains("@cat there is no reward called pizza. Type !rewards to see them.", said);
+        Assert.Equal(100, Balance("cat"));
+        Assert.Empty(Rewards.Waiting);
+    }
+
+    [Fact]
+    public async Task Cooldowns_and_limits_per_stream_and_per_viewer_hold()
+    {
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 1, Currency = "gears", CooldownSeconds = 300 });
+        await Saved(new Reward { Name = "Hat", PointsCost = 1, Currency = "gears", MaxPerViewer = 1, MaxPerStream = 2 });
+        Give("dan", 10); Give("eve", 10); Give("fay", 10);
+
+        await Chat("dan", "!redeem hydrate");
+        await Chat("eve", "!redeem hydrate");
+        await Chat("dan", "!redeem hat");
+        await Chat("dan", "!redeem hat");
+        await Chat("eve", "!redeem hat");
+        await Chat("fay", "!redeem hat");
+        await Until(() => Said(_twitch).Count >= 6);
+
+        var said = Said(_twitch);
+        Assert.Contains(said, t => t.StartsWith("@eve Hydrate is cooling down. Try again in"));
+        Assert.Contains("@dan you've redeemed Hat as many times as you can this stream.", said);
+        Assert.Contains("@fay Hat can't be redeemed again this stream.", said);
+        Assert.Equal(3, Rewards.Waiting.Count);
+
+        Rewards.ResetStream();
+        await Chat("fay", "!redeem hat");
+        await Until(() => Rewards.Waiting.Count == 4);
+    }
+
+    [Fact]
+    public async Task The_list_command_shows_open_rewards_by_price()
+    {
+        await Saved(new Reward { Name = "Wheel", PointsCost = 500, Currency = "gears" });
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 250, Currency = "gears" });
+        await Saved(new Reward { Name = "Nap", PointsCost = 5, Currency = "gears", Enabled = false });
+        await Saved(new Reward { Name = "Only on Twitch", TwitchCost = 100 });
+
+        await Chat("gus", "!rewards");
+        await Until(() => Said(_twitch).Count == 1);
+
+        Assert.Equal("Rewards: Hydrate 250 | Wheel 500. Type !redeem and the name.", Said(_twitch)[0]);
+    }
+
+    [Fact]
+    public async Task Refunding_gives_points_back_and_done_keeps_them()
+    {
+        await Saved(Hydrate());
+        Give("hal", 1000);
+        await Chat("hal", "!redeem hydrate");
+        await Chat("hal", "!redeem hydrate");
+        await Until(() => Rewards.Waiting.Count == 2);
+
+        var (first, second) = (Rewards.Waiting[0], Rewards.Waiting[1]);
+        await Rewards.RefundAsync(first.Id);
+        await Rewards.DoneAsync(second.Id);
+
+        Assert.Equal(750, Balance("hal"));
+        Assert.Empty(Rewards.Waiting);
+        var again = await Assert.ThrowsAsync<RewardException>(() => Rewards.RefundAsync(first.Id));
+        Assert.Contains("already refunded", again.Message);
+    }
+
+    [Fact]
+    public async Task Skip_the_queue_marks_it_done_straight_away()
+    {
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 1, Currency = "gears", SkipQueue = true });
+        Give("ian", 5);
+        await Chat("ian", "!redeem hydrate");
+        await Until(() => Rewards.Recent.Count == 1);
+        Assert.Equal(RedemptionStatus.Done, Rewards.Recent[0].Status);
+        Assert.Empty(Rewards.Waiting);
+    }
+
+    [Fact]
+    public async Task A_simulated_redeem_charges_nothing_and_keeps_nothing()
+    {
+        var hydrate = await Saved(Hydrate());
+        _host.Runtime.Load(new[] { OnReward("drink", hydrate.Id, Make.Step("log", ("message", "drink"))) });
+        var jo = new ViewerKey("twitch", "sim-jo");
+        _host.Points.Add(jo, "gears", 300, "test", "jo");
+        await _host.SimulateChatAsync("jo", "!redeem hydrate");
+        await _host.Runtime.DrainAsync();
+        await Task.Delay(100);
+        await _host.Runtime.DrainAsync();
+
+        Assert.Equal(300, _host.Points.Get(jo, "gears"));
+        Assert.Empty(Rewards.Recent);
+        Assert.True(_host.Runtime.History.Recent().Any(r => r.RecipeId == "drink"), string.Join("\n", _host.Activity.Snapshot().TakeLast(15).Select(e => e.Category + ": " + e.Message)));
+    }
+
+    [Fact]
+    public async Task Rewards_and_the_queue_are_kept_after_a_restart()
+    {
+        await Saved(Hydrate());
+        Give("kim", 300);
+        await Chat("kim", "!redeem hydrate");
+        await Until(() => Rewards.Waiting.Count == 1);
+
+        await _host.DisposeAsync();
+        Start();
+
+        Assert.Equal("Hydrate", Assert.Single(Rewards.Rewards).Name);
+        Assert.Equal("kim", Assert.Single(Rewards.Waiting).Login);
+    }
+
+    [Fact]
+    public async Task Rewards_that_cannot_be_saved_say_why()
+    {
+        await Saved(Hydrate());
+        string Why(Reward r) => Assert.ThrowsAsync<RewardException>(() => Rewards.SaveAsync(r)).Result.Message;
+
+        Assert.Contains("Pick at least one way", Why(new Reward { Name = "Nothing" }));
+        Assert.Contains("Twitch allows 45 characters", Why(new Reward { Name = new string('a', 46), TwitchCost = 10 }));
+        Assert.Contains("There is no currency called coins", Why(new Reward { Name = "Coins", PointsCost = 10, Currency = "coins" }));
+        Assert.Contains("already a reward called Hydrate", Why(new Reward { Name = "hydrate", PointsCost = 10, Currency = "gears" }));
+        Assert.Contains("at least 1", Why(new Reward { Name = "Free", TwitchCost = 0 }));
+    }
+
+    // ------------------------------------------------------------------ Twitch Channel Points
+
+    [Fact]
+    public async Task A_reward_on_twitch_is_made_on_twitch_kept_up_to_date_and_remade_when_deleted_there()
+    {
+        var fake = new FakeTwitchRewards();
+        _host.Rewards.Twitch.Api = fake;
+
+        var r = await Saved(Hydrate(points: null, twitch: 500));
+        Assert.NotNull(r.TwitchId);
+        Assert.Equal(500, fake.OnTwitch[r.TwitchId!].TwitchCost);
+
+        r.TwitchCost = 800;
+        Assert.Null(await Rewards.SaveAsync(r));
+        Assert.Equal(800, fake.OnTwitch[r.TwitchId!].TwitchCost);
+
+        fake.OnTwitch.Clear();
+        r.Paused = true;
+        Assert.Null(await Rewards.SaveAsync(r));
+        var remade = Rewards.Rewards.Single();
+        Assert.NotEqual(r.TwitchId, remade.TwitchId);
+        Assert.True(fake.OnTwitch[remade.TwitchId!].Paused);
+
+        remade.TwitchCost = null; remade.PointsCost = 10; remade.Currency = "gears";
+        await Rewards.SaveAsync(remade);
+        Assert.Empty(fake.OnTwitch);
+        Assert.Null(Rewards.Rewards.Single().TwitchId);
+    }
+
+    [Fact]
+    public async Task Without_twitch_a_reward_is_saved_and_added_on_the_next_sync()
+    {
+        var problem = await Rewards.SaveAsync(Hydrate(points: null, twitch: 500));
+        Assert.Contains("Twitch is not connected", problem);
+        Assert.NotNull(Rewards.TwitchProblem(Rewards.Rewards.Single().Id));
+
+        var fake = new FakeTwitchRewards();
+        fake.MadeElsewhere.Add(new TwitchRewardInfo("own1", "Highlight my message", 100, null, true, false, false, null));
+        _host.Rewards.Twitch.Api = fake;
+        var line = await Rewards.SyncTwitchAsync();
+
+        Assert.Single(fake.OnTwitch);
+        Assert.Null(Rewards.TwitchProblem(Rewards.Rewards.Single().Id));
+        Assert.Equal("Highlight my message", Assert.Single(Rewards.TwitchOwn).Title);
+        Assert.Contains("1 reward from Cuetra, and 1 made on Twitch", line);
+    }
+
+    [Fact]
+    public async Task When_twitch_refuses_the_reward_is_still_saved_with_the_reason()
+    {
+        _host.Rewards.Twitch.Api = new FakeTwitchRewards { Refuse = "CREATE_CUSTOM_REWARD_DUPLICATE_REWARD" };
+        var problem = await Rewards.SaveAsync(Hydrate(points: null, twitch: 500));
+        Assert.Contains("Twitch refused it: CREATE_CUSTOM_REWARD_DUPLICATE_REWARD", problem);
+        Assert.Single(Rewards.Rewards);
+    }
+
+    ShowEvent TwitchRedeem(string twitchRewardId, string login, string redemptionId, string status = "unfulfilled", string name = "Hydrate") => new()
+    {
+        Source = "twitch", Type = "channel-reward.reward-redemption", Actor = Make.Viewer(login),
+        Data = new Dictionary<string, object?> { ["rewardId"] = twitchRewardId, ["rewardName"] = name, ["redemptionId"] = redemptionId, ["rewardCost"] = 500, ["rewardStatus"] = status, ["rawInput"] = "" },
+    };
+
+    [Fact]
+    public async Task A_twitch_redemption_joins_the_queue_fires_the_same_trigger_and_done_and_refund_reach_twitch()
+    {
+        var fake = new FakeTwitchRewards();
+        _host.Rewards.Twitch.Api = fake;
+        var r = await Saved(Hydrate(points: 250, twitch: 500));
+        _host.Runtime.Load(new[] { OnReward("drink", r.Id, Make.Step("chat.send", ("text", "%user% used %redeemedWith% (%rewardCost%)"))) });
+
+        await _host.Bus.PublishAsync(TwitchRedeem(r.TwitchId!, "lou", "red1"));
+        await _host.Bus.PublishAsync(TwitchRedeem(r.TwitchId!, "max", "red2"));
+        await Until(() => Said(_twitch).Count >= 2);
+
+        Assert.Contains("Lou used Twitch Channel Points (500)", Said(_twitch));
+        Assert.Equal(2, Rewards.Waiting.Count);
+        await Rewards.DoneAsync(Rewards.Waiting[0].Id);
+        await Rewards.RefundAsync("red2");
+        Assert.Equal(new[] { ("red1", true), ("red2", false) }, fake.Settled);
+        Assert.Empty(Rewards.Waiting);
+    }
+
+    [Fact]
+    public async Task A_reward_made_on_twitch_still_fires_the_trigger_but_stays_out_of_the_queue()
+    {
+        _host.Runtime.Load(new[] { OnReward("hl", "Highlight my message", Make.Step("chat.send", ("text", "highlight for %user%"))) });
+        await _host.Bus.PublishAsync(TwitchRedeem("own1", "ned", "red9", name: "Highlight my message"));
+        await Until(() => Said(_twitch).Count == 1);
+        Assert.Equal("highlight for Ned", Said(_twitch)[0]);
+        Assert.Empty(Rewards.Recent);
+    }
+
+    [Fact]
+    public async Task A_redemption_refunded_in_twitchs_own_queue_leaves_ours_too()
+    {
+        _host.Rewards.Twitch.Api = new FakeTwitchRewards();
+        var r = await Saved(Hydrate(points: null, twitch: 500));
+        await _host.Bus.PublishAsync(TwitchRedeem(r.TwitchId!, "oli", "red3"));
+        Assert.Single(Rewards.Waiting);
+
+        await _host.Bus.PublishAsync(TwitchRedeem(r.TwitchId!, "oli", "red3", status: "canceled") with { Type = "channel-reward.reward-redemption-updated" });
+        Assert.Empty(Rewards.Waiting);
+        Assert.Equal(RedemptionStatus.Refunded, Rewards.Recent[0].Status);
+    }
+
+    [Fact]
+    public async Task Refunding_a_twitch_redemption_without_twitch_says_what_to_do()
+    {
+        _host.Rewards.Twitch.Api = new FakeTwitchRewards();
+        var r = await Saved(Hydrate(points: null, twitch: 500));
+        await _host.Bus.PublishAsync(TwitchRedeem(r.TwitchId!, "pam", "red4"));
+        _host.Rewards.Twitch.Api = null;
+
+        var ex = await Assert.ThrowsAsync<RewardException>(() => Rewards.RefundAsync("red4"));
+        Assert.Contains("Sign in on Connections > Twitch", ex.Message);
+        Assert.Single(Rewards.Waiting);
+    }
+
+    // ------------------------------------------------------------------ steps
+
+    [Fact]
+    public async Task Steps_refund_the_redemption_that_started_the_recipe_and_pause_a_reward()
+    {
+        var hydrate = await Saved(Hydrate());
+        _host.Runtime.Load(new[]
+        {
+            OnReward("refund", hydrate.Id,
+                Make.Step("rewards.refund", ("redemption", "%redemptionId%")),
+                Make.Step("rewards.change", ("reward", "Hydrate"), ("change", "pause")),
+                Make.Step("rewards.change", ("reward", "Hydrate"), ("change", "points price"), ("value", "300")),
+                Make.Step("chat.send", ("text", "paused: %rewardPaused%"))),
+        });
+        Give("quinn", 250);
+        await Chat("quinn", "!redeem hydrate");
+        await Until(() => Said(_twitch).Contains("paused: true"));
+
+        Assert.Equal(250, Balance("quinn"));
+        var after = Rewards.Rewards.Single();
+        Assert.True(after.Paused);
+        Assert.Equal(300, after.PointsCost);
+    }
+
+    [Fact]
+    public void Every_reward_step_is_in_the_catalog()
+    {
+        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change" })
+        {
+            Assert.NotNull(_host.Steps.Find(kind));
+            Assert.Contains(Catalog.Steps, s => s.Kind == kind);
+        }
+        Assert.Contains(Catalog.Triggers, t => t.Type == RewardService.RedeemedType);
+    }
+
+    // ------------------------------------------------------------------ the page
+
+    [Fact]
+    public async Task The_Rewards_page_adds_a_reward_for_both_kinds_of_points_and_works_the_queue()
+    {
+        var ui = new PresentationTests.FakeShell();
+        var page = new RewardsPage(_host, ui);
+        Assert.True(page.HasNone);
+        Assert.Contains("not connected", page.TwitchLine);
+
+        ui.Answers.Enqueue(d =>
+        {
+            var e = Assert.IsType<RewardEditorDialog>(d);
+            Assert.Equal("New reward", e.Title);
+            Assert.Contains(e.Icons, i => i.Id == "music");
+            e.Name = "Hydrate";
+            e.OnTwitch = true;
+            e.TwitchCost = "500";
+            e.PointsCost = "lots";
+            e.Ok.Execute(null);
+            Assert.False(e.Accepted);
+            Assert.Contains("Cuetra points price has to be a whole number", e.Error);
+            e.PointsCost = "250";
+            e.CurrencyIndex = e.CurrencyNames.ToList().IndexOf("Gears");
+            e.MaxPerStream = "-2";
+            e.Ok.Execute(null);
+            Assert.Contains("Max per stream has to be a whole number", e.Error);
+            e.MaxPerStream = "";
+            e.AsksForText = true;
+            Assert.Contains("!redeem Hydrate and their text", e.ChatExample);
+            e.Ok.Execute(null);
+            Assert.True(e.Accepted, e.Error);
+        });
+        page.NewReward.Execute(null);
+        await Until(() => page.Note.Contains("Twitch"));
+        var row = Assert.Single(page.Rewards);
+        Assert.Equal(("Twitch 500", "250 Gears", true), (row.TwitchText, row.PointsText, row.AsksForText));
+        Assert.True(row.HasProblem);                      // not on Twitch yet: says to sign in
+        Assert.Equal(new[] { "All 1", "Twitch 1", "Cuetra points 1", "Paused or off 0" }, page.Filters);
+
+        // Sign in to Twitch later: Sync puts it there and the problem goes away.
+        var fake = new FakeTwitchRewards();
+        fake.MadeElsewhere.Add(new TwitchRewardInfo("own1", "Highlight my message", 100, null, true, false, false, null));
+        Rewards.Twitch.Api = fake;
+        page.Sync.Execute(null);
+        await Until(() => page.Note.StartsWith("Twitch is up to date"));
+        Assert.Single(fake.OnTwitch);
+        Assert.False(Assert.Single(page.Rewards).HasProblem);
+        Assert.Equal("Highlight my message", Assert.Single(page.TwitchOwn).Name);
+
+        // A YouTube viewer redeems with points; the queue shows it, and Refund gives the points back.
+        Give("jo", 1000, "youtube");
+        await Chat("jo", "!redeem hydrate water please", "youtube");
+        await Until(() => page.HasWaiting);
+        var waiting = Assert.Single(page.Waiting);
+        Assert.Equal("jo: Hydrate", waiting.Title);
+        Assert.Contains("\"water please\" · YouTube chat · 250 Gears", waiting.Detail);
+        Assert.Equal("Waiting 1", page.WaitingTitle);
+        Assert.Equal(750, Balance("jo", "youtube"));
+        waiting.Refund.Execute(null);
+        await Until(() => !page.HasWaiting);
+        Assert.Equal(1000, Balance("jo", "youtube"));
+
+        // Right-click: pause, and a recipe set up for this reward.
+        row = Assert.Single(page.Rewards);
+        row.BuildMenu().Single(m => m.Header == "Pause").Command!.Execute(null);
+        await Until(() => Rewards.Rewards.Single().Paused && fake.OnTwitch.Values.Single().Paused);
+        page.FilterIndex = 3;
+        Assert.Equal("Paused", Assert.Single(page.Rewards).State);
+        Trigger? made = null;
+        page.NewRecipeFor = (info, setUp) => { made = new Trigger { Kind = TriggerKind.Event, Type = info.Type }; setUp?.Invoke(made); };
+        page.Rewards[0].BuildMenu().Single(m => m.Header.StartsWith("New recipe")).Command!.Execute(null);
+        Assert.Equal((RewardService.RedeemedType, Rewards.Rewards.Single().Id), (made!.Type, made.Reward));
+        page.TwitchOwn[0].NewRecipe.Execute(null);
+        Assert.Equal("Highlight my message", made.Reward);
+
+        // Chat commands can be renamed.
+        page.Command = "!buy";
+        page.SaveCommands.Execute(null);
+        Assert.Equal("buy", Rewards.Command);
+        Assert.Contains("!buy", page.ChatHelp);
+
+        // Delete asks first, then takes it off Twitch too.
+        ui.Answers.Enqueue(d => d.Ok.Execute(null));
+        page.Rewards[0].BuildMenu().Single(m => m.Header == "Delete").Command!.Execute(null);
+        await Until(() => Rewards.Rewards.Count == 0 && fake.OnTwitch.Count == 0);
+        Assert.True(page.HasNone);
+    }
+
+    [Fact]
+    public async Task A_reward_trigger_picks_a_reward_by_name_and_stores_its_id()
+    {
+        var hydrate = await Saved(Hydrate());
+        var choices = new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+            Rewards: new[] { KeyValuePair.Create(hydrate.Id, "Hydrate"), KeyValuePair.Create("Highlight", "Highlight (made on Twitch)") });
+        var trigger = new Trigger { Kind = TriggerKind.Event, Type = RewardService.RedeemedType, Source = RewardService.Source };
+        var editor = new TriggerEditorDialog(trigger, Catalog.TriggerFor(trigger), choices, isNew: true);
+        Assert.True(editor.IsReward);
+        Assert.Equal(new[] { "Any reward", "Hydrate", "Highlight (made on Twitch)" }, editor.RewardNames);
+        Assert.Equal("Any reward", editor.Reward);
+        editor.Ok.Execute(null);
+        Assert.Null(editor.Result!.Reward);
+
+        editor = new TriggerEditorDialog(editor.Result, Catalog.TriggerFor(editor.Result), choices, isNew: false) { Reward = "Hydrate" };
+        editor.Ok.Execute(null);
+        Assert.Equal(hydrate.Id, editor.Result!.Reward);
+        Assert.Equal("Hydrate redeemed", RecipesViewModel.Describe(editor.Result, id => Rewards.Find(id)?.Name ?? id).What);
+
+        editor = new TriggerEditorDialog(editor.Result, Catalog.TriggerFor(editor.Result), choices, isNew: false);
+        Assert.Equal("Hydrate", editor.Reward);
+        editor.Reward = "Highlight (made on Twitch)";
+        editor.Ok.Execute(null);
+        Assert.Equal("Highlight", editor.Result!.Reward);
+        Assert.Equal("any reward redeemed", RecipesViewModel.Describe(trigger).What);
+    }
+}

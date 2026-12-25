@@ -20,6 +20,8 @@ public sealed class UserDataPaths
     public string Groups => Path.Combine(Root, "Groups");
     public string Services => Path.Combine(Root, "Services");
     public string Overlays => Path.Combine(Root, "Overlays");
+    /// <summary>The Rewards page: rewards.json and the redemption queue in redemptions.json.</summary>
+    public string Rewards => Path.Combine(Root, "Rewards");
     /// <summary>Where the file steps read and write a path that is not a full path.</summary>
     public string Files => Path.Combine(Root, "Files");
 
@@ -54,6 +56,7 @@ public sealed class UserDataPaths
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
         Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app.");
+        Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. Edit them on the Rewards page.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         var newOverlays = !Directory.Exists(Overlays);
         Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the Browser alerts address plus /o/, so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\") and scoreboards (\"score\"). See docs/overlays.md.");
