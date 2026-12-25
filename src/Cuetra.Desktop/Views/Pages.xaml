@@ -2952,6 +2952,11 @@
                 <ComboBox ItemsSource="{Binding Subathons}" SelectedItem="{Binding Subathon}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Which subathon" />
             </StackPanel>
 
+            <StackPanel Visibility="{Binding IsCustomEvent, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <TextBlock Text="Event name, from Fire custom event (empty for any)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBox Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
+            </StackPanel>
+
             <StackPanel Visibility="{Binding HasAt, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="{Binding AtLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Tag="1:00:00, 30m or 1h30m" Width="200" HorizontalAlignment="Left" />

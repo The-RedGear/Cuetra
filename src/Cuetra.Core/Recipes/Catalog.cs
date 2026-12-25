@@ -118,6 +118,7 @@ public static class Catalog
         ("cooldown.if", "Flow", null),
         ("cooldown.reset", "Flow", null),
         ("run", "Flow", null),
+        ("event.fire", "Flow", null),
         ("stop", "Flow", null),
         ("log", "Flow", null),
 
@@ -336,6 +337,12 @@ public static class Catalog
         new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
+        }),
+        new("event.fire", "Core", "Fire custom event", "Starts every recipe with a Custom event trigger for this name, at the same time as this one carries on. They get this run's variables, %eventName% and any values you add.", new ArgSpec[]
+        {
+            new("name", "Event name", ArgKind.Text, true, "Like round-won. The Custom event trigger listens for the same name."),
+            new("values", "Add values", ArgKind.LongText, Help: "One per line, like winner=%user%. Each becomes a variable in the recipes that start."),
+            new("pass", "Pass this run's variables on", ArgKind.Bool, Default: "true"),
         }),
         new("stop", "Core", "Stop", "Ends the recipe here. Not an error.", Array.Empty<ArgSpec>()),
         new("if", "Logic", "If / else", "Runs one set of steps when something is true, another when it is not.", new ArgSpec[]

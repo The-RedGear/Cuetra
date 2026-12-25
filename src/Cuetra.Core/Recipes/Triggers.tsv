@@ -439,5 +439,5 @@ Elgato	Wave Link 3	Mix Updated	elgato	wave-link-3.mixes.mix-updated	1.1.0			Trig
 Elgato	Wave Link 3	Mixes Changed	elgato	wave-link-3.mixes.mixes-changed	1.1.0			Triggers when any mixes have changed in Wave Link 3		
 Elgato	Wave Link 3	Output Device Updated	elgato	wave-link-3.outputs.output-device-updated	1.1.0			Triggers when an output device has been updated in Wave Link 3		
 Elgato	Wave Link 3	Output Mix Changed	elgato	wave-link-3.outputs.output-mix-changed	1.1.0			Triggers when an output mix has changed in Wave Link 3		
-Custom	General	Custom	custom	custom	0.2.0			Trigger for a Custom Event	1	
+Custom	General	Custom event	custom	custom	0.2.0	eventName		A custom event from the Fire custom event step. Pick its name, or leave it empty for any.	1	cuetra
 Custom	General	Custom Code Event	custom	code-event	0.2.0			Trigger for a Custom Code Event	18002	

@@ -184,6 +184,9 @@ public sealed class Trigger
     public string? At { get; set; }
     public string? Gesture { get; set; }
 
+    /// <summary>For Custom event triggers: the event name from Fire custom event. Empty or * is any.</summary>
+    public string? EventName { get; set; }
+
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
     public List<string>? Roles { get; set; }
 

@@ -883,7 +883,7 @@ Open Streamlabs Desktop on this PC. In Connections > Streamlabs Desktop, enable 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Custom | Trigger for a Custom Event | event `custom` / `custom` | Simulate only | none | 0.2.0 |
+| Custom | Trigger for a Custom Event | event `custom` / `custom` | Works (Fire custom event step), named by `eventName` | `eventName` | 0.2.0 |
 | Custom Code Event | Trigger for a Custom Code Event | event `custom` / `code-event` | Simulate only | none | 0.2.0 |
 
 ## Left out

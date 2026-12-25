@@ -63,6 +63,8 @@ public static class Simulation
                     ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)), ["milestone"] = Viewers.WatchTimeService.Format(mark), ["milestoneSeconds"] = mark } : new(),
                 info is null ? Samples(t.Type!) : Samples(info)),
         };
+        if (string.Equals(t.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } named && named != "*")
+            ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Steps.CustomEventStep.NameKey] = named } };
         // A subathon trigger that watches one subathon gets that one's id, so the simulated run matches it.
         if (t.Type!.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && t.Timer is { Length: > 0 } which && which != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Timers.Subathon.IdKey] = which } };

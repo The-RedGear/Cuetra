@@ -35,6 +35,7 @@ public sealed class StepRegistry
         foreach (var h in KitSteps.All(kit, tools, sound, bus)) r.Register(h);
         foreach (var h in SubathonSteps.All(subathon)) r.Register(h);
         foreach (var h in WatchTimeSteps.All(watch)) r.Register(h);
+        r.Register(new CustomEventStep(bus));
         return r;
     }
 

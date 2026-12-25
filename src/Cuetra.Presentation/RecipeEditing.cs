@@ -1148,6 +1148,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _type = trigger.Type ?? "";
         Gesture = trigger.Gesture ?? "";
         _at = trigger.At ?? "";
+        _eventName = trigger.EventName ?? "";
         _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
         _textContains = trigger.TextContains ?? "";
         _enabled = trigger.Enabled;
@@ -1207,6 +1208,11 @@ public sealed class TriggerEditorDialog : DialogViewModel
     };
     public string At { get => _at; set => Set(ref _at, value); }
     string _at = "";
+
+    /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
+    public bool IsCustomEvent => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase);
+    public string EventName { get => _eventName; set => Set(ref _eventName, value); }
+    string _eventName = "";
     public IReadOnlyList<string> Timers { get; }
     public IReadOnlyList<string> EventTypes => EventTypeChoices;
     public IReadOnlyList<string> Sources => SourceChoices;
@@ -1221,7 +1227,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(SelectedEvent)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsCustomEvent)); Raise(nameof(SelectedEvent)); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1277,6 +1283,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
             if (Cuetra.Core.Timers.TimerSnapshot.ParseDuration(At) is null or 0) { Error = $"{AtLabel}: type a time like 1:00:00, 30m or 1h30m."; return false; }
             t.At = At.Trim();
         }
+        if (IsCustomEvent) t.EventName = EventName.Trim() is { Length: > 0 } en && en != "*" ? en : null;
         if (IsHotkey)
         {
             if (Hotkey.Parse(Gesture) is not { } chord) { Error = Hotkey.Hint; return false; }

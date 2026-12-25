@@ -185,6 +185,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `group` | `steps` list | |
 | `stop` | | ends the recipe (not an error) |
 | `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
+| `event.fire` | `name` (required), `values` (one `name=value` per line, %variables% work), `pass` (default true: this run's variables go along). Starts every recipe with a Custom event trigger for that name, at the same time; this recipe carries on. Simulated runs fire simulated events. After 8 custom events set each other off in a row, the next one stops with an error, so a recipe that fires its own event cannot run forever | the listeners get `%eventName%` |
 | `points.add` | `currency`, `amount` | `%balance%` |
 | `points.remove` | `currency`, `amount` (stops at zero) | `%balance%` |
 | `points.spend` | `currency`, `amount`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
@@ -247,6 +248,8 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `score.reset` | `board` | `%scoreCleared%` |
 | `sound.folder` | `folder` (a fixed local folder, no variables), `order` (`shuffle` plays each once before repeats, `random`, `in order`), `subfolders`, `volume`, `wait`. Read each run, so new files count at once | `%soundFile%`, `%soundPath%` |
 | `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%` |
+
+The Custom event trigger (Custom > General) listens for a name from Fire custom event, saved in the trigger's `eventName` field; empty or `*` takes any name. Its recipe gets `%eventName%`, the values the step added and, unless the step turned it off, the variables of the run that fired it.
 
 Subathon triggers (Core > Subathon) listen to one subathon, saved in the trigger's `timer` field, or to any (`*` or empty). They all give the subathon variables, `%subathonId%` and `%subathonName%` included: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
 
