@@ -38,7 +38,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
 | Ad Run | Trigger for a Twitch Ad Run | event `twitch` / `ads.ad-run` | Works (EventSub, signed in) | `adLength`, `adLengthMs`, `adScheduled`; shared: TwitchBroadcaster | 0.1.10 |
-| Upcoming Ad | Trigger for an upcoming Twitch Ad Run | event `twitch` / `ads.upcoming-ad` | Simulate only | `minutes`, `nextAdAt`, `snoozesLeft`, `adLength`; shared: TwitchBroadcaster | 0.2.3 |
+| Upcoming Ad | Trigger for an upcoming Twitch Ad Run | event `twitch` / `ads.upcoming-ad` | Works (EventSub, signed in) | `minutes`, `nextAdAt`, `snoozesLeft`, `adLength`; shared: TwitchBroadcaster | 0.2.3 |
 
 ### Channel
 
@@ -61,7 +61,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Custom Power Up Redemption | Trigger for when a custom power-up has been used | event `twitch` / `channel-power-ups.custom-power-up-redemption` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 1.0.5 |
+| Custom Power Up Redemption | Trigger for when a custom power-up has been used | event `twitch` / `channel-power-ups.custom-power-up-redemption` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 1.0.5 |
 
 ### Channel reward
 
@@ -103,7 +103,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | Unique Mode Off | Trigger for when the Twitch Unique Mode is turned Off | event `twitch` / `chat.mode.unique-mode-off` | Works (Twitch chat) | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
 | Unique Mode On | Trigger for when the Twitch Unique Mode is turned On | event `twitch` / `chat.mode.unique-mode-on` | Works (Twitch chat) | `uniqueMode`; shared: TwitchBroadcaster | 0.2.3 |
 | Watch Streak | Triggers when a user shares their watch streak | event `twitch` / `chat.watch-streak` | Works (Twitch chat) | `systemMessage`, `watchStreak`, `channelPointsAwarded`, `watchStreakId`; shared: TwitchBroadcaster, TwitchUser, TwitchChat | 0.2.4 |
-| Whispers | Trigger for a Twitch Whisper | event `twitch` / `chat.whispers` | Simulate only | shared: TwitchBroadcaster, TwitchUser | 0.0.39 |
+| Whispers | Trigger for a Twitch Whisper | event `twitch` / `chat.whispers` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.0.39 |
 
 ### Connections
 
@@ -159,8 +159,8 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 |---|---|---|---|---|---|
 | AutoMod Message Held | Trigger for when an AutoMod message is held | event `twitch` / `moderation.automod-message-held` | Works (EventSub, signed in) | `messageId`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | AutoMod Message Updated | Trigger for when an update happens on an AutoMod message | event `twitch` / `moderation.automod-message-updated` | Works (EventSub, signed in) | `messageId`, `status`, `category`, `level`, `heldAt`, `rawInput`, `input#`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| Blocked Terms Added | Trigger for when an a blocked term has been added | event `twitch` / `moderation.blocked-terms-added` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
-| Blocked Terms Deleted | Trigger for when an a blocked term has been deleted | event `twitch` / `moderation.blocked-terms-deleted` | Simulate only | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
+| Blocked Terms Added | Trigger for when an a blocked term has been added | event `twitch` / `moderation.blocked-terms-added` | Works (EventSub, signed in) | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
+| Blocked Terms Deleted | Trigger for when an a blocked term has been deleted | event `twitch` / `moderation.blocked-terms-deleted` | Works (EventSub, signed in) | `createdAt`, `moderatorUsername`, `moderatorDisplayName`, `moderatorId`, `termCount`, `term.[#]`, `fromAutomod`; shared: TwitchBroadcaster | 0.2.4 |
 | Chat Cleared | Trigger for when the Twitch Chat is Cleared | event `twitch` / `moderation.chat-cleared` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
 | Chat Message Deleted | Trigger for when a Twitch Chat Message is Deleted | event `twitch` / `moderation.chat-message-deleted` | Works (Twitch chat) | `targetMessageId`, `message`; shared: TwitchBroadcaster, TwitchUser | 0.1.18 |
 | Moderator Added | Trigger for when a Twitch moderator has been added | event `twitch` / `moderation.moderator-added` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
@@ -177,7 +177,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | User Banned | Trigger for when a Twitch User is Banned | event `twitch` / `moderation.user-banned` | Works (Twitch chat) | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`; shared: TwitchBroadcaster |  |
 | User Timed Out | Trigger for when a Twitch User is Timed Out | event `twitch` / `moderation.user-timed-out` | Works (Twitch chat) | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`, `duration`; shared: TwitchBroadcaster |  |
 | User Unbanned | Trigger for when a Twitch user is unbanned | event `twitch` / `moderation.user-unbanned` | Works (EventSub, signed in) | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
-| User Untimed Out | Trigger for when a Twitch user is untimed out. | event `twitch` / `moderation.user-untimed-out` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
+| User Untimed Out | Trigger for when a Twitch user is untimed out. | event `twitch` / `moderation.user-untimed-out` | Works (EventSub, signed in) | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | VIP Added | Trigger for when a Twitch VIP gets added. | event `twitch` / `moderation.vip-added` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.3 |
 | VIP Removed | Trigger for when a Twitch VIP gets removed. | event `twitch` / `moderation.vip-removed` | Works (EventSub, signed in) | shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
 | Warned User | Trigger for when a Twitch user is warned | event `twitch` / `moderation.warned-user` | Works (EventSub, signed in) | `moderator.userName`, `moderator.login`, `moderator.id`, `reason`; shared: TwitchBroadcaster, TwitchUser | 0.2.4 |
@@ -228,7 +228,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | Shared Chat User Banned | Trigger for When a Twitch User Is Banned in a Shared Chat | event `twitch` / `shared-chat.user-banned` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Timed Out | Trigger for When a Twitch User Is Timed Out in a Shared Chat | event `twitch` / `shared-chat.user-timed-out` | Simulate only | `user`, `userName`, `userId`, `createdAt`, `createdById`, `createdByUsername`, `createdByDisplayName`, `reason`, `duration`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Chat User Unbanned | Trigger for When a Twitch User Is Unbanned in a Shared Chat | event `twitch` / `shared-chat.user-unbanned` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
-| Shared Chat User Untimed Out | Trigger for When a Twitch User Is Untimed Out in a Shared Chat | event `twitch` / `shared-chat.user-untimed-out` | Simulate only | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
+| Shared Chat User Untimed Out | Trigger for When a Twitch User Is Untimed Out in a Shared Chat | event `twitch` / `shared-chat.user-untimed-out` | Works (EventSub, signed in) | `createdAt`, `createdByDisplayName`, `createdByUsername`, `createdById`; shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Community Sub Gift | Triggered When a User Gifts Community Subscriptions in the Shared Chat | event `twitch` / `shared-chat.community-sub-gift` | Works (Twitch chat) | `tier`, `anonymous`, `gifts`, `totalGifts`, `bonusGifts`; shared: TwitchBroadcaster, TwitchUser, TwitchChat, TwitchSharedChatSource | 0.2.5 |
 | Shared Gift Paid Upgrade | Triggered When a User Upgrades Their Gifted Subscription in the Shared Chat | event `twitch` / `shared-chat.gift-paid-upgrade` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser, TwitchSharedChatSource | 0.2.5 |
 | Shared Modiversary | Trigger for a Shared Twitch Modiversary | event `twitch` / `shared-chat.modiversary` | Simulate only | shared: TwitchBroadcaster, TwitchChat, TwitchUser, TwitchSharedChatSource | 1.0.7 |

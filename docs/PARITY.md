@@ -16,7 +16,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
 | Sub-actions (steps) | 421 | 70 | 6 | 345 |
-| Triggers that fire from the real platform | 439 | 128 | | 311 (simulate only) |
+| Triggers that fire from the real platform | 439 | 135 | | 304 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -209,7 +209,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 | Area | Live | Total |
 |---|---|---|
-| Twitch | 92 | 120 |
+| Twitch | 99 | 120 |
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
@@ -219,7 +219,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 0 | 2 |
-| **All** | **128** | **439** |
+| **All** | **135** | **439** |
 
 ## Features and settings
 

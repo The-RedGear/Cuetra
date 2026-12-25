@@ -32,11 +32,24 @@ public sealed class TwitchEventSub : IAsyncDisposable
         "channel:read:polls", "channel:read:predictions", "channel:read:charity", "moderator:read:shoutouts", "moderation:read",
         "channel:read:vips", "moderator:read:shield_mode", "moderator:read:unban_requests", "moderator:read:warnings",
         "moderator:read:suspicious_users", "moderator:manage:automod", "channel:moderate",
+        // channel.moderate (untimeouts and blocked terms) needs every one of these.
+        "moderator:read:blocked_terms", "moderator:read:chat_settings", "moderator:read:banned_users", "moderator:read:chat_messages",
+        "moderator:read:moderators", "user:read:whispers", "bits:read",
     };
 
-    enum Who { Broadcaster, BroadcasterAndModerator, RaidFrom }
+    /// <summary>Everything channel.moderate asks for. Twitch turns the subscription down without all of them.</summary>
+    static readonly string[] ModerateScopes =
+    {
+        "moderator:read:blocked_terms", "moderator:read:chat_settings", "moderator:read:unban_requests", "moderator:read:banned_users",
+        "moderator:read:chat_messages", "moderator:read:moderators", "channel:read:vips", "moderator:read:warnings",
+    };
 
-    sealed record Sub(string Type, string Version, string? Scope, Who Condition = Who.Broadcaster);
+    enum Who { Broadcaster, BroadcasterAndModerator, RaidFrom, User }
+
+    sealed record Sub(string Type, string Version, string? Scope, Who Condition = Who.Broadcaster, string[]? AlsoNeeds = null)
+    {
+        public IEnumerable<string> Needs => (Scope is null ? Array.Empty<string>() : new[] { Scope }).Concat(AlsoNeeds ?? Array.Empty<string>());
+    }
 
     static readonly Sub[] Subscriptions =
     {
@@ -85,6 +98,9 @@ public sealed class TwitchEventSub : IAsyncDisposable
         new("channel.shared_chat.begin", "1", null),
         new("channel.shared_chat.update", "1", null),
         new("channel.shared_chat.end", "1", null),
+        new("channel.moderate", "2", null, Who.BroadcasterAndModerator, ModerateScopes),
+        new("user.whisper.message", "1", "user:read:whispers", Who.User),
+        new("channel.custom_power_up_redemption.add", "1", "bits:read"),
     };
 
     /// <summary>Every EventSub type Cuetra listens to, for tests and the docs.</summary>
@@ -276,14 +292,15 @@ public sealed class TwitchEventSub : IAsyncDisposable
         _subscribed.Clear();
         var account = _account!;
         var have = new HashSet<string>(account.Scopes, StringComparer.OrdinalIgnoreCase);
-        var missing = Subscriptions.Where(s => s.Scope is not null && !have.Contains(s.Scope)).Select(s => s.Scope!).Distinct().ToList();
+        var missing = Subscriptions.SelectMany(s => s.Needs).Where(n => !have.Contains(n)).Distinct().ToList();
         MissingScopes = missing;
         var failed = new List<string>();
         var renewTried = false;
-        foreach (var sub in Subscriptions.Where(s => s.Scope is null || have.Contains(s.Scope)))
+        foreach (var sub in Subscriptions.Where(s => s.Needs.All(have.Contains)))
         {
             var condition = sub.Condition switch
             {
+                Who.User => new Dictionary<string, string> { ["user_id"] = account.UserId },
                 Who.BroadcasterAndModerator => new Dictionary<string, string> { ["broadcaster_user_id"] = account.UserId, ["moderator_user_id"] = account.UserId },
                 Who.RaidFrom => new Dictionary<string, string> { ["from_broadcaster_user_id"] = account.UserId },
                 _ => new Dictionary<string, string> { ["broadcaster_user_id"] = account.UserId },
@@ -346,6 +363,8 @@ public sealed class TwitchEventSub : IAsyncDisposable
                     continue;
                 }
                 var startedAt = data[0].TryGetProperty("started_at", out var sa) && DateTimeOffset.TryParse(sa.GetString(), out var when) ? when : (DateTimeOffset?)null;
+                try { await CheckAdsAsync(ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is HttpRequestException or JsonException) { }
                 var (chatters, problem) = await ChattersAsync(ct).ConfigureAwait(false);
                 await ReportAsync(new PresenceReport(true, startedAt, chatters, problem)).ConfigureAwait(false);
                 var count = data[0].TryGetProperty("viewer_count", out var vc) && vc.TryGetInt32(out var n) ? n : 0;
@@ -357,6 +376,42 @@ public sealed class TwitchEventSub : IAsyncDisposable
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException) { }
         }
+    }
+
+    /// <summary>Minutes before an ad break when Upcoming Ad fires, once each per break.</summary>
+    public static readonly int[] AdWarnings = { 5, 1 };
+    long _adWarnedFor;
+    readonly HashSet<int> _adWarned = new();
+
+    /// <summary>While live: reads Twitch's ad schedule and fires Upcoming Ad 5 minutes and 1 minute before a break.</summary>
+    async Task CheckAdsAsync(CancellationToken ct)
+    {
+        if (!_account!.Scopes.Contains("channel:read:ads", StringComparer.OrdinalIgnoreCase)) return;
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{_helix}/channels/ads?broadcaster_id={Uri.EscapeDataString(_account.UserId)}");
+        Authorize(req);
+        using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!res.IsSuccessStatusCode) return;
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0) return;
+        var ad = data[0];
+        var next = At(ad, "next_ad_at") is { ValueKind: JsonValueKind.Number } n && n.TryGetInt64(out var at) ? at : 0;
+        if (next <= 0) return;
+        if (next != _adWarnedFor) { _adWarnedFor = next; _adWarned.Clear(); }
+        var nextAt = DateTimeOffset.FromUnixTimeSeconds(next);
+        var left = nextAt - DateTimeOffset.UtcNow;
+        if (left <= TimeSpan.Zero) return;
+        // The smallest warning not yet given that the break is now inside.
+        var due = AdWarnings.Where(m => left <= TimeSpan.FromMinutes(m) && !_adWarned.Contains(m)).DefaultIfEmpty(0).Min();
+        if (due == 0) return;
+        foreach (var m in AdWarnings.Where(m => m >= due)) _adWarned.Add(m);
+        if (EventReceived is { } handler)
+            await handler(new ShowEvent
+            {
+                Source = TwitchChatConnection.PlatformName,
+                Type = "ads.upcoming-ad",
+                Data = Broadcaster(("minutes", (int)Math.Ceiling(left.TotalMinutes)), ("nextAdAt", nextAt.ToString("o")),
+                    ("snoozesLeft", Int(ad, "snooze_count")), ("adLength", Int(ad, "duration"))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.OrdinalIgnoreCase),
+            }).ConfigureAwait(false);
     }
 
     async Task ReportAsync(PresenceReport report)
@@ -621,9 +676,76 @@ public sealed class TwitchEventSub : IAsyncDisposable
                     ("host.userId", Str(e, "host_broadcaster_user_id")), ("host.userLogin", Str(e, "host_broadcaster_user_login")),
                     ("host.userName", Str(e, "host_broadcaster_user_name")), ("sessionId", Str(e, "session_id")));
                 break;
+            case "channel.moderate":
+                foreach (var ev in Moderate(e, Ev)) yield return ev;
+                break;
+            case "user.whisper.message":
+                var whisper = Str(e, "whisper.text");
+                yield return Ev("chat.whispers", UserFrom(e, "from_user"), Words(whisper).Prepend(("whisperId", Str(e, "whisper_id"))).ToArray());
+                break;
+            case "channel.custom_power_up_redemption.add":
+            {
+                var data = new List<(string, object?)>
+                {
+                    ("redemptionId", Str(e, "id")), ("powerUpId", Str(e, "custom_power_up.id")), ("powerUpTitle", Str(e, "custom_power_up.title")),
+                    ("powerUpPrompt", Str(e, "custom_power_up.prompt")), ("bits", Int(e, "custom_power_up.bits")), ("status", Str(e, "status")),
+                    ("redeemedAt", Str(e, "redeemed_at")),
+                };
+                data.AddRange(Words(Str(e, "user_input")));
+                yield return Ev("channel-power-ups.custom-power-up-redemption", user, data.ToArray());
+                break;
+            }
             default:
                 _activity.Info("twitch", $"Twitch sent {type}, which Cuetra does not use yet.");
                 break;
+        }
+    }
+
+    /// <summary>The text as rawInput, input0, input1 and so on, like a chat command.</summary>
+    static IEnumerable<(string, object?)> Words(string text)
+    {
+        yield return ("rawInput", text);
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        yield return ("inputCount", words.Length);
+        for (var w = 0; w < words.Length; w++) yield return ($"input{w}", words[w]);
+    }
+
+    /// <summary>
+    /// channel.moderate: only what chat itself does not already tell us. Bans and timeouts come in through
+    /// chat (and would fire twice), so they are left out here.
+    /// </summary>
+    static IEnumerable<ShowEvent> Moderate(JsonElement e, Func<string, Actor?, (string, object?)[], ShowEvent> ev)
+    {
+        var by = new (string, object?)[]
+        {
+            ("createdAt", DateTimeOffset.UtcNow.ToString("o")), ("createdById", Str(e, "moderator_user_id")),
+            ("createdByUsername", Str(e, "moderator_user_login")), ("createdByDisplayName", Str(e, "moderator_user_name")),
+        };
+        switch (Str(e, "action"))
+        {
+            case "untimeout":
+                yield return ev("moderation.user-untimed-out", UserFrom(e, "untimeout.user"), by);
+                break;
+            case "shared_chat_untimeout":
+                yield return ev("shared-chat.user-untimed-out", UserFrom(e, "shared_chat_untimeout.user"), by.Concat(new (string, object?)[]
+                {
+                    ("sharedChat.sourceRoom", Str(e, "source_broadcaster_user_login")), ("sharedChat.sourceUserName", Str(e, "source_broadcaster_user_name")),
+                    ("sharedChat.sourceUserId", Str(e, "source_broadcaster_user_id")),
+                }).ToArray());
+                break;
+            case "add_blocked_term":
+            case "remove_blocked_term":
+            {
+                var terms = (At(e, "automod_terms") is { ValueKind: JsonValueKind.Object } at ? Items(at, "terms") : Enumerable.Empty<JsonElement>()).Select(t => t.GetString() ?? "").ToList();
+                var data = new List<(string, object?)>
+                {
+                    ("createdAt", by[0].Item2), ("moderatorId", by[1].Item2), ("moderatorUsername", by[2].Item2), ("moderatorDisplayName", by[3].Item2),
+                    ("termCount", terms.Count), ("fromAutomod", Bool(e, "automod_terms.from_automod")),
+                };
+                for (var i = 0; i < terms.Count; i++) data.Add(($"term.{i}", terms[i]));
+                yield return ev(Str(e, "action") == "add_blocked_term" ? "moderation.blocked-terms-added" : "moderation.blocked-terms-deleted", null, data.ToArray());
+                break;
+            }
         }
     }
 

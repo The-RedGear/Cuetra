@@ -189,6 +189,61 @@ public class EventSubTests
         Assert.Equal("b", es.SessionId);
     }
 
+    static string Note(string type, string ev) => $$"""
+    { "metadata": { "message_type": "notification", "subscription_type": "{{type}}" }, "payload": { "event": {{ev}} } }
+    """;
+
+    [Fact]
+    public async Task Untimeouts_blocked_terms_whispers_power_ups_and_upcoming_ads_reach_recipes()
+    {
+        await using var server = await EventSubServer.StartAsync();
+        var helix = new FakeHelix { NextAdAt = DateTimeOffset.UtcNow.AddMinutes(4).AddSeconds(30) };
+        var log = new ActivityLog();
+        await using var es = new TwitchEventSub(log, new HttpClient(helix), server.Uri, "https://helix.test") { ViewerPoll = TimeSpan.FromMilliseconds(100) };
+        var events = new ConcurrentQueue<ShowEvent>();
+        es.EventReceived += e => { events.Enqueue(e); return Task.CompletedTask; };
+        var account = new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok" };
+        account.Scopes.AddRange(TwitchEventSub.Scopes);
+        await es.StartAsync("client-1", account);
+        await server.SendAsync("""{ "metadata": { "message_type": "session_welcome" }, "payload": { "session": { "id": "s" } } }""");
+        await WaitUntil(() => log.Snapshot().Any(e => e.Message.StartsWith("Twitch EventSub is listening")));
+
+        Assert.Empty(es.MissingScopes);
+        Assert.Contains("\"moderator_user_id\":\"1\"", helix.Posts.Single(p => p.Contains("\"channel.moderate\"")));
+        Assert.Contains("\"user_id\":\"1\"", helix.Posts.Single(p => p.Contains("\"user.whisper.message\"")));
+
+        const string mod = "\"moderator_user_id\": \"9\", \"moderator_user_login\": \"mo\", \"moderator_user_name\": \"Mo\"";
+        await server.SendAsync(Note("channel.moderate", $$"""{ {{mod}}, "action": "untimeout", "untimeout": { "user_id": "77", "user_login": "alice", "user_name": "Alice" } }"""));
+        await server.SendAsync(Note("channel.moderate", $$"""{ {{mod}}, "action": "timeout", "timeout": { "user_id": "77", "user_login": "alice", "user_name": "Alice" } }"""));
+        await server.SendAsync(Note("channel.moderate", $$"""{ {{mod}}, "action": "add_blocked_term", "automod_terms": { "action": "add", "list": "blocked", "terms": ["spoiler", "leak"], "from_automod": false } }"""));
+        await server.SendAsync(Note("channel.moderate", $$"""{ {{mod}}, "action": "remove_blocked_term", "automod_terms": { "action": "remove", "list": "blocked", "terms": ["leak"], "from_automod": true } }"""));
+        await server.SendAsync(Note("channel.moderate", $$"""{ {{mod}}, "action": "shared_chat_untimeout", "source_broadcaster_user_id": "5", "source_broadcaster_user_login": "pal", "source_broadcaster_user_name": "Pal", "shared_chat_untimeout": { "user_id": "78", "user_login": "bob", "user_name": "Bob" } }"""));
+        await server.SendAsync(Note("user.whisper.message", """{ "from_user_id": "80", "from_user_login": "carol", "from_user_name": "Carol", "to_user_id": "1", "whisper_id": "w1", "whisper": { "text": "are you live soon" } }"""));
+        await server.SendAsync(Note("channel.custom_power_up_redemption.add", """{ "id": "r1", "user_id": "81", "user_login": "dan", "user_name": "Dan", "user_input": "do a flip", "status": "fulfilled", "custom_power_up": { "id": "pu1", "title": "Flip", "bits": 100, "prompt": "Tell me what to do" }, "redeemed_at": "2026-12-25T10:00:00Z" }"""));
+        await WaitUntil(() => events.Any(e => e.Type == "channel-power-ups.custom-power-up-redemption") && events.Any(e => e.Type == "ads.upcoming-ad"));
+        await Task.Delay(400);
+
+        var list = events.ToList();
+        ShowEvent One(string type) => list.Single(e => e.Type == type);
+        var untimed = One("moderation.user-untimed-out");
+        Assert.Equal(("Alice", "mo"), (untimed.Actor!.DisplayName, (string)untimed.Data["createdByUsername"]!));
+        Assert.DoesNotContain(list, e => e.Type.Contains("timed-out") && !e.Type.Contains("untimed"));  // chat already raises timeouts
+        var added = One("moderation.blocked-terms-added");
+        Assert.Equal((2, "spoiler", "leak", false), ((int)added.Data["termCount"]!, (string)added.Data["term.0"]!, (string)added.Data["term.1"]!, (bool)added.Data["fromAutomod"]!));
+        Assert.Equal(("Mo", true), ((string)One("moderation.blocked-terms-deleted").Data["moderatorDisplayName"]!, (bool)One("moderation.blocked-terms-deleted").Data["fromAutomod"]!));
+        var shared = One("shared-chat.user-untimed-out");
+        Assert.Equal(("Bob", "pal"), (shared.Actor!.DisplayName, (string)shared.Data["sharedChat.sourceRoom"]!));
+        var whisper = One("chat.whispers");
+        Assert.Equal(("Carol", "are you live soon", "live"), (whisper.Actor!.DisplayName, (string)whisper.Data["rawInput"]!, (string)whisper.Data["input2"]!));
+        var power = One("channel-power-ups.custom-power-up-redemption");
+        Assert.Equal(("Dan", "Flip", 100, "do a flip"), (power.Actor!.DisplayName, (string)power.Data["powerUpTitle"]!, (int)power.Data["bits"]!, (string)power.Data["rawInput"]!));
+        // Upcoming Ad fires once for the 5 minute warning, not again on every poll.
+        var ad = One("ads.upcoming-ad");
+        Assert.Equal((5, 2, 90), ((int)ad.Data["minutes"]!, (int)ad.Data["snoozesLeft"]!, (int)ad.Data["adLength"]!));
+
+        Assert.All(list.Where(e => e.Type != "channel.viewer-count-update"), e => Assert.True(Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = e.Type, Source = "twitch" })?.Via == "twitch-eventsub", e.Type));
+    }
+
     /// <summary>Helix stand-in: accepts subscriptions, says the stream has 42 viewers.</summary>
     sealed class FakeHelix : HttpMessageHandler
     {
@@ -196,6 +251,7 @@ public class EventSubTests
         public List<string> Posts => PostsQueue.ToList();
         public ConcurrentQueue<(string, string)> HeadersQueue { get; } = new();
         public List<(string, string)> Headers => HeadersQueue.ToList();
+        public DateTimeOffset? NextAdAt { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -205,6 +261,9 @@ public class EventSubTests
                 PostsQueue.Enqueue(await request.Content!.ReadAsStringAsync(ct));
                 return new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StringContent("{}") };
             }
+            if (request.RequestUri!.AbsolutePath.EndsWith("/channels/ads"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                    $$"""{ "data": [ { "next_ad_at": {{NextAdAt?.ToUnixTimeSeconds() ?? 0}}, "duration": 90, "snooze_count": 2, "snooze_refresh_at": 0, "last_ad_at": 0, "preroll_free_time": 0 } ] }""") };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{ "data": [ { "viewer_count": 42 } ] }""") };
         }
     }
