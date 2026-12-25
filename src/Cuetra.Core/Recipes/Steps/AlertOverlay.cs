@@ -43,15 +43,20 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Sends an event to every page that uses /cuetra.js. Returns its number.</summary>
     public long Send(string name, object? data)
     {
+        long seq;
         lock (_gate)
         {
-            var seq = ++_seq;
+            seq = ++_seq;
             var json = JsonSerializer.Serialize(new { seq, @event = name, data, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
             _events.AddLast((seq, json));
             while (_events.Count > Kept) _events.RemoveFirst();
-            return seq;
         }
+        try { Sent?.Invoke(name, data); } catch { }
+        return seq;
     }
+
+    /// <summary>Raised for every event sent to pages, so WebSocket apps can hear them too (source Overlay).</summary>
+    public event Action<string, object?>? Sent;
 
     /// <summary>The events after <paramref name="after"/>, as a JSON array. A page that just opened (after = -1) gets none, only the current number.</summary>
     public string EventsAfter(long after)

@@ -920,6 +920,10 @@ public static class Catalog
             { Group = "Quick actions", Variables = clicked.Concat(new[] { "clickedEventType", "clickedEventSource" }).ToArray(), Shared = user };
         yield return new(global::Cuetra.Core.Tools.WebhookInbox.ReceivedType, "Core", "Webhook received", "Another app or service called one of your webhook addresses from Connections > Webhooks: Stream Deck, a script, Ko-fi, Patreon, IFTTT, Zapier. Pick one webhook or any. Its fields become variables, like %amount% or %data.from_name%.", TriggerKind.Event, global::Cuetra.Core.Tools.WebhookInbox.ReceivedType, global::Cuetra.Core.Tools.WebhookInbox.Source)
             { Variables = new[] { "webhookName", "webhookMethod", "webhookFrom", "webhookBody", "webhookQuery", "webhookContentType" } };
+        yield return new(global::Cuetra.Core.Hosting.WebSocketApi.ConnectedType, "Core", "WebSocket app connected", "An app connected to Cuetra's WebSocket server, like Stream Deck or a script.", TriggerKind.Event, global::Cuetra.Core.Hosting.WebSocketApi.ConnectedType, "cuetra")
+            { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
+        yield return new(global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "Core", "WebSocket app left", "An app disconnected from Cuetra's WebSocket server.", TriggerKind.Event, global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "cuetra")
+            { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         foreach (var t in SubathonTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)

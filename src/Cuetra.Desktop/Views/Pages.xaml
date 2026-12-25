@@ -4776,6 +4776,100 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- ===================== Connections > WebSocket server ===================== -->
+    <DataTemplate DataType="{x:Type vm:WebSocketPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="WebSocket server on" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="WebSocket server" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding State}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="Address for apps" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                        <TextBlock Text="Paste this into the app as its WebSocket server. It speaks the request format Streamer.bot documents, so tools made for it may work too: see docs/websocket.md for what Cuetra answers." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox IsReadOnly="True" Text="{Binding Address, Mode=OneWay}" FontFamily="Consolas" AutomationProperties.Name="WebSocket address" Margin="0,0,10,0" />
+                            <Button Grid.Column="1" Content="Copy" Command="{Binding CopyAddress}" Margin="0,0,24,0" />
+                            <TextBox Grid.Column="2" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Tag="8080" AutomationProperties.Name="Port" Margin="0,0,8,0" ToolTip="Port. Streamer.bot also uses 8080, so pick another if both run." />
+                            <Button Grid.Column="3" Content="Save port" Command="{Binding SavePort}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                <TextBlock Text="Who can connect" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Authentication}" VerticalAlignment="Center" AutomationProperties.Name="Ask for a password" />
+                        <Button DockPanel.Dock="Right" Content="{Binding PasswordButton}" Command="{Binding SetPassword}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Ask for a password" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding PasswordText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enforce}" VerticalAlignment="Center" AutomationProperties.Name="Password for everything" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Password for everything" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="On: apps need the password for every request. Off: only to send chat messages, the way Streamer.bot does by default." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Lan}" VerticalAlignment="Center" AutomationProperties.Name="Other PCs on your network" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Other PCs on your network" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="For a second streaming PC or a tablet. Needs a password. Windows may ask to allow Cuetra through the firewall." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock Text="Web pages from other sites can never connect, so a page you visit cannot drive Cuetra." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+                <TextBlock Text="{Binding ClientsTitle}" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+                <ItemsControl ItemsSource="{Binding Clients}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <TextBlock Text="{Binding}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="What apps can do" Style="{StaticResource SectionTitle}" Margin="0,18,0,4" />
+                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                           Text="List and run recipes (GetActions, DoAction with args as variables), fire custom events (ExecuteCodeTrigger), hear events as they happen (Subscribe: Twitch, YouTube, Kick, Cuetra, and Overlay for every Send to overlay step), read global variables, commands, chatters and credits, and send chat (SendMessage). The WebSocket app connected and WebSocket app left triggers run recipes too." />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WebSocketPasswordDialog}">
+        <StackPanel>
+            <TextBlock Text="Password" Style="{StaticResource FieldLabel}" />
+            <PasswordBox views:SecretInput.Enabled="True" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="WebSocket password" />
+            <TextBlock Text="At least 6 characters. Give the same password to the app. It is saved encrypted on this PC and never shown again." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:IncomingWebhookDialog}">
         <StackPanel>
             <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />

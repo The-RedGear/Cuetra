@@ -24,6 +24,7 @@ public sealed class ShowHost : IAsyncDisposable
     public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true)
     {
         Paths = paths.EnsureCreated();
+        Time = time ?? TimeProvider.System;
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
         Bus = new EventBus(Activity);
         Chat = new ChatHub(Bus, Activity);
@@ -79,6 +80,8 @@ public sealed class ShowHost : IAsyncDisposable
         WatchScripts();
         WireCuetraEvents();
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
+        WebSocket = new WebSocketApi(this);
+        if (writeLogFiles) _ = WebSocket.StartAsync();
         _ = PublishCuetraAsync("cuetra-started", null);
     }
 
@@ -162,6 +165,12 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>The Cloudflare quick tunnel Cuetra can start for public webhooks.</summary>
     public Tools.WebhookTunnel Tunnel { get; }
+
+    /// <summary>The WebSocket server for Stream Deck and other apps. Off until turned on.</summary>
+    public WebSocketApi WebSocket { get; }
+
+    /// <summary>The clock everything uses; a test clock in tests.</summary>
+    public TimeProvider Time { get; }
     public ObsControl Meld { get; } = new();
     public ObsControl Obs { get; } = new();
     public SoundControl Sound { get; } = new();
@@ -407,6 +416,7 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         WatchTime.Dispose();
         CreditsOutputs.Dispose();
+        await WebSocket.DisposeAsync().ConfigureAwait(false);
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
