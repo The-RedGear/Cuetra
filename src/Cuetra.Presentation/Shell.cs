@@ -325,6 +325,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
         var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
         var discordNode = new NavNode("Discord", Glyphs.Chat, new DiscordPage(session.Host, ui));
+        var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
         YouTube = new YouTubePage(session, ui);
         var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube);
         Kick = new KickPage(session, ui);
@@ -348,6 +349,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
             new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
             new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
+            new HubItem(Glyphs.Link, "Webhooks", "Let Stream Deck, scripts, Ko-fi, Patreon, IFTTT or Zapier start your recipes.", webhooksNode),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
@@ -362,7 +364,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, creditsNode, firstWordsNode, spamNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode, webhooksNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
@@ -436,8 +438,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(ServicesTitle, Glyphs.Ai, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
             new ConnectionItem(ServicesTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
             new ConnectionItem(ServicesTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
+            new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
         }, RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
         session.Host.Discord.Changed += () => ui.Post(CheckServices);
+        session.Host.Webhooks.Changed += () => ui.Post(CheckServices);
+        session.Host.Tunnel.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         CheckServices();
     }
@@ -453,6 +458,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>Discord: ready once a webhook has its address, off with none.</summary>
     public PlatformStatus DiscordStatus { get; } = new("Discord");
 
+    /// <summary>Incoming webhooks: listening, and whether public ones can be reached.</summary>
+    public PlatformStatus WebhooksStatus { get; } = new("Webhooks");
+
     void CheckServices()
     {
         var url = _s.Host.Overlay.Url;
@@ -463,6 +471,12 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (hooks.Count == 0) DiscordStatus.SetOff();
         else if (ready < hooks.Count) DiscordStatus.SetProblem($"{hooks.Count - ready} webhook{(hooks.Count - ready == 1 ? " is" : "s are")} missing an address. Open Discord and press Edit.", Plural(hooks.Count, "webhook"));
         else DiscordStatus.SetConnected(Plural(hooks.Count, "webhook"));
+        var incoming = _s.Host.Webhooks.All;
+        if (incoming.Count == 0) WebhooksStatus.SetOff();
+        else if (_s.Host.Webhooks.Broken) WebhooksStatus.SetProblem("Connections/webhooks.json could not be read. Open Webhooks.");
+        else if (incoming.Any(h => h.Public && h.Enabled) && _s.Host.Webhooks.PublicBase is null)
+            WebhooksStatus.SetProblem(_s.Host.Webhooks.StartTunnel ? "The tunnel is not up, so online services cannot reach you. Open Webhooks." : "Public webhooks need a tunnel. Open Webhooks.", Plural(incoming.Count, "webhook"));
+        else WebhooksStatus.SetConnected(Plural(incoming.Count, "webhook") + (_s.Host.Webhooks.PublicBase is null ? ", this PC" : ", this PC and online"));
         Connections?.Update();
     }
 

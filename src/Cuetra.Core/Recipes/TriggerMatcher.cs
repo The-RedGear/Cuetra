@@ -44,6 +44,9 @@ internal static class TriggerMatcher
                 // A custom event trigger listens for one name, from Fire custom event.
                 if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
                     && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A Webhook received trigger can listen for one webhook, by its name.
+                if (string.Equals(trigger.Type, Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } hook && hook.Trim() != "*"
+                    && !string.Equals(hook.Trim(), ev.Data.GetValueOrDefault(Tools.WebhookInbox.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
                 if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)

@@ -3709,7 +3709,7 @@
             </StackPanel>
 
             <StackPanel Visibility="{Binding IsCustomEvent, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
-                <TextBlock Text="Event name, from Fire custom event (empty for any)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBlock Text="{Binding EventNameLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <TextBox Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
             </StackPanel>
 
@@ -4662,6 +4662,127 @@
             <TextBlock Text="Webhook address" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
             <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="Webhook address" />
             <TextBlock Text="{Binding AddressHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- ===================== Connections > Webhooks ===================== -->
+    <DataTemplate DataType="{x:Type vm:WebhooksPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Background="{DynamicResource WarnSoftBrush}" CornerRadius="6" Padding="14,10" Margin="0,0,0,12"
+                        Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="13" />
+                </Border>
+
+                <DockPanel Margin="0,8,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewWebhook}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New webhook" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Your webhooks" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="{Binding LocalDoor}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="Start a recipe with the Webhook received trigger and pick the webhook. Whatever the call sends becomes variables, like %amount% or %from_name%. Each address has a secret key in it, so keep it off stream. Right-click a webhook for more."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No webhooks yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Press New webhook, name it after what will call it (like Ko-fi or Stream Deck), and copy its address." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Webhooks}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Webhook on" ToolTip="On: calls start recipes. Off: calls are turned away." />
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Received}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Masked}" Style="{StaticResource RowText}" FontFamily="Consolas" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Fields}" Visibility="{Binding Fields, Converter={StaticResource NullToCollapsed}}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                       Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Content="Copy address" Command="{Binding CopyLocal}" Margin="0,0,8,0" ToolTip="For Stream Deck, scripts and other apps on this PC" />
+                                        <Button Content="Copy public address" Command="{Binding CopyPublic}" Margin="0,0,8,0" ToolTip="For online services, through your tunnel" />
+                                        <Button Content="Send test" Command="{Binding Test}" Margin="0,0,16,0" />
+                                        <CheckBox Content="Public: online services can call it" IsChecked="{Binding Public}" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Public" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="From the internet" Style="{StaticResource SectionTitle}" Margin="0,22,0,4" />
+                <TextBlock Text="Online services like Ko-fi, Patreon, Fourthwall, IFTTT and Zapier cannot reach your PC by themselves. A tunnel gives your webhooks a public address. It only ever shows them your webhooks marked Public: not your overlays or anything else."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource Panel}" Padding="16,12" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding PublicState}" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
+                </Border>
+
+                <Border Style="{StaticResource SettingRow}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{Binding TunnelButton}" Command="{Binding ToggleTunnel}" VerticalAlignment="Center" MinWidth="110" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Free Cloudflare quick tunnel" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding TunnelState}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                <TextBlock Text="No account needed. Its address changes each time it starts, so paste public addresses again after a restart." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0" Visibility="{Binding TunnelMissing, Converter={StaticResource BoolToVisible}}">
+                            <Button DockPanel.Dock="Right" Content="Copy command" Command="{Binding CopyInstall}" VerticalAlignment="Center" />
+                            <TextBlock Text="Install cloudflared once: winget install Cloudflare.cloudflared" Style="{StaticResource RowText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        </DockPanel>
+                        <CheckBox Content="Start the tunnel when Cuetra starts" IsChecked="{Binding StartTunnel}" Margin="0,10,0,0" AutomationProperties.Name="Start the tunnel when Cuetra starts" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingRow}">
+                    <StackPanel>
+                        <TextBlock Text="Your own tunnel" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Want an address that stays the same? Point a Cloudflare named tunnel, ngrok, Tailscale Funnel or similar at the address above, then paste its public address here." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding PublicText, UpdateSourceTrigger=PropertyChanged}" Tag="https://cuetra.example.com" Margin="0,0,10,0" AutomationProperties.Name="Your own tunnel's address" />
+                            <Button Grid.Column="1" Content="Save" Command="{Binding SavePublic}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                <TextBlock Text="Sending to a webhook" Style="{StaticResource SectionTitle}" Margin="0,22,0,4" />
+                <TextBlock Text="To call another service's webhook from a recipe, use the Fetch URL step with method POST and a JSON body, or Post to Discord for Discord channels."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:IncomingWebhookDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Webhook name" MaxLength="40" />
+            <TextBlock Text="Name it after what calls it, like Ko-fi or Stream Deck. The Webhook received trigger picks it by this name." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+            <CheckBox Content="Public: online services can call it through a tunnel" IsChecked="{Binding Public}" Margin="0,12,0,0"
+                      Visibility="{Binding IsNew, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>
     </DataTemplate>
 

@@ -31,6 +31,11 @@ public sealed class ShowHost : IAsyncDisposable
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
         Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
+        Webhooks = new Tools.WebhookInbox(Paths, Secrets, Bus, Activity, time);
+        // Tests (no log files) take any free port, so many hosts can run at once.
+        WebhookServer = new global::Cuetra.Core.Tools.WebhookServer(Webhooks, Activity, writeLogFiles ? global::Cuetra.Core.Tools.WebhookServer.DefaultPort : 0);
+        Tunnel = new global::Cuetra.Core.Tools.WebhookTunnel(Webhooks, Activity);
+        if (writeLogFiles && Webhooks.StartTunnel) Tunnel.Start(WebhookServer.Port);
         Groups = new ViewerGroups(Paths.Groups, Activity);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
@@ -148,6 +153,15 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>Discord webhooks saved on Connections > Discord, for the Post to Discord step.</summary>
     public Tools.DiscordWebhooks Discord { get; }
+
+    /// <summary>Incoming webhooks: addresses other apps and services call to run recipes. Connections/webhooks.json, keys in SecretStore.</summary>
+    public Tools.WebhookInbox Webhooks { get; }
+
+    /// <summary>The local door webhooks come in by, the only thing a tunnel should point at.</summary>
+    public Tools.WebhookServer WebhookServer { get; }
+
+    /// <summary>The Cloudflare quick tunnel Cuetra can start for public webhooks.</summary>
+    public Tools.WebhookTunnel Tunnel { get; }
     public ObsControl Meld { get; } = new();
     public ObsControl Obs { get; } = new();
     public SoundControl Sound { get; } = new();
@@ -393,6 +407,8 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         WatchTime.Dispose();
         CreditsOutputs.Dispose();
+        Tunnel.Dispose();
+        WebhookServer.Dispose();
         Credits.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
