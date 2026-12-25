@@ -33,11 +33,12 @@ public sealed class ShowHost : IAsyncDisposable
         Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
         Groups = new ViewerGroups(Paths.Groups, Activity);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
+        Quotes = new Tools.QuoteBook(Paths.Services, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -121,7 +122,14 @@ public sealed class ShowHost : IAsyncDisposable
             if (login is not null) { data["group.user.count"] = 1; data["group.user0.userName"] = login; data["group.user0.user"] = login; }
             _ = PublishCuetraAsync("groups." + what, data);
         };
+        Quotes.QuoteEvent += (what, quote) => _ = PublishCuetraAsync(what == "added" ? "quotes.quote-added" : "quotes.show-quote", QuoteData(quote));
     }
+
+    static Dictionary<string, object?> QuoteData(Tools.Quote q) => new()
+    {
+        ["quote"] = q.Text, ["quoteId"] = q.Id, ["quoteUser"] = q.AddedBy, ["quoteGame"] = q.Game,
+        ["quoteTime"] = q.AddedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+    };
 
     internal Task PublishCuetraAsync(string type, Dictionary<string, object?>? data) =>
         Bus.PublishAsync(new ShowEvent { Source = "cuetra", Type = type, Data = data ?? new() });
@@ -170,6 +178,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Rewards.RewardService Rewards { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
+    /// <summary>The channel's quotes, for the quote steps.</summary>
+    public Tools.QuoteBook Quotes { get; }
     /// <summary>Picks, votes, scoreboards and Send to overlay behind the building block steps.</summary>
     public Tools.ShowKit Kit { get; }
     /// <summary>Timers on browser sources (/timer, the timer event) and in Overlays/Text files for OBS.</summary>

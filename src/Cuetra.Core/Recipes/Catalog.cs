@@ -243,6 +243,10 @@ public static class Catalog
         ("score.get", "Giveaways and lists", "Scoreboards"),
         ("score.top", "Giveaways and lists", "Scoreboards"),
         ("score.reset", "Giveaways and lists", "Scoreboards"),
+        ("quote.add", "Giveaways and lists", "Quotes"),
+        ("quote.get", "Giveaways and lists", "Quotes"),
+        ("quote.delete", "Giveaways and lists", "Quotes"),
+        ("quote.count", "Giveaways and lists", "Quotes"),
 
         ("twitch.title", "Twitch", "Channel"),
         ("twitch.category", "Twitch", "Channel"),
@@ -848,6 +852,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.QuoteStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))

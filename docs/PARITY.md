@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 162 | 3 | 256 |
-| Triggers that fire from the real platform | 439 | 151 | | 288 (simulate only) |
+| Sub-actions (steps) | 421 | 166 | 3 | 252 |
+| Triggers that fire from the real platform | 439 | 153 | | 286 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 57, Part 2, No 16
+### Core (75): Yes 61, Part 2, No 12
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -84,7 +84,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Points | User (add, remove, get) | Yes, `points.add`, `points.remove`, `points.get`, `points.spend` |
 | | Leaderboards | Yes, `points.top` |
 | | Admin, Bulk, Groups (3) | No |
-| Quotes | Add, Delete, Get, Get Count (4) | No (no quotes at all yet) |
+| Quotes | Add, Delete, Get, Get Count (4) | Yes, `quote.add`, `quote.delete`, `quote.get` (number, random or words), `quote.count` (QuoteTests). No Quotes page yet |
 | Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
 | | Play Sound From Folder | Yes, `sound.folder` (shuffle, random or in order) |
@@ -239,13 +239,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 12 | 33 |
+| Cuetra (core) | 14 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **151** | **439** |
+| **All** | **153** | **439** |
 
 ## Features and settings
 
@@ -264,7 +264,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
 | Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |
 | Credits | Event recording, users present, top cheers and points, auto reset | No |
-| Quotes | Quote commands and steps | No |
+| Quotes | Quote commands and steps | Part: the four steps and the Quote Added and Quote Shown triggers. No: a Quotes page to browse and edit them, a starter !quote recipe |
 | Timers | Interval, random interval, chat lines needed | Yes (countdowns, schedules, repeat). No: random interval, chat lines needed |
 | Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
 | First Words | Auto reset, reset step | Yes (service page). No: auto reset after hours, step |

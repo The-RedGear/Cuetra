@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, SpeechControl? speech = null, TwitchControl? twitch = null, PlatformControl? youtube = null, PlatformControl? kick = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, SpeechControl? speech = null, TwitchControl? twitch = null, PlatformControl? youtube = null, PlatformControl? kick = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null, Tools.QuoteBook? quotes = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -50,6 +50,7 @@ public sealed class StepRegistry
         r.Register(new FileExistsStep(paths));
         foreach (var h in SwitchSteps.All(switches)) r.Register(h);
         foreach (var info in CoreStep.Definitions) r.Register(new CoreStep(info, switches));
+        foreach (var info in QuoteStep.Definitions) r.Register(new QuoteStep(info, quotes));
         foreach (var h in RewardSteps.All(rewards)) r.Register(h);
         return r;
     }
