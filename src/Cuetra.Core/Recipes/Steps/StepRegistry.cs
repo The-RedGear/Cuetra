@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -45,6 +45,7 @@ public sealed class StepRegistry
         r.Register(new FileReadStep(paths));
         r.Register(new FileWriteStep(paths));
         r.Register(new FileExistsStep(paths));
+        foreach (var h in SwitchSteps.All(switches)) r.Register(h);
         return r;
     }
 

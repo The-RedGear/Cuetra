@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 87 | 6 | 328 |
+| Sub-actions (steps) | 421 | 96 | 5 | 320 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 30, Part 5, No 40
+### Core (75): Yes 39, Part 4, No 32
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -38,23 +38,23 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Force Next Action | No |
 | | Force Random Action | No |
 | | Get Queue Pending Count | No |
-| | Get Queue State | No |
+| | Get Queue State | Yes, `queue.if` (SwitchStepTests) |
 | | Set Action Queue Blocking State | No (set in `_queues.json` only) |
-| | Set Action Queue Pause State | Part (right-click a queue; no step) |
+| | Set Action Queue Pause State | Yes, `queue.state` pause, resume or toggle, and right-click a queue |
 | | Shuffle Actions In Queue | No |
 | Actions | Get Action Group State | No |
-| | Get Action State | No |
+| | Get Action State | Yes, `recipe.if` |
 | | Run Action | Yes, `run` |
-| | Set Action Group State | No |
-| | Set Action State | No |
+| | Set Action Group State | Yes, `recipe.group.state` |
+| | Set Action State | Yes, `recipe.state` (saved, lasts after a restart) |
 | | Set Sub-Action State | No |
 | | Set Sub-Action Weight | No (weights exist for Random recipes; no step) |
 | Arguments | Set Argument | Yes, `set` |
 | Commands | Get Command Group State | No |
-| | Get Command State | No |
+| | Get Command State | Yes, `command.if` |
 | | Get Commands | No |
-| | Set Command Group State | No |
-| | Set Command State | No |
+| | Set Command Group State | Yes, `command.group.state` |
+| | Set Command State | Yes, `command.state` (by command or alias) |
 | C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
 | | Execute C# Method | No |
 | File I/O | File Exists | Yes, `file.exists` (FileStepTests) |
@@ -95,7 +95,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Toast Notification | Yes, `notify.show` (NotifyStepTests, desktop app only) |
 | Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset`. Cuetra also has `timer.add`, `timer.set` and `timer.create` |
 | Triggers | Custom Event Trigger | Yes, `event.fire` with the Custom event trigger (CustomEventTests) |
-| | Set Trigger State | No |
+| | Set Trigger State | Yes, `trigger.state` (by number, command or name) |
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
@@ -266,7 +266,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL and file read and write: done.) Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

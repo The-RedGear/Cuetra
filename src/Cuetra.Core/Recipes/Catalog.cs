@@ -90,6 +90,8 @@ public sealed record TriggerInfo(string Id, string Category, string Title, strin
 /// </summary>
 public static class Catalog
 {
+    static readonly string[] OnOff = { "on", "off", "toggle" };
+
     const string FileHelp = "A full path like C:\\Stream\\raids.txt, or a name like raids.txt for UserData\\Files. Keep viewer text out of paths.";
 
     public static readonly IReadOnlyList<string> IfOps = new[]
@@ -131,6 +133,16 @@ public static class Catalog
         ("event.fire", "Flow", null),
         ("stop", "Flow", null),
         ("log", "Flow", null),
+
+        ("recipe.state", "On and off", null),
+        ("recipe.group.state", "On and off", null),
+        ("trigger.state", "On and off", null),
+        ("command.state", "On and off", null),
+        ("command.group.state", "On and off", null),
+        ("queue.state", "On and off", null),
+        ("recipe.if", "On and off", null),
+        ("command.if", "On and off", null),
+        ("queue.if", "On and off", null),
 
         ("set", "Variables", "Run variables"),
         ("variable.append", "Variables", "Run variables"),
@@ -424,6 +436,49 @@ public static class Catalog
         {
             new("path", "File or folder", ArgKind.Text, true, FileHelp),
             new("kind", "Look for", ArgKind.Choice, Default: "file or folder", Choices: new[] { "file or folder", "file", "folder" }),
+        }, StepChildren.ThenElse),
+        new("recipe.state", "Recipes", "Turn recipe on or off", "Turns a recipe on or off, like the switch on the Recipes page. It stays that way after a restart. A run already going finishes. Sets %recipeEnabled%.", new ArgSpec[]
+        {
+            new("recipe", "Recipe", ArgKind.Recipe, true),
+            new("turn", "Turn", ArgKind.Choice, Default: "off", Choices: OnOff),
+        }),
+        new("recipe.group.state", "Recipes", "Turn recipe group on or off", "Turns every recipe in a group on or off at once. Toggle turns them all off when any is on. Sets %recipeCount%.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Text, true, "The group name from the Recipes page, like Games."),
+            new("turn", "Turn", ArgKind.Choice, Default: "off", Choices: OnOff),
+        }),
+        new("trigger.state", "Recipes", "Turn trigger on or off", "Turns one trigger of a recipe on or off, and keeps the rest. Sets %triggerEnabled%.", new ArgSpec[]
+        {
+            new("recipe", "Recipe", ArgKind.Recipe, true),
+            new("trigger", "Trigger", ArgKind.Text, true, "Its number in the recipe (1 is the first), its command like !hello, or its name."),
+            new("turn", "Turn", ArgKind.Choice, Default: "off", Choices: OnOff),
+        }),
+        new("command.state", "Recipes", "Turn command on or off", "Turns a chat command on or off wherever it is, by what viewers type. Sets %commandEnabled%.", new ArgSpec[]
+        {
+            new("command", "Command", ArgKind.Text, true, "As typed in chat, like !hello. Aliases work too."),
+            new("turn", "Turn", ArgKind.Choice, Default: "off", Choices: OnOff),
+        }),
+        new("command.group.state", "Recipes", "Turn command group on or off", "Turns every command in a group from the Commands page on or off, like all game commands when you switch games. Sets %commandCount%.", new ArgSpec[]
+        {
+            new("group", "Group", ArgKind.Text, true, "The group name from the Commands page."),
+            new("turn", "Turn", ArgKind.Choice, Default: "off", Choices: OnOff),
+        }),
+        new("queue.state", "Recipes", "Pause or resume queue", "Pauses a queue, so its recipes wait, or lets it go again. Recipes set to Always Run still run. Sets %queuePaused%.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+            new("action", "Action", ArgKind.Choice, Default: "pause", Choices: new[] { "pause", "resume", "toggle" }),
+        }),
+        new("recipe.if", "Recipes", "If recipe is on", "Runs one set of steps when the recipe is on, another when it is off.", new ArgSpec[]
+        {
+            new("recipe", "Recipe", ArgKind.Recipe, true),
+        }, StepChildren.ThenElse),
+        new("command.if", "Recipes", "If command is on", "Runs one set of steps when the command (and its recipe) is on, another when it is off.", new ArgSpec[]
+        {
+            new("command", "Command", ArgKind.Text, true, "As typed in chat, like !hello."),
+        }, StepChildren.ThenElse),
+        new("queue.if", "Recipes", "If queue is paused", "Runs one set of steps when the queue is paused, another when it is running. Sets %queuePaused%.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true),
         }, StepChildren.ThenElse),
         new("loop.break", "Logic", "Break loop", "Leaves the nearest While, Repeat or For each and carries on after it.", Array.Empty<ArgSpec>()),
         new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),

@@ -325,6 +325,20 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `file.write` | `path`, `text`, `mode` (`add a line`, the default, `add text` or `replace`, which writes through a temporary file so the file is never half written), `createFolders` (default true). Simulated runs write nothing | `%filePath%` |
 | `file.exists` | `path`, `kind` (`file or folder`, `file`, `folder`), `then` and `else` | `%fileExists%`, `%folderExists%` |
 
+### On and off
+
+Changes are saved like the switches on the Recipes and Commands pages, so they last after a restart, and simulated runs change nothing. A run that is already going finishes.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `recipe.state` | `recipe` (id or name), `turn` (`on`, `off`, `toggle`) | `%recipeEnabled%` |
+| `recipe.group.state` | `group`, `turn` (toggle turns them all off when any is on) | `%recipeCount%` |
+| `trigger.state` | `recipe`, `trigger` (number, 1 is the first, its command, or its name), `turn` | `%triggerEnabled%` |
+| `command.state` | `command` (as typed, aliases work), `turn` | `%commandEnabled%`, `%commandCount%` |
+| `command.group.state` | `group` (from the Commands page), `turn` | `%commandEnabled%`, `%commandCount%` |
+| `queue.state` | `queue`, `action` (`pause`, `resume`, `toggle`). Always Run recipes still run on a paused queue | `%queuePaused%` |
+| `recipe.if`, `command.if`, `queue.if` | `recipe`, `command` or `queue`, then `then` and `else`. A command counts as on when it and its recipe are both on | `%recipeEnabled%`, `%commandEnabled%`, `%queuePaused%` |
+
 Paths for the file steps are a full local path, or a name alone, which goes in `UserData/Files`. Inside UserData, recipes write only to `Files` and `Overlays`, and nothing reads `Secrets`. Network paths are refused.
 
 ### This PC
