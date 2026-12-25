@@ -255,6 +255,7 @@ public static class Catalog
 
         ("code.python", "Code", null),
         ("code.csharp", "Code", null),
+        ("code.program", "Code", null),
     ];
 
     /// <summary>The area steps go to when Places forgets them. A test keeps it empty.</summary>
@@ -611,7 +612,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
-     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).ToArray();
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

@@ -12,6 +12,9 @@ public static class CodeSteps
 {
     public static bool IsCode(string? kind) => kind?.StartsWith("code.", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>Code steps written in the code editor. Run program is a code step too, but has plain settings.</summary>
+    public static bool UsesCodeEditor(string? kind) => IsCode(kind) && !string.Equals(kind, ProgramStep.KindName, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True when any step, at any depth, runs code.</summary>
     public static bool Contain(IEnumerable<Step>? steps) =>
         steps?.Any(s => IsCode(s.Kind) || Contain(s.Then) || Contain(s.Else) || Contain(s.Steps)) == true;

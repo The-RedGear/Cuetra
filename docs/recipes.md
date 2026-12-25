@@ -314,6 +314,7 @@ These act on your own channel as the streamer account you signed in with on Conn
 |---|---|---|
 | `code.python` | `code` (run as written, never filled in with %variables%), optional `timeout` in seconds (default 10, up to 600) | whatever the code puts in `args` |
 | `code.csharp` | the same, in C# | whatever the code puts in `args` |
+| `code.program` | `program` (a full path, or a program on PATH like `powershell`), `arguments` (%variables% work; viewer text goes in as it is, so never hand `%rawInput%` to a shell), `folder` (start in), `wait` (default true), `timeout` in seconds when waiting (default 10, up to 600), `failOnError` (default true: a non-zero exit code stops the recipe with the program's first error line), `hidden` (default true). Simulated runs start nothing. Imported recipes with it are turned off until you read them, like the other code steps | `%programOutput%`, `%programError%`, `%programExitCode%` (when waiting) |
 
 See [scripting.md](scripting.md) for what code can do and how errors show.
 

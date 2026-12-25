@@ -28,6 +28,7 @@ public sealed class StepRegistry
         foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
         r.Register(new Scripting.PythonStep());
         r.Register(new Scripting.CSharpStep());
+        r.Register(new Scripting.ProgramStep());
         r.Register(new AiReplyStep(ai));
         foreach (var h in AiSteps.All(ai)) r.Register(h);
         foreach (var h in GroupSteps.All(groups)) r.Register(h);

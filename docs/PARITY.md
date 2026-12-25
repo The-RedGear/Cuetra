@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 72 | 6 | 343 |
+| Sub-actions (steps) | 421 | 73 | 6 | 342 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 15, Part 5, No 55
+### Core (75): Yes 16, Part 5, No 54
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -91,7 +91,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
 | | Stop Sound Playback | Yes, `sound.stop` |
 | System | Keyboard Press | No |
-| | Run a Program | No |
+| | Run a Program | Yes, `code.program` (ProgramStepTests) |
 | | Toast Notification | No |
 | Timers | Set Timer State | Yes, `timer.start`, `timer.pause`, `timer.reset`. Cuetra also has `timer.add`, `timer.set` and `timer.create` |
 | Triggers | Custom Event Trigger | Yes, `event.fire` with the Custom event trigger (CustomEventTests) |
@@ -266,7 +266,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast. (Custom events and Discord webhook: done.) Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Keyboard Press, Toast. (Custom events, Discord webhook and Run a Program: done.) Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

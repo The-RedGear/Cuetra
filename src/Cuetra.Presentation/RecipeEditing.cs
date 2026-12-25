@@ -551,7 +551,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         if (info.Children == StepChildren.Inside) step.Steps = new();
 
         // Steps with nothing to fill in go straight in; the rest open their editor first.
-        if (Cuetra.Core.Recipes.Scripting.CodeSteps.IsCode(info.Kind))
+        if (Cuetra.Core.Recipes.Scripting.CodeSteps.UsesCodeEditor(info.Kind))
         {
             if (OpenCodeEditor(info, step, into, index, isNew: true))
             {
@@ -575,7 +575,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     internal void EditStep(StepItem item)
     {
         if (item.Step is not { } step || Selected is null) return;
-        if (Cuetra.Core.Recipes.Scripting.CodeSteps.IsCode(step.Kind) && Catalog.Step(step.Kind) is { } codeInfo)
+        if (Cuetra.Core.Recipes.Scripting.CodeSteps.UsesCodeEditor(step.Kind) && Catalog.Step(step.Kind) is { } codeInfo)
         {
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
             return;
