@@ -78,6 +78,12 @@ public partial class App : Application
             await Views.UiAudit.DialogsAsync(shell, _session, _services, dialogAudit);
             return;
         }
+        // --ui-audit-connections folder: the top bar's Connections menu, open, with sample statuses. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-connections") is { } connAudit)
+        {
+            await Views.UiAudit.ConnectionsAsync(window, shell, _session, connAudit);
+            return;
+        }
         // --ui-audit-chat folder: the Chat window with sample chat, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-chat") is { } chatAudit)
         {

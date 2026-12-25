@@ -13,6 +13,7 @@
             <BooleanToVisibilityConverter x:Key="BoolToVisible" />
             <local:InverseBoolToVisibleConverter x:Key="InverseBoolToVisible" />
             <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
+            <local:NotConverter x:Key="Not" />
             <local:SearchWidthConverter x:Key="SearchWidth" />
             <local:HexToBrushConverter x:Key="HexToBrush" />
             <local:IndexToBoolConverter x:Key="IndexToBool" />

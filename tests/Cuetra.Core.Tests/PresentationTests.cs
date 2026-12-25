@@ -266,18 +266,58 @@ public class PresentationTests
     }
 
     [Fact]
-    public async Task Top_bar_shows_a_dot_per_platform_in_use_and_live_only_with_an_app()
+    public async Task Connections_menu_lists_only_what_you_use_and_opens_its_page()
     {
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Twitch" }, shell.StatusDots.Select(s => s.Title));
+            var menu = shell.Connections;
+            Assert.True(menu.IsEmpty);   // nothing signed in or added: nothing listed
+            Assert.Equal("None", menu.Count);
+            Assert.Equal("idle", menu.Level);
+            Assert.Equal("Nothing connected yet", menu.Summary);
             Assert.Null(shell.LiveText);
+
             session.Meld.AddConnection(new ConnectionProfile { Name = "Meld Studio", Port = 1, AutoConnect = false }, null);
-            Assert.Equal(new[] { "Twitch", "Meld Studio" }, shell.StatusDots.Select(s => s.Title));
-            shell.Navigate.Execute(shell.StatusDots[1].Target);
+            Assert.Equal(new[] { "Meld Studio" }, menu.Items.Select(i => i.Title));
+            Assert.True(menu.Items[0].ShowGroup);
+            Assert.Equal("Stream apps", menu.Items[0].Group);
+            Assert.Equal("0 of 1", menu.Count);
+            Assert.Equal("warn", menu.Level);
+            Assert.Equal("Not connected right now", menu.Items[0].Line);
+
+            menu.IsOpen = true;
+            menu.Open.Execute(menu.Items[0]);
+            Assert.False(menu.IsOpen);
             Assert.Same(session.Meld, shell.Current);
             Assert.Null(shell.LiveText); // added but not connected: Cuetra cannot know
+
+            menu.OpenAll.Execute(null);
+            Assert.Equal("Connections", shell.Current?.Title);
+        }
+    }
+
+    [Fact]
+    public async Task Refresh_reconnects_only_what_is_switched_on()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var menu = shell.Connections;
+            await menu.Refresh.ExecuteAsync();
+            Assert.Equal("Nothing to refresh yet", menu.Note);
+
+            session.Meld.AddConnection(new ConnectionProfile { Name = "Meld Studio", Port = 1, AutoConnect = false }, null);
+            Assert.Empty(await shell.RefreshConnectionsAsync());   // added but switched off: left alone
+
+            session.Obs.AddConnection(new ConnectionProfile { Name = "OBS Studio", Port = 1, AutoConnect = true }, null);
+            Assert.Equal(new[] { "OBS Studio" }, await shell.RefreshConnectionsAsync());
+            Assert.Equal(new[] { "OBS Studio", "Meld Studio" }, menu.Items.Select(i => i.Title));
+            Assert.True(menu.Items[0].ShowGroup);
+            Assert.False(menu.Items[1].ShowGroup);   // one heading per group
+            await menu.Refresh.ExecuteAsync();
+            Assert.StartsWith("Refreshed at", menu.Note);
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message.StartsWith("Refreshed OBS Studio"));
         }
     }
 

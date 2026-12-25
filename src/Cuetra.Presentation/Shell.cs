@@ -420,6 +420,78 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         YouTube.Status.StatusChanged += () => ui.Post(UpdateConnection);
         Kick.Status.StatusChanged += () => ui.Post(UpdateConnection);
         UpdateConnection();
+
+        Connections = new ConnectionsMenu(new[]
+        {
+            new ConnectionItem(PlatformsTitle, Glyphs.Twitch, "T", "#9146FF", TwitchStatus, twitchNode,
+                () => TwitchStatus.IsOn || session.Twitch.Streamer is not null || session.Twitch.Bot is not null),
+            new ConnectionItem(PlatformsTitle, Glyphs.Live, "Y", "#E62117", YouTube.Status, youTubeNode, () => YouTube.Status.IsOn),
+            new ConnectionItem(PlatformsTitle, Glyphs.Chat, "K", "#287A10", Kick.Status, kickNode, () => Kick.Status.IsOn),
+            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
+            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
+            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
+            new ConnectionItem(ServicesTitle, Glyphs.Ai, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
+            new ConnectionItem(ServicesTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
+            new ConnectionItem(ServicesTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
+        }, RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
+        session.Host.Discord.Changed += () => ui.Post(CheckServices);
+        session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
+        CheckServices();
+    }
+
+    const string StreamAppsTitle = "Stream apps";
+
+    /// <summary>The top bar's Connections button and menu.</summary>
+    public ConnectionsMenu Connections { get; }
+
+    /// <summary>The browser alerts server: running at its address while Cuetra runs.</summary>
+    public PlatformStatus AlertsStatus { get; } = new("Browser alerts");
+
+    /// <summary>Discord: ready once a webhook has its address, off with none.</summary>
+    public PlatformStatus DiscordStatus { get; } = new("Discord");
+
+    void CheckServices()
+    {
+        var url = _s.Host.Overlay.Url;
+        if (string.IsNullOrEmpty(url)) AlertsStatus.SetProblem("The browser alerts server did not start. Restart Cuetra.");
+        else AlertsStatus.SetConnected(_s.Host.Overlay.HasListeners ? "A browser source is showing alerts" : url);
+        var hooks = _s.Host.Discord.All;
+        var ready = hooks.Count(h => _s.Host.Discord.HasAddress(h.Name));
+        if (hooks.Count == 0) DiscordStatus.SetOff();
+        else if (ready < hooks.Count) DiscordStatus.SetProblem($"{hooks.Count - ready} webhook{(hooks.Count - ready == 1 ? " is" : "s are")} missing an address. Open Discord and press Edit.", Plural(hooks.Count, "webhook"));
+        else DiscordStatus.SetConnected(Plural(hooks.Count, "webhook"));
+        Connections?.Update();
+    }
+
+    static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+
+    /// <summary>
+    /// Refresh in the top bar: reconnects every connection that is switched on, one after another,
+    /// and leaves alone what is off. A failure shows on that connection and in Activity. Returns what it refreshed.
+    /// </summary>
+    internal async Task<IReadOnlyList<string>> RefreshConnectionsAsync()
+    {
+        var done = new List<string>();
+        async Task Try(string name, PlatformStatus status, Func<Task> run)
+        {
+            done.Add(name);
+            try { await run(); }
+            catch (Exception ex)
+            {
+                status.SetProblem("Refresh failed: " + ex.Message);
+                _s.Host.Activity.Error("connections", $"{name} did not reconnect: {ex.Message}");
+            }
+        }
+        if (TwitchStatus.IsOn) await Try("Twitch", TwitchStatus, () => _s.Twitch.ConnectAsync());
+        if (YouTube.Status.IsOn) await Try("YouTube", YouTube.Status, () => YouTube.Connect.ExecuteAsync());
+        if (Kick.Status.IsOn) await Try("Kick", Kick.Status, () => Kick.Connect.ExecuteAsync());
+        foreach (var (page, _) in _apps)
+            foreach (var link in page.Links.ToList())
+                if (link.Connection.IsOn || link.Profile.AutoConnect)
+                    await Try(link.Name, link.Connection, () => link.RestartAsync());
+        if (_s.Ai.IsOn) await Try("AI assistants", _s.Ai.Summary, () => _s.Ai.RestartAsync());
+        _s.Host.Activity.Info("connections", done.Count == 0 ? "Refresh: nothing is switched on." : "Refreshed " + string.Join(", ", done) + ".");
+        return done;
     }
 
     public HomeViewModel Home { get; }
@@ -486,8 +558,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>The Activity drawer at the bottom of the window.</summary>
     public bool ActivityOpen { get => _activityOpen; set => Set(ref _activityOpen, value); }
 
-    /// <summary>One dot per platform in the top bar: Twitch always, an app once it has a connection.</summary>
-    public ObservableCollection<HubItem> StatusDots { get; } = new();
 
     /// <summary>"Live" while any connected app is streaming, "Offline" when none is, empty with no app connected.</summary>
     public string? LiveText { get => _liveText; private set { if (Set(ref _liveText, value)) Raise(nameof(IsLive)); } }
@@ -661,16 +731,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             TwitchStatus.SetLimited("Read only", where, "Cuetra can read " + (where.Length > 0 ? where : "chat") + " but not send. Sign in on the Twitch page so recipes can talk.");
         else TwitchStatus.SetConnected(where);
         (ConnectionText, ConnectionLevel) = PlatformStatus.Summary(Platforms);
+        Connections?.Update();
 
-        var dots = _apps.Where(a => !a.Page.IsEmpty).Select(a => new HubItem(Glyphs.Plug, a.Page.Summary.Name, "", a.Node, a.Page.Summary))
-            .Prepend(new HubItem(Glyphs.Twitch, "Twitch", "", _twitchNode, TwitchStatus)).ToList();
-        if (YouTube.Status.IsOn) dots.Insert(1, new HubItem(Glyphs.Live, "YouTube", "", _youTubeNode, YouTube.Status));
-        if (Kick.Status.IsOn) dots.Insert(YouTube.Status.IsOn ? 2 : 1, new HubItem(Glyphs.Chat, "Kick", "", _kickNode, Kick.Status));
-        if (!StatusDots.Select(d => d.Target).SequenceEqual(dots.Select(d => d.Target)))
-        {
-            StatusDots.Clear();
-            foreach (var d in dots) StatusDots.Add(d);
-        }
         LiveText = LiveState(_apps.SelectMany(a => a.Page.Links).Select(l => (l.Connection.Phase, l.Streaming)));
     }
 

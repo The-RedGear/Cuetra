@@ -310,6 +310,17 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         RaiseAll();
     }
 
+    /// <summary>Stops and starts the server again when it is on, for the top bar's Refresh. False when it is off.</summary>
+    public async Task<bool> RestartAsync()
+    {
+        if (_server is not { } old) return false;
+        _server = null;
+        await old.DisposeAsync().ConfigureAwait(false);
+        TurnOn(quiet: true);
+        if (IsOn) _host.Activity.Info("ai", $"AI assistants restarted at {Url}.");
+        return true;
+    }
+
     async Task TurnOffAsync()
     {
         var server = _server;

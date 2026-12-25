@@ -250,6 +250,64 @@ static class UiAudit
         Application.Current.Shutdown();
     }
 
+    /// <summary>
+    /// The top bar's Connections menu, open, with sample statuses (nothing connects), in both themes:
+    /// checked like a page and saved as pictures of the top bar and of the menu.
+    /// </summary>
+    public static async Task ConnectionsAsync(MainWindow window, ShellViewModel shell, AppSession session, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        shell.TwitchStatus.SetConnected("#theredgear, as RedGear and RedBot");
+        shell.YouTube.Status.SetProblem("YouTube did not accept the sign-in. Open YouTube and sign in again.");
+        shell.Kick.Status.SetLimited("Read only", "kick.com/redgear", "Read only: sign in on the Kick page to send.");
+        var obs = session.Obs.AddConnection(new Cuetra.Core.Hosting.ConnectionProfile { Name = "OBS Studio", Port = 4455, AutoConnect = false }, null);
+        obs.Connection.SetConnected("This PC, port 4455");
+        session.Meld.AddConnection(new Cuetra.Core.Hosting.ConnectionProfile { Name = "Meld Studio", Port = 1, AutoConnect = false }, null);
+        session.Ai.Summary.SetConnected("Waiting at http://127.0.0.1:7471/mcp");
+        session.Host.Overlay.EventsAfter(0);   // as if a browser source were polling
+        var total = 0;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            shell.Connections.IsOpen = true;
+            await Settle();
+            await Task.Delay(400);
+            var popup = (System.Windows.Controls.Primitives.Popup)window.FindName("ConnectionsPopup");
+            var name = dark ? "dark" : "light";
+            foreach (var f in Check(window, name + " top bar").Concat(popup.Child is Visual v ? Check(v, name + " Connections menu") : []).Distinct())
+            {
+                report.AppendLine($"[{f.Kind}] {name}: {f.Where}\n    {f.Detail}");
+                total++;
+            }
+            SaveWhole(window, Path.Combine(folder, $"{name} window.png"));
+            if (popup.Child is FrameworkElement menu) SaveElement(menu, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{name} Connections menu.png"));
+            shell.Connections.IsOpen = false;
+        }
+        report.Insert(0, $"Cuetra Connections menu audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    static void SaveElement(FrameworkElement el, string back, string path)
+    {
+        var dpi = VisualTreeHelper.GetDpi(el);
+        var m = el.Margin;
+        var size = new Size(el.ActualWidth + m.Left + m.Right, el.ActualHeight + m.Top + m.Bottom);
+        var bmp = new RenderTargetBitmap((int)(size.Width * dpi.DpiScaleX), (int)(size.Height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var picture = new DrawingVisual();
+        using (var dc = picture.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)new BrushConverter().ConvertFromString(back)!, null, new Rect(size));
+            dc.DrawRectangle(new VisualBrush(el) { Stretch = Stretch.None }, null, new Rect(m.Left, m.Top, el.ActualWidth, el.ActualHeight));
+        }
+        bmp.Render(picture);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        png.Save(f);
+    }
+
     static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 
     static async Task Settle()
