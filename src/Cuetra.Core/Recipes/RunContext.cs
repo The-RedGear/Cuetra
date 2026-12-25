@@ -6,7 +6,11 @@ using Cuetra.Core.Templating;
 
 namespace Cuetra.Core.Recipes;
 
-public enum StepOutcome { Continue, Stop }
+/// <summary>
+/// What happens after a step. Continue: the next step. Stop: the run ends. BreakLoop and NextLoop
+/// come from Break loop and Continue loop and end at the nearest While, Repeat or For each.
+/// </summary>
+public enum StepOutcome { Continue, Stop, BreakLoop, NextLoop }
 
 public sealed record RunResult(string RunId, string RecipeId, bool Success, bool Stopped, string? Error, TimeSpan Duration, int StepsRun);
 
@@ -45,6 +49,9 @@ public sealed class RunContext
     public DateTimeOffset Now => Runtime.Now;
 
     internal int StepsRun { get; set; }
+
+    /// <summary>How many loops the current step is inside, so Break loop outside one can say so.</summary>
+    internal int LoopDepth { get; set; }
 
     /// <summary>The innermost step that threw, and the recipe it belongs to, so Activity can point at it.</summary>
     internal (Recipe Recipe, Step Step)? FailedAt { get; set; }

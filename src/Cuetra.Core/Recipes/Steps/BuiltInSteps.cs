@@ -12,6 +12,7 @@ internal static class BuiltInSteps
         new SetStep(),
         new IfStep(),
         new GroupStep(),
+        new WhileStep(), new RepeatStep(), new ForEachStep(), new LoopJumpStep(true), new LoopJumpStep(false), new SwitchStep(), new CaseStep(),
         new StopStep(),
         new RunRecipeStep(),
         new PointsAddStep(),

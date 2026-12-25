@@ -183,6 +183,13 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `set` | `name`, `value` | `%name%` |
 | `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
 | `group` | `steps` list | |
+| `switch` | `value`, and a `steps` list of `case` steps only. Runs the first case whose `values` (commas) equal the value, ignoring capitals (numbers compare as numbers), else the case with `otherwise: true` | `%switchMatched%` |
+| `case` | `values` or `otherwise`, plus a `steps` list. Only inside a `switch`; anywhere else it is an error | |
+| `repeat` | `times` (0 to 10000), `steps` list | `%loopIndex%` (from 0), `%loopCount%` (from 1) |
+| `foreach` | `items` (commas or lines, or split by `separator`), `name` (default `item`), `limit` (default 100), `steps` list | `%item%` (or your name), `%itemTotal%`, `%loopIndex%`, `%loopCount%` |
+| `while` | `left`, `op`, `right` like `if`, checked again before each time round; `limit` (default 100, up to 10000; past it the run fails with a message), `steps` list | `%loopIndex%`, `%loopCount%` |
+| `loop.break` | | leaves the nearest loop. Outside a loop it is an error |
+| `loop.continue` | | goes to the next time round of the nearest loop |
 | `stop` | | ends the recipe (not an error) |
 | `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
 | `discord.send` | `webhook` (a name from Connections > Discord, or a %variable% with one), `message` (up to 2000 characters), `username` (post as), `avatar` (an https:// picture address), `pings` (default false: @everyone, @here and role pings stay plain text). Simulated runs post nothing | |

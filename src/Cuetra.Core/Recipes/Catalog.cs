@@ -114,6 +114,13 @@ public static class Catalog
         ("ai.moderate", "AI", null),
 
         ("if", "Flow", null),
+        ("switch", "Flow", null),
+        ("case", "Flow", null),
+        ("repeat", "Flow", null),
+        ("foreach", "Flow", null),
+        ("while", "Flow", null),
+        ("loop.break", "Flow", null),
+        ("loop.continue", "Flow", null),
         ("group", "Flow", null),
         ("wait", "Flow", null),
         ("cooldown.if", "Flow", null),
@@ -362,6 +369,35 @@ public static class Catalog
             new("op", "Is", ArgKind.Choice, true, Default: "equals", Choices: IfOps),
             new("right", "Compared to", ArgKind.Text, Help: "Not needed for isEmpty, notEmpty and isTrue."),
         }, StepChildren.ThenElse),
+        new("switch", "Logic", "Switch", "Compares one value with the Case steps inside it and runs the first case that matches, ignoring capitals. A case marked Otherwise runs when none match. Sets %switchMatched%.", new ArgSpec[]
+        {
+            new("value", "Value", ArgKind.Text, true, "Usually a variable, like %input0%."),
+        }, StepChildren.Inside),
+        new("case", "Logic", "Case", "One case inside a Switch. Its steps run when the Switch value is one of these.", new ArgSpec[]
+        {
+            new("values", "Matches", ArgKind.Text, Help: "One or more, separated by commas, like red, blue. Numbers match as numbers.") { HiddenWhen = "otherwise" },
+            new("otherwise", "Otherwise: runs when no other case matches", ArgKind.Bool, Default: "false"),
+        }, StepChildren.Inside),
+        new("repeat", "Logic", "Repeat", "Runs the steps inside a number of times. %loopIndex% counts from 0, %loopCount% from 1.", new ArgSpec[]
+        {
+            new("times", "Times", ArgKind.Number, true, Default: "3"),
+        }, StepChildren.Inside),
+        new("foreach", "Logic", "For each", "Runs the steps inside once for each entry in a list, like %groupMembers%, with the entry in %item%. Also sets %itemTotal%, %loopIndex% and %loopCount%.", new ArgSpec[]
+        {
+            new("items", "List", ArgKind.LongText, true, "Entries separated by commas or one per line."),
+            new("separator", "Separated by", ArgKind.Text, Help: "Empty: commas and new lines. Or something like | or ;"),
+            new("name", "Variable name", ArgKind.Text, Help: "Empty: item, so %item%. Without percent signs.", Default: ""),
+            new("limit", "Most entries", ArgKind.Number, Default: "100"),
+        }, StepChildren.Inside),
+        new("while", "Logic", "While", "Runs the steps inside again and again while the condition is true. It is checked before each time round, with the latest variables. %loopIndex% counts from 0.", new ArgSpec[]
+        {
+            new("left", "Value", ArgKind.Text, true, "Usually a variable that a step inside changes, like %tries%."),
+            new("op", "Is", ArgKind.Choice, true, Default: "lessThan", Choices: IfOps),
+            new("right", "Compared to", ArgKind.Text),
+            new("limit", "Most times round", ArgKind.Number, Default: "100", Help: "A safety limit. Past it the loop stops with an error in Activity."),
+        }, StepChildren.Inside),
+        new("loop.break", "Logic", "Break loop", "Leaves the nearest While, Repeat or For each and carries on after it.", Array.Empty<ArgSpec>()),
+        new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),
         new("group", "Logic", "Group", "Keeps a few steps together so you can fold or turn them off as one.", Array.Empty<ArgSpec>(), StepChildren.Inside),
         new("set", "Variables", "Set run variable", "Sets %name% for the rest of this run.", new ArgSpec[]
         {

@@ -603,7 +603,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 ctx.FailedAt ??= (ctx.Recipe, step);
                 throw;
             }
-            if (outcome == StepOutcome.Stop) return StepOutcome.Stop;
+            if (outcome != StepOutcome.Continue) return outcome;
         }
         return StepOutcome.Continue;
     }

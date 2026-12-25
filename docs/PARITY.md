@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 73 | 6 | 342 |
+| Sub-actions (steps) | 421 | 78 | 6 | 337 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 16, Part 5, No 54
+### Core (75): Yes 21, Part 5, No 49
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -68,14 +68,14 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Clear Non-Persisted User Globals | No |
 | | Global (Get) | Part (readable in any text as `%global.name%`; no step that copies it into a run variable) |
 | | Global (Set) | Yes, `global.set`, `global.add` |
-| Logic | Break | No (`stop` ends the whole run) |
+| Logic | Break | Yes, `stop` |
 | | Get Input | No |
 | | Get Random Number | Yes, `random.integer` |
 | | If/Else | Yes, `if` |
-| | Loop Break | No |
-| | Loop Continue | No |
-| | Switch | No |
-| | While | No |
+| | Loop Break | Yes, `loop.break` (LoopStepTests) |
+| | Loop Continue | Yes, `loop.continue` |
+| | Switch | Yes, `switch` with `case` steps inside |
+| | While | Yes, `while` with a safety limit. Cuetra also has `repeat` and `foreach` |
 | MIDI | Control Change, Generic Event, Note On, Sysex Event (4) | No |
 | Misc | Comment | Part (a turned-off note step; no comment step) |
 | | Log | Yes, `log` |
@@ -266,7 +266,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Keyboard Press, Toast. (Custom events, Discord webhook and Run a Program: done.) Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Fetch URL, file read and write, Keyboard Press, Toast. (Custom events, Discord webhook, Run a Program, Switch, While, Break and Continue: done.) Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
