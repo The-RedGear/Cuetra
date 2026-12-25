@@ -41,8 +41,9 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     /// <summary>Switch, cycle, hold and momentary recipes show their state as a pill; clicking it flips it.</summary>
     public bool HasState => _page.StateOf(Recipe) is not null;
     public string StateText => _page.StateOf(Recipe) ?? "";
-    public bool IsOn => RecipeStates.IsOnOff(Recipe.Type) && StateText == RecipeStates.On;
-    public string StateTip => RecipeStates.IsOnOff(Recipe.Type)
+    public bool IsOn => (RecipeStates.IsOnOff(Recipe.Type) && StateText == RecipeStates.On) || (Recipe.Type == RecipeType.Timeline && StateText.Length > 0);
+    public string StateTip => Recipe.Type == RecipeType.Timeline ? "Timeline running. Click to stop it before its next cue."
+        : RecipeStates.IsOnOff(Recipe.Type)
         ? $"{RecipeStates.Title(Recipe.Type)} recipe, {StateText.ToLowerInvariant()}. Click to turn it {(IsOn ? "off" : "on")}: its steps run for real."
         : $"{RecipeStates.Title(Recipe.Type)} recipe, now {StateText}. Click to go to the next {RecipesViewModel.StateWord(Recipe.Type)}: its steps run for real.";
     public RelayCommand FlipState => new(() => _page.FlipState(this));
@@ -555,6 +556,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             {
                 RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click the tab > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
                 RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
                 RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",
                 RecipeType.Momentary => $"Added {made.Name}. It starts turned off. Add a start trigger, like Hype Train Starts: its end trigger comes with it.",

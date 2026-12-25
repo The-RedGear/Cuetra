@@ -163,4 +163,78 @@ public class RecipeTypeTests
         RecipeStates.Normalize(r);
         Assert.Null(r.Triggers[0].OnlyIn);
     }
+
+    static Recipe Intro(double second = 0.4) => new()
+    {
+        Id = "intro", Name = "Intro", Type = RecipeType.Timeline,
+        Triggers = { Cmd("!intro"), Cmd("!stopintro", "stop") },
+        States = new()
+        {
+            // Listed out of order on purpose: cues run by time.
+            new() { Name = "Logo", At = second, Steps = { Say("logo at cue %cueNumber%") } },
+            new() { Name = "Music", At = 0, Steps = { Say("music %cue%") } },
+        },
+    };
+
+    [Fact]
+    public async Task A_timeline_runs_cues_at_their_times_and_a_stop_trigger_ends_it_early()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using var host = await Start(d, chat, Intro());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(new[] { "music Music", "logo at cue 2" }, await Type(host, chat, "!intro"));
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(0.35), $"took {watch.Elapsed}");
+        Assert.False(host.Runtime.IsTimelineRunning("intro"));
+
+        // Stop before the logo: only the music cue ran.
+        var slow = Intro(30);
+        host.Store.Save(slow);
+        host.ReloadRecipes();
+        int before;
+        lock (chat.Sent) before = chat.Sent.Count;
+        await host.Chat.IngestAsync(Make.Chat("alice", "!intro"));
+        await Until(() => { lock (chat.Sent) return chat.Sent.Count > before; });
+        await host.Chat.IngestAsync(Make.Chat("alice", "!stopintro"));
+        await host.Runtime.DrainAsync();
+        Assert.False(host.Runtime.IsTimelineRunning("intro"));
+        Assert.True(Make.HasActivity(host.Activity, "Stopped Intro before its next cue"));
+        lock (chat.Sent) Assert.Equal(new[] { "music Music" }, chat.Sent.Skip(before).Select(m => m.Text));
+
+        // Stop when it is not running says so; one cue can be tested on its own, right away.
+        await Type(host, chat, "!stopintro");
+        Assert.True(Make.HasActivity(host.Activity, "nothing to stop"));
+        var one = await host.Runtime.SetStateAsync("intro", "Logo", simulated: true);
+        Assert.True(one.Success);
+        Assert.Equal(1, one.StepsRun);
+    }
+
+    [Fact]
+    public async Task Starting_a_running_timeline_again_starts_it_from_the_top()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using var host = await Start(d, chat, Intro(30));
+        await host.Chat.IngestAsync(Make.Chat("alice", "!intro"));
+        await Until(() => { lock (chat.Sent) return chat.Sent.Count == 1; });
+        await host.Chat.IngestAsync(Make.Chat("alice", "!intro"));
+        await Until(() => Make.HasActivity(host.Activity, "starts again from the top"));
+        await Until(() => { lock (chat.Sent) return chat.Sent.Count(m => m.Text == "music Music") == 2; });
+        Assert.True(host.Runtime.IsTimelineRunning("intro"));
+        Assert.True((await host.Runtime.SetStateAsync("intro", "stop")).Success);
+        await host.Runtime.DrainAsync();
+        Assert.False(host.Runtime.IsTimelineRunning("intro"));
+    }
+
+    [Fact]
+    public void Timeline_cue_times_are_checked()
+    {
+        var r = Intro();
+        r.States![0].At = 4000;
+        Assert.Contains(RecipeStates.Problems(r), p => p.Contains("0 to 3600"));
+        Assert.Equal(new[] { "Music", "Logo" }, RecipeStates.CueOrder(Intro()).Select(c => c.Cue.Name));
+        var n = new Recipe { Name = "T", Type = RecipeType.Timeline };
+        RecipeStates.Normalize(n);
+        Assert.Equal(new[] { "Cue 1" }, n.States!.Select(s => s.Name));
+    }
 }

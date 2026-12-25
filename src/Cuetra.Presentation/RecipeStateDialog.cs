@@ -25,7 +25,15 @@ public sealed class StateSettingsDialog : DialogViewModel
         _then = string.IsNullOrWhiteSpace(state.Then) ? 0 : 1 + recipe.States.FindIndex(s => s.Name.Equals(state.Then.Trim(), StringComparison.OrdinalIgnoreCase));
         if (_then < 0) _then = 0;
         _match = state.Match ?? "";
+        _at = (state.At ?? 0).ToString("0.###", CultureInfo.InvariantCulture);
     }
+
+    string _at;
+
+    public bool IsCue => _recipe.Type == RecipeType.Timeline;
+    /// <summary>Timeline: seconds after the start.</summary>
+    public string At { get => _at; set => Set(ref _at, value); }
+    public double? CueAt { get; private set; }
 
     string _match;
 
@@ -56,6 +64,15 @@ public sealed class StateSettingsDialog : DialogViewModel
         Error = RecipesViewModel.StateNameProblem(name, _recipe.States!.Where((_, i) => i != _index).Select(s => s.Name));
         if (Error is not null) return false;
         Name = name;
+        if (IsCue)
+        {
+            if (!double.TryParse(At.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var at) || at < 0 || at > RecipeStates.MaxCueSeconds || double.IsNaN(at))
+            {
+                Error = "Runs at: type the seconds after the start, from 0 to 3600 (one hour). Halves like 2.5 are fine.";
+                return false;
+            }
+            CueAt = Math.Round(at, 3);
+        }
         if (IsCase) MatchValue = string.IsNullOrWhiteSpace(Match) ? null : string.Join(", ", Match.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (IsStage && MovesOn)
         {

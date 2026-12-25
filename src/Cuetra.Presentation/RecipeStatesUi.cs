@@ -15,7 +15,9 @@ public sealed class StateTab : IHasMenu
         var state = recipe.States![index];
         Name = state.Name;
         var count = state.Steps.Count;
-        var label = RecipeStates.IsOnOff(recipe.Type) ? (index == 0 ? "Turning on" : "Turning off") : state.Name;
+        var label = RecipeStates.IsOnOff(recipe.Type) ? (index == 0 ? "Turning on" : "Turning off")
+            : recipe.Type == RecipeType.Timeline ? $"{state.Name} ({RecipesViewModel.CueTime(state.At ?? 0).Replace("right", "0 s")})"
+            : state.Name;
         Title = count == 0 ? label : $"{label}  {count}";
     }
 
@@ -57,6 +59,7 @@ public sealed partial class RecipesViewModel
                 RecipeType.Stages when st.AfterSeconds is { } after =>
                     $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? s[(_stateTab + 1) % s.Count].Name : st.Then.Trim())} by itself after {Seconds(after)}. Right-click the tab to change it.",
                 RecipeType.Stages => "Waits here for a trigger. Right-click the tab > Settings to make it move on by itself.",
+                RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click the tab > Settings to change the time.",
                 RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") =>
                     $"Runs for anything no case before it takes. Route on: {row.Recipe.RouteOn}. Edit recipe to change it.",
                 RecipeType.Router =>
@@ -66,6 +69,13 @@ public sealed partial class RecipesViewModel
         }
     }
     public bool HasStateNote => StateNote.Length > 0;
+
+    internal static string CueTime(double seconds) => seconds switch
+    {
+        0 => "right",
+        < 60 => $"{seconds:0.#} s",
+        _ => $"{(int)seconds / 60}:{seconds % 60:00.#}",
+    };
 
     static string Seconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60} min" : s == 1 ? "1 second" : $"{s} seconds";
 
@@ -170,9 +180,13 @@ public sealed partial class RecipesViewModel
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         var at = row.Recipe.States!.Count;
-        ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Text.Trim() }));
+        // A new cue goes 5 seconds after the last one.
+        double? cueAt = row.Recipe.Type == RecipeType.Timeline ? Math.Min(RecipeStates.MaxCueSeconds, row.Recipe.States.Max(s => s.At ?? 0) + 5) : null;
+        ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Text.Trim(), At = cueAt }));
         _stateTab = at;
-        LastResult = row.Recipe.Type == RecipeType.Router
+        LastResult = row.Recipe.Type == RecipeType.Timeline
+            ? $"Added the cue {dialog.Text.Trim()} at {cueAt:0.#} seconds. Give it steps; right-click the tab > Settings to change its time."
+            : row.Recipe.Type == RecipeType.Router
             ? $"Added the case {dialog.Text.Trim()}. Give it steps. It runs when {row.Recipe.RouteOn} is {dialog.Text.Trim()}: right-click the tab > Settings for other values."
             : $"Added the {word} {dialog.Text.Trim()}. Give it steps, and a trigger set to Go to {dialog.Text.Trim()} if you want one.";
     }
@@ -221,8 +235,14 @@ public sealed partial class RecipesViewModel
             var st = r.States![tab.Index];
             if (r.Type == RecipeType.Stages) { st.AfterSeconds = dialog.After; st.Then = dialog.Then; }
             if (r.Type == RecipeType.Router) st.Match = dialog.MatchValue;
+            if (r.Type == RecipeType.Timeline)
+            {
+                st.At = dialog.CueAt;
+                // Cue tabs stay in time order.
+                r.States = RecipeStates.CueOrder(r).Select(c => c.Cue).ToList();
+            }
         });
-        _stateTab = tab.Index;
+        _stateTab = row.Recipe.Type == RecipeType.Timeline ? Math.Max(0, _s.Host.Runtime.Find(row.Id)?.States?.FindIndex(s => s.Name == dialog.Name) ?? tab.Index) : tab.Index;
     }
 
     void MoveState(StateTab tab, int by)
@@ -280,7 +300,8 @@ public sealed partial class RecipesViewModel
     internal void FlipState(RecipeRow row)
     {
         if (!RecipeStates.HasStates(row.Recipe)) return;
-        var does = RecipeStates.IsOnOff(row.Recipe.Type) ? RecipeStates.Flip : RecipeStates.Next;
+        var does = row.Recipe.Type == RecipeType.Timeline ? (_s.Host.Runtime.IsTimelineRunning(row.Id) ? RecipeStates.Stop : RecipeStates.Start)
+            : RecipeStates.IsOnOff(row.Recipe.Type) ? RecipeStates.Flip : RecipeStates.Next;
         _ = _s.Host.Runtime.SetStateAsync(row.Id, does).ContinueWith(t => _ui.Post(() =>
         {
             if (t.Result is { Success: false } r) LastResult = $"{row.Name}: {r.Error}";
@@ -295,9 +316,12 @@ public sealed partial class RecipesViewModel
         return RecipeStates.OnlyIn(t) is { Count: > 0 } only ? $"{label}, only in {string.Join(" or ", only)}" : label;
     }
 
-    internal string? StateOf(Recipe r) => RecipeStates.RemembersState(r.Type)
-        ? _s.Host.Runtime.StateBook.NameOf(r) ?? "Not started"
-        : null;
+    internal string? StateOf(Recipe r) => r.Type switch
+    {
+        RecipeType.Timeline => _s.Host.Runtime.IsTimelineRunning(r.Id) ? "Running" : null,
+        _ when RecipeStates.RemembersState(r.Type) => _s.Host.Runtime.StateBook.NameOf(r) ?? "Not started",
+        _ => null,
+    };
 
     /// <summary>The Does choices for a trigger of the selected recipe, as menu entries.</summary>
     internal IEnumerable<MenuEntry> DoesMenu(TriggerItem item)

@@ -274,3 +274,42 @@ public class RecipeRouterEditorTests
         }
     }
 }
+
+public class RecipeTimelineEditorTests
+{
+    [Fact]
+    public async Task Cue_times_come_from_Settings_and_the_tabs_stay_in_time_order()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "intro", Name = "Intro", Type = RecipeType.Timeline };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "intro");
+            Assert.Equal("Start", page.Triggers.Count == 0 ? "Start" : page.Triggers[0].Does);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Logo"; p.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            Assert.Equal(new[] { "Cue 1 (0 s)", "Logo (5 s)" }, page.StateTabs.Select(t => t.Title));
+
+            // Cue 1 moves to 12.5 s: it is now the second tab, and still shown.
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsCue);
+                s.At = "-1";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.At = "12,5";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal(new[] { "Logo (5 s)", "Cue 1 (12.5 s)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(1, page.StateTabIndex);
+            Assert.StartsWith("Runs 12.5 s after the start, cue 2 of 2.", page.StateNote);
+        }
+    }
+}

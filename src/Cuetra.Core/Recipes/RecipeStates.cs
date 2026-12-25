@@ -14,6 +14,9 @@ public static class RecipeStates
     /// <summary>Router: pick the case by its value. Any other Does names the case to run.</summary>
     public const string Route = "route";
 
+    /// <summary>Timeline: start it from the top, or stop it before its next cue.</summary>
+    public const string Start = "start", Stop = "stop";
+
     /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
     public const string DoVariable = "stateDo";
 
@@ -38,11 +41,19 @@ public static class RecipeStates
     {
         RecipeType.Stages => "stage",
         RecipeType.Router => "case",
+        RecipeType.Timeline => "cue",
         _ => "state",
     };
 
+    /// <summary>The longest a timeline cue can wait after the start: one hour.</summary>
+    public const double MaxCueSeconds = 3600;
+
+    /// <summary>Timeline: the cues in the order they run, by time, keeping list order for cues at the same time.</summary>
+    public static IReadOnlyList<(RecipeState Cue, int Index)> CueOrder(Recipe r) =>
+        (r.States ?? new()).Select((s, i) => (s, i)).OrderBy(x => x.s.At ?? 0).ThenBy(x => x.i).ToList();
+
     /// <summary>The fewest states a type can have.</summary>
-    public static int MinStates(RecipeType t) => t is RecipeType.Router ? 1 : 2;
+    public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline ? 1 : 2;
 
     /// <summary>Types whose states the streamer adds, names, moves and deletes (everything but the on/off kinds).</summary>
     public static bool CanAddStates(RecipeType t) => t != RecipeType.Normal && !IsOnOff(t);
@@ -77,6 +88,7 @@ public static class RecipeStates
         RecipeType.Momentary => "Momentary",
         RecipeType.Stages => "Stages",
         RecipeType.Router => "Router",
+        RecipeType.Timeline => "Timeline",
         _ => "Normal",
     };
 
@@ -86,6 +98,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
         RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
         RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        RecipeType.Timeline => "Cues at set times after it starts, like an intro: music at 0 s, the logo at 5 s, the scene at 12 s. A stop trigger ends it early.",
         RecipeType.Router => "One recipe, many cases. Each run looks at a value, like the reward name or what was typed after the command, and runs the case that matches.",
         RecipeType.Stages => "Named stages, like Intro, Game and Outro. A trigger can work only in some stages, and a stage can move on by itself after a while.",
         _ => "Runs its steps every time a trigger fires.",
@@ -127,6 +140,7 @@ public static class RecipeStates
             s.Steps ??= new List<Step>();
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
             if (r.Type != RecipeType.Router) s.Match = null;
+            if (r.Type != RecipeType.Timeline) s.At = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
@@ -151,6 +165,9 @@ public static class RecipeStates
             yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
         if (s.Any(x => string.IsNullOrWhiteSpace(x.Name))) yield return "Every state needs a name.";
         if (r.Type == RecipeType.Hold && (r.HoldSeconds < 1 || r.HoldSeconds > 86400)) yield return "Hold time must be from 1 second to 24 hours.";
+        if (r.Type == RecipeType.Timeline)
+            foreach (var st in s.Where(x => x.At is < 0 or > MaxCueSeconds || x.At is double.NaN))
+                yield return $"{st.Name} runs at {st.At} seconds. Use 0 to {MaxCueSeconds:0} (one hour).";
         if (r.Type == RecipeType.Stages)
             foreach (var st in s)
             {
@@ -173,6 +190,7 @@ public static class RecipeStates
         RecipeType.Switch => Flip,
         RecipeType.Cycle or RecipeType.Stages => Next,
         RecipeType.Router => Route,
+        RecipeType.Timeline => Start,
         _ => TurnOn,
     };
 
@@ -180,6 +198,7 @@ public static class RecipeStates
     public static IReadOnlyList<(string Value, string Label)> DoesChoices(Recipe r) => r.Type switch
     {
         RecipeType.Normal or RecipeType.Router => Array.Empty<(string, string)>(),
+        RecipeType.Timeline => new[] { (Start, "Start"), (Stop, "Stop") },
         RecipeType.Cycle or RecipeType.Stages => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
@@ -302,6 +321,12 @@ public sealed class RecipeStateBook
         }
         try { Changed?.Invoke(recipeId); } catch { }
         return error;
+    }
+
+    /// <summary>Tells the Recipes page that something it shows about this recipe changed, like a timeline starting.</summary>
+    public void Touch(string recipeId)
+    {
+        try { Changed?.Invoke(recipeId); } catch { }
     }
 
     public string? SetHoldUntil(string recipeId, DateTimeOffset? until)

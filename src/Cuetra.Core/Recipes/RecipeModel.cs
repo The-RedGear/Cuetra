@@ -93,6 +93,8 @@ public enum RecipeType
     Stages,
     /// <summary>Each run picks one case by a value, like the reward name, and runs that case's steps. Remembers nothing.</summary>
     Router,
+    /// <summary>Cues at set times after it starts, like an intro: 0 s, 5 s, 12 s. A stop trigger ends it early.</summary>
+    Timeline,
 }
 
 /// <summary>Hold: turning it on while it is already on.</summary>
@@ -123,6 +125,9 @@ public sealed class RecipeState
     /// numbers in it, * matches anything. Empty means the case's own name.
     /// </summary>
     public string? Match { get; set; }
+
+    /// <summary>Timeline: seconds after the start that this cue runs. Null counts as 0.</summary>
+    public double? At { get; set; }
 }
 
 /// <summary>

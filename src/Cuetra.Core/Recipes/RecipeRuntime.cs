@@ -221,6 +221,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated);
                     break;
                 }
+                if (recipe.Type == RecipeType.Timeline && StopTimelineFirst(recipe, vars, ev.Simulated)) break;
                 Enqueue(recipe, ev, vars, ev.Simulated);
                 break; // one run per recipe per event, even if several triggers match
             }
@@ -481,6 +482,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once). A recipe with states runs its new state's steps.</summary>
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
+        if (recipe.Type == RecipeType.Timeline) return await RunTimelineAsync(recipe, ctx).ConfigureAwait(false);
         if (recipe.Type == RecipeType.Router)
         {
             if (PickCase(recipe, ctx) is not { } chosen) return StepOutcome.Continue;
@@ -532,7 +534,10 @@ public sealed class RecipeRuntime : IAsyncDisposable
     internal async Task ExecuteRunAsync(QueuedRun run)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
-        timeout.CancelAfter(RunTimeout);
+        // A timeline waits for its cues, so it gets its last cue's time on top of the usual limit.
+        timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues
+            ? RunTimeout + TimeSpan.FromSeconds(Math.Clamp(cues.Max(c => c.At ?? 0), 0, RecipeStates.MaxCueSeconds))
+            : RunTimeout);
         var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token);
         var sw = Stopwatch.StartNew();
         var history = !run.Recipe.ExcludeFromHistory;
@@ -759,6 +764,100 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return cases[pick].Steps;
     }
 
+    readonly Dictionary<string, CancellationTokenSource> _timelines = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Before a timeline run is queued: a real start or stop ends the run already going, so a restart
+    /// never waits behind the old one. Returns true for a stop, which then needs no run of its own.
+    /// </summary>
+    bool StopTimelineFirst(Recipe recipe, Dictionary<string, object?> vars, bool simulated)
+    {
+        var stop = string.Equals(vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim(), RecipeStates.Stop, StringComparison.OrdinalIgnoreCase);
+        if (simulated)
+        {
+            if (stop) Activity.Info("recipe", $"{recipe.Name} would stop before its next cue (simulated: a running timeline keeps going).", simulated: true);
+            return stop;
+        }
+        CancellationTokenSource? running;
+        lock (_timelines) _timelines.Remove(recipe.Id, out running);
+        if (running is not null)
+        {
+            CancelQuietly(running);
+            StateBook.Touch(recipe.Id);
+            Activity.Info("recipe", stop ? $"Stopped {recipe.Name} before its next cue." : $"{recipe.Name} starts again from the top.");
+        }
+        else if (stop) Activity.Info("recipe", $"{recipe.Name} was not running, so there was nothing to stop.");
+        return stop;
+    }
+
+    /// <summary>Timeline: each cue's steps at its time after the start. A stop ends it before the next cue.</summary>
+    async Task<StepOutcome> RunTimelineAsync(Recipe recipe, RunContext ctx)
+    {
+        if (recipe.States is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a timeline with no cues. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        if (string.Equals(does, RecipeStates.Stop, StringComparison.OrdinalIgnoreCase))
+        {
+            // Stop from inside another run (Set state): ends the running one, runs nothing.
+            StopTimelineFirst(recipe, ctx.Vars, ctx.Simulated);
+            return StepOutcome.Continue;
+        }
+        var order = RecipeStates.CueOrder(recipe);
+        // Test or Set state can name one cue: just that cue runs, now.
+        if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.Start, StringComparison.OrdinalIgnoreCase))
+        {
+            var one = order.FirstOrDefault(c => c.Cue.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+            if (one.Cue is null) throw new StepException($"{recipe.Name} has no cue \"{does}\". Its cues are {string.Join(", ", order.Select(c => c.Cue.Name))}.");
+            order = new[] { one };
+        }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
+        if (!ctx.Simulated)
+        {
+            lock (_timelines) { if (_timelines.Remove(recipe.Id, out var old)) CancelQuietly(old); _timelines[recipe.Id] = stop; }
+            StateBook.Touch(recipe.Id);
+        }
+        var start = Now;
+        try
+        {
+            for (var i = 0; i < order.Count; i++)
+            {
+                var (cue, index) = order[i];
+                if (order.Count > 1)
+                {
+                    var wait = start + TimeSpan.FromSeconds(Math.Clamp(cue.At ?? 0, 0, RecipeStates.MaxCueSeconds)) - Now;
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait, stop.Token).ConfigureAwait(false);
+                }
+                stop.Token.ThrowIfCancellationRequested();
+                ctx.Vars["cue"] = cue.Name;
+                ctx.Vars["cueNumber"] = i + 1;
+                ctx.Vars["elapsed"] = Math.Round((Now - start).TotalSeconds, 1);
+                Activity.Info("recipe", $"{recipe.Name}: cue {cue.Name} at {(Now - start).TotalSeconds:0.#} s.", ctx.RunId, simulated: ctx.Simulated);
+                var outcome = await RunStepListAsync(recipe, cue.Steps, ctx).ConfigureAwait(false);
+                if (outcome == StepOutcome.Stop) return outcome;
+            }
+            return StepOutcome.Continue;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !ctx.CancellationToken.IsCancellationRequested)
+        {
+            ctx.Vars["stopped"] = true;
+            return StepOutcome.Stop;
+        }
+        finally
+        {
+            bool ended;
+            lock (_timelines) ended = _timelines.TryGetValue(recipe.Id, out var mine) && ReferenceEquals(mine, stop) && _timelines.Remove(recipe.Id);
+            if (ended) StateBook.Touch(recipe.Id);
+        }
+    }
+
+    /// <summary>The run it belongs to may have just finished and disposed it; that is fine.</summary>
+    static void CancelQuietly(CancellationTokenSource cts)
+    {
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>True while a real run of this timeline is waiting for or running its cues.</summary>
+    public bool IsTimelineRunning(string recipeId) { lock (_timelines) return _timelines.ContainsKey(recipeId); }
+
     static void SetStateVars(RunContext ctx, Recipe recipe, int from, int to)
     {
         var states = recipe.States!;
@@ -868,6 +967,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
     {
         var bag = vars is null ? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
         bag[RecipeStates.DoVariable] = does;
+        if (Find(recipeId) is { Type: RecipeType.Timeline } timeline && StopTimelineFirst(timeline, bag, simulated))
+            return Task.FromResult(new RunResult("", recipeId, true, true, null, TimeSpan.Zero, 0));
         return RunAsync(recipeId, bag, simulated: simulated);
     }
 
