@@ -143,6 +143,28 @@ public sealed class YouTubeChat : IChatConnection
         }
     }
 
+    readonly Dictionary<string, string> _viewers = new(StringComparer.OrdinalIgnoreCase);
+
+    void Remember(Actor who)
+    {
+        lock (_gate)
+        {
+            if (_viewers.Count > 20000) _viewers.Clear();
+            _viewers[who.DisplayName.TrimStart('@')] = who.UserId;
+        }
+    }
+
+    /// <summary>
+    /// The channel id of a viewer, by their channel id or by the name they last showed in chat
+    /// (with or without @). Null when Cuetra has not seen them in chat since it started.
+    /// </summary>
+    public string? FindViewer(string nameOrId)
+    {
+        var key = nameOrId.Trim().TrimStart('@');
+        if (key.StartsWith("UC", StringComparison.Ordinal) && key.Length == 24 && !key.Contains(' ')) return key;
+        lock (_gate) return _viewers.GetValueOrDefault(key);
+    }
+
     /// <summary>Turns one chat item into a chat message or an event. True when the chat has ended.</summary>
     internal async Task<bool> HandleAsync(JsonElement item)
     {
@@ -156,6 +178,7 @@ public sealed class YouTubeChat : IChatConnection
         var type = YouTubeApi.Str(item, "snippet", "type");
         var at = Published(item);
         var who = Author(item);
+        if (who.UserId.Length > 0) Remember(who);
         var text = YouTubeApi.Str(item, "snippet", "displayMessage");
         var data = new Dictionary<string, object?> { ["messageId"] = id, ["publishedAt"] = at.ToString("o", CultureInfo.InvariantCulture) };
         string? eventType = null;

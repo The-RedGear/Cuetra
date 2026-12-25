@@ -37,7 +37,7 @@ public sealed class ShowHost : IAsyncDisposable
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -145,6 +145,10 @@ public sealed class ShowHost : IAsyncDisposable
     public ObsControl Streamlabs { get; } = new();
     /// <summary>Set by Cuetra.Twitch while the streamer is signed in: runs the Twitch steps.</summary>
     public TwitchControl Twitch { get; } = new();
+    /// <summary>Set by Cuetra.YouTube: runs the YouTube steps.</summary>
+    public PlatformControl YouTube { get; } = new();
+    /// <summary>Set by Cuetra.Kick: runs the Kick steps.</summary>
+    public PlatformControl Kick { get; } = new();
     /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
     public Ai.AiReplies Replies { get; }
     public AlertOverlay Overlay { get; } = new();

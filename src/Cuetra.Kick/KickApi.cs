@@ -115,6 +115,54 @@ public sealed class KickApi
         return Str(data, "message_id");
     }
 
+    /// <summary>Bans a viewer, or times them out for some minutes (1 to 10080).</summary>
+    public async Task BanAsync(string broadcasterId, string userId, int? minutes, string? reason, CancellationToken ct)
+    {
+        var body = new Dictionary<string, object?> { ["broadcaster_user_id"] = long.Parse(broadcasterId), ["user_id"] = long.Parse(userId) };
+        if (minutes is { } m) body["duration"] = m;
+        if (reason is { Length: > 0 }) body["reason"] = reason;
+        using var _ = await AuthorizedAsync(HttpMethod.Post, "/public/v1/moderation/bans", JsonSerializer.Serialize(body), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lifts a ban or a timeout.</summary>
+    public async Task UnbanAsync(string broadcasterId, string userId, CancellationToken ct)
+    {
+        var body = JsonSerializer.Serialize(new { broadcaster_user_id = long.Parse(broadcasterId), user_id = long.Parse(userId) });
+        using var _ = await AuthorizedAsync(HttpMethod.Delete, "/public/v1/moderation/bans", body, ct).ConfigureAwait(false);
+    }
+
+    public async Task DeleteMessageAsync(string messageId, CancellationToken ct)
+    {
+        using var _ = await AuthorizedAsync(HttpMethod.Delete, "/public/v1/chat/" + Uri.EscapeDataString(messageId), null, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Changes the signed-in channel's stream title or category.</summary>
+    public async Task UpdateChannelAsync(string? title, long? categoryId, CancellationToken ct)
+    {
+        var body = new Dictionary<string, object?>();
+        if (title is not null) body["stream_title"] = title;
+        if (categoryId is { } c) body["category_id"] = c;
+        using var _ = await AuthorizedAsync(new HttpMethod("PATCH"), "/public/v1/channels", JsonSerializer.Serialize(body), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A category by name: the exact match (any case) if there is one, else Kick's first result. Null when none.</summary>
+    public async Task<(long Id, string Name)?> FindCategoryAsync(string name, CancellationToken ct)
+    {
+        using var doc = await AuthorizedAsync(HttpMethod.Get, "/public/v2/categories?limit=25&name=" + Uri.EscapeDataString(name.Trim()), null, ct).ConfigureAwait(false);
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0) return null;
+        var list = data.EnumerateArray().Select(c => (Id: long.TryParse(Str(c, "id"), out var id) ? id : 0, Name: Str(c, "name"))).Where(c => c.Id > 0).ToList();
+        if (list.Count == 0) return null;
+        return list.FirstOrDefault(c => string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is { Id: > 0 } exact ? exact : list[0];
+    }
+
+    /// <summary>A viewer's user id from their Kick name: every Kick account has a channel with the same name.</summary>
+    public async Task<string?> FindUserIdAsync(string name, CancellationToken ct)
+    {
+        using var doc = await AuthorizedAsync(HttpMethod.Get, "/public/v1/channels?slug=" + Uri.EscapeDataString(Slug(name)), null, ct).ConfigureAwait(false);
+        var id = Str(First(doc.RootElement), "broadcaster_user_id");
+        return id.Length > 0 ? id : null;
+    }
+
     async Task<JsonDocument> AuthorizedAsync(HttpMethod method, string path, string? body, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -127,6 +175,10 @@ public sealed class KickApi
             catch (KickException ex) when (ex.Status == HttpStatusCode.Unauthorized)
             {
                 throw new KickException("Kick no longer accepts the sign-in. Sign in again on Connections > Kick.", needsSignIn: true, HttpStatusCode.Unauthorized);
+            }
+            catch (KickException ex) when (ex.Status == HttpStatusCode.Forbidden)
+            {
+                throw new KickException($"{ex.Message} If you signed in before this step existed, sign out and sign in again on Connections > Kick so Cuetra can ask for the permission, and tick it in your Kick app.", status: HttpStatusCode.Forbidden);
             }
         }
     }

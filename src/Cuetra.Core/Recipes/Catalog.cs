@@ -258,6 +258,17 @@ public static class Catalog
         ("twitch.prediction-resolve", "Twitch", "Polls and predictions"),
         ("twitch.prediction-cancel", "Twitch", "Polls and predictions"),
         ("twitch.prediction-get", "Twitch", "Polls and predictions"),
+        ("youtube.title", "YouTube", "Channel"),
+        ("youtube.description", "YouTube", "Channel"),
+        ("youtube.delete-message", "YouTube", "Moderation"),
+        ("youtube.timeout", "YouTube", "Moderation"),
+        ("youtube.ban", "YouTube", "Moderation"),
+        ("kick.title", "Kick", "Channel"),
+        ("kick.category", "Kick", "Channel"),
+        ("kick.delete-message", "Kick", "Moderation"),
+        ("kick.timeout", "Kick", "Moderation"),
+        ("kick.ban", "Kick", "Moderation"),
+        ("kick.unban", "Kick", "Moderation"),
         ("twitch.followers", "Twitch", "Look up"),
         ("twitch.follow-age", "Twitch", "Look up"),
         ("twitch.subscribers", "Twitch", "Look up"),
@@ -778,6 +789,8 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
+     .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
      .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).ToArray();
 
     /// <summary>

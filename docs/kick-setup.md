@@ -19,7 +19,7 @@ Kick only lets programs send chat through an app you make yourself. It is free a
 1. On kick.com go to Settings > Developer (the Kick page has a button for it) and press Create app.
 2. Give it any name, for example Cuetra.
 3. Redirect URL: `http://localhost:53140/callback` (the Kick page has a Copy button). It must match exactly.
-4. Tick these permissions: Read user information, Read channel information, Write to chat.
+4. Tick the permissions for reading user and channel information, changing channel information, writing to chat, banning viewers and managing chat messages. Cuetra asks for exactly these: `user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage`.
 5. Copy the Client ID and client secret into the Kick page and press Save Kick app.
 6. Press Sign in, sign in to Kick in your browser and allow your app. The browser comes back to Cuetra by itself.
 

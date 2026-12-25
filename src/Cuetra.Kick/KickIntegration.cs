@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Kick;
@@ -44,6 +45,45 @@ public sealed class KickIntegration : IAsyncDisposable
 
         host.Chat.Register(Chat);
         Chat.MessageReceived += m => host.Chat.IngestAsync(m);
+        host.Kick.Execute = RunStepAsync;
+    }
+
+    static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
+
+    /// <summary>Runs one Kick step through Kick's official API, as the signed-in account.</summary>
+    async Task<IReadOnlyDictionary<string, string>> RunStepAsync(string kind, Dictionary<string, string> args, CancellationToken ct)
+    {
+        if (Account is not { } account) throw new StepException("Sign in to Kick on Connections > Kick first. Reading chat needs no sign-in, but changing anything does.");
+        async Task<string> Viewer()
+        {
+            var who = args["user"].Trim().TrimStart('@');
+            if (who.Length > 0 && who.All(char.IsDigit)) return who;
+            return Chat.FindViewer(who) ?? await Api.FindUserIdAsync(who, ct).ConfigureAwait(false)
+                ?? throw new StepException($"Kick has no user called {who}.");
+        }
+        int? Minutes(string key) => args.TryGetValue(key, out var m) ? int.Parse(m) : null;
+        try
+        {
+            switch (kind)
+            {
+                case "kick.ban": await Api.BanAsync(account.BroadcasterId, await Viewer().ConfigureAwait(false), null, args.GetValueOrDefault("reason"), ct).ConfigureAwait(false); break;
+                case "kick.timeout": await Api.BanAsync(account.BroadcasterId, await Viewer().ConfigureAwait(false), Minutes("minutes"), args.GetValueOrDefault("reason"), ct).ConfigureAwait(false); break;
+                case "kick.unban": await Api.UnbanAsync(account.BroadcasterId, await Viewer().ConfigureAwait(false), ct).ConfigureAwait(false); break;
+                case "kick.delete-message": await Api.DeleteMessageAsync(args["message"], ct).ConfigureAwait(false); break;
+                case "kick.title": await Api.UpdateChannelAsync(args["title"], null, ct).ConfigureAwait(false); break;
+                case "kick.category":
+                {
+                    var name = args["category"];
+                    if (name.Trim().Length < 3) throw new StepException("Set category: type at least 3 letters of the category name.");
+                    var found = await Api.FindCategoryAsync(name, ct).ConfigureAwait(false) ?? throw new StepException($"Kick has no category called {name}.");
+                    await Api.UpdateChannelAsync(null, found.Id, ct).ConfigureAwait(false);
+                    return new Dictionary<string, string> { ["kickCategory"] = found.Name, ["kickCategoryId"] = found.Id.ToString() };
+                }
+                default: throw new StepException($"Cuetra does not know the Kick step {kind}.");
+            }
+        }
+        catch (KickException ex) { throw new StepException(ex.Message); }
+        return Nothing;
     }
 
     public KickSettings Settings { get; private set; }

@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.YouTube;
 
 namespace Cuetra.Core.Tests;
@@ -22,6 +23,8 @@ public class YouTubeTests : IAsyncLifetime
         public readonly ConcurrentQueue<JsonObject> Chat = new();
         public readonly ConcurrentQueue<string> Sent = new();
         public readonly ConcurrentQueue<string> Bans = new();
+        public readonly ConcurrentQueue<string> Updates = new();
+        public readonly ConcurrentQueue<string> Deleted = new();
         public Dictionary<string, string>? LastTokenForm;
         int _sentIds;
 
@@ -47,6 +50,9 @@ public class YouTubeTests : IAsyncLifetime
             if (QuotaGone) return Json(403, new { error = new { code = 403, message = "quota", errors = new[] { new { reason = "quotaExceeded" } } } });
             var path = url.AbsolutePath;
             if (path.EndsWith("/channels")) return Json(200, new { items = new[] { new { id = "UCme", snippet = new { title = "Gear Stream" } } } });
+            if (path.EndsWith("/liveBroadcasts") && request.Method == HttpMethod.Put) { Updates.Enqueue(body); return Json(200, new { id = "b1" }); }
+            if (path.EndsWith("/liveBroadcasts") && url.Query.Contains("id=b1"))
+                return Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", description = "Old words", scheduledStartTime = "2026-12-25T10:00:00Z", liveChatId = "chat-1" } } } });
             if (path.EndsWith("/liveBroadcasts"))
                 return Live ? Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", liveChatId = "chat-1" } } } }) : Json(200, new { items = Array.Empty<object>() });
             if (path.EndsWith("/liveChat/messages") && request.Method == HttpMethod.Get)
@@ -63,6 +69,7 @@ public class YouTubeTests : IAsyncLifetime
                 Chat.Enqueue(Text(id, "UCme", "Gear Stream", text, owner: true));   // YouTube shows it in chat like any message
                 return Json(200, new { id });
             }
+            if (path.EndsWith("/liveChat/messages") && request.Method == HttpMethod.Delete) { Deleted.Enqueue(url.Query); return new HttpResponseMessage(HttpStatusCode.NoContent); }
             if (path.EndsWith("/liveChat/bans")) { Bans.Enqueue(body); return Json(200, new { id = "ban1" }); }
             return Json(404, new { error = new { code = 404, message = "no such thing" } });
         }
@@ -157,6 +164,63 @@ public class YouTubeTests : IAsyncLifetime
         Assert.DoesNotContain("token-1", connections);
         Assert.DoesNotContain("shh", connections);
         Assert.Equal("Gear Stream", new YouTubeIntegration(_host, new HttpClient(_fake)).Account!.ChannelTitle);   // kept in SecretStore
+    }
+
+    async Task<(bool Ok, string Log)> RunStep(string kind, Dictionary<string, string> args)
+    {
+        var step = new Step { Kind = kind };
+        foreach (var (k, v) in args) step.Args[k] = v;
+        _host.Runtime.Load([new Recipe { Id = "yt-step", Name = "YouTube step", Steps = [step] }]);
+        var result = await _host.Runtime.RunAsync("yt-step");
+        return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    [Fact]
+    public async Task Steps_ban_time_out_delete_and_retitle_on_the_live_broadcast()
+    {
+        var (ok, log) = await RunStep("youtube.ban", new() { ["user"] = "Mia" });
+        Assert.False(ok);
+        Assert.Contains("sign in to YouTube", log, StringComparison.OrdinalIgnoreCase);
+
+        await SignInAsync();
+        await _yt.ConnectAsync();
+        (ok, log) = await RunStep("youtube.title", new() { ["title"] = "New title" });
+        Assert.False(ok);
+        Assert.Contains("You are not live on YouTube right now", log);
+
+        _fake.Live = true;
+        await Until(() => _yt.Chat.Live is not null);
+        _fake.Chat.Enqueue(Text("m1", "UCmiaxxxxxxxxxxxxxxxxxxx", "Mia", "spam spam"));
+        await Until(() => _events.Any(e => e.Text == "spam spam"));
+
+        (ok, log) = await RunStep("youtube.timeout", new() { ["user"] = "@mia", ["seconds"] = "120" });
+        Assert.True(ok, log);
+        var ban = JsonNode.Parse(Assert.Single(_fake.Bans))!["snippet"]!;
+        Assert.Equal(("chat-1", "temporary", 120, "UCmiaxxxxxxxxxxxxxxxxxxx"), (ban["liveChatId"]!.GetValue<string>(), ban["type"]!.GetValue<string>(), ban["banDurationSeconds"]!.GetValue<int>(), ban["bannedUserDetails"]!["channelId"]!.GetValue<string>()));
+
+        (ok, log) = await RunStep("youtube.ban", new() { ["user"] = "Stranger" });
+        Assert.False(ok);
+        Assert.Contains("Cuetra has not seen Stranger in your YouTube chat", log);
+        (ok, log) = await RunStep("youtube.ban", new() { ["user"] = "UCzzzzzzzzzzzzzzzzzzzzzz" });   // a channel id works without being seen
+        Assert.True(ok, log);
+        Assert.Contains("\"permanent\"", _fake.Bans.Last());
+
+        (ok, log) = await RunStep("youtube.timeout", new() { ["user"] = "Mia", ["seconds"] = "90000" });
+        Assert.False(ok);
+        Assert.Contains("1 to 86400 seconds", log);
+
+        (ok, log) = await RunStep("youtube.delete-message", new() { ["message"] = "m1" });
+        Assert.True(ok, log);
+        Assert.Contains("id=m1", Assert.Single(_fake.Deleted));
+
+        (ok, log) = await RunStep("youtube.title", new() { ["title"] = "Robot, part two" });
+        Assert.True(ok, log);
+        var put = JsonNode.Parse(Assert.Single(_fake.Updates))!;
+        Assert.Equal(("b1", "Robot, part two", "Old words", "2026-12-25T10:00:00Z"),   // description and start time kept, since YouTube replaces the whole snippet
+            (put["id"]!.GetValue<string>(), put["snippet"]!["title"]!.GetValue<string>(), put["snippet"]!["description"]!.GetValue<string>(), put["snippet"]!["scheduledStartTime"]!.GetValue<string>()));
+        (ok, log) = await RunStep("youtube.title", new() { ["title"] = new string('t', 101) });
+        Assert.False(ok);
+        Assert.Contains("100 characters at most", log);
     }
 
     [Fact]

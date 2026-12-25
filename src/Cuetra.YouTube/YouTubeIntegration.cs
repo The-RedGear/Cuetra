@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.YouTube;
@@ -45,6 +46,42 @@ public sealed class YouTubeIntegration : IAsyncDisposable
         host.Chat.Register(Chat);
         Chat.MessageReceived += m => host.Chat.IngestAsync(m);
         Chat.EventReceived += PublishAsync;
+        host.YouTube.Execute = RunStepAsync;
+    }
+
+    static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
+
+    /// <summary>Runs one YouTube step. Ban, timeout and delete need a live chat; title and description a live broadcast.</summary>
+    async Task<IReadOnlyDictionary<string, string>> RunStepAsync(string kind, Dictionary<string, string> args, CancellationToken ct)
+    {
+        if (Account is null) throw new StepException("Sign in to YouTube on Connections > YouTube first.");
+        if (Chat.Live is not { } live) throw new StepException("You are not live on YouTube right now, so there is no live chat or broadcast to change.");
+        string Viewer()
+        {
+            var who = args["user"];
+            return Chat.FindViewer(who) ?? throw new StepException($"Cuetra has not seen {who} in your YouTube chat since it started, so it does not know which channel that is. Use their channel id (it starts with UC), or %userId% in a recipe started by their message.");
+        }
+        try
+        {
+            switch (kind)
+            {
+                case "youtube.ban": await Api.BanAsync(live.LiveChatId, Viewer(), null, ct).ConfigureAwait(false); break;
+                case "youtube.timeout": await Api.BanAsync(live.LiveChatId, Viewer(), int.Parse(args["seconds"]), ct).ConfigureAwait(false); break;
+                case "youtube.delete-message": await Api.DeleteMessageAsync(args["message"], ct).ConfigureAwait(false); break;
+                case "youtube.title":
+                    if (args["title"].Length > 100) throw new StepException($"YouTube titles can be 100 characters at most; this one is {args["title"].Length}.");
+                    await Api.UpdateBroadcastAsync(live.Id, args["title"], null, ct).ConfigureAwait(false);
+                    break;
+                case "youtube.description":
+                    if (args["description"].Length > 5000) throw new StepException($"YouTube descriptions can be 5000 characters at most; this one is {args["description"].Length}.");
+                    await Api.UpdateBroadcastAsync(live.Id, null, args["description"], ct).ConfigureAwait(false);
+                    break;
+                default: throw new StepException($"Cuetra does not know the YouTube step {kind}.");
+            }
+        }
+        catch (YouTubeApiException ex) { throw new StepException(ex.Message); }
+        catch (YouTubeAuthException ex) { throw new StepException(ex.Message); }
+        return Nothing;
     }
 
     public YouTubeSettings Settings { get; private set; }

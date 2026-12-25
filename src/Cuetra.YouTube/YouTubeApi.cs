@@ -87,6 +87,25 @@ public sealed class YouTubeApi
         using var _ = await SendAsync(HttpMethod.Post, "/liveChat/bans?part=snippet", JsonSerializer.Serialize(new { snippet }), ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Changes the title or description of a broadcast. YouTube replaces the whole snippet, so the
+    /// current title, description and start time are read first and sent back with the change.
+    /// </summary>
+    public async Task UpdateBroadcastAsync(string broadcastId, string? title, string? description, CancellationToken ct)
+    {
+        using var current = await SendAsync(HttpMethod.Get, "/liveBroadcasts?part=snippet&id=" + Uri.EscapeDataString(broadcastId), null, ct).ConfigureAwait(false);
+        var item = current.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 ? items[0] : default;
+        if (item.ValueKind != JsonValueKind.Object)
+            throw new YouTubeApiException(HttpStatusCode.NotFound, "liveBroadcastNotFound", "YouTube no longer has this broadcast.");
+        var snippet = new Dictionary<string, object?>
+        {
+            ["title"] = title ?? Str(item, "snippet", "title"),
+            ["description"] = description ?? Str(item, "snippet", "description"),
+            ["scheduledStartTime"] = Str(item, "snippet", "scheduledStartTime") is { Length: > 0 } start ? start : DateTimeOffset.UtcNow.ToString("o"),
+        };
+        using var _ = await SendAsync(HttpMethod.Put, "/liveBroadcasts?part=snippet", JsonSerializer.Serialize(new { id = broadcastId, snippet }), ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteMessageAsync(string messageId, CancellationToken ct)
     {
         using var _ = await SendAsync(HttpMethod.Delete, "/liveChat/messages?id=" + Uri.EscapeDataString(messageId), null, ct).ConfigureAwait(false);

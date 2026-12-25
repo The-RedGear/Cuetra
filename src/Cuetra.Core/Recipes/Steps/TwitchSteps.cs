@@ -1,20 +1,23 @@
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>
-/// Set by the Twitch integration while the streamer is signed in. Runs one Twitch step and returns
-/// the variables it produced (a clip link, a follower count), or nothing.
+/// Set by a platform integration (Twitch, YouTube, Kick). Runs one of that platform's steps and
+/// returns the variables it produced (a clip link, a follower count), or nothing.
 /// </summary>
-public sealed class TwitchControl
+public class PlatformControl
 {
     public volatile Func<string, Dictionary<string, string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? Execute;
 }
+
+/// <summary>Set by the Twitch integration while the streamer is signed in.</summary>
+public sealed class TwitchControl : PlatformControl;
 
 /// <summary>
 /// Steps that change your Twitch channel through Twitch's API: title and category, clips and
 /// markers, announcements, chat modes, moderation, raids, ads, and looking things up. The
 /// definitions live here; Cuetra.Twitch does the talking.
 /// </summary>
-internal sealed class TwitchStep(StepInfo info, TwitchControl? control) : IStepHandler
+internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : IStepHandler
 {
     const string Cat = "Twitch";
     static ArgSpec Text(string key, string label, bool required = true, string? help = null, string? def = null) =>
@@ -112,11 +115,58 @@ internal sealed class TwitchStep(StepInfo info, TwitchControl? control) : IStepH
             throw new StepException("Timeout viewer: choose from 1 to 1209600 seconds (two weeks).");
         if (Kind == "twitch.tags" && args["action"] != "clear" && !args.ContainsKey("tags"))
             throw new StepException("Change tags: list the tags, separated by commas.");
+        if (Kind == "youtube.timeout" && long.Parse(args["seconds"]) is < 1 or > 86400)
+            throw new StepException("YouTube timeout: choose from 1 to 86400 seconds (one day).");
+        if (Kind == "kick.timeout" && long.Parse(args["minutes"]) is < 1 or > 10080)
+            throw new StepException("Kick timeout: choose from 1 to 10080 minutes (one week).");
+        if (Kind.StartsWith("kick.", StringComparison.Ordinal) && args.GetValueOrDefault("reason") is { Length: > 100 } longReason)
+            throw new StepException($"{info.Title}: Kick takes a reason of up to 100 characters; this one is {longReason.Length}.");
         if (ctx.Simulated) return StepOutcome.Continue;
 
-        var execute = control?.Execute ?? throw new StepException($"{info.Title}: sign in with Twitch on Connections > Twitch first.");
+        var execute = control?.Execute ?? throw new StepException($"{info.Title}: {SignIn(info.Category)}");
         var produced = await execute(Kind, args, ctx.CancellationToken);
         foreach (var (name, value) in produced) ctx.Vars[name] = value;
         return StepOutcome.Continue;
     }
+
+    static string SignIn(string category) => category switch
+    {
+        "YouTube" => "sign in to YouTube on Connections > YouTube first.",
+        "Kick" => "connect Kick on Connections > Kick first.",
+        _ => "sign in with Twitch on Connections > Twitch first.",
+    };
+}
+
+/// <summary>
+/// YouTube and Kick steps. Same handler as the Twitch ones; Cuetra.YouTube and Cuetra.Kick do the
+/// talking through ShowHost.YouTube and ShowHost.Kick.
+/// </summary>
+internal static class PlatformSteps
+{
+    static ArgSpec Text(string key, string label, bool required = true, string? help = null, string? def = null) =>
+        new(key, label, ArgKind.Text, required, help, def);
+    static ArgSpec Number(string key, string label, string def, string help) => new(key, label, ArgKind.Number, true, help, def);
+
+    static readonly ArgSpec YouTubeUser = Text("user", "Viewer", help: "Their name as it shows in YouTube chat, or their channel id (starts with UC). %userName% is whoever started this recipe.", def: "%userName%");
+    static readonly ArgSpec KickUser = Text("user", "Viewer", help: "Their Kick name. %userName% is whoever started this recipe, %targetUser% the name after a command.", def: "%userName%");
+    static readonly ArgSpec KickReason = Text("reason", "Reason", required: false, help: "Shown to your moderators. Up to 100 characters. Optional.");
+
+    public static readonly StepInfo[] YouTube =
+    {
+        new("youtube.ban", "YouTube", "Ban viewer", "Ban a viewer from your live chat.", [YouTubeUser]),
+        new("youtube.timeout", "YouTube", "Timeout viewer", "Stop a viewer chatting in your live chat for a while.", [YouTubeUser, Number("seconds", "Seconds", "300", "From 1 to 86400 (one day).")]),
+        new("youtube.delete-message", "YouTube", "Delete message", "Remove one live chat message. %msgId% is the message that started this recipe.", [Text("message", "Message id", def: "%msgId%")]),
+        new("youtube.title", "YouTube", "Set stream title", "Change the title of your live broadcast.", [Text("title", "Title", help: "Up to 100 characters.")]),
+        new("youtube.description", "YouTube", "Set stream description", "Change the description of your live broadcast.", [Text("description", "Description", help: "Up to 5000 characters.")]),
+    };
+
+    public static readonly StepInfo[] Kick =
+    {
+        new("kick.ban", "Kick", "Ban viewer", "Ban a viewer from your Kick chat.", [KickUser, KickReason]),
+        new("kick.timeout", "Kick", "Timeout viewer", "Stop a viewer chatting on Kick for a while.", [KickUser, Number("minutes", "Minutes", "10", "From 1 to 10080 (one week)."), KickReason]),
+        new("kick.unban", "Kick", "Unban viewer", "Lift a ban or a timeout on Kick.", [KickUser]),
+        new("kick.delete-message", "Kick", "Delete message", "Remove one Kick chat message. %msgId% is the message that started this recipe.", [Text("message", "Message id", def: "%msgId%")]),
+        new("kick.title", "Kick", "Set stream title", "Change your Kick stream title.", [Text("title", "Title")]),
+        new("kick.category", "Kick", "Set category", "Change your Kick category. Sets %kickCategory% to the name Kick uses.", [Text("category", "Category", help: "Its name as Kick shows it, like Just Chatting. At least 3 letters.")]),
+    };
 }

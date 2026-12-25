@@ -12,8 +12,8 @@ public sealed class VisiblePlatforms
     public static readonly IReadOnlyList<Platform> All = new[]
     {
         new Platform("twitch", "Twitch", true),
-        new Platform("youtube", "YouTube", false),
-        new Platform("kick", "Kick", false),
+        new Platform("youtube", "YouTube", true),
+        new Platform("kick", "Kick", true),
     };
 
     readonly HashSet<string> _on = new(StringComparer.OrdinalIgnoreCase) { "twitch" };

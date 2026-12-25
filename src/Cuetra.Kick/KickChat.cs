@@ -253,6 +253,13 @@ public sealed class KickChat : IChatConnection
         var name = KickApi.Str(sender, "username");
         var login = KickApi.Str(sender, "slug") is { Length: > 0 } slug ? slug : name.ToLowerInvariant();
         var who = new Actor(PlatformName, userId, login, name, roles.Distinct().ToArray());
+        if (userId.Length > 0)
+            lock (_gate)
+            {
+                if (_viewers.Count > 20000) _viewers.Clear();
+                _viewers[name] = userId;
+                _viewers[login] = userId;
+            }
         var at = DateTimeOffset.TryParse(KickApi.Str(data, "created_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : DateTimeOffset.UtcNow;
         var color = sender.ValueKind == JsonValueKind.Object && sender.TryGetProperty("identity", out var idn) ? KickApi.Str(idn, "color") : "";
         bool self;
@@ -265,6 +272,14 @@ public sealed class KickChat : IChatConnection
         }
         if (MessageReceived is { } received)
             await received(new ChatMessage(id, PlatformName, _channel, who, text, at, color.Length > 0 ? color : null, IsSelf: self)).ConfigureAwait(false);
+    }
+
+    readonly Dictionary<string, string> _viewers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A viewer's user id by the name they showed in chat (with or without @), or null if not seen since Cuetra started.</summary>
+    public string? FindViewer(string name)
+    {
+        lock (_gate) return _viewers.GetValueOrDefault(name.Trim().TrimStart('@'));
     }
 
     public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct)

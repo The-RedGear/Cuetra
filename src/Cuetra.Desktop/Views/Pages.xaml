@@ -3942,7 +3942,7 @@
                     </DockPanel>
                 </Border>
                 <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,8"
-                           Text="Kick lets programs send chat only through an app you make yourself, free: in Kick's developer settings press Create app, give it any name, paste the redirect URL below, and tick Read user information, Read channel information and Write to chat. Then paste its Client ID and client secret here." />
+                           Text="Kick lets programs send chat only through an app you make yourself, free: in Kick's developer settings press Create app, give it any name, paste the redirect URL below, and tick every permission for user and channel information, chat and moderation. Then paste its Client ID and client secret here." />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Open Kick developer settings" Command="{Binding OpenDeveloper}" VerticalAlignment="Center" />

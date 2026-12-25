@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, TwitchControl? twitch = null, PlatformControl? youtube = null, PlatformControl? kick = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -26,6 +26,8 @@ public sealed class StepRegistry
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound));
         foreach (var h in UtilitySteps.All) r.Register(h);
         foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
+        foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));
+        foreach (var info in PlatformSteps.Kick) r.Register(new TwitchStep(info, kick));
         r.Register(new Scripting.PythonStep());
         r.Register(new Scripting.CSharpStep());
         r.Register(new Scripting.JavaScriptStep());

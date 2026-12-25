@@ -98,6 +98,9 @@ public class StepEditingTests
             Assert.NotNull(add.Find("Streaming apps", "OBS Studio", "Switch scene"));
             Assert.NotNull(add.Find("Flow", "Wait"));
             Assert.Null(add.Find("Recent"));
+            Assert.Null(add.Find("Kick"));   // only once Kick is turned on
+            session.Platforms.Load(new[] { "twitch", "kick" }, _ => { });
+            Assert.NotNull(page.StepListMenu().Find("Add")!.Children!.Find("Kick", "Moderation", "Timeout viewer"));
 
             // The search box finds a step by any word and says where it lives.
             var hits = add.SearchFor("timeout");

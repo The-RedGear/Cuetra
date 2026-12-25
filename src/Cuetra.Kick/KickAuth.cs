@@ -35,7 +35,7 @@ public sealed class KickAuth
 {
     public const int RedirectPort = 53140;
     public static string RedirectUri => $"http://localhost:{RedirectPort}/callback";
-    public const string Scopes = "user:read channel:read chat:write";
+    public const string Scopes = "user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage";
     const string AccountSecret = "kick-account";
     const string ClientSecretName = "kick-client-secret";
 

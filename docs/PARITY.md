@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 112 | 5 | 304 |
+| Sub-actions (steps) | 421 | 122 | 5 | 294 |
 | Triggers that fire from the real platform | 439 | 150 | | 289 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -188,15 +188,15 @@ No: Set State of a Random Filter, Hide Group's Sources, Set Random Group Source 
 Yes: Recording (`meld.record`), Streaming (`meld.stream`), Show Scene (`meld.scene`), Set Layer Visibility State (`meld.layer`), Set Track Muted State (`meld.mute`).
 No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical Screenshot, Set Effect Enabled State, Set Browser Layer URL, Set Media Layer Source, Set Text, Set Layer Track Muted State.
 
-### YouTube (12): Yes 1, No 11
+### YouTube (12): Yes 5, No 7
 
-Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`).
-No: Set Description, Set Title, Set Title and Description, Ban User, Timeout User, Create Poll, End Poll, Add Broadcaster Information, Add User To Group, Remove User From Group, User In Group.
+Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`), Set Title (`youtube.title`), Set Description (`youtube.description`), Ban User (`youtube.ban`), Timeout User (`youtube.timeout`). Also `youtube.delete-message`. Viewers are found by channel id or by the name they last showed in chat. Tests in `YouTubeTests`, against a fake YouTube.
+No: Set Title and Description (use the two steps one after the other), Create Poll, End Poll, Add Broadcaster Information, Add User To Group, Remove User From Group, User In Group.
 
-### Kick (27): Yes 1, No 26
+### Kick (27): Yes 7, No 20
 
-Yes: Send Message (`chat.send` answers in Kick chat when Kick started the recipe, or with platform `kick`; needs the sign-in on Connections > Kick). Tests in `KickTests`.
-No: Channel (Set Category, Set Title), Chat (Reply), Moderation (Ban, Timeout, Unban, Untimeout), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
+Yes: Send Message (`chat.send` answers in Kick chat when Kick started the recipe, or with platform `kick`; needs the sign-in on Connections > Kick), Set Title (`kick.title`), Set Category (`kick.category`, by name), Ban (`kick.ban`), Timeout (`kick.timeout`, in minutes), Unban and Untimeout (`kick.unban` lifts either). Also `kick.delete-message`. Tests in `KickTests`, against a fake Kick.
+No: Chat (Reply), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
 
 ### Elgato (46): No 46
 

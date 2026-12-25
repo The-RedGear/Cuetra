@@ -384,7 +384,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.AddRange(recent.Select(Item));
         }
         menu.Add(MenuEntry.Separator);
-        foreach (var area in Catalog.Steps.GroupBy(s => s.Category))
+        // YouTube and Kick steps show once that platform is turned on (Home > platforms), like everywhere else.
+        foreach (var area in Catalog.Steps.GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
         {
             var loose = area.Where(s => s.Group is null).Select(Item);
             var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));

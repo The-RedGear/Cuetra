@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.Kick;
 
 namespace Cuetra.Core.Tests;
@@ -27,6 +28,7 @@ public class KickTests : IAsyncLifetime
         public int Renewals, FeedAsks;
         public Dictionary<string, string>? LastTokenForm;
         public readonly ConcurrentQueue<JsonNode> Sent = new();
+        public readonly ConcurrentQueue<string> Calls = new();
         public Func<string, string>? OnSend;   // text -> message id, and the feed echoes it
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -62,6 +64,13 @@ public class KickTests : IAsyncLifetime
                 case "api.test":
                     if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { message = "Unauthorized" });
                     if (url.AbsolutePath == "/public/v1/users") return Json(200, new { data = new[] { new { user_id = 42, name = "GearStream" } } });
+                    Calls.Enqueue($"{request.Method} {url.PathAndQuery} {body}");
+                    if (url.AbsolutePath == "/public/v1/moderation/bans" || url.AbsolutePath.StartsWith("/public/v1/chat/")) return Json(200, new { message = "OK", data = new { } });
+                    if (url.AbsolutePath == "/public/v1/channels" && request.Method.Method == "PATCH") return new HttpResponseMessage(HttpStatusCode.NoContent);
+                    if (url.AbsolutePath == "/public/v1/channels" && url.Query.Contains("slug="))
+                        return url.Query.Contains("slug=lurker") ? Json(200, new { data = new[] { new { broadcaster_user_id = 8, slug = "lurker" } } }) : Json(200, new { data = Array.Empty<object>() });
+                    if (url.AbsolutePath == "/public/v2/categories")
+                        return Json(200, new { data = new[] { new { id = 15, name = "Just Chatting Extra" }, new { id = 3, name = "Just Chatting" } }, pagination = new { next_cursor = "" } });
                     if (url.AbsolutePath == "/public/v1/channels") return Json(200, new { data = new[] { new { broadcaster_user_id = 42, slug = "gear-stream" } } });
                     if (url.AbsolutePath == "/public/v1/chat")
                     {
@@ -214,6 +223,76 @@ public class KickTests : IAsyncLifetime
     {
         var end = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Condition not met in time."); await Task.Delay(10); }
+    }
+
+    async Task<(bool Ok, string Log)> RunStep(string kind, Dictionary<string, string> args)
+    {
+        var step = new Step { Kind = kind };
+        foreach (var (k, v) in args) step.Args[k] = v;
+        _host.Runtime.Load([new Recipe { Id = "kick-step", Name = "Kick step", Steps = [step, new Step { Kind = "log", Args = { ["message"] = "CAT=%kickCategory%/%kickCategoryId%" } }] }]);
+        var result = await _host.Runtime.RunAsync("kick-step");
+        return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    async Task SignInAsync()
+    {
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream", ClientId = "kick-client" });
+        _kick.Auth.ClientSecret = "shh";
+        var signIn = _kick.BeginSignIn();
+        var state = Uri.UnescapeDataString(signIn.Url.Split("state=")[1].Split('&')[0]);
+        var done = _kick.CompleteSignInAsync(signIn);
+        using (var browser = new HttpClient()) await browser.GetStringAsync($"{signIn.RedirectUri}?code=good-code&state={state}");
+        await done;
+    }
+
+    [Fact]
+    public async Task Steps_moderate_and_change_the_channel_through_Kicks_official_API()
+    {
+        var (ok, log) = await RunStep("kick.ban", new() { ["user"] = "lurker" });
+        Assert.False(ok);
+        Assert.Contains("Sign in to Kick on Connections > Kick first", log);
+
+        await SignInAsync();
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.Connected);
+        _feed.Chat("m9", 7, "Robo_Fan", "buy followers here", "subscriber");
+        await Until(() => _messages.Any(m => m.Id == "m9"));
+
+        // Someone seen in chat is found by their name; anyone else is looked up on Kick.
+        (ok, log) = await RunStep("kick.timeout", new() { ["user"] = "@Robo_Fan", ["minutes"] = "15", ["reason"] = "spam" });
+        Assert.True(ok, log);
+        Assert.Contains("POST /public/v1/moderation/bans {\"broadcaster_user_id\":42,\"user_id\":7,\"duration\":15,\"reason\":\"spam\"}", _web.Calls);
+        (ok, log) = await RunStep("kick.ban", new() { ["user"] = "Lurker" });
+        Assert.True(ok, log);
+        Assert.Contains("POST /public/v1/moderation/bans {\"broadcaster_user_id\":42,\"user_id\":8}", _web.Calls);
+        (ok, log) = await RunStep("kick.unban", new() { ["user"] = "lurker" });
+        Assert.True(ok, log);
+        Assert.Contains("DELETE /public/v1/moderation/bans {\"broadcaster_user_id\":42,\"user_id\":8}", _web.Calls);
+        (ok, log) = await RunStep("kick.ban", new() { ["user"] = "nobody-here" });
+        Assert.False(ok);
+        Assert.Contains("Kick has no user called nobody-here", log);
+
+        (ok, log) = await RunStep("kick.timeout", new() { ["user"] = "lurker", ["minutes"] = "20000" });
+        Assert.False(ok);
+        Assert.Contains("1 to 10080 minutes", log);
+        (ok, log) = await RunStep("kick.ban", new() { ["user"] = "lurker", ["reason"] = new string('r', 101) });
+        Assert.False(ok);
+        Assert.Contains("up to 100 characters", log);
+
+        (ok, log) = await RunStep("kick.delete-message", new() { ["message"] = "m9" });
+        Assert.True(ok, log);
+        Assert.Contains(_web.Calls, c => c.StartsWith("DELETE /public/v1/chat/m9"));
+
+        (ok, log) = await RunStep("kick.title", new() { ["title"] = "Robots all day" });
+        Assert.True(ok, log);
+        Assert.Contains("PATCH /public/v1/channels {\"stream_title\":\"Robots all day\"}", _web.Calls);
+        (ok, log) = await RunStep("kick.category", new() { ["category"] = "just chatting" });   // the exact name wins over Kick's first result
+        Assert.True(ok, log);
+        Assert.Contains("PATCH /public/v1/channels {\"category_id\":3}", _web.Calls);
+        Assert.Contains("CAT=Just Chatting/3", log);
+        (ok, log) = await RunStep("kick.category", new() { ["category"] = "jc" });
+        Assert.False(ok);
+        Assert.Contains("at least 3 letters", log);
     }
 
     [Fact]
