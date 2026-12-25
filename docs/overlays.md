@@ -152,3 +152,49 @@ Every timer from Triggers > Timers (subathons and hype trains are timer types to
 The hype train also sends `hype-train` with `active`, `level`, `percent`, `total` and `expiresAt`.
 
 **An OBS Text source.** Cuetra writes each timer's time to `UserData/Overlays/Text/<id>.txt` whenever the shown time changes. In OBS, add a Text (GDI+) source, tick Read from file, and pick that file. This needs no connection to OBS. To put other text in a Text source, like `%scoreTop%`, use the Set text step (OBS Studio).
+
+## Credits on stream
+
+Viewers > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
+
+**The ready rolling page.** Add a Browser Source with `http://127.0.0.1:18764/credits`. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?title=Thanks for hanging out` | The first line |
+| `&speed=80` | Pixels a second, 50 if left out |
+| `&size=40` | Name size in pixels |
+| `&color=ff5e00` and `&font=Bebas Neue` | Text color and font |
+| `&loop=false` | Roll once instead of starting over |
+| `&wait=true` | Stay blank until Roll now or a Roll credits step |
+
+**OBS Text sources.** Cuetra keeps these in `UserData/Overlays/Text`, rewritten a moment after each change (turn it off on the Credits page):
+
+- `credits.txt`: every section, its title on one line and one name a line under it. Add a Scroll filter in OBS to roll it.
+- `credits-line.txt`: everything on one line, for a ticker.
+- `credits-<section>.txt`, like `credits-cheers.txt` or `credits-artists.txt` for a section a recipe made: that section's names, one a line.
+
+After Clear every file empties, so OBS never shows last stream's names.
+
+**Your own page.** Listen for these:
+
+| Event | When | Data |
+|---|---|---|
+| `credits` | After every change | `count`, `startedAt` (milliseconds) and `sections`: each with `key`, `title`, `amountWord` (like `bits`, or null), `count` and `entries` (`name`, `amount`, `platform`) |
+| `credits.added` | A new name joins a section | `section` (key), `title`, `name`, `amount`, `platform` |
+| `credits.roll` | Roll now, or a Roll credits step | The same as `credits` |
+
+A page that just opened reads the same data from `/credits.json`.
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  const show = c => document.body.textContent = c.sections.map(s => s.title + ': ' + s.entries.map(e => e.name).join(', ')).join(' / ');
+  fetch('/credits.json').then(r => r.json()).then(show);
+  Cuetra.on('credits', show);
+  Cuetra.on('credits.added', n => console.log('Thanks', n.name, 'for the', n.title));
+</script>
+```
+
+**In recipes.** Get credits puts a section's names in `%credits%` (Between names `\n` gives one a line, ready for a Set text step) and the count in `%creditsCount%`. Add to credits makes your own sections.
+

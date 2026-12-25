@@ -31,6 +31,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
     public Func<object>? CreditsState { get; set; }
 
+    /// <summary>Starts the rolling credits on every page showing them; the event carries the credits too, for your own pages.</summary>
+    public long RollCredits() => Send("credits.roll", CreditsState?.Invoke());
+
     /// <summary>The newest events kept for pages that poll a little late.</summary>
     public const int Kept = 200;
 
@@ -139,7 +142,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
             case "/timer": return Text("200 OK", "text/html", TimerPage);
             case "/credits": return Text("200 OK", "text/html", CreditsPage);
-            case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? Array.Empty<object>()));
+            case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
                 var after = query.Split('&').Select(p => p.Split('=')).Where(p => p.Length == 2 && p[0] == "after")
@@ -284,7 +287,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           let y = 0, last = 0, running = false;
           async function start() {
             let sections = [];
-            try { sections = await (await fetch('/credits.json', { cache: 'no-store' })).json(); } catch (x) { }
+            try { sections = (await (await fetch('/credits.json', { cache: 'no-store' })).json()).sections || []; } catch (x) { }
             let html = `<h1>${esc(q.get('title') || 'Thanks for watching')}</h1>`;
             for (const s of sections) {
               html += `<h2>${esc(s.title)}</h2>`;

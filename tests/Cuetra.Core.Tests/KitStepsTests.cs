@@ -125,8 +125,9 @@ public class KitStepsTests : IAsyncLifetime
         Assert.True(Make.HasActivity(_host.Activity, "would send wheel"));
 
         await Chat("ava", "!spin");
-        var got = Events(seq).GetProperty("events");
-        Assert.Equal(1, got.GetArrayLength());
+        // The viewer also joins the Chat credits, which sends credits events; only the wheel one is from the step.
+        var got = Events(seq).GetProperty("events").EnumerateArray().Where(x => x.GetProperty("event").GetString() == "wheel").ToList();
+        Assert.Single(got);
         var e = got[0];
         Assert.Equal("wheel", e.GetProperty("event").GetString());
         var data = e.GetProperty("data");

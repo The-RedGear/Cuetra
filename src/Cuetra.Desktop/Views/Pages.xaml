@@ -4741,9 +4741,10 @@
             <StackPanel Margin="24,18,24,24" MaxWidth="980" HorizontalAlignment="Left">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,12">
+                <TextBlock Text="Show them on stream" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
                     <StackPanel>
-                        <TextBlock Text="Rolling credits in OBS" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                        <TextBlock Text="Rolling credits browser source" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
                         <TextBlock Text="Add a Browser source and paste this address. Add ?loop=false to roll once, or ?wait=true to stay blank until you press Roll now or a recipe runs Roll credits." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -4757,11 +4758,35 @@
                                 <Button Command="{Binding Roll}" Style="{StaticResource PrimaryButton}" Content="Roll now" />
                             </WrapPanel>
                         </Grid>
-                        <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
-                                   Style="{StaticResource Muted}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WriteTextFiles}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Text files for OBS Text sources" />
+                        <Button DockPanel.Dock="Right" Command="{Binding OpenTextFolder}" Content="Open folder" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Text files for OBS Text sources" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding TextFolderText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="In OBS add a Text source, tick Read from file and pick one. Add a Scroll filter to make it roll." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingRow}" Margin="0,0,0,8">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding CopyJsonUrl}" Content="Copy data address" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Your own browser source" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Pages in UserData/Overlays get the credits live: Cuetra.on('credits', ...) after every change, 'credits.added' for each new name, and 'credits.roll' when they should roll. A page that just opened reads the data address. See docs/overlays.md." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                <TextBlock Text="Options" Style="{StaticResource SectionTitle}" Margin="0,10,0,8" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ResetWhenLive}" VerticalAlignment="Center"

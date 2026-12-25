@@ -35,7 +35,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
         Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
-        Overlay.CreditsState = () => Credits.Sections().Select(c => new { key = c.Key, title = c.Title, amountWord = c.AmountWord, entries = c.Entries.Select(e => new { name = e.Name, amount = e.Amount, platform = e.Platform }) }).ToList();
+        CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
@@ -188,6 +188,9 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>End-of-stream credits: who followed, subbed, cheered, raided and chatted. Services/credits.json.</summary>
     public Tools.CreditsService Credits { get; }
+
+    /// <summary>The credits as text files for OBS Text sources and as live events for your own browser sources.</summary>
+    public Tools.CreditsOutputs CreditsOutputs { get; }
     /// <summary>Slash commands for the Chat window, like /title.</summary>
     public ChatSlash Slash => _slash ??= new ChatSlash(this);
     ChatSlash? _slash;
@@ -389,6 +392,7 @@ public sealed class ShowHost : IAsyncDisposable
         FirstWords.Dispose();
         Rewards.Dispose();
         WatchTime.Dispose();
+        CreditsOutputs.Dispose();
         Credits.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();

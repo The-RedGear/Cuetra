@@ -19,6 +19,8 @@ public sealed class CreditsFile
     public bool ResetWhenLive { get; set; } = true;
     /// <summary>Count chatters, moderators and VIPs who spoke. On by default.</summary>
     public bool IncludeChat { get; set; } = true;
+    /// <summary>Keep Overlays/Text/credits*.txt up to date for OBS Text sources. On by default.</summary>
+    public bool WriteTextFiles { get; set; } = true;
     /// <summary>Section key (or a custom section's title) to names, in the order they were first seen.</summary>
     public Dictionary<string, List<CreditEntry>> Sections { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Redemption ids already counted, so a Twitch reward that Cuetra also reports counts once.</summary>
@@ -81,6 +83,9 @@ public sealed class CreditsService : IDisposable
     /// <summary>Raised after any change. May come from any thread.</summary>
     public event Action? Changed;
 
+    /// <summary>Raised when a new name joins a section (the section's key and the name). May come from any thread.</summary>
+    public event Action<string, CreditEntry>? Added;
+
     public DateTimeOffset StartedAt { get { lock (_gate) return _file.StartedAt; } }
 
     public bool ResetWhenLive
@@ -93,6 +98,12 @@ public sealed class CreditsService : IDisposable
     {
         get { lock (_gate) return _file.IncludeChat; }
         set { lock (_gate) { if (_file.IncludeChat == value) return; _file.IncludeChat = value; Save(); } }
+    }
+
+    public bool WriteTextFiles
+    {
+        get { lock (_gate) return _file.WriteTextFiles; }
+        set { lock (_gate) { if (_file.WriteTextFiles == value) return; _file.WriteTextFiles = value; Save(); } }
     }
 
     /// <summary>Every section with names, built-in ones first in their order, then recipe-made ones. Biggest amounts first where there are amounts.</summary>
@@ -144,15 +155,17 @@ public sealed class CreditsService : IDisposable
         section = section.Trim();
         if (name.Length == 0 || section.Length == 0) return;
         var key = KeyFor(section);
+        CreditEntry? added = null;
         lock (_gate)
         {
             if (!_file.Sections.TryGetValue(key, out var names)) _file.Sections[key] = names = new();
             var i = names.FindIndex(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (i < 0) names.Add(new CreditEntry(name, amount, platform));
+            if (i < 0) names.Add(added = new CreditEntry(name, amount, platform));
             else if (amount == 0) return;   // already listed: nothing changes, nothing to save
             else names[i] = names[i] with { Amount = names[i].Amount + amount };
             Save();
         }
+        if (added is not null) try { Added?.Invoke(key, added); } catch { }
     }
 
     /// <summary>A built-in section's key for its key or title, else the text itself (a recipe's section).</summary>

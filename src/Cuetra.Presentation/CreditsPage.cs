@@ -26,8 +26,15 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
         _ui = ui;
         CopyUrl = new RelayCommand(() => { ui.CopyText(Url); Message = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenPreview = new RelayCommand(() => ui.OpenUrl(Url + "?loop=false"));
-        Roll = new RelayCommand(() => { s.Host.Overlay.Send("credits.roll", null); Message = "Rolling the credits on every browser source showing them."; });
+        Roll = new RelayCommand(() => { s.Host.Overlay.RollCredits(); Message = "Rolling the credits on every browser source showing them."; });
         Reset = new RelayCommand(DoReset);
+        OpenTextFolder = new RelayCommand(() =>
+        {
+            s.Host.CreditsOutputs.WriteTexts();
+            Directory.CreateDirectory(s.Host.CreditsOutputs.TextFolder);
+            ui.OpenFolder(s.Host.CreditsOutputs.TextFolder);
+        });
+        CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied. Your own page can read it, or listen with Cuetra.on('credits', ...)."; });
         s.Host.Credits.Changed += () => ui.Post(Refresh);
         Refresh();
     }
@@ -53,6 +60,16 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     }
 
     public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/credits";
+    public string JsonUrl => Url + ".json";
+
+    /// <summary>Where the text files are, as the page shows it.</summary>
+    public string TextFolderText => "UserData/Overlays/Text: credits.txt (every section, one name a line), credits-line.txt (all on one line, for a ticker), and one file per section like credits-cheers.txt.";
+
+    public bool WriteTextFiles
+    {
+        get => Book.WriteTextFiles;
+        set { Book.WriteTextFiles = value; if (value) _s.Host.CreditsOutputs.WriteTexts(); Raise(); }
+    }
 
     public bool ResetWhenLive { get => Book.ResetWhenLive; set { Book.ResetWhenLive = value; Raise(); } }
     public bool IncludeChat { get => Book.IncludeChat; set { Book.IncludeChat = value; Raise(); } }
@@ -63,11 +80,15 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     public RelayCommand OpenPreview { get; }
     public RelayCommand Roll { get; }
     public RelayCommand Reset { get; }
+    public RelayCommand OpenTextFolder { get; }
+    public RelayCommand CopyJsonUrl { get; }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Roll the credits now", () => Roll.Execute(null), Glyphs.Live),
+        MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Separator,
         MenuEntry.Do("Clear the credits...", () => Reset.Execute(null), Glyphs.Delete),
     };

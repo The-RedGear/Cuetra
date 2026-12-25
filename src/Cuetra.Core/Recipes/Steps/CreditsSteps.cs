@@ -14,7 +14,8 @@ internal sealed class CreditsStep(StepInfo info, CreditsService? credits, AlertO
             new("name", "Name", ArgKind.Text, true, null, "%user%"),
             new("amount", "Amount", ArgKind.Text, false, "Adds to what they already have, like bits. Empty or 0 just lists the name.", "")]),
         new("credits.get", "Credits", "Get credits", "Puts a section's names in %credits% (with amounts, like Bo (500 bits)) and how many in %creditsCount%. Empty section: every section, one line each.", [
-            new("section", "Section", ArgKind.Text, false, "Like Subscribers, Cheers or Chat. Empty for all.", "")]),
+            new("section", "Section", ArgKind.Text, false, "Like Subscribers, Cheers or Chat. Empty for all.", ""),
+            new("separator", "Between names", ArgKind.Text, false, "What goes between names. Default a comma and a space; \\n puts one name a line, for a Set text step.", "")]),
         new("credits.roll", "Credits", "Roll credits", "Starts the rolling credits from the top on every browser source showing /credits.", []),
     ];
 
@@ -48,10 +49,11 @@ internal sealed class CreditsStep(StepInfo info, CreditsService? credits, AlertO
             case "credits.get":
             {
                 var section = ctx.OptionalArg(step, "section")?.Trim() ?? "";
+                var sep = ctx.OptionalArg(step, "separator") is { Length: > 0 } given ? given.Replace("\\n", "\n") : ", ";
                 if (section.Length == 0)
                 {
                     var all = book.Sections();
-                    ctx.Vars["credits"] = string.Join("\n", all.Select(s => $"{s.Title}: {Names(s.Entries, s.AmountWord)}"));
+                    ctx.Vars["credits"] = string.Join("\n", all.Select(s => $"{s.Title}: {Names(s.Entries, s.AmountWord, sep)}"));
                     ctx.Vars["creditsCount"] = all.Sum(s => s.Entries.Count);
                 }
                 else
@@ -59,7 +61,7 @@ internal sealed class CreditsStep(StepInfo info, CreditsService? credits, AlertO
                     var key = CreditsService.KeyFor(section);
                     var word = CreditsService.BuiltIn.FirstOrDefault(b => b.Key == key).AmountWord;
                     var names = book.Section(section);
-                    ctx.Vars["credits"] = Names(names, word);
+                    ctx.Vars["credits"] = Names(names, word, sep);
                     ctx.Vars["creditsCount"] = names.Count;
                 }
                 break;
@@ -67,12 +69,12 @@ internal sealed class CreditsStep(StepInfo info, CreditsService? credits, AlertO
             case "credits.roll":
                 if (overlay is null) throw new StepException("Roll credits: the browser alerts server is not running.");
                 if (ctx.Simulated) ToolSteps.Say(ctx, "Would roll the credits on browser sources (simulated).");
-                else overlay.Send("credits.roll", null);
+                else overlay.RollCredits();
                 break;
         }
         return Task.FromResult(StepOutcome.Continue);
     }
 
-    static string Names(IEnumerable<CreditEntry> entries, string? word) =>
-        string.Join(", ", entries.Select(e => word is not null && e.Amount > 0 ? $"{e.Name} ({e.Amount.ToString("N0", CultureInfo.InvariantCulture)} {word})" : e.Name));
+    static string Names(IEnumerable<CreditEntry> entries, string? word, string sep) =>
+        string.Join(sep, entries.Select(e => word is not null && e.Amount > 0 ? $"{e.Name} ({e.Amount.ToString("N0", CultureInfo.InvariantCulture)} {word})" : e.Name));
 }

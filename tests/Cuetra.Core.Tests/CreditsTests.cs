@@ -120,6 +120,55 @@ public class CreditsTests
     }
 
     [Fact]
+    public async Task Text_files_and_your_own_pages_get_the_credits_too()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+        await Feed(host);
+        host.Credits.Add("Artists & mods", "Nova");
+
+        // Your own pages: an event after each change, one per new name, and the roll carries the credits.
+        var events = host.Overlay.EventsAfter(seq);
+        Assert.Contains("\"event\":\"credits.added\"", events);
+        Assert.Contains("\"name\":\"Mia\"", events);
+        Assert.Contains("\"event\":\"credits\"", events);
+        seq = host.Overlay.RollCredits();
+        Assert.Contains("\"title\":\"Cheers\"", host.Overlay.EventsAfter(seq - 1));
+        var json = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /credits.json HTTP/1.1").Body);
+        Assert.Contains("\"count\":16,", json);
+
+        // OBS Text sources: written a moment after the change, or now.
+        var dir = host.CreditsOutputs.TextFolder;
+        host.CreditsOutputs.WriteTexts();
+        var all = File.ReadAllText(Path.Combine(dir, "credits.txt"));
+        Assert.StartsWith("Subscribers" + Environment.NewLine + "Bo", all);
+        Assert.Contains("Mia (500 bits)", all);
+        Assert.Contains("Cheers: Mia (500 bits), Dex (150 bits)   |   Super Chats and tips: Lee", File.ReadAllText(Path.Combine(dir, "credits-line.txt")));
+        Assert.Equal("Sam (48 viewers)", File.ReadAllText(Path.Combine(dir, "credits-raids.txt")));
+        Assert.Equal("Nova", File.ReadAllText(Path.Combine(dir, "credits-artists-mods.txt")));
+
+        // After a clear every file empties, a recipe's own section too, so OBS shows no old names.
+        host.Credits.Reset("test");
+        host.CreditsOutputs.WriteTexts();
+        Assert.Equal("", File.ReadAllText(Path.Combine(dir, "credits-cheers.txt")));
+        Assert.Equal("", File.ReadAllText(Path.Combine(dir, "credits-artists-mods.txt")));
+
+        // Switched off: nothing is written.
+        host.Credits.WriteTextFiles = false;
+        File.Delete(Path.Combine(dir, "credits.txt"));
+        host.Credits.Add("Thanks", "Ava");
+        host.CreditsOutputs.WriteTexts();
+        Assert.False(File.Exists(Path.Combine(dir, "credits.txt")));
+
+        // %credits% one name a line, for a Set text step.
+        host.Store.Save(new Recipe { Id = "g", Name = "G", Steps = { Make.Step("credits.add", ("section", "Thanks"), ("name", "Bo")), Make.Step("credits.get", ("section", "Thanks"), ("separator", "\\n")), Make.Step("log", ("message", "[%credits%]")) } });
+        host.ReloadRecipes();
+        Assert.True((await host.Runtime.RunAsync("g")).Success);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message == "[Ava\nBo]");
+    }
+
+    [Fact]
     public void A_broken_credits_file_starts_empty_and_is_kept()
     {
         using var d = new TempUserData();
