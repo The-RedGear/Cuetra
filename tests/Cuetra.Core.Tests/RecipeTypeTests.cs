@@ -298,4 +298,58 @@ public class RecipeTypeTests
         deck.States[1].Weight = 0;
         Assert.Contains(RecipeStates.Problems(deck), p => p.Contains("Use 1 to 1000"));
     }
+
+    static Recipe SubGoal(bool resets = false) => new()
+    {
+        Id = "subs", Name = "Sub goal", Type = RecipeType.Counter, CountBy = "%input0%", CountResets = resets,
+        Triggers = { Cmd("!sub"), Cmd("!unsub", "subtract"), Cmd("!zero", "reset") },
+        States = new()
+        {
+            new() { Name = "Fifty", At = 50, Steps = { Say("goal %goal% reached at %count%") } },
+            new() { Name = "Tick", Steps = { Say("%previousCount% to %count%, next %nextGoal%") } },
+            new() { Name = "Ten", At = 10, Steps = { Say("ten done, %goalsReached%") } },
+        },
+    };
+
+    [Fact]
+    public async Task A_counter_adds_up_and_runs_each_goal_it_passes_once_lowest_first()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using (var host = await Start(d, chat, SubGoal()))
+        {
+            Assert.Equal(new[] { "0 to 5, next 10" }, await Type(host, chat, "!sub 5"));
+            // 5 to 60 passes both goals: the every-change tab, then Ten, then Fifty.
+            Assert.Equal(new[] { "5 to 60, next ", "ten done, Ten, Fifty", "goal 50 reached at 60" }, await Type(host, chat, "!sub 55"));
+            // Going down and back up past a goal reaches it again.
+            Assert.Equal(new[] { "60 to 40, next 50" }, await Type(host, chat, "!unsub 20"));
+            Assert.Equal(new[] { "40 to 50.5, next ", "goal 50 reached at 50.5" }, await Type(host, chat, "!sub 10.5"));
+        }
+        await using (var again = await Start(d, chat))
+        {
+            Assert.Equal(50.5, again.Runtime.StateBook.Count("subs"));
+            Assert.Equal(new[] { "50.5 to 0, next 10" }, await Type(again, chat, "!zero"));
+            // Not a number: the run fails with a readable reason and the count stays.
+            Assert.Empty(await Type(again, chat, "!sub lots"));
+            Assert.True(Make.HasActivity(again.Activity, "not a number"));
+            Assert.Equal(0, again.Runtime.StateBook.Count("subs"));
+            // Test a goal on its own, and a simulated add, without counting.
+            Assert.Equal(1, (await again.Runtime.SetStateAsync("subs", "Fifty", simulated: true)).StepsRun);
+            Assert.True((await again.Runtime.SetStateAsync("subs", "add", simulated: true, vars: new() { ["input0"] = "99" })).Success);
+            Assert.Equal(0, again.Runtime.StateBook.Count("subs"));
+        }
+    }
+
+    [Fact]
+    public async Task A_counter_that_starts_again_goes_back_to_0_after_its_last_goal()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using var host = await Start(d, chat, SubGoal(resets: true));
+        await Type(host, chat, "!sub 49");
+        Assert.Equal(new[] { "49 to 51, next ", "goal 50 reached at 51" }, await Type(host, chat, "!sub 2"));
+        Assert.Equal(0, host.Runtime.StateBook.Count("subs"));
+        Assert.True(Make.HasActivity(host.Activity, "starts again at 0"));
+        Assert.Equal(new[] { "0 to 1, next 10" }, await Type(host, chat, "!sub 1"));
+    }
 }

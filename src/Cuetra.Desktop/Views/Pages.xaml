@@ -2510,6 +2510,11 @@
         <StackPanel>
             <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" />
+            <StackPanel Visibility="{Binding IsGoal, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
+                <TextBlock Text="Runs when the count reaches" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Goal, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="Runs when the count reaches" />
+                <TextBlock Text="Leave it empty to run every time the count changes." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
             <StackPanel Visibility="{Binding IsCard, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Weight" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
                 <TextBox Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Weight" />
@@ -2814,6 +2819,12 @@
             <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <ComboBox ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" MinWidth="200" MinHeight="34" AutomationProperties.Name="Type" />
             <TextBlock Text="{Binding TypeHelp}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,2,0,12" />
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding IsCounter, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Count by" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBox Text="{Binding CountBy, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" AutomationProperties.Name="Count by" />
+                <TextBlock Text="How much each trigger adds or takes away: a number, or a variable like %bits%." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                <CheckBox Content="Start again at 0 after the last goal" IsChecked="{Binding CountResets}" />
+            </StackPanel>
             <StackPanel Margin="0,0,0,12" Visibility="{Binding IsDeck, Converter={StaticResource BoolToVisible}}">
                 <TextBlock Text="Draw" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DrawChoices}" SelectedIndex="{Binding DrawIndex}" HorizontalAlignment="Left" />

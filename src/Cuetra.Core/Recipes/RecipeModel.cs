@@ -41,6 +41,12 @@ public sealed class Recipe
 
     /// <summary>Deck: any card each time, or no repeats until every card is drawn.</summary>
     public DeckDraw Draw { get; set; } = DeckDraw.Shuffle;
+
+    /// <summary>Counter: how much one trigger adds or takes away, with %variables%, like 1 or %bits%.</summary>
+    public string? CountBy { get; set; }
+
+    /// <summary>Counter: after the highest goal is reached, the count starts again at 0.</summary>
+    public bool CountResets { get; set; }
     public Cooldown? Cooldown { get; set; }
 
     /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
@@ -100,6 +106,8 @@ public enum RecipeType
     Timeline,
     /// <summary>Draws one card each run, at random or shuffled with no repeats, and runs that card's steps.</summary>
     Deck,
+    /// <summary>A running number, like a sub goal. Triggers add to it; goal tabs run when the count reaches them.</summary>
+    Counter,
 }
 
 /// <summary>Deck: how a card is drawn.</summary>
@@ -140,7 +148,7 @@ public sealed class RecipeState
     /// </summary>
     public string? Match { get; set; }
 
-    /// <summary>Timeline: seconds after the start that this cue runs. Null counts as 0.</summary>
+    /// <summary>Timeline: seconds after the start that this cue runs. Null counts as 0. Counter: the goal; null runs on every change.</summary>
     public double? At { get; set; }
 
     /// <summary>Deck: how likely this card is next to the others. Null counts as 1.</summary>

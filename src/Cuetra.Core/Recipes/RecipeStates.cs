@@ -20,6 +20,15 @@ public static class RecipeStates
     /// <summary>Deck: draw a card, or shuffle every card back in without drawing.</summary>
     public const string DrawCard = "draw", Reshuffle = "shuffle";
 
+    /// <summary>Counter: add Count by, take it away, or go back to 0.</summary>
+    public const string Add = "add", Subtract = "subtract", Reset = "reset";
+
+    /// <summary>Counter: the goals in order, lowest first, without the every-change tabs.</summary>
+    public static IReadOnlyList<(RecipeState Goal, int Index)> Goals(Recipe r) =>
+        (r.States ?? new()).Select((s, i) => (s, i)).Where(x => x.s.At is not null).OrderBy(x => x.s.At).ThenBy(x => x.i).ToList();
+
+    public static string Number(double n) => n.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
     public const string DoVariable = "stateDo";
 
@@ -46,6 +55,7 @@ public static class RecipeStates
         RecipeType.Router => "case",
         RecipeType.Timeline => "cue",
         RecipeType.Deck => "card",
+        RecipeType.Counter => "goal",
         _ => "state",
     };
 
@@ -57,7 +67,7 @@ public static class RecipeStates
         (r.States ?? new()).Select((s, i) => (s, i)).OrderBy(x => x.s.At ?? 0).ThenBy(x => x.i).ToList();
 
     /// <summary>The fewest states a type can have.</summary>
-    public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline ? 1 : 2;
+    public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline or RecipeType.Counter ? 1 : 2;
 
     /// <summary>The highest weight a deck card can have.</summary>
     public const int MaxWeight = 1000;
@@ -97,6 +107,7 @@ public static class RecipeStates
         RecipeType.Router => "Router",
         RecipeType.Timeline => "Timeline",
         RecipeType.Deck => "Deck",
+        RecipeType.Counter => "Counter",
         _ => "Normal",
     };
 
@@ -106,6 +117,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
         RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
         RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        RecipeType.Counter => "A running number, like a sub goal or a death counter. Triggers add to it or take away; each goal tab runs when the count reaches it.",
         RecipeType.Deck => "A deck of cards, each with its own steps, like prizes, sounds or challenges. Each run draws one: shuffled with no repeats, or any card each time. Some cards can come up more often.",
         RecipeType.Timeline => "Cues at set times after it starts, like an intro: music at 0 s, the logo at 5 s, the scene at 12 s. A stop trigger ends it early.",
         RecipeType.Router => "One recipe, many cases. Each run looks at a value, like the reward name or what was typed after the command, and runs the case that matches.",
@@ -149,13 +161,14 @@ public static class RecipeStates
             s.Steps ??= new List<Step>();
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
             if (r.Type != RecipeType.Router) s.Match = null;
-            if (r.Type != RecipeType.Timeline) s.At = null;
+            if (r.Type is not (RecipeType.Timeline or RecipeType.Counter)) s.At = null;
             if (r.Type != RecipeType.Deck) s.Weight = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
         if (r.HoldSeconds < 1) r.HoldSeconds = 60;
         if (r.Type == RecipeType.Router && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
+        if (r.Type == RecipeType.Counter && string.IsNullOrWhiteSpace(r.CountBy)) r.CountBy = "1";
     }
 
     static string UniqueName(List<RecipeState> states, string wanted)
@@ -175,6 +188,9 @@ public static class RecipeStates
             yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
         if (s.Any(x => string.IsNullOrWhiteSpace(x.Name))) yield return "Every state needs a name.";
         if (r.Type == RecipeType.Hold && (r.HoldSeconds < 1 || r.HoldSeconds > 86400)) yield return "Hold time must be from 1 second to 24 hours.";
+        if (r.Type == RecipeType.Counter)
+            foreach (var st in s.Where(x => x.At is { } a && (double.IsNaN(a) || double.IsInfinity(a))))
+                yield return $"{st.Name} has no goal number. Type one, or leave it empty to run on every change.";
         if (r.Type == RecipeType.Deck)
             foreach (var st in s.Where(x => x.Weight is < 1 or > MaxWeight))
                 yield return $"{st.Name} has a weight of {st.Weight}. Use 1 to {MaxWeight}.";
@@ -205,6 +221,7 @@ public static class RecipeStates
         RecipeType.Router => Route,
         RecipeType.Timeline => Start,
         RecipeType.Deck => DrawCard,
+        RecipeType.Counter => Add,
         _ => TurnOn,
     };
 
@@ -214,6 +231,7 @@ public static class RecipeStates
         RecipeType.Normal or RecipeType.Router => Array.Empty<(string, string)>(),
         RecipeType.Timeline => new[] { (Start, "Start"), (Stop, "Stop") },
         RecipeType.Deck => new[] { (DrawCard, "Draw a card"), (Reshuffle, "Shuffle the deck") },
+        RecipeType.Counter => new[] { (Add, "Add"), (Subtract, "Take away"), (Reset, "Reset to 0") },
         RecipeType.Cycle or RecipeType.Stages => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
@@ -294,6 +312,9 @@ public sealed class RecipeStateBook
 
         /// <summary>Deck: the cards drawn since the last shuffle.</summary>
         public List<string>? Drawn { get; set; }
+
+        /// <summary>Counter: the count.</summary>
+        public double? Count { get; set; }
     }
 
     public RecipeStateBook(string? file = null)
@@ -357,6 +378,22 @@ public sealed class RecipeStateBook
         lock (_gate)
         {
             _states[recipeId] = new Entry { State = last, Drawn = drawn };
+            error = Save();
+        }
+        Touch(recipeId);
+        return error;
+    }
+
+    /// <summary>Counter: the count, 0 when it has none yet.</summary>
+    public double Count(string recipeId) { lock (_gate) return _states.GetValueOrDefault(recipeId)?.Count ?? 0; }
+
+    /// <summary>Counter: keeps the count. Returns why saving failed, or null.</summary>
+    public string? SetCount(string recipeId, double count)
+    {
+        string? error;
+        lock (_gate)
+        {
+            _states[recipeId] = new Entry { Count = count };
             error = Save();
         }
         Touch(recipeId);

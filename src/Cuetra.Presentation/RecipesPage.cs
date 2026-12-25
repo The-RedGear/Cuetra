@@ -547,6 +547,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             var made = _s.Host.Store.Create(prompt.Text.Trim(), group, _all.Select(r => r.Id));
             if (!string.IsNullOrEmpty(folder)) made.Folder = folder;
             if (type != RecipeType.Normal) { made.Type = type; RecipeStates.Normalize(made); }
+            if (type == RecipeType.Counter) made.States = new() { new RecipeState { Name = "Goal", At = 10 } };
             if (!string.IsNullOrEmpty(folder) || type != RecipeType.Normal) _s.Host.Store.Save(made);
             if (!string.IsNullOrEmpty(group)) EnsureGroup(group);
             TrySaveGroups();
@@ -556,6 +557,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             {
                 RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Counter => $"Added {made.Name}. It starts turned off. It counts up by 1 for each trigger (Edit recipe to count by something else, like %bits%). Give the Goal tab its steps, add more goals with +, then add a trigger.",
                 RecipeType.Deck => $"Added {made.Name}. It starts turned off. Add cards with +, give each its steps, then add a trigger: each use draws one, with no repeats until all are drawn (Edit recipe to change that).",
                 RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click the tab > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
                 RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
@@ -1127,6 +1129,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _holdAgain = (int)recipe.HoldAgain;
         _routeOn = recipe.RouteOn ?? "%input0%";
         _draw = (int)recipe.Draw;
+        _countBy = recipe.CountBy ?? "1";
+        _countResets = recipe.CountResets;
         Groups = groups;
         Queues = queues;
         LoadIcons();
@@ -1155,12 +1159,18 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public int TypeIndex
     {
         get => _type;
-        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); Raise(nameof(IsDeck)); } }
+        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); Raise(nameof(IsDeck)); Raise(nameof(IsCounter)); } }
     }
     public string TypeHelp => RecipeStates.Describe((RecipeType)_type);
     public bool IsHold => (RecipeType)_type == RecipeType.Hold;
     public bool IsRouter => (RecipeType)_type == RecipeType.Router;
     public bool IsDeck => (RecipeType)_type == RecipeType.Deck;
+    public bool IsCounter => (RecipeType)_type == RecipeType.Counter;
+    /// <summary>Counter: how much one trigger adds, with %variables%.</summary>
+    public string CountBy { get => _countBy; set => Set(ref _countBy, value); }
+    string _countBy = "1";
+    public bool CountResets { get => _countResets; set => Set(ref _countResets, value); }
+    bool _countResets;
     public IReadOnlyList<string> DrawChoices { get; } = new[] { "Any card each time", "No repeats until all are drawn" };
     public int DrawIndex { get => _draw; set => Set(ref _draw, value); }
     int _draw;
@@ -1198,6 +1208,9 @@ public sealed class RecipeEditorDialog : IconColorDialog
         if (type == RecipeType.Hold && (!int.TryParse(HoldSeconds.Trim(), out hold) || hold < 1 || hold > 86400))
         { Error = "Turns off after must be a whole number of seconds, from 1 to 86400 (24 hours)."; return false; }
         if (TypeChangeProblem(type) is { } typeProblem) { Error = typeProblem; return false; }
+        if (type == RecipeType.Counter && string.IsNullOrWhiteSpace(CountBy)) { Error = "Count by needs an amount, like 1, or a variable like %bits%."; return false; }
+        if (type == RecipeType.Counter && !CountBy.Contains('%') && !double.TryParse(CountBy.Trim(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        { Error = "Count by must be a number, like 1 or 0.5, or a variable like %bits%."; return false; }
         if (type == RecipeType.Router && string.IsNullOrWhiteSpace(RouteOn)) { Error = "Route on needs a value to look at, like %rewardName% or %input0%."; return false; }
 
         var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
@@ -1225,6 +1238,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _recipe.HoldAgain = (HoldAgain)Math.Clamp(HoldAgainIndex, 0, 2);
         _recipe.RouteOn = type == RecipeType.Router ? RouteOn.Trim() : null;
         _recipe.Draw = (DeckDraw)Math.Clamp(DrawIndex, 0, 1);
+        _recipe.CountBy = type == RecipeType.Counter ? CountBy.Trim() : null;
+        _recipe.CountResets = type == RecipeType.Counter && CountResets;
         try
         {
             _store.Save(_recipe);

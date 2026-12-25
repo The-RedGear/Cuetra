@@ -483,6 +483,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
         if (recipe.Type == RecipeType.Timeline) return await RunTimelineAsync(recipe, ctx).ConfigureAwait(false);
+        if (recipe.Type == RecipeType.Counter) return await RunCounterAsync(recipe, ctx).ConfigureAwait(false);
         if (recipe.Type == RecipeType.Deck)
         {
             if (DrawFromDeck(recipe, ctx) is not { } card) return StepOutcome.Continue;
@@ -824,6 +825,82 @@ public sealed class RecipeRuntime : IAsyncDisposable
             Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: nothing was saved)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
             return card.Steps;
         }
+    }
+
+    /// <summary>
+    /// Counter: changes the count, then runs the every-change tabs and each goal the count passed on
+    /// the way up, lowest first. Test or Set state can name a tab to run it without counting.
+    /// </summary>
+    async Task<StepOutcome> RunCounterAsync(Recipe recipe, RunContext ctx)
+    {
+        if (recipe.States is not { Count: > 0 } tabs) throw new StepException($"{recipe.Name} is a counter with no goals. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim() ?? RecipeStates.Add;
+        var goals = RecipeStates.Goals(recipe);
+        List<RecipeState> run;
+        double from, to;
+        lock (_stateGate)
+        {
+            from = StateBook.Count(recipe.Id);
+            var known = does.ToLowerInvariant() is RecipeStates.Add or RecipeStates.Subtract or RecipeStates.Reset or "";
+            if (!known)
+            {
+                var named = tabs.FirstOrDefault(t => t.Name.Equals(does, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new StepException($"{recipe.Name} can add, take away or reset, or run one of its goals ({string.Join(", ", tabs.Select(t => t.Name))}), not \"{does}\".");
+                SetCountVars(ctx, from, from, 0, goals);
+                Activity.Info("recipe", $"{recipe.Name}: ran {named.Name} without counting (the count stays {RecipeStates.Number(from)}).", ctx.RunId, simulated: ctx.Simulated);
+                run = new List<RecipeState> { named };
+                to = from;
+            }
+            else
+            {
+                double amount = 0;
+                if (!does.Equals(RecipeStates.Reset, StringComparison.OrdinalIgnoreCase))
+                {
+                    var text = ctx.Render(string.IsNullOrWhiteSpace(recipe.CountBy) ? "1" : recipe.CountBy).Trim();
+                    if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out amount) || double.IsNaN(amount) || double.IsInfinity(amount))
+                        throw new StepException($"{recipe.Name} counts by \"{recipe.CountBy}\", which gave \"{text}\", not a number. Edit recipe > Count by.");
+                }
+                to = does.ToLowerInvariant() switch
+                {
+                    RecipeStates.Reset => 0,
+                    RecipeStates.Subtract => from - amount,
+                    _ => from + amount,
+                };
+                var passed = goals.Where(g => g.Goal.At > from && g.Goal.At <= to).ToList();
+                run = tabs.Where(t => t.At is null).Concat(passed.Select(g => g.Goal)).ToList();
+                var saved = to;
+                var top = goals.Count > 0 ? goals[^1].Goal.At!.Value : (double?)null;
+                var restart = recipe.CountResets && top is { } t && to >= t;
+                if (restart) saved = 0;
+                if (!ctx.Simulated && StateBook.SetCount(recipe.Id, saved) is { } error)
+                    Activity.Warn("recipe", $"{recipe.Name} is at {RecipeStates.Number(saved)}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
+                SetCountVars(ctx, from, to, amount, goals);
+                if (passed.Count > 0) ctx.Vars["goal"] = RecipeStates.Number(passed[^1].Goal.At!.Value);
+                ctx.Vars["goalsReached"] = string.Join(", ", passed.Select(g => g.Goal.Name));
+                var reached = passed.Count > 0 ? $", reached {string.Join(", ", passed.Select(g => g.Goal.Name))}" : "";
+                var again = restart ? ", the last goal, so it starts again at 0" : "";
+                Activity.Info("recipe", ctx.Simulated
+                    ? $"{recipe.Name} would go from {RecipeStates.Number(from)} to {RecipeStates.Number(to)}{reached}{again} (simulated: the count did not change)."
+                    : $"{recipe.Name} is now {RecipeStates.Number(to)} (was {RecipeStates.Number(from)}){reached}{again}.", ctx.RunId, simulated: ctx.Simulated);
+            }
+        }
+        foreach (var tab in run)
+        {
+            var outcome = await RunStepListAsync(recipe, tab.Steps, ctx).ConfigureAwait(false);
+            if (outcome == StepOutcome.Stop) return outcome;
+        }
+        return StepOutcome.Continue;
+    }
+
+    static void SetCountVars(RunContext ctx, double from, double to, double amount, IReadOnlyList<(RecipeState Goal, int Index)> goals)
+    {
+        ctx.Vars["count"] = RecipeStates.Number(to);
+        ctx.Vars["previousCount"] = RecipeStates.Number(from);
+        ctx.Vars["amount"] = RecipeStates.Number(amount);
+        var next = goals.FirstOrDefault(g => g.Goal.At > to).Goal;
+        ctx.Vars["nextGoal"] = next is null ? "" : RecipeStates.Number(next.At!.Value);
+        ctx.Vars["goal"] = next is null ? "" : RecipeStates.Number(next.At!.Value);
+        ctx.Vars["goalsReached"] = "";
     }
 
     readonly Dictionary<string, CancellationTokenSource> _timelines = new(StringComparer.OrdinalIgnoreCase);

@@ -27,10 +27,17 @@ public sealed class StateSettingsDialog : DialogViewModel
         _match = state.Match ?? "";
         _at = (state.At ?? 0).ToString("0.###", CultureInfo.InvariantCulture);
         _weight = (state.Weight ?? 1).ToString(CultureInfo.InvariantCulture);
+        _goal = state.At is { } g && recipe.Type == RecipeType.Counter ? RecipeStates.Number(g) : "";
     }
 
     string _at;
     string _weight = "1";
+    string _goal = "";
+
+    public bool IsGoal => _recipe.Type == RecipeType.Counter;
+    /// <summary>Counter: the count that runs this tab. Empty: every change.</summary>
+    public string Goal { get => _goal; set => Set(ref _goal, value); }
+    public double? GoalValue { get; private set; }
 
     public bool IsCard => _recipe.Type == RecipeType.Deck;
     /// <summary>Deck: how likely this card is next to the others.</summary>
@@ -79,6 +86,16 @@ public sealed class StateSettingsDialog : DialogViewModel
                 return false;
             }
             CueAt = Math.Round(at, 3);
+        }
+        if (IsGoal)
+        {
+            if (string.IsNullOrWhiteSpace(Goal)) GoalValue = null;
+            else if (double.TryParse(Goal.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var g) && !double.IsNaN(g) && !double.IsInfinity(g)) GoalValue = g;
+            else
+            {
+                Error = "Runs when the count reaches: type a number, like 50, or leave it empty to run on every change.";
+                return false;
+            }
         }
         if (IsCard)
         {

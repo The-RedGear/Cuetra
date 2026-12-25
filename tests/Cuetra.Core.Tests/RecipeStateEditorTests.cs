@@ -355,3 +355,56 @@ public class RecipeDeckEditorTests
         }
     }
 }
+
+public class RecipeCounterEditorTests
+{
+    [Fact]
+    public async Task A_new_counter_has_a_goal_at_10_and_goals_and_count_by_are_edited()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var page = new RecipesViewModel(session, ui);
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Deaths"; p.Ok.Execute(null); });
+            page.NewMenu().Single(m => m.Header == "Recipe type").Children!.Single(m => m.Header == "Counter...").Command!.Execute(null);
+            var row = page.Items.Single(x => x.Name == "Deaths");
+            page.Selected = row;
+            Assert.Equal(new[] { "Goal (10)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal("0 of 10", row.StateText);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Twenty"; p.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsGoal);
+                Assert.Equal("20", s.Goal);
+                s.Goal = "lots";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.Goal = "";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal("Twenty (every change)", page.StateTabs[1].Title);
+            Assert.StartsWith("Runs every time the count changes", page.StateNote);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (RecipeEditorDialog)dlg;
+                Assert.True(e.IsCounter);
+                e.CountBy = "a few";
+                e.Ok.Execute(null);
+                Assert.False(e.Accepted);
+                e.CountBy = "%bits%";
+                e.CountResets = true;
+                e.Ok.Execute(null);
+            });
+            page.Edit.Execute(null);
+            var saved = session.Host.Runtime.Find(row.Id)!;
+            Assert.Equal("%bits%", saved.CountBy);
+            Assert.True(saved.CountResets);
+            Assert.Equal(new[] { "Add", "Take away", "Reset to 0" }, RecipeStates.DoesChoices(saved).Select(c => c.Label));
+        }
+    }
+}
