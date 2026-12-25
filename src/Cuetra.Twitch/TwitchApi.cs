@@ -48,6 +48,8 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.followers"] = "moderator:read:followers",
         ["twitch.follow-age"] = "moderator:read:followers",
         ["twitch.subscribers"] = "channel:read:subscriptions",
+        ["twitch.random-viewers"] = TwitchEventSub.ChattersScope,
+        ["twitch.charity"] = "channel:read:charity",
         ["twitch.poll-create"] = "channel:manage:polls",
         ["twitch.poll-end"] = "channel:manage:polls",
         ["twitch.poll-get"] = "channel:manage:polls",
@@ -230,6 +232,75 @@ public sealed class TwitchApi : ITwitchRewards
                     ["targetUser"] = user.DisplayName, ["targetUserName"] = user.Login, ["targetUserId"] = user.Id,
                     ["targetDescription"] = Str(user.Raw, "description"), ["targetCreatedAt"] = Str(user.Raw, "created_at"),
                     ["targetProfileImage"] = Str(user.Raw, "profile_image_url"), ["targetGame"] = Str(channel, "game_name"), ["targetTitle"] = Str(channel, "title"),
+                };
+            }
+            case "twitch.broadcaster":
+            {
+                var user = First(await Send(HttpMethod.Get, $"users?id={id}", null, ct));
+                var type = Str(user, "broadcaster_type");
+                return new Dictionary<string, string>
+                {
+                    ["broadcastUser"] = Str(user, "display_name"), ["broadcastUserName"] = Str(user, "login"), ["broadcastUserId"] = Str(user, "id"),
+                    ["broadcasterIsAffiliate"] = type == "affiliate" ? "true" : "false", ["broadcasterIsPartner"] = type == "partner" ? "true" : "false",
+                    ["broadcastUserProfileImage"] = Str(user, "profile_image_url"), ["broadcastDescription"] = Str(user, "description"),
+                };
+            }
+            case "twitch.stream-info":
+            {
+                var channelId = a.TryGetValue("channel", out var name) ? Uri.EscapeDataString((await FindUser(name, ct)).Id) : id;
+                var stream = First(await Send(HttpMethod.Get, $"streams?user_id={channelId}", null, ct));
+                var live = stream.ValueKind == JsonValueKind.Object;
+                return new Dictionary<string, string>
+                {
+                    ["isLive"] = live ? "true" : "false", ["viewerCount"] = live ? Str(stream, "viewer_count") : "0",
+                    ["streamTitle"] = Str(stream, "title"), ["streamGame"] = Str(stream, "game_name"), ["streamStartedAt"] = Str(stream, "started_at"),
+                };
+            }
+            case "twitch.team":
+            {
+                var user = await FindUser(a["channel"], ct);
+                var reply = await Send(HttpMethod.Get, $"teams/channel?broadcaster_id={Uri.EscapeDataString(user.Id)}", null, ct);
+                var teams = reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+                    ? data.EnumerateArray().ToList() : new List<JsonElement>();
+                return new Dictionary<string, string>
+                {
+                    ["teamName"] = teams.Count > 0 ? Str(teams[0], "team_name") : "", ["teamDisplayName"] = teams.Count > 0 ? Str(teams[0], "team_display_name") : "",
+                    ["teams"] = string.Join(", ", teams.Select(t => Str(t, "team_display_name"))), ["teamCount"] = teams.Count.ToString(),
+                    ["targetUser"] = user.DisplayName,
+                };
+            }
+            case "twitch.random-viewers":
+            {
+                var reply = await Send(HttpMethod.Get, $"chat/chatters?{mod}&first=1000", null, ct);
+                var people = reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+                    ? data.EnumerateArray().Select(c => (Id: Str(c, "user_id"), Login: Str(c, "user_login"), Name: Str(c, "user_name"))).Where(c => c.Id != me.UserId && c.Login.Length > 0).ToList()
+                    : new();
+                var picked = people.OrderBy(_ => Random.Shared.Next()).Take(int.Parse(a["count"])).ToList();
+                var vars = new Dictionary<string, string> { ["randomUsers"] = string.Join(", ", picked.Select(p => p.Name)), ["randomUserCount"] = picked.Count.ToString() };
+                for (var i = 0; i < picked.Count; i++)
+                {
+                    vars[$"randomUser{i}"] = picked[i].Name;
+                    vars[$"randomUserName{i}"] = picked[i].Login;
+                    vars[$"randomUserId{i}"] = picked[i].Id;
+                }
+                return vars;
+            }
+            case "twitch.charity":
+            {
+                var campaign = First(await Send(HttpMethod.Get, $"charity/campaigns?broadcaster_id={id}", null, ct));
+                static string Amount(JsonElement c, string key)
+                {
+                    if (c.ValueKind != JsonValueKind.Object || !c.TryGetProperty(key, out var money) || money.ValueKind != JsonValueKind.Object) return "";
+                    if (!money.TryGetProperty("value", out var v) || !v.TryGetInt64(out var value)) return "";
+                    var places = money.TryGetProperty("decimal_places", out var d) && d.TryGetInt32(out var p) ? p : 0;
+                    return (value / (decimal)Math.Pow(10, places)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                var currency = campaign.ValueKind == JsonValueKind.Object && campaign.TryGetProperty("target_amount", out var target) ? Str(target, "currency") : "";
+                return new Dictionary<string, string>
+                {
+                    ["charityActive"] = campaign.ValueKind == JsonValueKind.Object ? "true" : "false",
+                    ["charityName"] = Str(campaign, "charity_name"), ["charityWebsite"] = Str(campaign, "charity_website"),
+                    ["charityRaised"] = Amount(campaign, "current_amount"), ["charityGoal"] = Amount(campaign, "target_amount"), ["charityCurrency"] = currency,
                 };
             }
             case "twitch.poll-create":

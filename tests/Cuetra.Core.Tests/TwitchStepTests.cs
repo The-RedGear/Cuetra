@@ -36,6 +36,14 @@ public class TwitchStepTests
             if (path.StartsWith("clips")) return Reply(HttpStatusCode.Accepted, Data("""{"id":"FunnyClip","edit_url":"https://clips.twitch.tv/FunnyClip/edit"}"""));
             if (path.StartsWith("channels/followers?broadcaster_id=999&first=1")) return Reply(HttpStatusCode.OK, """{"total":1234,"data":[{"user_name":"Bo"}]}""");
             if (path.StartsWith("raids") && request.Method == HttpMethod.Post) return Reply(HttpStatusCode.Conflict, """{"error":"Conflict","status":409,"message":"The channel is already being raided."}""");
+            if (path == "users?id=999") return Reply(HttpStatusCode.OK, Data("""{"id":"999","login":"me","display_name":"Me","broadcaster_type":"affiliate","description":"cozy","profile_image_url":"https://img/me.png"}"""));
+            if (path == "streams?user_id=999") return Reply(HttpStatusCode.OK, Data("""{"viewer_count":42,"title":"Painting","game_name":"Art","started_at":"2026-12-25T18:00:00Z"}"""));
+            if (path == "streams?user_id=111") return Reply(HttpStatusCode.OK, """{"data":[]}""");
+            if (path == "teams/channel?broadcaster_id=111") return Reply(HttpStatusCode.OK, """{"data":[{"team_name":"cozycrew","team_display_name":"Cozy Crew"},{"team_name":"artists","team_display_name":"Artists"}]}""");
+            if (path == "chat/chatters?broadcaster_id=999&moderator_id=999&first=1000")
+                return Reply(HttpStatusCode.OK, """{"data":[{"user_id":"999","user_login":"me","user_name":"Me"},{"user_id":"1","user_login":"bo","user_name":"Bo"},{"user_id":"2","user_login":"cy","user_name":"Cy"}],"total":3}""");
+            if (path == "charity/campaigns?broadcaster_id=999")
+                return Reply(HttpStatusCode.OK, Data("""{"charity_name":"Trees","charity_website":"https://trees.test","current_amount":{"value":12550,"decimal_places":2,"currency":"USD"},"target_amount":{"value":50000,"decimal_places":2,"currency":"USD"}}"""));
             if (path.StartsWith("channels/commercial")) return Reply(HttpStatusCode.OK, Data("""{"length":90,"message":"","retry_after":480}"""));
             return Reply(HttpStatusCode.NoContent, "");
         }
@@ -95,6 +103,35 @@ public class TwitchStepTests
         Assert.Contains(calls, c => c is { Method: "DELETE", Path: "channels/vips?broadcaster_id=999&user_id=111" });
         Assert.Contains(calls, c => c is { Method: "POST", Path: "chat/shoutouts?from_broadcaster_id=999&to_broadcaster_id=111&moderator_id=999" });
         Assert.Contains("clip https://clips.twitch.tv/FunnyClip ad 90 next 480 followers 1234 latest Bo who Ava plays Chess", Logged(host));
+    }
+
+    [Fact]
+    public async Task Look_up_steps_read_channel_stream_team_chatters_and_charity()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        host.Twitch.Execute = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account)).RunAsync;
+        var result = await Run(host,
+            new Step { Kind = "twitch.broadcaster" },
+            new Step { Kind = "twitch.stream-info" },
+            new Step { Kind = "log", Args = { ["message"] = "ME %broadcastUser% %broadcasterIsAffiliate% %broadcasterIsPartner% live=%isLive% watching=%viewerCount% %streamGame%" } },
+            new Step { Kind = "twitch.stream-info", Args = { ["channel"] = "ava" } },
+            new Step { Kind = "twitch.team", Args = { ["channel"] = "@ava" } },
+            new Step { Kind = "twitch.random-viewers", Args = { ["count"] = "5" } },
+            new Step { Kind = "twitch.charity" },
+            new Step { Kind = "log", Args = { ["message"] = "AVA live=%isLive% watching=%viewerCount% team=%teamDisplayName% all=%teams% (%teamCount%) picked=%randomUserCount% charity=%charityName% %charityRaised%/%charityGoal% %charityCurrency% names=%randomUsers%" } });
+        Assert.True(result.Success, result.Error);
+        var log = Logged(host);
+        Assert.Contains("ME Me true false live=true watching=42 Art", log);
+        Assert.Contains("AVA live=false watching=0 team=Cozy Crew all=Cozy Crew, Artists (2) picked=2 charity=Trees 125.5/500 USD", log);
+        var names = log.Split('\n').Last(l => l.StartsWith("AVA")).Split("names=")[1];
+        Assert.Equal(new[] { "Bo", "Cy" }, names.Split(", ").Order());   // the streamer is never picked
+
+        Assert.Contains("from 1 to 100", (await Run(host, new Step { Kind = "twitch.random-viewers", Args = { ["count"] = "0" } })).Error);
+        account.Scopes = account.Scopes.Where(s => s != "channel:read:charity").ToList();
+        Assert.Contains("Sign out and sign in again", (await Run(host, new Step { Kind = "twitch.charity" })).Error);
     }
 
     [Fact]

@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 175 | 5 | 241 |
+| Sub-actions (steps) | 421 | 180 | 5 | 236 |
 | Triggers that fire from the real platform | 439 | 153 | | 286 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -99,7 +99,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 62, Part 3, No 37
+### Twitch (102): Yes 67, Part 3, No 32
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -138,6 +138,11 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Viewers > Rewards |
 | | Set Title, Set Prompt, Set Background Color, Set Global Cooldown, Set Max Per Stream, Set Max Per User Per Stream (6) | `rewards.change` with rename, description, color, cooldown, max per stream or max per viewer (RewardTests) |
 | | Get Reward Info | `rewards.get` |
+| Channel | Add Viewer Count | `twitch.stream-info` (%viewerCount%, %isLive%, for your channel or another) |
+| Charity | Get Latest Charity Campaign | `twitch.charity` (needs a fresh Twitch sign-in for its permission) |
+| User | Add Broadcaster Information | `twitch.broadcaster` |
+| | Add Random Users | `twitch.random-viewers` from everyone in chat now, never you |
+| | Get Team Info for Target | `twitch.team` |
 | | Set Group Enabled, Set Group Paused | `rewards.group` with turn on, turn off, pause or resume |
 | | Reset Counter, Reset User Counters (Part) | `rewards.reset-counts` starts every reward's per-stream count over together; one reward on its own is not built |
 | Polls | Create Poll | `twitch.poll-create`, with extra votes for Channel Points. Tests in `TwitchPollTests` |
@@ -153,8 +158,6 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 
 **No:**
 
-- **Channel (1):** Add Viewer Count
-- **Charity (1):** Get Latest Charity Campaign
 - **Chat (3):** Get Pinned Chat Message, Unpin Chat Message, Update Pinned Message Duration
 - **Clips (1):** Get Clip Download Urls
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
@@ -163,7 +166,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Rewards (2):** Configure Rewards, Update (the Rewards page edits every setting by hand; steps change one setting at a time)
 - **Sub Counter (2):** Get Count, Set Count
 - **Subscribers (1):** Get Latest Subscriber
-- **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
+- **User (1):** Add Present User
 
 ### OBS Studio (29): Yes 29
 

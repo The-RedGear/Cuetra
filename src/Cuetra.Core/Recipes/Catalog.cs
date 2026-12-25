@@ -296,6 +296,11 @@ public static class Catalog
         ("twitch.followers", "Twitch", "Look up"),
         ("twitch.follow-age", "Twitch", "Look up"),
         ("twitch.subscribers", "Twitch", "Look up"),
+        ("twitch.broadcaster", "Twitch", "Look up"),
+        ("twitch.stream-info", "Twitch", "Look up"),
+        ("twitch.team", "Twitch", "Look up"),
+        ("twitch.random-viewers", "Twitch", "Look up"),
+        ("twitch.charity", "Twitch", "Look up"),
         ("twitch.user-info", "Twitch", "Look up"),
 
         ("obs.scene", "Streaming apps", "OBS Studio"),

@@ -84,6 +84,14 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         new("twitch.follow-age", Cat, "Get follow age", "When a viewer followed you. Sets %followedAt% and %followDays% (empty if they do not follow).", [User]),
         new("twitch.subscribers", Cat, "Get subscriber count", "Sets %subscriberCount% and %subscriberPoints%.", []),
         new("twitch.user-info", Cat, "Get viewer info", "Sets %targetUser%, %targetUserId%, %targetDescription%, %targetCreatedAt%, %targetGame%, %targetTitle% and %targetProfileImage%.", [User]),
+        new("twitch.broadcaster", Cat, "Get my channel info", "Your own Twitch account. Sets %broadcastUser%, %broadcastUserName%, %broadcastUserId%, %broadcasterIsAffiliate%, %broadcasterIsPartner%, %broadcastUserProfileImage% and %broadcastDescription%.", []),
+        new("twitch.stream-info", Cat, "Get stream info", "Whether a channel is live and how many are watching. Sets %isLive%, %viewerCount%, %streamTitle%, %streamGame% and %streamStartedAt%.",
+            [Text("channel", "Channel", required: false, help: "Empty is your own channel.")]),
+        new("twitch.team", Cat, "Get team info", "The Twitch teams a channel is in. Sets %teamName% and %teamDisplayName% (the first team), %teams% (every team) and %teamCount%.",
+            [Text("channel", "Channel", help: "A Twitch name. %targetUser% is the name after a command.", def: "%targetUser%")]),
+        new("twitch.random-viewers", Cat, "Pick random viewers", "Picks viewers at random from everyone in your chat right now (not you). Sets %randomUsers% (names, comma separated), %randomUserCount%, and %randomUser0%, %randomUserName0%, %randomUserId0% one by one.",
+            [Number("count", "How many", "1", "1 to 100. Fewer come back when fewer are in chat.")]),
+        new("twitch.charity", Cat, "Get charity campaign", "Your charity campaign running now. Sets %charityActive%, %charityName%, %charityWebsite%, %charityRaised%, %charityGoal% and %charityCurrency%.", []),
     };
 
     public string Kind => info.Kind;
@@ -111,6 +119,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
                 throw new StepException($"{info.Title}: {spec.Label} must be a whole number, not \"{raw}\".");
             args[spec.Name] = spec.Choices is null ? raw : raw.ToLowerInvariant();
         }
+        if (Kind == "twitch.random-viewers" && long.Parse(args["count"]) is < 1 or > 100)
+            throw new StepException("Pick random viewers: choose from 1 to 100.");
         if (Kind == "twitch.timeout" && long.Parse(args["seconds"]) is < 1 or > 1209600)
             throw new StepException("Timeout viewer: choose from 1 to 1209600 seconds (two weeks).");
         if (Kind == "twitch.tags" && args["action"] != "clear" && !args.ContainsKey("tags"))
