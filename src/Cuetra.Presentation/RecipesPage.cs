@@ -779,7 +779,7 @@ public sealed partial class RecipesViewModel : PageViewModel
     {
         "chat.send" => $"\"{s.Arg("text")}\"" + (s.Arg("reply") == "true" ? " as a reply" : ""),
         "log" => s.Arg("message") ?? "",
-        "code.python" or "code.csharp" => CodeSummary(s.Arg("name"), s.Arg("code")),
+        "code.python" or "code.csharp" or "code.javascript" => CodeSummary(s.Arg("name"), s.Arg("code")),
         "code.program" => $"{s.Arg("program")} {s.Arg("arguments")}".Trim(),
         "wait" => $"{s.Arg("ms")} ms",
         "set" => $"{s.Arg("name")} = {s.Arg("value")}",

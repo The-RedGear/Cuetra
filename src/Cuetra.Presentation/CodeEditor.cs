@@ -66,7 +66,20 @@ public sealed record CodeLanguage(
             new CodeSnippet("try / StepFailed", "try\n{\n    cuetra.Step(\"twitch.clip\");\n}\ncatch (StepFailed e)\n{\n    Console.WriteLine(\"No clip: \" + e.Message);\n}", "Carry on when a step fails"),
         });
 
-    public static CodeLanguage For(string kind) => kind == CSharp.Kind ? CSharp : Python;
+    public static CodeLanguage JavaScript { get; } = new("code.javascript", "JavaScript", "JavaScript",
+        (code, ct) => JavaScriptCheck.RunAsync(code, ct: ct),
+        (code, _) => Task.FromResult(code),
+        new[]
+        {
+            new CodeSnippet("cuetra.say(text)", "cuetra.say(\"\");", "Sends a chat message"),
+            new CodeSnippet("cuetra.step(kind, {...})", "cuetra.step(\"twitch.marker\", { description: \"\" });", "Runs any Cuetra step"),
+            new CodeSnippet("cuetra.log(text)", "cuetra.log(\"\");", "Writes a line to Activity"),
+            new CodeSnippet("cuetra.stop()", "cuetra.stop();", "Ends the recipe here"),
+            new CodeSnippet("cuetra.simulated", "cuetra.simulated", "True in a test run"),
+            new CodeSnippet("try / StepFailed", "try {\n    cuetra.step(\"twitch.clip\");\n} catch (e) {\n    if (!(e instanceof StepFailed)) throw e;\n    console.log(\"No clip:\", e.message);\n}", "Carry on when a step fails"),
+        });
+
+    public static CodeLanguage For(string kind) => kind == CSharp.Kind ? CSharp : kind == JavaScript.Kind ? JavaScript : Python;
 }
 
 /// <summary>

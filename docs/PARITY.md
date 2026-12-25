@@ -55,7 +55,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Get Commands | No |
 | | Set Command Group State | No |
 | | Set Command State | No |
-| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python |
+| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
 | | Execute C# Method | No |
 | File I/O | File Exists | No |
 | | Folder Exists | No |

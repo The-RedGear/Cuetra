@@ -192,7 +192,7 @@ public sealed class ShowHost : IAsyncDisposable
             _scriptWatcher = new FileSystemWatcher(Paths.Scripts) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
             FileSystemEventHandler changed = (_, e) =>
             {
-                if (!(e.FullPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase))) return;
+                if (!(e.FullPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".js", StringComparison.OrdinalIgnoreCase))) return;
                 if (!File.Exists(e.FullPath) || Store.Scripts?.ChangedOutside(e.FullPath) != true) return;
                 _scriptDebounce?.Change(ScriptQuietTime, Timeout.InfiniteTimeSpan);
             };

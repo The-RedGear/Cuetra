@@ -1,10 +1,10 @@
 # Running code in recipes
 
-When the built-in steps cannot do what you need, a recipe can run code: **Run Python** or **Run C#** (Add > Code). Both follow the same rules and open the same code editor, so what you learn for one carries over.
+When the built-in steps cannot do what you need, a recipe can run code: **Run Python**, **Run C#** or **Run JavaScript** (Add > Code). All three follow the same rules and open the same code editor, so what you learn for one carries over.
 
 ## Your code as files
 
-Every Run C# and Run Python step is also saved as a real file: `UserData/Scripts/<recipe id>/<step name>.cs` (or `.py`, `code.cs` or `script.py` when the step has no name). Press **Edit in VS Code** in the code editor to save and open it there (or in the app Windows uses for the file when VS Code is not installed). When you save in VS Code, Cuetra picks up the change within a second and Activity says so; close Cuetra's code editor first, so its copy does not overwrite yours. Edits made while Cuetra is closed are picked up when it starts.
+Every Run C#, Run Python and Run JavaScript step is also saved as a real file: `UserData/Scripts/<recipe id>/<step name>.cs` (or `.py` or `.js`; `code.cs` or `script.py` when the step has no name). Press **Edit in VS Code** in the code editor to save and open it there (or in the app Windows uses for the file when VS Code is not installed). When you save in VS Code, Cuetra picks up the change within a second and Activity says so; close Cuetra's code editor first, so its copy does not overwrite yours. Edits made while Cuetra is closed are picked up when it starts.
 
 The recipe keeps a copy of the code too, so exports, packages and backups still carry it. When the file and the recipe disagree, the file wins. Deleting a recipe leaves its Scripts folder alone.
 
@@ -93,6 +93,23 @@ Code runs on your PC with your rights, like any program you start. So:
 - A recipe imported from a package that contains code arrives **turned off**, with a note on the import. Read its code steps and turn it on only if you trust them.
 - Code cannot start another code step.
 - Cuetra's isolation protects your show from a crash or a stuck loop. It is not a sandbox: code you run can read and write your files. Only run code you understand or trust.
+
+## Run JavaScript
+
+You need Node.js 18 or later (the LTS version from nodejs.org). Cuetra finds it by itself: first the `CUETRA_NODE` environment variable (set it to a node.exe to pick one), then node.exe on PATH, then the usual install folder. If none is found, the run fails with a message that says where to get it.
+
+It works like Run Python, with the same settings, editor, test runs, safety rules and time limit. Your code runs inside an async function, so `await` works, for example with `fetch`.
+
+| Use | What it does |
+|---|---|
+| `args.user`, `args.total = 5`, `delete args.x` | The run's variables. Names ignore capitals |
+| `cuetra.say(text)` | Sends a chat message |
+| `cuetra.step(kind, { settings })` | Runs any Cuetra step, like `cuetra.step("twitch.marker", { description: "clip this" })`. Waits for it; throws `StepFailed` when it fails |
+| `cuetra.log(text)`, `console.log(...)` | Writes to Activity. `console.warn` and `console.error` write warnings |
+| `cuetra.stop()` | Ends the recipe here, like the Stop step |
+| `cuetra.get(name, fallback)`, `cuetra.set(name, value)`, `cuetra.simulated`, `cuetra.recipe` | The same as in Python |
+
+Errors name the line, like "JavaScript error on line 2: ReferenceError: x is not defined". `process.exit(0)` ends the code normally; any other exit code fails the run. Cuetra starts Node without `NODE_OPTIONS`, so nothing in your environment changes how it runs.
 
 ## Run C#
 

@@ -7,7 +7,7 @@ using Cuetra.Core.Recipes.Steps;
 
 namespace Cuetra.Core.Recipes.Scripting;
 
-/// <summary>Code steps: Run Python and Run C#. Anything that runs code shares these rules.</summary>
+/// <summary>Code steps: Run Python, Run C#, Run JavaScript and Run program. Anything that runs code shares these rules.</summary>
 public static class CodeSteps
 {
     public static bool IsCode(string? kind) => kind?.StartsWith("code.", StringComparison.OrdinalIgnoreCase) == true;
@@ -91,7 +91,7 @@ public sealed record CodeProblem(int? Line, string Message)
     /// <summary>Reads "Python error on line 3: NameError: ..." or "C# error on line 2: ..." back into a line and a message.</summary>
     public static CodeProblem FromError(string error)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(error, @"^(?:Python|C#) error(?: on line (\d+))?: (.*)$", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var m = System.Text.RegularExpressions.Regex.Match(error, @"^(?:Python|C#|JavaScript) error(?: on line (\d+))?: (.*)$", System.Text.RegularExpressions.RegexOptions.Singleline);
         return m.Success ? new CodeProblem(m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null, m.Groups[2].Value) : new CodeProblem(null, error);
     }
 }

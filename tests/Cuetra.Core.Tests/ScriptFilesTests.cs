@@ -4,7 +4,7 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Code steps saved as .cs and .py files under UserData/Scripts, and edits there coming back.</summary>
+/// <summary>Code steps saved as .cs, .py and .js files under UserData/Scripts, and edits there coming back.</summary>
 public class ScriptFilesTests
 {
     static Recipe CodeRecipe(string id = "greet") => new()
@@ -31,6 +31,8 @@ public class ScriptFilesTests
         var py = Path.Combine(temp.Paths.Scripts, "greet", "script.py");
         Assert.Equal("cuetra.Say(\"hi\");", File.ReadAllText(cs));
         Assert.Equal("cuetra.say('py')", File.ReadAllText(py));
+        host.Store.Save(new Recipe { Id = "jsdemo", Name = "Js demo", Steps = { new Step { Kind = "code.javascript", Args = { ["code"] = "cuetra.say('js');", ["name"] = "Js" } } } });
+        Assert.Equal("cuetra.say('js');", File.ReadAllText(Path.Combine(temp.Paths.Scripts, "jsdemo", "js.js")));
         // The recipe keeps its own copy, so exports and backups still have the code.
         var json = JsonNode.Parse(File.ReadAllText(Directory.GetFiles(temp.Paths.Recipes, "fun*.json").Single()))!.ToJsonString();
         var saved = JsonNode.Parse(json)!["recipes"]![0]!["steps"]![0]!["args"]!;

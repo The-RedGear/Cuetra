@@ -14,5 +14,6 @@
     <EmbeddedResource Include="Recipes\Triggers.tsv" LogicalName="Cuetra.Core.Recipes.Triggers.tsv" />
     <!-- The Python side of the script contract, sent to Python with -c for every Run Python step. -->
     <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.py" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.py" />
+    <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.js" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.js" />
   </ItemGroup>
 </Project>

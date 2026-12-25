@@ -4,8 +4,8 @@ using Cuetra.Core.Storage;
 namespace Cuetra.Core.Recipes;
 
 /// <summary>
-/// Code steps as real files: each Run C# and Run Python step is also saved as
-/// UserData/Scripts/&lt;recipe id&gt;/&lt;name&gt;.cs or .py, so it opens in VS Code. The step remembers its
+/// Code steps as real files: each Run C#, Run Python and Run JavaScript step is also saved as
+/// UserData/Scripts/&lt;recipe id&gt;/&lt;name&gt;.cs, .py or .js, so it opens in VS Code. The step remembers its
 /// file in its "file" setting. The recipe keeps a full copy of the code, so export, import and backups
 /// work as before; when the file was changed outside Cuetra, the file wins.
 /// </summary>
@@ -20,8 +20,8 @@ public sealed class ScriptFiles
 
     public string Folder => _dir;
 
-    public static bool IsCode(Step s) => s.Kind is CSharpStep.KindName or PythonStep.KindName;
-    static string Ext(Step s) => s.Kind == CSharpStep.KindName ? ".cs" : ".py";
+    public static bool IsCode(Step s) => s.Kind is CSharpStep.KindName or PythonStep.KindName or JavaScriptStep.KindName;
+    static string Ext(Step s) => s.Kind switch { CSharpStep.KindName => ".cs", JavaScriptStep.KindName => ".js", _ => ".py" };
 
     public static IEnumerable<Step> Walk(IEnumerable<Step> steps)
     {
