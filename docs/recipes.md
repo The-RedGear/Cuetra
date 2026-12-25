@@ -471,7 +471,7 @@ Viewers > Rewards keeps one list of rewards in `UserData/Rewards/rewards.json`. 
 
 Cooldown, max per stream and max per viewer per stream count both ways together. Per-stream counts start over when Twitch says you went live, or with Start this stream's counts over.
 
-Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets an app change rewards it made), but they are listed under Made on Twitch and still start recipes.
+Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets an app change rewards it made), but they are listed under Made on Twitch and still start recipes. Take over turns one into a Cuetra reward: its redemptions count as the new reward at once (its id, not the old title, goes in `reward`), and once the old one is deleted on Twitch, Sync with Twitch makes Cuetra's own copy. The reward file keeps `replacesTwitchId` until then.
 
 Redemptions wait in the queue at the top of the page until you press Done or Refund, unless the reward has Skip the queue. Refunding a Twitch redemption gives the Channel Points back through Twitch; refunding a chat redemption gives the Cuetra points back. The queue and the last 500 settled redemptions are kept in `UserData/Rewards/redemptions.json`.
 

@@ -166,6 +166,17 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
 
     async Task DeleteAsync(Reward r) => Note = await _host.Rewards.DeleteAsync(r.Id).ConfigureAwait(true) ?? $"Deleted {r.Name}.";
 
+    internal void TakeOver(TwitchOwnRow row)
+    {
+        try
+        {
+            var saved = _host.Rewards.TakeOver(row.Info.Id);
+            Note = $"Took over {saved.Name}. Delete the old one on Twitch's own page, then press Sync with Twitch.";
+            Edit(saved);
+        }
+        catch (RewardException ex) { Note = ex.Message; }
+    }
+
     internal void NewRecipe(string reward)
     {
         if (Catalog.Triggers.FirstOrDefault(t => t.Type == RewardService.RedeemedType) is { } info)
@@ -216,6 +227,8 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     public bool HasState => State is not null;
     public string? Problem { get; }
     public bool HasProblem => !string.IsNullOrEmpty(Problem);
+    /// <summary>Taken over from Twitch and waiting for the old one to be deleted there: a next step, not an error.</summary>
+    public bool WaitingOnTwitch => Reward.ReplacesTwitchId is not null;
     public string? Prompt => Reward.Prompt;
     public bool HasPrompt => !string.IsNullOrEmpty(Reward.Prompt);
     public RelayCommand Edit { get; }
@@ -269,14 +282,20 @@ public sealed class TwitchOwnRow : IHasMenu
         _page = page;
         Info = info;
         NewRecipe = new RelayCommand(() => _page.NewRecipe(Info.Title));
+        TakeOver = new RelayCommand(() => _page.TakeOver(this));
     }
 
     public TwitchRewardInfo Info { get; }
     public string Name => Info.Title;
-    public string Detail => $"Twitch {Info.Cost:N0} · made on Twitch's own page, so Cuetra can react to it but not change it. To manage it here, make it again with New reward.";
+    public string Detail => $"Twitch {Info.Cost:N0} · made on Twitch's own page, so Cuetra can react to it but not change it. Take over makes it a Cuetra reward, with Cuetra points too if you like.";
     public RelayCommand NewRecipe { get; }
+    public RelayCommand TakeOver { get; }
 
-    public IReadOnlyList<MenuEntry> BuildMenu() => new[] { MenuEntry.Do("New recipe for this reward...", () => _page.NewRecipe(Info.Title), Glyphs.Add) };
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("Take over...", () => _page.TakeOver(this), Glyphs.Edit),
+        MenuEntry.Do("New recipe for this reward...", () => _page.NewRecipe(Info.Title), Glyphs.Add),
+    };
 }
 
 /// <summary>Adds or changes a reward: where it can be redeemed and for how much, its limits, and its look.</summary>

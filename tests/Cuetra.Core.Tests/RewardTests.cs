@@ -393,6 +393,46 @@ public class RewardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Taking_over_a_reward_made_on_twitch_shares_it_now_and_cuetra_makes_its_own_copy_once_the_old_one_is_gone()
+    {
+        var fake = new FakeTwitchRewards();
+        fake.MadeElsewhere.Add(new TwitchRewardInfo("own1", "Highlight my message", 100, "Stands out in chat", true, false, false, "#9146ff"));
+        Rewards.Twitch.Api = fake;
+        await Rewards.SyncTwitchAsync();
+        Assert.Single(Rewards.TwitchOwn);
+        Assert.Throws<RewardException>(() => Rewards.TakeOver("nope"));
+
+        var taken = Rewards.TakeOver("own1");
+        Assert.Equal(("Highlight my message", "Stands out in chat", 100L, "#9146FF", "own1"), (taken.Name, taken.Prompt, taken.TwitchCost!.Value, taken.Color!, taken.ReplacesTwitchId!));
+        Assert.Empty(Rewards.TwitchOwn);
+        Assert.Contains("delete the old Highlight my message on Twitch", Rewards.TwitchProblem(taken.Id));
+
+        // Redemptions of the old Twitch reward count as the new one at once (not queued: Cuetra can't settle the old one).
+        _host.Runtime.Load(new[] { OnReward("hl", taken.Id, Make.Step("chat.send", ("text", "%user% highlighted: %rewardName%"))) });
+        await _host.Bus.PublishAsync(TwitchRedeem("own1", "ned", "red9", name: "Highlight my message"));
+        await Until(() => Said(_twitch).Contains("Ned highlighted: Highlight my message"));
+        Assert.Empty(Rewards.Waiting);
+
+        // Give it a Cuetra points price too: saved, and still waiting on Twitch while the old one is there.
+        var both = Rewards.Find(taken.Id)!.Copy();
+        both.PointsCost = 300;
+        both.Currency = "gears";
+        Assert.Contains("delete the old", await Rewards.SaveAsync(both));
+        await Rewards.SyncTwitchAsync();
+        Assert.Empty(fake.OnTwitch);                       // Twitch allows one reward per name: nothing made yet
+        Assert.Empty(Rewards.TwitchOwn);                   // and the old one is not listed twice
+
+        // The streamer deletes the old one on Twitch: the next sync makes Cuetra's own copy.
+        fake.MadeElsewhere.Clear();
+        Assert.StartsWith("Twitch is up to date", await Rewards.SyncTwitchAsync());
+        var mine = Assert.Single(fake.OnTwitch);
+        Assert.Equal(("Highlight my message", 100L), (mine.Value.Name, mine.Value.TwitchCost!.Value));
+        var now = Rewards.Find(taken.Id)!;
+        Assert.Equal((mine.Key, (string?)null), (now.TwitchId, now.ReplacesTwitchId));
+        Assert.Null(Rewards.TwitchProblem(taken.Id));
+    }
+
+    [Fact]
     public async Task Refunding_a_twitch_redemption_without_twitch_says_what_to_do()
     {
         _host.Rewards.Twitch.Api = new FakeTwitchRewards();
@@ -515,6 +555,13 @@ public class RewardTests : IAsyncLifetime
         Assert.Equal((RewardService.RedeemedType, Rewards.Rewards.Single().Id), (made!.Type, made.Reward));
         page.TwitchOwn[0].NewRecipe.Execute(null);
         Assert.Equal("Highlight my message", made.Reward);
+        ui.Answers.Enqueue(d => Assert.Equal("Edit reward", Assert.IsType<RewardEditorDialog>(d).Title));   // opens the editor, cancelled
+        page.TwitchOwn[0].TakeOver.Execute(null);
+        Assert.Empty(page.TwitchOwn);
+        page.FilterIndex = 0;
+        var takenRow = page.Rewards.Single(r => r.Name == "Highlight my message");
+        Assert.True(takenRow.WaitingOnTwitch && takenRow.HasProblem);
+        await Rewards.DeleteAsync(takenRow.Reward.Id);
 
         // Chat commands can be renamed.
         page.Command = "!buy";

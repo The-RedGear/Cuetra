@@ -236,6 +236,25 @@ public sealed class RewardService : IDisposable
             SetProblem(r.Id, wait);
             return wait;
         }
+        if (r.OnTwitch && r.TwitchId is null && r.ReplacesTwitchId is { } old)
+        {
+            IReadOnlyList<TwitchRewardInfo> listed;
+            try { listed = await api.ListAsync(ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var problem = $"{r.Name} is saved in Cuetra, but Cuetra could not read your Twitch rewards: {ex.Message}";
+                SetProblem(r.Id, problem);
+                return problem;
+            }
+            if (listed.FirstOrDefault(t => t.Id == old) is { } still)
+            {
+                var wait = OldStillThere(still.Title);
+                SetProblem(r.Id, wait);
+                return wait;
+            }
+            SetReplaces(r.Id, null);
+            r.ReplacesTwitchId = null;
+        }
         try
         {
             if (!r.OnTwitch)
@@ -291,6 +310,49 @@ public sealed class RewardService : IDisposable
         }
     }
 
+    /// <summary>#RRGGBB in capitals, or null when it is not one.</summary>
+    static string? Hex(string? color)
+    {
+        var c = (color ?? "").Trim().TrimStart('#');
+        return c.Length == 6 && c.All(Uri.IsHexDigit) ? "#" + c.ToUpperInvariant() : null;
+    }
+
+    static string OldStillThere(string title) =>
+        $"Taken over: recipes and limits use this reward now, and redemptions of the old one count as it. To let Cuetra manage it on Twitch, delete the old {title} on Twitch (Creator Dashboard > Viewer Rewards > Channel Points), then press Sync with Twitch.";
+
+    void SetReplaces(string rewardId, string? twitchId)
+    {
+        lock (_gate)
+        {
+            if (_file.Rewards.FirstOrDefault(x => x.Id == rewardId) is not { } saved) return;
+            saved.ReplacesTwitchId = twitchId;
+            SaveRewards();
+        }
+    }
+
+    /// <summary>
+    /// Takes over a reward made on Twitch's own page: a Cuetra reward with its name, description,
+    /// price, color and state, Channel Points only. Its redemptions count as the new reward at once;
+    /// Cuetra makes its own copy on Twitch once the old one is deleted there (see OldStillThere).
+    /// Throws RewardException when it can't (not listed, or the name is taken in Cuetra).
+    /// </summary>
+    public Reward TakeOver(string twitchId)
+    {
+        TwitchRewardInfo? info;
+        lock (_gate) info = _twitchOwn.FirstOrDefault(t => t.Id == twitchId);
+        if (info is null) throw new RewardException("That reward is not in the list of rewards made on Twitch any more. Press Sync with Twitch and try again.");
+        var saved = Save(new Reward
+        {
+            Name = info.Title.Trim(), Prompt = info.Prompt, Color = Hex(info.Color), Enabled = info.Enabled, Paused = info.Paused,
+            TwitchCost = Math.Max(1, info.Cost), ReplacesTwitchId = info.Id,
+        });
+        lock (_gate) _twitchOwn = _twitchOwn.Where(t => t.Id != twitchId).ToList();
+        SetProblem(saved.Id, OldStillThere(info.Title));
+        _activity.Info("rewards", $"Took over {info.Title} from Twitch. Delete the old one on Twitch's own page, then sync, and Cuetra makes its own copy it can manage.");
+        Raise();
+        return saved;
+    }
+
     void SetProblem(string rewardId, string? problem)
     {
         lock (_gate)
@@ -323,7 +385,7 @@ public sealed class RewardService : IDisposable
             if (r.TwitchId is { } tid && !listed.Any(t => t.Id == tid)) { r.TwitchId = null; SetTwitchId(r.Id, null); }
             if (await PushToTwitchAsync(r, ct).ConfigureAwait(false) is not null) problems++;
         }
-        var ids = Rewards.Select(r => r.TwitchId).OfType<string>().ToHashSet();
+        var ids = Rewards.SelectMany(r => new[] { r.TwitchId, r.ReplacesTwitchId }).OfType<string>().ToHashSet();
         lock (_gate) _twitchOwn = listed.Where(t => !ids.Contains(t.Id)).OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
         Raise();
         var onTwitch = mine.Count(r => r.OnTwitch);
@@ -444,7 +506,12 @@ public sealed class RewardService : IDisposable
     {
         var twitchRewardId = ev.Data.GetValueOrDefault("rewardId")?.ToString() ?? "";
         Reward? reward;
-        lock (_gate) reward = _file.Rewards.FirstOrDefault(r => r.TwitchId is not null && r.TwitchId == twitchRewardId)?.Copy();
+        bool takenOver;
+        lock (_gate)
+        {
+            reward = _file.Rewards.FirstOrDefault(r => r.TwitchId is not null && r.TwitchId == twitchRewardId)?.Copy();
+            takenOver = reward is null && (reward = _file.Rewards.FirstOrDefault(r => r.ReplacesTwitchId == twitchRewardId)?.Copy()) is not null;
+        }
         var who = ev.Actor;
         var input = ev.Data.GetValueOrDefault("rawInput")?.ToString();
         var status = ev.Data.GetValueOrDefault("rewardStatus")?.ToString();
@@ -456,8 +523,9 @@ public sealed class RewardService : IDisposable
             At = ev.At, Status = string.Equals(status, "fulfilled", StringComparison.OrdinalIgnoreCase) ? RedemptionStatus.Done : RedemptionStatus.Waiting,
             TwitchRedemptionId = ev.Data.GetValueOrDefault("redemptionId")?.ToString(), TwitchRewardId = twitchRewardId, Simulated = ev.Simulated,
         };
-        // Rewards made on Twitch's own page can't be marked done or refunded by Cuetra, so they stay out of the queue.
-        if (reward is not null) Keep(redemption);
+        // Rewards made on Twitch's own page can't be marked done or refunded by Cuetra, so they stay out of the queue
+        // (a taken-over one too, until Cuetra's own copy replaces it).
+        if (reward is not null && !takenOver) Keep(redemption);
         await PublishAsync(reward, redemption, ev, ct).ConfigureAwait(false);
     }
 

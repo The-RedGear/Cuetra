@@ -37,6 +37,13 @@ public sealed class Reward
     /// <summary>Twitch's id for the custom reward Cuetra made for it. Null until it exists on Twitch.</summary>
     public string? TwitchId { get; set; }
 
+    /// <summary>
+    /// Taken over from a reward made on Twitch's own page: that reward's Twitch id. Until it is
+    /// deleted there, its redemptions count as this reward and Cuetra does not make its own copy
+    /// (Twitch allows one reward per name). Cleared once Cuetra's copy is on Twitch.
+    /// </summary>
+    public string? ReplacesTwitchId { get; set; }
+
     /// <summary>Its price in Cuetra points. Null: it cannot be redeemed with Cuetra points.</summary>
     public long? PointsCost { get; set; }
     /// <summary>The currency id PointsCost is in.</summary>

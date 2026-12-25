@@ -3924,8 +3924,19 @@
                                         </WrapPanel>
                                         <TextBlock Text="{Binding Prompt}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prompt}"
                                                    Visibility="{Binding HasPrompt, Converter={StaticResource BoolToVisible}}" />
-                                        <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+                                        <TextBlock Text="{Binding Problem}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding WaitingOnTwitch}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -3936,14 +3947,17 @@
                 <!-- Rewards made on Twitch's own page: recipes can react, Cuetra can't change them -->
                 <StackPanel Visibility="{Binding HasTwitchOwn, Converter={StaticResource BoolToVisible}}">
                     <TextBlock Text="Made on Twitch" Style="{StaticResource SectionTitle}" Margin="0,14,0,2" />
-                    <TextBlock Text="Twitch only lets an app change the rewards it made. These still start recipes: right-click one for a recipe that runs when it is redeemed."
+                    <TextBlock Text="Twitch only lets an app change the rewards it made. These still start recipes. Take over turns one into a Cuetra reward that shares its settings with Twitch."
                                Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                     <ItemsControl ItemsSource="{Binding TwitchOwn}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="New recipe..." Command="{Binding NewRecipe}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Button Content="New recipe..." Command="{Binding NewRecipe}" Margin="0,0,8,0" />
+                                            <Button Content="Take over..." Command="{Binding TakeOver}" ToolTip="Make it a Cuetra reward that Cuetra keeps up to date on Twitch" />
+                                        </StackPanel>
                                         <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" Background="{DynamicResource TwitchSoftBrush}">
                                             <TextBlock Text="&#xE734;" Style="{StaticResource Glyph}" FontSize="16" Foreground="{DynamicResource TwitchTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
