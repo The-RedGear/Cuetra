@@ -1903,6 +1903,137 @@
         </Style.Triggers>
     </Style>
 
+    <!-- One chat line, message or event card. Shared by the Chat window and the Chat settings preview. -->
+    <DataTemplate x:Key="ChatRow">
+        <Grid x:Name="Row" Background="Transparent">
+            <!-- A message -->
+            <Border x:Name="Msg" Padding="{Binding Look.RowPadding}" BorderThickness="3,0,0,0" BorderBrush="{Binding HighlightStripe, Converter={StaticResource HexToBrush}}"
+                Background="{Binding HighlightTint, Converter={StaticResource HexToBrush}}"
+                    Visibility="{Binding IsEvent, Converter={StaticResource InverseBoolToVisible}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{Binding Look.TimeWidth}" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Hover actions: moderation and your quick actions, icons only, in their own space so they never cover the text. -->
+                    <Border Grid.Column="3">
+                        <Border x:Name="Hover" VerticalAlignment="Top" Margin="8,-1,0,0" Visibility="Collapsed"
+                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
+                        <ItemsControl ItemsSource="{Binding Actions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" Width="28" Height="24">
+                                        <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    </Border>
+                    <TextBlock Text="{Binding Time}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="{Binding Look.TimeMargin}" />
+                    <Border Grid.Column="1" Width="16" Height="16" CornerRadius="4" Margin="{Binding Look.TileMargin}" VerticalAlignment="Top" ToolTip="{Binding Platform}"
+                            Background="{Binding PlatformColor, Converter={StaticResource HexToBrush}}"
+                            Visibility="{Binding Look.ShowPlatform, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="{Binding PlatformLetter}" Foreground="White" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="Line" views:ChatInlines.Line="{Binding}" TextWrapping="Wrap" FontSize="{Binding Look.TextSize}" LineHeight="{Binding Look.LineHeight}" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{Binding HighlightLabel}" FontSize="10" FontWeight="Bold" Margin="0,1,0,0" x:Name="Tag" views:ChatInlines.Readable="{Binding HighlightColor}"
+                                   Visibility="{Binding HighlightLabel, Converter={StaticResource NullToCollapsed}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- An event: sub, raid, cheer, follow, Super Chat -->
+            <!-- 3 + 10 lines the icon up with the time above it: a message has a 3px stripe and 10px padding. -->
+            <Border x:Name="Card" Margin="3,4" Padding="10,8" CornerRadius="8" Background="{DynamicResource TwitchSoftBrush}"
+                    Visibility="{Binding IsEvent, Converter={StaticResource BoolToVisible}}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right">
+                        <Border x:Name="CardHover" VerticalAlignment="Top" Margin="8,0,0,0" Visibility="Collapsed"
+                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
+                        <ItemsControl ItemsSource="{Binding Actions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" Width="28" Height="24">
+                                        <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    </Border>
+                    <Border x:Name="CardIcon" DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7" Background="#9146FF" Margin="0,0,10,0" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding EventGlyph}" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"
+                                   Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+        </Grid>
+        <DataTemplate.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, ElementName=Row}" Value="True" />
+                    <Condition Binding="{Binding IsEvent}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource RowBrush}" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding IsMouseOver, ElementName=Row}" Value="True">
+                <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                <Setter TargetName="CardHover" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Actions.Count}" Value="0">
+                <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="CardHover" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDeleted}" Value="True">
+                <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                <Setter TargetName="Msg" Property="ToolTip" Value="Deleted by a moderator" />
+            </DataTrigger>
+
+            <DataTrigger Binding="{Binding EventKind}" Value="raid">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                <Setter TargetName="CardIcon" Property="Background" Value="{DynamicResource SwitchOnBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding EventKind}" Value="money">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource WarnSoftBrush}" />
+                <Setter TargetName="CardIcon" Property="Background" Value="#C9851A" />
+            </DataTrigger>
+                        <DataTrigger Binding="{Binding EventKind}" Value="membership">
+            <Setter TargetName="Card" Property="Background" Value="{DynamicResource OkSoftBrush}" />
+            <Setter TargetName="CardIcon" Property="Background" Value="#1E8E3E" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding EventKind}" Value="reward">
+            <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
+            <Setter TargetName="CardIcon" Property="Background" Value="#7B45D6" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding EventKind}" Value="follow">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
+                <Setter TargetName="CardIcon" Property="Background" Value="#D3138E" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsSimulated}" Value="True">
+                <Setter TargetName="Line" Property="Opacity" Value="0.7" />
+                <Setter TargetName="Line" Property="FontStyle" Value="Italic" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ChatViewModel}">
         <DockPanel Margin="12,10,12,12">
             <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
@@ -2005,7 +2136,7 @@
             </Border>
 
             <Border Style="{StaticResource Panel}" Padding="0,6">
-                <ListBox x:Name="ChatList" ItemsSource="{Binding Messages}" Style="{StaticResource PlainList}" views:AutoScroll.Enabled="True"
+                <ListBox x:Name="ChatList" ItemsSource="{Binding Messages}" Style="{StaticResource PlainList}" views:AutoScroll.Enabled="True" ItemTemplate="{StaticResource ChatRow}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
@@ -2018,129 +2149,392 @@
                             </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid x:Name="Row" Background="Transparent">
-                                <!-- A message -->
-                                <Border x:Name="Msg" Padding="10,4,10,4" BorderThickness="3,0,0,0" BorderBrush="Transparent"
-                                        Visibility="{Binding IsEvent, Converter={StaticResource InverseBoolToVisible}}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="38" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <!-- Hover actions: moderation and your quick actions, icons only, in their own space so they never cover the text. -->
-                                        <Border Grid.Column="3">
-                                            <Border x:Name="Hover" VerticalAlignment="Top" Margin="8,-1,0,0" Visibility="Collapsed"
-                                                Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
-                                            <ItemsControl ItemsSource="{Binding Actions}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" Width="28" Height="24">
-                                                            <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Border>
-                                        </Border>
-                                        <TextBlock Text="{Binding Time}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,3,0,0" />
-                                        <Border Grid.Column="1" Width="16" Height="16" CornerRadius="4" Margin="0,2,6,0" VerticalAlignment="Top" ToolTip="{Binding Platform}"
-                                                Background="{Binding PlatformColor, Converter={StaticResource HexToBrush}}"
-                                                Visibility="{Binding DataContext.ShowPlatform, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolToVisible}}">
-                                            <TextBlock Text="{Binding PlatformLetter}" Foreground="White" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock x:Name="Line" views:ChatInlines.Line="{Binding}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Foreground="{DynamicResource TextBrush}" />
-                                            <TextBlock Text="{Binding HighlightLabel}" FontSize="10" FontWeight="Bold" Margin="0,1,0,0" x:Name="Tag"
-                                                       Visibility="{Binding Highlight, Converter={StaticResource NullToCollapsed}}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-
-                                <!-- An event: sub, raid, cheer, follow, Super Chat -->
-                                <!-- 3 + 10 lines the icon up with the time above it: a message has a 3px stripe and 10px padding. -->
-                                <Border x:Name="Card" Margin="3,4" Padding="10,8" CornerRadius="8" Background="{DynamicResource TwitchSoftBrush}"
-                                        Visibility="{Binding IsEvent, Converter={StaticResource BoolToVisible}}">
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Right">
-                                            <Border x:Name="CardHover" VerticalAlignment="Top" Margin="8,0,0,0" Visibility="Collapsed"
-                                                Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
-                                            <ItemsControl ItemsSource="{Binding Actions}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" Width="28" Height="24">
-                                                            <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Border>
-                                        </Border>
-                                        <Border x:Name="CardIcon" DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7" Background="#9146FF" Margin="0,0,10,0" VerticalAlignment="Top">
-                                            <TextBlock Text="{Binding EventGlyph}" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
-                                            <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"
-                                                       Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-
-                            </Grid>
-                            <DataTemplate.Triggers>
-                                <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Msg" Property="Background" Value="{DynamicResource RowBrush}" />
-                                </Trigger>
-                                <DataTrigger Binding="{Binding IsMouseOver, ElementName=Row}" Value="True">
-                                    <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
-                                    <Setter TargetName="CardHover" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Actions.Count}" Value="0">
-                                    <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="CardHover" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Highlight}" Value="first">
-                                    <Setter TargetName="Msg" Property="BorderBrush" Value="{DynamicResource OkBrush}" />
-                                    <Setter TargetName="Msg" Property="Background" Value="{DynamicResource OkSoftBrush}" />
-                                    <Setter TargetName="Tag" Property="Foreground" Value="{DynamicResource OkTextBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Highlight}" Value="mention">
-                                    <Setter TargetName="Msg" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Msg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                    <Setter TargetName="Tag" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding EventKind}" Value="raid">
-                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                    <Setter TargetName="CardIcon" Property="Background" Value="{DynamicResource SwitchOnBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding EventKind}" Value="money">
-                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource WarnSoftBrush}" />
-                                    <Setter TargetName="CardIcon" Property="Background" Value="#C9851A" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding EventKind}" Value="follow">
-                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
-                                    <Setter TargetName="CardIcon" Property="Background" Value="#D3138E" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsSimulated}" Value="True">
-                                    <Setter TargetName="Line" Property="Opacity" Value="0.7" />
-                                    <Setter TargetName="Line" Property="FontStyle" Value="Italic" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
                 </ListBox>
             </Border>
         </DockPanel>
+    </DataTemplate>
+
+    <!-- ===================== Chat settings ===================== -->
+    <DataTemplate DataType="{x:Type vm:HighlightRow}">
+        <Border x:Name="Bd" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="170" />
+                </Grid.ColumnDefinitions>
+                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="{Binding Title}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" FontSize="13.5" />
+                    <TextBlock Text="{Binding Hint}" Style="{StaticResource RowText}" FontSize="12" Visibility="{Binding Hint, Converter={StaticResource NullToCollapsed}}" />
+                </StackPanel>
+                <Button x:Name="Pick" Grid.Column="2" Style="{StaticResource Swatch}" Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center"
+                        Background="{Binding Color, Converter={StaticResource HexToBrush}}" views:RowMenu.DropDown="color" ToolTip="Pick a color" />
+                                <Border x:Name="Sample" Grid.Column="3" BorderThickness="3,0,0,0" CornerRadius="0,4,4,0" Padding="8,4" VerticalAlignment="Center"
+                        BorderBrush="{Binding Color, Converter={StaticResource HexToBrush}}" Background="{Binding Tint, Converter={StaticResource HexToBrush}}">
+                    <TextBlock x:Name="SampleText" Text="{Binding Sample}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                </Border>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                <Setter TargetName="Bd" Property="BorderThickness" Value="0" />
+            </DataTrigger>
+                        <DataTrigger Binding="{Binding On}" Value="False">
+                <Setter TargetName="Sample" Property="Background" Value="Transparent" />
+                <Setter TargetName="Sample" Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                <Setter TargetName="SampleText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                <Setter TargetName="Pick" Property="Opacity" Value="0.45" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A word on a list, with an x that takes it off. -->
+    <DataTemplate DataType="{x:Type vm:WordChip}">
+        <Border Background="{DynamicResource ChipBrush}" CornerRadius="13" Padding="11,0,3,0" Height="26" Margin="0,0,6,6">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Text}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <Button Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="22" Height="22" Margin="4,0,0,0" ToolTip="Take it off the list" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="9" />
+                </Button>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ChatSettingsViewModel}">
+        <DataTemplate.Resources>
+            <!-- A row in a card: a line above it, except the first in the card. -->
+            <Style x:Key="CsRow" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{DynamicResource PanelLineBrush}" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="Padding" Value="0,9" />
+                <Setter Property="MinHeight" Value="44" />
+            </Style>
+            <Style x:Key="CsFirst" TargetType="Border" BasedOn="{StaticResource CsRow}">
+                <Setter Property="BorderThickness" Value="0" />
+            </Style>
+            <Style x:Key="CsCard" TargetType="Border" BasedOn="{StaticResource Panel}">
+                <Setter Property="Padding" Value="18,14,18,8" />
+                <Setter Property="Margin" Value="0,0,0,16" />
+                <Setter Property="CornerRadius" Value="10" />
+            </Style>
+            <Style x:Key="CsTitle" TargetType="TextBlock" BasedOn="{StaticResource PanelTitle}">
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+            </Style>
+            <Style x:Key="CsHint" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                <Setter Property="Margin" Value="0,2,0,8" />
+            </Style>
+            <Style x:Key="CsName" TargetType="TextBlock" BasedOn="{StaticResource RowTitle}">
+                <Setter Property="FontSize" Value="13.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="CsNote" TargetType="TextBlock" BasedOn="{StaticResource RowText}">
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+            <Style x:Key="CsSwitch" TargetType="CheckBox" BasedOn="{StaticResource ToggleSwitch}">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,0,14,0" />
+            </Style>
+            <Style x:Key="CsSegment" TargetType="RadioButton" BasedOn="{StaticResource Segment}">
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </DataTemplate.Resources>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                                <views:TwoColumns Margin="0,8,0,0" FirstShare="0.55" StackBelow="920">
+
+
+                    <StackPanel>
+                        <!-- Highlights -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Highlights" Style="{StaticResource CsTitle}" />
+                                <TextBlock Text="Pick which messages stand out, and their color. The first match from the top wins." Style="{StaticResource CsHint}" />
+                                <ItemsControl ItemsSource="{Binding Highlights}" />
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding DimBots}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Dim bots" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Messages from the accounts on your bot list, shown faded" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <StackPanel>
+                                        <TextBlock Text="Keywords" Style="{StaticResource CsName}" />
+                                        <TextBlock Text="A word on its own, any capitals. A %variable% is filled in from your global variables." Style="{StaticResource CsNote}" Margin="0,1,0,8" />
+                                        <ItemsControl ItemsSource="{Binding Keywords}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <DockPanel Margin="0,2,0,0">
+                                            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddKeyword}" Margin="8,0,0,0" />
+                                            <TextBox Text="{Binding NewKeyword, UpdateSourceTrigger=PropertyChanged}" Tag="Add a keyword, like giveaway">
+                                                <TextBox.InputBindings>
+                                                    <KeyBinding Key="Enter" Command="{Binding AddKeyword}" />
+                                                </TextBox.InputBindings>
+                                            </TextBox>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Events -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Events in chat" Style="{StaticResource CsTitle}" />
+                                <TextBlock Text="Shown as cards between messages." Style="{StaticResource CsHint}" />
+                                <Border Style="{StaticResource CsFirst}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding SubEvents}" /><TextBlock Text="Subs, resubs and gifts" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding RaidEvents}" /><TextBlock Text="Raids" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding MoneyEvents}" /><TextBlock Text="Cheers, Super Chats and Kicks" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding FollowEvents}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Follows" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Can be busy on big streams" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding MembershipEvents}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Memberships" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="YouTube" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding RewardEvents}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Reward redemptions" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Rewards from the Rewards page, with Channel Points or Cuetra points" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                                        <StackPanel>
+                        <!-- Look -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Look" Style="{StaticResource CsTitle}" Margin="0,0,0,8" />
+                                <Border Style="{StaticResource CsFirst}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TextSize}" Style="{StaticResource Muted}" Width="24" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Grid DockPanel.Dock="Right" Width="160" Margin="12,0,6,0" VerticalAlignment="Center">
+                                            <Border Height="4" CornerRadius="2" Background="{DynamicResource LineBrush}" Margin="8,0" />
+                                            <Slider Style="{StaticResource PickerSlider}" Minimum="11" Maximum="22" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                    Value="{Binding TextSize, Delay=150}" ToolTip="Text size" />
+                                        </Grid>
+                                        <TextBlock Text="Text size" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Compact" IsChecked="{Binding SpacingCompact}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Comfortable" IsChecked="{Binding SpacingComfortable}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Roomy" IsChecked="{Binding SpacingRoomy}" Margin="0" />
+                                        </StackPanel>
+                                        <TextBlock Text="Spacing" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsTime" Content="Off" IsChecked="{Binding TimeOff}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsTime" Content="13:42" IsChecked="{Binding Time24}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsTime" Content="1:42 PM" IsChecked="{Binding Time12}" Margin="0" />
+                                        </StackPanel>
+                                        <TextBlock Text="Time stamps" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding PlatformIcon}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Platform icon" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="On the All tab, with more than one platform connected" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Badges}" /><TextBlock Text="Badges" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsNames" Content="Viewers' own" IsChecked="{Binding OwnNameColors}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsNames" Content="One color" IsChecked="{Binding OneNameColor}" Margin="0" ToolTip="Every name in your accent color" />
+                                        </StackPanel>
+                                        <TextBlock Text="Name colors" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Crossed out" IsChecked="{Binding StrikeDeleted}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Removed" IsChecked="{Binding RemoveDeleted}" Margin="0" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock Text="Deleted messages" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Also from timed out or banned viewers" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}" Padding="0,9,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Preview" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                                        <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="0,4" IsHitTestVisible="False">
+                                            <ItemsControl ItemsSource="{Binding PreviewLines}" ItemTemplate="{StaticResource ChatRow}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Emotes -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Emotes" Style="{StaticResource CsTitle}" />
+                                <TextBlock Text="Each source has its own switch." Style="{StaticResource CsHint}" />
+                                <Border Style="{StaticResource CsFirst}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding NativeEmotes}" /><TextBlock Text="Twitch and Kick emotes" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Bttv}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BttvCount}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        <TextBlock Text="BetterTTV" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Ffz}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding FfzCount}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        <TextBlock Text="FrankerFaceZ" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding SevenTv}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SevenTvCount}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        <TextBlock Text="7TV" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsEmote" Content="Small" IsChecked="{Binding EmoteSmall}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsEmote" Content="Medium" IsChecked="{Binding EmoteMedium}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsEmote" Content="Large" IsChecked="{Binding EmoteLarge}" Margin="0" />
+                                        </StackPanel>
+                                        <TextBlock Text="Emote size" Style="{StaticResource CsName}" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Reload emotes" Command="{Binding ReloadEmotes}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Added emotes on BetterTTV, FrankerFaceZ or 7TV?" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Hide -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Hide" Style="{StaticResource CsTitle}" />
+                                <TextBlock Text="Hidden in the Chat window only. Recipes still see every message." Style="{StaticResource CsHint}" />
+                                <Border Style="{StaticResource CsFirst}">
+                                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HideBots}" /><TextBlock Text="Bot messages" Style="{StaticResource CsName}" /></DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HideCommands}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Commands" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Messages starting with !" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Reset list" Command="{Binding ResetBots}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Your bot list" Style="{StaticResource CsName}" />
+                                        </DockPanel>
+                                        <TextBlock Text="Used by Dim bots and Bot messages." Style="{StaticResource CsNote}" Margin="0,1,0,8" />
+                                        <ItemsControl ItemsSource="{Binding Bots}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <DockPanel Margin="0,2,0,0">
+                                            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddBot}" Margin="8,0,0,0" />
+                                            <TextBox Text="{Binding NewBot, UpdateSourceTrigger=PropertyChanged}" Tag="Add a bot's name">
+                                                <TextBox.InputBindings>
+                                                    <KeyBinding Key="Enter" Command="{Binding AddBot}" />
+                                                </TextBox.InputBindings>
+                                            </TextBox>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sending -->
+                        <Border Style="{StaticResource CsCard}">
+                            <StackPanel>
+                                <TextBlock Text="Sending" Style="{StaticResource CsTitle}" Margin="0,0,0,8" />
+                                <Border Style="{StaticResource CsFirst}">
+                                    <DockPanel>
+                                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding SendAsBot}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Send as bot" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="When a bot account is signed in. The Chat window's As bot switch starts here." Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource CsRow}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsEnter" Content="Chosen chats" IsChecked="{Binding EnterChosen}" />
+                                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsEnter" Content="Every chat" IsChecked="{Binding EnterAll}" Margin="0" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock Text="Enter sends to" Style="{StaticResource CsName}" />
+                                            <TextBlock Text="Ctrl+Enter always sends to every chat" Style="{StaticResource CsNote}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                                        </StackPanel>
+                </views:TwoColumns>
+            </StackPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Activity (own window) ===================== -->

@@ -27,6 +27,32 @@ public static class ChatInlines
     static readonly DependencyProperty ThemedProperty = DependencyProperty.RegisterAttached(
         "Themed", typeof(bool), typeof(ChatInlines), new PropertyMetadata(false));
 
+    /// <summary>
+    /// A text color from a hex value, made readable on the current theme: views:ChatInlines.Readable="#4CC38A".
+    /// Used for highlight tags, whose color you pick on Chat settings.
+    /// </summary>
+    public static readonly DependencyProperty ReadableProperty = DependencyProperty.RegisterAttached(
+        "Readable", typeof(string), typeof(ChatInlines), new PropertyMetadata(null, OnReadableChanged));
+
+    public static string? GetReadable(DependencyObject d) => (string?)d.GetValue(ReadableProperty);
+    public static void SetReadable(DependencyObject d, string? value) => d.SetValue(ReadableProperty, value);
+
+    static void OnReadableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not TextBlock block) return;
+        // 6:1 against the page, because the highlight's tint sits between the tag and the page.
+        void Paint() { if (Brush(GetReadable(block)) is { } b) block.Foreground = new SolidColorBrush(Readable(b.Color, Background(block), 6)); }
+        if (block.GetValue(ThemedProperty) is not true)
+        {
+            Action repaint = Paint;
+            block.Loaded += (_, _) => { Paint(); App.ThemeChanged += repaint; };
+            block.Unloaded += (_, _) => App.ThemeChanged -= repaint;
+            if (block.IsLoaded) App.ThemeChanged += repaint;
+            block.SetValue(ThemedProperty, true);
+        }
+        Paint();
+    }
+
     static readonly Dictionary<string, BitmapImage> Cache = new();
     /// <summary>Pictures that could not be downloaded: their emotes stay as text, their badges as glyph tiles.</summary>
     static readonly HashSet<string> Failed = new();
@@ -38,7 +64,7 @@ public static class ChatInlines
         if (e.NewValue is not ChatLine line) { block.Inlines.Clear(); return; }
         PropertyChangedEventHandler handler = (_, a) =>
         {
-            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges)) Build(block, line);
+            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted)) Build(block, line);
         };
         line.PropertyChanged += handler;
         block.SetValue(HandlerProperty, handler);
@@ -64,7 +90,7 @@ public static class ChatInlines
         }
         var name = new Run(line.Author) { FontWeight = FontWeights.SemiBold };
         // No color of its own: follow the theme's accent, also after a theme switch.
-        if (Brush(line.Color) is { } own) name.Foreground = new SolidColorBrush(Readable(own.Color, Background(block)));
+        if (line.Look.OwnNameColors && Brush(line.Color) is { } own) name.Foreground = new SolidColorBrush(Readable(own.Color, Background(block)));
         else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
         block.Inlines.Add(name);
         block.Inlines.Add(new Run("  "));
@@ -80,12 +106,17 @@ public static class ChatInlines
                     img.DownloadFailed += (_, _) => Failed.Add(url);
                     continue;
                 }
-                var image = new Image { Source = img, Height = 26, Stretch = Stretch.Uniform, Margin = new Thickness(1, -3, 1, -3), ToolTip = $"{p.Text}  ({p.Provider})" };
+                // Medium and large reach a little into the space between lines, like Twitch's own chat.
+                var h = line.Look.EmoteHeight;
+                var image = new Image { Source = img, Height = h, Stretch = Stretch.Uniform, Margin = new Thickness(1, h > 20 ? -3 : 0, 1, h > 20 ? -3 : 0), ToolTip = $"{p.Text}  ({p.Provider})" };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
                 block.Inlines.Add(new InlineUIContainer(image) { BaselineAlignment = BaselineAlignment.Center });
             }
             else block.Inlines.Add(new Run(p.Text));
         }
+        // Deleted, or its sender timed out or banned: the words crossed out (the row is faded too).
+        if (line.IsDeleted)
+            foreach (var run in block.Inlines.OfType<Run>().Skip(2)) run.TextDecorations = TextDecorations.Strikethrough;
     }
 
     static FrameworkElement Badge(BadgeView b)
@@ -119,11 +150,11 @@ public static class ChatInlines
     /// A viewer's chosen name color, darkened on a light page or lightened on a dark one until it
     /// reads at 4.5:1, the way Twitch's own chat does. The hue stays theirs.
     /// </summary>
-    internal static Color Readable(Color c, Color back)
+    internal static Color Readable(Color c, Color back, double ratio = 4.5)
     {
         var lightBack = Luminance(back) > 0.5;
         var x = c;
-        for (var i = 0; i < 20 && Contrast(x, back) < 4.5; i++)
+        for (var i = 0; i < 20 && Contrast(x, back) < ratio; i++)
             x = lightBack
                 ? Color.FromRgb((byte)(x.R * 0.85), (byte)(x.G * 0.85), (byte)(x.B * 0.85))
                 : Color.FromRgb((byte)(x.R + (255 - x.R) * 0.2), (byte)(x.G + (255 - x.G) * 0.2), (byte)(x.B + (255 - x.B) * 0.2));

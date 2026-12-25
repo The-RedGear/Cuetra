@@ -20,15 +20,95 @@ public sealed record ChatPart(string Text, string? ImageUrl = null, string? Prov
     public bool IsEmote => ImageUrl is not null;
 }
 
-/// <summary>Chat window look: badges and which emote sources are drawn. Each extension has its own switch.</summary>
+/// <summary>One kind of message that can stand out in the Chat window, with its own switch and color.</summary>
+public sealed class ChatHighlight
+{
+    public string Kind { get; set; } = "";
+    public bool On { get; set; }
+    public string Color { get; set; } = "#4CC38A";
+}
+
+/// <summary>
+/// Everything about how the Chat window looks and behaves: highlights per message type, which
+/// events show as cards, text size and spacing, badges and each emote source, what is hidden and
+/// how sending works. Saved in Services/chat-look.json.
+/// </summary>
 public sealed class ChatLookSettings
 {
+    // Highlights, in the order they are checked: the first that matches wins.
+    public List<ChatHighlight> Highlights { get; set; } = ChatHighlights.Defaults();
+    /// <summary>Words that highlight a message. A %variable% is filled in from your global variables.</summary>
+    public List<string> Keywords { get; set; } = new();
+    /// <summary>Show messages from bots faded.</summary>
+    public bool DimBots { get; set; } = true;
+    /// <summary>Accounts treated as bots, for Dim bots and Hide bot messages.</summary>
+    public List<string> BotNames { get; set; } = ChatHighlights.DefaultBots.ToList();
+
+    // Events shown as cards between messages.
+    public bool SubEvents { get; set; } = true;
+    public bool RaidEvents { get; set; } = true;
+    public bool MoneyEvents { get; set; } = true;
+    public bool FollowEvents { get; set; }
+    public bool MembershipEvents { get; set; } = true;
+    public bool RewardEvents { get; set; }
+
+    // Look
+    public int TextSize { get; set; } = 14;
+    /// <summary>compact, comfortable or roomy.</summary>
+    public string Spacing { get; set; } = "comfortable";
+    /// <summary>off, 24h or 12h.</summary>
+    public string TimeStamps { get; set; } = "24h";
+    /// <summary>The platform letter on the All tab.</summary>
+    public bool PlatformIcon { get; set; } = true;
     public bool Badges { get; set; } = true;
+    /// <summary>Show viewers' own name colors. Off: every name in your accent color.</summary>
+    public bool OwnNameColors { get; set; } = true;
+    /// <summary>Deleted messages and messages from timed out or banned viewers: crossed out, or removed.</summary>
+    public bool RemoveDeleted { get; set; }
+
+    // Emotes
     /// <summary>Emotes from the platform itself: Twitch, Kick and YouTube.</summary>
     public bool NativeEmotes { get; set; } = true;
     public bool Bttv { get; set; } = true;
     public bool Ffz { get; set; } = true;
     public bool SevenTv { get; set; } = true;
+    /// <summary>small, medium or large.</summary>
+    public string EmoteSize { get; set; } = "medium";
+
+    // Hide (in the Chat window only; recipes still see every message)
+    public bool HideBots { get; set; }
+    public bool HideCommands { get; set; }
+
+    // Sending
+    public bool SendAsBot { get; set; } = true;
+    /// <summary>Enter sends to every connected chat instead of the ones picked under Send to.</summary>
+    public bool EnterSendsToAll { get; set; }
+
+    /// <summary>A copy, so a page can change one without touching what the Chat window draws.</summary>
+    public ChatLookSettings Copy()
+    {
+        var c = (ChatLookSettings)MemberwiseClone();
+        c.Highlights = Highlights.Select(h => new ChatHighlight { Kind = h.Kind, On = h.On, Color = h.Color }).ToList();
+        c.Keywords = Keywords.ToList();
+        c.BotNames = BotNames.ToList();
+        return c;
+    }
+
+    /// <summary>Fixes a file written by hand or by an older Cuetra: every highlight once, in order, values in range.</summary>
+    public ChatLookSettings Normalized()
+    {
+        var c = Copy();
+        var byKind = (c.Highlights ?? new()).Where(h => h?.Kind is not null).GroupBy(h => h.Kind, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        c.Highlights = ChatHighlights.Defaults().Select(d => byKind.TryGetValue(d.Kind, out var h)
+            ? new ChatHighlight { Kind = d.Kind, On = h.On, Color = ChatHighlights.IsHex(h.Color) ? h.Color : d.Color } : d).ToList();
+        c.Keywords = (c.Keywords ?? new()).Select(k => k?.Trim() ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        c.BotNames = (c.BotNames ?? new()).Select(k => k?.Trim().TrimStart('@') ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        c.TextSize = Math.Clamp(c.TextSize, 11, 22);
+        if (c.Spacing is not ("compact" or "comfortable" or "roomy")) c.Spacing = "comfortable";
+        if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "24h";
+        if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
+        return c;
+    }
 }
 
 /// <summary>
@@ -62,7 +142,7 @@ public sealed class ChatLook
         _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         _http.Timeout = TimeSpan.FromSeconds(15);
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Cuetra");
-        try { _settings = AtomicFile.ReadJson<ChatLookSettings>(_path) ?? new(); }
+        try { _settings = (AtomicFile.ReadJson<ChatLookSettings>(_path) ?? new()).Normalized(); }
         catch (JsonException ex) { _activity.Error("chat", $"Services/chat-look.json could not be read, so chat uses the usual look: {ex.Message}"); }
     }
 
@@ -71,13 +151,25 @@ public sealed class ChatLook
 
     public ChatLookSettings Settings
     {
-        get { lock (_gate) return new() { Badges = _settings.Badges, NativeEmotes = _settings.NativeEmotes, Bttv = _settings.Bttv, Ffz = _settings.Ffz, SevenTv = _settings.SevenTv }; }
+        get { lock (_gate) return _settings.Copy(); }
     }
 
     public void Save(ChatLookSettings settings)
     {
+        settings = settings.Normalized();
         lock (_gate) { _settings = settings; AtomicFile.WriteJson(_path, settings); }
         Raise();
+    }
+
+    /// <summary>
+    /// Loads BTTV, FFZ and 7TV again for the Twitch channel they were loaded for, after you add
+    /// emotes on their sites. False when Twitch chat has not joined a channel yet.
+    /// </summary>
+    public async Task<bool> ReloadExtensionsAsync(CancellationToken ct = default)
+    {
+        if (LoadedFor is not { } id) return false;
+        await LoadExtensionsAsync(id, ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>How many emotes each extension has loaded for the channel.</summary>

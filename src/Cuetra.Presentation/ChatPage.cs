@@ -34,13 +34,60 @@ public sealed record BadgeView(string Title, string? ImageUrl, string Glyph, str
 /// <summary>A quick-action button: only its icon shows, the name is the tooltip.</summary>
 public sealed record QuickButton(string Label, IconImage Icon, string? Color, ICommand Run);
 
+/// <summary>
+/// How every line in a chat list is drawn, from Chat settings: shared by all lines, so a change
+/// redraws the whole list at once.
+/// </summary>
+public sealed class ChatRowLook : ObservableObject
+{
+    double _textSize = 14, _timeWidth = 38, _emoteHeight = 26;
+    string _rowPadding = "10,4,10,4";
+    bool _showPlatform, _ownNameColors = true;
+
+    public double TextSize { get => _textSize; set { if (Set(ref _textSize, value)) { Raise(nameof(LineHeight)); Raise(nameof(TimeMargin)); Raise(nameof(TileMargin)); } } }
+    public double LineHeight => Math.Round(_textSize * 1.57);
+    /// <summary>Puts the time (about 16 high) and the platform tile (18 with its gap) on the first line's middle, at any text size.</summary>
+    public string TimeMargin => $"0,{Math.Max(0, Math.Round((LineHeight - 16) / 2))},0,0";
+    public string TileMargin => $"0,{Math.Max(0, Math.Round((LineHeight - 18) / 2))},6,0";
+    /// <summary>The time column: 0 with time stamps off, wider for 12-hour times.</summary>
+    public double TimeWidth { get => _timeWidth; set { if (Set(ref _timeWidth, value)) Raise(nameof(ShowTime)); } }
+    public bool ShowTime => _timeWidth > 0;
+    /// <summary>Space around each message, as "left,top,right,bottom": compact, comfortable or roomy.</summary>
+    public string RowPadding { get => _rowPadding; set => Set(ref _rowPadding, value); }
+    public bool ShowPlatform { get => _showPlatform; set => Set(ref _showPlatform, value); }
+    public double EmoteHeight { get => _emoteHeight; set => Set(ref _emoteHeight, value); }
+    public bool OwnNameColors { get => _ownNameColors; set => Set(ref _ownNameColors, value); }
+
+    public void Apply(ChatLookSettings s, bool showPlatform)
+    {
+        TextSize = s.TextSize;
+        TimeWidth = s.TimeStamps switch { "off" => 0, "12h" => 60, _ => 38 };
+        RowPadding = s.Spacing switch { "compact" => "10,1,10,1", "roomy" => "10,7,10,7", _ => "10,4,10,4" };
+        ShowPlatform = showPlatform;
+        EmoteHeight = s.EmoteSize switch { "small" => 20, "large" => 34, _ => 26 };
+        OwnNameColors = s.OwnNameColors;
+    }
+
+    public static string Time(DateTimeOffset at, ChatLookSettings s) => s.TimeStamps switch
+    {
+        "off" => "",
+        "12h" => at.ToLocalTime().ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+        _ => at.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+    };
+}
+
 /// <summary>One line in the Chat window: a message, or an event like a sub or a raid.</summary>
 public sealed class ChatLine : ObservableObject
 {
     IReadOnlyList<ChatPart> _parts = Array.Empty<ChatPart>();
     IReadOnlyList<BadgeView> _badges = Array.Empty<BadgeView>();
+    string _time = "", _highlight = "";
+    string? _highlightColor, _highlightLabel;
+    bool _deleted, _dimmed;
 
-    public required string Time { get; init; }
+    public required ChatRowLook Look { get; init; }
+    public DateTimeOffset At { get; init; }
+    public string Time { get => _time; set => Set(ref _time, value); }
     public required string Author { get; init; }
     public required string Text { get; init; }
     public string? Color { get; init; }
@@ -60,9 +107,29 @@ public sealed class ChatLine : ObservableObject
     public string Detail { get; init; } = "";
     public bool HasDetail => Detail.Length > 0;
 
-    /// <summary>first, mention or none: the stripe and tint behind the line.</summary>
-    public string Highlight { get; init; } = "";
-    public string HighlightLabel => Highlight switch { "first" => "FIRST CHAT", "mention" => "MENTION", _ => "" };
+    /// <summary>The highlight kind from Chat settings (first, mention, keyword...), or empty.</summary>
+    public string Highlight { get => _highlight; private set => Set(ref _highlight, value); }
+    /// <summary>"#RRGGBB" for the stripe, and the tag's text color.</summary>
+    public string? HighlightColor { get => _highlightColor; private set { if (Set(ref _highlightColor, value)) { Raise(nameof(HighlightTint)); Raise(nameof(HighlightStripe)); } } }
+    /// <summary>The stripe down the left: clear when there is no highlight.</summary>
+    public string HighlightStripe => _highlightColor ?? "#00000000";
+    /// <summary>The same color, see-through, behind the line: works on the dark and the light theme.</summary>
+    public string HighlightTint => _highlightColor is { Length: 7 } c ? "#2A" + c[1..] : "#00000000";
+    /// <summary>A short tag under the message, like FIRST CHAT. Null when the badge already says it.</summary>
+    public string? HighlightLabel { get => _highlightLabel; private set => Set(ref _highlightLabel, value); }
+
+    public void SetHighlight(ChatHighlight? h)
+    {
+        Highlight = h?.Kind ?? "";
+        HighlightColor = h?.Color;
+        HighlightLabel = h is null ? null : ChatHighlights.Label(h.Kind, Message);
+    }
+
+    /// <summary>Deleted by a moderator, or its sender was timed out or banned.</summary>
+    public bool IsDeleted { get => _deleted; set => Set(ref _deleted, value); }
+    /// <summary>From a bot, shown faded.</summary>
+    public bool IsDimmed { get => _dimmed; set => Set(ref _dimmed, value); }
+    public bool IsBot { get; init; }
 
     public IReadOnlyList<ChatPart> Parts { get => _parts; set => Set(ref _parts, value); }
     public IReadOnlyList<BadgeView> Badges { get => _badges; set => Set(ref _badges, value); }
@@ -95,8 +162,12 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     static readonly string[] EventTypesShown =
     {
         "sub", "resub", "subgift", "subscriptions.", "raid", "cheer", "chat.cheer", "channel.follow", "follow",
-        "chat.super-chat", "chat.super-sticker", "membership.", "kicks.gifted", "chat.jewels-gifted",
+        "chat.super-chat", "chat.super-sticker", "membership.", "general.new-sponsor", "kicks.gifted", "chat.jewels-gifted",
+        Core.Rewards.RewardService.RedeemedType,
     };
+
+    /// <summary>Events that remove messages: crossed out or hidden, as Chat settings say.</summary>
+    const string Deleted = "moderation.chat-message-deleted", TimedOut = "moderation.user-timed-out", Banned = "moderation.user-banned", Cleared = "moderation.chat-cleared";
 
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -110,11 +181,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     string _tab = AllTab;
     bool _asBot = true;
     SlashCommand? _suggestion;
+    ChatLookSettings _settings;
 
     public ChatViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
         _ui = ui;
+        _settings = s.Host.Look.Settings;
+        _asBot = _settings.SendAsBot;
+        Look.Apply(_settings, false);
         foreach (var m in s.Host.Chat.History) _all.Add(ToLine(m));
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
@@ -124,9 +199,10 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         _events = s.Host.Bus.Subscribe("chat-window", (ev, _) =>
         {
             if (ShowsInChat(ev)) ui.Post(() => Add(ToLine(ev)));
+            else if (ev.Type is Deleted or TimedOut or Banned or Cleared) ui.Post(() => MarkDeleted(ev));
             return Task.CompletedTask;
         });
-        Send = new AsyncCommand(() => SendAsync(all: false), ex => ui.Post(() => Error = ex.Message));
+        Send = new AsyncCommand(() => SendAsync(all: _settings.EnterSendsToAll), ex => ui.Post(() => Error = ex.Message));
         SendAll = new AsyncCommand(() => SendAsync(all: true), ex => ui.Post(() => Error = ex.Message));
         Clear = new RelayCommand(() => { _all.Clear(); Messages.Clear(); });
         Complete = new RelayCommand(CompleteSuggestion);
@@ -137,6 +213,12 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 
     public override string Title => "Chat";
 
+    /// <summary>Shared by every line: text size, spacing, time column, emote size.</summary>
+    public ChatRowLook Look { get; } = new();
+
+    /// <summary>Set by the shell: opens the Chat settings page.</summary>
+    public Action? OpenSettings { get; set; }
+
     public ObservableCollection<ChatLine> Messages { get; } = new();
     public ObservableCollection<string> Tabs { get; } = new() { AllTab };
     public ObservableCollection<SendTarget> Targets { get; } = new();
@@ -146,13 +228,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     public bool HasQuickActions => QuickActions.Count > 0;
     public bool HasSuggestions => Suggestions.Count > 0;
     public bool HasTargets => Targets.Count > 0;
-    public bool ShowPlatform => _tab == AllTab && Tabs.Count > 2;
+    public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
 
     public string Tab
     {
         get => _tab;
-        set { if (value is not null && Set(ref _tab, value)) { Rebuild(); Raise(nameof(ShowPlatform)); } }
+        set { if (value is not null && Set(ref _tab, value)) { Rebuild(); RaisePlatform(); } }
     }
+
+    void RaisePlatform() { Look.ShowPlatform = ShowPlatform; Raise(nameof(ShowPlatform)); }
 
     public string Draft
     {
@@ -193,7 +277,45 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         while (Messages.Count > Max) Messages.RemoveAt(0);
     }
 
-    bool Visible(ChatLine line) => _tab == AllTab || string.Equals(line.Platform, _tab, StringComparison.OrdinalIgnoreCase);
+    bool Visible(ChatLine line)
+    {
+        if (_tab != AllTab && !string.Equals(line.Platform, _tab, StringComparison.OrdinalIgnoreCase)) return false;
+        if (line.IsDeleted && _settings.RemoveDeleted) return false;
+        if (line.Message is { } m)
+            return !(_settings.HideBots && line.IsBot) && !(_settings.HideCommands && ChatHighlights.IsCommand(m));
+        return line.EventKind switch
+        {
+            "raid" => _settings.RaidEvents,
+            "follow" => _settings.FollowEvents,
+            "money" => _settings.MoneyEvents,
+            "membership" => _settings.MembershipEvents,
+            "reward" => _settings.RewardEvents,
+            _ => _settings.SubEvents,
+        };
+    }
+
+    /// <summary>A moderator deleted a message, or timed out or banned its sender, or cleared chat.</summary>
+    void MarkDeleted(ShowEvent ev)
+    {
+        string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        var target = Data("targetMessageId");
+        var user = ev.Actor;
+        var hit = false;
+        foreach (var line in _all.Where(l => l.Message is { } m && string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && !l.IsDeleted))
+        {
+            var m = line.Message!;
+            var match = ev.Type switch
+            {
+                Deleted => target.Length > 0 && m.Id == target,
+                Cleared => true,
+                _ => user is not null && (m.Author.UserId == user.UserId || string.Equals(m.Author.Login, user.Login, StringComparison.OrdinalIgnoreCase)),
+            };
+            if (!match) continue;
+            line.IsDeleted = true;
+            hit = true;
+        }
+        if (hit && _settings.RemoveDeleted) Rebuild();
+    }
 
     void Rebuild()
     {
@@ -201,21 +323,67 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         foreach (var line in _all.Where(Visible)) Messages.Add(line);
     }
 
-    /// <summary>Badges or emote switches changed, or new pictures arrived: redraw what is on screen.</summary>
+    /// <summary>Chat settings changed, or new badge and emote pictures arrived: redraw what is on screen.</summary>
     void Redraw()
     {
-        foreach (var line in _all.Where(l => l.Message is not null))
+        var before = _settings;
+        _settings = _s.Host.Look.Settings;
+        if (before.SendAsBot != _settings.SendAsBot) AsBot = _settings.SendAsBot;
+        Look.Apply(_settings, ShowPlatform);
+        foreach (var line in _all)
         {
-            line.Parts = _s.Host.Look.Parts(line.Message!);
-            line.Badges = _s.Host.Look.BadgesFor(line.Message!).Select(BadgeView.From).ToList();
+            line.Time = line.IsEvent ? "" : ChatRowLook.Time(line.At, _settings);
+            if (line.Message is not { } m) continue;
+            line.SetHighlight(HighlightFor(m));
+            line.IsDimmed = _settings.DimBots && line.IsBot;
+            line.Parts = _s.Host.Look.Parts(m);
+            line.Badges = _s.Host.Look.BadgesFor(m).Select(BadgeView.From).ToList();
         }
+        Rebuild();
+        RaisePlatform();
+    }
+
+    ChatHighlight? HighlightFor(ChatMessage m) =>
+        ChatHighlights.Match(_settings, m, MyNames(), name => _s.Host.Variables.GetGlobal(name)?.Value);
+
+    /// <summary>The channel and every signed-in account: what counts as a mention of you.</summary>
+    IEnumerable<string> MyNames() =>
+        _s.Host.Chat.Connections.SelectMany(c => new[] { c.Channel, c.Account }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!);
+
+    /// <summary>
+    /// Sample lines drawn exactly like the Chat window, for the preview on Chat settings: a plain
+    /// message, a first chat, a mention and a bot, with the settings as they are now.
+    /// </summary>
+    public IReadOnlyList<ChatLine> Preview()
+    {
+        var at = DateTimeOffset.Now;
+        var me = MyNames().FirstOrDefault() ?? "you";
+        ChatMessage M(string name, string text, string color, string[] roles, bool first = false, string platform = "twitch") =>
+            new(Guid.NewGuid().ToString("n"), platform, me, new Actor(platform, name.ToLowerInvariant(), name.ToLowerInvariant(), name, roles), text, at, color, FirstTime: first);
+        var lines = new[]
+        {
+            ToLine(M("Bo", "that jump was clean", "#7FB4FF", new[] { Roles.Subscriber })),
+            ToLine(M("Priya", "hi, first time here!", "#F2C14E", Array.Empty<string>(), first: true, platform: "youtube")),
+            ToLine(M("Cy_plays", $"@{me} what keyboard is that?", "#4CC38A", new[] { Roles.Moderator })),
+            ToLine(M("StreamElements", "Follow on socials for stream alerts!", "#5C5C66", Array.Empty<string>())),
+        };
+        // Signed out, "you" stands in for your name, so the mention still shows.
+        foreach (var l in lines)
+        {
+            l.SetHighlight(ChatHighlights.Match(_settings, l.Message!, MyNames().Append(me), name => _s.Host.Variables.GetGlobal(name)?.Value));
+            l.Actions = Array.Empty<QuickButton>();
+        }
+        return lines;
     }
 
     ChatLine ToLine(ChatMessage m)
     {
+        var bot = ChatHighlights.IsBot(_settings, m);
         var line = new ChatLine
         {
-            Time = m.At.ToLocalTime().ToString("HH:mm"),
+            Look = Look,
+            At = m.At,
+            Time = ChatRowLook.Time(m.At, _settings),
             Author = m.Author.DisplayName,
             Text = m.Text,
             Color = m.Color,
@@ -223,27 +391,18 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
             IsSimulated = m.Simulated,
             Platform = m.Platform,
             Message = m,
-            Highlight = IsMention(m) ? "mention" : m.FirstTime ? "first" : "",
+            IsBot = bot,
+            IsDimmed = bot && _settings.DimBots,
             Parts = _s.Host.Look.Parts(m),
             Badges = _s.Host.Look.BadgesFor(m).Select(BadgeView.From).ToList(),
         };
+        line.SetHighlight(HighlightFor(m));
         line.Actions = MessageActions(line);
         return line;
     }
 
-    /// <summary>Someone wrote your name: the channel or any signed-in account, as a word or with @.</summary>
-    bool IsMention(ChatMessage m)
-    {
-        if (m.IsSelf) return false;
-        foreach (var c in _s.Host.Chat.Connections)
-            foreach (var name in new[] { c.Channel, c.Account })
-                if (!string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(m.Text, $@"(^|[^\w])@?{System.Text.RegularExpressions.Regex.Escape(name.TrimStart('#'))}\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                    return true;
-        return false;
-    }
-
     internal static bool ShowsInChat(ShowEvent ev) =>
-        ev.Type != EventTypes.ChatMessage && ev.Source != "cuetra"
+        ev.Type != EventTypes.ChatMessage && (ev.Source != "cuetra" || ev.Type == Core.Rewards.RewardService.RedeemedType)
         && EventTypesShown.Any(t => t.EndsWith('.') ? ev.Type.StartsWith(t, StringComparison.OrdinalIgnoreCase) : string.Equals(ev.Type, t, StringComparison.OrdinalIgnoreCase));
 
     ChatLine ToLine(ShowEvent ev)
@@ -254,6 +413,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
         var kind = ev.Type switch
         {
+            Core.Rewards.RewardService.RedeemedType => "reward",
+            var t when t.StartsWith("membership.") || t == "general.new-sponsor" => "membership",
             var t when t.Contains("raid") => "raid",
             var t when t.Contains("follow") => "follow",
             var t when t.Contains("cheer") || t.Contains("super") || t.Contains("kicks") || t.Contains("jewels") => "money",
@@ -263,19 +424,23 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         {
             "raid" => Data("viewers") is { Length: > 0 } n ? $"{who} raided with {n} viewers" : $"{who} raided",
             "follow" => $"{who} followed",
+            "reward" => Data("rewardName") is { Length: > 0 } reward ? $"{who} redeemed {reward}" : $"{who} redeemed a reward",
             _ => $"{title}: {who}",
         };
-        var detail = string.Join(" · ", new[] { ev.Source switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => ev.Source }, ev.Text ?? "" }.Where(x => x.Length > 0));
+        var source = kind == "reward" ? Data("platform") : ev.Source;
+        var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
+        var detail = string.Join(" · ", new[] { source switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => source }, said }.Where(x => x.Length > 0));
         var line = new ChatLine
         {
-            Time = ev.At.ToLocalTime().ToString("HH:mm"),
+            Look = Look,
+            At = ev.At,
             Author = who,
             Text = headline,
-            Platform = ev.Source,
+            Platform = source,
             IsSimulated = ev.Simulated,
             Event = ev,
             EventKind = kind,
-            EventGlyph = kind switch { "raid" => Glyphs.People, "follow" => "\uEB51", "money" => Glyphs.Coin, _ => Glyphs.Star },
+            EventGlyph = kind switch { "raid" => Glyphs.People, "follow" => "\uEB51", "money" => Glyphs.Coin, "membership" => "\uE716", "reward" => "\uE8B9", _ => Glyphs.Star },
             Detail = detail,
         };
         line.Actions = EventActions(line);
@@ -294,7 +459,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         foreach (var t in Targets.Where(t => !Tabs.Contains(t.Name))) Tabs.Add(t.Name);
         Raise(nameof(Target));
         Raise(nameof(HasTargets));
-        Raise(nameof(ShowPlatform));
+        RaisePlatform();
     }
 
     IReadOnlyList<string> Chosen(bool all) =>
@@ -430,6 +595,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         {
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
             MenuEntry.Do("Open in a window", () => _ui.ShowWindow(this, "Cuetra Chat", 460, 720), Glyphs.Window),
+            MenuEntry.Do("Chat settings", () => OpenSettings?.Invoke(), Glyphs.Settings, OpenSettings is not null),
             MenuEntry.Separator,
             MenuEntry.Sub("Badges and emotes", Glyphs.Star,
                 MenuEntry.Check("Badges", s.Badges, () => Toggle(x => x.Badges = !x.Badges)),

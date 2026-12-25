@@ -349,6 +349,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
         var settingsNode = new NavNode("Settings", Glyphs.Settings, Settings);
+        var chatSettingsNode = new NavNode("Chat settings", Glyphs.Chat, new ChatSettingsViewModel(session, ui, Chat));
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
 
         // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
@@ -359,7 +360,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
-        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
+        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
+        Chat.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;

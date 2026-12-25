@@ -15,7 +15,11 @@ public sealed record ChatMessage(
     bool Simulated = false,
     IReadOnlyList<ChatBadge>? Badges = null,
     IReadOnlyList<ChatEmote>? Emotes = null,
-    bool FirstTime = false);
+    bool FirstTime = false,
+    bool Returning = false,
+    int Bits = 0,
+    string? RewardId = null,
+    string? ReplyTo = null);
 
 public enum ConnectionState { Disconnected, Connecting, Connected, ReadOnly, Reconnecting, AuthFailed, Failed }
 

@@ -316,7 +316,11 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
             IsSelf: SelfLogins.Contains(login),
             Badges: msg.Badges(),
             Emotes: Core.Chat.ChatLook.ParseTwitchEmotes(msg.Tag("emotes"), text),
-            FirstTime: msg.Tag("first-msg") == "1");
+            FirstTime: msg.Tag("first-msg") == "1",
+            Returning: msg.Tag("returning-chatter") == "1",
+            Bits: ParseInt(msg.Tag("bits")),
+            RewardId: NullIfEmpty(msg.Tag("custom-reward-id")),
+            ReplyTo: NullIfEmpty(msg.Tag("reply-parent-user-login")));
     }
 
     internal ShowEvent? ToShowEvent(IrcMessage msg)
