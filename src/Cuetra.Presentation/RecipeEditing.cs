@@ -994,11 +994,15 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
             Others.Add(new ArgRow(k, v));
         // Pin for shows under Pin it, and hides again while Until the stream ends is on.
-        ArgField? Named(string? name) => name is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == name);
+        // A rule is a switch's name ("pin"), or a choice and the value it must have ("read=line number").
+        ArgField? Named(string? rule) => rule is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == rule.Split('=')[0]);
+        static bool Holds(ArgField field, string rule) => field.UseVariable ||
+            (rule.Contains('=') ? string.Equals(field.Value.Trim(), rule[(rule.IndexOf('=') + 1)..], StringComparison.OrdinalIgnoreCase) : field.BoolValue);
         foreach (var f in Fields.Where(f => f.Spec.ShownWhen is not null || f.Spec.HiddenWhen is not null))
         {
             var (on, off) = (Named(f.Spec.ShownWhen), Named(f.Spec.HiddenWhen));
-            f.ShowOnlyWhen(() => (on is null || on.UseVariable || on.BoolValue) && (off is null || off.UseVariable || !off.BoolValue));
+            var (onRule, offRule) = (f.Spec.ShownWhen, f.Spec.HiddenWhen);
+            f.ShowOnlyWhen(() => (on is null || Holds(on, onRule!)) && (off is null || off.UseVariable || !Holds(off, offRule!)));
             foreach (var c in new[] { on, off }.OfType<ArgField>()) c.PropertyChanged += (_, _) => f.Recheck();
         }
         AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));

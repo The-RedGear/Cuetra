@@ -90,6 +90,8 @@ public sealed record TriggerInfo(string Id, string Category, string Title, strin
 /// </summary>
 public static class Catalog
 {
+    const string FileHelp = "A full path like C:\\Stream\\raids.txt, or a name like raids.txt for UserData\\Files. Keep viewer text out of paths.";
+
     public static readonly IReadOnlyList<string> IfOps = new[]
     {
         "equals", "notEquals", "contains", "startsWith", "greaterThan", "lessThan", "atLeast", "atMost", "isEmpty", "notEmpty", "isTrue",
@@ -262,6 +264,9 @@ public static class Catalog
         ("overlay.send", "Sound and overlays", null),
 
         ("web.fetch", "Files and web", null),
+        ("file.read", "Files and web", null),
+        ("file.write", "Files and web", null),
+        ("file.exists", "Files and web", null),
 
         ("keys.press", "This PC", null),
         ("notify.show", "This PC", null),
@@ -402,6 +407,24 @@ public static class Catalog
             new("right", "Compared to", ArgKind.Text),
             new("limit", "Most times round", ArgKind.Number, Default: "100", Help: "A safety limit. Past it the loop stops with an error in Activity."),
         }, StepChildren.Inside),
+        new("file.read", "Files", "Read file", "Reads a text file: all of it into %fileText%, every line into %fileLine1% and on, one line by number, or a random line into %fileLine%. Always sets %fileLineCount%.", new ArgSpec[]
+        {
+            new("path", "File", ArgKind.Text, true, FileHelp),
+            new("read", "Read", ArgKind.Choice, Default: "whole file", Choices: new[] { "whole file", "every line", "random line", "line number" }),
+            new("line", "Line number", ArgKind.Number, Default: "1") { ShownWhen = "read=line number" },
+        }),
+        new("file.write", "Files", "Write file", "Adds a line to a text file, like a log of every raid, or replaces what is in it, like a now-playing file for OBS. Simulated runs write nothing.", new ArgSpec[]
+        {
+            new("path", "File", ArgKind.Text, true, FileHelp),
+            new("text", "Text", ArgKind.LongText),
+            new("mode", "How", ArgKind.Choice, Default: "add a line", Choices: new[] { "add a line", "add text", "replace" }),
+            new("createFolders", "Make the folder if it is missing", ArgKind.Bool, Default: "true"),
+        }),
+        new("file.exists", "Files", "If file exists", "Runs one set of steps when the file or folder is there, another when it is not. Sets %fileExists% and %folderExists%.", new ArgSpec[]
+        {
+            new("path", "File or folder", ArgKind.Text, true, FileHelp),
+            new("kind", "Look for", ArgKind.Choice, Default: "file or folder", Choices: new[] { "file or folder", "file", "folder" }),
+        }, StepChildren.ThenElse),
         new("loop.break", "Logic", "Break loop", "Leaves the nearest While, Repeat or For each and carries on after it.", Array.Empty<ArgSpec>()),
         new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),
         new("group", "Logic", "Group", "Keeps a few steps together so you can fold or turn them off as one.", Array.Empty<ArgSpec>(), StepChildren.Inside),

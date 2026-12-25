@@ -321,6 +321,11 @@ These act on your own channel as the streamer account you signed in with on Conn
 | Kind | Args | Sets |
 |---|---|---|
 | `web.fetch` | `url` (http or https), `method` (GET, POST, PUT, PATCH, DELETE), `body` and `contentType` (default application/json) for everything but GET, `headers` (one `Name: value` per line), `pick` (a JSON path like `current.temp` or `items.0.name`, names ignore capitals), `timeout` (default 10, up to 60 seconds), `failOnError` (default true: a non-2xx answer stops the recipe with the status and the first line). Answers over 1 MB are refused; Activity shows the address without its query, so keys there stay out of it. Simulated runs still GET, and send nothing for the other methods | `%fetchStatus%`, `%fetchOk%`, `%fetchBody%` (first 100000 characters), `%fetchValue%` |
+| `file.read` | `path`, `read` (`whole file`, `every line`, `random line` (skips empty lines) or `line number` with `line`). Up to 10 MB; read even while another program has it open | `%fileText%`, `%fileLineCount%`, `%fileLine%` and `%fileLineNumber%` for one line, `%fileLine1%` and on for every line (up to 1000) |
+| `file.write` | `path`, `text`, `mode` (`add a line`, the default, `add text` or `replace`, which writes through a temporary file so the file is never half written), `createFolders` (default true). Simulated runs write nothing | `%filePath%` |
+| `file.exists` | `path`, `kind` (`file or folder`, `file`, `folder`), `then` and `else` | `%fileExists%`, `%folderExists%` |
+
+Paths for the file steps are a full local path, or a name alone, which goes in `UserData/Files`. Inside UserData, recipes write only to `Files` and `Overlays`, and nothing reads `Secrets`. Network paths are refused.
 
 ### This PC
 

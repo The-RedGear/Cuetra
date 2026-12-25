@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 81 | 6 | 334 |
+| Sub-actions (steps) | 421 | 87 | 6 | 328 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 24, Part 5, No 46
+### Core (75): Yes 30, Part 5, No 40
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -57,12 +57,12 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Set Command State | No |
 | C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
 | | Execute C# Method | No |
-| File I/O | File Exists | No |
-| | Folder Exists | No |
-| | Read Lines From File | No |
-| | Read Random Line From File | No |
-| | Read Specific Line From File | No |
-| | Write To File | No |
+| File I/O | File Exists | Yes, `file.exists` (FileStepTests) |
+| | Folder Exists | Yes, `file.exists` with Look for: folder |
+| | Read Lines From File | Yes, `file.read` (whole file or every line) |
+| | Read Random Line From File | Yes, `file.read` random line |
+| | Read Specific Line From File | Yes, `file.read` line number |
+| | Write To File | Yes, `file.write` (add a line, add text, replace) |
 | File Tail | Set File Tail State | No (no file tails at all yet) |
 | Globals | Clear Non-Persisted Globals | No |
 | | Clear Non-Persisted User Globals | No |
@@ -266,7 +266,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). File read and write. (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast and Fetch URL: done.) Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL and file read and write: done.) Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

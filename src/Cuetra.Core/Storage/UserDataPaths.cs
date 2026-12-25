@@ -20,6 +20,8 @@ public sealed class UserDataPaths
     public string Groups => Path.Combine(Root, "Groups");
     public string Services => Path.Combine(Root, "Services");
     public string Overlays => Path.Combine(Root, "Overlays");
+    /// <summary>Where the file steps read and write a path that is not a full path.</summary>
+    public string Files => Path.Combine(Root, "Files");
 
     public UserDataPaths(string root) => Root = Path.GetFullPath(root);
 
