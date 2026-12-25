@@ -261,6 +261,8 @@ public static class Catalog
         ("sound.keyword", "Sound and overlays", null),
         ("overlay.send", "Sound and overlays", null),
 
+        ("keys.press", "This PC", null),
+
         ("code.python", "Code", null),
         ("code.csharp", "Code", null),
         ("code.program", "Code", null),
@@ -657,7 +659,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
-     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).ToArray();
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

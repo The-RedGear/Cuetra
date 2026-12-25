@@ -316,6 +316,12 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
 
+### This PC
+
+| Kind | Args | Sets |
+|---|---|---|
+| `keys.press` | `keys` (one combination like `Ctrl+Shift+F9`, or several separated by commas; modifiers Ctrl, Alt, Shift, Win; keys A to Z, 0 to 9, F1 to F24, NumPad0 to NumPad9, and names like Enter, Space, Tab, Escape, Up, PageDown, Home, PrintScreen, PlayPause, NextTrack, VolumeUp, VolumeMute), `hold` in ms (default 50), `gap` in ms between presses (default 50). Presses into the window in front, in the desktop app only; simulated runs press nothing. Never put viewer text in `keys` | |
+
 ### Code
 
 | Kind | Args | Sets |
