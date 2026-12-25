@@ -127,7 +127,7 @@ public class ToolPagesTests
             Make.RemoveRecipe(d.Paths, "top");
             shell.Reload.Execute(null);
             Assert.Null(session.Host.Runtime.Find("top"));
-            Assert.StartsWith("Reloaded 7 recipe(s)", shell.Toast);
+            Assert.StartsWith("Reloaded 9 recipe(s)", shell.Toast);
 
             shell.OpenImport.Execute(null);
             shell.Import.PasteText.Execute(null);

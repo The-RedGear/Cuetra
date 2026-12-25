@@ -4665,6 +4665,87 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- ===================== Viewers > Quotes ===================== -->
+    <DataTemplate DataType="{x:Type vm:QuotesPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <Border DockPanel.Dock="Top" Background="{DynamicResource WarnSoftBrush}" CornerRadius="6" Padding="14,10" Margin="0,0,0,12"
+                    Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="13" />
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,14">
+                <StackPanel>
+                    <TextBlock Text="Add a quote" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding NewText, UpdateSourceTrigger=PropertyChanged}" Tag="What was said" MaxLength="500" Margin="0,0,10,0"
+                                 AutomationProperties.Name="Quote text" />
+                        <TextBox Grid.Column="1" Text="{Binding NewGame, UpdateSourceTrigger=PropertyChanged}" Tag="Game (optional)" Margin="0,0,10,0"
+                                 AutomationProperties.Name="Game" />
+                        <Button Grid.Column="2" Command="{Binding Add}" Style="{StaticResource PrimaryButton}" Content="Add quote" IsDefault="False" />
+                    </Grid>
+                    <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                               Style="{StaticResource Muted}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Find a quote by words or number" Width="300" HorizontalAlignment="Left"
+                                 Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="Find a quote" />
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Muted}" Margin="2,14,0,14" TextWrapping="Wrap"
+                               Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}" />
+                    <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" views:RowMenu.Enabled="True"
+                              Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.Edit, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="#" Width="64">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Number}" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Quote" Width="*" MinWidth="220">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Game" Binding="{Binding Game}" Width="170" />
+                            <DataGridTextColumn Header="Added by" Binding="{Binding AddedBy}" Width="140" />
+                            <DataGridTextColumn Header="Added" Binding="{Binding Added}" Width="110" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </DockPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:QuoteDialog}">
+        <StackPanel>
+            <TextBlock Text="Quote" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Quote text"
+                     MaxLength="{Binding MaxLength}" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="64" VerticalContentAlignment="Top" />
+            <TextBlock Text="Game" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Game, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Game" />
+            <TextBlock Text="{Binding AddedText}" Style="{StaticResource FieldHint}" Margin="0,10,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- Viewers > Rewards: one list of rewards for Twitch Channel Points and Cuetra points, the queue, and rewards made on Twitch -->
     <DataTemplate DataType="{x:Type vm:RewardsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -5792,7 +5873,7 @@
                         <Button DockPanel.Dock="Right" Content="Restore" Command="{Binding RestoreStarter}" VerticalAlignment="Center" />
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Starter recipes" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Adds back any starter recipe you deleted (!hello, !coins, !top, !hydrate, !brb and more). Never overwrites your files." Style="{StaticResource RowText}" />
+                            <TextBlock Text="Adds any starter recipe you do not have (!hello, !coins, !quote, !addquote, !brb and more). Never overwrites your files." Style="{StaticResource RowText}" />
                             <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                                        Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="0,4,0,0" />
                         </StackPanel>

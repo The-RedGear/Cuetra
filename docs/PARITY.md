@@ -84,7 +84,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Points | User (add, remove, get) | Yes, `points.add`, `points.remove`, `points.get`, `points.spend` |
 | | Leaderboards | Yes, `points.top` |
 | | Admin, Bulk, Groups (3) | No |
-| Quotes | Add, Delete, Get, Get Count (4) | Yes, `quote.add`, `quote.delete`, `quote.get` (number, random or words), `quote.count` (QuoteTests). No Quotes page yet |
+| Quotes | Add, Delete, Get, Get Count (4) | Yes, `quote.add`, `quote.delete`, `quote.get` (number, random or words), `quote.count` (QuoteTests), and a Quotes page |
 | Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
 | | Play Sound From Folder | Yes, `sound.folder` (shuffle, random or in order) |
@@ -271,7 +271,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
 | Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |
 | Credits | Event recording, users present, top cheers and points, auto reset | No |
-| Quotes | Quote commands and steps | Part: the four steps and the Quote Added and Quote Shown triggers. No: a Quotes page to browse and edit them, a starter !quote recipe |
+| Quotes | Quote commands and steps | Yes: the four steps, the Quote Added and Quote Shown triggers, a Quotes page to browse, find, add, edit and delete, and starter !quote and !addquote recipes (QuoteTests) |
 | Timers | Interval, random interval, chat lines needed | Yes (countdowns, schedules, repeat). No: random interval, chat lines needed |
 | Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
 | First Words | Auto reset, reset step | Yes (service page). No: auto reset after hours, step |

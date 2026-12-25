@@ -106,6 +106,28 @@ public sealed class QuoteBook
         }
     }
 
+    /// <summary>Changes a quote's text and game and saves. Its number, who added it and when stay the same.</summary>
+    public Quote Update(int id, string text, string? game)
+    {
+        text = text.Trim();
+        if (text.Length == 0) throw new StepException("Edit quote: a quote needs some text.");
+        if (text.Length > MaxLength) throw new StepException($"Edit quote: {text.Length} characters is too long; the most is {MaxLength}.");
+        lock (_gate)
+        {
+            var i = _quotes.FindIndex(q => q.Id == id);
+            if (i < 0) throw new StepException($"Edit quote: there is no quote #{id} any more.");
+            Writable("Edit quote");
+            var quote = _quotes[i] with { Text = text, Game = Blank(game) };
+            _quotes[i] = quote;
+            Save();
+            _activity.Info("quotes", $"Quote #{id} changed: {quote.Text}");
+            return quote;
+        }
+    }
+
+    /// <summary>Why quotes cannot change right now (the file could not be read), or null.</summary>
+    public string? Problem => _broken;
+
     void Writable(string title)
     {
         if (_broken is not null) throw new StepException($"{title}: {_broken}");

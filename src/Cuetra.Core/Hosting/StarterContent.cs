@@ -158,6 +158,61 @@ public static class StarterContent
 
         yield return new Recipe
         {
+            Id = "quote",
+            Name = "Show a quote",
+            Icon = "chat",
+            Group = "Chat commands",
+            Color = "#FF7A59",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!quote" } },
+            Cooldown = new Cooldown { GlobalSeconds = 10 },
+            Steps =
+            {
+                Step("quote.get", ("which", "%input0%")),
+                new Step
+                {
+                    Kind = "if",
+                    Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%quoteFound%", ["op"] = "isTrue" },
+                    Then = new()
+                    {
+                        new Step
+                        {
+                            Kind = "if",
+                            Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%quoteGame%", ["op"] = "notEmpty" },
+                            Then = new() { Step("chat.send", ("text", "Quote #%quoteId%: \"%quote%\" (%quoteGame%, %quoteDate%)")) },
+                            Else = new() { Step("chat.send", ("text", "Quote #%quoteId%: \"%quote%\" (%quoteDate%)")) },
+                        },
+                    },
+                    Else = new() { Step("chat.send", ("text", "No quote matches that. Try !quote for a random one."), ("reply", "true")) },
+                },
+            },
+        };
+
+        yield return new Recipe
+        {
+            Id = "addquote",
+            Name = "Add a quote",
+            Icon = "chat",
+            Group = "Chat commands",
+            Color = "#FF7A59",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!addquote", Roles = new() { "moderator" } } },
+            Steps =
+            {
+                new Step
+                {
+                    Kind = "if",
+                    Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%rawInput%", ["op"] = "isEmpty" },
+                    Then = new() { Step("chat.send", ("text", "Type the quote after the command, like !addquote I never miss."), ("reply", "true")) },
+                    Else = new()
+                    {
+                        Step("quote.add", ("text", "%rawInput%"), ("game", "%game%"), ("by", "%user%")),
+                        Step("chat.send", ("text", "Added quote #%quoteId%."), ("reply", "true")),
+                    },
+                },
+            },
+        };
+
+        yield return new Recipe
+        {
             Id = "raid-thanks",
             Name = "Thank raiders",
             Icon = "users",

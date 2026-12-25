@@ -118,7 +118,7 @@ public class ReloadTests
 
         var summary = host.ReloadAll();
 
-        Assert.StartsWith("Reloaded 9 recipe(s), 3 timer(s), 2 currencies", summary);
+        Assert.StartsWith("Reloaded 11 recipe(s), 3 timer(s), 2 currencies", summary);
         Assert.NotNull(host.Runtime.Find("new-one"));
         Assert.Equal(TimerState.Running, host.Timers.Get("uptime")!.State); // running timer kept going
         Assert.Equal(TimerMode.Schedule, host.Timers.Get("lunch")!.Mode);

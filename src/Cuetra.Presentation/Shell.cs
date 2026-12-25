@@ -200,6 +200,7 @@ public static class Glyphs
     public const string Edit = "\uE70F";
     public const string Calendar = "\uE787";
     public const string Copy = "\uE8C8";
+    public const string Quote = "\uE90A";     // speech bubble with lines
     public const string Pause = "\uE769";
     public const string Clear = "\uE894";
     public const string Window = "\uE8A7";
@@ -309,6 +310,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         FirstWords = new FirstWordsViewModel(session, ui);
         var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
+        var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var spamNode = new NavNode("Spam filter", Glyphs.Warning, new SpamFilterViewModel(session, ui));
         WatchTime = new WatchTimeViewModel(session, ui);
         var watchTimeNode = new NavNode("Watch time", Glyphs.Timer, WatchTime);
@@ -358,7 +360,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, firstWordsNode, spamNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);

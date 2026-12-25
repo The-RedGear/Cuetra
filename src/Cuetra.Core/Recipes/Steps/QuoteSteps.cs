@@ -37,7 +37,7 @@ internal sealed class QuoteStep(StepInfo info, QuoteBook? quotes) : IStepHandler
             case "quote.add":
             {
                 var platform = ctx.Viewer is { } v ? v.Key.Platform : null;
-                var quote = book.Add(Arg(step, ctx, "text", "rawInput") ?? "", Arg(step, ctx, "game", "game"), Arg(step, ctx, "by", "userName"), platform, ctx.Runtime.Now, ctx.Simulated);
+                var quote = book.Add(Arg(step, ctx, "text", "rawInput") ?? "", Unfilled(Arg(step, ctx, "game", "game")), Arg(step, ctx, "by", "userName"), platform, ctx.Runtime.Now, ctx.Simulated);
                 if (ctx.Simulated) ToolSteps.Say(ctx, $"Would add quote #{quote.Id} (simulated: nothing saved).");
                 Fill(ctx, quote);
                 break;
@@ -72,6 +72,10 @@ internal sealed class QuoteStep(StepInfo info, QuoteBook? quotes) : IStepHandler
         ctx.Vars["quoteCount"] = book.Count;
         return Task.FromResult(StepOutcome.Continue);
     }
+
+    // %game% is empty until a platform says what you are playing. Left as written it would be saved as the game.
+    static string? Unfilled(string? value) =>
+        value is { Length: > 2 } v && v[0] == '%' && v[^1] == '%' && v[1..^1].All(c => char.IsLetterOrDigit(c) || c is '_' or '.') ? null : value;
 
     static void Fill(RunContext ctx, Quote? quote)
     {

@@ -16,7 +16,7 @@ public class GroupFileTests
         var files = GroupFiles.RecipeFiles(d.Paths.Recipes).Select(Path.GetFileName).ToArray();
         Assert.Equal(new[] { "alerts.json", "chat-commands.json", "points.json", "timers.json" }, files);
         Assert.Contains("\"recipes\"", File.ReadAllText(Path.Combine(d.Paths.Recipes, "points.json")));
-        Assert.Equal(8, host.Runtime.Recipes.Count);
+        Assert.Equal(10, host.Runtime.Recipes.Count);
     }
 
     [Fact]
