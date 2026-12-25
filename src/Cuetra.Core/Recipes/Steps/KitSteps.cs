@@ -13,7 +13,7 @@ static class KitSteps
 {
     public static IEnumerable<IStepHandler> All(ShowKit? kit, ShowTools? tools, SoundControl? sound, EventBus? bus) => new IStepHandler[]
     {
-        new PickStep(kit), new OverlaySendStep(kit),
+        new PickStep(kit), new DailyRollStep(kit), new OverlaySendStep(kit),
         new VoteOpenStep(kit), new VoteCloseStep(kit), new VoteShowStep(kit),
         new ChatWaitStep(bus),
         new ScoreAddStep(kit), new ScoreGetStep(kit), new ScoreTopStep(kit), new ScoreResetStep(kit),
@@ -70,6 +70,53 @@ sealed class PickStep(ShowKit? kit) : IStepHandler
         ToolSteps.Say(ctx, $"Picked {r.Text} ({r.Position} of {r.Count}{(noRepeat ? $", {r.LeftInRound} left this round" : "")}).");
         await Task.CompletedTask.ConfigureAwait(false);
         return StepOutcome.Continue;
+    }
+}
+
+// ---------------------------------------------------------------------- daily roll
+
+/// <summary>random.daily: rolls once a day per viewer (or for everyone) and gives the same answer until midnight.</summary>
+sealed class DailyRollStep(ShowKit? kit) : IStepHandler
+{
+    public string Kind => "random.daily";
+    public string Summary => "Roll once a day";
+    public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Daily roll";
+        var k = KitSteps.Need(kit, title);
+        var items = ctx.OptionalArg(step, "items") ?? "";
+        var name = ToolSteps.Name(ctx, step, "name", ctx.Recipe.Id);
+        var everyone = (ctx.OptionalArg(step, "per")?.Trim() ?? "").Equals("everyone", StringComparison.OrdinalIgnoreCase);
+        string who;
+        if (everyone) who = "*";
+        else if (ctx.Viewer is { } v) who = v.Key.Platform + ":" + v.Key.UserId;
+        else throw new StepException($"{title}: this run has no viewer to roll for. Trigger it from chat or a command, or set Who to Everyone.");
+
+        Func<string> roll;
+        if (items.Trim().Length > 0)
+        {
+            var entries = ShowKit.ParseEntries(items);
+            roll = () => k.Pick(entries, null, ctx.Simulated).Text;
+        }
+        else
+        {
+            var min = KitSteps.Decimal(ctx, step, "min", 1, title);
+            var max = KitSteps.Decimal(ctx, step, "max", 100, title);
+            if (min != decimal.Truncate(min) || max != decimal.Truncate(max) || min > max)
+                throw new StepException($"{title}: use whole numbers with the lowest no higher than the highest.");
+            roll = () => Random.Shared.NextInt64((long)min, (long)max + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        var local = ctx.Now.ToLocalTime();
+        var (value, isNew) = k.Daily(name, who, DateOnly.FromDateTime(local.DateTime), roll, ctx.Simulated);
+        var midnight = new DateTimeOffset(local.Date.AddDays(1), local.Offset);
+        ctx.Vars["daily"] = value;
+        ctx.Vars["dailyNew"] = isNew;
+        ctx.Vars["dailyResetsIn"] = ToolSteps.Duration(midnight - local);
+        ToolSteps.Say(ctx, isNew ? $"Rolled {value} for today." : $"Already rolled today: {value}.");
+        return ToolSteps.Branch(isNew, step, ctx);
     }
 }
 

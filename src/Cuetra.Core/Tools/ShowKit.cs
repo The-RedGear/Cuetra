@@ -10,6 +10,9 @@ namespace Cuetra.Core.Tools;
 /// <summary>One entry of a pick list: "Pizza:3" is Pizza, three times as likely as a weight 1 entry.</summary>
 public sealed record PickEntry(string Text, decimal Weight);
 
+/// <summary>One kept daily roll: the day it was rolled (yyyy-MM-dd, local time) and what came up.</summary>
+public sealed record DailyRoll(string Date, string Value);
+
 /// <summary>What Pick from list chose. Position is 1-based, in the list as written.</summary>
 public sealed record PickResult(string Text, int Position, int Count, decimal Weight, int LeftInRound);
 
@@ -65,6 +68,8 @@ public sealed class ShowKit
     readonly Dictionary<string, List<ScoreEntry>> _boards = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<ScoreEntry>> _simBoards = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, CancellationTokenSource> _timers = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, DailyRoll> _daily = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, DailyRoll> _simDaily = new(StringComparer.OrdinalIgnoreCase);
 
     public ShowKit(string servicesDirectory, ActivityLog activity, AlertOverlay? overlay = null, EventBus? bus = null)
     {
@@ -80,6 +85,43 @@ public sealed class ShowKit
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
             _activity.Error("tools", $"Could not read Services/scores.json, so scoreboards start empty: {ex.Message}");
+        }
+        try
+        {
+            if (AtomicFile.ReadJson<Dictionary<string, DailyRoll>>(PathOf("daily.json")) is { } rolls)
+                foreach (var (k, v) in rolls) _daily[k] = v;
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            _activity.Error("tools", $"Could not read Services/daily.json, so today's daily rolls start over: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The same answer all day: the first roll for this name and viewer today is kept, and later ones
+    /// give it back until the date changes. Kept in Services/daily.json, so a restart keeps it too.
+    /// </summary>
+    public (string Value, bool IsNew) Daily(string name, string who, DateOnly today, Func<string> roll, bool simulated)
+    {
+        var key = name + "|" + who;
+        var date = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        lock (_gate)
+        {
+            var store = simulated ? _simDaily : _daily;
+            if (store.TryGetValue(key, out var had) && had.Date == date) return (had.Value, false);
+            if (simulated && _daily.TryGetValue(key, out var real) && real.Date == date) return (real.Value, false);
+            var value = roll();
+            store[key] = new DailyRoll(date, value);
+            if (!simulated)
+            {
+                foreach (var stale in store.Where(kv => kv.Value.Date != date).Select(kv => kv.Key).ToList()) store.Remove(stale);
+                try { AtomicFile.WriteJson(PathOf("daily.json"), store); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _activity.Error("tools", $"Could not save Services/daily.json ({ex.Message}). Today's rolls start over if Cuetra restarts.");
+                }
+            }
+            return (value, true);
         }
     }
 

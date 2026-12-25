@@ -158,6 +158,7 @@ public static class Catalog
         ("math.abs", "Text and math", "Math"),
         ("random.integer", "Text and math", "Math"),
         ("random.pick", "Text and math", "Random"),
+        ("random.daily", "Text and math", "Random"),
 
         ("points.add", "Points and timers", "Points"),
         ("points.remove", "Points and timers", "Points"),
@@ -523,6 +524,14 @@ public static class Catalog
             new("noRepeat", "No repeats until every entry came up", ArgKind.Bool, Default: "false"),
             new("round", "Round name", ArgKind.Text, Help: "Recipes with the same round name share which entries are used up. Empty: this recipe only."),
         }),
+        new("random.daily", "Random", "Daily roll", "Rolls once a day and gives the same answer until midnight, like a daily fortune or today's luck. Per viewer, or one for everyone. The True result runs on the first roll today, the False result after that. Sets %daily%, %dailyNew% and %dailyResetsIn%.", new ArgSpec[]
+        {
+            new("items", "Entries", ArgKind.LongText, Help: "One per line, or separated by commas; Lucky:3 makes an entry three times as likely. Empty: a number from Lowest to Highest."),
+            new("min", "Lowest", ArgKind.Number, Default: "1"),
+            new("max", "Highest", ArgKind.Number, Default: "100"),
+            new("per", "Who", ArgKind.Choice, Default: "each viewer", Choices: new[] { "each viewer", "everyone" }),
+            new("name", "Roll name", ArgKind.Text, Help: "Recipes with the same roll name share today's answer. Empty: this recipe only."),
+        }, StepChildren.ThenElse),
         new("overlay.send", "Overlays", "Send to overlay", "Sends an event to your own browser source pages in UserData/Overlays. A page reacts with Cuetra.on(\"name\", data => ...). See docs/overlays.md.", new ArgSpec[]
         {
             new("event", "Event name", ArgKind.Text, true, "Your page listens for this name, like wheel."),
