@@ -20,6 +20,7 @@
             <local:PixelsToGridLengthConverter x:Key="Px" />
             <local:ContrastBrushConverter x:Key="ContrastBrush" />
             <local:ZeroToVisibleConverter x:Key="ZeroToVisible" />
+            <local:WideEnoughConverter x:Key="WideEnough" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

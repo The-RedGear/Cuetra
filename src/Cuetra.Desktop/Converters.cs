@@ -101,6 +101,19 @@ public sealed class ZeroToVisibleConverter : IValueConverter
 }
 
 /// <summary>
+/// Visible only when the width it is given is at least the parameter, in pixels: the state pill on
+/// a recipe line steps aside when the name column is too narrow for both.
+/// </summary>
+public sealed class WideEnoughConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double width && double.TryParse(parameter?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var need) && width >= need
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
 /// The Activity search box: as wide as the room left beside the filter tabs, at most 200 and at
 /// least 84, so the tabs always keep their whole names.
 /// </summary>
