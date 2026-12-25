@@ -4735,6 +4735,83 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- ===================== Viewers > Credits ===================== -->
+    <DataTemplate DataType="{x:Type vm:CreditsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="980" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Rolling credits in OBS" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                        <TextBlock Text="Add a Browser source and paste this address. Add ?loop=false to roll once, or ?wait=true to stay blank until you press Roll now or a recipe runs Roll credits." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" AutomationProperties.Name="Credits browser source address" Margin="0,0,10,0" />
+                            <WrapPanel Grid.Column="1">
+                                <Button Command="{Binding CopyUrl}" Content="Copy" Margin="0,0,8,0" />
+                                <Button Command="{Binding OpenPreview}" Content="Preview" Margin="0,0,8,0" ToolTip="Opens the credits in your browser, rolling once" />
+                                <Button Command="{Binding Roll}" Style="{StaticResource PrimaryButton}" Content="Roll now" />
+                            </WrapPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                                   Style="{StaticResource Muted}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ResetWhenLive}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Clear when you go live" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Clear when you go live" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Starts fresh each stream. Twitch tells Cuetra when you go live; elsewhere, press Clear or use the Reset credits step." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IncludeChat}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Thank everyone who chatted" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Thank everyone who chatted" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Adds a Chat section, with moderators and VIPs who spoke in their own sections." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <DockPanel Margin="0,18,0,8">
+                    <Button DockPanel.Dock="Right" Command="{Binding Reset}" Content="Clear..." VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="This stream" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="{Binding Since}" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+                <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="Nobody yet. Follows, subs, gifts, cheers, raids, Super Chats, new members, rewards and chat show up here as they happen." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Sections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Padding="16,12">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding NamesText}" Style="{StaticResource RowText}" TextWrapping="Wrap" LineHeight="20" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:QuoteDialog}">
         <StackPanel>
             <TextBlock Text="Quote" Style="{StaticResource FieldLabel}" />

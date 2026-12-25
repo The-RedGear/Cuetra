@@ -1,0 +1,163 @@
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Tools;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Credits: recorded from every platform's events, cleared when the stream goes live, read by steps and the /credits page.</summary>
+public class CreditsTests
+{
+    static ShowEvent Ev(string source, string type, Actor? who, params (string, object?)[] data) => new()
+    {
+        Source = source, Type = type, Actor = who,
+        Data = data.ToDictionary(d => d.Item1, d => d.Item2, StringComparer.OrdinalIgnoreCase),
+    };
+
+    static Actor On(string platform, string login, params string[] roles) => Make.Viewer(login, roles) with { Platform = platform };
+
+    static async Task Feed(ShowHost host)
+    {
+        await host.Bus.PublishAsync(Ev("twitch", "channel.follow", Make.Viewer("ava")));
+        await host.Bus.PublishAsync(Ev("twitch", "channel.follow", Make.Viewer("ava")));   // twice: listed once
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.Subscription, Make.Viewer("bo")));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.GiftSubscription, Make.Viewer("cy")));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.GiftSubscription, Make.Viewer("cy")));
+        await host.Bus.PublishAsync(Ev("youtube", "membership.gift", On("youtube", "priya"), ("count", 5)));
+        await host.Bus.PublishAsync(Ev("twitch", "chat.cheer", Make.Viewer("dex"), ("bits", 100)));
+        await host.Bus.PublishAsync(Ev("twitch", "chat.cheer", Make.Viewer("mia"), ("bits", 500)));
+        await host.Bus.PublishAsync(Ev("twitch", "chat.cheer", Make.Viewer("dex"), ("bits", 50)));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.Raid, Make.Viewer("sam"), ("viewers", 48)));
+        await host.Bus.PublishAsync(Ev("youtube", "chat.super-chat", On("youtube", "lee"), ("amount", "$5.00")));
+        await host.Bus.PublishAsync(Ev("youtube", "general.new-sponsor", On("youtube", "kim")));
+        // One Twitch redemption that Cuetra's reward service also reports: counted once.
+        await host.Bus.PublishAsync(Ev("twitch", "channel-reward.reward-redemption", Make.Viewer("bo"), ("redemptionId", "r1")));
+        await host.Bus.PublishAsync(Ev("cuetra", Core.Rewards.RewardService.RedeemedType, Make.Viewer("bo"), ("redemptionId", "c9"), ("twitchRedemptionId", "r1")));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.ChatMessage, Make.Viewer("zed")));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.ChatMessage, Make.Viewer("cy_plays", Roles.Moderator)));
+        await host.Bus.PublishAsync(Ev("kick", EventTypes.ChatMessage, On("kick", "vee", Roles.Vip)));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.ChatMessage, Make.Viewer("theredgear", Roles.Broadcaster)));
+        await host.Bus.PublishAsync(Ev("twitch", EventTypes.ChatMessage, Make.Viewer("tester")) with { Simulated = true });
+    }
+
+    [Fact]
+    public async Task Every_platform_fills_its_section_and_a_restart_keeps_them()
+    {
+        using var d = new TempUserData();
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            await Feed(host);
+            var s = host.Credits.Sections().ToDictionary(x => x.Key);
+            Assert.Equal(new[] { "subs", "gifts", "cheers", "tips", "members", "raids", "follows", "rewards", "moderators", "vips", "chatters" }, host.Credits.Sections().Select(x => x.Key));
+            Assert.Equal(new[] { "Ava" }, s["follows"].Entries.Select(e => e.Name));
+            Assert.Equal(new[] { ("Priya", 5L), ("Cy", 2L) }, s["gifts"].Entries.Select(e => (e.Name, e.Amount)));
+            Assert.Equal(new[] { ("Mia", 500L), ("Dex", 150L) }, s["cheers"].Entries.Select(e => (e.Name, e.Amount)));   // biggest first
+            Assert.Equal(48, s["raids"].Entries.Single().Amount);
+            Assert.Equal(1, s["rewards"].Entries.Single().Amount);
+            Assert.Equal(new[] { "Cy_plays" }, s["moderators"].Entries.Select(e => e.Name));
+            Assert.Equal("kick", s["vips"].Entries.Single().Platform);
+            Assert.Equal(new[] { "Zed", "Cy_plays", "Vee" }, s["chatters"].Entries.Select(e => e.Name));   // not you, not simulated
+        }
+        await using (var again = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            Assert.Equal(650, again.Credits.Section("Cheers").Sum(e => e.Amount));
+            // Going live starts fresh; with the switch off it does not.
+            again.Credits.ResetWhenLive = false;
+            await again.Bus.PublishAsync(Ev("twitch", "channel.stream-online", null));
+            Assert.NotEqual(0, again.Credits.Count);
+            again.Credits.ResetWhenLive = true;
+            await again.Bus.PublishAsync(Ev("twitch", "channel.stream-online", null));
+            Assert.Equal(0, again.Credits.Count);
+            again.Credits.IncludeChat = false;
+            await again.Bus.PublishAsync(Ev("twitch", EventTypes.ChatMessage, Make.Viewer("zed")));
+            Assert.Equal(0, again.Credits.Count);
+        }
+    }
+
+    [Fact]
+    public async Task Steps_add_read_reset_and_roll_and_the_page_serves_them()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        await Feed(host);
+        host.Store.Save(new Recipe { Id = "c", Name = "Credits", Steps =
+        {
+            Make.Step("credits.add", ("section", "Artists"), ("name", "%who%")),
+            Make.Step("credits.add", ("section", "cheers"), ("name", "Mia"), ("amount", "25")),
+            Make.Step("credits.get", ("section", "Cheers")),
+            Make.Step("log", ("message", "C=%credits% N=%creditsCount%")),
+            Make.Step("credits.get", ("section", "Artists")),
+            Make.Step("log", ("message", "A=%credits%")),
+            Make.Step("credits.roll"),
+        } });
+        host.ReloadRecipes();
+        var seq = host.Overlay.Send("before", null);
+        var r = await host.Runtime.RunAsync("c", new Dictionary<string, object?> { ["who"] = "Nova" });
+        Assert.True(r.Success, r.Error);
+        var log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+        Assert.Contains("C=Mia (525 bits), Dex (150 bits) N=2", log);
+        Assert.Contains("A=Nova", log);
+        Assert.Contains("credits.roll", host.Overlay.EventsAfter(seq));
+        Assert.Equal("Artists", host.Credits.Sections().Last().Title);   // a recipe's own section rolls after the built-in ones
+
+        var (status, type, body) = host.Overlay.Route("GET /credits.json HTTP/1.1");
+        Assert.Equal("200 OK", status);
+        var json = System.Text.Encoding.UTF8.GetString(body);
+        Assert.Contains("\"title\":\"Cheers\"", json);
+        Assert.Contains("\"amountWord\":\"bits\"", json);
+        Assert.Contains("text/html", host.Overlay.Route("GET /credits?speed=80 HTTP/1.1").Type);
+
+        Assert.True((await host.Runtime.RunAsync("c", simulated: true)).Success);
+        host.Store.Save(new Recipe { Id = "bad", Name = "Bad", Steps = { Make.Step("credits.add", ("section", "Thanks"), ("name", "x"), ("amount", "lots")) } });
+        host.Store.Save(new Recipe { Id = "reset", Name = "Reset", Steps = { Make.Step("credits.reset") } });
+        host.ReloadRecipes();
+        Assert.Contains("not a whole number", (await host.Runtime.RunAsync("bad")).Error);
+        Assert.True((await host.Runtime.RunAsync("reset", simulated: true)).Success);
+        Assert.NotEqual(0, host.Credits.Count);   // simulated: nothing cleared
+        Assert.True((await host.Runtime.RunAsync("reset")).Success);
+        Assert.Equal(0, host.Credits.Count);
+    }
+
+    [Fact]
+    public void A_broken_credits_file_starts_empty_and_is_kept()
+    {
+        using var d = new TempUserData();
+        Directory.CreateDirectory(d.Paths.Services);
+        File.WriteAllText(Path.Combine(d.Paths.Services, "credits.json"), "{ not json");
+        var bus = new EventBus(new Core.Activity.ActivityLog());
+        var log = new Core.Activity.ActivityLog();
+        using var credits = new CreditsService(d.Paths.Services, bus, log);
+        Assert.Equal(0, credits.Count);
+        Assert.True(File.Exists(Path.Combine(d.Paths.Services, "credits.json.broken")));
+        Assert.Contains(log.Snapshot(), e => e.Message.Contains("could not be read"));
+    }
+
+    [Fact]
+    public async Task The_credits_page_shows_sections_and_clears_after_asking()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = new CreditsPage(session, ui);
+            Assert.True(page.HasNone);
+            Assert.EndsWith("/credits", page.Url);
+            await Feed(session.Host);
+            await PresentationTests.Until(() => page.Sections.Count == 11);
+            Assert.Equal("Mia (500 bits),  Dex (150 bits)", page.Sections.Single(s => s.Title == "Cheers").NamesText);
+            Assert.Contains("names.", page.Since);
+
+            page.CopyUrl.Execute(null);
+            Assert.Contains("Browser source", page.Message);
+            page.ResetWhenLive = false;
+            Assert.False(session.Host.Credits.ResetWhenLive);
+
+            page.Reset.Execute(null);   // cancelled
+            Assert.NotEqual(0, session.Host.Credits.Count);
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.Reset.Execute(null);
+            Assert.Equal(0, session.Host.Credits.Count);
+            await PresentationTests.Until(() => page.HasNone);
+        }
+    }
+}

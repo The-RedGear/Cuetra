@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 180 | 5 | 236 |
+| Sub-actions (steps) | 421 | 181 | 5 | 235 |
 | Triggers that fire from the real platform | 439 | 153 | | 286 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -228,11 +228,11 @@ Yes: Discord Basic Webhook, `discord.send` (DiscordTests).
 
 IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set To Default); Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Pronouns (Add Pronouns for User); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
 
-### Smaller apps and Streamer.bot's own (25): No 25
+### Smaller apps and Streamer.bot's own (25): Yes 1, No 24
 
 - **Joysticktv (29 in the docs):** channel, chat, moderation, tip goals, tip menus, users. Counted separately below, lowest priority.
 - **PolyPop (1):** Trigger Alert.
-- **Settings (4):** Pick Color, Reset Credits, Reset First Words (Cuetra can reset First Words on its page, no step), Set Voice Control Input.
+- **Settings (4):** Pick Color, Reset Credits (Yes: `credits.reset`, CreditsTests), Reset First Words (Cuetra can reset First Words on its page, no step), Set Voice Control Input.
 - **Speaker.bot (7):** Activate VoiceGate Profile, Clear Pending, Set Enabled, Set Paused, Speak, Speak (UDP), Stop Speaking. Still No: Cuetra does not talk to Speaker.bot. It reads aloud on its own instead, with the voices installed in Windows: `tts.speak` (voice, speed, volume, lines queue so none overlap, links read as "link"), `tts.stop` and `tts.voices` (SpeechStepTests). Those are Cuetra extras, so they are not in the totals.
 - **Streamer.bot Decks and Remote (13):** deck items and pages (10), Send Remote Signal, Send Remote Trigger, Wait For Remote Signal. Cuetra's answer to Remote is the two-PC design in PLAN.md section 4.
 
@@ -270,7 +270,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | MIDI | In and out devices, auto open, reopen, event learn | No |
 | Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
 | Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |
-| Credits | Event recording, users present, top cheers and points, auto reset | No |
+| Credits | Event recording, users present, top cheers and points, auto reset | Yes: follows, subs, gifts, cheers (top first), Super Chats and tips, members, raids, rewards, moderators, VIPs and chatters from every platform, recipe-made sections, auto reset on going live, a Credits page and a rolling /credits browser source (CreditsTests). Points totals are not listed |
 | Quotes | Quote commands and steps | Yes: the four steps, the Quote Added and Quote Shown triggers, a Quotes page to browse, find, add, edit and delete, and starter !quote and !addquote recipes (QuoteTests) |
 | Timers | Interval, random interval, chat lines needed | Yes (countdowns, schedules, repeat). No: random interval, chat lines needed |
 | Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
@@ -282,7 +282,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Decks | Web-based button deck | No |
 | HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`; your own pages in UserData/Overlays get events from `overlay.send`, votes and scoreboards. No modules or editor) |
 | WebSocket server | Requests and events, authentication | No |
-| HTTP server | Run actions, serve files, credits | No |
+| HTTP server | Run actions, serve files, credits | Part: the local browser alerts server serves your overlay files and the rolling credits; it cannot run recipes yet |
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
@@ -298,7 +298,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 Most used first. Each batch ships with tests and updates the counts above.
 
 1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
-2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
+2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes (done). Credits (done). Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
 5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.

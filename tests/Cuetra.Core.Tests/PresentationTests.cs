@@ -151,7 +151,7 @@ public class PresentationTests
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Commands", "Timers", "Queues" }, shell.Nav.Single(n => n.Title == "Triggers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "Rewards", "Quotes", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "Rewards", "Quotes", "Credits", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);

@@ -34,12 +34,14 @@ public sealed class ShowHost : IAsyncDisposable
         Groups = new ViewerGroups(Paths.Groups, Activity);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
+        Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
+        Overlay.CreditsState = () => Credits.Sections().Select(c => new { key = c.Key, title = c.Title, amountWord = c.AmountWord, entries = c.Entries.Select(e => new { name = e.Name, amount = e.Amount, platform = e.Platform }) }).ToList();
         Look = new ChatLook(Paths.Services, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -183,6 +185,9 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
     public Tools.QuoteBook Quotes { get; }
+
+    /// <summary>End-of-stream credits: who followed, subbed, cheered, raided and chatted. Services/credits.json.</summary>
+    public Tools.CreditsService Credits { get; }
     /// <summary>Slash commands for the Chat window, like /title.</summary>
     public ChatSlash Slash => _slash ??= new ChatSlash(this);
     ChatSlash? _slash;
@@ -384,6 +389,7 @@ public sealed class ShowHost : IAsyncDisposable
         FirstWords.Dispose();
         Rewards.Dispose();
         WatchTime.Dispose();
+        Credits.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
         Subathon.Dispose();
