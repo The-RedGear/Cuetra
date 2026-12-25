@@ -573,6 +573,33 @@ public sealed class TwitchApi : ITwitchRewards
     static IEnumerable<JsonElement> Items(JsonElement reply) =>
         reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array ? data.EnumerateArray() : Enumerable.Empty<JsonElement>();
 
+    /// <summary>
+    /// Teaches the Chat window Twitch's badge pictures: the global ones, then the channel's own
+    /// (its sub and bits badges), which win. Any signed-in account can read them, no extra permission.
+    /// </summary>
+    public async Task<int> LoadBadgesAsync(global::Cuetra.Core.Chat.ChatLook look, string broadcasterId, CancellationToken ct)
+    {
+        var count = 0;
+        foreach (var path in new[] { "chat/badges/global", $"chat/badges?broadcaster_id={Uri.EscapeDataString(broadcasterId)}" })
+        {
+            var root = await Send(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var data)) continue;
+            foreach (var set in data.EnumerateArray())
+            {
+                var setId = set.GetProperty("set_id").GetString() ?? "";
+                foreach (var v in set.GetProperty("versions").EnumerateArray())
+                {
+                    var url = v.TryGetProperty("image_url_2x", out var u2) ? u2.GetString() : v.TryGetProperty("image_url_1x", out var u1) ? u1.GetString() : null;
+                    if (string.IsNullOrEmpty(url)) continue;
+                    look.SetBadge(TwitchChatConnection.PlatformName, setId, v.GetProperty("id").GetString() ?? "1", url, v.TryGetProperty("title", out var t) ? t.GetString() : null);
+                    count++;
+                }
+            }
+        }
+        look.BadgesLoaded();
+        return count;
+    }
+
     /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>
     Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct, bool missingIsGone = false) => SendAs(_account, method, path, body, ct, missingIsGone);
 

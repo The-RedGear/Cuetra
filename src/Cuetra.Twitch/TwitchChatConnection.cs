@@ -72,6 +72,9 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     /// <summary>Every raw IRC line in (false) and out (true), for the Console. Tokens are hidden.</summary>
     public event Action<string, bool>? RawLine;
 
+    /// <summary>Raised with the channel's Twitch user id once chat has joined it, for badges and emotes.</summary>
+    public event Action<string>? RoomJoined;
+
     /// <summary>Starts connecting in the background. Pass null to join read-only.</summary>
     public async Task StartAsync(string channel, TwitchAccount? account)
     {
@@ -238,6 +241,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 if (!_joined)
                 {
                     _joined = true;
+                    if (msg.Tag("room-id") is { Length: > 0 } roomId) try { RoomJoined?.Invoke(roomId); } catch { }
                     if (_account is null) SetStatus(ConnectionState.ReadOnly, $"Reading #{_channel}. Sign in to send messages.", _channel, null);
                     else SetStatus(ConnectionState.Connected, $"Connected to #{_channel} as {_account.Login}.", _channel, _account.Login);
                     return LineOutcome.Joined;
@@ -309,7 +313,10 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
             text,
             ParseTimestamp(msg.Tag("tmi-sent-ts")),
             NullIfEmpty(msg.Tag("color")),
-            IsSelf: SelfLogins.Contains(login));
+            IsSelf: SelfLogins.Contains(login),
+            Badges: msg.Badges(),
+            Emotes: Core.Chat.ChatLook.ParseTwitchEmotes(msg.Tag("emotes"), text),
+            FirstTime: msg.Tag("first-msg") == "1");
     }
 
     internal ShowEvent? ToShowEvent(IrcMessage msg)

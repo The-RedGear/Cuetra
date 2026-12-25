@@ -1,0 +1,170 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Cuetra.Presentation;
+
+namespace Cuetra.Desktop.Views;
+
+/// <summary>
+/// Attached behavior: draws one chat line into a TextBlock, so badges and emote pictures wrap with
+/// the words. Usage: views:ChatInlines.Line="{Binding}". Pictures load in the background and are
+/// shared between lines; one that cannot load shows its name as text instead.
+/// </summary>
+public static class ChatInlines
+{
+    public static readonly DependencyProperty LineProperty = DependencyProperty.RegisterAttached(
+        "Line", typeof(ChatLine), typeof(ChatInlines), new PropertyMetadata(null, OnLineChanged));
+
+    public static ChatLine? GetLine(DependencyObject d) => (ChatLine?)d.GetValue(LineProperty);
+    public static void SetLine(DependencyObject d, ChatLine? value) => d.SetValue(LineProperty, value);
+
+    static readonly DependencyProperty HandlerProperty = DependencyProperty.RegisterAttached(
+        "Handler", typeof(PropertyChangedEventHandler), typeof(ChatInlines), new PropertyMetadata(null));
+
+    static readonly DependencyProperty ThemedProperty = DependencyProperty.RegisterAttached(
+        "Themed", typeof(bool), typeof(ChatInlines), new PropertyMetadata(false));
+
+    static readonly Dictionary<string, BitmapImage> Cache = new();
+    /// <summary>Pictures that could not be downloaded: their emotes stay as text, their badges as glyph tiles.</summary>
+    static readonly HashSet<string> Failed = new();
+
+    static void OnLineChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not TextBlock block) return;
+        if (e.OldValue is ChatLine old && block.GetValue(HandlerProperty) is PropertyChangedEventHandler h) old.PropertyChanged -= h;
+        if (e.NewValue is not ChatLine line) { block.Inlines.Clear(); return; }
+        PropertyChangedEventHandler handler = (_, a) =>
+        {
+            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges)) Build(block, line);
+        };
+        line.PropertyChanged += handler;
+        block.SetValue(HandlerProperty, handler);
+        if (block.GetValue(ThemedProperty) is not true)
+        {
+            // Name colors are fitted to the page color, so a theme switch redraws the line.
+            Action redraw = () => { if (GetLine(block) is { } l) Build(block, l); };
+            block.Loaded += (_, _) => App.ThemeChanged += redraw;
+            block.Unloaded += (_, _) => App.ThemeChanged -= redraw;
+            if (block.IsLoaded) App.ThemeChanged += redraw;
+            block.SetValue(ThemedProperty, true);
+        }
+        Build(block, line);
+    }
+
+    static void Build(TextBlock block, ChatLine line)
+    {
+        block.Inlines.Clear();
+        foreach (var b in line.Badges)
+        {
+            var badge = Badge(b);
+            block.Inlines.Add(new InlineUIContainer(badge) { BaselineAlignment = BaselineAlignment.Center });
+        }
+        var name = new Run(line.Author) { FontWeight = FontWeights.SemiBold };
+        // No color of its own: follow the theme's accent, also after a theme switch.
+        if (Brush(line.Color) is { } own) name.Foreground = new SolidColorBrush(Readable(own.Color, Background(block)));
+        else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+        block.Inlines.Add(name);
+        block.Inlines.Add(new Run("  "));
+        foreach (var p in line.Parts)
+        {
+            if (p.ImageUrl is { } url && Picture(url) is { } img && !Failed.Contains(url))
+            {
+                if (img.IsDownloading)
+                {
+                    // Not here yet: show the emote's name, and swap the picture in when it arrives.
+                    block.Inlines.Add(new Run(p.Text));
+                    img.DownloadCompleted += (_, _) => { if (GetLine(block) == line) Build(block, line); };
+                    img.DownloadFailed += (_, _) => Failed.Add(url);
+                    continue;
+                }
+                var image = new Image { Source = img, Height = 26, Stretch = Stretch.Uniform, Margin = new Thickness(1, -3, 1, -3), ToolTip = $"{p.Text}  ({p.Provider})" };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                block.Inlines.Add(new InlineUIContainer(image) { BaselineAlignment = BaselineAlignment.Center });
+            }
+            else block.Inlines.Add(new Run(p.Text));
+        }
+    }
+
+    static FrameworkElement Badge(BadgeView b)
+    {
+        if (b.ImageUrl is { } url && Picture(url) is { } img && !Failed.Contains(url))
+        {
+            var image = new Image { Source = img, Width = 18, Height = 18, Margin = new Thickness(0, 0, 4, 0), ToolTip = b.Title };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            return image;
+        }
+        // No picture from the platform: a glyph on the badge's color. White on color in both themes.
+        return new Border
+        {
+            Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 4, 0), ToolTip = b.Title,
+            Background = Brush(b.Color),
+            Child = new TextBlock
+            {
+                Text = b.Glyph, FontFamily = (FontFamily)Application.Current.FindResource("IconFont"), FontSize = 10.5,
+                // Not the line's own LineHeight, which would push the glyph off center.
+                LineHeight = double.NaN, TextAlignment = TextAlignment.Center,
+                Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+    }
+
+    /// <summary>The page color behind chat, for keeping viewers' name colors readable.</summary>
+    static Color Background(FrameworkElement block) =>
+        block.TryFindResource("ContentBrush") is SolidColorBrush b ? b.Color : Colors.Black;
+
+    /// <summary>
+    /// A viewer's chosen name color, darkened on a light page or lightened on a dark one until it
+    /// reads at 4.5:1, the way Twitch's own chat does. The hue stays theirs.
+    /// </summary>
+    internal static Color Readable(Color c, Color back)
+    {
+        var lightBack = Luminance(back) > 0.5;
+        var x = c;
+        for (var i = 0; i < 20 && Contrast(x, back) < 4.5; i++)
+            x = lightBack
+                ? Color.FromRgb((byte)(x.R * 0.85), (byte)(x.G * 0.85), (byte)(x.B * 0.85))
+                : Color.FromRgb((byte)(x.R + (255 - x.R) * 0.2), (byte)(x.G + (255 - x.G) * 0.2), (byte)(x.B + (255 - x.B) * 0.2));
+        return x;
+    }
+
+    static double Luminance(Color c)
+    {
+        static double L(byte v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+        return 0.2126 * L(c.R) + 0.7152 * L(c.G) + 0.0722 * L(c.B);
+    }
+
+    static double Contrast(Color a, Color b)
+    {
+        double la = Luminance(a), lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    static SolidColorBrush? Brush(string? hex)
+    {
+        if (string.IsNullOrEmpty(hex)) return null;
+        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
+        catch (Exception ex) when (ex is FormatException or NotSupportedException) { return null; }
+    }
+
+    static BitmapImage? Picture(string url)
+    {
+        if (Cache.TryGetValue(url, out var cached)) return cached;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
+        try
+        {
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.UriSource = uri;
+            img.DecodePixelHeight = 56;
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.EndInit();
+            if (Cache.Count > 4000) Cache.Clear();
+            Cache[url] = img;
+            return img;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or UriFormatException or System.IO.IOException) { return null; }
+    }
+}

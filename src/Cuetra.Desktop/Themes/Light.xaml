@@ -18,6 +18,9 @@
     <SolidColorBrush x:Key="AccentTextBrush" Color="#C03A1E" />
     <SolidColorBrush x:Key="SwitchOnBrush" Color="#E0482A" />
     <SolidColorBrush x:Key="OkBrush" Color="#1E8E5A" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#E3F4EA" />
+    <SolidColorBrush x:Key="OkTextBrush" Color="#17663F" />
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#FBF1D6" />
     <SolidColorBrush x:Key="WarnBrush" Color="#835E00" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#C93535" />
     <SolidColorBrush x:Key="SelfBrush" Color="#2F6FD6" />

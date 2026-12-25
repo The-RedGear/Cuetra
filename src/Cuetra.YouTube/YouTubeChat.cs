@@ -194,7 +194,7 @@ public sealed class YouTubeChat : IChatConnection
                     else if (self) _sending.Remove(message);
                 }
                 if (MessageReceived is { } received)
-                    await received(new ChatMessage(id, PlatformName, Live?.Title ?? _me.Title, who, message, at, IsSelf: self)).ConfigureAwait(false);
+                    await received(new ChatMessage(id, PlatformName, Live?.Title ?? _me.Title, who, message, at, IsSelf: self, Badges: BadgesOf(item))).ConfigureAwait(false);
                 return false;
             case "superChatEvent":
                 eventType = "chat.super-chat";
@@ -272,6 +272,19 @@ public sealed class YouTubeChat : IChatConnection
         }
         var name = YouTubeApi.Str(a, "displayName");
         return new Actor(PlatformName, YouTubeApi.Str(a, "channelId"), name, name, roles);
+    }
+
+    /// <summary>YouTube's chat badges: owner, moderator, member and verified. YouTube sends no pictures, so the Chat window draws them.</summary>
+    static IReadOnlyList<ChatBadge> BadgesOf(JsonElement item)
+    {
+        var a = item.TryGetProperty("authorDetails", out var d) ? d : default;
+        var list = new List<ChatBadge>();
+        if (a.ValueKind != JsonValueKind.Object) return list;
+        if (YouTubeApi.Str(a, "isChatOwner") == "true") list.Add(new ChatBadge("broadcaster", Title: "Owner"));
+        if (YouTubeApi.Str(a, "isChatModerator") == "true") list.Add(new ChatBadge("moderator"));
+        if (YouTubeApi.Str(a, "isChatSponsor") == "true") list.Add(new ChatBadge("member", Title: "Member"));
+        if (YouTubeApi.Str(a, "isVerified") == "true") list.Add(new ChatBadge("verified"));
+        return list;
     }
 
     static DateTimeOffset Published(JsonElement item) =>

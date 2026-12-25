@@ -72,6 +72,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         };
         // Connected and disconnected, for the Connections triggers. Only real changes count.
         Reader.StatusChanged += s => OnStatus(s, "broadcaster", ref _readerUp);
+        Reader.RoomJoined += roomId => _ = LoadChatLookAsync(roomId);
         Writer.StatusChanged += s => OnStatus(s, "bot", ref _writerUp);
         // Writer traffic is not ingested: the reader already sees everything in the channel.
     }
@@ -320,6 +321,17 @@ public sealed class TwitchIntegration : IAsyncDisposable
         }
         if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
+    }
+
+    /// <summary>Badge pictures (needs a sign-in) and BTTV, FFZ and 7TV emotes (public) for the channel chat just joined.</summary>
+    async Task LoadChatLookAsync(string roomId)
+    {
+        if (Streamer is not null || Bot is not null)
+        {
+            try { await Api.LoadBadgesAsync(_host.Look, roomId, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { _host.Activity.Warn("chat", $"Twitch badge pictures could not be loaded, so chat draws plain badges: {ex.Message}"); }
+        }
+        if (_host.Look.LoadedFor != roomId) await _host.Look.LoadExtensionsAsync(roomId).ConfigureAwait(false);
     }
 
     async Task SyncRewardsAsync()

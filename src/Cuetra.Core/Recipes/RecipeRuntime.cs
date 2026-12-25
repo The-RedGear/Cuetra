@@ -291,10 +291,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// A test run of steps that are not saved yet, like the code in an open editor: always simulated,
     /// left out of Run History, on its own so it never waits behind a queue.
     /// </summary>
-    public Task<RunResult> TestAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars = null)
+    public Task<RunResult> TestAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars = null) =>
+        RunStepsAsync(name, steps, vars, simulated: true);
+
+    /// <summary>
+    /// Runs steps that belong to no recipe, like a /title typed in the Chat window: left out of Run
+    /// History, on its own so it never waits behind a queue. Activity still shows it.
+    /// </summary>
+    public Task<RunResult> RunStepsAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars, bool simulated)
     {
-        var recipe = new Recipe { Id = "test-" + Guid.NewGuid().ToString("n")[..8], Name = name, Steps = steps.ToList(), ExcludeFromHistory = true, AlwaysRun = true };
-        var bag = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["eventType"] = EventTypes.Manual, ["simulated"] = true };
+        var recipe = new Recipe { Id = (simulated ? "test-" : "chat-") + Guid.NewGuid().ToString("n")[..8], Name = name, Steps = steps.ToList(), ExcludeFromHistory = true, AlwaysRun = true };
+        var bag = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["eventType"] = EventTypes.Manual, ["simulated"] = simulated };
         if (vars is not null) foreach (var kv in vars) bag[kv.Key] = kv.Value;
         var key = Interlocked.Increment(ref _runCounter);
         var runId = Guid.NewGuid().ToString("n")[..12];
@@ -303,7 +310,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _inFlight[key] = tcs.Task;
         _ = tcs.Task.ContinueWith(_ => _inFlight.TryRemove(key, out Task? _), TaskScheduler.Default);
-        _ = Task.Run(() => ExecuteRunAsync(new QueuedRun(runId, recipe, null, bag, true, tcs)));
+        _ = Task.Run(() => ExecuteRunAsync(new QueuedRun(runId, recipe, null, bag, simulated, tcs)));
         return tcs.Task;
     }
 

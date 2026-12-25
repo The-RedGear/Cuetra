@@ -236,11 +236,20 @@ public sealed class KickChat : IChatConnection
         }
         var sender = data.TryGetProperty("sender", out var s) ? s : default;
         var roles = new List<string>();
+        var shown = new List<ChatBadge>();
         if (sender.ValueKind == JsonValueKind.Object && sender.TryGetProperty("identity", out var identity) && identity.TryGetProperty("badges", out var badges) && badges.ValueKind == JsonValueKind.Array)
         {
             foreach (var badge in badges.EnumerateArray())
             {
-                switch (KickApi.Str(badge, "type"))
+                var type = KickApi.Str(badge, "type");
+                if (type.Length > 0)
+                {
+                    var count = badge.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 0;
+                    var label = KickApi.Str(badge, "text");
+                    shown.Add(new ChatBadge(type, count > 0 ? count.ToString(CultureInfo.InvariantCulture) : "1",
+                        count > 0 && type is "subscriber" or "founder" ? $"{(label.Length > 0 ? label : "Subscriber")}, {count} months" : label.Length > 0 ? label : null));
+                }
+                switch (type)
                 {
                     case "broadcaster": roles.Add(Roles.Broadcaster); break;
                     case "moderator": roles.Add(Roles.Moderator); break;
@@ -271,7 +280,11 @@ public sealed class KickChat : IChatConnection
             else if (self) _sending.Remove(text);
         }
         if (MessageReceived is { } received)
-            await received(new ChatMessage(id, PlatformName, _channel, who, text, at, color.Length > 0 ? color : null, IsSelf: self)).ConfigureAwait(false);
+        {
+            // Kick writes emotes into the text as [emote:id:name]: show the name, keep the picture.
+            var (clean, emotes) = ChatLook.ParseKickEmotes(text);
+            await received(new ChatMessage(id, PlatformName, _channel, who, clean, at, color.Length > 0 ? color : null, IsSelf: self, Badges: shown, Emotes: emotes)).ConfigureAwait(false);
+        }
     }
 
     readonly Dictionary<string, string> _viewers = new(StringComparer.OrdinalIgnoreCase);

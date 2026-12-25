@@ -903,6 +903,16 @@ public static class Catalog
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
         yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
             { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform" }, Shared = user };
+        // Buttons in the Chat window. The trigger's name is the button's label. Cuetra's own, so no Streamer.bot code.
+        string[] clicked = { "quickAction", "targetUser", "targetUserName", "targetUserId", "targetPlatform" };
+        yield return new(global::Cuetra.Core.Chat.QuickActions.Global, "Chat", "Quick action: chat bar", "A button under the Chat window's message box, and a slash command by the same name. Name the trigger to set the button's label.", TriggerKind.Event, global::Cuetra.Core.Chat.QuickActions.Global, "cuetra")
+            { Group = "Quick actions", Variables = new[] { "quickAction" } };
+        yield return new(global::Cuetra.Core.Chat.QuickActions.Viewer, "Chat", "Quick action: on a viewer", "A button on the viewer card when you click a name in the Chat window. %targetUser% is that viewer.", TriggerKind.Event, global::Cuetra.Core.Chat.QuickActions.Viewer, "cuetra")
+            { Group = "Quick actions", Variables = clicked, Shared = user };
+        yield return new(global::Cuetra.Core.Chat.QuickActions.Message, "Chat", "Quick action: on a message", "A choice when you hover or right-click a chat message. %message% and %msgId% are that message.", TriggerKind.Event, global::Cuetra.Core.Chat.QuickActions.Message, "cuetra")
+            { Group = "Quick actions", Variables = clicked.Concat(new[] { "message", "msgId" }).ToArray(), Shared = user };
+        yield return new(global::Cuetra.Core.Chat.QuickActions.Event, "Chat", "Quick action: on an event", "A choice when you hover an event in the Chat window, like a raid or a sub. The event's own variables come along, plus %clickedEventType%.", TriggerKind.Event, global::Cuetra.Core.Chat.QuickActions.Event, "cuetra")
+            { Group = "Quick actions", Variables = clicked.Concat(new[] { "clickedEventType", "clickedEventSource" }).ToArray(), Shared = user };
         foreach (var t in SubathonTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)

@@ -12,7 +12,10 @@ public sealed record ChatMessage(
     DateTimeOffset At,
     string? Color = null,
     bool IsSelf = false,
-    bool Simulated = false);
+    bool Simulated = false,
+    IReadOnlyList<ChatBadge>? Badges = null,
+    IReadOnlyList<ChatEmote>? Emotes = null,
+    bool FirstTime = false);
 
 public enum ConnectionState { Disconnected, Connecting, Connected, ReadOnly, Reconnecting, AuthFailed, Failed }
 
@@ -115,6 +118,39 @@ public sealed class ChatHub
                 return c is null ? null : (c.Platform, c.Channel!);
             }
         }
+    }
+
+    /// <summary>Platforms you can send to right now: connected with a channel, not read-only.</summary>
+    public IReadOnlyList<(string Platform, string Channel)> Writable
+    {
+        get
+        {
+            lock (_gate)
+                return _connections.Values.Select(x => x.Status)
+                    .Where(s => !string.IsNullOrEmpty(s.Channel) && s.State is ConnectionState.Connected or ConnectionState.Reconnecting)
+                    .Select(s => (s.Platform, s.Channel!)).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Sends one line to several platforms, like the Chat window's Send to chips. Returns each
+    /// platform's result; a platform that is not connected, or read-only, says so.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Platform, SendResult Result)>> SendToAsync(IEnumerable<string> platforms, string text, bool asBot, CancellationToken ct = default)
+    {
+        var results = new List<(string, SendResult)>();
+        var writable = Writable;
+        foreach (var platform in platforms.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var target = writable.FirstOrDefault(w => string.Equals(w.Platform, platform, StringComparison.OrdinalIgnoreCase));
+            if (target.Channel is null)
+            {
+                results.Add((platform, SendResult.Fail($"{platform} is not connected for sending. Sign in under Connections first.")));
+                continue;
+            }
+            results.Add((platform, await SendAsync(target.Platform, target.Channel, text, ct: ct, options: new SendOptions(AsBot: asBot)).ConfigureAwait(false)));
+        }
+        return results;
     }
 
     public IReadOnlyList<ChatMessage> History

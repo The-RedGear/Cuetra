@@ -78,6 +78,12 @@ public partial class App : Application
             await Views.UiAudit.DialogsAsync(shell, _session, _services, dialogAudit);
             return;
         }
+        // --ui-audit-chat folder: the Chat window with sample chat, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-chat") is { } chatAudit)
+        {
+            await Views.UiAudit.ChatAsync(shell, host, chatAudit);
+            return;
+        }
         if (ArgValue(e.Args, "--ui-audit") is { } audit)
         {
             await Views.UiAudit.RunAsync(window, shell, audit, ArgValue(e.Args, "--ui-audit-page"));

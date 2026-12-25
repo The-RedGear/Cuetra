@@ -186,6 +186,70 @@ static class UiAudit
         png.Save(f);
     }
 
+    /// <summary>
+    /// The Chat window with sample chat in it: badges, emotes, a first chat, a mention and events,
+    /// in both themes, saved as pictures and checked like a page. The sample is shown, never sent.
+    /// </summary>
+    public static async Task ChatAsync(ShellViewModel shell, Cuetra.Core.Hosting.ShowHost host, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var chat = shell.Chat;
+        Cuetra.Core.Events.Actor Who(string platform, string login, params string[] roles) =>
+            new(platform, "id-" + login, login, char.ToUpperInvariant(login[0]) + login[1..], roles);
+        var now = DateTimeOffset.Now;
+        var lines = new[]
+        {
+            new Cuetra.Core.Chat.ChatMessage("a1", "twitch", "redgear", Who("twitch", "bo", "subscriber"), "that jump was clean Kappa", now, "#7FB4FF",
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("subscriber", "12", "Subscriber, 14 months") },
+                Emotes: Cuetra.Core.Chat.ChatLook.ParseTwitchEmotes("25:20-24", "that jump was clean Kappa")),
+            new Cuetra.Core.Chat.ChatMessage("a2", "youtube", "Stream", Who("youtube", "priya", "subscriber"), "hi from YouTube! first time here", now, null,
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("member", Title: "Member"), new Cuetra.Core.Chat.ChatBadge("verified") }, FirstTime: true),
+            new Cuetra.Core.Chat.ChatMessage("a3", "twitch", "redgear", Who("twitch", "cy_plays", "moderator", "vip"), "!so ava please, that raid was huge", now, "#4CC38A",
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("moderator"), new Cuetra.Core.Chat.ChatBadge("vip") }),
+            new Cuetra.Core.Chat.ChatMessage("a4", "kick", "redgear", Who("kick", "dex_k", "og"), "@RedGear what keyboard is that? KEKW", now, "#53FC18",
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("og", Title: "OG") },
+                Emotes: new[] { new Cuetra.Core.Chat.ChatEmote(32, 4, "KEKW", "https://files.kick.com/emotes/37226/fullsize") }),
+            new Cuetra.Core.Chat.ChatMessage("a5", "twitch", "redgear", Who("twitch", "redgear", "broadcaster"), "thanks everyone, giveaway at 9", now, "#FF6B4A", IsSelf: true,
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("broadcaster") }),
+        };
+        var window = new PopoutWindow(chat, "Cuetra Chat", 460, 760);
+        window.Show();
+        foreach (var m in lines.Take(2)) await host.Chat.IngestAsync(m);
+        await host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "twitch", Type = "resub", Actor = Who("twitch", "mia"), Text = "love the cozy streams",
+            Data = new Dictionary<string, object?> { ["systemMessage"] = "Mia subscribed for 6 months" } });
+        foreach (var m in lines.Skip(2).Take(2)) await host.Chat.IngestAsync(m);
+        await host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "twitch", Type = "raid", Actor = Who("twitch", "ava"), Data = new Dictionary<string, object?> { ["viewers"] = 48 } });
+        await host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "youtube", Type = "chat.super-chat", Actor = Who("youtube", "sam"), Text = "$5.00 for the snacks" });
+        await host.Chat.IngestAsync(lines[4]);
+        chat.Draft = "/ti";
+        await Task.Delay(6000);   // emote and badge pictures come from the platforms' servers
+        var total = 0;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            await Settle();
+            await Task.Delay(400);
+            // Show the hover buttons on one message, as when the mouse is over it, so they get checked too.
+            if (Walk(window).OfType<Border>().Where(b => b.Name == "Hover" && b.DataContext is ChatLine { Actions.Count: > 0 }).Skip(2).FirstOrDefault() is { } hover)
+                hover.Visibility = Visibility.Visible;
+            var cards = Walk(window).OfType<Border>().Where(b => b.Name == "CardHover").ToList();
+            if (cards.FirstOrDefault(b => b.DataContext is ChatLine { IsEvent: true, Actions.Count: > 0 }) is { } card)
+                card.Visibility = Visibility.Visible;
+            else report.AppendLine($"[NOTE] {(dark ? "dark" : "light")} Chat: {cards.Count} event cards, none with hover actions to show.");
+            await Settle();
+            foreach (var f in Check(window, dark ? "dark Chat" : "light Chat").Distinct())
+            {
+                report.AppendLine($"[{f.Kind}] {(dark ? "dark" : "light")} Chat: {f.Where}\n    {f.Detail}");
+                total++;
+            }
+            SaveWhole(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Chat.png"));
+        }
+        report.Insert(0, $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
     static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 
     static async Task Settle()

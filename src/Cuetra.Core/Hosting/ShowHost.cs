@@ -34,6 +34,7 @@ public sealed class ShowHost : IAsyncDisposable
         Groups = new ViewerGroups(Paths.Groups, Activity);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
+        Look = new ChatLook(Paths.Services, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
@@ -138,6 +139,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ActivityLog Activity { get; }
     public EventBus Bus { get; }
     public ChatHub Chat { get; }
+    /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
+    public ChatLook Look { get; }
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
 
@@ -180,6 +183,9 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
     public Tools.QuoteBook Quotes { get; }
+    /// <summary>Slash commands for the Chat window, like /title.</summary>
+    public ChatSlash Slash => _slash ??= new ChatSlash(this);
+    ChatSlash? _slash;
     /// <summary>Picks, votes, scoreboards and Send to overlay behind the building block steps.</summary>
     public Tools.ShowKit Kit { get; }
     /// <summary>Timers on browser sources (/timer, the timer event) and in Overlays/Text files for OBS.</summary>

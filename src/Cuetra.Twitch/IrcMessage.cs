@@ -109,6 +109,29 @@ public sealed record IrcMessage(
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Badges as Twitch sent them, in order, for pictures in the Chat window. badge-info has the
+    /// exact months for subscriber and founder, used in the title.
+    /// </summary>
+    public IReadOnlyList<Core.Chat.ChatBadge> Badges()
+    {
+        var info = Tag("badge-info").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(b => b.Split('/', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.OrdinalIgnoreCase);
+        return Tag("badges").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(b =>
+        {
+            var p = b.Split('/', 2);
+            var set = p[0];
+            var version = p.Length > 1 ? p[1] : "1";
+            string? title = (set, info.TryGetValue(set, out var months)) switch
+            {
+                ("subscriber", true) => $"Subscriber, {months} months",
+                ("founder", true) => $"Founder, {months} months",
+                _ => null,
+            };
+            return new Core.Chat.ChatBadge(set, version, title);
+        }).ToList();
+    }
+
     /// <summary>Roles from the badges tag, for example "broadcaster/1,subscriber/12".</summary>
     public IReadOnlyCollection<string> Roles()
     {
