@@ -101,4 +101,51 @@ public class SwitchStepTests
 
         Assert.Contains("there is no queue \"Music\"", (await Run(host, Make.Step("queue.state", ("queue", "Music")))).Error);
     }
+
+    [Fact]
+    public async Task Queue_steps_count_force_shuffle_clear_and_switch_one_at_a_time()
+    {
+        using var d = new TempUserData();
+        await using var host = Start(d);
+        host.Store.SaveQueues([new QueueDefinition { Name = "Alerts", Blocking = true }]);
+        host.Store.Save(new Recipe { Id = "alert", Name = "Alert", Queue = "Alerts", Steps = { Make.Step("wait", ("ms", "1500")) } });
+        host.ReloadRecipes();
+        var runs = Enumerable.Range(0, 5).Select(_ => host.Runtime.RunAsync("alert")).ToList();
+        await Task.Delay(100);
+
+        var count = Control(Make.Step("queue.count", ("queue", "alerts")), Make.Step("log", ("message", "Q %queueWaiting%/%queueRunning%/%queueBlocking%")));
+        host.Store.Save(count);
+        host.ReloadRecipes();
+        Assert.True((await host.Runtime.RunAsync("control")).Success);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Q 4/1/", StringComparison.Ordinal) && e.Message.EndsWith("ue", StringComparison.OrdinalIgnoreCase));
+
+        // Simulated: nothing moves.
+        Assert.True((await Run(host, Make.Step("queue.clear", ("queue", "Alerts")), simulated: true)).Success);
+        Assert.Equal(4, host.Runtime.WaitingCount("Alerts"));
+
+        Assert.True((await Run(host, Make.Step("queue.force", ("queue", "Alerts"), ("which", "next")))).Success);
+        Assert.Equal(3, host.Runtime.WaitingCount("Alerts"));
+        Assert.Equal(1, host.Runtime.RunningCount("Alerts"));   // the forced run goes outside the queue's one slot
+        Assert.True((await Run(host, Make.Step("queue.shuffle", ("queue", "Alerts")))).Success);
+        Assert.Equal(3, host.Runtime.WaitingCount("Alerts"));
+
+        Assert.True((await Run(host, Make.Step("queue.clear", ("queue", "Alerts")))).Success);
+        Assert.Equal(0, host.Runtime.WaitingCount("Alerts"));
+        var results = await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(2, results.Count(r => r.Success));   // the one going and the one forced
+        Assert.Equal(3, results.Count(r => r.Error?.Contains("was cleared while it waited") == true));
+
+        // Off: the queue runs side by side, so waiting runs start at once.
+        runs = Enumerable.Range(0, 3).Select(_ => host.Runtime.RunAsync("alert")).ToList();
+        await Task.Delay(100);
+        Assert.Equal(2, host.Runtime.WaitingCount("Alerts"));
+        Assert.True((await Run(host, Make.Step("queue.blocking", ("queue", "Alerts"), ("turn", "off")))).Success);
+        Assert.Equal((0, 3, false), (host.Runtime.WaitingCount("Alerts"), host.Runtime.RunningCount("Alerts"), host.Runtime.IsBlocking("Alerts")));
+        host.ReloadRecipes();
+        Assert.False(host.Runtime.IsBlocking("Alerts"));   // lasts until Cuetra closes, even across a reload
+        Assert.True(host.Store.LoadAll().Queues.Single().Blocking);   // the saved setting is untouched
+        Assert.All(await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(10)), r => Assert.True(r.Success));
+
+        Assert.Contains("which must be next or random", (await Run(host, Make.Step("queue.force", ("queue", "Alerts"), ("which", "last")))).Error);
+    }
 }

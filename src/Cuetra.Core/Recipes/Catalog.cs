@@ -143,6 +143,11 @@ public static class Catalog
         ("recipe.if", "On and off", null),
         ("command.if", "On and off", null),
         ("queue.if", "On and off", null),
+        ("queue.count", "On and off", null),
+        ("queue.clear", "On and off", null),
+        ("queue.force", "On and off", null),
+        ("queue.shuffle", "On and off", null),
+        ("queue.blocking", "On and off", null),
         ("state.set", "On and off", null),
         ("state.if", "On and off", null),
 
@@ -527,6 +532,28 @@ public static class Catalog
         {
             new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
             new("action", "Action", ArgKind.Choice, Default: "pause", Choices: new[] { "pause", "resume", "toggle" }),
+        }),
+        new("queue.count", "Recipes", "Count queue", "Sets %queueWaiting% (runs waiting their turn or for a resume), %queueRunning%, %queuePaused% and %queueBlocking% for a queue.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+        }),
+        new("queue.clear", "Recipes", "Clear queue", "Drops every run waiting on a queue, like a backlog of alerts after a raid. Runs already going finish. Sets %queueCleared%.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+        }),
+        new("queue.force", "Recipes", "Start a waiting run now", "Starts one run waiting on a queue right away, even when the queue is busy or paused: the next in line, or one at random. Sets %queueStarted% to its recipe's name, empty when nothing waited.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+            new("which", "Which", ArgKind.Choice, Default: "next", Choices: new[] { "next", "random" }),
+        }),
+        new("queue.shuffle", "Recipes", "Shuffle queue", "Puts the runs waiting on a queue in a random order.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+        }),
+        new("queue.blocking", "Recipes", "One at a time on or off", "Makes a queue run one recipe at a time (on) or side by side (off) until Cuetra closes. The Queues page keeps its saved setting for next time. Sets %queueBlocking%.", new ArgSpec[]
+        {
+            new("queue", "Queue", ArgKind.Text, true, "Its name from the Queues page, like default."),
+            new("turn", "One at a time", ArgKind.Choice, Default: "on", Choices: new[] { "on", "off", "toggle" }),
         }),
         new("recipe.if", "Recipes", "If recipe is on", "Runs one set of steps when the recipe is on, another when it is off.", new ArgSpec[]
         {

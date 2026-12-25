@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 144 | 5 | 272 |
+| Sub-actions (steps) | 421 | 150 | 5 | 266 |
 | Triggers that fire from the real platform | 439 | 151 | | 288 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,19 +29,19 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 39, Part 4, No 32
+### Core (75): Yes 45, Part 4, No 26
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
 | | Delay | Yes, `wait` |
-| Action Queues | Clear Action Queue | No |
-| | Force Next Action | No |
-| | Force Random Action | No |
-| | Get Queue Pending Count | No |
+| Action Queues | Clear Action Queue | Yes, `queue.clear` (SwitchStepTests) |
+| | Force Next Action | Yes, `queue.force` next |
+| | Force Random Action | Yes, `queue.force` random |
+| | Get Queue Pending Count | Yes, `queue.count` (%queueWaiting%, %queueRunning%) |
 | | Get Queue State | Yes, `queue.if` (SwitchStepTests) |
-| | Set Action Queue Blocking State | No (set in `_queues.json` only) |
+| | Set Action Queue Blocking State | Yes, `queue.blocking`, until Cuetra closes (the saved setting stays) |
 | | Set Action Queue Pause State | Yes, `queue.state` pause, resume or toggle, and right-click a queue |
-| | Shuffle Actions In Queue | No |
+| | Shuffle Actions In Queue | Yes, `queue.shuffle` |
 | Actions | Get Action Group State | No |
 | | Get Action State | Yes, `recipe.if` |
 | | Run Action | Yes, `run` |

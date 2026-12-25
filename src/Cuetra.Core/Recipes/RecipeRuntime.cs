@@ -426,7 +426,105 @@ public sealed class RecipeRuntime : IAsyncDisposable
     }
 
     /// <summary>The queue's settings, or the defaults for a queue that _queues.json does not list.</summary>
-    QueueDefinition QueueFor(string name) => _snapshot.Queues.GetValueOrDefault(name) ?? new QueueDefinition { Name = name };
+    QueueDefinition QueueFor(string name)
+    {
+        var def = _snapshot.Queues.GetValueOrDefault(name) ?? new QueueDefinition { Name = name };
+        return _blocking.TryGetValue(name, out var blocking) && blocking != def.Blocking
+            ? new QueueDefinition { Name = def.Name, Blocking = blocking, MaxRunning = def.MaxRunning, MaxWaiting = def.MaxWaiting }
+            : def;
+    }
+
+    // Blocking set by a step while Cuetra runs. _queues.json keeps its own setting for the next start.
+    readonly ConcurrentDictionary<string, bool> _blocking = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a queue runs one recipe at a time right now, counting a change made by a step.</summary>
+    public bool IsBlocking(string queue) => QueueFor(queue).Blocking;
+
+    /// <summary>
+    /// Makes a queue blocking (one run at a time) or not until Cuetra closes. Runs already going
+    /// finish; the change decides how the next ones start.
+    /// </summary>
+    public void SetBlocking(string queue, bool blocking)
+    {
+        _blocking[queue] = blocking;
+        // Runs that waited only because the queue was one-at-a-time may start now.
+        if (!blocking && _lanes.TryGetValue(queue, out var lane) && !_paused.ContainsKey(queue)) lane.Fill(QueueFor(queue).RunningLimit);
+        Activity.Info("queue", $"Queue '{queue}' now runs {(blocking ? "one recipe at a time" : "recipes side by side")} until Cuetra closes. Its saved setting is unchanged.");
+        try { QueuesChanged?.Invoke(); } catch { }
+    }
+
+    /// <summary>How many runs wait on a queue: for their turn, or for the queue to be resumed.</summary>
+    public int WaitingCount(string queue)
+    {
+        var count = _lanes.TryGetValue(queue, out var lane) ? lane.WaitingCount : 0;
+        if (_paused.TryGetValue(queue, out var gate)) lock (gate) count += gate.Held.Count;
+        return count;
+    }
+
+    /// <summary>How many runs on a queue are going right now.</summary>
+    public int RunningCount(string queue) => _lanes.TryGetValue(queue, out var lane) ? lane.RunningCount : 0;
+
+    /// <summary>Drops every run waiting on a queue. Runs already going finish. Returns how many were dropped.</summary>
+    public int ClearQueue(string queue)
+    {
+        var dropped = new List<QueuedRun>();
+        if (_lanes.TryGetValue(queue, out var lane)) dropped.AddRange(lane.TakeAll());
+        if (_paused.TryGetValue(queue, out var gate)) lock (gate) { dropped.AddRange(gate.Held); gate.Held.Clear(); }
+        foreach (var run in dropped)
+        {
+            var why = $"{run.Recipe.Name} did not run: queue '{queue}' was cleared while it waited.";
+            if (!run.Recipe.ExcludeFromHistory) History.TurnedAway(run.RunId, _time.GetUtcNow(), why);
+            run.Completion.TrySetResult(new RunResult(run.RunId, run.Recipe.Id, false, false, why, TimeSpan.Zero, 0));
+        }
+        if (dropped.Count > 0) Activity.Info("queue", $"Cleared queue '{queue}': {dropped.Count} waiting run(s) dropped.");
+        return dropped.Count;
+    }
+
+    /// <summary>Puts the runs waiting on a queue in a random order. Returns how many there are.</summary>
+    public int ShuffleQueue(string queue)
+    {
+        var count = _lanes.TryGetValue(queue, out var lane) ? lane.Shuffle(Rng) : 0;
+        if (_paused.TryGetValue(queue, out var gate))
+            lock (gate)
+            {
+                Shuffle(gate.Held, Rng);
+                count += gate.Held.Count;
+            }
+        return count;
+    }
+
+    internal static void Shuffle<T>(List<T> items, Random rng)
+    {
+        lock (rng)
+            for (var i = items.Count - 1; i > 0; i--)
+            {
+                var j = rng.Next(i + 1);
+                (items[i], items[j]) = (items[j], items[i]);
+            }
+    }
+
+    /// <summary>
+    /// Starts one waiting run right away, without waiting for its turn or for a paused queue: the
+    /// next in line, or one at random. Returns its recipe's name, or null when nothing waits.
+    /// </summary>
+    public string? ForceNext(string queue, bool random)
+    {
+        QueuedRun? run = _lanes.TryGetValue(queue, out var lane) ? lane.TakeOne(random ? Rng : null) : null;
+        if (run is null && _paused.TryGetValue(queue, out var gate))
+            lock (gate)
+                if (gate.Held.Count > 0)
+                {
+                    int i;
+                    if (random) lock (Rng) i = Rng.Next(gate.Held.Count);
+                    else i = 0;
+                    run = gate.Held[i];
+                    gate.Held.RemoveAt(i);
+                }
+        if (run is null) return null;
+        Activity.Info("queue", $"{run.Recipe.Name} starts now, ahead of queue '{queue}'.", run.RunId, simulated: run.Simulated);
+        _ = Task.Run(() => ExecuteRunAsync(run));
+        return run.Recipe.Name;
+    }
 
     void Dispatch(QueuedRun work, bool bypassBlocking)
     {
@@ -1151,6 +1249,60 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
 
         void Start(QueuedRun run) => _ = Task.Run(() => RunAsync(run));
+
+        public int WaitingCount { get { lock (_gate) return _waiting.Count; } }
+
+        /// <summary>Starts waiting runs until the queue has its limit going.</summary>
+        public void Fill(int maxRunning)
+        {
+            lock (_gate)
+                while (_running < maxRunning && _waiting.TryDequeue(out var next))
+                {
+                    _running++;
+                    Start(next);
+                }
+        }
+        public int RunningCount { get { lock (_gate) return _running; } }
+
+        public List<QueuedRun> TakeAll()
+        {
+            lock (_gate)
+            {
+                var all = _waiting.ToList();
+                _waiting.Clear();
+                return all;
+            }
+        }
+
+        public int Shuffle(Random rng)
+        {
+            lock (_gate)
+            {
+                var all = _waiting.ToList();
+                RecipeRuntime.Shuffle(all, rng);
+                _waiting.Clear();
+                foreach (var run in all) _waiting.Enqueue(run);
+                return all.Count;
+            }
+        }
+
+        /// <summary>Takes the next waiting run, or a random one, out of line. It runs outside the queue's slots.</summary>
+        public QueuedRun? TakeOne(Random? rng)
+        {
+            lock (_gate)
+            {
+                if (_waiting.Count == 0) return null;
+                if (rng is null) return _waiting.Dequeue();
+                var all = _waiting.ToList();
+                int i;
+                lock (rng) i = rng.Next(all.Count);
+                var pick = all[i];
+                all.RemoveAt(i);
+                _waiting.Clear();
+                foreach (var run in all) _waiting.Enqueue(run);
+                return pick;
+            }
+        }
 
         async Task RunAsync(QueuedRun run)
         {

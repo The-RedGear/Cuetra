@@ -13,7 +13,7 @@ static class SwitchSteps
     internal static IEnumerable<IStepHandler> All(ShowSwitches? s) => new IStepHandler[]
     {
         new RecipeStateStep(s), new RecipeGroupStateStep(s), new TriggerStateStep(s), new CommandStateStep(s, group: false),
-        new CommandStateStep(s, group: true), new QueueStateStep(), new RecipeIfStep(s), new CommandIfStep(s), new QueueIfStep(), new SetStateStep(s), new StateIfStep(s),
+        new CommandStateStep(s, group: true), new QueueStateStep(), new RecipeIfStep(s), new CommandIfStep(s), new QueueIfStep(), new QueueControlStep("queue.count"), new QueueControlStep("queue.clear"), new QueueControlStep("queue.force"), new QueueControlStep("queue.shuffle"), new QueueControlStep("queue.blocking"), new SetStateStep(s), new StateIfStep(s),
     };
 
     internal static Task<StepOutcome> Done(RunContext ctx, string text)
@@ -102,11 +102,7 @@ sealed class QueueStateStep : IStepHandler
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         const string title = "Pause or resume queue";
-        var queue = ctx.RequireArg(step, "queue").Trim();
-        var known = ctx.Runtime.QueueDefinitions.Select(q => q.Name).Concat(ctx.Runtime.Recipes.Select(r => r.Queue)).Append("default");
-        if (!known.Contains(queue, StringComparer.OrdinalIgnoreCase))
-            throw new StepException($"{title}: there is no queue \"{queue}\". Check its name on the Queues page.");
-        queue = known.First(q => string.Equals(q, queue, StringComparison.OrdinalIgnoreCase));
+        var queue = Find(step, ctx, title);
         var action = (ctx.OptionalArg(step, "action") ?? "pause").Trim().ToLowerInvariant();
         var pause = action switch
         {
@@ -122,6 +118,79 @@ sealed class QueueStateStep : IStepHandler
         }
         ctx.Vars["queuePaused"] = pause;
         ToolSteps.Say(ctx, ctx.Simulated ? $"Would {(pause ? "pause" : "resume")} the queue {queue} (simulated: nothing changed)." : $"{(pause ? "Paused" : "Resumed")} the queue {queue}.");
+        return Task.FromResult(StepOutcome.Continue);
+    }
+
+    /// <summary>The queue named in the step, spelled as it is on the Queues page.</summary>
+    internal static string Find(Step step, RunContext ctx, string title)
+    {
+        var queue = ctx.RequireArg(step, "queue").Trim();
+        var known = ctx.Runtime.QueueDefinitions.Select(q => q.Name).Concat(ctx.Runtime.Recipes.Select(r => r.Queue)).Append("default");
+        return known.FirstOrDefault(q => string.Equals(q, queue, StringComparison.OrdinalIgnoreCase))
+            ?? throw new StepException($"{title}: there is no queue \"{queue}\". Check its name on the Queues page.");
+    }
+}
+
+/// <summary>
+/// queue.clear, queue.count, queue.force, queue.shuffle and queue.blocking: work on the runs
+/// waiting in a queue. Every one sets %queueWaiting% and %queueRunning% afterwards.
+/// </summary>
+sealed class QueueControlStep(string kind) : IStepHandler
+{
+    public string Kind => kind;
+    public string Summary => Catalog.Step(kind)?.Title ?? kind;
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "queue");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var title = Summary;
+        var queue = QueueStateStep.Find(step, ctx, title);
+        var rt = ctx.Runtime;
+        var waiting = rt.WaitingCount(queue);
+        string Would(string what) => $"Would {what} (simulated: nothing changed).";
+        switch (kind)
+        {
+            case "queue.clear":
+                if (ctx.Simulated) ToolSteps.Say(ctx, Would($"drop the {waiting} run(s) waiting on {queue}"));
+                else ctx.Vars["queueCleared"] = rt.ClearQueue(queue);
+                break;
+            case "queue.shuffle":
+                if (ctx.Simulated) ToolSteps.Say(ctx, Would($"shuffle the {waiting} run(s) waiting on {queue}"));
+                else rt.ShuffleQueue(queue);
+                break;
+            case "queue.force":
+            {
+                var random = (ctx.OptionalArg(step, "which") ?? "next").Trim().ToLowerInvariant() switch
+                {
+                    "next" or "" => false,
+                    "random" => true,
+                    var other => throw new StepException($"{title}: which must be next or random, not \"{other}\"."),
+                };
+                if (ctx.Simulated) { ToolSteps.Say(ctx, Would($"start {(random ? "a random" : "the next")} run waiting on {queue}")); break; }
+                var started = rt.ForceNext(queue, random);
+                ctx.Vars["queueStarted"] = started ?? "";
+                if (started is null) ToolSteps.Say(ctx, $"{title}: nothing was waiting on {queue}.");
+                break;
+            }
+            case "queue.blocking":
+            {
+                var blocking = (ctx.OptionalArg(step, "turn") ?? "on").Trim().ToLowerInvariant() switch
+                {
+                    "on" or "" => true,
+                    "off" => false,
+                    "toggle" => !rt.IsBlocking(queue),
+                    var other => throw new StepException($"{title}: turn must be on, off or toggle, not \"{other}\"."),
+                };
+                if (ctx.Simulated) ToolSteps.Say(ctx, Would($"make {queue} run {(blocking ? "one recipe at a time" : "recipes side by side")}"));
+                else rt.SetBlocking(queue, blocking);
+                ctx.Vars["queueBlocking"] = blocking;
+                break;
+            }
+        }
+        ctx.Vars["queueWaiting"] = rt.WaitingCount(queue);
+        ctx.Vars["queueRunning"] = rt.RunningCount(queue);
+        ctx.Vars["queuePaused"] = rt.IsPaused(queue);
+        if (kind != "queue.blocking") ctx.Vars["queueBlocking"] = rt.IsBlocking(queue);
         return Task.FromResult(StepOutcome.Continue);
     }
 }
