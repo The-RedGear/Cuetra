@@ -59,6 +59,7 @@ public sealed partial class RecipesViewModel
                 RecipeType.Stages when st.AfterSeconds is { } after =>
                     $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? s[(_stateTab + 1) % s.Count].Name : st.Then.Trim())} by itself after {Seconds(after)}. Right-click the tab to change it.",
                 RecipeType.Stages => "Waits here for a trigger. Right-click the tab > Settings to make it move on by itself.",
+                RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click the tab > Settings to change it.",
                 RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click the tab > Settings to change the time.",
                 RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") =>
                     $"Runs for anything no case before it takes. Route on: {row.Recipe.RouteOn}. Edit recipe to change it.",
@@ -184,7 +185,9 @@ public sealed partial class RecipesViewModel
         double? cueAt = row.Recipe.Type == RecipeType.Timeline ? Math.Min(RecipeStates.MaxCueSeconds, row.Recipe.States.Max(s => s.At ?? 0) + 5) : null;
         ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Text.Trim(), At = cueAt }));
         _stateTab = at;
-        LastResult = row.Recipe.Type == RecipeType.Timeline
+        LastResult = row.Recipe.Type == RecipeType.Deck
+            ? $"Added the card {dialog.Text.Trim()}. Give it steps; right-click the tab > Settings to make it come up more often."
+            : row.Recipe.Type == RecipeType.Timeline
             ? $"Added the cue {dialog.Text.Trim()} at {cueAt:0.#} seconds. Give it steps; right-click the tab > Settings to change its time."
             : row.Recipe.Type == RecipeType.Router
             ? $"Added the case {dialog.Text.Trim()}. Give it steps. It runs when {row.Recipe.RouteOn} is {dialog.Text.Trim()}: right-click the tab > Settings for other values."
@@ -235,6 +238,7 @@ public sealed partial class RecipesViewModel
             var st = r.States![tab.Index];
             if (r.Type == RecipeType.Stages) { st.AfterSeconds = dialog.After; st.Then = dialog.Then; }
             if (r.Type == RecipeType.Router) st.Match = dialog.MatchValue;
+            if (r.Type == RecipeType.Deck) st.Weight = dialog.WeightValue;
             if (r.Type == RecipeType.Timeline)
             {
                 st.At = dialog.CueAt;
@@ -300,7 +304,8 @@ public sealed partial class RecipesViewModel
     internal void FlipState(RecipeRow row)
     {
         if (!RecipeStates.HasStates(row.Recipe)) return;
-        var does = row.Recipe.Type == RecipeType.Timeline ? (_s.Host.Runtime.IsTimelineRunning(row.Id) ? RecipeStates.Stop : RecipeStates.Start)
+        var does = row.Recipe.Type == RecipeType.Deck ? RecipeStates.DrawCard
+            : row.Recipe.Type == RecipeType.Timeline ? (_s.Host.Runtime.IsTimelineRunning(row.Id) ? RecipeStates.Stop : RecipeStates.Start)
             : RecipeStates.IsOnOff(row.Recipe.Type) ? RecipeStates.Flip : RecipeStates.Next;
         _ = _s.Host.Runtime.SetStateAsync(row.Id, does).ContinueWith(t => _ui.Post(() =>
         {
@@ -319,6 +324,9 @@ public sealed partial class RecipesViewModel
     internal string? StateOf(Recipe r) => r.Type switch
     {
         RecipeType.Timeline => _s.Host.Runtime.IsTimelineRunning(r.Id) ? "Running" : null,
+        RecipeType.Deck when r.Draw == DeckDraw.Shuffle && r.States is { Count: > 0 } cards =>
+            $"{cards.Count - _s.Host.Runtime.StateBook.Drawn(r.Id).Count(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))} of {cards.Count} left",
+        RecipeType.Deck => _s.Host.Runtime.StateBook.Saved(r.Id) is { } last ? "Drew " + last : "Not drawn yet",
         _ when RecipeStates.RemembersState(r.Type) => _s.Host.Runtime.StateBook.NameOf(r) ?? "Not started",
         _ => null,
     };

@@ -483,6 +483,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
         if (recipe.Type == RecipeType.Timeline) return await RunTimelineAsync(recipe, ctx).ConfigureAwait(false);
+        if (recipe.Type == RecipeType.Deck)
+        {
+            if (DrawFromDeck(recipe, ctx) is not { } card) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, card, ctx).ConfigureAwait(false);
+        }
         if (recipe.Type == RecipeType.Router)
         {
             if (PickCase(recipe, ctx) is not { } chosen) return StepOutcome.Continue;
@@ -762,6 +767,63 @@ public sealed class RecipeRuntime : IAsyncDisposable
         ctx.Vars["caseNumber"] = pick + 1;
         Activity.Info("recipe", $"{recipe.Name}: \"{value}\" goes to {cases[pick].Name}.", ctx.RunId, simulated: ctx.Simulated);
         return cases[pick].Steps;
+    }
+
+    /// <summary>
+    /// Deck: draws a card by weight from the cards left (Shuffle) or all of them (Random), or the card
+    /// Test or Set state named. Shuffle runs nothing. Simulated draws change nothing.
+    /// </summary>
+    List<Step>? DrawFromDeck(Recipe recipe, RunContext ctx)
+    {
+        var cards = recipe.States;
+        if (cards is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a deck with no cards. Open it and add some.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        lock (_stateGate)
+        {
+            var drawn = StateBook.Drawn(recipe.Id).Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (string.Equals(does, RecipeStates.Reshuffle, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, "", new List<string>()) is { } err) Activity.Warn("recipe", $"Shuffled {recipe.Name}, but could not save that: {err}", ctx.RunId);
+                Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would shuffle all {cards.Count} cards back in (simulated)." : $"Shuffled all {cards.Count} cards of {recipe.Name} back in.", ctx.RunId, simulated: ctx.Simulated);
+                return null;
+            }
+            int pick;
+            var shuffled = false;
+            if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.DrawCard, StringComparison.OrdinalIgnoreCase))
+            {
+                pick = cards.FindIndex(c => c.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+                if (pick < 0) throw new StepException($"{recipe.Name} has no card \"{does}\". Its cards are {string.Join(", ", cards.Select(c => c.Name))}.");
+            }
+            else
+            {
+                var pool = Enumerable.Range(0, cards.Count).ToList();
+                if (recipe.Draw == DeckDraw.Shuffle)
+                {
+                    pool.RemoveAll(i => drawn.Contains(cards[i].Name, StringComparer.OrdinalIgnoreCase));
+                    if (pool.Count == 0) { drawn.Clear(); pool = Enumerable.Range(0, cards.Count).ToList(); shuffled = true; }
+                }
+                var total = pool.Sum(i => (long)Math.Clamp(cards[i].Weight ?? 1, 1, RecipeStates.MaxWeight));
+                long ticket;
+                lock (Rng) ticket = Rng.NextInt64(total);
+                pick = pool[0];
+                foreach (var i in pool)
+                {
+                    ticket -= Math.Clamp(cards[i].Weight ?? 1, 1, RecipeStates.MaxWeight);
+                    if (ticket < 0) { pick = i; break; }
+                }
+            }
+            var card = cards[pick];
+            if (recipe.Draw == DeckDraw.Shuffle && !drawn.Contains(card.Name, StringComparer.OrdinalIgnoreCase)) drawn.Add(card.Name);
+            var left = recipe.Draw == DeckDraw.Shuffle ? cards.Count - drawn.Count : cards.Count;
+            if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, card.Name, recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>()) is { } error)
+                Activity.Warn("recipe", $"{recipe.Name} drew {card.Name}, but could not save that, so it may come up again after a restart: {error}", ctx.RunId);
+            ctx.Vars["card"] = card.Name;
+            ctx.Vars["cardNumber"] = pick + 1;
+            ctx.Vars["cardsLeft"] = left;
+            var note = recipe.Draw == DeckDraw.Shuffle ? $", {left} of {cards.Count} left{(shuffled ? " (every card was drawn, so it shuffled first)" : "")}" : "";
+            Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: nothing was saved)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
+            return card.Steps;
+        }
     }
 
     readonly Dictionary<string, CancellationTokenSource> _timelines = new(StringComparer.OrdinalIgnoreCase);

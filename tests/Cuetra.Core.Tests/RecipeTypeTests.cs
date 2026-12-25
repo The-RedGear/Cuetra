@@ -237,4 +237,65 @@ public class RecipeTypeTests
         RecipeStates.Normalize(n);
         Assert.Equal(new[] { "Cue 1" }, n.States!.Select(s => s.Name));
     }
+
+    static Recipe Prizes(DeckDraw draw = DeckDraw.Shuffle) => new()
+    {
+        Id = "prizes", Name = "Prizes", Type = RecipeType.Deck, Draw = draw,
+        Triggers = { Cmd("!prize"), Cmd("!reshuffle", "shuffle") },
+        States = new()
+        {
+            new() { Name = "Hat", Steps = { Say("%card% %cardsLeft%") } },
+            new() { Name = "Mug", Steps = { Say("%card% %cardsLeft%") } },
+            new() { Name = "Pin", Steps = { Say("%card% %cardsLeft%") } },
+        },
+    };
+
+    [Fact]
+    public async Task A_shuffled_deck_draws_every_card_once_before_any_repeats_and_remembers_after_a_restart()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        List<string> first;
+        await using (var host = await Start(d, chat, Prizes()))
+        {
+            host.Runtime.Rng = new Random(7);
+            first = await Type(host, chat, "!prize", "!prize");
+            Assert.Equal(2, first.Select(x => x.Split(' ')[0]).Distinct().Count());
+            Assert.EndsWith(" 1", first[1]);
+        }
+        await using (var again = await Start(d, chat))
+        {
+            // The last card left comes next, then the deck shuffles itself.
+            var third = Assert.Single(await Type(again, chat, "!prize"));
+            Assert.DoesNotContain(third.Split(' ')[0], first.Select(x => x.Split(' ')[0]));
+            Assert.EndsWith(" 0", third);
+            Assert.EndsWith(" 2", Assert.Single(await Type(again, chat, "!prize")));
+            Assert.True(Make.HasActivity(again.Activity, "so it shuffled first"));
+
+            // Shuffle the deck draws nothing and puts every card back; a simulated draw saves nothing.
+            Assert.Empty(await Type(again, chat, "!reshuffle"));
+            Assert.Empty(again.Runtime.StateBook.Drawn("prizes"));
+            Assert.True((await again.Runtime.SetStateAsync("prizes", "draw", simulated: true)).Success);
+            Assert.Empty(again.Runtime.StateBook.Drawn("prizes"));
+            Assert.True((await again.Runtime.SetStateAsync("prizes", "Mug", simulated: true)).Success);
+        }
+    }
+
+    [Fact]
+    public async Task A_random_deck_follows_the_weights_and_can_repeat()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        var deck = Prizes(DeckDraw.Random);
+        deck.States![0].Weight = 1000;
+        await using var host = await Start(d, chat, deck);
+        host.Runtime.Rng = new Random(3);
+        var draws = await Type(host, chat, Enumerable.Repeat("!prize", 30).ToArray());
+        Assert.True(draws.Count(x => x.StartsWith("Hat")) >= 27, string.Join(", ", draws));
+        Assert.All(draws, x => Assert.EndsWith(" 3", x));
+        Assert.Empty(host.Runtime.StateBook.Drawn("prizes"));
+
+        deck.States[1].Weight = 0;
+        Assert.Contains(RecipeStates.Problems(deck), p => p.Contains("Use 1 to 1000"));
+    }
 }

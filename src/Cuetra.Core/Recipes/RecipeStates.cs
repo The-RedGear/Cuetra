@@ -17,6 +17,9 @@ public static class RecipeStates
     /// <summary>Timeline: start it from the top, or stop it before its next cue.</summary>
     public const string Start = "start", Stop = "stop";
 
+    /// <summary>Deck: draw a card, or shuffle every card back in without drawing.</summary>
+    public const string DrawCard = "draw", Reshuffle = "shuffle";
+
     /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
     public const string DoVariable = "stateDo";
 
@@ -42,6 +45,7 @@ public static class RecipeStates
         RecipeType.Stages => "stage",
         RecipeType.Router => "case",
         RecipeType.Timeline => "cue",
+        RecipeType.Deck => "card",
         _ => "state",
     };
 
@@ -54,6 +58,9 @@ public static class RecipeStates
 
     /// <summary>The fewest states a type can have.</summary>
     public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline ? 1 : 2;
+
+    /// <summary>The highest weight a deck card can have.</summary>
+    public const int MaxWeight = 1000;
 
     /// <summary>Types whose states the streamer adds, names, moves and deletes (everything but the on/off kinds).</summary>
     public static bool CanAddStates(RecipeType t) => t != RecipeType.Normal && !IsOnOff(t);
@@ -89,6 +96,7 @@ public static class RecipeStates
         RecipeType.Stages => "Stages",
         RecipeType.Router => "Router",
         RecipeType.Timeline => "Timeline",
+        RecipeType.Deck => "Deck",
         _ => "Normal",
     };
 
@@ -98,6 +106,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
         RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
         RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        RecipeType.Deck => "A deck of cards, each with its own steps, like prizes, sounds or challenges. Each run draws one: shuffled with no repeats, or any card each time. Some cards can come up more often.",
         RecipeType.Timeline => "Cues at set times after it starts, like an intro: music at 0 s, the logo at 5 s, the scene at 12 s. A stop trigger ends it early.",
         RecipeType.Router => "One recipe, many cases. Each run looks at a value, like the reward name or what was typed after the command, and runs the case that matches.",
         RecipeType.Stages => "Named stages, like Intro, Game and Outro. A trigger can work only in some stages, and a stage can move on by itself after a while.",
@@ -141,6 +150,7 @@ public static class RecipeStates
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
             if (r.Type != RecipeType.Router) s.Match = null;
             if (r.Type != RecipeType.Timeline) s.At = null;
+            if (r.Type != RecipeType.Deck) s.Weight = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
@@ -165,6 +175,9 @@ public static class RecipeStates
             yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
         if (s.Any(x => string.IsNullOrWhiteSpace(x.Name))) yield return "Every state needs a name.";
         if (r.Type == RecipeType.Hold && (r.HoldSeconds < 1 || r.HoldSeconds > 86400)) yield return "Hold time must be from 1 second to 24 hours.";
+        if (r.Type == RecipeType.Deck)
+            foreach (var st in s.Where(x => x.Weight is < 1 or > MaxWeight))
+                yield return $"{st.Name} has a weight of {st.Weight}. Use 1 to {MaxWeight}.";
         if (r.Type == RecipeType.Timeline)
             foreach (var st in s.Where(x => x.At is < 0 or > MaxCueSeconds || x.At is double.NaN))
                 yield return $"{st.Name} runs at {st.At} seconds. Use 0 to {MaxCueSeconds:0} (one hour).";
@@ -191,6 +204,7 @@ public static class RecipeStates
         RecipeType.Cycle or RecipeType.Stages => Next,
         RecipeType.Router => Route,
         RecipeType.Timeline => Start,
+        RecipeType.Deck => DrawCard,
         _ => TurnOn,
     };
 
@@ -199,6 +213,7 @@ public static class RecipeStates
     {
         RecipeType.Normal or RecipeType.Router => Array.Empty<(string, string)>(),
         RecipeType.Timeline => new[] { (Start, "Start"), (Stop, "Stop") },
+        RecipeType.Deck => new[] { (DrawCard, "Draw a card"), (Reshuffle, "Shuffle the deck") },
         RecipeType.Cycle or RecipeType.Stages => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
@@ -276,6 +291,9 @@ public sealed class RecipeStateBook
     {
         public string State { get; set; } = "";
         public DateTimeOffset? HoldUntil { get; set; }
+
+        /// <summary>Deck: the cards drawn since the last shuffle.</summary>
+        public List<string>? Drawn { get; set; }
     }
 
     public RecipeStateBook(string? file = null)
@@ -328,6 +346,25 @@ public sealed class RecipeStateBook
     {
         try { Changed?.Invoke(recipeId); } catch { }
     }
+
+    /// <summary>Deck: the cards drawn since the last shuffle.</summary>
+    public IReadOnlyList<string> Drawn(string recipeId) { lock (_gate) return _states.GetValueOrDefault(recipeId)?.Drawn?.ToList() ?? new List<string>(); }
+
+    /// <summary>Deck: keeps the last card and what has been drawn. Returns why saving failed, or null.</summary>
+    public string? SetDrawn(string recipeId, string last, List<string> drawn)
+    {
+        string? error;
+        lock (_gate)
+        {
+            _states[recipeId] = new Entry { State = last, Drawn = drawn };
+            error = Save();
+        }
+        Touch(recipeId);
+        return error;
+    }
+
+    /// <summary>The name saved for a recipe, whatever kind it is, like a deck's last card.</summary>
+    public string? Saved(string recipeId) { lock (_gate) return _states.GetValueOrDefault(recipeId)?.State is { Length: > 0 } s ? s : null; }
 
     public string? SetHoldUntil(string recipeId, DateTimeOffset? until)
     {

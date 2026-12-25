@@ -38,6 +38,9 @@ public sealed class Recipe
 
     /// <summary>Router: the value that picks a case, with %variables%, like %rewardName% or %input0%.</summary>
     public string? RouteOn { get; set; }
+
+    /// <summary>Deck: any card each time, or no repeats until every card is drawn.</summary>
+    public DeckDraw Draw { get; set; } = DeckDraw.Shuffle;
     public Cooldown? Cooldown { get; set; }
 
     /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
@@ -95,6 +98,17 @@ public enum RecipeType
     Router,
     /// <summary>Cues at set times after it starts, like an intro: 0 s, 5 s, 12 s. A stop trigger ends it early.</summary>
     Timeline,
+    /// <summary>Draws one card each run, at random or shuffled with no repeats, and runs that card's steps.</summary>
+    Deck,
+}
+
+/// <summary>Deck: how a card is drawn.</summary>
+public enum DeckDraw
+{
+    /// <summary>Any card each time; a card can come up twice in a row.</summary>
+    Random,
+    /// <summary>No repeats until every card has been drawn, then it shuffles again.</summary>
+    Shuffle,
 }
 
 /// <summary>Hold: turning it on while it is already on.</summary>
@@ -128,6 +142,9 @@ public sealed class RecipeState
 
     /// <summary>Timeline: seconds after the start that this cue runs. Null counts as 0.</summary>
     public double? At { get; set; }
+
+    /// <summary>Deck: how likely this card is next to the others. Null counts as 1.</summary>
+    public int? Weight { get; set; }
 }
 
 /// <summary>

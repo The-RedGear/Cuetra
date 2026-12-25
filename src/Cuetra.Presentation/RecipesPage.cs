@@ -556,6 +556,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             {
                 RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Deck => $"Added {made.Name}. It starts turned off. Add cards with +, give each its steps, then add a trigger: each use draws one, with no repeats until all are drawn (Edit recipe to change that).",
                 RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click the tab > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
                 RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
                 RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",
@@ -1125,6 +1126,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _holdSeconds = recipe.HoldSeconds.ToString(CultureInfo.InvariantCulture);
         _holdAgain = (int)recipe.HoldAgain;
         _routeOn = recipe.RouteOn ?? "%input0%";
+        _draw = (int)recipe.Draw;
         Groups = groups;
         Queues = queues;
         LoadIcons();
@@ -1153,11 +1155,15 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public int TypeIndex
     {
         get => _type;
-        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); } }
+        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); Raise(nameof(IsDeck)); } }
     }
     public string TypeHelp => RecipeStates.Describe((RecipeType)_type);
     public bool IsHold => (RecipeType)_type == RecipeType.Hold;
     public bool IsRouter => (RecipeType)_type == RecipeType.Router;
+    public bool IsDeck => (RecipeType)_type == RecipeType.Deck;
+    public IReadOnlyList<string> DrawChoices { get; } = new[] { "Any card each time", "No repeats until all are drawn" };
+    public int DrawIndex { get => _draw; set => Set(ref _draw, value); }
+    int _draw;
     /// <summary>Router: the value that picks the case, with %variables%.</summary>
     public string RouteOn { get => _routeOn; set => Set(ref _routeOn, value); }
     string _routeOn = "";
@@ -1218,6 +1224,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _recipe.HoldSeconds = hold;
         _recipe.HoldAgain = (HoldAgain)Math.Clamp(HoldAgainIndex, 0, 2);
         _recipe.RouteOn = type == RecipeType.Router ? RouteOn.Trim() : null;
+        _recipe.Draw = (DeckDraw)Math.Clamp(DrawIndex, 0, 1);
         try
         {
             _store.Save(_recipe);

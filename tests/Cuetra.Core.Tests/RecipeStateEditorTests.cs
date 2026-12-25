@@ -313,3 +313,45 @@ public class RecipeTimelineEditorTests
         }
     }
 }
+
+public class RecipeDeckEditorTests
+{
+    [Fact]
+    public async Task Card_weights_and_the_draw_setting_are_edited_and_the_pill_counts_cards_left()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "deck", Name = "Deck", Type = RecipeType.Deck };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "deck");
+            Assert.Equal(new[] { "Card 1", "Card 2" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal("2 of 2 left", page.Items.Single(x => x.Id == "deck").StateText);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsCard);
+                s.Weight = "0";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.Weight = "3";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal(3, session.Host.Runtime.Find("deck")!.States![0].Weight);
+            Assert.StartsWith("Weight 3: comes up about 75% of the time", page.StateNote);
+
+            ui.Answers.Enqueue(dlg => { var e = (RecipeEditorDialog)dlg; Assert.True(e.IsDeck); Assert.Equal(1, e.DrawIndex); e.DrawIndex = 0; e.Ok.Execute(null); });
+            page.Edit.Execute(null);
+            Assert.Equal(DeckDraw.Random, session.Host.Runtime.Find("deck")!.Draw);
+            Assert.Equal("Not drawn yet", page.Items.Single(x => x.Id == "deck").StateText);
+
+            page.Items.Single(x => x.Id == "deck").FlipState.Execute(null);
+            await PresentationTests.Until(() => page.Items.Single(x => x.Id == "deck").StateText.StartsWith("Drew Card"));
+        }
+    }
+}

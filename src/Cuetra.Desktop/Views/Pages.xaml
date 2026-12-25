@@ -2510,6 +2510,11 @@
         <StackPanel>
             <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" />
+            <StackPanel Visibility="{Binding IsCard, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
+                <TextBlock Text="Weight" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Weight" />
+                <TextBlock Text="A card with 3 comes up three times as often as a card with 1." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
             <StackPanel Visibility="{Binding IsCue, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Runs at" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
                 <DockPanel>
@@ -2809,6 +2814,10 @@
             <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <ComboBox ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" MinWidth="200" MinHeight="34" AutomationProperties.Name="Type" />
             <TextBlock Text="{Binding TypeHelp}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,2,0,12" />
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding IsDeck, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Draw" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DrawChoices}" SelectedIndex="{Binding DrawIndex}" HorizontalAlignment="Left" />
+            </StackPanel>
             <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRouter, Converter={StaticResource BoolToVisible}}">
                 <TextBlock Text="Route on" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <TextBox Text="{Binding RouteOn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Route on" />

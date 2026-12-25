@@ -26,9 +26,16 @@ public sealed class StateSettingsDialog : DialogViewModel
         if (_then < 0) _then = 0;
         _match = state.Match ?? "";
         _at = (state.At ?? 0).ToString("0.###", CultureInfo.InvariantCulture);
+        _weight = (state.Weight ?? 1).ToString(CultureInfo.InvariantCulture);
     }
 
     string _at;
+    string _weight = "1";
+
+    public bool IsCard => _recipe.Type == RecipeType.Deck;
+    /// <summary>Deck: how likely this card is next to the others.</summary>
+    public string Weight { get => _weight; set => Set(ref _weight, value); }
+    public int? WeightValue { get; private set; }
 
     public bool IsCue => _recipe.Type == RecipeType.Timeline;
     /// <summary>Timeline: seconds after the start.</summary>
@@ -72,6 +79,15 @@ public sealed class StateSettingsDialog : DialogViewModel
                 return false;
             }
             CueAt = Math.Round(at, 3);
+        }
+        if (IsCard)
+        {
+            if (!int.TryParse(Weight.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) || w < 1 || w > RecipeStates.MaxWeight)
+            {
+                Error = $"Weight: type a whole number from 1 to {RecipeStates.MaxWeight}. A card with 3 comes up three times as often as a card with 1.";
+                return false;
+            }
+            WeightValue = w == 1 ? null : w;
         }
         if (IsCase) MatchValue = string.IsNullOrWhiteSpace(Match) ? null : string.Join(", ", Match.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (IsStage && MovesOn)
