@@ -33,4 +33,40 @@ public class QueueEditorTests
             Assert.Contains(saved, q => q.Name == "default");
         }
     }
+
+    [Fact]
+    public async Task Limits_are_checked_saved_and_used_by_the_queue()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var page = new QueuesViewModel(session, ui);
+            page.QueueName = "Sounds";
+            page.MaxRunning = "0";
+            page.SaveQueue.Execute(null);
+            Assert.Contains("At once", page.Message);
+            page.MaxRunning = "3";
+            page.MaxWaiting = "lots";
+            page.SaveQueue.Execute(null);
+            Assert.Contains("Most waiting", page.Message);
+            page.MaxWaiting = "10";
+            page.SaveQueue.Execute(null);
+            var saved = session.Host.Store.LoadAll().Queues.Single(q => q.Name == "Sounds");
+            Assert.Equal((3, 10), (saved.MaxRunning, saved.MaxWaiting));
+            Assert.Equal((3, 10), (session.Host.Runtime.QueueDefinitions.Single(q => q.Name == "Sounds").RunningLimit, session.Host.Runtime.QueueDefinitions.Single(q => q.Name == "Sounds").WaitingLimit));
+
+            // Editing loads them back; empty goes back to the defaults.
+            page.Edit(page.Items.Single(q => q.Name == "Sounds"));
+            Assert.Equal(("3", "10"), (page.MaxRunning, page.MaxWaiting));
+            page.MaxRunning = "";
+            page.MaxWaiting = "";
+            page.SaveQueue.Execute(null);
+            saved = session.Host.Store.LoadAll().Queues.Single(q => q.Name == "Sounds");
+            Assert.Equal(((int?)null, (int?)null), (saved.MaxRunning, saved.MaxWaiting));
+
+            // A blocking queue runs one at a time, so At once is off.
+            page.Blocking = true;
+            Assert.False(page.CanSetRunning);
+        }
+    }
 }

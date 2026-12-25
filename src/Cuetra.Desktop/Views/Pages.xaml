@@ -833,18 +833,28 @@
     <!-- ===================== Queues ===================== -->
 
     <DataTemplate DataType="{x:Type vm:QueuesViewModel}">
-        <DockPanel Margin="24,18,24,18">
+        <!-- Scrolls when the window is short, so the toolbar and form are never cut off. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <DockPanel Margin="24,18,24,18" MinHeight="480">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                <Button Content="New queue" Command="{Binding NewQueue}" Margin="0,0,8,0" />
-                <Button Content="New category" Command="{Binding NewCategoryCommand}" Margin="0,0,8,0" />
-                <Button Content="New folder" Command="{Binding NewFolderCommand}" Margin="0,0,8,0" />
+                <Button Content="New queue" Command="{Binding NewQueue}" Margin="0,0,8,4" />
+                <Button Content="New category" Command="{Binding NewCategoryCommand}" Margin="0,0,8,4" />
+                <Button Content="New folder" Command="{Binding NewFolderCommand}" Margin="0,0,16,4" />
+                <Button Content="Pause all queues" Command="{Binding PauseAll}" Margin="0,0,8,4" />
+                <Button Content="Resume all queues" Command="{Binding ResumeAll}" Margin="0,0,0,4" />
+            </WrapPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <TextBlock Text="Queue name" VerticalAlignment="Center" />
-                <TextBox Width="180" Margin="8,0" Text="{Binding QueueName, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox Width="150" Margin="8,0" Text="{Binding QueueName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Queue name" />
                 <CheckBox Content="Blocking" IsChecked="{Binding Blocking}" VerticalAlignment="Center" />
-                <Button Content="Save queue" Command="{Binding SaveQueue}" Margin="8,0,16,0" />
-                <Button Content="Pause all queues" Command="{Binding PauseAll}" Margin="0,0,8,0" />
-                <Button Content="Resume all queues" Command="{Binding ResumeAll}" />
+                <TextBlock Text="At once" VerticalAlignment="Center" Margin="12,0,0,0" IsEnabled="{Binding CanSetRunning}" />
+                <TextBox Width="56" Margin="8,0" Text="{Binding MaxRunning, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSetRunning}"
+                         Tag="25" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs at once" />
+                <TextBlock Text="Most waiting" VerticalAlignment="Center" Margin="4,0,0,0" />
+                <TextBox Width="64" Margin="8,0" Text="{Binding MaxWaiting, UpdateSourceTrigger=PropertyChanged}"
+                         Tag="500" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs waiting at most" />
+                <Button Content="Save queue" Command="{Binding SaveQueue}" Margin="8,0,0,0" />
             </WrapPanel>
             <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"><Run Text="Right-click a queue to edit. " /><Run Text="{Binding Message, Mode=OneWay}" /></TextBlock>
             <Border Style="{StaticResource Panel}" Padding="0">
@@ -873,6 +883,7 @@
                 </DockPanel>
             </Border>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Run History ===================== -->

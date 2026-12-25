@@ -72,7 +72,15 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
     string _name = "", _message = "";
     bool _blocking;
     public string QueueName { get => _name; set => Set(ref _name, value); }
-    public bool Blocking { get => _blocking; set => Set(ref _blocking, value); }
+    public bool Blocking { get => _blocking; set { if (Set(ref _blocking, value)) Raise(nameof(CanSetRunning)); } }
+
+    /// <summary>How many runs go at once. Empty uses the default; a blocking queue always runs one.</summary>
+    public string MaxRunning { get => _maxRunning; set => Set(ref _maxRunning, value); }
+    public bool CanSetRunning => !Blocking;
+    /// <summary>How many runs may wait. Empty uses the default; past it new runs are turned away.</summary>
+    public string MaxWaiting { get => _maxWaiting; set => Set(ref _maxWaiting, value); }
+    string _maxRunning = "", _maxWaiting = "";
+    public string LimitsHint => $"Empty: {QueueDefinition.DefaultMaxRunning} at once, {QueueDefinition.DefaultMaxWaiting} waiting.";
     public string Message { get => _message; private set => Set(ref _message, value); }
 
     public void Edit(QueueRow? row)
@@ -80,6 +88,9 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         _original = row?.Name;
         QueueName = _original ?? "";
         Blocking = row?.Mode == "Blocking";
+        var def = row is null ? null : _s.Host.Runtime.QueueDefinitions.FirstOrDefault(q => StringComparer.OrdinalIgnoreCase.Equals(q.Name, row.Name));
+        MaxRunning = def?.MaxRunning?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        MaxWaiting = def?.MaxWaiting?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         Message = row == null ? "" : $"Editing {row.Name}";
     }
 
@@ -87,6 +98,17 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
     {
         var name = QueueName.Trim();
         if (name.Length == 0 || name.Any(char.IsControl)) { Message = "Enter a queue name without control characters."; return; }
+        int? running = null, waiting = null;
+        if (!Blocking && MaxRunning.Trim().Length > 0)
+        {
+            if (!int.TryParse(MaxRunning.Trim(), out var r) || r < 1 || r > 1000) { Message = "At once: a whole number from 1 to 1000, or empty for the default."; return; }
+            running = r;
+        }
+        if (MaxWaiting.Trim().Length > 0)
+        {
+            if (!int.TryParse(MaxWaiting.Trim(), out var w) || w < 0 || w > 100000) { Message = "Most waiting: a whole number from 0 to 100000, or empty for the default."; return; }
+            waiting = w;
+        }
         var host = _s.Host;
         var comparer = StringComparer.OrdinalIgnoreCase;
         try
@@ -101,10 +123,12 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
                 if (_original != null && (index < 0 || comparer.Equals(_original, "default") || host.Runtime.IsPaused(_original) || data.Recipes.Any(r => comparer.Equals(r.Queue, _original))))
                 { Message = "Only unused, unpaused custom queues can be renamed."; return; }
             }
-            // Keep what this form does not edit (limits, group, icon, color) when changing a queue.
+            // Keep what this form does not edit (group, icon, color) when changing a queue.
             var definition = index >= 0 ? queues[index] : new QueueDefinition();
             definition.Name = name;
             definition.Blocking = Blocking;
+            if (!Blocking) definition.MaxRunning = running;
+            definition.MaxWaiting = waiting;
             if (index < 0) queues.Add(definition);
             host.Store.SaveQueues(queues);
             host.ReloadRecipes();
