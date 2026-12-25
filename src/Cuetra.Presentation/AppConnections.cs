@@ -49,20 +49,20 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     public virtual string Address => Profile.IsThisPc ? $"This PC, port {Profile.Port}" : $"{Profile.Host}:{Profile.Port}";
 
     // What the app is doing right now, for the live panel. Updated from the connection's own thread.
-    public string Version { get => _version; protected set => Set(ref _version, value); }
-    public string Scene { get => _scene; protected set => Set(ref _scene, value); }
-    public string Streaming { get => _streaming; protected set => Set(ref _streaming, value); }
-    public string Recording { get => _recording; protected set => Set(ref _recording, value); }
+    public string Version { get => _version; protected internal set => Set(ref _version, value); }
+    public string Scene { get => _scene; protected internal set => Set(ref _scene, value); }
+    public string Streaming { get => _streaming; protected internal set => Set(ref _streaming, value); }
+    public string Recording { get => _recording; protected internal set => Set(ref _recording, value); }
     /// <summary>Sources (or layers) in the current scene.</summary>
-    public IReadOnlyList<string> Items { get => _items; protected set => Set(ref _items, value); }
+    public IReadOnlyList<string> Items { get => _items; protected internal set => Set(ref _items, value); }
     public abstract string ItemsLabel { get; }
 
     IReadOnlyList<string> _scenes = [];
     IReadOnlyList<AudioSource> _audio = [];
     /// <summary>Every scene, in the app's own order. Live shows these as buttons.</summary>
-    public IReadOnlyList<string> Scenes { get => _scenes; protected set => Set(ref _scenes, value); }
+    public IReadOnlyList<string> Scenes { get => _scenes; protected internal set => Set(ref _scenes, value); }
     /// <summary>Audio the app can mute, with whether each is muted right now.</summary>
-    public IReadOnlyList<AudioSource> Audio { get => _audio; protected set => Set(ref _audio, value); }
+    public IReadOnlyList<AudioSource> Audio { get => _audio; protected internal set => Set(ref _audio, value); }
 
     /// <summary>The start of this app's step kinds: obs, slobs or meld.</summary>
     protected abstract string StepPrefix { get; }
@@ -94,16 +94,16 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     /// <summary>Connect, then run until the connection ends (throw) or ct is cancelled. Call Connected() once ready.</summary>
     protected abstract Task SessionAsync(CancellationToken ct);
 
-    protected void Connected(string detail)
+    protected internal void Connected(string detail)
     {
         Connection.SetConnected(detail);
         Log($"Connected to {Name}.");
     }
 
-    protected Task Emit(string source, string type, Dictionary<string, object?> data) =>
+    protected internal Task Emit(string source, string type, Dictionary<string, object?> data) =>
         _quiet ? Task.CompletedTask : Host.Bus.PublishAsync(new ShowEvent { Source = source, Type = type, Data = data });
 
-    protected void Log(string text) { if (!_quiet) Host.Activity.Info(LogSource, text); }
+    protected internal void Log(string text) { if (!_quiet) Host.Activity.Info(LogSource, text); }
     protected void LogError(string text) { if (!_quiet) Host.Activity.Error(LogSource, text); }
     protected abstract string LogSource { get; }
 
@@ -184,6 +184,25 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
+}
+
+/// <summary>Passes what a Streamlabs Desktop or Meld Studio session reports to its page and Live.</summary>
+internal sealed class LinkListener(AppLink link, string source) : Cuetra.Obs.AppListener
+{
+    public override void Ready(Func<string, Dictionary<string, string>, CancellationToken, Task> execute, string detail)
+    {
+        link.Execute = execute;
+        link.Connected(detail);
+    }
+    public override void Ended() => link.Execute = null;
+    public override void Scene(string name) => link.Scene = name;
+    public override void Items(IReadOnlyList<string> items) => link.Items = items;
+    public override void Scenes(IReadOnlyList<string> scenes) => link.Scenes = scenes;
+    public override void Audio(IReadOnlyList<(string Name, bool Muted)> audio) => link.Audio = audio.Select(a => new AudioSource(a.Name, a.Muted)).ToList();
+    public override void Streaming(string state) => link.Streaming = state;
+    public override void Recording(string state) => link.Recording = state;
+    public override Task Emit(string type, Dictionary<string, object?> data) => link.Emit(source, type, data);
+    public override void Log(string text) => link.Log(text);
 }
 
 /// <summary>

@@ -43,7 +43,7 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `src/Cuetra.Twitch` | Twitch chat over IRC WebSocket, sign-in, sub and raid events. |
 | `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
-| `src/Cuetra.Obs` | OBS Studio WebSocket v5, shared by the desktop app and the runner. |
+| `src/Cuetra.Obs` | The streaming app protocols: OBS Studio WebSocket v5, Streamlabs Desktop and Meld Studio, shared by the desktop app and the runner. |
 | `src/Cuetra.Mcp` | Connections > AI assistants: a local MCP server so AI apps can use Cuetra's tools ([how](docs/ai-assistants.md)). |
 | `src/Cuetra.CSharpWorker` | Compiles and runs Run C# steps with Roslyn, one process per run. Ships next to Cuetra.exe. |
 | `src/Cuetra.Runner` | Headless host for the terminal. Connects Twitch and the saved OBS connection. |

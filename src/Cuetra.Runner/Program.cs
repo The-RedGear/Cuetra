@@ -66,6 +66,16 @@ if (obs is not null)
     obs.Start();
 }
 
+// Streamlabs Desktop and Meld Studio: the default connections from the desktop app's Connections pages.
+await using var streamlabs = connect ? StreamAppClient.StreamlabsFromSaved(host) : null;
+await using var meld = connect ? StreamAppClient.MeldFromSaved(host) : null;
+foreach (var app in new[] { streamlabs, meld })
+{
+    if (app is null) continue;
+    Console.WriteLine($"Connecting to {app.Profile.Name}.");
+    app.Start();
+}
+
 Console.WriteLine("Type help for commands.");
 while (Console.ReadLine() is { } line)
 {

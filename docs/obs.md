@@ -17,7 +17,7 @@ OBS Event (`obs:event`) fires for every subscribed event, including those with d
 
 ## Headless runner
 
-`cuetra-runner` connects the default connection from Connections > OBS Studio (or the first one) when it starts, with the password saved in the desktop app. OBS steps and OBS triggers then work the same as in the desktop app. Steps that name another connection fail with a message saying only that one is connected here.
+`cuetra-runner` connects the default connection from Connections > OBS Studio (or the first one) when it starts, with the password saved in the desktop app. OBS steps and OBS triggers then work the same as in the desktop app. Steps that name another connection fail with a message saying only that one is connected here. It does the same for the default Streamlabs Desktop and Meld Studio connections (Streamlabs token from the desktop app).
 
 ## Live check: a follow switches the scene
 

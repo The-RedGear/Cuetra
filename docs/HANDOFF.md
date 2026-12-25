@@ -46,7 +46,7 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 | `src/Cuetra.Twitch` | Twitch: IRC chat (`TwitchChatConnection`, `IrcMessage`), `TwitchEventSub` (WebSocket + Helix subscriptions), `TwitchAuth` (device code sign-in, Helix profile), `TwitchIntegration` (wires it to the host), `PyramidWatcher` |
 | `src/Cuetra.Presentation` | View models, hand-written MVVM (`ObservableObject`, `RelayCommand`, `AsyncCommand`). Recipes page is split across `RecipesPage.cs`, `RecipeEditing.cs`, `RecipeOrdering.cs`. Menus and dialogs in `Menus.cs` (`MenuEntry`, `IHasMenu`, `IRowMenus`, `IListMenus`, `DialogViewModel`, `IDragRows`) |
 | `src/Cuetra.Desktop` | WPF. `Views/Pages.xaml` has every page and dialog template. Behaviors: `RowMenu` (right-click and drop-down buttons), `DoubleClick`, `DragRows` + `DragGrip`, `ResizeThumb`, `SizeReport`, `PageTransition`, `IconView`. Themes in `Themes/` (Dark, Light, Controls). Fonts in `Assets/Fonts` |
-| `src/Cuetra.Obs` | OBS WebSocket v5: `ObsSession` (one session: sign-in, requests, events) and `ObsClient` (headless connection with retry). The desktop page `ObsLink` wraps the same session |
+| `src/Cuetra.Obs` | OBS WebSocket v5: `ObsSession` (one session: sign-in, requests, events) and `ObsClient` (headless connection with retry). The desktop page `ObsLink` wraps the same session. Also `StreamlabsSession` and `MeldSession`, run headless by `StreamAppClient` and wrapped by `StreamlabsLink` and `MeldLink` |
 | `src/Cuetra.Runner` | Headless runner. Connects Twitch and the saved default OBS connection |
 | `tests/Cuetra.Core.Tests` | xUnit tests, 248 passing at last run (210 facts plus theories). `FollowToObsTests` runs the whole loop |
 
