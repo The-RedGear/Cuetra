@@ -54,7 +54,7 @@ public sealed class StateSettingsDialog : DialogViewModel
     public bool IsCase => _recipe.Type == RecipeType.Router;
     /// <summary>Router: the values this case runs for. Empty means its own name.</summary>
     public string Match { get => _match; set => Set(ref _match, value); }
-    public string MatchHint => $"Separate values with commas. 1-5 matches numbers from 1 to 5, * matches anything. Empty: runs when {_recipe.RouteOn} is this case's name.";
+    public string MatchHint => $"Separate values with commas. A range like 1-5 takes the numbers in it, and a * takes anything. Empty: runs when {_recipe.RouteOn} is this case's name.";
     public string? MatchValue { get; private set; }
 
     public string Noun => RecipesViewModel.StateWord(_recipe.Type);

@@ -64,6 +64,12 @@ public partial class App : Application
 
         // --ui-audit folder: check every page's text and layout, write a report, quit. Connects to nothing.
         // --ui-audit-page "AI": only the pages whose title contains it.
+        // --ui-audit-dialogs: instead, open Edit recipe and each tab's Settings for every recipe that has tabs.
+        if (e.Args.Contains("--ui-audit-dialogs") && ArgValue(e.Args, "--ui-audit") is { } dialogAudit)
+        {
+            await Views.UiAudit.DialogsAsync(shell, _session, _services, dialogAudit);
+            return;
+        }
         if (ArgValue(e.Args, "--ui-audit") is { } audit)
         {
             await Views.UiAudit.RunAsync(window, shell, audit, ArgValue(e.Args, "--ui-audit-page"));

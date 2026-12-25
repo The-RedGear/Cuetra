@@ -2529,10 +2529,10 @@
             </StackPanel>
             <StackPanel Visibility="{Binding IsCue, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Runs at" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="seconds after the start" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                    <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Runs at" />
-                </DockPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Width="90" AutomationProperties.Name="Runs at" />
+                    <TextBlock Text="seconds after the start" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
             </StackPanel>
             <StackPanel Visibility="{Binding IsCase, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Runs when the value is" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
@@ -2541,10 +2541,10 @@
             </StackPanel>
             <StackPanel Visibility="{Binding IsStage, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Moves on by itself after" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                    <TextBox Text="{Binding AfterSeconds, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Seconds" />
-                </DockPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBox Text="{Binding AfterSeconds, UpdateSourceTrigger=PropertyChanged}" Width="90" AutomationProperties.Name="Seconds" />
+                    <TextBlock Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
                 <TextBlock Text="Leave it empty to wait here for a trigger." Style="{StaticResource FieldHint}" Margin="0,4,0,0" />
                 <StackPanel Visibility="{Binding MovesOn, Converter={StaticResource BoolToVisible}}" Margin="0,12,0,0">
                     <TextBlock Text="Then goes to" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
@@ -2885,42 +2885,42 @@
                 <UniformGrid Columns="2">
                     <DockPanel Margin="0,5,14,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AlwaysRun}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Always Run" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Runs even while its queue is paused." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="14,5,0,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Random}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Random" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Runs one step, picked at random." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="0,5,14,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Concurrent}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Concurrent" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Starts every step at once." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="14,5,0,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ExcludeFromHistory}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Exclude from History" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Keeps its runs out of Run History." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="0,5,14,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModsBypass}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Mods skip cooldown" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Moderators are never held back." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="14,5,0,5">
                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding LogSkips}" VerticalAlignment="Center" />
-                        <StackPanel>
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Log skips" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Off for recipes that fire on every message." Style="{StaticResource OptionText}" />
                         </StackPanel>

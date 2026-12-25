@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Cuetra.Core.Recipes;
 using Cuetra.Presentation;
 
 namespace Cuetra.Desktop.Views;
@@ -101,6 +102,69 @@ static class UiAudit
         report.Insert(0, $"Cuetra UI audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {nodes.Count()} pages, dark and light, 1440x900 and the smallest window. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// Opens Edit recipe and each tab's Settings for every recipe with tabs, in both themes, saves a
+    /// picture of each and checks it like a page. Nothing is saved: every dialog is closed with Cancel.
+    /// </summary>
+    public static async Task DialogsAsync(ShellViewModel shell, AppSession session, IShellServices ui, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var recipes = session.Host.Runtime.Recipes.Where(RecipeStates.HasStates).OrderBy(r => r.Name).ToList();
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            var theme = dark ? "dark" : "light";
+            foreach (var r in recipes)
+            {
+                var dialogs = new List<(string Name, DialogViewModel Dialog)>
+                {
+                    ($"{r.Name} Edit recipe", new RecipeEditorDialog(r, Array.Empty<string>(), new[] { "default" }, session.Host.Store, session.Host.Icons, session.Host.Iconify, ui)),
+                };
+                if (RecipeStates.CanAddStates(r.Type))
+                    for (var i = 0; i < r.States!.Count; i++) dialogs.Add(($"{r.Name} tab {i + 1}", new StateSettingsDialog(r, i)));
+                foreach (var (name, dialog) in dialogs)
+                {
+                    var w = new DialogWindow(dialog) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                    w.Show();
+                    await Settle();
+                    foreach (var f in Check(w, name).Distinct())
+                    {
+                        report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}");
+                        total++;
+                    }
+                    SaveWhole(w, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                    w.Close();
+                }
+            }
+        }
+        report.Insert(0, $"Cuetra dialog audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {recipes.Count} recipes, dark and light. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>A dialog as it is on screen, margins included: its content sits inside padding that Save would cut.</summary>
+    static void SaveWhole(Window window, string path)
+    {
+        if (window.Content is not FrameworkElement root || root.ActualWidth < 1) return;
+        var dpi = VisualTreeHelper.GetDpi(root);
+        var m = root.Margin;
+        var size = new Size(root.ActualWidth + m.Left + m.Right, root.ActualHeight + m.Top + m.Bottom);
+        var bmp = new RenderTargetBitmap((int)(size.Width * dpi.DpiScaleX), (int)(size.Height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var picture = new DrawingVisual();
+        using (var dc = picture.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background ?? Brushes.White, null, new Rect(size));
+            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None }, null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
+        }
+        bmp.Render(picture);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        png.Save(f);
     }
 
     static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
