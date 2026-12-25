@@ -237,7 +237,7 @@ static class UiAudit
             }
             // A control sliced off by the panel or table cell it sits in (scrolling away does not count).
             if (el is ButtonBase or TextBox or ComboBox && el.Name != "PART_FillerColumnHeader" && el is not DataGridColumnHeader { Content: null or "" } && Sliced(el, top) is { } cut)
-                findings.Add(new("CLIPPED", Describe(el, (el as ContentControl)?.Content as string ?? el.GetType().Name), cut));
+                findings.Add(new("CLIPPED", Describe(el, (el as ContentControl)?.Content as string ?? Label(el)), cut));
             // Switches: the knob has to stand out from its track, on and off (WCAG: 3:1 for controls).
             if (el is System.Windows.Shapes.Ellipse { Name: "Knob" } knob)
             {
@@ -512,6 +512,16 @@ static class UiAudit
         for (var d = VisualTreeHelper.GetParent(b); d is not null; d = VisualTreeHelper.GetParent(d))
             if (d == a) return true;
         return false;
+    }
+
+    /// <summary>A control with no text of its own named by its accessible name or tooltip, so a report line says which one.</summary>
+    static string Label(FrameworkElement el)
+    {
+        var name = System.Windows.Automation.AutomationProperties.GetName(el);
+        if (!string.IsNullOrWhiteSpace(name)) return $"{el.GetType().Name}: {name}";
+        if (el.ToolTip is string tip && tip.Length > 0) return $"{el.GetType().Name}: {tip}";
+        if (el is TextBox { Tag: string hint } && hint.Length > 0) return $"{el.GetType().Name}: {hint}";
+        return el.GetType().Name;
     }
 
     static string Describe(FrameworkElement el, string text)

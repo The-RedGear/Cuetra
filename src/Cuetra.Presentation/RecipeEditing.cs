@@ -125,7 +125,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     // What actually fits. In a smaller window the list gives way so the details never get cut off,
     // and the Trigger and Queue columns shrink before the name and the On switch do. Your saved
     // sizes come back when there is room again.
-    const double DetailsMin = 340, Splitter = 12, NameMin = 130, OnColumn = 66, RowChrome = 30;
+    const double DetailsMin = 360, Splitter = 12, NameMin = 130, OnColumn = 66, RowChrome = 30;
     double _available = double.PositiveInfinity;
 
     /// <summary>The page's width, reported by the view.</summary>

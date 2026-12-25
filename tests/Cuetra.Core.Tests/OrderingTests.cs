@@ -266,7 +266,7 @@ public class OrderingTests
             Assert.Equal(page.TriggerColumnWidth, page.TriggerColumnShown);
 
             page.AvailableWidth = 800;   // a small window: the details keep their room
-            Assert.True(page.ListWidthShown <= 800 - 12 - 340);
+            Assert.True(page.ListWidthShown <= 800 - 12 - 360);   // 360: the details panel's MinWidth in Pages.xaml
             Assert.True(page.TriggerColumnShown + page.QueueColumnShown <= page.ListWidthShown - 30 - 66 - 130 + 1);
             Assert.Equal(900, page.ListWidth);          // what you chose comes back when there is room
 

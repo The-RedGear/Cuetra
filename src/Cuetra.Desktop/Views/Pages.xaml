@@ -638,6 +638,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{Binding ListWidthShown, Converter={StaticResource Px}}" />
                     <ColumnDefinition Width="12" />
+                    <!-- Keep in step with DetailsMin in RecipeEditing.cs: the list gives way so this always fits. -->
                     <ColumnDefinition Width="*" MinWidth="360" />
                 </Grid.ColumnDefinitions>
 
@@ -751,8 +752,8 @@
                                         <Button Command="{Binding Simulate}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
                                                 ToolTip="{Binding SimulateSummary}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                                <TextBlock Text="Simulate" VerticalAlignment="Center" />
+                                                <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Simulate" VerticalAlignment="Center" Margin="7,0,0,0" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -1609,7 +1610,9 @@
 
     <!-- ===================== Currencies ===================== -->
     <DataTemplate DataType="{x:Type vm:CurrenciesViewModel}">
-        <DockPanel Margin="24,18,24,18">
+        <!-- Scrolls as a whole in a small window, so the table below never shrinks to nothing; fills the window otherwise. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,14">
                 <StackPanel>
@@ -1642,6 +1645,7 @@
                 </DataGrid>
             </Border>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Connections > Twitch ===================== -->
@@ -1802,10 +1806,10 @@
                                         </ItemsControl>
                                         <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Width="34" />
                                         <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" FontSize="13.5" />
-                                                <TextBlock Text="{Binding Usage}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Style="{StaticResource RowTitle}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                <TextBlock Text="{Binding Usage}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
                                             <TextBlock x:Name="Sub" Text="{Binding Description}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" />
                                         </StackPanel>
                                     </DockPanel>
@@ -2261,7 +2265,9 @@
 
     <!-- ===================== Console ===================== -->
     <DataTemplate DataType="{x:Type vm:ConsoleViewModel}">
-        <DockPanel Margin="24,18,24,18">
+        <!-- Scrolls as a whole in a small window, so the table below never shrinks to nothing; fills the window otherwise. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='420,36'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding Clear}" />
@@ -2311,6 +2317,7 @@
                 </ListBox>
             </Border>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Import ===================== -->
@@ -4154,7 +4161,9 @@
     </DataTemplate>
     <!-- ===================== Spam filter ===================== -->
     <DataTemplate DataType="{x:Type vm:SpamFilterViewModel}">
-        <DockPanel Margin="24,18,24,18">
+        <!-- Scrolls as a whole in a small window, so the table below never shrinks to nothing; fills the window otherwise. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='620,36'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                        Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="2,10,0,0" TextWrapping="Wrap" />
@@ -4332,6 +4341,7 @@
                 </Border>
             </Grid>
         </DockPanel>
+        </ScrollViewer>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding TryCaught}" Value="True">
                 <Setter TargetName="SpamTry" Property="Foreground" Value="{DynamicResource ErrorBrush}" />
@@ -4465,7 +4475,9 @@
 
     <!-- Viewers > Watch time: counting now or paused, the settings, and everyone's time. Right-click a viewer to add, take or reset. -->
     <DataTemplate DataType="{x:Type vm:WatchTimeViewModel}">
-        <DockPanel Margin="24,18,24,24">
+        <!-- Scrolls as a whole in a small window, so the table below never shrinks to nothing; fills the window otherwise. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,24" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='820,42'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
             <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="16,12" Margin="0,0,0,12">
@@ -4554,6 +4566,7 @@
                 </Grid>
             </Border>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Connection pages =====================

@@ -21,6 +21,7 @@
             <local:ContrastBrushConverter x:Key="ContrastBrush" />
             <local:ZeroToVisibleConverter x:Key="ZeroToVisible" />
             <local:WideEnoughConverter x:Key="WideEnough" />
+            <local:AtLeastConverter x:Key="AtLeast" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -101,6 +101,24 @@ public sealed class ZeroToVisibleConverter : IValueConverter
 }
 
 /// <summary>
+/// A page height for pages that fill the window with a table: the visible height less the page's
+/// margins, but never under a minimum, past which the page scrolls instead of squeezing the table.
+/// Parameter: "minimum,margins", like "460,36".
+/// </summary>
+public sealed class AtLeastConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var parts = (parameter?.ToString() ?? "0").Split(',');
+        double Part(int i) => i < parts.Length && double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        var visible = value is double v && !double.IsNaN(v) && !double.IsInfinity(v) ? v : 0;
+        return Math.Max(Part(0), visible - Part(1));
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
 /// Visible only when the width it is given is at least the parameter, in pixels: the state pill on
 /// a recipe line steps aside when the name column is too narrow for both.
 /// </summary>
