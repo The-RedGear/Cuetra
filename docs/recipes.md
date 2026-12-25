@@ -316,6 +316,12 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
 
+### Files and web
+
+| Kind | Args | Sets |
+|---|---|---|
+| `web.fetch` | `url` (http or https), `method` (GET, POST, PUT, PATCH, DELETE), `body` and `contentType` (default application/json) for everything but GET, `headers` (one `Name: value` per line), `pick` (a JSON path like `current.temp` or `items.0.name`, names ignore capitals), `timeout` (default 10, up to 60 seconds), `failOnError` (default true: a non-2xx answer stops the recipe with the status and the first line). Answers over 1 MB are refused; Activity shows the address without its query, so keys there stay out of it. Simulated runs still GET, and send nothing for the other methods | `%fetchStatus%`, `%fetchOk%`, `%fetchBody%` (first 100000 characters), `%fetchValue%` |
+
 ### This PC
 
 | Kind | Args | Sets |

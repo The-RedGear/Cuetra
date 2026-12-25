@@ -90,7 +90,7 @@ public class StepEditingTests
             var add = page.StepListMenu().Find("Add")!.Children!;
 
             // Areas in a set order; the small ones open straight onto steps, the big ones onto groups.
-            Assert.Equal(new[] { "Chat", "AI", "Flow", "Variables", "Viewers", "Text and math", "Points and timers", "Giveaways and lists", "Twitch", "Streaming apps", "Sound and overlays", "This PC", "Code" },
+            Assert.Equal(new[] { "Chat", "AI", "Flow", "Variables", "Viewers", "Text and math", "Points and timers", "Giveaways and lists", "Twitch", "Streaming apps", "Sound and overlays", "Files and web", "This PC", "Code" },
                 add.Where(m => m.Children is not null).Select(m => m.Header).ToArray());
             Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Raids and shoutouts", "Ads", "Look up" },
                 add.Find("Twitch")!.Children!.Select(m => m.Header).ToArray());

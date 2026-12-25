@@ -41,6 +41,7 @@ public sealed class StepRegistry
         r.Register(new DiscordStep(discord));
         r.Register(new KeyboardStep(keys));
         r.Register(new NotifyStep(notify));
+        r.Register(new FetchStep());
         return r;
     }
 
