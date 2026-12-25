@@ -107,6 +107,40 @@ public class PresentationTests
     }
 
     [Fact]
+    public async Task Kick_page_reads_with_just_a_channel_and_checks_what_you_type()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var kick = shell.Kick;
+            Assert.Equal("Off", kick.Status.Headline);
+            Assert.Contains(kick.PageMenu(), m => m.Header == "Sign in to send");
+            Assert.False(kick.CanSignIn);   // no Kick app yet
+            Assert.Equal("http://localhost:53140/callback", kick.RedirectUri);
+            kick.CopyRedirect.Execute(null);
+            Assert.Equal("http://localhost:53140/callback", ui.Clipboard);
+
+            kick.Chatroom = "abc";
+            kick.SaveSettings.Execute(null);
+            Assert.Contains("The chat room is a number", kick.Error);
+            kick.Chatroom = "123456";
+            kick.AutoConnect = false;
+            kick.SaveSettings.Execute(null);
+            Assert.Equal((123456L, false), (session.Kick.Settings.ChatroomId, session.Kick.Settings.AutoConnect));
+
+            kick.ClientId = " kick-client ";
+            kick.Secret = "shh";
+            kick.SaveApp.Execute(null);
+            Assert.True(kick.CanSignIn);
+            Assert.Equal("kick-client", session.Kick.Settings.ClientId);
+            Assert.True(kick.HasSecret);
+            var file = File.ReadAllText(Path.Combine(session.Host.Paths.Connections, "kick.json"));
+            Assert.DoesNotContain("shh", file);
+            Assert.Equal(123456L, session.Kick.Settings.ChatroomId);   // saving the app keeps the other settings
+        }
+    }
+
+    [Fact]
     public async Task Rail_has_its_places_and_remembers_the_page_you_had_open()
     {
         var (session, shell, _, d) = await Open();
@@ -118,12 +152,12 @@ public class PresentationTests
             Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Commands", "Timers", "Queues" }, shell.Nav.Single(n => n.Title == "Triggers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "Rewards", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
             // Connections come in two kinds, labelled the same in the tabs and on the overview.
-            Assert.Equal(new[] { null, "Platforms", null, "Services", null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            Assert.Equal(new[] { null, "Platforms", null, null, "Services", null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<HubViewModel>(shell.Current);
             Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);

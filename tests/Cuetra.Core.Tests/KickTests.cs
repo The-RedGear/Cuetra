@@ -1,0 +1,322 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Kick;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>
+/// Kick against local fakes: kick.com's channel lookup and chat feed key, a websocket that speaks
+/// the chat feed's protocol, and Kick's sign-in and public API.
+/// </summary>
+public class KickTests : IAsyncLifetime
+{
+    /// <summary>kick.com, web.kick.com, id.kick.com and api.kick.com, the parts Cuetra uses.</summary>
+    sealed class FakeKickWeb : HttpMessageHandler
+    {
+        public string FeedKey = "key-new";
+        public bool FeedDown;
+        public string ValidToken = "token-1";
+        public int Renewals, FeedAsks;
+        public Dictionary<string, string>? LastTokenForm;
+        public readonly ConcurrentQueue<JsonNode> Sent = new();
+        public Func<string, string>? OnSend;   // text -> message id, and the feed echoes it
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var url = request.RequestUri!;
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            switch (url.Host)
+            {
+                case "web.test":
+                    Interlocked.Increment(ref FeedAsks);
+                    if (FeedDown) return Json(500, new { message = "busy" });
+                    Assert.Contains("Mozilla/5.0", request.Headers.UserAgent.ToString());
+                    Assert.Equal("pusher", JsonNode.Parse(body)!["capabilities"]!["accepted_providers"]![0]!["provider"]!.GetValue<string>());
+                    return Json(200, new { data = new { connections = new[] { new { provider = "pusher", credentials = new { app_key = FeedKey, cluster = "us2" } } } } });
+                case "site.test":
+                    return url.AbsolutePath == "/api/v2/channels/gear-stream"
+                        ? Json(200, new { id = 5, user_id = 42, slug = "gear-stream", chatroom = new { id = 777 } })
+                        : Json(404, new { message = "Not found" });
+                case "id.test":
+                {
+                    var form = body.Split('&').Select(p => p.Split('=')).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
+                    LastTokenForm = form;
+                    if (form["grant_type"] == "authorization_code" && form["code"] == "good-code" && form["client_secret"] == "shh")
+                        return Json(200, new { access_token = ValidToken, refresh_token = "refresh-1", expires_in = 3600 });
+                    if (form["grant_type"] == "refresh_token" && form["refresh_token"] == "refresh-1")
+                    {
+                        Renewals++;
+                        ValidToken = "token-" + (Renewals + 1);
+                        return Json(200, new { access_token = ValidToken, refresh_token = "refresh-1", expires_in = 3600 });
+                    }
+                    return Json(400, new { error = "invalid_grant" });
+                }
+                case "api.test":
+                    if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { message = "Unauthorized" });
+                    if (url.AbsolutePath == "/public/v1/users") return Json(200, new { data = new[] { new { user_id = 42, name = "GearStream" } } });
+                    if (url.AbsolutePath == "/public/v1/channels") return Json(200, new { data = new[] { new { broadcaster_user_id = 42, slug = "gear-stream" } } });
+                    if (url.AbsolutePath == "/public/v1/chat")
+                    {
+                        var sent = JsonNode.Parse(body)!;
+                        Sent.Enqueue(sent);
+                        var id = OnSend?.Invoke(sent["content"]!.GetValue<string>()) ?? "m-sent";
+                        return Json(200, new { data = new { is_sent = true, message_id = id } });
+                    }
+                    break;
+            }
+            return Json(404, new { message = "no such thing" });
+        }
+
+        static HttpResponseMessage Json(int status, object body) =>
+            new((HttpStatusCode)status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+    }
+
+    /// <summary>A chat feed server: only the current key gets in, the rest are refused with 4001 like Pusher does.</summary>
+    sealed class FakeFeed : IDisposable
+    {
+        readonly HttpListener _server = new();
+        readonly CancellationTokenSource _stop = new();
+        readonly ConcurrentQueue<string> _toSend = new();
+        public readonly int Port;
+        public string Key = "key-new";
+        public readonly ConcurrentQueue<string> Subscribed = new();
+        public readonly ConcurrentQueue<string> Refused = new();
+        public volatile WebSocket? Current;
+
+        public FakeFeed()
+        {
+            using (var probe = new TcpListener(IPAddress.Loopback, 0)) { probe.Start(); Port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+            _server.Prefixes.Add($"http://127.0.0.1:{Port}/");
+            _server.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        async Task AcceptAsync()
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                HttpListenerContext context;
+                try { context = await _server.GetContextAsync(); } catch { return; }
+                _ = Task.Run(() => ServeAsync(context));
+            }
+        }
+
+        async Task ServeAsync(HttpListenerContext context)
+        {
+            var key = context.Request.Url!.AbsolutePath.Split('/').Last();
+            using var ws = (await context.AcceptWebSocketAsync(null)).WebSocket;
+            var ct = _stop.Token;
+            if (key != Key)
+            {
+                Refused.Enqueue(key);
+                await Send(ws, new { @event = "pusher:error", data = new { code = 4001, message = $"App key {key} not in this cluster. Did you forget to specify the cluster?" } }, ct);
+                await ws.CloseAsync((WebSocketCloseStatus)4001, "App key not in this cluster", ct);
+                return;
+            }
+            await Send(ws, new { @event = "pusher:connection_established", data = JsonSerializer.Serialize(new { socket_id = "1.2", activity_timeout = 120 }) }, ct);
+            var buffer = new byte[8192];
+            var pump = Task.Run(async () =>
+            {
+                while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+                {
+                    while (Current == ws && _toSend.TryDequeue(out var frame)) await ws.SendAsync(Encoding.UTF8.GetBytes(frame), WebSocketMessageType.Text, true, ct);
+                    await Task.Delay(5, ct);
+                }
+            }, ct);
+            try
+            {
+                while (ws.State == WebSocketState.Open)
+                {
+                    var r = await ws.ReceiveAsync(buffer, ct);
+                    if (r.MessageType == WebSocketMessageType.Close) break;
+                    var frame = JsonNode.Parse(Encoding.UTF8.GetString(buffer, 0, r.Count))!;
+                    var ev = frame["event"]!.GetValue<string>();
+                    if (ev == "pusher:subscribe")
+                    {
+                        var channel = frame["data"]!["channel"]!.GetValue<string>();
+                        Subscribed.Enqueue(channel);
+                        Current = ws;
+                        await Send(ws, new { @event = "pusher_internal:subscription_succeeded", channel, data = "{}" }, ct);
+                    }
+                    else if (ev == "pusher:ping") await Send(ws, new { @event = "pusher:pong", data = "{}" }, ct);
+                }
+            }
+            catch (Exception) { }
+            if (Current == ws) Current = null;
+        }
+
+        /// <summary>A chat message on the chat room's channel, data as a JSON string like Pusher sends it.</summary>
+        public void Chat(string id, long userId, string name, string text, params string[] badges)
+        {
+            var data = new
+            {
+                id, chatroom_id = 777, content = text, type = "message", created_at = DateTimeOffset.UtcNow.ToString("o"),
+                sender = new { id = userId, username = name, slug = name.ToLowerInvariant().Replace('_', '-'), identity = new { color = "#FF0000", badges = badges.Select(b => new { type = b, text = b }).ToArray() } },
+            };
+            _toSend.Enqueue(JsonSerializer.Serialize(new { @event = @"App\Events\ChatMessageEvent", channel = "chatrooms.777.v2", data = JsonSerializer.Serialize(data) }));
+        }
+
+        public async Task DropAsync()
+        {
+            if (Current is { } ws) await ws.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, "bye", CancellationToken.None);
+        }
+
+        static Task Send(WebSocket ws, object frame, CancellationToken ct) =>
+            ws.SendAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(frame)), WebSocketMessageType.Text, true, ct);
+
+        public void Dispose() { _stop.Cancel(); _server.Close(); }
+    }
+
+    TempUserData _data = null!;
+    ShowHost _host = null!;
+    FakeKickWeb _web = null!;
+    FakeFeed _feed = null!;
+    KickIntegration _kick = null!;
+    readonly ConcurrentQueue<ChatMessage> _messages = new();
+
+    public Task InitializeAsync()
+    {
+        _data = new TempUserData();
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        _web = new FakeKickWeb();
+        _feed = new FakeFeed();
+        _kick = Make();
+        _host.Chat.MessageReceived += m => _messages.Enqueue(m);
+        return Task.CompletedTask;
+    }
+
+    KickIntegration Make()
+    {
+        var kick = new KickIntegration(_host, new HttpClient(_web), "https://web.test", "https://site.test", "https://api.test", "https://id.test");
+        kick.Chat.FeedAddress = f => new Uri($"ws://127.0.0.1:{_feed.Port}/app/{f.Key}?protocol=7");
+        kick.Chat.Backoff = _ => TimeSpan.FromMilliseconds(30);
+        kick.Auth.Port = 0;
+        return kick;
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _kick.DisposeAsync();
+        _feed.Dispose();
+        await _host.DisposeAsync();
+        _data.Dispose();
+    }
+
+    static async Task Until(Func<bool> condition, int seconds = 5)
+    {
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Condition not met in time."); await Task.Delay(10); }
+    }
+
+    [Fact]
+    public async Task Chat_is_read_from_just_the_channel_name_with_no_sign_in()
+    {
+        await Assert.ThrowsAsync<KickException>(() => _kick.ConnectAsync());   // no channel yet: says what to do
+        _kick.SaveSettings(new KickSettings { Channel = "https://kick.com/Gear_Stream" });
+        Assert.Equal("gear-stream", _kick.Settings.Channel);
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.ReadOnly);
+        Assert.Equal("chatrooms.777.v2", Assert.Single(_feed.Subscribed));
+        Assert.Contains("Sign in to let recipes send", _kick.Chat.Status.Detail);
+
+        _feed.Chat("m1", 7, "Robo_Fan", "!hello there", "moderator", "subscriber");
+        _feed.Chat("m1", 7, "Robo_Fan", "!hello there", "moderator", "subscriber");   // the same message twice counts once
+        _feed.Chat("m2", 8, "Lurker", "hi");
+        await Until(() => _messages.Count >= 2);
+        await Task.Delay(50);
+        var first = _messages.ToArray();
+        Assert.Equal(2, first.Length);
+        Assert.Equal(("kick", "gear-stream", "robo-fan", "Robo_Fan", "!hello there", "#FF0000"), (first[0].Platform, first[0].Channel, first[0].Author.Login, first[0].Author.DisplayName, first[0].Text, first[0].Color));
+        Assert.Equal(new[] { Roles.Moderator, Roles.Subscriber }, first[0].Author.Roles);
+        Assert.Empty(first[1].Author.Roles);
+
+        var send = await _host.Chat.SendAsync("kick", "gear-stream", "hello");
+        Assert.False(send.Ok);
+        Assert.Contains("Sign in on Connections > Kick", send.Error);
+        Assert.Contains("\"feedKey\": \"key-new\"", File.ReadAllText(Path.Combine(_host.Paths.Connections, "kick.json")));   // remembered for next time
+
+        // The feed drops: Cuetra comes back on its own and keeps reading.
+        await _feed.DropAsync();
+        await Until(() => _feed.Subscribed.Count == 2 && _kick.Chat.Status.State == ConnectionState.ReadOnly);
+        _feed.Chat("m3", 8, "Lurker", "still here");
+        await Until(() => _messages.Any(m => m.Text == "still here"));
+    }
+
+    [Fact]
+    public async Task A_new_feed_key_is_found_when_Kick_changes_it()
+    {
+        _web.FeedDown = true;   // can't ask Kick: the last key that worked is tried, and it is out of date
+        _kick.Chat.LastFeed = new KickFeed("key-old", "us2");
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
+        await _kick.ConnectAsync();
+        await Until(() => _feed.Refused.Contains("key-old") && _kick.Chat.Status.State == ConnectionState.Failed);
+        Assert.Contains("Kick changed its chat feed", _kick.Chat.Status.Detail);
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message.Contains("Using the last chat feed key that worked"));
+
+        _web.FeedDown = false;   // Kick answers again with the new key
+        await Until(() => _kick.Chat.Status.State == ConnectionState.ReadOnly);
+        Assert.Equal("key-new", _kick.Chat.LastFeed.Key);
+
+        // A channel that does not exist says so, by name.
+        await _kick.DisconnectAsync();
+        _kick.SaveSettings(new KickSettings { Channel = "nobody-here" });
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.Detail.Contains("Kick has no channel called nobody-here"));
+    }
+
+    [Fact]
+    public async Task Signing_in_lets_recipes_send_and_Cuetra_knows_its_own_messages()
+    {
+        Assert.Throws<KickException>(() => _kick.BeginSignIn());   // no app yet
+        _kick.SaveSettings(new KickSettings { Channel = "", ClientId = "kick-client" });
+        _kick.Auth.ClientSecret = "shh";
+        var signIn = _kick.BeginSignIn();
+        Assert.StartsWith("https://id.test/oauth/authorize?client_id=kick-client&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A", signIn.Url);
+        Assert.Contains("code_challenge_method=S256", signIn.Url);
+        Assert.Contains("chat%3Awrite", signIn.Url);
+        var state = Uri.UnescapeDataString(signIn.Url.Split("state=")[1].Split('&')[0]);
+        var done = _kick.CompleteSignInAsync(signIn);
+        using (var browser = new HttpClient())
+            Assert.Contains("Signed in to Kick", await browser.GetStringAsync($"{signIn.RedirectUri}?code=good-code&state={state}"));
+        await done;
+        Assert.Equal(("42", "GearStream", "gear-stream", "42"), (_kick.Account!.UserId, _kick.Account.Name, _kick.Account.Slug, _kick.Account.BroadcasterId));
+        Assert.Matches("^[A-Za-z0-9_-]{43,128}$", _web.LastTokenForm!["code_verifier"]);
+        var file = File.ReadAllText(Path.Combine(_host.Paths.Connections, "kick.json"));
+        Assert.DoesNotContain("token-1", file);
+        Assert.DoesNotContain("shh", file);
+
+        // With no channel typed in, the signed-in channel is read.
+        _kick.Chat.Sender = () => _kick.Account;
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.Connected);
+        Assert.Contains("as GearStream", _kick.Chat.Status.Detail);
+
+        // Kick shows the sent message in chat too: Cuetra marks it as its own so it starts no recipes.
+        _web.OnSend = text => { _feed.Chat("echo-1", 42, "GearStream", text, "broadcaster"); return "echo-1"; };
+        _web.ValidToken = "token-later";   // Kick stopped taking the old sign-in early: renewed once, then sent
+        var result = await _host.Chat.SendAsync("kick", "gear-stream", "Welcome in!");
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(1, _web.Renewals);
+        var sent = Assert.Single(_web.Sent);
+        Assert.Equal((42, "Welcome in!", "user"), (sent["broadcaster_user_id"]!.GetValue<long>(), sent["content"]!.GetValue<string>(), sent["type"]!.GetValue<string>()));
+        await Until(() => _messages.Any(m => m.Text == "Welcome in!"));
+        var echo = _messages.Single(m => m.Text == "Welcome in!");
+        Assert.True(echo.IsSelf);
+        Assert.Contains(Roles.Broadcaster, echo.Author.Roles);
+
+        var tooLong = await _host.Chat.SendAsync("kick", "gear-stream", new string('a', 501));
+        Assert.Contains("500 characters at most", tooLong.Error);
+
+        _kick.SignOut();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.ReadOnly);
+        Assert.Null(_kick.Auth.LoadAccount());   // signed out: nothing left in SecretStore
+    }
+}

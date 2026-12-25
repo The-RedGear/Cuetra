@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Twitch;
+using Cuetra.Kick;
 using Cuetra.YouTube;
 
 namespace Cuetra.Presentation;
@@ -9,7 +10,7 @@ namespace Cuetra.Presentation;
 /// <summary>The running show: one host plus its platform integrations. Created once at startup.</summary>
 public sealed class AppSession : IAsyncDisposable
 {
-    public AppSession(ShowHost host, TwitchIntegration? twitch = null, YouTubeIntegration? youtube = null)
+    public AppSession(ShowHost host, TwitchIntegration? twitch = null, YouTubeIntegration? youtube = null, KickIntegration? kick = null)
     {
         Host = host;
         Meld = new MeldSettings(host);
@@ -17,6 +18,7 @@ public sealed class AppSession : IAsyncDisposable
         Streamlabs = new(host);
         Twitch = twitch ?? new TwitchIntegration(host);
         YouTube = youtube ?? new YouTubeIntegration(host);
+        Kick = kick ?? new KickIntegration(host);
         Commands = new ConsoleCommands(host);
         Ai = new AiAssistantsPage(host);
     }
@@ -24,6 +26,7 @@ public sealed class AppSession : IAsyncDisposable
     public ShowHost Host { get; }
     public TwitchIntegration Twitch { get; }
     public YouTubeIntegration YouTube { get; }
+    public KickIntegration Kick { get; }
     public MeldSettings Meld { get; }
     public ObsSettings Obs { get; }
     public StreamlabsSettings Streamlabs { get; }
@@ -49,6 +52,11 @@ public sealed class AppSession : IAsyncDisposable
             try { await YouTube.ConnectAsync(); }
             catch (Exception ex) { Host.Activity.Error("youtube", ex.Message); }
         }
+        if (Kick.Settings.AutoConnect && Kick.HasChannel)
+        {
+            try { await Kick.ConnectAsync(); }
+            catch (Exception ex) { Host.Activity.Error("kick", ex.Message); }
+        }
     }
 
     /// <summary>Re-reads every file you might have edited while Cuetra was open.</summary>
@@ -56,6 +64,7 @@ public sealed class AppSession : IAsyncDisposable
     {
         Twitch.ReloadSettings();
         YouTube.ReloadSettings();
+        Kick.ReloadSettings();
         return Host.ReloadAll();
     }
 
@@ -67,6 +76,7 @@ public sealed class AppSession : IAsyncDisposable
         await Obs.DisposeAsync().ConfigureAwait(false);
         await Twitch.DisposeAsync().ConfigureAwait(false);
         await YouTube.DisposeAsync().ConfigureAwait(false);
+        await Kick.DisposeAsync().ConfigureAwait(false);
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 }
@@ -259,7 +269,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     NavNode? _place;
     string? _liveText;
     (ConnectionsPage Page, NavNode Node)[] _apps = [];
-    NavNode _twitchNode = null!, _youTubeNode = null!;
+    NavNode _twitchNode = null!, _youTubeNode = null!, _kickNode = null!;
     string _connectionText = "";
     string _connectionLevel = "idle";
     string? _toast;
@@ -314,6 +324,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var discordNode = new NavNode("Discord", Glyphs.Chat, new DiscordPage(session.Host, ui));
         YouTube = new YouTubePage(session, ui);
         var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube);
+        Kick = new KickPage(session, ui);
+        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick);
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
@@ -325,6 +337,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus)
                 { SectionBefore = PlatformsTitle, SectionText = PlatformsText },
             new HubItem(Glyphs.Live, "YouTube", "Live chat, Super Chats, Super Stickers and memberships.", youTubeNode, YouTube.Status),
+            new HubItem(Glyphs.Chat, "Kick", "Chat and commands. Reading needs only your channel name.", kickNode, Kick.Status),
             new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Summary)
                 { SectionBefore = ServicesTitle, SectionText = ServicesText },
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
@@ -345,7 +358,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, firstWordsNode, spamNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
@@ -401,7 +414,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         }
         _twitchNode = twitchNode;
         _youTubeNode = youTubeNode;
+        _kickNode = kickNode;
         YouTube.Status.StatusChanged += () => ui.Post(UpdateConnection);
+        Kick.Status.StatusChanged += () => ui.Post(UpdateConnection);
         UpdateConnection();
     }
 
@@ -623,8 +638,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>Connections > YouTube.</summary>
     public YouTubePage YouTube { get; private set; } = null!;
 
+    /// <summary>Connections > Kick.</summary>
+    public KickPage Kick { get; private set; } = null!;
+
     /// <summary>Every platform, in the same order as the sidebar. The top bar sums these up.</summary>
-    public IReadOnlyList<PlatformStatus> Platforms => new[] { TwitchStatus, YouTube.Status, _s.Obs.Summary, _s.Streamlabs.Summary, _s.Meld.Summary };
+    public IReadOnlyList<PlatformStatus> Platforms => new[] { TwitchStatus, YouTube.Status, Kick.Status, _s.Obs.Summary, _s.Streamlabs.Summary, _s.Meld.Summary };
 
     void UpdateConnection()
     {
@@ -645,6 +663,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var dots = _apps.Where(a => !a.Page.IsEmpty).Select(a => new HubItem(Glyphs.Plug, a.Page.Summary.Name, "", a.Node, a.Page.Summary))
             .Prepend(new HubItem(Glyphs.Twitch, "Twitch", "", _twitchNode, TwitchStatus)).ToList();
         if (YouTube.Status.IsOn) dots.Insert(1, new HubItem(Glyphs.Live, "YouTube", "", _youTubeNode, YouTube.Status));
+        if (Kick.Status.IsOn) dots.Insert(YouTube.Status.IsOn ? 2 : 1, new HubItem(Glyphs.Chat, "Kick", "", _kickNode, Kick.Status));
         if (!StatusDots.Select(d => d.Target).SequenceEqual(dots.Select(d => d.Target)))
         {
             StatusDots.Clear();

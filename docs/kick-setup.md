@@ -1,0 +1,36 @@
+# Kick setup
+
+## Read chat (no sign-in)
+
+1. Open Connections > Kick.
+2. Type your channel name: the part after `kick.com/` in your channel's address.
+3. Press Save and connect.
+
+The status turns to Read only once Cuetra is reading. Commands and recipes with the Kick Chat Message trigger now run from Kick chat.
+
+Cuetra reads Kick chat the same way kick.com's own page does. Kick does not document that part and changes it now and then (it changed the feed's key in October 2026). Cuetra asks kick.com for the current key every time it connects, so a change usually fixes itself. If it does not, the status says so in plain words and Cuetra keeps trying.
+
+If the status says kick.com turned Cuetra away while looking up your channel, type your chat room number under Settings > Chat room number. You can find it at `https://kick.com/api/v2/channels/<your channel>`: it is the `id` inside `chatroom`.
+
+## Let recipes send (optional)
+
+Kick only lets programs send chat through an app you make yourself. It is free and takes a few minutes.
+
+1. On kick.com go to Settings > Developer (the Kick page has a button for it) and press Create app.
+2. Give it any name, for example Cuetra.
+3. Redirect URL: `http://localhost:53140/callback` (the Kick page has a Copy button). It must match exactly.
+4. Tick these permissions: Read user information, Read channel information, Write to chat.
+5. Copy the Client ID and client secret into the Kick page and press Save Kick app.
+6. Press Sign in, sign in to Kick in your browser and allow your app. The browser comes back to Cuetra by itself.
+
+The client secret and the sign-in are kept encrypted on this PC (SecretStore), never in `Connections/kick.json`.
+
+Port 53140 must be free while you sign in. If the sign-in says the port is in use, close the program using it and try again.
+
+## What works and what does not yet
+
+Works: reading chat, commands, the Kick Chat Message trigger, roles from badges (broadcaster, moderator, VIP, subscriber), sending with `chat.send`.
+
+Not yet: follows, subs, gifts, Kicks, bans and channel rewards as triggers. Kick sends those only by webhook to a public internet address, which a desktop app does not have without a tunnel. Kick steps beyond sending chat (ban, timeout, title, category) are not built either.
+
+Tested against a fake Kick only. Not tried with the real Kick yet.

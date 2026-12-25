@@ -66,6 +66,14 @@ if (connect && youtube.Settings.AutoConnect && youtube.HasApp && youtube.Account
     catch (Exception ex) { Console.WriteLine(ex.Message); }
 }
 
+// Kick: reads the channel saved on Connections > Kick; sends when signed in there.
+await using var kick = new Cuetra.Kick.KickIntegration(host);
+if (connect && kick.Settings.AutoConnect && kick.HasChannel)
+{
+    try { await kick.ConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+
 // OBS: the default connection from Connections > OBS Studio, the same one the desktop app uses.
 await using var obs = connect ? ObsClient.FromSaved(host) : null;
 if (obs is not null)

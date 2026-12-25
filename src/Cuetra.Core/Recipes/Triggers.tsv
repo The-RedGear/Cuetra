@@ -151,7 +151,7 @@ Kick	Channel	Stream Offline	kick	channel.stream-offline		startedAt,endedAt,title
 Kick	Channel	Stream Online	kick	channel.stream-online		startedAt,title,category.name,category.id,category.thumbnail	KickBroadcaster	Trigger for when your Kick stream starts	35012	
 Kick	Channel	Viewer Count Update	kick	channel.viewer-count-update		viewerCount	KickBroadcaster	Trigger for when your Kick viewer count updates	35023	
 Kick	Channel reward	Reward Redemption	kick	channel-reward.reward-redemption	1.0.2	reward.id,reward.title,reward.description,reward.cost,reward.backgroundColor,reward.skipsQueue,reward.requiresUserInput,rawInput,rawInputEscaped,rawInputUrlEncoded	KickBroadcaster,KickUser	Trigger for a Kick Channel Reward Redemption	35024	
-Kick	Chat	Chat Message	kick	chat.message		isInternal	KickBroadcaster,KickUser,KickChat	Trigger for a Kick Chat Message	35010	
+Kick	Chat	Chat Message	kick	chat.message		isInternal	KickBroadcaster,KickUser,KickChat	Trigger for a Kick Chat Message	35010	kick-chat
 Kick	Chat	First Words	kick	chat.first-words		firstMessage	KickBroadcaster,KickUser,KickChat	Trigger for a Kick First Words	35008	
 Kick	Emotes	SevenTV Emote Added	kick	emotes.seventv-emote-added		emote,imageUrl	KickBroadcaster	Trigger for when a SevenTV emote has been added to the Kick channel	35021	
 Kick	Emotes	SevenTV Emote Removed	kick	emotes.seventv-emote-removed		emote,imageUrl	KickBroadcaster	Trigger for when a SevenTV emote has been removed from the Kick channel	35022	

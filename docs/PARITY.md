@@ -15,9 +15,9 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 111 | 5 | 305 |
-| Triggers that fire from the real platform | 439 | 149 | | 290 (simulate only) |
-| Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 3 (Twitch; YouTube: chat and chat events; Discord: Basic Webhook only) | 25 |
+| Sub-actions (steps) | 421 | 112 | 5 | 304 |
+| Triggers that fire from the real platform | 439 | 150 | | 289 (simulate only) |
+| Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
@@ -193,9 +193,10 @@ No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical S
 Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`).
 No: Set Description, Set Title, Set Title and Description, Ban User, Timeout User, Create Poll, End Poll, Add Broadcaster Information, Add User To Group, Remove User From Group, User In Group.
 
-### Kick (27): No 27
+### Kick (27): Yes 1, No 26
 
-Channel (Set Category, Set Title), Chat (Reply, Send Message), Moderation (Ban, Timeout, Unban, Untimeout), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
+Yes: Send Message (`chat.send` answers in Kick chat when Kick started the recipe, or with platform `kick`; needs the sign-in on Connections > Kick). Tests in `KickTests`.
+No: Channel (Set Category, Set Title), Chat (Reply), Moderation (Ban, Timeout, Unban, Untimeout), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
 
 ### Elgato (46): No 46
 
@@ -227,11 +228,11 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Streamlabs Desktop | 7 | 7 |
 | Cuetra (core) | 12 | 33 |
 | YouTube | 13 | 24 |
-| Kick | 0 | 18 |
+| Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **149** | **439** |
+| **All** | **150** | **439** |
 
 ## Features and settings
 
@@ -267,7 +268,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
 | Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). Polls and predictions are steps, with their triggers live. No: a polls and predictions page, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
 | YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel through your own Google app, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
-| Kick platform | OAuth plus webhooks | No |
+| Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API with your own Kick app; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
 
 **Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
