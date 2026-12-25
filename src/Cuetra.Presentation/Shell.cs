@@ -298,6 +298,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs) { SectionBefore = ServicesTitle };
         var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
         var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
+        var discordNode = new NavNode("Discord", Glyphs.Chat, new DiscordPage(session.Host, ui));
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
@@ -314,6 +315,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
             new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
             new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
+            new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
@@ -327,7 +329,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, spamNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, consoleNode, AboutNode);
         Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };

@@ -185,6 +185,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `group` | `steps` list | |
 | `stop` | | ends the recipe (not an error) |
 | `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
+| `discord.send` | `webhook` (a name from Connections > Discord, or a %variable% with one), `message` (up to 2000 characters), `username` (post as), `avatar` (an https:// picture address), `pings` (default false: @everyone, @here and role pings stay plain text). Simulated runs post nothing | |
 | `event.fire` | `name` (required), `values` (one `name=value` per line, %variables% work), `pass` (default true: this run's variables go along). Starts every recipe with a Custom event trigger for that name, at the same time; this recipe carries on. Simulated runs fire simulated events. After 8 custom events set each other off in a row, the next one stops with an error, so a recipe that fires its own event cannot run forever | the listeners get `%eventName%` |
 | `points.add` | `currency`, `amount` | `%balance%` |
 | `points.remove` | `currency`, `amount` (stops at zero) | `%balance%` |

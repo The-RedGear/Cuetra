@@ -15,9 +15,9 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 71 | 6 | 344 |
+| Sub-actions (steps) | 421 | 72 | 6 | 343 |
 | Triggers that fire from the real platform | 439 | 136 | | 303 (simulate only) |
-| Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 1 (Twitch) | 27 |
+| Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 2 (Twitch; Discord: Basic Webhook only) | 26 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
 | C# methods for scripts | about 690 | 17 | | about 673. The 17: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
@@ -191,9 +191,11 @@ Channel (Set Category, Set Title), Chat (Reply, Send Message), Moderation (Ban, 
 
 Camera Hub (EpocCam, Prompter, Webcam), Control Center (Brightness, Power, Temperature), Stream Deck (16: MCP actions, device info, visible page, icon, state, title, brightness, profile switch, background, value, alert, ok, toggle), Studio (Open Storage Location, Preview, Recording, Take Snapshot), Wave Link 3 (Channels, Inputs, Mixes, Outputs), Wave Link (16: filter state and bypass, input, microphone and output info, mute input, microphone and output, input and output volume, microphone balance, gain and output volume, monitor device).
 
-### Integrations (45): No 45
+### Integrations (45): Yes 1, No 44
 
-Discord Basic Webhook; IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set To Default); Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Pronouns (Add Pronouns for User); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
+Yes: Discord Basic Webhook, `discord.send` (DiscordTests).
+
+IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set To Default); Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Pronouns (Add Pronouns for User); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
 
 ### Smaller apps and Streamer.bot's own (25): No 25
 
@@ -258,13 +260,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Kick platform | OAuth plus webhooks | No |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
 
-**Integrations, none built yet:** Crowd Control, Discord webhook, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
+**Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
 
 ## Order of work
 
 Most used first. Each batch ships with tests and updates the counts above.
 
-1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast, Discord webhook. (Custom events: done.) Steps that turn recipes, triggers, commands and queues on and off.
+1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). Logic: Switch, While, Break, Continue. Fetch URL, file read and write, Run a Program, Keyboard Press, Toast. (Custom events and Discord webhook: done.) Steps that turn recipes, triggers, commands and queues on and off.
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
 4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.

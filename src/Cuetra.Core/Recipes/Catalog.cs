@@ -1,6 +1,6 @@
 namespace Cuetra.Core.Recipes;
 
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -106,6 +106,7 @@ public static class Catalog
     [
         ("chat.send", "Chat", null),
         ("chat.wait", "Chat", null),
+        ("discord.send", "Chat", null),
 
         ("ai.reply", "AI", null),
         ("ai.ask", "AI", null),
@@ -343,6 +344,14 @@ public static class Catalog
             new("name", "Event name", ArgKind.Text, true, "Like round-won. The Custom event trigger listens for the same name."),
             new("values", "Add values", ArgKind.LongText, Help: "One per line, like winner=%user%. Each becomes a variable in the recipes that start."),
             new("pass", "Pass this run's variables on", ArgKind.Bool, Default: "true"),
+        }),
+        new("discord.send", "Discord", "Post to Discord", "Posts a message to a Discord channel through a webhook you saved on Connections > Discord, like a going-live note or a raid shout. Simulated runs post nothing.", new ArgSpec[]
+        {
+            new("webhook", "Webhook", ArgKind.Webhook, true, "A webhook saved on Connections > Discord. Takes a %variable% with its name."),
+            new("message", "Message", ArgKind.LongText, true, "Up to 2000 characters. %variables% work, like %user% just raided with %viewers% viewers."),
+            new("username", "Post as", ArgKind.Text, Help: "A name to show instead of the webhook's own. Empty: the webhook's name."),
+            new("avatar", "Picture address", ArgKind.Text, Help: "An https:// image address to show instead of the webhook's picture. Empty: its own."),
+            new("pings", "Allow @everyone and pings", ArgKind.Bool, Help: "Off: @everyone, @here and role pings in the message stay plain text, so a viewer's words cannot ping your server.", Default: "false"),
         }),
         new("stop", "Core", "Stop", "Ends the recipe here. Not an error.", Array.Empty<ArgSpec>()),
         new("if", "Logic", "If / else", "Runs one set of steps when something is true, another when it is not.", new ArgSpec[]

@@ -30,12 +30,13 @@ public sealed class ShowHost : IAsyncDisposable
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
+        Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
         Groups = new ViewerGroups(Paths.Groups, Activity);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -127,6 +128,9 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
+
+    /// <summary>Discord webhooks saved on Connections > Discord, for the Post to Discord step.</summary>
+    public Tools.DiscordWebhooks Discord { get; }
     public ObsControl Meld { get; } = new();
     public ObsControl Obs { get; } = new();
     public SoundControl Sound { get; } = new();
@@ -227,6 +231,42 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var r in changed) Store.Save(r);
         if (changed.Count > 0) Activity.Info("ai", $"Renamed the personality {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
         return changed.Count;
+    }
+
+    /// <summary>Adds or changes a Discord webhook. A new name is changed in every Post to Discord step too.</summary>
+    public int SaveWebhook(string? current, string name, string url)
+    {
+        Discord.Save(current, name, url);
+        name = name.Trim();
+        if (current is null || current.Equals(name, StringComparison.Ordinal)) return 0;
+        var changed = new List<Recipe>();
+        foreach (var r in Runtime.Recipes)
+        {
+            var hit = false;
+            foreach (var s in WebhookSteps(r.Steps).Where(s => (s.Arg("webhook")?.Trim() ?? "").Equals(current, StringComparison.OrdinalIgnoreCase)))
+            {
+                s.Args["webhook"] = name;
+                hit = true;
+            }
+            if (hit) changed.Add(r);
+        }
+        foreach (var r in changed) Store.Save(r);
+        if (changed.Count > 0) Activity.Info("discord", $"Renamed the Discord webhook {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
+        return changed.Count;
+    }
+
+    /// <summary>How many Post to Discord steps use this webhook.</summary>
+    public int WebhookUses(string name) =>
+        Runtime.Recipes.Sum(r => WebhookSteps(r.Steps).Count(s => (s.Arg("webhook")?.Trim() ?? "").Equals(name, StringComparison.OrdinalIgnoreCase)));
+
+    static IEnumerable<Step> WebhookSteps(IEnumerable<Step> steps)
+    {
+        foreach (var s in steps)
+        {
+            if (s.Kind.Equals("discord.send", StringComparison.OrdinalIgnoreCase)) yield return s;
+            foreach (var inner in new[] { s.Then, s.Else, s.Steps }.OfType<List<Step>>())
+                foreach (var x in WebhookSteps(inner)) yield return x;
+        }
     }
 
     /// <summary>How many AI steps use this personality, counting AI reply steps that leave it on the default.</summary>
