@@ -226,7 +226,7 @@ IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set
 - **Joysticktv (29 in the docs):** channel, chat, moderation, tip goals, tip menus, users. Counted separately below, lowest priority.
 - **PolyPop (1):** Trigger Alert.
 - **Settings (4):** Pick Color, Reset Credits, Reset First Words (Cuetra can reset First Words on its page, no step), Set Voice Control Input.
-- **Speaker.bot (7):** Activate VoiceGate Profile, Clear Pending, Set Enabled, Set Paused, Speak, Speak (UDP), Stop Speaking.
+- **Speaker.bot (7):** Activate VoiceGate Profile, Clear Pending, Set Enabled, Set Paused, Speak, Speak (UDP), Stop Speaking. Still No: Cuetra does not talk to Speaker.bot. It reads aloud on its own instead, with the voices installed in Windows: `tts.speak` (voice, speed, volume, lines queue so none overlap, links read as "link"), `tts.stop` and `tts.voices` (SpeechStepTests). Those are Cuetra extras, so they are not in the totals.
 - **Streamer.bot Decks and Remote (13):** deck items and pages (10), Send Remote Signal, Send Remote Trigger, Wait For Remote Signal. Cuetra's answer to Remote is the two-PC design in PLAN.md section 4.
 
 ## Triggers
@@ -293,7 +293,7 @@ Most used first. Each batch ships with tests and updates the counts above.
 1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes. Credits. Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
-4. **Integrations and inputs.** Text to speech, VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
+4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
 5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.
 
 Doing it better is part of each batch: name pickers that read from the connected app, a Test button on every step, and plain-words errors with a Fix button (PLAN.md section 5).

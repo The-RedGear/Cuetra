@@ -313,6 +313,9 @@ public static class Catalog
         ("meld.record", "Streaming apps", "Meld Studio"),
 
         ("sound.play", "Sound and overlays", null),
+        ("tts.speak", "Sound and overlays", null),
+        ("tts.stop", "Sound and overlays", null),
+        ("tts.voices", "Sound and overlays", null),
         ("sound.folder", "Sound and overlays", null),
         ("sound.stop", "Sound and overlays", null),
         ("sound.keyword", "Sound and overlays", null),
@@ -804,6 +807,7 @@ public static class Catalog
     }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))

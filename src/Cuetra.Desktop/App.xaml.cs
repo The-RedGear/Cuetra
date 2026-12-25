@@ -47,6 +47,11 @@ public partial class App : Application
 
         var sound = new DesktopSound(Dispatcher, message => host.Activity.Error("Sound", message));
         host.Sound.Execute = sound.ExecuteAsync;
+        var speech = new WindowsSpeech(message => host.Activity.Error("Sound", message));
+        host.Speech.Speak = speech.SpeakAsync;
+        host.Speech.Stop = speech.Stop;
+        host.Speech.Voices = speech.Voices;
+        Dispatcher.ShutdownStarted += (_, _) => speech.Dispose();
         host.Keyboard.Send = WindowsKeyboard.PressAsync;
         var notifications = new WindowsNotifications(Dispatcher);
         host.Notifications.Show = notifications.ShowAsync;
