@@ -36,7 +36,7 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.Folder = Paths.Overlays;
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, twitch: Twitch, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -136,6 +136,8 @@ public sealed class ShowHost : IAsyncDisposable
     public SoundControl Sound { get; } = new();
     /// <summary>Press keys. The desktop app sets how keys are sent.</summary>
     public KeyboardControl Keyboard { get; } = new();
+    /// <summary>Show notification. The desktop app sets how they are shown.</summary>
+    public NotifyControl Notifications { get; } = new();
     public ObsControl Streamlabs { get; } = new();
     /// <summary>Set by Cuetra.Twitch while the streamer is signed in: runs the Twitch steps.</summary>
     public TwitchControl Twitch { get; } = new();

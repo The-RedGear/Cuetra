@@ -45,6 +45,9 @@ public partial class App : Application
         var sound = new DesktopSound(Dispatcher, message => host.Activity.Error("Sound", message));
         host.Sound.Execute = sound.ExecuteAsync;
         host.Keyboard.Send = WindowsKeyboard.PressAsync;
+        var notifications = new WindowsNotifications(Dispatcher);
+        host.Notifications.Show = notifications.ShowAsync;
+        Dispatcher.ShutdownStarted += (_, _) => notifications.Dispose();
         Dispatcher.ShutdownStarted += (_, _) => sound.Stop();
         _session = new AppSession(host);
         _services = new WpfShellServices(Dispatcher);

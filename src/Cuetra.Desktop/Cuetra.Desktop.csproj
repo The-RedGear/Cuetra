@@ -3,6 +3,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Windows Forms only for NotifyIcon, which shows Show notification as a Windows notification
+         without a package. Its global usings are removed so WPF names stay unambiguous. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Cuetra</AssemblyName>
     <RootNamespace>Cuetra.Desktop</RootNamespace>
     <!-- Lets the solution build on non-Windows machines (CI); the app itself only runs on Windows. -->
@@ -17,6 +20,10 @@
   <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
     <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Cuetra.Core\Cuetra.Core.csproj" />
