@@ -11,6 +11,9 @@ public static class RecipeStates
     public const string On = "On", Off = "Off";
     public const string Flip = "flip", Next = "next", Previous = "previous", TurnOn = "on", TurnOff = "off";
 
+    /// <summary>Router: pick the case by its value. Any other Does names the case to run.</summary>
+    public const string Route = "route";
+
     /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
     public const string DoVariable = "stateDo";
 
@@ -30,6 +33,39 @@ public static class RecipeStates
         ? Array.Empty<string>()
         : t.OnlyIn.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>What one state is called for this type, like stage or case.</summary>
+    public static string Noun(RecipeType t) => t switch
+    {
+        RecipeType.Stages => "stage",
+        RecipeType.Router => "case",
+        _ => "state",
+    };
+
+    /// <summary>The fewest states a type can have.</summary>
+    public static int MinStates(RecipeType t) => t is RecipeType.Router ? 1 : 2;
+
+    /// <summary>Types whose states the streamer adds, names, moves and deletes (everything but the on/off kinds).</summary>
+    public static bool CanAddStates(RecipeType t) => t != RecipeType.Normal && !IsOnOff(t);
+
+    /// <summary>Router: does this case take this value?</summary>
+    public static bool Matches(RecipeState state, string value)
+    {
+        var items = (string.IsNullOrWhiteSpace(state.Match) ? state.Name : state.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var v = value.Trim();
+        foreach (var item in items)
+        {
+            if (item == "*") return true;
+            if (item.Equals(v, StringComparison.OrdinalIgnoreCase)) return true;
+            var dash = item.IndexOf('-', 1);
+            if (dash > 0
+                && double.TryParse(item[..dash], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lo)
+                && double.TryParse(item[(dash + 1)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hi)
+                && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                && n >= Math.Min(lo, hi) && n <= Math.Max(lo, hi)) return true;
+        }
+        return false;
+    }
+
     /// <summary>Switch, Hold and Momentary: On is state 1, Off is state 2.</summary>
     public static bool IsOnOff(RecipeType t) => t is RecipeType.Switch or RecipeType.Hold or RecipeType.Momentary;
 
@@ -40,6 +76,7 @@ public static class RecipeStates
         RecipeType.Hold => "Hold",
         RecipeType.Momentary => "Momentary",
         RecipeType.Stages => "Stages",
+        RecipeType.Router => "Router",
         _ => "Normal",
     };
 
@@ -49,6 +86,7 @@ public static class RecipeStates
         RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
         RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
         RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        RecipeType.Router => "One recipe, many cases. Each run looks at a value, like the reward name or what was typed after the command, and runs the case that matches.",
         RecipeType.Stages => "Named stages, like Intro, Game and Outro. A trigger can work only in some stages, and a stage can move on by itself after a while.",
         _ => "Runs its steps every time a trigger fires.",
     };
@@ -79,19 +117,21 @@ public static class RecipeStates
         }
         else
         {
-            while (states.Count < 2) states.Add(new RecipeState());
+            while (states.Count < MinStates(r.Type)) states.Add(new RecipeState());
             for (var i = 0; i < states.Count; i++)
                 if (string.IsNullOrWhiteSpace(states[i].Name))
-                    states[i].Name = UniqueName(states, $"State {i + 1}");
+                    states[i].Name = UniqueName(states, $"{char.ToUpperInvariant(Noun(r.Type)[0])}{Noun(r.Type)[1..]} {i + 1}");
         }
         foreach (var s in states)
         {
             s.Steps ??= new List<Step>();
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
+            if (r.Type != RecipeType.Router) s.Match = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
         if (r.HoldSeconds < 1) r.HoldSeconds = 60;
+        if (r.Type == RecipeType.Router && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
     }
 
     static string UniqueName(List<RecipeState> states, string wanted)
@@ -105,7 +145,7 @@ public static class RecipeStates
     public static IEnumerable<string> Problems(Recipe r)
     {
         if (r.Type == RecipeType.Normal) yield break;
-        if (r.States is not { } s || s.Count < 2) { yield return $"{Title(r.Type)} recipes need at least two states."; yield break; }
+        if (r.States is not { } s || s.Count < MinStates(r.Type)) { yield return MinStates(r.Type) == 1 ? $"{Title(r.Type)} recipes need at least one case." : $"{Title(r.Type)} recipes need at least two states."; yield break; }
         if (IsOnOff(r.Type) && s.Count != 2) yield return $"{Title(r.Type)} recipes have exactly two states, On and Off.";
         foreach (var dup in s.GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
@@ -132,18 +172,19 @@ public static class RecipeStates
     {
         RecipeType.Switch => Flip,
         RecipeType.Cycle or RecipeType.Stages => Next,
+        RecipeType.Router => Route,
         _ => TurnOn,
     };
 
     /// <summary>What triggers of this recipe can be set to do, as stored values with a label.</summary>
     public static IReadOnlyList<(string Value, string Label)> DoesChoices(Recipe r) => r.Type switch
     {
-        RecipeType.Normal => Array.Empty<(string, string)>(),
+        RecipeType.Normal or RecipeType.Router => Array.Empty<(string, string)>(),
         RecipeType.Cycle or RecipeType.Stages => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
 
-    static bool IsKnownDoes(Recipe r, string does) =>
+    static bool IsKnownDoes(Recipe r, string does) => (r.Type == RecipeType.Router && (does.Trim().Equals(Route, StringComparison.OrdinalIgnoreCase) || (r.States ?? new()).Any(s => s.Name.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
         DoesChoices(r).Any(c => c.Value.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase))
         || (IsOnOff(r.Type) && (does.Trim().Equals(On, StringComparison.OrdinalIgnoreCase) || does.Trim().Equals(Off, StringComparison.OrdinalIgnoreCase)))
         || (IsOrdered(r.Type) && does.Trim().Equals(Flip, StringComparison.OrdinalIgnoreCase));

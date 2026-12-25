@@ -107,4 +107,60 @@ public class RecipeTypeTests
         Assert.Null(cycle.States![1].AfterSeconds);
         Assert.Equal("Intro, Game", cycle.Triggers[1].OnlyIn);
     }
+
+    static Recipe Sfx() => new()
+    {
+        Id = "sfx", Name = "Sounds", Type = RecipeType.Router, RouteOn = "%input0%",
+        Triggers = { Cmd("!sfx") },
+        States = new()
+        {
+            new() { Name = "Airhorn", Steps = { Say("HONK %case% %caseNumber%") } },
+            new() { Name = "Dice", Match = "1-3, low", Steps = { Say("low roll %route%") } },
+            new() { Name = "Else", Match = "*", Steps = { Say("no sound called %route%") } },
+        },
+    };
+
+    [Fact]
+    public async Task A_router_runs_the_first_case_that_takes_the_value()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using var host = await Start(d, chat, Sfx());
+        Assert.Equal(new[] { "HONK Airhorn 1", "low roll 2", "low roll LOW", "no sound called 7" },
+            await Type(host, chat, "!sfx airhorn", "!sfx 2", "!sfx LOW", "!sfx 7"));
+        // A router remembers nothing.
+        Assert.Null(host.Runtime.StateBook.NameOf(host.Runtime.Find("sfx")!));
+
+        // Without a catch-all, an unknown value runs nothing and Activity says so.
+        var strict = Sfx();
+        strict.States!.RemoveAt(2);
+        host.Store.Save(strict);
+        host.ReloadRecipes();
+        Assert.Empty(await Type(host, chat, "!sfx kazoo"));
+        Assert.True(Make.HasActivity(host.Activity, "no case takes \"kazoo\""));
+
+        // Test and Set state can name a case directly.
+        Assert.True((await host.Runtime.SetStateAsync("sfx", "Dice", simulated: true)).Success);
+        Assert.False((await host.Runtime.SetStateAsync("sfx", "Kazoo")).Success);
+    }
+
+    [Fact]
+    public void Router_values_match_names_lists_ranges_and_anything()
+    {
+        Assert.True(RecipeStates.Matches(new RecipeState { Name = "Hydrate" }, " hydrate "));
+        Assert.True(RecipeStates.Matches(new RecipeState { Name = "x", Match = "10-20" }, "15.5"));
+        Assert.False(RecipeStates.Matches(new RecipeState { Name = "x", Match = "10-20" }, "21"));
+        Assert.True(RecipeStates.Matches(new RecipeState { Name = "x", Match = "-5-0" }, "-3"));
+        Assert.False(RecipeStates.Matches(new RecipeState { Name = "x", Match = "a, b" }, "c"));
+        Assert.True(RecipeStates.Matches(new RecipeState { Name = "x", Match = "a, *" }, "c"));
+
+        var r = new Recipe { Name = "R", Type = RecipeType.Router };
+        RecipeStates.Normalize(r);
+        Assert.Equal("%input0%", r.RouteOn);
+        Assert.Equal(new[] { "Case 1" }, r.States!.Select(s => s.Name));
+        Assert.Empty(RecipeStates.Problems(r));
+        r.Triggers.Add(Cmd("!x", onlyIn: "Case 1"));
+        RecipeStates.Normalize(r);
+        Assert.Null(r.Triggers[0].OnlyIn);
+    }
 }

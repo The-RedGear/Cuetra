@@ -35,6 +35,9 @@ public sealed class Recipe
 
     /// <summary>Hold: what turning it on again does while it is already on.</summary>
     public HoldAgain HoldAgain { get; set; } = HoldAgain.Restart;
+
+    /// <summary>Router: the value that picks a case, with %variables%, like %rewardName% or %input0%.</summary>
+    public string? RouteOn { get; set; }
     public Cooldown? Cooldown { get; set; }
 
     /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
@@ -88,6 +91,8 @@ public enum RecipeType
     Momentary,
     /// <summary>A general state machine: named stages, triggers that only work in some stages, and stages that move on by themselves.</summary>
     Stages,
+    /// <summary>Each run picks one case by a value, like the reward name, and runs that case's steps. Remembers nothing.</summary>
+    Router,
 }
 
 /// <summary>Hold: turning it on while it is already on.</summary>
@@ -112,6 +117,12 @@ public sealed class RecipeState
 
     /// <summary>Stages: where it moves on to by itself. Empty means the next stage.</summary>
     public string? Then { get; set; }
+
+    /// <summary>
+    /// Router: the values this case runs for, separated by commas. A number range like 1-5 matches
+    /// numbers in it, * matches anything. Empty means the case's own name.
+    /// </summary>
+    public string? Match { get; set; }
 }
 
 /// <summary>

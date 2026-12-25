@@ -39,14 +39,14 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public int TriggerCount => Recipe.Triggers.Count;
 
     /// <summary>Switch, cycle, hold and momentary recipes show their state as a pill; clicking it flips it.</summary>
-    public bool HasState => RecipeStates.HasStates(Recipe);
+    public bool HasState => _page.StateOf(Recipe) is not null;
     public string StateText => _page.StateOf(Recipe) ?? "";
     public bool IsOn => RecipeStates.IsOnOff(Recipe.Type) && StateText == RecipeStates.On;
     public string StateTip => RecipeStates.IsOnOff(Recipe.Type)
         ? $"{RecipeStates.Title(Recipe.Type)} recipe, {StateText.ToLowerInvariant()}. Click to turn it {(IsOn ? "off" : "on")}: its steps run for real."
-        : $"Cycle recipe, now {StateText}. Click to go to the next state: its steps run for real.";
+        : $"{RecipeStates.Title(Recipe.Type)} recipe, now {StateText}. Click to go to the next {RecipesViewModel.StateWord(Recipe.Type)}: its steps run for real.";
     public RelayCommand FlipState => new(() => _page.FlipState(this));
-    internal void RaiseState() { Raise(nameof(StateText)); Raise(nameof(IsOn)); Raise(nameof(StateTip)); }
+    internal void RaiseState() { Raise(nameof(StateText)); Raise(nameof(IsOn)); Raise(nameof(StateTip)); Raise(nameof(HasState)); }
 
     /// <summary>The first trigger in words, like "!hello" or "raid".</summary>
     public string TriggerSummary => Recipe.Triggers.Count switch
@@ -555,6 +555,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             {
                 RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
                 RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",
                 RecipeType.Momentary => $"Added {made.Name}. It starts turned off. Add a start trigger, like Hype Train Starts: its end trigger comes with it.",
                 _ => $"Added {made.Name}. It starts turned off. Give Turning on and Turning off their steps, then add a trigger: right-click it to pick what it does.",
@@ -1121,6 +1122,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _type = (int)recipe.Type;
         _holdSeconds = recipe.HoldSeconds.ToString(CultureInfo.InvariantCulture);
         _holdAgain = (int)recipe.HoldAgain;
+        _routeOn = recipe.RouteOn ?? "%input0%";
         Groups = groups;
         Queues = queues;
         LoadIcons();
@@ -1149,10 +1151,14 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public int TypeIndex
     {
         get => _type;
-        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); } }
+        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); } }
     }
     public string TypeHelp => RecipeStates.Describe((RecipeType)_type);
     public bool IsHold => (RecipeType)_type == RecipeType.Hold;
+    public bool IsRouter => (RecipeType)_type == RecipeType.Router;
+    /// <summary>Router: the value that picks the case, with %variables%.</summary>
+    public string RouteOn { get => _routeOn; set => Set(ref _routeOn, value); }
+    string _routeOn = "";
     public string HoldSeconds { get => _holdSeconds; set => Set(ref _holdSeconds, value); }
     public IReadOnlyList<string> HoldAgainChoices { get; } = new[] { "Start the time again", "Add the time", "Change nothing" };
     public int HoldAgainIndex { get => _holdAgain; set => Set(ref _holdAgain, value); }
@@ -1184,6 +1190,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         if (type == RecipeType.Hold && (!int.TryParse(HoldSeconds.Trim(), out hold) || hold < 1 || hold > 86400))
         { Error = "Turns off after must be a whole number of seconds, from 1 to 86400 (24 hours)."; return false; }
         if (TypeChangeProblem(type) is { } typeProblem) { Error = typeProblem; return false; }
+        if (type == RecipeType.Router && string.IsNullOrWhiteSpace(RouteOn)) { Error = "Route on needs a value to look at, like %rewardName% or %input0%."; return false; }
 
         var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
         _recipe.Name = Name.Trim();
@@ -1208,6 +1215,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         }
         _recipe.HoldSeconds = hold;
         _recipe.HoldAgain = (HoldAgain)Math.Clamp(HoldAgainIndex, 0, 2);
+        _recipe.RouteOn = type == RecipeType.Router ? RouteOn.Trim() : null;
         try
         {
             _store.Save(_recipe);

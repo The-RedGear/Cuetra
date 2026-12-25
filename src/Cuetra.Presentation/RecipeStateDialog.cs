@@ -24,7 +24,16 @@ public sealed class StateSettingsDialog : DialogViewModel
         ThenChoices = new[] { "The next stage" }.Concat(recipe.States.Select(s => s.Name)).ToList();
         _then = string.IsNullOrWhiteSpace(state.Then) ? 0 : 1 + recipe.States.FindIndex(s => s.Name.Equals(state.Then.Trim(), StringComparison.OrdinalIgnoreCase));
         if (_then < 0) _then = 0;
+        _match = state.Match ?? "";
     }
+
+    string _match;
+
+    public bool IsCase => _recipe.Type == RecipeType.Router;
+    /// <summary>Router: the values this case runs for. Empty means its own name.</summary>
+    public string Match { get => _match; set => Set(ref _match, value); }
+    public string MatchHint => $"Separate values with commas. 1-5 matches numbers from 1 to 5, * matches anything. Empty: runs when {_recipe.RouteOn} is this case's name.";
+    public string? MatchValue { get; private set; }
 
     public string Noun => RecipesViewModel.StateWord(_recipe.Type);
     public override string Title => $"{char.ToUpperInvariant(Noun[0])}{Noun[1..]} settings";
@@ -47,6 +56,7 @@ public sealed class StateSettingsDialog : DialogViewModel
         Error = RecipesViewModel.StateNameProblem(name, _recipe.States!.Where((_, i) => i != _index).Select(s => s.Name));
         if (Error is not null) return false;
         Name = name;
+        if (IsCase) MatchValue = string.IsNullOrWhiteSpace(Match) ? null : string.Join(", ", Match.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (IsStage && MovesOn)
         {
             if (!int.TryParse(AfterSeconds.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var after) || after < 1 || after > 86400)

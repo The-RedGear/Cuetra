@@ -232,3 +232,45 @@ public class RecipeTypeNewMenuTests
         }
     }
 }
+
+public class RecipeRouterEditorTests
+{
+    [Fact]
+    public async Task Router_cases_get_values_from_Settings_and_route_on_from_Edit_recipe()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "rewards", Name = "Rewards", Type = RecipeType.Router, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!r" } } };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "rewards");
+            Assert.False(page.HasDoes);
+            Assert.False(page.Items.Single(x => x.Id == "rewards").HasState);
+            Assert.True(page.CanAddState);
+            Assert.False(page.StateTabs[0].BuildMenu().Single(m => m.Header == "Delete").Command!.CanExecute(null));
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (RecipeEditorDialog)dlg;
+                Assert.True(e.IsRouter);
+                e.RouteOn = " ";
+                e.Ok.Execute(null);
+                Assert.False(e.Accepted);
+                e.RouteOn = "%rewardName%";
+                e.Ok.Execute(null);
+            });
+            page.Edit.Execute(null);
+            Assert.Equal("%rewardName%", session.Host.Runtime.Find("rewards")!.RouteOn);
+
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; Assert.True(s.IsCase); s.Name = "Water"; s.Match = "hydrate ,drink water"; s.Ok.Execute(null); });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            var saved = session.Host.Runtime.Find("rewards")!;
+            Assert.Equal("hydrate, drink water", saved.States![0].Match);
+            Assert.Equal("Runs when %rewardName% is hydrate or drink water. The first case that matches wins. Right-click the tab > Settings to change it.", page.StateNote);
+            Assert.Empty(page.Triggers.Single().BuildMenu().Where(m => m.Header is "Does" or "Only works in"));
+        }
+    }
+}

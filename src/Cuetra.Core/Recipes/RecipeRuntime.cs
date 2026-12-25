@@ -481,6 +481,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once). A recipe with states runs its new state's steps.</summary>
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
+        if (recipe.Type == RecipeType.Router)
+        {
+            if (PickCase(recipe, ctx) is not { } chosen) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, chosen, ctx).ConfigureAwait(false);
+        }
         if (RecipeStates.HasStates(recipe))
         {
             if (EnterState(recipe, ctx) is not { } entered) return StepOutcome.Continue;
@@ -721,6 +726,37 @@ public sealed class RecipeRuntime : IAsyncDisposable
             : recipe.Type == RecipeType.Stages && states[to].AfterSeconds is { } after ? $", moves on to {MoveOnTarget(recipe, to)} in {ToolDuration(after)}" : "";
         Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change)." : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
         return states[to].Steps;
+    }
+
+    /// <summary>
+    /// Router: the case whose values match %routeOn%, or the case Test or Set state named. Null, with
+    /// an Activity line, when no case takes the value.
+    /// </summary>
+    List<Step>? PickCase(Recipe recipe, RunContext ctx)
+    {
+        var cases = recipe.States;
+        if (cases is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a router with no cases. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        var value = string.IsNullOrWhiteSpace(recipe.RouteOn)
+            ? throw new StepException($"{recipe.Name} has nothing to route on. Edit recipe > Route on, like %rewardName%.")
+            : ctx.Render(recipe.RouteOn);
+        int pick;
+        if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.Route, StringComparison.OrdinalIgnoreCase))
+        {
+            pick = cases.FindIndex(c => c.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+            if (pick < 0) throw new StepException($"{recipe.Name} has no case \"{does}\". Its cases are {string.Join(", ", cases.Select(c => c.Name))}.");
+        }
+        else pick = cases.FindIndex(c => RecipeStates.Matches(c, value));
+        ctx.Vars["route"] = value;
+        if (pick < 0)
+        {
+            Activity.Info("recipe", $"{recipe.Name}: no case takes \"{value}\", so nothing ran. Add a case for it, or one that matches * for anything else.", ctx.RunId, simulated: ctx.Simulated);
+            return null;
+        }
+        ctx.Vars["case"] = cases[pick].Name;
+        ctx.Vars["caseNumber"] = pick + 1;
+        Activity.Info("recipe", $"{recipe.Name}: \"{value}\" goes to {cases[pick].Name}.", ctx.RunId, simulated: ctx.Simulated);
+        return cases[pick].Steps;
     }
 
     static void SetStateVars(RunContext ctx, Recipe recipe, int from, int to)

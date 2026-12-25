@@ -189,6 +189,8 @@ sealed class StateIfStep(ShowSwitches? switches) : IStepHandler
         var recipe = SwitchSteps.Need(switches, title).FindRecipe(ctx.RequireArg(step, "recipe"), title);
         if (!RecipeStates.HasStates(recipe))
             throw new StepException($"{title}: {recipe.Name} is a normal recipe, so it has no state. Use If recipe is on to check its switch on the Recipes page.");
+        if (!RecipeStates.RemembersState(recipe.Type))
+            throw new StepException($"{title}: {recipe.Name} is a {RecipeStates.Title(recipe.Type).ToLowerInvariant()} recipe, which does not stay in a state between runs.");
         var want = ctx.RequireArg(step, "state").Trim();
         if (!recipe.States!.Any(s => s.Name.Equals(want, StringComparison.OrdinalIgnoreCase)))
             throw new StepException($"{title}: {recipe.Name} has no state \"{want}\". Its states are {string.Join(", ", recipe.States!.Select(s => s.Name))}.");

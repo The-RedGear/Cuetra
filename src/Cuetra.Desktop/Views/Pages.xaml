@@ -782,7 +782,7 @@
                                         <DataGridTextColumn Header="Criteria" Binding="{Binding Criteria}" Width="*" />
                                         <!-- Switch, cycle, hold and momentary recipes: what this trigger does. Right-click to change it. -->
                                         <DataGridTextColumn Header="Does" Binding="{Binding Does}" Width="110"
-                                                            Visibility="{Binding Data.HasStates, Source={StaticResource RecipesProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                            Visibility="{Binding Data.HasDoes, Source={StaticResource RecipesProxy}, Converter={StaticResource BoolToVisible}}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </DockPanel>
@@ -2510,6 +2510,11 @@
         <StackPanel>
             <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" />
+            <StackPanel Visibility="{Binding IsCase, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
+                <TextBlock Text="Runs when the value is" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Match, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Runs when the value is" />
+                <TextBlock Text="{Binding MatchHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
             <StackPanel Visibility="{Binding IsStage, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="Moves on by itself after" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
                 <DockPanel>
@@ -2797,6 +2802,11 @@
             <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <ComboBox ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" MinWidth="200" MinHeight="34" AutomationProperties.Name="Type" />
             <TextBlock Text="{Binding TypeHelp}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,2,0,12" />
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRouter, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Route on" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBox Text="{Binding RouteOn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Route on" />
+                <TextBlock Text="The value that picks a case, with %variables%: %rewardName% for channel point rewards, %input0% for the word after a command." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
             <Grid Margin="0,0,0,12" Visibility="{Binding IsHold, Converter={StaticResource BoolToVisible}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
