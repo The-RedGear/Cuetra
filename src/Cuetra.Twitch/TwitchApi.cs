@@ -48,6 +48,14 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.followers"] = "moderator:read:followers",
         ["twitch.follow-age"] = "moderator:read:followers",
         ["twitch.subscribers"] = "channel:read:subscriptions",
+        ["twitch.poll-create"] = "channel:manage:polls",
+        ["twitch.poll-end"] = "channel:manage:polls",
+        ["twitch.poll-get"] = "channel:manage:polls",
+        ["twitch.prediction-create"] = "channel:manage:predictions",
+        ["twitch.prediction-lock"] = "channel:manage:predictions",
+        ["twitch.prediction-resolve"] = "channel:manage:predictions",
+        ["twitch.prediction-cancel"] = "channel:manage:predictions",
+        ["twitch.prediction-get"] = "channel:manage:predictions",
         // The Rewards page: make, change and delete Channel Point rewards, and mark redemptions done or refunded.
         [RewardsScopeKey] = RewardsScope,
     };
@@ -224,6 +232,62 @@ public sealed class TwitchApi : ITwitchRewards
                     ["targetProfileImage"] = Str(user.Raw, "profile_image_url"), ["targetGame"] = Str(channel, "game_name"), ["targetTitle"] = Str(channel, "title"),
                 };
             }
+            case "twitch.poll-create":
+            {
+                var title = Limit(a["title"], 60, "Start poll", "The question");
+                var choices = List(a["choices"], 2, 5, 25, "Start poll", "choices");
+                var seconds = int.Parse(a["seconds"]);
+                if (seconds is < 15 or > 1800) throw new StepException("Start poll: a poll is open for 15 to 1800 seconds.");
+                var body = new Dictionary<string, object?> { ["broadcaster_id"] = me.UserId, ["title"] = title, ["choices"] = choices.Select(c => new { title = c }).ToArray(), ["duration"] = seconds };
+                if (a.TryGetValue("points", out var p))
+                {
+                    var points = long.Parse(p);
+                    if (points is < 1 or > 1000000) throw new StepException("Start poll: extra votes cost 1 to 1000000 Channel Points.");
+                    body["channel_points_voting_enabled"] = true;
+                    body["channel_points_per_vote"] = points;
+                }
+                var poll = First(await Send(HttpMethod.Post, "polls", body, ct));
+                return new Dictionary<string, string> { ["pollId"] = Str(poll, "id") };
+            }
+            case "twitch.poll-end":
+            {
+                var poll = First(await Send(HttpMethod.Get, $"polls?broadcaster_id={id}&first=1", null, ct));
+                if (Str(poll, "status") != "ACTIVE") throw new StepException("End poll: no poll is open right now.");
+                await Send(HttpMethod.Patch, "polls", new { broadcaster_id = me.UserId, id = Str(poll, "id"), status = a["show"] == "hide" ? "ARCHIVED" : "TERMINATED" }, ct);
+                return PollVars(poll);
+            }
+            case "twitch.poll-get":
+                return PollVars(First(await Send(HttpMethod.Get, $"polls?broadcaster_id={id}&first=1", null, ct)));
+            case "twitch.prediction-create":
+            {
+                var title = Limit(a["title"], 45, "Start prediction", "The question");
+                var outcomes = List(a["outcomes"], 2, 10, 25, "Start prediction", "outcomes");
+                var seconds = int.Parse(a["seconds"]);
+                if (seconds is < 30 or > 1800) throw new StepException("Start prediction: betting stays open for 30 to 1800 seconds.");
+                var made = First(await Send(HttpMethod.Post, "predictions",
+                    new { broadcaster_id = me.UserId, title, outcomes = outcomes.Select(o => new { title = o }).ToArray(), prediction_window = seconds }, ct));
+                return new Dictionary<string, string> { ["predictionId"] = Str(made, "id") };
+            }
+            case "twitch.prediction-lock":
+            case "twitch.prediction-resolve":
+            case "twitch.prediction-cancel":
+            {
+                var prediction = First(await Send(HttpMethod.Get, $"predictions?broadcaster_id={id}&first=1", null, ct));
+                var status = Str(prediction, "status");
+                var what = kind switch { "twitch.prediction-lock" => "Lock prediction", "twitch.prediction-resolve" => "Pick prediction winner", _ => "Cancel prediction" };
+                if (kind == "twitch.prediction-lock" ? status != "ACTIVE" : status is not ("ACTIVE" or "LOCKED"))
+                    throw new StepException(kind == "twitch.prediction-lock" ? $"{what}: no prediction is open for bets right now." : $"{what}: there is no open or locked prediction.");
+                object body = kind switch
+                {
+                    "twitch.prediction-lock" => new { broadcaster_id = me.UserId, id = Str(prediction, "id"), status = "LOCKED" },
+                    "twitch.prediction-cancel" => new { broadcaster_id = me.UserId, id = Str(prediction, "id"), status = "CANCELED" },
+                    _ => new { broadcaster_id = me.UserId, id = Str(prediction, "id"), status = "RESOLVED", winning_outcome_id = Outcome(prediction, a["winner"]) },
+                };
+                var after = First(await Send(HttpMethod.Patch, "predictions", body, ct));
+                return PredictionVars(after.ValueKind == JsonValueKind.Object ? after : prediction);
+            }
+            case "twitch.prediction-get":
+                return PredictionVars(First(await Send(HttpMethod.Get, $"predictions?broadcaster_id={id}&first=1", null, ct)));
             default:
                 throw new StepException($"Cuetra does not know the Twitch step {kind}.");
         }
@@ -245,6 +309,63 @@ public sealed class TwitchApi : ITwitchRewards
                 ? new Dictionary<string, object?> { ["slow_mode"] = true, ["slow_mode_wait_time"] = value ?? 30 }
                 : new Dictionary<string, object?> { ["slow_mode"] = false },
         };
+    }
+
+    static string Limit(string text, int max, string step, string what) =>
+        text.Length <= max ? text : throw new StepException($"{step}: {what} can be {max} characters at most; this is {text.Length}.");
+
+    /// <summary>Choices or outcomes: one per line when there are lines, otherwise separated by commas.</summary>
+    static List<string> List(string text, int min, int max, int length, string step, string what)
+    {
+        var items = text.Split(text.Contains('\n') ? '\n' : ',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (items.Count < min || items.Count > max) throw new StepException($"{step}: give {min} to {max} {what}, separated by commas. There are {items.Count}.");
+        if (items.FirstOrDefault(i => i.Length > length) is { } tooLong) throw new StepException($"{step}: \"{tooLong}\" is longer than {length} characters.");
+        if (items.Distinct(StringComparer.OrdinalIgnoreCase).Count() < items.Count) throw new StepException($"{step}: two {what} have the same name.");
+        return items;
+    }
+
+    static IEnumerable<JsonElement> Array(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : Enumerable.Empty<JsonElement>();
+
+    static long Num(JsonElement e, string name) => long.TryParse(Str(e, name), out var n) ? n : 0;
+
+    static IReadOnlyDictionary<string, string> PollVars(JsonElement poll)
+    {
+        if (poll.ValueKind != JsonValueKind.Object) throw new StepException("Get poll: you have not run a poll yet.");
+        var choices = Array(poll, "choices").Select(c => (Title: Str(c, "title"), Votes: Num(c, "votes"))).ToList();
+        var top = choices.OrderByDescending(c => c.Votes).FirstOrDefault();
+        var tie = choices.Count(c => c.Votes == top.Votes) > 1;
+        return new Dictionary<string, string>
+        {
+            ["pollId"] = Str(poll, "id"), ["pollTitle"] = Str(poll, "title"), ["pollStatus"] = Str(poll, "status").ToLowerInvariant(),
+            ["pollVotes"] = choices.Sum(c => c.Votes).ToString(), ["pollWinner"] = top.Votes == 0 ? "" : tie ? "tie" : top.Title, ["pollWinnerVotes"] = top.Votes.ToString(),
+            ["pollResults"] = string.Join(", ", choices.Select(c => $"{c.Title}: {c.Votes}")),
+        };
+    }
+
+    static IReadOnlyDictionary<string, string> PredictionVars(JsonElement prediction)
+    {
+        if (prediction.ValueKind != JsonValueKind.Object) throw new StepException("Get prediction: you have not run a prediction yet.");
+        var outcomes = Array(prediction, "outcomes").Select(o => (Id: Str(o, "id"), Title: Str(o, "title"), Points: Num(o, "channel_points"), Users: Num(o, "users"))).ToList();
+        var winner = outcomes.FirstOrDefault(o => o.Id == Str(prediction, "winning_outcome_id"));
+        return new Dictionary<string, string>
+        {
+            ["predictionId"] = Str(prediction, "id"), ["predictionTitle"] = Str(prediction, "title"), ["predictionStatus"] = Str(prediction, "status").ToLowerInvariant(),
+            ["predictionWinner"] = winner.Title ?? "", ["predictionPoints"] = outcomes.Sum(o => o.Points).ToString(), ["predictionUsers"] = outcomes.Sum(o => o.Users).ToString(),
+            ["predictionResults"] = string.Join(", ", outcomes.Select(o => $"{o.Title}: {o.Points} points from {o.Users} {(o.Users == 1 ? "person" : "people")}")),
+        };
+    }
+
+    /// <summary>The winning outcome's id, by its name or its number (1 is the first).</summary>
+    static string Outcome(JsonElement prediction, string winner)
+    {
+        var outcomes = Array(prediction, "outcomes").ToList();
+        var w = winner.Trim();
+        var match = outcomes.FirstOrDefault(o => string.Equals(Str(o, "title"), w, StringComparison.OrdinalIgnoreCase));
+        if (match.ValueKind != JsonValueKind.Object && int.TryParse(w, out var n) && n >= 1 && n <= outcomes.Count) match = outcomes[n - 1];
+        if (match.ValueKind != JsonValueKind.Object)
+            throw new StepException($"Pick prediction winner: \"{w}\" is not one of the outcomes ({string.Join(", ", outcomes.Select(o => Str(o, "title")))}). Use its name or its number.");
+        return Str(match, "id");
     }
 
     sealed record TwitchUser(string Id, string Login, string DisplayName, JsonElement Raw);

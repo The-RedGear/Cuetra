@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 101 | 5 | 315 |
+| Sub-actions (steps) | 421 | 111 | 5 | 305 |
 | Triggers that fire from the real platform | 439 | 149 | | 290 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 3 (Twitch; YouTube: chat and chat events; Discord: Basic Webhook only) | 25 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -99,7 +99,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
 | Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
 
-### Twitch (102): Yes 43, Part 1, No 58
+### Twitch (102): Yes 53, Part 1, No 48
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -136,6 +136,14 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Rewards | Set Cost | `rewards.change` with Twitch price (or points price for Cuetra points). Tests in `RewardTests` and `TwitchRewardsTests` |
 | | Set Enabled, Set Paused | `rewards.change` with turn on, turn off, pause or resume |
 | | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Viewers > Rewards |
+| Polls | Create Poll | `twitch.poll-create`, with extra votes for Channel Points. Tests in `TwitchPollTests` |
+| | Terminate Active Poll, Archive Active Poll | `twitch.poll-end` with Show results or Hide results |
+| | Get Active Poll | `twitch.poll-get`: winner (or tie), votes, results line |
+| Predictions | Create | `twitch.prediction-create` |
+| | Lock | `twitch.prediction-lock` |
+| | Resolve Last, Resolve Last By Title | `twitch.prediction-resolve`, by the outcome's name or number |
+| | Cancel | `twitch.prediction-cancel` (everyone gets their points back) |
+| | Get Active | `twitch.prediction-get`: winner, points, people, results line |
 
 Not yet tried against the real Twitch, only the fake. Streamer.bot imports still turn these sub-actions into note steps; mapping them to the new steps is next.
 
@@ -148,8 +156,6 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
 - **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
 - **Moderation (2):** Add Suspicious Status, Remove Suspicious Status
-- **Polls (4):** Archive Active Poll, Create Poll, Get Active Poll, Terminate Active Poll
-- **Predictions (6):** Cancel, Create, Get Active, Lock, Resolve Last, Resolve Last By Title
 - **Rewards (13):** Configure Rewards, Get Reward Info, Reset Counter, Reset User Counters, Set Background Color, Set Global Cooldown, Set Group Enabled, Set Group Paused, Set Max Per Stream, Set Max Per User Per Stream, Set Prompt, Set Title, Update (the Rewards page edits all of these by hand)
 - **Sub Counter (2):** Get Count, Set Count
 - **Subscribers (1):** Get Latest Subscriber
@@ -259,7 +265,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
-| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). No: polls, predictions, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). Polls and predictions are steps, with their triggers live. No: a polls and predictions page, pyramids, sub counter, emote handlers, a present viewers trigger or the Add Present User step |
 | YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel through your own Google app, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
 | Kick platform | OAuth plus webhooks | No |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
