@@ -111,6 +111,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>Picks the step for recipes set to Random. Replaceable for tests.</summary>
     public Random Rng { get; set; } = Random.Shared;
 
+    /// <summary>Send signal and Wait for signal, between recipes on this PC.</summary>
+    public LocalSignals Signals { get; } = new();
+
     /// <summary>Raised when a queue is paused or resumed.</summary>
     public event Action? QueuesChanged;
 

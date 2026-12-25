@@ -133,6 +133,15 @@ public static class Catalog
         ("event.fire", "Flow", null),
         ("stop", "Flow", null),
         ("log", "Flow", null),
+        ("comment", "Flow", null),
+        ("signal.send", "Flow", null),
+        ("signal.wait", "Flow", null),
+        ("udp.send", "Flow", null),
+        ("command.list", "On and off", null),
+        ("command.group.if", "On and off", null),
+        ("recipe.group.if", "On and off", null),
+        ("step.state", "On and off", null),
+        ("step.weight", "On and off", null),
 
         ("recipe.state", "On and off", null),
         ("recipe.group.state", "On and off", null),
@@ -155,8 +164,11 @@ public static class Catalog
         ("variable.append", "Variables", "Run variables"),
         ("variable.increment", "Variables", "Run variables"),
         ("variable.default", "Variables", "Run variables"),
+        ("input.get", "Variables", "Run variables"),
         ("global.set", "Variables", "Global variables"),
         ("global.add", "Variables", "Global variables"),
+        ("global.get", "Variables", "Global variables"),
+        ("global.clear-temp", "Variables", "Global variables"),
         ("viewer.set", "Variables", "Viewer variables"),
         ("viewer.add", "Variables", "Viewer variables"),
 
@@ -835,6 +847,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))

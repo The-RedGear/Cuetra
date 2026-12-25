@@ -49,6 +49,7 @@ public sealed class StepRegistry
         r.Register(new FileWriteStep(paths));
         r.Register(new FileExistsStep(paths));
         foreach (var h in SwitchSteps.All(switches)) r.Register(h);
+        foreach (var info in CoreStep.Definitions) r.Register(new CoreStep(info, switches));
         foreach (var h in RewardSteps.All(rewards)) r.Register(h);
         return r;
     }

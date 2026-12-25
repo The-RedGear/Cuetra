@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 150 | 5 | 266 |
+| Sub-actions (steps) | 421 | 162 | 3 | 256 |
 | Triggers that fire from the real platform | 439 | 151 | | 288 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 45, Part 4, No 26
+### Core (75): Yes 57, Part 2, No 16
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -42,17 +42,17 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Set Action Queue Blocking State | Yes, `queue.blocking`, until Cuetra closes (the saved setting stays) |
 | | Set Action Queue Pause State | Yes, `queue.state` pause, resume or toggle, and right-click a queue |
 | | Shuffle Actions In Queue | Yes, `queue.shuffle` |
-| Actions | Get Action Group State | No |
+| Actions | Get Action Group State | Yes, `recipe.group.if` (CoreStepTests) |
 | | Get Action State | Yes, `recipe.if` |
 | | Run Action | Yes, `run` |
 | | Set Action Group State | Yes, `recipe.group.state` |
 | | Set Action State | Yes, `recipe.state` (saved, lasts after a restart) |
-| | Set Sub-Action State | No |
-| | Set Sub-Action Weight | No (weights exist for Random recipes; no step) |
+| | Set Sub-Action State | Yes, `step.state` by step number, saved |
+| | Set Sub-Action Weight | Yes, `step.weight`, saved |
 | Arguments | Set Argument | Yes, `set` |
-| Commands | Get Command Group State | No |
+| Commands | Get Command Group State | Yes, `command.group.if` |
 | | Get Command State | Yes, `command.if` |
-| | Get Commands | No |
+| | Get Commands | Yes, `command.list` (%commands%, %commandCount%, by group) |
 | | Set Command Group State | Yes, `command.group.state` |
 | | Set Command State | Yes, `command.state` (by command or alias) |
 | C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 17 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
@@ -64,12 +64,12 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Read Specific Line From File | Yes, `file.read` line number |
 | | Write To File | Yes, `file.write` (add a line, add text, replace) |
 | File Tail | Set File Tail State | No (no file tails at all yet) |
-| Globals | Clear Non-Persisted Globals | No |
-| | Clear Non-Persisted User Globals | No |
-| | Global (Get) | Part (readable in any text as `%global.name%`; no step that copies it into a run variable) |
+| Globals | Clear Non-Persisted Globals | Yes, `global.clear-temp` |
+| | Clear Non-Persisted User Globals | No (Cuetra always remembers viewer variables, so there is nothing temporary to clear yet) |
+| | Global (Get) | Yes, `global.get` with a fallback, and `%global.name%` in any text |
 | | Global (Set) | Yes, `global.set`, `global.add` |
 | Logic | Break | Yes, `stop` |
-| | Get Input | No |
+| | Get Input | Yes, `input.get` with a fallback |
 | | Get Random Number | Yes, `random.integer` |
 | | If/Else | Yes, `if` |
 | | Loop Break | Yes, `loop.break` (LoopStepTests) |
@@ -77,15 +77,15 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Switch | Yes, `switch` with `case` steps inside |
 | | While | Yes, `while` with a safety limit. Cuetra also has `repeat` and `foreach` |
 | MIDI | Control Change, Generic Event, Note On, Sysex Event (4) | No |
-| Misc | Comment | Part (a turned-off note step; no comment step) |
+| Misc | Comment | Yes, `comment` |
 | | Log | Yes, `log` |
 | Network | Fetch URL | Yes, `web.fetch` with any method, headers, a body and a JSON value to pick (FetchStepTests) |
-| | UDP Broadcast | No |
+| | UDP Broadcast | Yes, `udp.send` (one address or 255.255.255.255 for every device) |
 | Points | User (add, remove, get) | Yes, `points.add`, `points.remove`, `points.get`, `points.spend` |
 | | Leaderboards | Yes, `points.top` |
 | | Admin, Bulk, Groups (3) | No |
 | Quotes | Add, Delete, Get, Get Count (4) | No (no quotes at all yet) |
-| Signals | Send Local Signal, Wait For Local Signal (2) | No |
+| Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
 | | Play Sound From Folder | Yes, `sound.folder` (shuffle, random or in order) |
 | | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |

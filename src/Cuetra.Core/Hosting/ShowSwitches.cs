@@ -97,6 +97,37 @@ public sealed class ShowSwitches(ShowHost host)
     public static Func<Trigger, bool> Command(string command) => t => Matches(t, command.Trim());
     public static Func<Trigger, bool> CommandGroup(string group) => t => string.Equals((t.Group ?? "").Trim(), group.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A step by its number: 3 is the third from the top, 2.1 the first inside step 2 (Then before Else).</summary>
+    static Step FindStep(Recipe recipe, string where, string title)
+    {
+        var parts = where.Split('.');
+        List<Step> list = recipe.Steps;
+        Step? found = null;
+        foreach (var part in parts)
+        {
+            if (!int.TryParse(part, out var n) || n < 1 || n > list.Count)
+                throw new StepException($"{title}: {recipe.Name} has no step {where}. Count from 1 at the top; 2.1 is the first step inside step 2.");
+            found = list[n - 1];
+            list = found.Steps ?? found.Then ?? found.Else ?? new();
+        }
+        return found ?? throw new StepException($"{title}: give a step number, like 3.");
+    }
+
+    /// <summary>Turns one step on or off and saves. Returns whether it is on after.</summary>
+    public bool SetStep(Recipe recipe, string where, bool? on, bool simulated, string title)
+    {
+        var copy = Copy(recipe);
+        var target = FindStep(copy, where, title);
+        return Change(new[] { copy }, _ => target.Enabled = on ?? !target.Enabled, simulated)[0];
+    }
+
+    public void SetStepWeight(Recipe recipe, string where, int weight, bool simulated, string title)
+    {
+        var copy = Copy(recipe);
+        var target = FindStep(copy, where, title);
+        Change(new[] { copy }, _ => { target.Weight = weight; return true; }, simulated);
+    }
+
     public bool? CommandIsOn(string command)
     {
         var found = host.Runtime.Recipes.SelectMany(r => Commands(r, Command(command)).Select(t => t.Enabled && r.Enabled)).ToList();
