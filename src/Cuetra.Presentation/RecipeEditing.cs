@@ -37,6 +37,9 @@ public sealed class TriggerItem : IHasMenu
 
     /// <summary>False when Cuetra does not receive this trigger from a real platform yet (it still simulates).</summary>
     public bool Live { get; }
+
+    /// <summary>For recipes with states: what this trigger does, like Flip or Go to BRB. Empty for a normal recipe.</summary>
+    public string Does => _page.DoesText(Trigger);
     public bool Enabled => Trigger.Enabled;
     public string EnabledText => Trigger.Enabled ? "Yes" : "No";
     public RelayCommand EditCommand => new(() => _page.EditTrigger(this));
@@ -190,6 +193,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "recipes.tools" => ToolsMenu(),
         "triggers" => TriggerListMenu(),
         "steps" => StepListMenu(),
+        "states" => CanAddState ? new[] { MenuEntry.Do("Add state", () => AddState!.Execute(null), Glyphs.Add) } : null,
         _ => null,
     };
     SimScenario? _selectedScenario;
@@ -260,7 +264,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             var info = p as StepInfo ?? StepMatches.FirstOrDefault();
             if (info is null || Selected is null) return;
             StepSearch = "";
-            AddStep(info, Selected.Recipe.Steps, Selected.Recipe.Steps.Count);
+            var root = Root(Selected.Recipe);
+            AddStep(info, root, root.Count);
         });
         PickTrigger = new RelayCommand(p =>
         {
@@ -271,6 +276,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         });
         Simulate = new AsyncCommand(SimulateSelectedAsync, ex => _ui.Post(() => LastResult = ex.Message));
         EditScenarios = new RelayCommand(OpenScenarios, () => Selected is not null);
+        InitStates();
     }
 
     // ------------------------------------------------------------------ details
@@ -283,9 +289,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         var keep = _selectedScenario?.Name;
         Scenarios.Clear();
         EditScenarios?.NotifyCanExecuteChanged();
+        ShowStates();
         if (_selected is null) { SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
         foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
-        AddStepRows(_selected.Recipe.Steps, 0);
+        AddStepRows(Root(_selected.Recipe), 0);
         foreach (var sc in _selected.Recipe.Scenarios ?? new()) Scenarios.Add(sc);
         SelectedScenario = Scenarios.FirstOrDefault(x => x.Name == keep) ?? Scenarios.FirstOrDefault(x => x.Enabled) ?? Scenarios.FirstOrDefault();
         Raise(nameof(SimulateSummary));
@@ -341,8 +348,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         if (!item.CanFold) return;
         var key = FoldKey(item);
         if (!_foldedSteps.Remove(key)) _foldedSteps.Add(key);
-        Steps.Clear();
-        if (_selected is not null) AddStepRows(_selected.Recipe.Steps, 0);
+        RefreshSteps();
     }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => null;
@@ -463,6 +469,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
             MenuEntry.Separator,
+        }.Concat(DoesMenu(item)).Concat(new[]
+        {
             MenuEntry.Do("Simulate this trigger", () => _ = SimulateTriggerAsync(item.Trigger), Glyphs.Play),
             MenuEntry.Do("Simulate everything on this trigger", () => _ = SimulateEveryoneAsync(item.Trigger), Glyphs.Play),
             MenuEntry.Separator,
@@ -470,7 +478,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
             MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Copy(item.Trigger))), Glyphs.Copy),
             MenuEntry.Do("Delete", () => ChangeSelected(_ => list.Remove(item.Trigger)), Glyphs.Delete),
-        };
+        }).ToList();
     }
 
     /// <summary>Right-click on empty space in the Triggers list.</summary>
@@ -525,10 +533,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     /// <summary>Right-click on empty space in the Steps list.</summary>
     public IReadOnlyList<MenuEntry> StepListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
     {
-        MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, Selected.Recipe.Steps, Selected.Recipe.Steps.Count))),
+        MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, Root(Selected.Recipe), Root(Selected.Recipe).Count))),
         MenuEntry.Separator,
-        MenuEntry.Do("Turn all on", () => ChangeSelected(r => Walk(r.Steps, s => s.Enabled = true))),
-        MenuEntry.Do("Turn all off", () => ChangeSelected(r => Walk(r.Steps, s => s.Enabled = false))),
+        MenuEntry.Do("Turn all on", () => ChangeSelected(r => Walk(Root(r), s => s.Enabled = true))),
+        MenuEntry.Do("Turn all off", () => ChangeSelected(r => Walk(Root(r), s => s.Enabled = false))),
     };
 
     // ------------------------------------------------------------------ actions
@@ -603,7 +611,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     {
         var recipe = Selected!.Recipe;
         var recipeId = recipe.Id;
-        var path = PathTo(recipe.Steps, into);
+        var state = _stateTab;
+        var path = PathTo(Root(recipe, state), into);
         var at = isNew ? Math.Clamp(index, 0, into.Count) : index;
         var placed = !isNew;
         var saved = false;
@@ -615,7 +624,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             var ok = false;
             Change(row, r =>
             {
-                if (Resolve(r.Steps, path) is not { } list) return;
+                if (Resolve(Root(r, state), path) is not { } list) return;
                 if (placed)
                 {
                     if (at < 0 || at >= list.Count) return;
@@ -695,8 +704,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             if (!dialog.Accepted) return;
             trigger = dialog.Result!;
         }
-        ChangeSelected(r => r.Triggers.Add(trigger));
-        LastResult = $"Added a {info.Title} trigger.";
+        var added = MomentaryPair(info, trigger).ToList();
+        ChangeSelected(r => r.Triggers.AddRange(added));
+        LastResult = added.Count > 1
+            ? $"Added {info.Title}, set to turn it on, and {Catalog.TriggerFor(added[1])?.Title ?? "its end"}, set to turn it off."
+            : $"Added a {info.Title} trigger.";
     }
 
     internal void EditTrigger(TriggerItem item)

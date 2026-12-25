@@ -143,6 +143,8 @@ public static class Catalog
         ("recipe.if", "On and off", null),
         ("command.if", "On and off", null),
         ("queue.if", "On and off", null),
+        ("state.set", "On and off", null),
+        ("state.if", "On and off", null),
 
         ("set", "Variables", "Run variables"),
         ("variable.append", "Variables", "Run variables"),
@@ -479,6 +481,16 @@ public static class Catalog
         new("queue.if", "Recipes", "If queue is paused", "Runs one set of steps when the queue is paused, another when it is running. Sets %queuePaused%.", new ArgSpec[]
         {
             new("queue", "Queue", ArgKind.Text, true),
+        }, StepChildren.ThenElse),
+        new("state.set", "Recipes", "Set state", "Moves a switch, cycle, hold or momentary recipe to a state and runs that state's steps, as part of this run. Sets %state% and %previousState%.", new ArgSpec[]
+        {
+            new("recipe", "Recipe", ArgKind.Recipe, true),
+            new("to", "To", ArgKind.Text, Default: "flip", Help: "flip, on or off for a switch; next, previous or a state's name for a cycle."),
+        }),
+        new("state.if", "Recipes", "If state", "Runs one set of steps when a switch, cycle, hold or momentary recipe is in a state, another when it is not. Sets %recipeState%.", new ArgSpec[]
+        {
+            new("recipe", "Recipe", ArgKind.Recipe, true),
+            new("state", "State", ArgKind.Text, true, "On or Off for a switch, or a cycle state's name."),
         }, StepChildren.ThenElse),
         new("loop.break", "Logic", "Break loop", "Leaves the nearest While, Repeat or For each and carries on after it.", Array.Empty<ArgSpec>()),
         new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),

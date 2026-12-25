@@ -198,8 +198,18 @@ public sealed partial class RecipeStore
 
             if (t.Kind == TriggerKind.Event && string.IsNullOrWhiteSpace(t.Type)) issues.Add($"triggers[{i}]: event trigger needs 'type', for example \"raid\".");
         }
-        if (recipe.Steps.Count == 0) issues.Add("Has no steps.");
-        issues.AddRange(_steps.Validate(recipe.Steps));
+        if (RecipeStates.HasStates(recipe))
+        {
+            RecipeStates.Normalize(recipe);
+            issues.AddRange(RecipeStates.Problems(recipe));
+            if (!recipe.States!.Any(s => s.Steps.Count > 0)) issues.Add("Has no steps in any state.");
+            foreach (var state in recipe.States!) issues.AddRange(_steps.Validate(state.Steps).Select(i => $"{state.Name}: {i}"));
+        }
+        else
+        {
+            if (recipe.Steps.Count == 0) issues.Add("Has no steps.");
+            issues.AddRange(_steps.Validate(recipe.Steps));
+        }
         // A recipe with no triggers is allowed: it runs from the Test button or from another recipe.
         return issues;
     }

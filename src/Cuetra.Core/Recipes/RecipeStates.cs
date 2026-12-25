@@ -1,0 +1,252 @@
+using Cuetra.Core.Storage;
+
+namespace Cuetra.Core.Recipes;
+
+/// <summary>
+/// Rules for recipes with states (switch, cycle, hold, momentary): which states they have, what a
+/// trigger's Does means, and which state comes next.
+/// </summary>
+public static class RecipeStates
+{
+    public const string On = "On", Off = "Off";
+    public const string Flip = "flip", Next = "next", Previous = "previous", TurnOn = "on", TurnOff = "off";
+
+    /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
+    public const string DoVariable = "stateDo";
+
+    public static bool HasStates(Recipe r) => r.Type != RecipeType.Normal;
+
+    /// <summary>Every top-level step: a normal recipe's steps, or the steps of all its states.</summary>
+    public static IEnumerable<Step> TopSteps(Recipe r) => r.States is { Count: > 0 } s && r.Type != RecipeType.Normal ? r.Steps.Concat(s.SelectMany(x => x.Steps)) : r.Steps;
+
+    /// <summary>Switch, Hold and Momentary: On is state 1, Off is state 2.</summary>
+    public static bool IsOnOff(RecipeType t) => t is RecipeType.Switch or RecipeType.Hold or RecipeType.Momentary;
+
+    public static string Title(RecipeType t) => t switch
+    {
+        RecipeType.Switch => "Switch",
+        RecipeType.Cycle => "Cycle",
+        RecipeType.Hold => "Hold",
+        RecipeType.Momentary => "Momentary",
+        _ => "Normal",
+    };
+
+    public static string Describe(RecipeType t) => t switch
+    {
+        RecipeType.Switch => "On or off. Each side has its own steps. Triggers flip it, or always turn it on or off.",
+        RecipeType.Cycle => "Steps through states in order, like scenes, each with its own steps. Triggers go next, back, or to one state.",
+        RecipeType.Hold => "Turns on, then turns itself off after a set time, running the Off steps.",
+        RecipeType.Momentary => "On while something is going on, like a hype train or an ad break. Its start trigger turns it on, the matching end trigger turns it off.",
+        _ => "Runs its steps every time a trigger fires.",
+    };
+
+    /// <summary>
+    /// Makes the states fit the type: On and Off for the on/off types, at least two for a cycle.
+    /// Steps of a normal recipe move into the first state when it becomes one with states, and back again.
+    /// </summary>
+    public static void Normalize(Recipe r)
+    {
+        if (r.Type == RecipeType.Normal)
+        {
+            if (r.States is { Count: > 0 } && r.Steps.Count == 0) r.Steps = r.States[0].Steps;
+            r.States = null;
+            return;
+        }
+        var states = r.States ?? new List<RecipeState>();
+        if (states.Count == 0) states.Add(new RecipeState { Steps = r.Steps });
+        if (r.Steps.Count > 0 && !ReferenceEquals(states[0].Steps, r.Steps) && states[0].Steps.Count == 0) states[0].Steps = r.Steps;
+        r.Steps = new List<Step>();
+        if (IsOnOff(r.Type))
+        {
+            while (states.Count < 2) states.Add(new RecipeState());
+            // A cycle turned into a switch keeps its first two states' steps.
+            if (states.Count > 2) states.RemoveRange(2, states.Count - 2);
+            states[0].Name = On;
+            states[1].Name = Off;
+        }
+        else
+        {
+            while (states.Count < 2) states.Add(new RecipeState());
+            for (var i = 0; i < states.Count; i++)
+                if (string.IsNullOrWhiteSpace(states[i].Name))
+                    states[i].Name = UniqueName(states, $"State {i + 1}");
+        }
+        foreach (var s in states) s.Steps ??= new List<Step>();
+        r.States = states;
+        if (r.HoldSeconds < 1) r.HoldSeconds = 60;
+    }
+
+    static string UniqueName(List<RecipeState> states, string wanted)
+    {
+        var name = wanted;
+        for (var n = 2; states.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{wanted} ({n})";
+        return name;
+    }
+
+    /// <summary>Problems that stop the recipe from saving. Empty when it is fine.</summary>
+    public static IEnumerable<string> Problems(Recipe r)
+    {
+        if (r.Type == RecipeType.Normal) yield break;
+        if (r.States is not { } s || s.Count < 2) { yield return $"{Title(r.Type)} recipes need at least two states."; yield break; }
+        if (IsOnOff(r.Type) && s.Count != 2) yield return $"{Title(r.Type)} recipes have exactly two states, On and Off.";
+        foreach (var dup in s.GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            yield return $"Two states are named \"{dup.Key}\". Each needs its own name.";
+        if (s.Any(x => string.IsNullOrWhiteSpace(x.Name))) yield return "Every state needs a name.";
+        if (r.Type == RecipeType.Hold && (r.HoldSeconds < 1 || r.HoldSeconds > 86400)) yield return "Hold time must be from 1 second to 24 hours.";
+        foreach (var t in r.Triggers)
+            if (!string.IsNullOrWhiteSpace(t.Does) && !IsKnownDoes(r, t.Does))
+                yield return $"A trigger is set to \"{t.Does}\", which is not something a {Title(r.Type).ToLowerInvariant()} recipe can do.";
+    }
+
+    /// <summary>The usual Does for a trigger of this type.</summary>
+    public static string DefaultDoes(RecipeType t) => t switch
+    {
+        RecipeType.Switch => Flip,
+        RecipeType.Cycle => Next,
+        _ => TurnOn,
+    };
+
+    /// <summary>What triggers of this recipe can be set to do, as stored values with a label.</summary>
+    public static IReadOnlyList<(string Value, string Label)> DoesChoices(Recipe r) => r.Type switch
+    {
+        RecipeType.Normal => Array.Empty<(string, string)>(),
+        RecipeType.Cycle => new[] { (Next, "Next"), (Previous, "Back") }.Concat((r.States ?? new()).Select(s => (s.Name, "Go to " + s.Name))).ToList(),
+        _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
+    };
+
+    static bool IsKnownDoes(Recipe r, string does) =>
+        DoesChoices(r).Any(c => c.Value.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase))
+        || (IsOnOff(r.Type) && (does.Trim().Equals(On, StringComparison.OrdinalIgnoreCase) || does.Trim().Equals(Off, StringComparison.OrdinalIgnoreCase)))
+        || (r.Type == RecipeType.Cycle && does.Trim().Equals(Flip, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Which state a run moves to from the current one (-1 when none yet). Throws a readable error
+    /// for something the recipe cannot do.
+    /// </summary>
+    public static int Target(Recipe r, int current, string? does)
+    {
+        var states = r.States!;
+        var d = string.IsNullOrWhiteSpace(does) ? DefaultDoes(r.Type) : does.Trim();
+        if (IsOnOff(r.Type))
+        {
+            var isOn = current == 0;
+            return d.ToLowerInvariant() switch
+            {
+                Flip or Next or Previous => isOn ? 1 : 0,
+                TurnOn => 0,
+                TurnOff => 1,
+                _ => Named(states, d, r),
+            };
+        }
+        return d.ToLowerInvariant() switch
+        {
+            Next or Flip => current < 0 ? 0 : (current + 1) % states.Count,
+            Previous => current <= 0 ? states.Count - 1 : current - 1,
+            _ => Named(states, d, r),
+        };
+    }
+
+    static int Named(List<RecipeState> states, string name, Recipe r)
+    {
+        var i = states.FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return i >= 0 ? i : throw new StepException(IsOnOff(r.Type)
+            ? $"{r.Name} can flip, turn on or turn off, not \"{name}\"."
+            : $"{r.Name} has no state \"{name}\". Its states are {string.Join(", ", states.Select(s => s.Name))}.");
+    }
+
+    /// <summary>Where a trigger that starts something has a partner that ends it, like Hype Train Starts and Hype Train End.</summary>
+    public static TriggerInfo? PartnerOf(TriggerInfo start)
+    {
+        if (start.Type is not { Length: > 0 } type) return null;
+        (string From, string To)[] swaps =
+        {
+            ("-online", "-offline"), ("-begin", "-end"), (".start", ".end"), ("-started", "-stopped"), ("-on", "-off"),
+            (".connected", ".disconnected"), ("-connected", "-disconnected"), ("started", "stopped"),
+        };
+        foreach (var (from, to) in swaps)
+        {
+            if (!type.EndsWith(from, StringComparison.OrdinalIgnoreCase)) continue;
+            var end = type[..^from.Length] + to;
+            if (Catalog.Triggers.FirstOrDefault(t => t.Source == start.Source && string.Equals(t.Type, end, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// The state each recipe with states is in, saved in Services/recipe-states.json so it lasts after
+/// a restart, with when a Hold recipe is due to turn itself off.
+/// </summary>
+public sealed class RecipeStateBook
+{
+    readonly string? _file;
+    readonly object _gate = new();
+    readonly Dictionary<string, Entry> _states;
+
+    public sealed class Entry
+    {
+        public string State { get; set; } = "";
+        public DateTimeOffset? HoldUntil { get; set; }
+    }
+
+    public RecipeStateBook(string? file = null)
+    {
+        _file = file;
+        Dictionary<string, Entry>? loaded = null;
+        if (file is not null && File.Exists(file))
+        {
+            try { loaded = AtomicFile.ReadJson<Dictionary<string, Entry>>(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { LoadError = ex.Message; }
+        }
+        _states = new Dictionary<string, Entry>(loaded ?? new(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Set when the saved states could not be read; every recipe then starts in its first state.</summary>
+    public string? LoadError { get; }
+
+    public event Action<string>? Changed;
+
+    /// <summary>The state index, or -1 when it has none yet (an on/off recipe then counts as off).</summary>
+    public int IndexOf(Recipe r)
+    {
+        string? name;
+        lock (_gate) name = _states.GetValueOrDefault(r.Id)?.State;
+        var states = r.States ?? new();
+        var i = name is null ? -1 : states.FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return i < 0 && RecipeStates.IsOnOff(r.Type) ? 1 : i;
+    }
+
+    public string? NameOf(Recipe r) => IndexOf(r) is var i && i >= 0 && r.States is { } s && i < s.Count ? s[i].Name : null;
+
+    public DateTimeOffset? HoldUntil(string recipeId) { lock (_gate) return _states.GetValueOrDefault(recipeId)?.HoldUntil; }
+
+    /// <summary>Keeps the new state. Returns why saving it failed, or null when it was saved.</summary>
+    public string? Set(string recipeId, string state, DateTimeOffset? holdUntil)
+    {
+        string? error;
+        lock (_gate)
+        {
+            _states[recipeId] = new Entry { State = state, HoldUntil = holdUntil };
+            error = Save();
+        }
+        try { Changed?.Invoke(recipeId); } catch { }
+        return error;
+    }
+
+    public string? SetHoldUntil(string recipeId, DateTimeOffset? until)
+    {
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(recipeId, out var e)) return null;
+            e.HoldUntil = until;
+            return Save();
+        }
+    }
+
+    string? Save()
+    {
+        if (_file is null) return null;
+        try { AtomicFile.WriteJson(_file, _states); return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
+    }
+}

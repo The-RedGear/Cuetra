@@ -488,20 +488,42 @@
                 <ColumnDefinition Width="{Binding DataContext.QueueColumnShown, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Px}}" />
                 <ColumnDefinition Width="66" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal">
+            <DockPanel LastChildFill="True">
                 <!-- Drag handle in the indent, left of the icon. Hidden until hovered. -->
-                <views:DragGrip Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
-                <Border Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
+                <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
+                <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
                         Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=RowHoverBrush}">
                     <views:IconView Icon="{Binding Image}" Size="13" TextElement.Foreground="{Binding Color, Converter={StaticResource ContrastBrush}}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- Switch, cycle, hold and momentary recipes: the state they are in, lined up at the right of the name. Click to flip it. -->
+                <Button DockPanel.Dock="Right" Command="{Binding FlipState}" ToolTip="{Binding StateTip}" Margin="8,0,10,0" VerticalAlignment="Center" Cursor="Hand"
+                        Visibility="{Binding HasState, Converter={StaticResource BoolToVisible}}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Pill" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Padding="9,0" Background="Transparent" VerticalAlignment="Center">
+                                <TextBlock x:Name="PillText" Text="{Binding StateText}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="110" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                    <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+                                    <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource OkBrush}" />
+                                </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource RowHoverBrush}" />
+                                    <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <!-- Red dot: the last run failed. Hover for where and why; right-click for Show failed step. -->
-                <Ellipse Width="8" Height="8" Fill="{DynamicResource ErrorBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="{DynamicResource ErrorBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
                          Visibility="{Binding HasFailure, Converter={StaticResource BoolToVisible}}" ToolTip="{Binding FailureText}" />
-            </StackPanel>
+                <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+            </DockPanel>
             <TextBlock Grid.Column="1" Text="{Binding TriggerSummary}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
             <TextBlock Grid.Column="2" Text="{Binding Queue}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
             <CheckBox Grid.Column="3" IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" ToolTip="Turn this recipe on or off" />
@@ -584,6 +606,9 @@
 
     <DataTemplate DataType="{x:Type vm:RecipesViewModel}">
         <Grid Margin="24,18,24,18" views:SizeReport.Width="{Binding AvailableWidth}">
+            <Grid.Resources>
+                <views:BindingProxy x:Key="RecipesProxy" Data="{Binding}" />
+            </Grid.Resources>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -744,8 +769,8 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="120" />
-                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="120" />
+                                        <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="120" ElementStyle="{StaticResource CellTrim}" />
+                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="120" ElementStyle="{StaticResource CellTrim}" />
                                         <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="50" />
                                         <DataGridTemplateColumn Header="Trigger" Width="*">
                                             <DataGridTemplateColumn.CellTemplate>
@@ -755,6 +780,9 @@
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="Criteria" Binding="{Binding Criteria}" Width="*" />
+                                        <!-- Switch, cycle, hold and momentary recipes: what this trigger does. Right-click to change it. -->
+                                        <DataGridTextColumn Header="Does" Binding="{Binding Does}" Width="110"
+                                                            Visibility="{Binding Data.HasStates, Source={StaticResource RecipesProxy}, Converter={StaticResource BoolToVisible}}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </DockPanel>
@@ -799,6 +827,30 @@
                                             <KeyBinding Key="Escape" Command="{Binding ClearStepSearch}" />
                                         </TextBox.InputBindings>
                                     </TextBox>
+                                </DockPanel>
+                                <!-- One tab per state for switch, cycle, hold and momentary recipes. Right-click a tab for more. -->
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" Height="32" Visibility="{Binding HasStates, Converter={StaticResource BoolToVisible}}">
+                                    <Button DockPanel.Dock="Right" Command="{Binding TestState}" Padding="12,3" MinHeight="28" FontSize="12.5" Margin="8,0,0,0"
+                                            ToolTip="Runs this state's steps, simulated: nothing reaches chat or OBS and the saved state stays as it is">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding TestStateText}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" Margin="4,0,0,0" ToolTip="Add a state"
+                                            Visibility="{Binding CanAddState, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" />
+                                    </Button>
+                                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource PanelLineBrush}">
+                                        <ListBox Style="{StaticResource TabStripList}" ItemsSource="{Binding StateTabs}" SelectedIndex="{Binding StateTabIndex}"
+                                                 views:RowMenu.List="states" Margin="0,0,0,-1">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Border>
                                 </DockPanel>
                                 <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
                                          SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True" />
@@ -2716,6 +2768,29 @@
                     <TextBlock Text="Queue" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                     <ComboBox IsEditable="True" ItemsSource="{Binding Queues}" Text="{Binding Queue, UpdateSourceTrigger=PropertyChanged}"
                               ToolTip="Recipes on a blocking queue run one at a time" />
+                </StackPanel>
+            </Grid>
+
+            <!-- What kind of recipe: normal, or one that remembers a state -->
+            <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding TypeHelp}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,2,0,12" />
+            <Grid Margin="0,0,0,12" Visibility="{Binding IsHold, Converter={StaticResource BoolToVisible}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Turns off after" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        <TextBox Text="{Binding HoldSeconds, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                    </DockPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Turned on again while on" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding HoldAgainChoices}" SelectedIndex="{Binding HoldAgainIndex}" HorizontalAlignment="Left" />
                 </StackPanel>
             </Grid>
 

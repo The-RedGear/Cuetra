@@ -286,6 +286,9 @@ public sealed partial class RecipesViewModel : IDragRows
     public IReadOnlyList<MenuEntry> NewMenu() => new[]
     {
         MenuEntry.Do("Recipe...", () => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null), Glyphs.Recipes),
+        MenuEntry.Sub("Recipe with states", null,
+            new[] { RecipeType.Switch, RecipeType.Cycle, RecipeType.Hold, RecipeType.Momentary }
+                .Select(t => MenuEntry.Do(RecipeStates.Title(t) + "...", () => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null, t))).ToArray()),
         MenuEntry.Do("Category...", () => NewGroup(), Glyphs.Category),
         MenuEntry.Do("Folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.NewFolder),
     };

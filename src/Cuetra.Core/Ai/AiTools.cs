@@ -132,7 +132,7 @@ public sealed class AiTools
             {
                 ["id"] = r.Id, ["name"] = r.Name, ["group"] = r.Group, ["enabled"] = r.Enabled,
                 ["triggers"] = new JsonArray(r.Triggers.Select(t => (JsonNode)JsonValue.Create(Describe(t))!).ToArray()),
-                ["steps"] = Count(r.Steps),
+                ["steps"] = Count(RecipeStates.TopSteps(r)),
             })
             .ToArray();
         _host.Activity.Info("ai", $"{caller} read the recipe list ({recipes.Length}).");
@@ -261,7 +261,7 @@ public sealed class AiTools
         if (issues.Count > 0) throw new AiToolException("Cuetra did not save it:\n" + string.Join("\n", issues));
         _host.Store.Save(recipe);
         _host.ReloadRecipes();
-        var code = Count(recipe.Steps, s => s.Kind is CSharpStep.KindName or PythonStep.KindName);
+        var code = Count(RecipeStates.TopSteps(recipe), s => s.Kind is CSharpStep.KindName or PythonStep.KindName);
         var codeNote = code > 0 ? $" with {code} code step(s)" : "";
         _ = _host.PublishCuetraAsync(AiEvents.RecipeSaved, new() { ["aiApp"] = caller, ["aiRecipeId"] = recipe.Id, ["aiRecipeName"] = recipe.Name, ["isNew"] = existing is null });
         _host.Activity.Info("ai", existing is null

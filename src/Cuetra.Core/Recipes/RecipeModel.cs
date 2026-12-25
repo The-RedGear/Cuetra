@@ -17,7 +17,24 @@ public sealed class Recipe
     public string Queue { get; set; } = "default";
 
     public List<Trigger> Triggers { get; set; } = new();
+
+    /// <summary>The steps of a normal recipe. A recipe with states keeps its steps in States instead.</summary>
     public List<Step> Steps { get; set; } = new();
+
+    /// <summary>Normal runs its steps every time. The others remember a state and run that state's steps.</summary>
+    public RecipeType Type { get; set; } = RecipeType.Normal;
+
+    /// <summary>
+    /// Switch, Hold and Momentary: On then Off. Cycle: two or more named states, in order.
+    /// Null for a normal recipe. See RecipeStates.
+    /// </summary>
+    public List<RecipeState>? States { get; set; }
+
+    /// <summary>Hold: how long it stays on before it turns itself off.</summary>
+    public int HoldSeconds { get; set; } = 60;
+
+    /// <summary>Hold: what turning it on again does while it is already on.</summary>
+    public HoldAgain HoldAgain { get; set; } = HoldAgain.Restart;
     public Cooldown? Cooldown { get; set; }
 
     /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
@@ -54,6 +71,39 @@ public sealed class Recipe
     public string? Color { get; set; }
 
     [JsonIgnore] public string? SourceFile { get; set; }
+}
+
+/// <summary>What kind of recipe it is. Every kind but Normal remembers a state between runs.</summary>
+public enum RecipeType
+{
+    /// <summary>Runs its steps every time a trigger fires.</summary>
+    Normal,
+    /// <summary>On or off. Each side has its own steps; triggers flip it, or turn it on or off.</summary>
+    Switch,
+    /// <summary>Steps through named states in order, like scenes, each with its own steps.</summary>
+    Cycle,
+    /// <summary>A switch that turns itself off after a set time.</summary>
+    Hold,
+    /// <summary>A switch for things that start and end, like a hype train: one trigger turns it on, its partner turns it off.</summary>
+    Momentary,
+}
+
+/// <summary>Hold: turning it on while it is already on.</summary>
+public enum HoldAgain
+{
+    /// <summary>Starts the time again from the beginning.</summary>
+    Restart,
+    /// <summary>Adds the hold time to what is left.</summary>
+    AddTime,
+    /// <summary>Changes nothing.</summary>
+    Ignore,
+}
+
+/// <summary>One state of a recipe with states: its name and the steps that run on entering it.</summary>
+public sealed class RecipeState
+{
+    public string Name { get; set; } = "";
+    public List<Step> Steps { get; set; } = new();
 }
 
 /// <summary>
@@ -159,6 +209,12 @@ public sealed class Trigger
     public string? Color { get; set; }
 
     public TriggerKind Kind { get; set; } = TriggerKind.Command;
+
+    /// <summary>
+    /// For recipes with states: what this trigger does. Empty means the type's usual one: flip for a
+    /// switch, next for a cycle, on for hold and momentary. Also on, off, next, previous or a state's name.
+    /// </summary>
+    public string? Does { get; set; }
 
     /// <summary>A turned-off trigger is kept but never fires.</summary>
     public bool Enabled { get; set; } = true;

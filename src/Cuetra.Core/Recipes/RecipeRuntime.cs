@@ -169,6 +169,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var q = new Dictionary<string, QueueDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var queue in queues ?? Array.Empty<QueueDefinition>()) q[queue.Name] = queue;
         _snapshot = new Snapshot(r, q);
+        RearmHolds(_snapshot);
         RecipesLoaded?.Invoke();
     }
 
@@ -206,6 +207,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 }
 
                 var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
+                if (RecipeStates.HasStates(recipe)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(recipe.Type) : trigger.Does.Trim();
                 try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && !SimulationsAffectStats); }
                 catch (Exception ex)
                 {
@@ -269,7 +271,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger)
     {
         var ev = Simulation.EventFor(trigger);
-        return RunAsync(recipeId, Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true), ev, simulated: true);
+        var vars = Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true);
+        if (Find(recipeId) is { } r && RecipeStates.HasStates(r)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(r.Type) : trigger.Does.Trim();
+        return RunAsync(recipeId, vars, ev, simulated: true);
     }
 
     /// <summary>
@@ -467,10 +471,20 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     internal static readonly TimeSpan TurnedAwayNoteEvery = TimeSpan.FromSeconds(10);
 
-    /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once).</summary>
+    /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once). A recipe with states runs its new state's steps.</summary>
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
-        var steps = recipe.Steps.Where(s => s.Enabled).ToList();
+        if (RecipeStates.HasStates(recipe))
+        {
+            if (EnterState(recipe, ctx) is not { } entered) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, entered, ctx).ConfigureAwait(false);
+        }
+        return await RunStepListAsync(recipe, recipe.Steps, ctx).ConfigureAwait(false);
+    }
+
+    async Task<StepOutcome> RunStepListAsync(Recipe recipe, List<Step> all, RunContext ctx)
+    {
+        var steps = all.Where(s => s.Enabled).ToList();
         if (recipe.Random && steps.Count > 0)
         {
             var total = steps.Sum(s => (long)Math.Max(1, s.Weight));
@@ -608,13 +622,16 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return StepOutcome.Continue;
     }
 
-    internal async Task RunInlineAsync(string recipeId, RunContext parent)
+    internal async Task RunInlineAsync(string recipeId, RunContext parent, string? does = null)
     {
         if (parent.Depth >= MaxInlineDepth)
             throw new StepException($"run: recipes are nested more than {MaxInlineDepth} deep. Check for a recipe that runs itself.");
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
         var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.Simulated, parent.Depth + 1, this, parent.CancellationToken);
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
+        // Run another recipe on one with states does what its triggers usually do, not what started this run.
+        var hadDo = parent.Vars.Remove(RecipeStates.DoVariable, out var outerDo);
+        if (RecipeStates.HasStates(recipe)) parent.Vars[RecipeStates.DoVariable] = does ?? RecipeStates.DefaultDoes(recipe.Type);
         try
         {
             await RunRecipeStepsAsync(recipe, child).ConfigureAwait(false);
@@ -627,6 +644,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
         finally
         {
             parent.StepsRun += child.StepsRun;
+            parent.Vars.Remove(RecipeStates.DoVariable);
+            if (hadDo) parent.Vars[RecipeStates.DoVariable] = outerDo;
         }
     }
 
@@ -651,6 +670,136 @@ public sealed class RecipeRuntime : IAsyncDisposable
     }
 
     sealed record Snapshot(IReadOnlyDictionary<string, Recipe> Recipes, IReadOnlyDictionary<string, QueueDefinition> Queues);
+
+    /// <summary>The state each recipe with states is in. ShowHost points it at a file so it lasts after a restart.</summary>
+    public RecipeStateBook StateBook { get; set; } = new();
+
+    readonly object _stateGate = new();
+    readonly Dictionary<string, ITimer> _holdTimers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Moves a recipe with states to the state this run asks for and returns that state's steps, or
+    /// null when nothing should run (like Turn on while it is already on). Simulated runs show what
+    /// would happen and change nothing.
+    /// </summary>
+    List<Step>? EnterState(Recipe recipe, RunContext ctx)
+    {
+        var states = recipe.States;
+        if (states is not { Count: >= 2 }) throw new StepException($"{recipe.Name} is a {RecipeStates.Title(recipe.Type).ToLowerInvariant()} recipe with no states. Open it and save it again.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString();
+        int from, to;
+        lock (_stateGate)
+        {
+            from = StateBook.IndexOf(recipe);
+            to = RecipeStates.Target(recipe, from, does);
+            var onOff = RecipeStates.IsOnOff(recipe.Type);
+            if (onOff && to == from)
+            {
+                if (recipe.Type == RecipeType.Hold && to == 0) { HoldAgainNow(recipe, ctx); return null; }
+                Activity.Info("recipe", $"{recipe.Name} is already {states[to].Name.ToLowerInvariant()}, so nothing ran.", ctx.RunId, simulated: ctx.Simulated);
+                SetStateVars(ctx, recipe, from, to);
+                return null;
+            }
+            if (!ctx.Simulated)
+            {
+                DateTimeOffset? until = recipe.Type == RecipeType.Hold && to == 0 ? Now + TimeSpan.FromSeconds(recipe.HoldSeconds) : null;
+                if (StateBook.Set(recipe.Id, states[to].Name, until) is { } error)
+                    Activity.Warn("recipe", $"{recipe.Name} is now {states[to].Name}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
+                if (recipe.Type == RecipeType.Hold) { if (until is { } u) ArmHold(recipe.Id, u); else DisarmHold(recipe.Id); }
+            }
+        }
+        SetStateVars(ctx, recipe, from, to);
+        var was = from >= 0 ? $" (was {states[from].Name})" : "";
+        var hold = recipe.Type == RecipeType.Hold && to == 0 ? $", turns off in {ToolDuration(recipe.HoldSeconds)}" : "";
+        Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change)." : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
+        return states[to].Steps;
+    }
+
+    static void SetStateVars(RunContext ctx, Recipe recipe, int from, int to)
+    {
+        var states = recipe.States!;
+        ctx.Vars["state"] = states[to].Name;
+        ctx.Vars["stateNumber"] = to + 1;
+        ctx.Vars["previousState"] = from >= 0 ? states[from].Name : "";
+        if (RecipeStates.IsOnOff(recipe.Type)) ctx.Vars["isOn"] = to == 0;
+    }
+
+    static string ToolDuration(int seconds) => seconds % 60 == 0 && seconds >= 60 ? $"{seconds / 60} min" : $"{seconds} s";
+
+    /// <summary>Hold, turned on while already on: restart the time, add to it, or leave it.</summary>
+    void HoldAgainNow(Recipe recipe, RunContext ctx)
+    {
+        SetStateVars(ctx, recipe, 0, 0);
+        var left = StateBook.HoldUntil(recipe.Id) is { } u && u > Now ? u : Now;
+        DateTimeOffset? next = recipe.HoldAgain switch
+        {
+            HoldAgain.Restart => Now + TimeSpan.FromSeconds(recipe.HoldSeconds),
+            HoldAgain.AddTime => left + TimeSpan.FromSeconds(recipe.HoldSeconds),
+            _ => null,
+        };
+        if (next is null)
+        {
+            Activity.Info("recipe", $"{recipe.Name} is already on, so nothing changed.", ctx.RunId, simulated: ctx.Simulated);
+            return;
+        }
+        var secs = (int)Math.Ceiling((next.Value - Now).TotalSeconds);
+        if (ctx.Simulated)
+        {
+            Activity.Info("recipe", $"{recipe.Name} is already on and would now turn off in {ToolDuration(secs)} (simulated: nothing changed).", ctx.RunId, simulated: true);
+            return;
+        }
+        if (StateBook.SetHoldUntil(recipe.Id, next) is { } error) Activity.Warn("recipe", $"Could not save when {recipe.Name} turns off: {error}", ctx.RunId);
+        ArmHold(recipe.Id, next.Value);
+        Activity.Info("recipe", $"{recipe.Name} is already on, now turns off in {ToolDuration(secs)}.", ctx.RunId);
+    }
+
+    void ArmHold(string recipeId, DateTimeOffset until)
+    {
+        lock (_holdTimers)
+        {
+            if (_holdTimers.Remove(recipeId, out var old)) old.Dispose();
+            var due = until - Now;
+            if (due < TimeSpan.Zero) due = TimeSpan.Zero;
+            _holdTimers[recipeId] = _time.CreateTimer(_ => HoldEnded(recipeId, until), null, due, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    void DisarmHold(string recipeId)
+    {
+        lock (_holdTimers) if (_holdTimers.Remove(recipeId, out var old)) old.Dispose();
+    }
+
+    void HoldEnded(string recipeId, DateTimeOffset until)
+    {
+        lock (_holdTimers)
+        {
+            // A newer time replaced this one.
+            if (StateBook.HoldUntil(recipeId) is { } current && current != until) return;
+            if (_holdTimers.Remove(recipeId, out var t)) t.Dispose();
+        }
+        if (Find(recipeId) is not { Type: RecipeType.Hold } recipe || StateBook.IndexOf(recipe) != 0) return;
+        _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = RecipeStates.TurnOff, ["holdEnded"] = true });
+    }
+
+    /// <summary>After loading recipes: Hold recipes that are on get their turn-off time back, or turn off now if it passed.</summary>
+    void RearmHolds(Snapshot snap)
+    {
+        foreach (var r in snap.Recipes.Values)
+        {
+            if (r.Type != RecipeType.Hold) { DisarmHold(r.Id); continue; }
+            if (StateBook.IndexOf(r) != 0) { DisarmHold(r.Id); continue; }
+            lock (_holdTimers) if (_holdTimers.ContainsKey(r.Id)) continue;
+            ArmHold(r.Id, StateBook.HoldUntil(r.Id) ?? Now);
+        }
+    }
+
+    /// <summary>Changes a recipe's state from outside a run, like the pill on the Recipes page: runs that state's steps.</summary>
+    public Task<RunResult> SetStateAsync(string recipeId, string does, bool simulated = false, Dictionary<string, object?>? vars = null)
+    {
+        var bag = vars is null ? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
+        bag[RecipeStates.DoVariable] = does;
+        return RunAsync(recipeId, bag, simulated: simulated);
+    }
 
     internal sealed record QueuedRun(string RunId, Recipe Recipe, ShowEvent? Event, Dictionary<string, object?> Vars, bool Simulated, TaskCompletionSource<RunResult> Completion);
 

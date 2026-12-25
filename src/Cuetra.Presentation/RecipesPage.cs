@@ -38,6 +38,16 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public string Queue => Recipe.Queue;
     public int TriggerCount => Recipe.Triggers.Count;
 
+    /// <summary>Switch, cycle, hold and momentary recipes show their state as a pill; clicking it flips it.</summary>
+    public bool HasState => RecipeStates.HasStates(Recipe);
+    public string StateText => _page.StateOf(Recipe) ?? "";
+    public bool IsOn => RecipeStates.IsOnOff(Recipe.Type) && StateText == RecipeStates.On;
+    public string StateTip => RecipeStates.IsOnOff(Recipe.Type)
+        ? $"{RecipeStates.Title(Recipe.Type)} recipe, {StateText.ToLowerInvariant()}. Click to turn it {(IsOn ? "off" : "on")}: its steps run for real."
+        : $"Cycle recipe, now {StateText}. Click to go to the next state: its steps run for real.";
+    public RelayCommand FlipState => new(() => _page.FlipState(this));
+    internal void RaiseState() { Raise(nameof(StateText)); Raise(nameof(IsOn)); Raise(nameof(StateTip)); }
+
     /// <summary>The first trigger in words, like "!hello" or "raid".</summary>
     public string TriggerSummary => Recipe.Triggers.Count switch
     {
@@ -525,21 +535,29 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     // ------------------------------------------------------------------ actions
 
-    void AddRecipe(string? group, string? folder = null)
+    void AddRecipe(string? group, string? folder = null, RecipeType type = RecipeType.Normal)
     {
-        var prompt = new PromptDialog("Add recipe", "Name", "", "Add",
+        var prompt = new PromptDialog(type == RecipeType.Normal ? "Add recipe" : $"Add {RecipeStates.Title(type).ToLowerInvariant()} recipe", "Name", "", "Add",
             t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
         _ui.ShowDialog(prompt);
         if (!prompt.Accepted) return;
         Act(() =>
         {
             var made = _s.Host.Store.Create(prompt.Text.Trim(), group, _all.Select(r => r.Id));
-            if (!string.IsNullOrEmpty(folder)) { made.Folder = folder; _s.Host.Store.Save(made); }
+            if (!string.IsNullOrEmpty(folder)) made.Folder = folder;
+            if (type != RecipeType.Normal) { made.Type = type; RecipeStates.Normalize(made); }
+            if (!string.IsNullOrEmpty(folder) || type != RecipeType.Normal) _s.Host.Store.Save(made);
             if (!string.IsNullOrEmpty(group)) EnsureGroup(group);
             TrySaveGroups();
             _s.Host.ReloadRecipes();
             Selected = Items.FirstOrDefault(i => i.Id == made.Id);
-            LastResult = $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.";
+            LastResult = type switch
+            {
+                RecipeType.Normal => $"Added {made.Name}. It starts turned off: add a trigger with the search box, then turn it on.",
+                RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
+                RecipeType.Momentary => $"Added {made.Name}. It starts turned off. Add a start trigger, like Hype Train Starts: its end trigger comes with it.",
+                _ => $"Added {made.Name}. It starts turned off. Give Turning on and Turning off their steps, then add a trigger: right-click it to pick what it does.",
+            };
         });
     }
 
@@ -804,6 +822,8 @@ public sealed partial class RecipesViewModel : PageViewModel
         "recipe.if" => s.Arg("recipe") ?? "",
         "command.if" => s.Arg("command") ?? "",
         "queue.if" => s.Arg("queue") ?? "",
+        "state.set" => $"{s.Arg("recipe")}: {s.Arg("to") ?? "flip"}",
+        "state.if" => $"{s.Arg("recipe")} is {s.Arg("state")}",
         "points.add" or "points.remove" or "points.spend" => $"{s.Arg("amount")} {s.Arg("currency")}",
         "points.get" or "points.top" => s.Arg("currency") ?? "",
         "timer.start" or "timer.pause" or "timer.reset" => s.Arg("timer") ?? "",
@@ -1074,8 +1094,9 @@ public sealed class RecipeEditorDialog : IconColorDialog
 {
     readonly Recipe _recipe;
     readonly RecipeStore _store;
-    string _name, _group, _queue, _globalCd, _userCd;
+    string _name, _group, _queue, _globalCd, _userCd, _holdSeconds;
     bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
+    int _type, _holdAgain;
 
     public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
         IconLibrary icons, IconifyClient iconify, IShellServices ui)
@@ -1096,6 +1117,9 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _globalCd = (recipe.Cooldown?.GlobalSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
         _userCd = (recipe.Cooldown?.UserSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
         _modsBypass = recipe.Cooldown?.ModsBypass ?? true;
+        _type = (int)recipe.Type;
+        _holdSeconds = recipe.HoldSeconds.ToString(CultureInfo.InvariantCulture);
+        _holdAgain = (int)recipe.HoldAgain;
         Groups = groups;
         Queues = queues;
         LoadIcons();
@@ -1119,6 +1143,31 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public string UserCooldown { get => _userCd; set => Set(ref _userCd, value); }
     public bool ModsBypass { get => _modsBypass; set => Set(ref _modsBypass, value); }
 
+    /// <summary>Normal, Switch, Cycle, Hold, Momentary: the same order as RecipeType.</summary>
+    public IReadOnlyList<string> Types { get; } = Enum.GetValues<RecipeType>().Select(RecipeStates.Title).ToList();
+    public int TypeIndex
+    {
+        get => _type;
+        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); } }
+    }
+    public string TypeHelp => RecipeStates.Describe((RecipeType)_type);
+    public bool IsHold => (RecipeType)_type == RecipeType.Hold;
+    public string HoldSeconds { get => _holdSeconds; set => Set(ref _holdSeconds, value); }
+    public IReadOnlyList<string> HoldAgainChoices { get; } = new[] { "Start the time again", "Add the time", "Change nothing" };
+    public int HoldAgainIndex { get => _holdAgain; set => Set(ref _holdAgain, value); }
+
+    /// <summary>Why the type cannot change without losing steps, or null when it can.</summary>
+    string? TypeChangeProblem(RecipeType to)
+    {
+        var states = _recipe.States ?? new();
+        if (!RecipeStates.HasStates(_recipe) || to == _recipe.Type) return null;
+        if (to == RecipeType.Normal && states.Skip(1).Any(s => s.Steps.Count > 0))
+            return $"A normal recipe has one list of steps. Move or delete the steps in {string.Join(", ", states.Skip(1).Where(s => s.Steps.Count > 0).Select(s => s.Name))} first, so none are lost.";
+        if (RecipeStates.IsOnOff(to) && states.Skip(2).Any(s => s.Steps.Count > 0))
+            return $"A {RecipeStates.Title(to).ToLowerInvariant()} recipe has two states, On and Off. Delete the states after {states[1].Name} first, so no steps are lost.";
+        return null;
+    }
+
     // ------------------------------------------------------------------ save
 
     protected override bool TryAccept()
@@ -1129,6 +1178,11 @@ public sealed class RecipeEditorDialog : IconColorDialog
         if (!int.TryParse(UserCooldown.Trim(), out var u) || u < 0) { Error = "Cooldown per viewer must be a whole number of seconds (0 for none)."; return false; }
         var queue = string.IsNullOrWhiteSpace(Queue) ? "default" : Queue.Trim();
         if (queue.Any(char.IsWhiteSpace)) { Error = "Queue names cannot contain spaces."; return false; }
+        var type = (RecipeType)Math.Clamp(TypeIndex, 0, Types.Count - 1);
+        var hold = _recipe.HoldSeconds;
+        if (type == RecipeType.Hold && (!int.TryParse(HoldSeconds.Trim(), out hold) || hold < 1 || hold > 86400))
+        { Error = "Turns off after must be a whole number of seconds, from 1 to 86400 (24 hours)."; return false; }
+        if (TypeChangeProblem(type) is { } typeProblem) { Error = typeProblem; return false; }
 
         var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
         _recipe.Name = Name.Trim();
@@ -1143,6 +1197,16 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _recipe.Concurrent = Concurrent;
         _recipe.ExcludeFromHistory = ExcludeFromHistory;
         _recipe.Cooldown = g == 0 && u == 0 ? null : new Cooldown { GlobalSeconds = g, UserSeconds = u, ModsBypass = ModsBypass };
+        if (type != _recipe.Type)
+        {
+            _recipe.Type = type;
+            RecipeStates.Normalize(_recipe);
+            // A Does the new type cannot do goes back to the usual one, like Go to BRB on a recipe that is now a switch.
+            var choices = RecipeStates.DoesChoices(_recipe);
+            foreach (var t in _recipe.Triggers.Where(t => t.Does is { } d && !choices.Any(c => c.Value.Equals(d.Trim(), StringComparison.OrdinalIgnoreCase)))) t.Does = null;
+        }
+        _recipe.HoldSeconds = hold;
+        _recipe.HoldAgain = (HoldAgain)Math.Clamp(HoldAgainIndex, 0, 2);
         try
         {
             _store.Save(_recipe);
@@ -1155,6 +1219,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
             _recipe.Name = old.Name; _recipe.Group = old.Group; _recipe.Queue = old.Queue; _recipe.Icon = old.Icon;
             _recipe.Color = old.Color; _recipe.Enabled = old.Enabled; _recipe.LogSkips = old.LogSkips; _recipe.Cooldown = old.Cooldown;
             _recipe.AlwaysRun = old.AlwaysRun; _recipe.Random = old.Random; _recipe.Concurrent = old.Concurrent; _recipe.ExcludeFromHistory = old.ExcludeFromHistory;
+            _recipe.Type = old.Type; _recipe.States = old.States; _recipe.Steps = old.Steps; _recipe.Triggers = old.Triggers;
+            _recipe.HoldSeconds = old.HoldSeconds; _recipe.HoldAgain = old.HoldAgain;
             Error = "Could not save: " + ex.Message;
             return false;
         }

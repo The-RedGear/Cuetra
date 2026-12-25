@@ -80,5 +80,5 @@ public sealed record RecipeFailure(string RecipeId, string RecipeName, string? S
     /// place now holds a different kind of step, so a stale mark never lands on the wrong step.
     /// </summary>
     public Step? StepIn(Recipe recipe) =>
-        global::Cuetra.Core.Recipes.StepPath.Resolve(recipe.Steps, StepPath) is { } step && string.Equals(step.Kind, StepKind, StringComparison.OrdinalIgnoreCase) ? step : null;
+        !RecipeStates.HasStates(recipe) && global::Cuetra.Core.Recipes.StepPath.Resolve(recipe.Steps, StepPath) is { } step && string.Equals(step.Kind, StepKind, StringComparison.OrdinalIgnoreCase) ? step : null;
 }

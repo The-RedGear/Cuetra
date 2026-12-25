@@ -52,7 +52,7 @@ public sealed partial class RecipesViewModel
     void RebuildStepRows()
     {
         Steps.Clear();
-        if (_selected is not null) AddStepRows(_selected.Recipe.Steps, 0);
+        if (_selected is not null) AddStepRows(Root(_selected.Recipe), 0);
     }
 
     /// <summary>

@@ -51,8 +51,11 @@ public sealed class ShowHost : IAsyncDisposable
         Chat.Screen = Spam.ScreenAsync;
         Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables)
         {
-            Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters"))
+            Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters")),
+            StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
         };
+        if (Runtime.StateBook.LoadError is { } stateError)
+            Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
@@ -247,7 +250,7 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var r in Runtime.Recipes)
         {
             var hit = false;
-            foreach (var s in WebhookSteps(r.Steps).Where(s => (s.Arg("webhook")?.Trim() ?? "").Equals(current, StringComparison.OrdinalIgnoreCase)))
+            foreach (var s in WebhookSteps(RecipeStates.TopSteps(r)).Where(s => (s.Arg("webhook")?.Trim() ?? "").Equals(current, StringComparison.OrdinalIgnoreCase)))
             {
                 s.Args["webhook"] = name;
                 hit = true;
@@ -261,7 +264,7 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>How many Post to Discord steps use this webhook.</summary>
     public int WebhookUses(string name) =>
-        Runtime.Recipes.Sum(r => WebhookSteps(r.Steps).Count(s => (s.Arg("webhook")?.Trim() ?? "").Equals(name, StringComparison.OrdinalIgnoreCase)));
+        Runtime.Recipes.Sum(r => WebhookSteps(RecipeStates.TopSteps(r)).Count(s => (s.Arg("webhook")?.Trim() ?? "").Equals(name, StringComparison.OrdinalIgnoreCase)));
 
     static IEnumerable<Step> WebhookSteps(IEnumerable<Step> steps)
     {

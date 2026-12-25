@@ -13,7 +13,7 @@ static class SwitchSteps
     internal static IEnumerable<IStepHandler> All(ShowSwitches? s) => new IStepHandler[]
     {
         new RecipeStateStep(s), new RecipeGroupStateStep(s), new TriggerStateStep(s), new CommandStateStep(s, group: false),
-        new CommandStateStep(s, group: true), new QueueStateStep(), new RecipeIfStep(s), new CommandIfStep(s), new QueueIfStep(),
+        new CommandStateStep(s, group: true), new QueueStateStep(), new RecipeIfStep(s), new CommandIfStep(s), new QueueIfStep(), new SetStateStep(s), new StateIfStep(s),
     };
 
     internal static Task<StepOutcome> Done(RunContext ctx, string text)
@@ -154,6 +154,47 @@ sealed class CommandIfStep(ShowSwitches? switches) : IStepHandler
             ?? throw new StepException($"{title}: there is no command {command}. Write it as it is typed in chat, like !hello.");
         ctx.Vars["commandEnabled"] = on;
         return ToolSteps.Branch(on, step, ctx);
+    }
+}
+
+/// <summary>state.set: moves a switch, cycle, hold or momentary recipe to a state and runs that state's steps, inside this run.</summary>
+sealed class SetStateStep(ShowSwitches? switches) : IStepHandler
+{
+    public string Kind => "state.set";
+    public string Summary => "Set a recipe's state";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "recipe");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Set state";
+        var recipe = SwitchSteps.Need(switches, title).FindRecipe(ctx.RequireArg(step, "recipe"), title);
+        if (!RecipeStates.HasStates(recipe))
+            throw new StepException($"{title}: {recipe.Name} is a normal recipe with no states. Use Run recipe, or make it a switch or cycle recipe.");
+        var to = ctx.OptionalArg(step, "to")?.Trim() is { Length: > 0 } t ? t : RecipeStates.DefaultDoes(recipe.Type);
+        await ctx.Runtime.RunInlineAsync(recipe.Id, ctx, to).ConfigureAwait(false);
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>state.if: branches on the state a recipe with states is in.</summary>
+sealed class StateIfStep(ShowSwitches? switches) : IStepHandler
+{
+    public string Kind => "state.if";
+    public string Summary => "If a recipe is in a state";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "recipe", "state");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "If state";
+        var recipe = SwitchSteps.Need(switches, title).FindRecipe(ctx.RequireArg(step, "recipe"), title);
+        if (!RecipeStates.HasStates(recipe))
+            throw new StepException($"{title}: {recipe.Name} is a normal recipe, so it has no state. Use If recipe is on to check its switch on the Recipes page.");
+        var want = ctx.RequireArg(step, "state").Trim();
+        if (!recipe.States!.Any(s => s.Name.Equals(want, StringComparison.OrdinalIgnoreCase)))
+            throw new StepException($"{title}: {recipe.Name} has no state \"{want}\". Its states are {string.Join(", ", recipe.States!.Select(s => s.Name))}.");
+        var now = ctx.Runtime.StateBook.NameOf(recipe) ?? "";
+        ctx.Vars["recipeState"] = now;
+        return ToolSteps.Branch(now.Equals(want, StringComparison.OrdinalIgnoreCase), step, ctx);
     }
 }
 

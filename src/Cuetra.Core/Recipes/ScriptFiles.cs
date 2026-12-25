@@ -49,7 +49,7 @@ public sealed class ScriptFiles
     {
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var folder = RecipeStore.Slug(recipe.Id);
-        foreach (var step in Walk(recipe.Steps).Where(IsCode))
+        foreach (var step in Walk(RecipeStates.TopSteps(recipe)).Where(IsCode))
         {
             var file = step.Arg("file")?.Replace('\\', '/');
             var mine = file is not null && file.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)
@@ -77,7 +77,7 @@ public sealed class ScriptFiles
     public IReadOnlyList<string> Read(Recipe recipe)
     {
         var taken = new List<string>();
-        foreach (var step in Walk(recipe.Steps).Where(IsCode))
+        foreach (var step in Walk(RecipeStates.TopSteps(recipe)).Where(IsCode))
         {
             if (PathOf(step.Arg("file")) is not { } path || !File.Exists(path)) continue;
             string text;
@@ -93,7 +93,7 @@ public sealed class ScriptFiles
 
     /// <summary>True when a code step has no file yet, or its file is gone.</summary>
     public bool Missing(Recipe recipe) =>
-        Walk(recipe.Steps).Where(IsCode).Any(s => PathOf(s.Arg("file")) is not { } path || !File.Exists(path));
+        Walk(RecipeStates.TopSteps(recipe)).Where(IsCode).Any(s => PathOf(s.Arg("file")) is not { } path || !File.Exists(path));
 
     /// <summary>True when the file holds something Cuetra did not write itself: an edit from outside.</summary>
     public bool ChangedOutside(string path)

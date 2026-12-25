@@ -24,7 +24,7 @@ public static class PersonalityUse
         }
     }
 
-    static IEnumerable<Step> AiSteps(Recipe r) => Walk(r.Steps).Where(s => Kinds.Contains(s.Kind));
+    static IEnumerable<Step> AiSteps(Recipe r) => Walk(RecipeStates.TopSteps(r)).Where(s => Kinds.Contains(s.Kind));
 
     static bool Picks(Step s, string name, bool isDefault)
     {

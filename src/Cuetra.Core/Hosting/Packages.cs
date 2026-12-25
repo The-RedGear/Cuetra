@@ -171,7 +171,7 @@ public static class Packages
                     // Into its group's file. A recipe it replaces is taken out of wherever it was.
                     r.SourceFile = host.Runtime.Find(r.Id)?.SourceFile;
                     // Code runs on this PC with the streamer's rights, so imported code waits to be read first.
-                    if (r.Enabled && Recipes.Scripting.CodeSteps.Contain(r.Steps))
+                    if (r.Enabled && Recipes.Scripting.CodeSteps.Contain(RecipeStates.TopSteps(r)))
                     {
                         r.Enabled = false;
                         problems.Add($"Recipe {r.Name} runs code, so it was turned off. Read its code steps, then turn it on if you trust them.");
