@@ -19,6 +19,8 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("meld.mute", "Meld Studio", "Mute audio track", "Change an audio track's mute state in Meld Studio.", [Name("track"), Action("mute","unmute","toggle")])
     );
     static ArgSpec Name(string key) => new(key, char.ToUpperInvariant(key[0]) + key[1..], ArgKind.Text, true);
+    static ArgSpec Named(string key, string label, string help, bool required = true) => new(key, label, ArgKind.Text, required, help);
+    static readonly ArgSpec SceneOrGroup = Named("scene", "Scene or group", "A scene's name, or a group's name to work inside the group.");
     static ArgSpec Action(params string[] choices) => new("action", "Action", ArgKind.Choice, true, Choices: choices);
     public static readonly StepInfo[] Definitions = WithConnection(
         new("slobs.mute", "Streamlabs Desktop", "Mute audio source", "Mute a named source in the current scene.", [Name("input")]),
@@ -30,10 +32,35 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.scene", "OBS Studio", "Switch scene", "Change the program scene.", [Name("scene")]),
         new("obs.source", "OBS Studio", "Source visibility", "Show or hide a source in a scene.", [Name("scene"), Name("source"), Action("show","hide","toggle")]),
         new("obs.mute", "OBS Studio", "Mute input", "Change an audio input's mute state.", [Name("input"), Action("mute","unmute","toggle")]),
-        new("obs.filter", "OBS Studio", "Control filter", "Change a source filter.", [Name("source"), Name("filter"), Action("enable","disable","toggle")]),
+        new("obs.filter", "OBS Studio", "Control filter", "Turn a filter on a source or a scene on or off.", [Name("source"), Name("filter"), Action("enable","disable","toggle")]),
         new("obs.text", "OBS Studio", "Set text", "Changes what a Text (GDI+) or Text (FreeType 2) source shows, like %scoreTop% or a timer's %timerDisplay%.", [Name("source"), new("text", "Text", ArgKind.LongText, Help: "Empty clears the source.")]),
         new("obs.record", "OBS Studio", "Control recording", "Start or stop recording.", [Action("start","stop","toggle")]),
-        new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")])
+        new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")]),
+        // Recording, replay buffer and screenshots
+        new("obs.replay", "OBS Studio", "Replay buffer", "Start, stop or save the replay buffer. Save keeps the last moments as a file.", [Action("start","stop","toggle","save")]),
+        new("obs.chapter", "OBS Studio", "Add recording chapter", "Mark a chapter in the recording (OBS 30.2 or newer, Hybrid MP4).", [Named("chapter", "Chapter name", "Optional. OBS numbers it when empty.", required: false)]),
+        new("obs.screenshot", "OBS Studio", "Take screenshot", "Save a picture of a scene or source. Sets %obsScreenshot%.",
+            [Named("file", "File", "Full path on the PC OBS runs on, like C:\\Clips\\%eventId%.png. The folder must exist. Ends in .png or .jpg."), Named("source", "Scene or source", "Empty takes the scene that is live.", required: false)]),
+        // Reading OBS
+        new("obs.get-scene", "OBS Studio", "Get current scene", "Sets %obsScene% to the scene that is live and %obsPreviewScene% in Studio Mode.", []),
+        new("obs.status", "OBS Studio", "Get status", "Sets %obsStreaming%, %obsRecording%, %obsRecordingPaused% (true or false), %obsStreamTime% and %obsRecordTime%.", []),
+        new("obs.item-properties", "OBS Studio", "Get source position", "Sets %obsVisible%, %obsX%, %obsY%, %obsRotation%, %obsScaleX%, %obsScaleY%, %obsWidth% and %obsHeight% for a source in a scene.", [SceneOrGroup, Name("source")]),
+        new("obs.raw", "OBS Studio", "Send raw request", "Send any OBS WebSocket request. Sets %obsResponse% to OBS's answer as JSON.",
+            [Named("request", "Request type", "Like GetVersion or SetCurrentSceneTransition. See OBS WebSocket's protocol list."), new("data", "Request data", ArgKind.LongText, false, "JSON, like {\"transitionName\": \"Fade\"}. Empty sends none.")]),
+        // Sources
+        new("obs.hide-all", "OBS Studio", "Hide every source", "Hide every source in a scene or group.", [SceneOrGroup]),
+        new("obs.random-source", "OBS Studio", "Show a random source", "Show one source picked at random in a scene or group and hide the rest. Sets %obsSource%.", [SceneOrGroup]),
+        new("obs.flip", "OBS Studio", "Flip source", "Mirror a source sideways or upside down. Running it again flips it back.", [SceneOrGroup, Name("source"), Action("horizontal","vertical")]),
+        new("obs.rotate", "OBS Studio", "Rotate source", "Turn a source to an angle.", [SceneOrGroup, Name("source"), new("degrees", "Degrees", ArgKind.Number, true, "0 to 360. 90 is a quarter turn clockwise.")]),
+        new("obs.browser-url", "OBS Studio", "Set browser source URL", "Point a Browser source at another web address.", [Name("source"), Named("url", "URL", "The full address, starting with http:// or https://.")]),
+        new("obs.image", "OBS Studio", "Set image file", "Change the picture an Image source shows.", [Name("source"), Named("file", "File", "Full path on the PC OBS runs on.")]),
+        new("obs.color", "OBS Studio", "Set color source color", "Change the color of a Color source.", [Name("source"), Named("color", "Color", "Like #FF6A3D, or #80FF6A3D with see-through first.")]),
+        new("obs.media-file", "OBS Studio", "Set media file", "Change the video or sound file a Media source plays.", [Name("source"), Named("file", "File", "Full path on the PC OBS runs on.")]),
+        new("obs.media", "OBS Studio", "Control media", "Play, pause, stop or restart a Media source, or go to the next or previous item in a playlist.", [Name("source"), Action("play","pause","stop","restart","next","previous")]),
+        new("obs.audio-track", "OBS Studio", "Audio track on or off", "Choose whether a source's sound goes to one of OBS's six audio tracks.", [Name("input"), new("track", "Track", ArgKind.Choice, true, null, "1", ["1","2","3","4","5","6"]), Action("on","off")]),
+        // Filters
+        new("obs.random-filter", "OBS Studio", "Control a random filter", "Turn on, off or toggle one filter picked at random on a source or scene. Sets %obsFilter%.", [Name("source"), Action("enable","disable","toggle")]),
+        new("obs.filters-off", "OBS Studio", "Turn off every filter", "Turn off every filter on a source or scene.", [Name("source")])
     );
     public string Kind => info.Kind;
     public string Summary => info.Description;
@@ -45,12 +72,14 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
             if (spec.Required) args[spec.Name] = ctx.RequireArg(step, spec.Name);
             else if (ctx.OptionalArg(step, spec.Name) is { Length: > 0 } value) args[spec.Name] = value.Trim();
         foreach (var spec in info.Args)
-            if (spec.Choices is {} choices && !choices.Contains(args[spec.Name]))
+            if (spec.Choices is {} choices && args.ContainsKey(spec.Name) && !choices.Contains(args[spec.Name]))
                 throw new StepException($"{Kind}: choose {string.Join(", ", choices)}.");
         if (!ctx.Simulated)
         {
             var execute = control?.Execute ?? throw new StepException(Kind.StartsWith("meld.", StringComparison.Ordinal) ? "Connect Meld Studio before running this step." : Kind.StartsWith("slobs.") ? "Connect Streamlabs Desktop before running this step." : "Connect OBS Studio before running this step.");
             await execute(Kind, args, ctx.CancellationToken);
+            // Steps that read from the app hand their answers back in args as "var:name".
+            foreach (var (key, value) in args.Where(a => a.Key.StartsWith("var:", StringComparison.Ordinal)).ToList()) ctx.Vars[key[4..]] = value;
         }
         return StepOutcome.Continue;
     }

@@ -265,7 +265,11 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
             .Select(s => (Name: s.TryGetProperty("sceneName", out var n) ? n.GetString() ?? "" : "", Index: s.TryGetProperty("sceneIndex", out var i) && i.TryGetInt32(out var x) ? x : 0))
             .Where(s => s.Name.Length > 0).OrderByDescending(s => s.Index).Select(s => s.Name).ToList();
 
-    static async Task Apply(string kind, Dictionary<string, string> args, Func<string, object, Task<JsonElement>> request)
+    /// <summary>
+    /// Runs one OBS step as OBS WebSocket requests. Steps that read something write their answers
+    /// back into args as "var:name", which the step turns into run variables.
+    /// </summary>
+    internal static async Task Apply(string kind, Dictionary<string, string> args, Func<string, object, Task<JsonElement>> request)
     {
         var action = args.GetValueOrDefault("action");
         var sceneName = args.GetValueOrDefault("scene");
@@ -303,7 +307,160 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                 var verb = action switch { "start" => "Start", "stop" => "Stop", "toggle" => "Toggle", _ => throw new StepException("Invalid output action.") };
                 await request(verb + (kind == "obs.stream" ? "Stream" : "Record"), new { });
                 break;
+            case "obs.replay":
+                await request(action switch { "start" => "StartReplayBuffer", "stop" => "StopReplayBuffer", "toggle" => "ToggleReplayBuffer", _ => "SaveReplayBuffer" }, new { });
+                break;
+            case "obs.chapter":
+                if (args.GetValueOrDefault("chapter") is { Length: > 0 } chapterName) await request("CreateRecordChapter", new { chapterName });
+                else await request("CreateRecordChapter", new { });
+                break;
+            case "obs.screenshot":
+            {
+                var file = args["file"];
+                var format = Path.GetExtension(file).TrimStart('.').ToLowerInvariant() switch { "png" => "png", "jpg" or "jpeg" => "jpg", "bmp" => "bmp", "webp" => "webp", _ => throw new StepException("Take screenshot: the file must end in .png, .jpg, .bmp or .webp.") };
+                if (!Path.IsPathFullyQualified(file)) throw new StepException("Take screenshot: give the full path, like C:\\Clips\\shot.png.");
+                var shotSource = sourceName is { Length: > 0 } ? sourceName : Str(await request("GetCurrentProgramScene", new { }), "currentProgramSceneName");
+                await request("SaveSourceScreenshot", new { sourceName = shotSource, imageFormat = format, imageFilePath = file });
+                args["var:obsScreenshot"] = file;
+                break;
+            }
+            case "obs.get-scene":
+            {
+                var current = await request("GetCurrentProgramScene", new { });
+                args["var:obsScene"] = Str(current, "currentProgramSceneName");
+                try { args["var:obsPreviewScene"] = Str(await request("GetCurrentPreviewScene", new { }), "currentPreviewSceneName"); }
+                catch (StepException) { args["var:obsPreviewScene"] = ""; }   // not in Studio Mode
+                break;
+            }
+            case "obs.status":
+            {
+                var stream = await request("GetStreamStatus", new { });
+                var record = await request("GetRecordStatus", new { });
+                args["var:obsStreaming"] = Bool(stream, "outputActive") ? "true" : "false";
+                args["var:obsStreamTime"] = Str(stream, "outputTimecode");
+                args["var:obsRecording"] = Bool(record, "outputActive") ? "true" : "false";
+                args["var:obsRecordingPaused"] = Bool(record, "outputPaused") ? "true" : "false";
+                args["var:obsRecordTime"] = Str(record, "outputTimecode");
+                break;
+            }
+            case "obs.item-properties":
+            {
+                var id = await ItemId(request, sceneName!, sourceName!);
+                var t = (await request("GetSceneItemTransform", new { sceneName, sceneItemId = id })).GetProperty("sceneItemTransform");
+                args["var:obsVisible"] = (await request("GetSceneItemEnabled", new { sceneName, sceneItemId = id })).GetProperty("sceneItemEnabled").GetBoolean() ? "true" : "false";
+                foreach (var (name, key) in new[] { ("obsX", "positionX"), ("obsY", "positionY"), ("obsRotation", "rotation"), ("obsScaleX", "scaleX"), ("obsScaleY", "scaleY"), ("obsWidth", "width"), ("obsHeight", "height") })
+                    args["var:" + name] = Str(t, key);
+                break;
+            }
+            case "obs.raw":
+            {
+                object data = new { };
+                if (args.GetValueOrDefault("data") is { Length: > 0 } json)
+                {
+                    try { data = JsonSerializer.Deserialize<JsonElement>(json); }
+                    catch (JsonException ex) { throw new StepException($"Send raw request: the request data is not valid JSON ({ex.Message})."); }
+                }
+                var answer = await request(args["request"], data);
+                args["var:obsResponse"] = answer.ValueKind == JsonValueKind.Undefined ? "{}" : answer.GetRawText();
+                break;
+            }
+            case "obs.hide-all":
+            case "obs.random-source":
+            {
+                var items = await Items(request, sceneName!);
+                if (items.Count == 0) throw new StepException($"\"{sceneName}\" has no sources to {(kind == "obs.hide-all" ? "hide" : "pick from")}.");
+                var pick = kind == "obs.random-source" ? items[Random.Shared.Next(items.Count)] : default;
+                foreach (var it in items)
+                    await request("SetSceneItemEnabled", new { sceneName, sceneItemId = it.Id, sceneItemEnabled = kind == "obs.random-source" && it.Id == pick.Id });
+                if (kind == "obs.random-source") args["var:obsSource"] = pick.Name;
+                break;
+            }
+            case "obs.flip":
+            {
+                var id = await ItemId(request, sceneName!, sourceName!);
+                var t = (await request("GetSceneItemTransform", new { sceneName, sceneItemId = id })).GetProperty("sceneItemTransform");
+                object change = action == "horizontal" ? new { scaleX = -Num(t, "scaleX", 1) } : new { scaleY = -Num(t, "scaleY", 1) };
+                await request("SetSceneItemTransform", new { sceneName, sceneItemId = id, sceneItemTransform = change });
+                break;
+            }
+            case "obs.rotate":
+            {
+                var degrees = double.Parse(args["degrees"], System.Globalization.CultureInfo.InvariantCulture);
+                if (degrees is < 0 or > 360) throw new StepException("Rotate source: choose 0 to 360 degrees.");
+                var id = await ItemId(request, sceneName!, sourceName!);
+                await request("SetSceneItemTransform", new { sceneName, sceneItemId = id, sceneItemTransform = new { rotation = degrees } });
+                break;
+            }
+            case "obs.browser-url":
+                if (!Uri.TryCreate(args["url"], UriKind.Absolute, out _)) throw new StepException($"Set browser source URL: \"{args["url"]}\" is not a full web address.");
+                await request("SetInputSettings", new { inputName = sourceName, inputSettings = new { url = args["url"] }, overlay = true });
+                break;
+            case "obs.image":
+                await request("SetInputSettings", new { inputName = sourceName, inputSettings = new { file = args["file"] }, overlay = true });
+                break;
+            case "obs.media-file":
+                await request("SetInputSettings", new { inputName = sourceName, inputSettings = new { local_file = args["file"] }, overlay = true });
+                break;
+            case "obs.color":
+                await request("SetInputSettings", new { inputName = sourceName, inputSettings = new { color = ObsColor(args["color"]) }, overlay = true });
+                break;
+            case "obs.media":
+                await request("TriggerMediaInputAction", new { inputName = sourceName, mediaAction = "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_" + action!.ToUpperInvariant() });
+                break;
+            case "obs.audio-track":
+            {
+                var tracks = new Dictionary<string, bool> { [args["track"]] = action == "on" };
+                await request("SetInputAudioTracks", new { inputName = args["input"], inputAudioTracks = tracks });
+                break;
+            }
+            case "obs.random-filter":
+            case "obs.filters-off":
+            {
+                var list = await request("GetSourceFilterList", new { sourceName });
+                var filters = list.TryGetProperty("filters", out var f) && f.ValueKind == JsonValueKind.Array
+                    ? f.EnumerateArray().Select(x => (Name: Str(x, "filterName"), On: Bool(x, "filterEnabled"))).Where(x => x.Name.Length > 0).ToList() : [];
+                if (filters.Count == 0) throw new StepException($"\"{sourceName}\" has no filters.");
+                if (kind == "obs.filters-off")
+                {
+                    foreach (var x in filters.Where(x => x.On)) await request("SetSourceFilterEnabled", new { sourceName, filterName = x.Name, filterEnabled = false });
+                    break;
+                }
+                var one = filters[Random.Shared.Next(filters.Count)];
+                await request("SetSourceFilterEnabled", new { sourceName, filterName = one.Name, filterEnabled = action == "toggle" ? !one.On : action == "enable" });
+                args["var:obsFilter"] = one.Name;
+                break;
+            }
             default: throw new StepException("Unknown OBS action.");
         }
     }
+
+    static async Task<int> ItemId(Func<string, object, Task<JsonElement>> request, string sceneName, string sourceName) =>
+        (await request("GetSceneItemId", new { sceneName, sourceName })).GetProperty("sceneItemId").GetInt32();
+
+    /// <summary>Every source in a scene, or in a group when the name is a group (OBS asks for groups differently).</summary>
+    static async Task<List<(int Id, string Name)>> Items(Func<string, object, Task<JsonElement>> request, string sceneName)
+    {
+        JsonElement list;
+        try { list = await request("GetSceneItemList", new { sceneName }); }
+        catch (StepException) { list = await request("GetGroupSceneItemList", new { sceneName }); }
+        return list.TryGetProperty("sceneItems", out var items) && items.ValueKind == JsonValueKind.Array
+            ? items.EnumerateArray().Select(i => (Id: i.GetProperty("sceneItemId").GetInt32(), Name: Str(i, "sourceName"))).ToList() : [];
+    }
+
+    /// <summary>#RRGGBB or #AARRGGBB as OBS stores colors: alpha, blue, green, red.</summary>
+    internal static long ObsColor(string text)
+    {
+        var hex = text.Trim().TrimStart('#');
+        if (hex.Length == 6) hex = "FF" + hex;
+        if (hex.Length != 8 || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var argb))
+            throw new StepException($"Set color source color: \"{text}\" is not a color. Use #RRGGBB, like #FF6A3D.");
+        uint a = argb >> 24, r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+        return (a << 24) | (b << 16) | (g << 8) | r;
+    }
+
+    static string Str(JsonElement e, string key) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind != JsonValueKind.Null
+            ? v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.GetRawText() : "";
+    static bool Bool(JsonElement e, string key) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+    static double Num(JsonElement e, string key, double fallback) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.TryGetDouble(out var d) ? d : fallback;
 }

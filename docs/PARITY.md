@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 122 | 5 | 294 |
+| Sub-actions (steps) | 421 | 144 | 5 | 272 |
 | Triggers that fire from the real platform | 439 | 151 | | 288 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 1 (local HTTP server for browser alerts, your own overlay pages and their event feed; no WebSocket clients) | 2 |
@@ -161,7 +161,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 - **Subscribers (1):** Get Latest Subscriber
 - **User (4):** Add Broadcaster Information, Add Present User, Add Random Users, Get Team Info for Target
 
-### OBS Studio (29): Yes 7, No 22
+### OBS Studio (29): Yes 29
 
 | Sub-action | Cuetra |
 |---|---|
@@ -172,11 +172,24 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports still
 | Set Source Mute State | Yes, `obs.mute` |
 | Set Source Visibility State | Yes, `obs.source` |
 | Set GDI Text | Yes, `obs.text` (also FreeType 2 text sources) |
-| Create Record Chapter, Get Current Scene, Get Status, Raw, Take Screenshot | No |
-| Set State of a Random Filter, Set Random Group Source Visible, Set Replay Buffer State | No |
-| Get Scene Item Properties, Hide Scene's Sources, Set Random Scene Source Visible, Set Scene Filter State | No |
-| Flip Source, Hide Group's Sources, Hide Source's Filters, Rotate Source | No |
-| Set Browser Source URL, Set Color Source Color, Set Image Source File, Set Media Source File, Set Media State, Set Source Audio Track State | No |
+| Create Record Chapter | Yes, `obs.chapter` |
+| Get Current Scene | Yes, `obs.get-scene` (%obsScene%, %obsPreviewScene%) |
+| Get Status | Yes, `obs.status` (%obsStreaming%, %obsRecording%, %obsRecordingPaused%, times) |
+| Raw | Yes, `obs.raw` (%obsResponse%) |
+| Take Screenshot | Yes, `obs.screenshot` |
+| Set Replay Buffer State | Yes, `obs.replay` (start, stop, toggle, save) |
+| Get Scene Item Properties | Yes, `obs.item-properties` |
+| Hide Scene's Sources, Hide Group's Sources | Yes, `obs.hide-all` |
+| Set Random Scene Source Visible, Set Random Group Source Visible | Yes, `obs.random-source` |
+| Set Scene Filter State | Yes, `obs.filter` with the scene's name as the source |
+| Set State of a Random Filter | Yes, `obs.random-filter` |
+| Hide Source's Filters | Yes, `obs.filters-off` |
+| Flip Source, Rotate Source | Yes, `obs.flip`, `obs.rotate` |
+| Set Browser Source URL, Set Color Source Color, Set Image Source File, Set Media Source File | Yes, `obs.browser-url`, `obs.color`, `obs.image`, `obs.media-file` |
+| Set Media State | Yes, `obs.media` |
+| Set Source Audio Track State | Yes, `obs.audio-track` |
+
+Tests for the 22 added in December 2026: `ObsStepsTests`, against a fake OBS that answers requests like OBS WebSocket 5. Not yet tried on a real OBS.
 
 ### Streamlabs Desktop (16): Yes 5, No 11
 
