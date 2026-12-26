@@ -118,6 +118,44 @@ static class UiAudit
         {
             shell.IsDark = dark;
             var theme = dark ? "dark" : "light";
+            // A long step, the way the owner saw it: its description and hints wait behind ? icons.
+            {
+                const string name = "Edit step Speak text";
+                var speak = new Step { Kind = "tts.speak" };
+                speak.Args["text"] = "%rawinput%";
+                var none = Array.Empty<string>();
+                var step = new DialogWindow(new StepEditorDialog(Catalog.Step("tts.speak"), speak, new EditorChoices(none, none, none), session.Host.Steps, isNew: true, ui))
+                    { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                step.Show();
+                await Settle();
+                foreach (var f in Check(step, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(step, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                var helps = Walk(step).OfType<ToggleButton>().Where(b => b.Tag is string { Length: > 0 }).ToList();
+                report.AppendLine($"{theme} {name}: {helps.Count} ? buttons.");
+                // The title's ? and the first field's ?, opened, each saved as its own picture.
+                foreach (var (b, i) in helps.Take(2).Select((b, i) => (b, i)))
+                {
+                    b.IsChecked = true;
+                    await Settle();
+                    if (b.Template.FindName("Pop", b) is Popup { Child: FrameworkElement card })
+                        SaveElement(card, Path.Combine(folder, $"{theme} {Safe(name)} help {i + 1}.png"));
+                    b.IsChecked = false;
+                }
+                step.Close();
+
+                // The step search, one line a step.
+                var recipesPage = shell.Recipes;
+                recipesPage.Selected = recipesPage.Items.FirstOrDefault();
+                recipesPage.StepSearch = "voice";
+                var page = new Window { Width = 1280, Height = 820, Content = new ContentControl { Content = recipesPage }, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                page.SetResourceReference(Window.BackgroundProperty, "ContentBrush");
+                page.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
+                page.Show();
+                await Settle();
+                Save(page, Path.Combine(folder, $"{theme} Step search voice.png"));
+                page.Close();
+                recipesPage.StepSearch = "";
+            }
             // Every reward's editor, and a new one, alongside the recipes with tabs.
             var units = recipes.Select(r => (Recipe: (Recipe?)r, Reward: (Core.Rewards.Reward?)null))
                 .Concat(session.Host.Rewards.Rewards.Prepend(null).Select(w => (Recipe: (Recipe?)null, Reward: w))).ToList();
@@ -166,6 +204,19 @@ static class UiAudit
     }
 
     /// <summary>A dialog as it is on screen, margins included: its content sits inside padding that Save would cut.</summary>
+    /// <summary>One element as a picture, like a ? card that lives in a popup outside the window.</summary>
+    static void SaveElement(FrameworkElement e, string path)
+    {
+        if (e.ActualWidth < 1) return;
+        var dpi = VisualTreeHelper.GetDpi(e);
+        var bmp = new RenderTargetBitmap((int)(e.ActualWidth * dpi.DpiScaleX), (int)(e.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bmp.Render(e);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        png.Save(f);
+    }
+
     static void SaveWhole(Window window, string path)
     {
         if (window.Content is not FrameworkElement root || root.ActualWidth < 1) return;

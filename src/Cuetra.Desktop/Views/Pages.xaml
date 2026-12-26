@@ -877,10 +877,19 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Button Style="{StaticResource SearchResult}" Command="{Binding DataContext.PickTrigger, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
-                                                    </StackPanel>
+                                                    <DockPanel>
+                                                        <!-- The full description waits behind the ?, so the list stays one line a row. -->
+                                                        <Border DockPanel.Dock="Right" Width="16" Height="16" CornerRadius="8" BorderThickness="1.2" BorderBrush="{DynamicResource MutedBrush}"
+                                                                Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent" ToolTipService.InitialShowDelay="150">
+                                                            <Border.ToolTip>
+                                                                <ToolTip MaxWidth="340"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip>
+                                                            </Border.ToolTip>
+                                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                    </DockPanel>
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -952,10 +961,19 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Button Style="{StaticResource SearchResult}" Command="{Binding DataContext.PickStep, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                                                    </StackPanel>
+                                                    <DockPanel>
+                                                        <!-- The full description waits behind the ?, so the list stays one line a row. -->
+                                                        <Border DockPanel.Dock="Right" Width="16" Height="16" CornerRadius="8" BorderThickness="1.2" BorderBrush="{DynamicResource MutedBrush}"
+                                                                Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent" ToolTipService.InitialShowDelay="150">
+                                                            <Border.ToolTip>
+                                                                <ToolTip MaxWidth="340"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip>
+                                                            </Border.ToolTip>
+                                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                    </DockPanel>
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -4628,16 +4646,15 @@
     <!-- Add or edit a step: one field per setting, picked from the step catalog. -->
     <DataTemplate DataType="{x:Type vm:StepEditorDialog}">
         <StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                <TextBlock Text="Random weight" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBox Width="90" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" ToolTip="In random recipes, weight 2 is twice as likely as weight 1." />
-            </StackPanel>
-            <DockPanel Margin="0,0,0,12">
-                <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0">
-                    <TextBlock Text="Enabled" Style="{StaticResource Muted}" HorizontalAlignment="Right" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding Enabled}" HorizontalAlignment="Right" />
+            <DockPanel Margin="0,0,0,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Enabled" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Enabled" />
                 </StackPanel>
-                <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Text="Random weight" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Width="64" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Random weight" />
+                <ToggleButton Style="{StaticResource HelpButton}" Margin="8,0,0,0" Width="18" Height="18" HorizontalAlignment="Left"
+                              Tag="In a random recipe, weight 2 is twice as likely as weight 1." />
             </DockPanel>
             <ItemsControl ItemsSource="{Binding Fields}">
                 <ItemsControl.ItemTemplate>
@@ -4664,7 +4681,11 @@
                                               Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
                                 <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center"
                                           Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
-                                <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                <ToggleButton DockPanel.Dock="Left" Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="7,0,0,0"
+                                              HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
+                                              Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
+                                <Border />
                             </DockPanel>
                             <DockPanel Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}">
                                 <Button DockPanel.Dock="Right" Content="Browse" Command="{Binding Browse}" Margin="8,0,0,0" Padding="12,0" MinHeight="34"
@@ -4696,7 +4717,7 @@
                             <DockPanel Margin="0,4,0,0">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding EditText}" Command="{Binding Edit}" FontSize="12"
                                         Visibility="{Binding EditText, Converter={StaticResource NullToCollapsed}}" />
-                                <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpText, Converter={StaticResource NullToCollapsed}}"
+                                <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpInline, Converter={StaticResource BoolToVisible}}"
                                            Style="{StaticResource OptionText}" />
                             </DockPanel>
                         </StackPanel>
@@ -4712,20 +4733,20 @@
                 </DockPanel>
                 <ContentPresenter Content="{Binding Others}" ContentTemplate="{StaticResource ArgRows}" />
             </StackPanel>
-            <TextBlock Text="{Binding VariablesHint}" Style="{StaticResource OptionText}" Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="Variables" Style="{StaticResource OptionText}" VerticalAlignment="Center" />
+                <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" Tag="{Binding VariablesHint}" />
+            </StackPanel>
         </StackPanel>
     </DataTemplate>
 
     <!-- Add or edit a trigger. Only the fields that apply to this kind are shown. -->
     <DataTemplate DataType="{x:Type vm:TriggerEditorDialog}">
         <StackPanel>
-            <DockPanel Margin="0,0,0,12">
-                <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0">
-                    <TextBlock Text="Enabled" Style="{StaticResource Muted}" HorizontalAlignment="Right" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding Enabled}" HorizontalAlignment="Right" />
-                </StackPanel>
-                <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
-            </DockPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
+                <TextBlock Text="Enabled" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Enabled" />
+            </StackPanel>
             <!-- Not received live yet: say so plainly -->
             <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,12"
                     Visibility="{Binding LiveNote, Converter={StaticResource NullToCollapsed}}">
@@ -4778,9 +4799,11 @@
             </StackPanel>
 
             <StackPanel Visibility="{Binding IsReward, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
-                <TextBlock Text="Which reward" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBlock Text="Which reward" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" Tag="Fires for Twitch Channel Points and for Cuetra points from any chat. Make rewards on Rewards." />
+                </StackPanel>
                 <ComboBox ItemsSource="{Binding RewardNames}" SelectedItem="{Binding Reward}" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Which reward" />
-                <TextBlock Text="Fires for Twitch Channel Points and for Cuetra points from any chat. Make rewards on Rewards." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
 
             <Grid Visibility="{Binding IsSpeechMessage, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
@@ -4869,7 +4892,10 @@
                         <TextBox Text="{Binding TextContains, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="Who can use it" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBlock Text="Who can use it" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" Tag="None ticked: everyone. You always can, as the broadcaster." />
+                </StackPanel>
                 <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6">
                     <StackPanel>
                         <UniformGrid Columns="3">
@@ -4877,7 +4903,6 @@
                             <CheckBox IsChecked="{Binding VipOnly}" Content="VIPs" Margin="0,4" />
                             <CheckBox IsChecked="{Binding SubOnly}" Content="Subscribers" Margin="0,4" />
                         </UniformGrid>
-                        <TextBlock Text="None ticked: everyone. You always can, as the broadcaster." Style="{StaticResource OptionText}" Margin="0,2,0,4" />
                         <DockPanel Margin="0,4">
                             <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IgnoreBots}" VerticalAlignment="Center" />
                             <TextBlock Text="Ignore bots (Nightbot, StreamElements, your bot)" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />

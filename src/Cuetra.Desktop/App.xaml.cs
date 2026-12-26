@@ -213,7 +213,20 @@ sealed class DialogWindow : Window
         header.Children.Add(close);
         var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
-        header.Children.Add(title);
+        if (dialog.HelpTip is { Length: > 0 } tip)
+        {
+            // The ? beside the title holds what this is for, so the dialog starts with its settings.
+            var help = new System.Windows.Controls.Primitives.ToggleButton { Tag = tip, Margin = new Thickness(10, 2, 0, 0), Width = 20, Height = 20 };
+            help.SetResourceReference(StyleProperty, "HelpButton");
+            help.ToolTip = "What this does";
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(help, true);
+            DockPanel.SetDock(title, Dock.Left);
+            DockPanel.SetDock(help, Dock.Left);
+            header.Children.Add(title);
+            header.Children.Add(help);
+            header.Children.Add(new Border());
+        }
+        else header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
 

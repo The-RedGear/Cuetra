@@ -146,6 +146,9 @@ public abstract class DialogViewModel : ObservableObject
     public virtual string OkText => "Save";
     public virtual double Width => 460;
 
+    /// <summary>What this dialog is for, behind a ? beside the title, so the dialog itself stays short.</summary>
+    public virtual string? HelpTip => null;
+
     public RelayCommand Ok { get; }
     public RelayCommand Cancel { get; }
     public bool Accepted { get; private set; }

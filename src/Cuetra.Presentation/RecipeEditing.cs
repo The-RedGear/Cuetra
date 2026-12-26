@@ -1006,6 +1006,9 @@ public sealed class ArgField : ObservableObject
     RelayCommand? _browse;
     internal Func<string?>? LiveHelp { get; set; }
     public string? HelpText => LiveHelp?.Invoke() ?? Help;
+    /// <summary>Live help, like "12 sounds", stays under the box; written help sits behind the field's ?.</summary>
+    public bool HelpInline => LiveHelp is not null;
+    public bool HasHelpTip => !HelpInline && !string.IsNullOrWhiteSpace(HelpText);
     internal void RecheckHelp() { Raise(nameof(HelpText)); Raise(nameof(EditText)); }
 
     /// <summary>A link under the setting, like "Edit airhorn" under a sound. Hidden when there is nothing to open.</summary>
@@ -1137,6 +1140,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     public override string OkText => _isNew ? "Add" : "Save";
     public override double Width => 560;
     public string Description => _info?.Description ?? $"{_original.Kind} is not a built-in step. Its settings are listed as they are in the file.";
+    public override string? HelpTip => Description;
     public IReadOnlyList<ArgField> Fields { get; }
     public ObservableCollection<ArgRow> Others { get; } = new();
     public bool HasOthers => Others.Count > 0 || _info is null;
@@ -1360,6 +1364,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public override string Title => (_isNew ? "Add trigger: " : "Edit trigger: ") + (_info?.Path ?? _original.Kind.ToString());
     public override string OkText => _isNew ? "Add" : "Save";
     public string Description => _info?.Description ?? "";
+    public override string? HelpTip => Description.Length > 0 ? Description : null;
 
     /// <summary>The run variables this trigger gives, ready to paste into a step.</summary>
     public string VariablesText => _info is { AllVariables.Count: > 0 } i ? string.Join("  ", i.AllVariables.Select(v => $"%{v}%")) : "";
