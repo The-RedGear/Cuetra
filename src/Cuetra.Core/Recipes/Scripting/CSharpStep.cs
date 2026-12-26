@@ -27,6 +27,10 @@ public static class CSharpWorker
         "SendMessage", "RunAction", "RunActionById", "Wait", "PlaySound",
         "ObsSetSourceVisibility", "ObsSetFilterState",
         "WebsocketBroadcastJson", "WebsocketBroadcastString",
+        "EnableAction", "DisableAction", "EnableActionById", "DisableActionById",
+        "EnableReward", "DisableReward", "UpdateRewardTitle", "UpdateRewardCost", "UpdateRewardBackgroundColor",
+        "ObsSendRaw", "ObsSetGdiText", "ObsSetColorSourceColor",
+        "TwitchGetUserInfoByLogin", "TwitchGetUserInfoById", "TwitchGetExtendedUserInfoByLogin", "TwitchGetExtendedUserInfoById", "TwitchGetBroadcaster",
     };
 
     public static string? Find()

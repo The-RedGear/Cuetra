@@ -153,7 +153,136 @@ public sealed class CphMethods
     public void WebsocketBroadcastString(string data) =>
         Call("websocket.broadcast", new JsonObject { ["text"] = data ?? "", ["json"] = false });
 
+    // ------------------------------------------------------------------ recipes (Streamer.bot's actions)
+
+    /// <summary>Turns a recipe on, by its name, like the switch on the Recipes page.</summary>
+    public void EnableAction(string actionName) => RecipeState(actionName, "on");
+    /// <summary>Turns a recipe off, by its name.</summary>
+    public void DisableAction(string actionName) => RecipeState(actionName, "off");
+    /// <summary>Turns a recipe on, by its id.</summary>
+    public void EnableActionById(string actionId) => RecipeState(actionId, "on");
+    /// <summary>Turns a recipe off, by its id.</summary>
+    public void DisableActionById(string actionId) => RecipeState(actionId, "off");
+
+    void RecipeState(string recipe, string turn) =>
+        _cuetra.Step("recipe.state", new Dictionary<string, object?> { ["recipe"] = recipe ?? "", ["turn"] = turn });
+
+    // ------------------------------------------------------------------ channel point rewards
+
+    /// <summary>Turns a reward on. The id is Twitch's reward id or Cuetra's; its name on the Rewards page works too.</summary>
+    public void EnableReward(string rewardId) => Reward(rewardId, "turn on", null);
+    /// <summary>Turns a reward off.</summary>
+    public void DisableReward(string rewardId) => Reward(rewardId, "turn off", null);
+
+    /// <summary>Renames a reward. False when it could not (the reason is in Activity).</summary>
+    public bool UpdateRewardTitle(string rewardId, string title) => TryReward(nameof(UpdateRewardTitle), rewardId, "rename", title);
+
+    /// <summary>Changes a reward's color, like #9146FF. False when it could not.</summary>
+    public bool UpdateRewardBackgroundColor(string rewardId, string backgroundColor) => TryReward(nameof(UpdateRewardBackgroundColor), rewardId, "color", backgroundColor);
+
+    /// <summary>Sets a reward's Twitch price, or with additive adds cost to it (a negative cost lowers it).</summary>
+    public void UpdateRewardCost(string rewardId, int cost, bool additive = false)
+    {
+        var price = cost;
+        if (additive)
+        {
+            _cuetra.Step("rewards.get", new Dictionary<string, object?> { ["reward"] = rewardId ?? "" });
+            price = (int)_cuetra.Get<long>("rewardTwitchPrice", 0) + cost;
+        }
+        if (price < 1) throw new StepFailed($"CPH.UpdateRewardCost: a Twitch price is at least 1, and this would make it {price}.");
+        Reward(rewardId, "Twitch price", price.ToString(CultureInfo.InvariantCulture));
+    }
+
+    void Reward(string rewardId, string change, string? value)
+    {
+        var settings = new Dictionary<string, object?> { ["reward"] = rewardId ?? "", ["change"] = change };
+        if (value is not null) settings["value"] = value;
+        _cuetra.Step("rewards.change", settings);
+    }
+
+    bool TryReward(string method, string rewardId, string change, string value)
+    {
+        try { Reward(rewardId, change, value); return true; }
+        catch (StepFailed e) { Log("warn", $"CPH.{method}: {e.Message}"); return false; }
+    }
+
+    // ------------------------------------------------------------------ Twitch users
+
+    /// <summary>A Twitch account by its login name, with how they stand in your channel. Null when there is no such account.</summary>
+    public TwitchUserInfo? TwitchGetUserInfoByLogin(string userLogin) => LookUp<TwitchUserInfo>(nameof(TwitchGetUserInfoByLogin), userLogin, "name");
+    /// <summary>A Twitch account by its id. Null when there is no such account.</summary>
+    public TwitchUserInfo? TwitchGetUserInfoById(string userId) => LookUp<TwitchUserInfo>(nameof(TwitchGetUserInfoById), userId, "id");
+    /// <summary>Like TwitchGetUserInfoByLogin, plus their profile, picture, account age and their own channel's game, title and tags.</summary>
+    public TwitchUserInfoEx? TwitchGetExtendedUserInfoByLogin(string userLogin) => LookUp<TwitchUserInfoEx>(nameof(TwitchGetExtendedUserInfoByLogin), userLogin, "name");
+    /// <summary>Like TwitchGetExtendedUserInfoByLogin, by id.</summary>
+    public TwitchUserInfoEx? TwitchGetExtendedUserInfoById(string userId) => LookUp<TwitchUserInfoEx>(nameof(TwitchGetExtendedUserInfoById), userId, "id");
+
+    /// <summary>Your own Twitch account (the one signed in as the streamer).</summary>
+    public TwitchUserInfo TwitchGetBroadcaster()
+    {
+        _cuetra.Step("twitch.broadcaster");
+        return new TwitchUserInfo
+        {
+            UserName = _cuetra.Get("broadcastUser", ""), UserLogin = _cuetra.Get("broadcastUserName", ""), UserId = _cuetra.Get("broadcastUserId", ""),
+        };
+    }
+
+    T? LookUp<T>(string method, string who, string by) where T : TwitchUserInfo, new()
+    {
+        try { _cuetra.Step("twitch.user-info", new Dictionary<string, object?> { ["user"] = who ?? "", ["by"] = by }); }
+        catch (StepFailed e) { Log("warn", $"CPH.{method}: {e.Message}"); return null; }
+        string S(string key) => _cuetra.Get(key, "");
+        bool B(string key) => S(key) == "true";
+        if (S("targetNotChecked") is { Length: > 0 } missing)
+            Log("warn", $"CPH.{method}: your Twitch sign-in cannot check {missing}, so those read false. Sign in again on Connections > Twitch to allow them.");
+        var tier = S("targetSubscriptionTier");
+        var info = new T
+        {
+            UserName = S("targetUser"), UserLogin = S("targetUserName"), UserId = S("targetUserId"),
+            IsModerator = B("targetIsModerator"), IsVip = B("targetIsVip"), IsSubscribed = B("targetIsSubscribed"),
+            SubscriptionTier = tier,
+        };
+        if (info is TwitchUserInfoEx ex)
+        {
+            ex.Description = S("targetDescription");
+            ex.ProfileImageUrl = S("targetProfileImage");
+            ex.UserType = S("targetType");
+            ex.IsFollowing = B("targetIsFollowing");
+            ex.Game = S("targetGame");
+            ex.GameId = S("targetGameId");
+            ex.ChannelTitle = S("targetTitle");
+            ex.Tags = S("targetTags").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (DateTime.TryParse(S("targetCreatedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var created))
+            {
+                ex.CreatedAt = created;
+                ex.AccountAge = (DateTime.UtcNow - created).TotalSeconds;
+            }
+        }
+        return info;
+    }
+
     // ------------------------------------------------------------------ OBS Studio
+
+    /// <summary>Sends any OBS WebSocket request, with its data as JSON. Returns OBS's answer as JSON.</summary>
+    public string ObsSendRaw(string requestType, string data, int connection = 0)
+    {
+        Obs("obs.raw", connection, nameof(ObsSendRaw), new() { ["request"] = requestType, ["data"] = data });
+        return _cuetra.Get("obsResponse", "");
+    }
+
+    /// <summary>Changes what a Text source shows.</summary>
+    public void ObsSetGdiText(string scene, string source, string text, int connection = 0) =>
+        Obs("obs.text", connection, nameof(ObsSetGdiText), new() { ["source"] = source, ["text"] = text ?? "" });
+
+    /// <summary>Changes a Color source's color, like #FF6A3D (or #80FF6A3D with see-through first).</summary>
+    public void ObsSetColorSourceColor(string scene, string source, string hexColor, int connection = 0) =>
+        Obs("obs.color", connection, nameof(ObsSetColorSourceColor), new() { ["source"] = source, ["color"] = hexColor });
+
+    /// <summary>Changes a Color source's color from alpha, red, green and blue, each 0 to 255.</summary>
+    public void ObsSetColorSourceColor(string scene, string source, int a, int r, int g, int b, int connection = 0) =>
+        ObsSetColorSourceColor(scene, source, $"#{Math.Clamp(a, 0, 255):X2}{Math.Clamp(r, 0, 255):X2}{Math.Clamp(g, 0, 255):X2}{Math.Clamp(b, 0, 255):X2}", connection);
+
+    // ------------------------------------------------------------------ OBS Studio (visibility and filters)
 
     /// <summary>Shows or hides a source in a scene.</summary>
     public void ObsSetSourceVisibility(string scene, string source, bool visible, int connection = 0) =>
@@ -263,4 +392,39 @@ internal static class Values
         IEnumerable or not IConvertible => JsonConvert.SerializeObject(value),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture),
     };
+}
+
+/// <summary>A Twitch account, as CPH.TwitchGetUserInfoByLogin returns it. Property names follow Streamer.bot's public reference.</summary>
+public class TwitchUserInfo
+{
+    public string UserName { get; set; } = "";
+    public string UserLogin { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public bool IsSubscribed { get; set; }
+    public string SubscriptionTier { get; set; } = "";
+    public bool IsModerator { get; set; }
+    public bool IsVip { get; set; }
+    /// <summary>Cuetra does not track this for scripts yet: always the default.</summary>
+    public DateTime LastActive { get; set; }
+    /// <summary>Cuetra does not track this for scripts yet: always the default.</summary>
+    public DateTime PreviousActive { get; set; }
+}
+
+/// <summary>A Twitch account with its profile and its own channel, as CPH.TwitchGetExtendedUserInfoByLogin returns it.</summary>
+public class TwitchUserInfoEx : TwitchUserInfo
+{
+    public string Description { get; set; } = "";
+    public string ProfileImageUrl { get; set; } = "";
+    /// <summary>partner, affiliate or empty.</summary>
+    public string UserType { get; set; } = "";
+    public bool IsPartner => UserType == "partner";
+    public bool IsAffiliate => UserType == "affiliate";
+    public bool IsFollowing { get; set; }
+    public DateTime CreatedAt { get; set; }
+    /// <summary>Seconds since the account was made.</summary>
+    public double AccountAge { get; set; }
+    public string Game { get; set; } = "";
+    public string GameId { get; set; } = "";
+    public string ChannelTitle { get; set; } = "";
+    public List<string> Tags { get; set; } = new();
 }

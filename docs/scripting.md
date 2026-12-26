@@ -163,11 +163,16 @@ Paste a Streamer.bot script as it is. When the code declares `public class CPHIn
 | `Wait(milliseconds)` | Pauses the code |
 | `PlaySound(file, volume, finishBeforeContinuing)` | The Play Sound step. Volume is 0 to 1. Returns 0 for now |
 | `WebsocketBroadcastJson(data)`, `WebsocketBroadcastString(data)` | Sends `data` exactly as written to every app connected to Connections > WebSocket server (docs/websocket.md). The Json one fails when `data` is not valid JSON. With the server off, nothing is sent and Activity says so |
+| `EnableAction(name)`, `DisableAction(name)`, `EnableActionById(id)`, `DisableActionById(id)` | The Turn recipe on or off step: Streamer.bot's actions are Cuetra's recipes |
+| `EnableReward(id)`, `DisableReward(id)`, `UpdateRewardTitle(id, title)`, `UpdateRewardCost(id, cost, additive)`, `UpdateRewardBackgroundColor(id, color)` | The Change reward step. The id is Twitch's reward id (as Streamer.bot scripts have it), Cuetra's own id, or the reward's name on the Rewards page. Twitch follows when the reward is on Twitch. The two that return bool give false (and an Activity line) when the change is refused |
+| `TwitchGetUserInfoByLogin(login)`, `TwitchGetUserInfoById(id)`, `TwitchGetExtendedUserInfoByLogin(login)`, `TwitchGetExtendedUserInfoById(id)`, `TwitchGetBroadcaster()` | The Get viewer info and Get broadcaster info steps. Filled in: UserName, UserLogin, UserId, IsSubscribed, SubscriptionTier, IsModerator, IsVip, and for the extended ones Description, ProfileImageUrl, UserType, IsPartner, IsAffiliate, IsFollowing, CreatedAt, AccountAge (seconds), Game, GameId, ChannelTitle and Tags. LastActive and PreviousActive are not filled in yet. Null when there is no such account. When your Twitch sign-in lacks a permission (like moderators), those read false and Activity says which |
+| `ObsSendRaw(requestType, data)`, `ObsSetGdiText(scene, source, text)`, `ObsSetColorSourceColor(scene, source, hexColor)` or `(scene, source, a, r, g, b)` | The Send raw request, Set text and Set color source color steps. ObsSendRaw returns OBS's answer as JSON |
 | `ObsSetSourceVisibility(scene, source, visible)`, `ObsSetFilterState(scene, [source,] filter, state)` | The OBS steps on your default OBS connection. State 0 shows the filter, 1 hides it, 2 toggles it. Connection numbers other than 0 are refused, because Cuetra names its connections |
 
 Any other CPH method stops the script from compiling with a clear message, like `C# error on line 6: CPH.ObsSetScene is not in Cuetra yet`. The References tab lists the methods above.
 
 Differences to know about:
+- CPH methods that work through a step (all but SendMessage, globals, logs and the WebSocket ones) fill in %variables% in the text you pass, the way steps do.
 - Each run is its own process, so `Init()` runs before every run, not once, and `static` fields start fresh each time. Keep anything that must last in a global variable.
 - Streamer.bot runs on .NET Framework and Cuetra on .NET 8. Most code is the same; WPF windows (`System.Windows`) and a few old .NET Framework parts are not available.
 - A test run (Test, or Simulate) changes no global variables and sends nothing. The script still sees what it set, so it behaves as it would live.

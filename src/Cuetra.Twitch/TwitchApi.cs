@@ -225,14 +225,37 @@ public sealed class TwitchApi : ITwitchRewards
             }
             case "twitch.user-info":
             {
-                var user = await FindUser(a["user"], ct);
-                var channel = First(await Send(HttpMethod.Get, $"channels?broadcaster_id={Uri.EscapeDataString(user.Id)}", null, ct));
-                return new Dictionary<string, string>
+                var user = a.GetValueOrDefault("by") == "id" ? await FindUserById(a["user"], ct) : await FindUser(a["user"], ct);
+                var uid = Uri.EscapeDataString(user.Id);
+                var channel = First(await Send(HttpMethod.Get, $"channels?broadcaster_id={uid}", null, ct));
+                var tags = channel.ValueKind == JsonValueKind.Object && channel.TryGetProperty("tags", out var t) && t.ValueKind == JsonValueKind.Array
+                    ? string.Join(",", t.EnumerateArray().Select(x => x.GetString())) : "";
+                var result = new Dictionary<string, string>
                 {
                     ["targetUser"] = user.DisplayName, ["targetUserName"] = user.Login, ["targetUserId"] = user.Id,
                     ["targetDescription"] = Str(user.Raw, "description"), ["targetCreatedAt"] = Str(user.Raw, "created_at"),
-                    ["targetProfileImage"] = Str(user.Raw, "profile_image_url"), ["targetGame"] = Str(channel, "game_name"), ["targetTitle"] = Str(channel, "title"),
+                    ["targetProfileImage"] = Str(user.Raw, "profile_image_url"), ["targetType"] = Str(user.Raw, "broadcaster_type"),
+                    ["targetGame"] = Str(channel, "game_name"), ["targetGameId"] = Str(channel, "game_id"), ["targetTitle"] = Str(channel, "title"), ["targetTags"] = tags,
                 };
+                // How they stand in your channel. Each needs its own permission, so one missing does not stop the rest.
+                var notChecked = new List<string>();
+                async Task Check(string key, string path, string what, Func<JsonElement, string>? read = null)
+                {
+                    try
+                    {
+                        var row = First(await Send(HttpMethod.Get, path, null, ct));
+                        result[key] = read is not null ? read(row) : row.ValueKind == JsonValueKind.Object ? "true" : "false";
+                    }
+                    catch (StepException) { notChecked.Add(what); }
+                }
+                await Check("targetIsFollowing", $"channels/followers?broadcaster_id={id}&user_id={uid}", "following");
+                await Check("targetIsModerator", $"moderation/moderators?broadcaster_id={id}&user_id={uid}", "moderator");
+                await Check("targetIsVip", $"channels/vips?broadcaster_id={id}&user_id={uid}", "VIP");
+                await Check("targetSubscriptionTier", $"subscriptions?broadcaster_id={id}&user_id={uid}", "subscription",
+                    row => row.ValueKind == JsonValueKind.Object ? Str(row, "tier") : "");
+                if (result.TryGetValue("targetSubscriptionTier", out var tier)) result["targetIsSubscribed"] = tier.Length > 0 ? "true" : "false";
+                result["targetNotChecked"] = string.Join(", ", notChecked);
+                return result;
             }
             case "twitch.broadcaster":
             {
@@ -447,6 +470,15 @@ public sealed class TwitchApi : ITwitchRewards
         if (login.Length == 0) throw new StepException("No Twitch name was given.");
         var user = First(await Send(HttpMethod.Get, $"users?login={Uri.EscapeDataString(login)}", null, ct));
         if (user.ValueKind != JsonValueKind.Object) throw new StepException($"There is no Twitch account named \"{login}\". Check the spelling.");
+        return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
+    }
+
+    async Task<TwitchUser> FindUserById(string userId, CancellationToken ct)
+    {
+        var key = userId.Trim();
+        if (key.Length == 0) throw new StepException("No Twitch user id was given.");
+        var user = First(await Send(HttpMethod.Get, $"users?id={Uri.EscapeDataString(key)}", null, ct));
+        if (user.ValueKind != JsonValueKind.Object) throw new StepException($"There is no Twitch account with the id {key}.");
         return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
     }
 

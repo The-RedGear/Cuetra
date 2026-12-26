@@ -87,7 +87,9 @@ public sealed class RewardService : IDisposable
     {
         var key = idOrName.Trim();
         lock (_gate)
-            return (_file.Rewards.FirstOrDefault(r => r.Id == key) ?? _file.Rewards.FirstOrDefault(r => r.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))?.Copy();
+            return (_file.Rewards.FirstOrDefault(r => r.Id == key)
+                ?? _file.Rewards.FirstOrDefault(r => r.TwitchId is { Length: > 0 } t && t == key)   // Twitch's own id, as Streamer.bot scripts pass it
+                ?? _file.Rewards.FirstOrDefault(r => r.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))?.Copy();
     }
 
     /// <summary>How many times it was redeemed this stream (refunds do not count).</summary>

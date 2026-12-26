@@ -25,14 +25,13 @@ public class TwitchStepTests
             Calls.Enqueue((request.Method.Method, path, body, token));
             if (token != ValidToken) return Reply(HttpStatusCode.Unauthorized, """{"error":"Unauthorized","status":401,"message":"Invalid OAuth token"}""");
             string Data(string inner) => $$"""{"data":[{{inner}}]}""";
-            if (path.StartsWith("users?login=ava")) return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png"}"""));
+            if (path.StartsWith("users?login=ava")) return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png","broadcaster_type":"affiliate"}"""));
             if (path.StartsWith("users?login=")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
             if (path == "games?name=Just%20Chatting") return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
             if (path.StartsWith("games?")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
             if (path.StartsWith("search/categories")) return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
             if (path == "channels?broadcaster_id=999" && request.Method == HttpMethod.Get)
                 return Reply(HttpStatusCode.OK, Data($$"""{"tags":{{JsonSerializer.Serialize(Tags)}},"game_name":"Art","title":"Painting"}"""));
-            if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","title":"Ava plays chess"}"""));
             if (path.StartsWith("clips")) return Reply(HttpStatusCode.Accepted, Data("""{"id":"FunnyClip","edit_url":"https://clips.twitch.tv/FunnyClip/edit"}"""));
             if (path.StartsWith("channels/followers?broadcaster_id=999&first=1")) return Reply(HttpStatusCode.OK, """{"total":1234,"data":[{"user_name":"Bo"}]}""");
             if (path.StartsWith("raids") && request.Method == HttpMethod.Post) return Reply(HttpStatusCode.Conflict, """{"error":"Conflict","status":409,"message":"The channel is already being raided."}""");
@@ -44,6 +43,12 @@ public class TwitchStepTests
                 return Reply(HttpStatusCode.OK, """{"data":[{"user_id":"999","user_login":"me","user_name":"Me"},{"user_id":"1","user_login":"bo","user_name":"Bo"},{"user_id":"2","user_login":"cy","user_name":"Cy"}],"total":3}""");
             if (path == "charity/campaigns?broadcaster_id=999")
                 return Reply(HttpStatusCode.OK, Data("""{"charity_name":"Trees","charity_website":"https://trees.test","current_amount":{"value":12550,"decimal_places":2,"currency":"USD"},"target_amount":{"value":50000,"decimal_places":2,"currency":"USD"}}"""));
+            if (path == "channels/followers?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.OK, Data("""{"user_id":"111","followed_at":"2024-01-01T00:00:00Z"}"""));
+            if (path == "channels/vips?broadcaster_id=999&user_id=111" && request.Method == HttpMethod.Get) return Reply(HttpStatusCode.OK, Data("""{"user_id":"111"}"""));
+            if (path == "subscriptions?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.OK, Data("""{"user_id":"111","tier":"2000"}"""));
+            if (path == "moderation/moderators?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.Forbidden, """{"error":"Forbidden","status":403,"message":"Missing scope: moderation:read"}""");
+            if (path == "users?id=111") return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png","broadcaster_type":"affiliate"}"""));
+            if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","game_id":"743","title":"Ava plays chess","tags":["Chess","English"]}"""));
             if (path.StartsWith("channels/commercial")) return Reply(HttpStatusCode.OK, Data("""{"length":90,"message":"","retry_after":480}"""));
             return Reply(HttpStatusCode.NoContent, "");
         }
@@ -192,5 +197,102 @@ public class TwitchStepTests
         }
         Assert.Null(host.Twitch.Execute); // closing the integration takes the steps with it
         Assert.Contains("sign in with Twitch on Connections > Twitch first", (await Run(host, new Step { Kind = "twitch.clip" })).Error);
+    }
+
+    [Fact]
+    public async Task Streamer_bot_scripts_look_up_users_and_change_recipes_and_rewards()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        var api = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account));
+        host.Twitch.Execute = api.RunAsync;
+        host.Points.UpsertCurrency(new Cuetra.Core.Points.Currency { Id = "gears", Name = "Gear", PluralName = "Gears" });
+        host.Rewards.Save(new Cuetra.Core.Rewards.Reward { Name = "Hydrate", PointsCost = 10, Currency = "gears", TwitchId = "tw-hydrate" });
+
+        host.Runtime.Load([
+            new Recipe { Id = "other", Name = "Other recipe", Steps = { new Step { Kind = "log", Args = { ["message"] = "x" } } } },
+            new Recipe { Id = "s", Name = "Script", Steps = { new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+                using System;
+                public class CPHInline
+                {
+                    public bool Execute()
+                    {
+                        var ava = CPH.TwitchGetExtendedUserInfoByLogin("ava");
+                        CPH.SetArgument("who", $"{ava.UserName}|{ava.UserLogin}|{ava.UserId}|{ava.ProfileImageUrl}|{ava.IsVip}|{ava.IsModerator}|{ava.IsSubscribed}|{ava.SubscriptionTier}|{ava.IsFollowing}|{ava.IsAffiliate}|{ava.Game}|{string.Join("+", ava.Tags)}");
+                        var byId = CPH.TwitchGetUserInfoById("111");
+                        CPH.SetArgument("byId", byId.UserLogin);
+                        CPH.SetArgument("nobody", CPH.TwitchGetUserInfoByLogin("nobody") == null);
+                        CPH.SetArgument("me", CPH.TwitchGetBroadcaster().UserLogin);
+                        CPH.DisableAction("Other recipe");
+                        CPH.DisableReward("tw-hydrate");
+                        CPH.SetArgument("renamed", CPH.UpdateRewardTitle("tw-hydrate", "Drink water"));
+                        CPH.SetArgument("badColor", CPH.UpdateRewardBackgroundColor("tw-hydrate", "blue"));
+                        CPH.UpdateRewardBackgroundColor("tw-hydrate", "#00AAFF");
+                        return true;
+                    }
+                }
+                """ } },
+                new Step { Kind = "log", Args = { ["message"] = "who=%who% byId=%byId% nobody=%nobody% me=%me% renamed=%renamed% badColor=%badColor%" } } } },
+        ]);
+        var r = await host.Runtime.RunAsync("s");
+        Assert.True(r.Success, r.Error);
+        var log = Logged(host);
+        Assert.Contains("who=Ava|ava|111|https://img/ava.png|True|False|True|2000|True|True|Chess|Chess+English byId=ava nobody=true me=me renamed=true badColor=false", log);
+        Assert.Contains("cannot check moderator", log);              // a missing permission is said, not hidden
+        Assert.Contains("There is no Twitch account named \"nobody\"", log);
+        Assert.Contains("\"blue\" is not a color", log);
+        Assert.False(host.Runtime.Find("other")!.Enabled);
+        var after = host.Rewards.Find("tw-hydrate")!;
+        Assert.Equal("Drink water", after.Name);
+        Assert.False(after.Enabled);
+        Assert.Equal("#00AAFF", after.Color, ignoreCase: true);
+
+        // OBS and the rest, as a test run: each goes through its Cuetra step, which says what it would do.
+        host.Runtime.Load([
+            new Recipe { Id = "other", Name = "Other recipe", Enabled = false, Steps = { new Step { Kind = "log", Args = { ["message"] = "x" } } } },
+            new Recipe { Id = "o", Name = "Obs script", Steps = { new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+                public class CPHInline
+                {
+                    public bool Execute()
+                    {
+                        CPH.EnableActionById("other");
+                        CPH.EnableReward("tw-hydrate");
+                        CPH.UpdateRewardCost("tw-hydrate", 15);
+                        CPH.UpdateRewardCost("Drink water", 5, true);
+                        CPH.ObsSetGdiText("Main", "Score", "Blue 3");
+                        CPH.ObsSetColorSourceColor("Main", "Backdrop", 255, 255, 106, 61);
+                        CPH.SetArgument("raw", CPH.ObsSendRaw("GetVersion", "{}"));
+                        return true;
+                    }
+                }
+                """ } },
+                new Step { Kind = "log", Args = { ["message"] = "raw=%raw%" } } } },
+        ]);
+        // Now on Twitch too, so it has a Twitch price to change.
+        var twitchRewards = new FakeTwitchRewards();
+        host.Rewards.Twitch.Api = twitchRewards;
+        var onTwitch = host.Rewards.Find("tw-hydrate")!;
+        onTwitch.TwitchCost = 100;
+        host.Rewards.Save(onTwitch);
+        twitchRewards.OnTwitch["tw-hydrate"] = onTwitch.Copy();
+        var obs = new ConcurrentQueue<string>();
+        host.Obs.Execute = (kind, args, ct) =>
+        {
+            obs.Enqueue(kind + " " + string.Join(" ", args.OrderBy(a => a.Key).Select(a => $"{a.Key}={a.Value}")));
+            if (kind == "obs.raw") args["var:obsResponse"] = "{\"obsVersion\":\"31.0.0\"}";   // OBS answers come back in args, as the real session does
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+        };
+        var run = await host.Runtime.RunAsync("o");
+        Assert.True(run.Success, run.Error);
+        Assert.True(host.Runtime.Find("other")!.Enabled);
+        Assert.True(host.Rewards.Find("tw-hydrate")!.Enabled);
+        Assert.Equal(20, host.Rewards.Find("tw-hydrate")!.TwitchCost);   // set to 15, then 5 more
+        Assert.Equal(20, twitchRewards.OnTwitch["tw-hydrate"].TwitchCost);   // and Twitch follows
+        Assert.Contains("obs.text source=Score text=Blue 3", obs);
+        Assert.Contains("obs.color color=#FFFF6A3D source=Backdrop", obs);
+        Assert.Contains(obs, c => c.StartsWith("obs.raw data={} request=GetVersion"));
+        Assert.Contains("raw={\"obsVersion\":\"31.0.0\"}", Logged(host));
     }
 }
