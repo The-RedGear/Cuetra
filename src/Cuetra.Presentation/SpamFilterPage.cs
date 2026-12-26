@@ -69,7 +69,7 @@ public sealed class SpamRuleRow : ObservableObject
     readonly Action _changed;
     string _name, _words, _threshold, _window, _reset, _warn;
     bool _on;
-    int _count;
+    int _count, _use, _voiceAction;
 
     public SpamRuleRow(SpamRule rule, IEnumerable<string> customGroups, int count, Action changed)
     {
@@ -83,6 +83,8 @@ public sealed class SpamRuleRow : ObservableObject
         _reset = rule.StrikeResetMinutes.ToString();
         _warn = rule.WarnText ?? "";
         _count = count;
+        _use = (int)rule.Use;
+        _voiceAction = rule.CanCutWords ? (int)rule.VoiceAction : 0;
 
         SpamAudience Of(string who) => rule.Audience.FirstOrDefault(a => a.Who.Equals(who, StringComparison.OrdinalIgnoreCase))?.Action ?? SpamAudience.Catch;
         foreach (var who in new[] { SpamFilter.AudienceNotFollowing, SpamFilter.AudienceFollowers, "Subscribers", "VIPs" }.Concat(customGroups))
@@ -148,8 +150,17 @@ public sealed class SpamRuleRow : ObservableObject
     public RelayCommand AddStep { get; }
     public RelayCommand RemoveStep { get; }
     public string ResetMinutes { get => _reset; set { if (Set(ref _reset, value)) _changed(); } }
+
+    public static IReadOnlyList<string> UseChoices { get; } = new[] { "Chat", "Voice", "Both" };
+    /// <summary>0 Chat, 1 Voice, 2 Both.</summary>
+    public int UseIndex { get => _use; set { if (Set(ref _use, value)) { Raise(nameof(ForVoice)); Raise(nameof(ForChat)); Raise(nameof(ShowWarnText)); _changed(); } } }
+    public bool ForVoice => _use != 0;
+    public bool ForChat => _use != 1;
+    /// <summary>Word rules can cut words out of speech; the rest can only skip it.</summary>
+    public IReadOnlyList<string> VoiceChoices => _rule.CanCutWords ? new[] { "Leave out the words", "Bleep them", "Skip the message" } : new[] { "Skip the message" };
+    public int VoiceActionIndex { get => _voiceAction; set { if (Set(ref _voiceAction, value)) _changed(); } }
     public string WarnText { get => _warn; set { if (Set(ref _warn, value)) _changed(); } }
-    public bool ShowWarnText => Audience.Any(a => a.Action == SpamAudience.Warn);
+    public bool ShowWarnText => ForChat && Audience.Any(a => a.Action == SpamAudience.Warn);
 
     internal void AudienceChanged() => Raise(nameof(ShowWarnText));
 
@@ -177,6 +188,8 @@ public sealed class SpamRuleRow : ObservableObject
         Ladder = Ladder.Select(l => l.ToStep()).ToList(),
         StrikeResetMinutes = Number(_reset, _rule.StrikeResetMinutes),
         WarnText = string.IsNullOrWhiteSpace(_warn) ? null : _warn.Trim(),
+        Use = (SpamUse)Math.Clamp(_use, 0, 2),
+        VoiceAction = _rule.CanCutWords ? (SpamVoiceAction)Math.Clamp(_voiceAction, 0, 2) : SpamVoiceAction.Skip,
     };
 }
 

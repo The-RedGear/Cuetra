@@ -13,12 +13,20 @@ public enum SpeechStatus { Waiting, Making, Speaking, Done, Failed, Skipped, Cle
 /// <param name="VolumePercent">Scales the voice's own volume.</param>
 public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100);
 
+/// <summary>A stretch of text after the spam filter: words to say, or a bleep.</summary>
+public sealed record SpeechPiece(string Text, bool Bleep);
+
+/// <summary>What the spam filter made of text about to be read: skip it (naming the rule), or say these pieces.</summary>
+public sealed record SpeechScreen(string? SkipRule, IReadOnlyList<SpeechPiece> Pieces);
+
 /// <summary>One voice's stretch of a message.</summary>
 public sealed class SpeechPart
 {
-    internal SpeechPart(VoiceAlias voice, string text, string why) { Voice = voice; Text = text; Why = why; }
+    internal SpeechPart(VoiceAlias voice, string text, string why, bool bleep = false) { Voice = voice; Text = text; Why = why; IsBleep = bleep; }
     public VoiceAlias Voice { get; }
     public string Text { get; }
+    /// <summary>A bleep tone in place of words the spam filter took out.</summary>
+    public bool IsBleep { get; }
     /// <summary>Why this voice, like "the [Plankton] tag" or "the default voice".</summary>
     public string Why { get; }
     public SpeechStatus Status { get; internal set; } = SpeechStatus.Waiting;
@@ -94,6 +102,10 @@ public sealed class SpeechQueue : IAsyncDisposable
     SpeechPart? _currentPart;
     IPlayback? _playing;
     bool _paused, _pauseAfter;
+    // When the current clip started, and how long it has been paused since, for Position.
+    DateTimeOffset _clipStart;
+    DateTimeOffset? _pauseStart;
+    TimeSpan _pausedFor;
     int _next;
 
     public SpeechQueue(VoiceStore voices, ActivityLog activity, Func<string, Dictionary<string, object?>, Task> publish, TimeProvider? time = null)
@@ -114,6 +126,9 @@ public sealed class SpeechQueue : IAsyncDisposable
     public void AddEngine(ISpeechEngine engine) { lock (_gate) _engines[engine.Id] = engine; }
     public ISpeechEngine? Engine(string id) { lock (_gate) return _engines.GetValueOrDefault(id); }
     public IReadOnlyList<ISpeechEngine> Engines { get { lock (_gate) return _engines.Values.ToList(); } }
+
+    /// <summary>The spam filter's check on what is about to be read. Set by ShowHost.</summary>
+    public Func<string, SpeechScreen?>? Screen { get; set; }
 
     public bool IsPaused { get { lock (_gate) return _paused; } }
     public bool PausesAfterCurrent { get { lock (_gate) return _pauseAfter; } }
@@ -152,9 +167,35 @@ public sealed class SpeechQueue : IAsyncDisposable
         var chat = _voices.All.Where(v => v.Enabled).Select(v => Adjust(v, ask)).ToList();
         var segments = VoiceTags.Split(text, start, why, chat);
         if (segments.Count == 0) throw new InvalidOperationException("There is nothing to say once the voice tags are taken out.");
-        var parts = segments.Select(s => new SpeechPart(s.Voice, s.Text, s.Why)).ToList();
+        var parts = new List<SpeechPart>();
+        string? skippedBy = null;
+        var screened = false;
+        foreach (var s in segments)
+        {
+            var screen = Screen?.Invoke(s.Text);
+            if (screen is null) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); continue; }
+            screened = true;
+            if (screen.SkipRule is not null) { skippedBy = screen.SkipRule; parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); break; }
+            foreach (var piece in screen.Pieces) parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep));
+        }
+        if (skippedBy is null && parts.Count == 0) skippedBy = "the spam filter";
+        // What shows in captions and the queue is what is said, never the words taken out.
+        if (screened) text = string.Join(" ", parts.Select(p => p.Text));
         SpeechMessage message;
-        lock (_gate) message = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), text, ask, _time.GetUtcNow(), parts);
+        lock (_gate) message = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), skippedBy is null ? text : "(not read aloud)", ask, _time.GetUtcNow(), skippedBy is null ? parts : Array.Empty<SpeechPart>());
+        if (skippedBy is not null)
+        {
+            message.Status = SpeechStatus.Skipped;
+            message.Error = $"Not read aloud: it broke the {skippedBy} rule on the Spam filter page.";
+            message.Done.TrySetResult();
+            lock (_gate) { _all.Add(message); Trim(); }
+            _activity.Info("voice", message.Error + (ask.Who is { Length: > 0 } w ? $" From {w}." : ""));
+            Raise();
+            var data = Data(message);
+            data["speechError"] = message.Error;
+            _ = _publish(FailedType, data);
+            return message;
+        }
         // Its audio starts before it joins the queue, so the player never finds a part without it.
         foreach (var part in parts) part.Audio = Observe(MakeAsync(message, part));
         lock (_gate)
@@ -223,8 +264,47 @@ public sealed class SpeechQueue : IAsyncDisposable
             _pauseAfter = false;
             _resumed = NewGate(open: false);
             _playing?.Pause();
+            if (_playing is not null) _pauseStart = _time.GetUtcNow();
         }
         Raise();
+    }
+
+    /// <summary>
+    /// How far into the current message playback is, and about how long it is in all, for the
+    /// player's progress bar. Null while nothing is speaking. Parts whose audio is not made yet count
+    /// by their length in characters.
+    /// </summary>
+    public (TimeSpan Elapsed, TimeSpan Length)? Position
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_current is not { } m || _currentPart is not { } now) return null;
+                TimeSpan Of(SpeechPart p) => p.Recording?.Duration
+                    ?? (p.Audio is { IsCompletedSuccessfully: true } a ? a.Result.Duration : TimeSpan.FromSeconds(p.Text.Length / 14.0));
+                var elapsed = TimeSpan.Zero;
+                var length = TimeSpan.Zero;
+                var before = true;
+                foreach (var p in m.Parts)
+                {
+                    var d = Of(p);
+                    length += d;
+                    if (p == now)
+                    {
+                        before = false;
+                        if (_playing is not null)
+                        {
+                            var played = (_pauseStart ?? _time.GetUtcNow()) - _clipStart - _pausedFor;
+                            elapsed += played < TimeSpan.Zero ? TimeSpan.Zero : played > d ? d : played;
+                        }
+                        else elapsed += d;
+                    }
+                    else if (before) elapsed += d;
+                }
+                return (elapsed, length);
+            }
+        }
     }
 
     public void Resume()
@@ -237,6 +317,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             _pauseAfter = false;
             gate = _resumed;
             _playing?.Resume();
+            if (_pauseStart is { } at) { _pausedFor += _time.GetUtcNow() - at; _pauseStart = null; }
         }
         gate.TrySetResult();
         _signal.Release();
@@ -283,6 +364,40 @@ public sealed class SpeechQueue : IAsyncDisposable
         foreach (var m in dropped) { m.Cancel.Cancel(); m.Done.TrySetResult(); }
         if (dropped.Count > 0) Raise();
         return dropped.Count;
+    }
+
+    /// <summary>Drops one message that is waiting, or skips it when it is speaking. False when it already finished.</summary>
+    public bool Remove(string id)
+    {
+        SpeechMessage? m;
+        lock (_gate)
+        {
+            m = _all.FirstOrDefault(x => x.Id == id);
+            if (m is null || !m.IsOpen) return false;
+            if (m == _current) m = null;
+            else m.Status = SpeechStatus.Cleared;
+        }
+        if (m is null) return Skip();
+        m.Cancel.Cancel();
+        m.Done.TrySetResult();
+        Raise();
+        return true;
+    }
+
+    /// <summary>Moves a waiting message one place earlier (up) or later among what waits. False when it cannot move.</summary>
+    public bool Move(string id, bool up)
+    {
+        lock (_gate)
+        {
+            var waiting = _all.Where(m => m.IsOpen && m != _current).ToList();
+            var i = waiting.FindIndex(m => m.Id == id);
+            var j = up ? i - 1 : i + 1;
+            if (i < 0 || j < 0 || j >= waiting.Count) return false;
+            var (a, b) = (_all.IndexOf(waiting[i]), _all.IndexOf(waiting[j]));
+            (_all[a], _all[b]) = (_all[b], _all[a]);
+        }
+        Raise();
+        return true;
     }
 
     /// <summary>Stops what is speaking and drops everything waiting.</summary>
@@ -341,6 +456,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         try
         {
             ct.ThrowIfCancellationRequested();
+            if (part.IsBleep) return Bleep();
             var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
             Raise();
@@ -401,6 +517,9 @@ public sealed class SpeechQueue : IAsyncDisposable
                     playback = output.Play(audio, device, Math.Clamp(part.Voice.Volume * settings.Volume / 100, 0, 100));
                     _playing = playback;
                     _currentPart = part;
+                    _clipStart = _time.GetUtcNow();
+                    _pausedFor = TimeSpan.Zero;
+                    _pauseStart = _paused ? _clipStart : null;
                     part.Status = SpeechStatus.Speaking;
                     m.Status = SpeechStatus.Speaking;
                     if (_paused) playback.Pause();
@@ -457,6 +576,20 @@ public sealed class SpeechQueue : IAsyncDisposable
         var done = _all.Where(m => !m.IsOpen && m.CanReplay).ToList();
         foreach (var old in done.Take(Math.Max(0, done.Count - RecordingsKept)))
             foreach (var p in old.Parts) p.Recording = null;
+    }
+
+    /// <summary>The classic TV bleep: a 1 kHz tone, about half a second, faded in and out so it never clicks.</summary>
+    public static SpeechAudio Bleep()
+    {
+        const int rate = 22050, samples = rate * 45 / 100, fade = rate / 100;
+        var pcm = new byte[samples * 2];
+        for (var i = 0; i < samples; i++)
+        {
+            var env = Math.Min(1.0, Math.Min(i, samples - 1 - i) / (double)fade);
+            var v = (short)(Math.Sin(2 * Math.PI * 1000 * i / rate) * 9000 * env);
+            pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8);
+        }
+        return new SpeechAudio(pcm, rate, 1, 16);
     }
 
     Dictionary<string, object?> Data(SpeechMessage m)

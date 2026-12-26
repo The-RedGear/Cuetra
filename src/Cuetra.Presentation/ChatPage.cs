@@ -156,6 +156,9 @@ public sealed class SendTarget(string platform) : ObservableObject
 /// </summary>
 public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 {
+    /// <summary>The speech player, shown as a strip at the bottom of chat while something is said or waiting. Set by the shell.</summary>
+    public SpeechPlayer? Player { get; set; }
+
     const int Max = 500;
     public const string AllTab = "All";
 

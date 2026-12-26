@@ -44,6 +44,10 @@ public sealed class SpeechRow : ObservableObject
         };
         Error = m.Error;
         IsNow = isNow;
+        IsWaiting = m.IsOpen && !isNow;
+        VoiceName = m.Parts.Count == 0 ? "-" : m.Voices;
+        Viewer = !string.IsNullOrEmpty(m.Who) ? m.Who : m.Origin ?? "";
+        Time = m.Created.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
         Parts = m.Parts.Select(p => new SpeechPartRow(p.Voice.Name, p.Voice.Color, p.Text, "Why this voice: " + p.Why)).ToList();
     }
 
@@ -58,24 +62,30 @@ public sealed class SpeechRow : ObservableObject
     public string? Error { get; }
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsNow { get; }
+    public bool IsWaiting { get; }
+    public string VoiceName { get; }
+    /// <summary>Who sent it, or where it came from when no viewer did (typed here, a recipe).</summary>
+    public string Viewer { get; }
+    public string Time { get; }
     public bool CanReplay => Message.CanReplay;
     public IReadOnlyList<SpeechPartRow> Parts { get; }
     public bool Expanded { get => _expanded; set => Set(ref _expanded, value); }
 }
 
-/// <summary>Shared by the three Voice pages and the player: the host, choices and refresh.</summary>
+/// <summary>Shared by the Voice pages: the host, voice choices and the notice at the top.</summary>
 public abstract class VoicePageBase : PageViewModel
 {
     protected readonly ShowHost _host;
     protected readonly IShellServices _ui;
-    string? _message;
 
     protected VoicePageBase(ShowHost host, IShellServices ui) { _host = host; _ui = ui; }
 
     protected SpeechQueue Queue => _host.Speech;
     protected VoiceStore Store => _host.Voices;
 
-    public string? Message { get => _message; protected set => Set(ref _message, value); }
+    public Notice Note { get; } = new();
+    /// <summary>The notice's text, for tests.</summary>
+    public string? Message => Note.Text;
 
     /// <summary>Your voices first, then Windows voices you have not saved.</summary>
     protected List<VoiceChoice> Choices(bool withWindows)
@@ -101,73 +111,88 @@ public abstract class VoicePageBase : PageViewModel
         var id = c.Key["windows:".Length..];
         return new VoiceAlias { Id = c.Key, Name = c.Name, EngineVoice = id, Color = "#5A5A63" };
     }
+
+    protected SpeechRow Row(SpeechMessage m, bool isNow)
+    {
+        var first = m.Parts.FirstOrDefault()?.Voice;
+        return new SpeechRow(m, IconImage.Resolve(first?.Icon ?? "chat", _host.Icons), first?.Color ?? "#5A5A63", isNow);
+    }
+
+    protected void Try(Action a)
+    {
+        try { a(); }
+        catch (InvalidOperationException ex) { Note.Error(ex.Message); }
+        catch (IOException ex) { Note.Error("Could not save it: " + ex.Message); }
+    }
 }
 
-/// <summary>Voice > Queue: say something, then what is waiting, speaking and done, newest first.</summary>
-public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
+/// <summary>
+/// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Speech options change the
+/// speed and volume for this message. Up next shows what waits.
+/// </summary>
+public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
 {
     string _text = "";
     VoiceChoice? _voice;
-    int _filter;
     IReadOnlyList<VoiceChoice> _choices = Array.Empty<VoiceChoice>();
+    bool _options;
+    double _speed, _volume = 100;
     CancellationTokenSource? _preview;
 
-    public VoiceQueuePage(ShowHost host, IShellServices ui) : base(host, ui)
+    public VoiceSpeakPage(ShowHost host, IShellServices ui) : base(host, ui)
     {
         Speak = new RelayCommand(DoSpeak);
-        Preview = new AsyncCommand(_ => PreviewAsync(), ex => ui.Post(() => Message = ex.Message));
-        Replay = new RelayCommand(p => Try(() => { if (p is SpeechRow r) { Queue.Replay(r.Message.Id); Message = "Playing it again from its recording."; } }));
-        SaveAudio = new RelayCommand(p => { if (p is SpeechRow r) DoSave(r); });
-        Toggle = new RelayCommand(p => { if (p is SpeechRow r) r.Expanded = !r.Expanded; });
-        CopyCaptions = new RelayCommand(() => { ui.CopyText(CaptionsUrl); Message = "Link copied. Paste it into a Browser source in OBS."; });
-        CopyData = new RelayCommand(() => { ui.CopyText(DataUrl); Message = "Data link copied."; });
-        OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(host.SpeechOutputs.TextFolder); ui.OpenFolder(host.SpeechOutputs.TextFolder); });
+        Preview = new AsyncCommand(_ => PreviewAsync(), ex => ui.Post(() => Note.Error(ex.Message)));
+        AddVoice = new RelayCommand(() =>
+        {
+            var dialog = new VoiceEditorDialog(host, null, ui);
+            ui.ShowDialog(dialog);
+            if (dialog.Saved is { } saved) { LoadChoices(); Voice = VoiceChoices.FirstOrDefault(c => c.Key == saved.Id) ?? Voice; Note.Ok($"Added {saved.Name}."); }
+        });
+        ToggleOptions = new RelayCommand(() => ShowOptions = !ShowOptions);
+        OpenServices = new RelayCommand(() => GoServices?.Invoke());
+        OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
         LoadChoices();
         Refresh();
     }
 
-    public override string Title => "Queue";
-    public override string? Subtitle => "Everything read aloud, in order.";
+    public override string Title => "Speak";
+    public override string? Subtitle => null;
 
-    public string Text { get => _text; set => Set(ref _text, value); }
+    public string Text { get => _text; set { if (Set(ref _text, value)) { Raise(nameof(CountText)); Raise(nameof(TooLong)); } } }
+    public string CountText => $"{SpeechQueue.Readable(_text).Length} character{(SpeechQueue.Readable(_text).Length == 1 ? "" : "s")}";
+    public bool TooLong => SpeechQueue.Readable(_text).Length > SpeechQueue.MaxLength;
     public IReadOnlyList<VoiceChoice> VoiceChoices { get => _choices; private set => Set(ref _choices, value); }
     public VoiceChoice? Voice { get => _voice; set => Set(ref _voice, value); }
     public bool HasVoices => VoiceChoices.Count > 0;
 
-    public IReadOnlyList<string> Filters { get; } = new[] { "All", "Waiting", "Failed" };
-    public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
+    public bool ShowOptions { get => _options; set => Set(ref _options, value); }
+    public double SpeedChange { get => _speed; set { if (Set(ref _speed, Math.Round(value))) Raise(nameof(SpeedText)); } }
+    public string SpeedText => _speed == 0 ? "Normal" : _speed > 0 ? "+" + _speed.ToString(CultureInfo.CurrentCulture) : _speed.ToString(CultureInfo.CurrentCulture);
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
+    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
 
-    public ObservableCollection<SpeechRow> Rows { get; } = new();
-    public bool HasNone => Rows.Count == 0;
-    public string EmptyText => _filter switch
-    {
-        1 => "Nothing is waiting.",
-        2 => "Nothing has failed.",
-        _ => "Nothing has been said yet. Type something above, or add a Speak text step to a recipe, like a !say command.",
-    };
+    public ObservableCollection<SpeechRow> UpNext { get; } = new();
+    public bool HasUpNext => UpNext.Count > 0;
 
-    public string CaptionsUrl => _host.Overlay.Url.TrimEnd('/') + "/voice/captions";
-    public string DataUrl => _host.Overlay.Url.TrimEnd('/') + "/voice.json";
+    /// <summary>Set by the shell.</summary>
+    public Action? GoServices { get; set; }
+    public Action? GoQueue { get; set; }
 
     public RelayCommand Speak { get; }
     public AsyncCommand Preview { get; }
-    public RelayCommand Replay { get; }
-    public RelayCommand SaveAudio { get; }
-    public RelayCommand Toggle { get; }
-    public RelayCommand CopyCaptions { get; }
-    public RelayCommand CopyData { get; }
-    public RelayCommand OpenTextFolder { get; }
+    public RelayCommand AddVoice { get; }
+    public RelayCommand ToggleOptions { get; }
+    public RelayCommand OpenServices { get; }
+    public RelayCommand OpenQueue { get; }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("Copy captions link", () => CopyCaptions.Execute(null), Glyphs.Copy),
-        MenuEntry.Do("Copy data link", () => CopyData.Execute(null), Glyphs.Copy),
-        MenuEntry.Do("Open text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
-        MenuEntry.Separator,
-        MenuEntry.Do("Clear what is waiting", () => { var n = Queue.ClearWaiting(); Message = n == 0 ? "Nothing was waiting." : $"Dropped {n} waiting."; }, Glyphs.Clear),
-        MenuEntry.Do("Stop and clear everything", () => { Queue.StopAll(); Message = "Stopped, and dropped everything waiting."; }, Glyphs.Delete),
+        MenuEntry.Do("Add a voice", () => AddVoice.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Connect a service", () => OpenServices.Execute(null), Glyphs.Services),
+        MenuEntry.Do("Open queue", () => OpenQueue.Execute(null), Glyphs.Queue),
     };
 
     void LoadChoices()
@@ -180,54 +205,135 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
 
     void DoSpeak()
     {
-        if (Resolve(Voice) is not { } v) { Message = "Pick a voice first. Add one on Voice > Voices."; return; }
+        if (Resolve(Voice) is not { } v) { Note.Warn("Pick a voice first. Add one with the + button."); return; }
         Try(() =>
         {
-            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here"));
+            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here", SpeedChange: (int)_speed, VolumePercent: (int)_volume));
             Text = "";
-            Message = null;
+            Note.Clear();
         });
     }
 
     async Task PreviewAsync()
     {
-        if (Resolve(Voice) is not { } v) { Message = "Pick a voice first."; return; }
+        if (Resolve(Voice) is not { } v) { Note.Warn("Pick a voice first."); return; }
         var text = Text.Trim().Length > 0 ? Text : $"Hi, I am {v.Name}.";
         _preview?.Cancel();
         _preview = new CancellationTokenSource();
-        Message = null;
+        _ui.Post(Note.Clear);
         await Queue.PreviewAsync(v, text, _preview.Token).ConfigureAwait(false);
     }
+
+    void Refresh()
+    {
+        var now = Queue.Current;
+        UpNext.Clear();
+        // Oldest first, like a queue reads: what speaks now, then what is next.
+        foreach (var m in Queue.Messages.Where(m => m.IsOpen).Reverse().Take(6))
+            UpNext.Add(Row(m, m == now));
+        Raise(nameof(HasUpNext));
+    }
+}
+
+/// <summary>Voice > Queue, like Yaploq's: a toolbar, then what is waiting, speaking and done in a table, newest first.</summary>
+public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
+{
+    int _filter;
+    SpeechRow? _selected;
+
+    public VoiceQueuePage(ShowHost host, IShellServices ui) : base(host, ui)
+    {
+        Replay = new RelayCommand(p => Try(() => { if ((p as SpeechRow ?? Selected) is { } r) { Queue.Replay(r.Message.Id); Note.Ok("Playing it again."); } }), p => (p as SpeechRow ?? Selected)?.CanReplay == true);
+        SaveAudio = new RelayCommand(p => { if ((p as SpeechRow ?? Selected) is { } r) DoSave(r); }, p => (p as SpeechRow ?? Selected)?.CanReplay == true);
+        Remove = new RelayCommand(() => { if (Selected is { } r) Queue.Remove(r.Message.Id); }, () => Selected?.Message.IsOpen == true);
+        MoveUp = new RelayCommand(() => { if (Selected is { } r) Queue.Move(r.Message.Id, up: true); }, () => Selected?.IsWaiting == true);
+        MoveDown = new RelayCommand(() => { if (Selected is { } r) Queue.Move(r.Message.Id, up: false); }, () => Selected?.IsWaiting == true);
+        ClearWaiting = new RelayCommand(() => { var n = Queue.ClearWaiting(); if (n == 0) Note.Info("Nothing was waiting."); else Note.Ok($"Dropped {n} waiting."); }, () => Queue.Waiting > 0);
+        Toggle = new RelayCommand(p => { if (p is SpeechRow r) r.Expanded = !r.Expanded; });
+        CopyCaptions = new RelayCommand(() => { ui.CopyText(CaptionsUrl); Note.Ok("Link copied. Paste it into a Browser source in OBS."); });
+        CopyData = new RelayCommand(() => { ui.CopyText(DataUrl); Note.Ok("Data link copied."); });
+        OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(host.SpeechOutputs.TextFolder); ui.OpenFolder(host.SpeechOutputs.TextFolder); });
+        Queue.Changed += () => ui.Post(Refresh);
+        Refresh();
+    }
+
+    public override string Title => "Queue";
+    public override string? Subtitle => "Everything read aloud, in order.";
+
+    public IReadOnlyList<string> Filters { get; } = new[] { "All", "Waiting", "Failed" };
+    public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
+
+    public ObservableCollection<SpeechRow> Rows { get; } = new();
+    public SpeechRow? Selected
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) foreach (var c in new[] { Replay, SaveAudio, Remove, MoveUp, MoveDown }) c.NotifyCanExecuteChanged(); }
+    }
+    public bool HasNone => Rows.Count == 0;
+    public string EmptyText => _filter switch
+    {
+        1 => "Nothing is waiting.",
+        2 => "Nothing has failed.",
+        _ => "Nothing has been said yet. Type something on Speak, or add a Speak text step to a recipe, like a !say command.",
+    };
+
+    /// <summary>Two-way for the Pause after current chip.</summary>
+    public bool PausingAfter
+    {
+        get => Queue.PausesAfterCurrent;
+        set { if (value != Queue.PausesAfterCurrent) Queue.PauseAfterCurrent(); Raise(); }
+    }
+
+    public string CaptionsUrl => _host.Overlay.Url.TrimEnd('/') + "/voice/captions";
+    public string DataUrl => _host.Overlay.Url.TrimEnd('/') + "/voice.json";
+
+    public RelayCommand Replay { get; }
+    public RelayCommand SaveAudio { get; }
+    public RelayCommand Remove { get; }
+    public RelayCommand MoveUp { get; }
+    public RelayCommand MoveDown { get; }
+    public RelayCommand ClearWaiting { get; }
+    public RelayCommand Toggle { get; }
+    public RelayCommand CopyCaptions { get; }
+    public RelayCommand CopyData { get; }
+    public RelayCommand OpenTextFolder { get; }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Copy captions link", () => CopyCaptions.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Copy data link", () => CopyData.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Open text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
+        MenuEntry.Separator,
+        MenuEntry.Do("Clear what is waiting", () => ClearWaiting.Execute(null), Glyphs.Clear),
+        MenuEntry.Do("Stop and clear everything", () => { Queue.StopAll(); Note.Ok("Stopped, and dropped everything waiting."); }, Glyphs.Delete),
+    };
 
     void DoSave(SpeechRow r)
     {
         var path = _ui.PickSaveFile("Save the audio", "Wave audio (*.wav)|*.wav", "speech-" + r.Message.Id + ".wav");
         if (path is null) return;
-        Try(() => { Queue.SaveAudio(r.Message.Id, path); Message = "Saved " + Path.GetFileName(path) + "."; });
-    }
-
-    void Try(Action a)
-    {
-        try { a(); }
-        catch (InvalidOperationException ex) { Message = ex.Message; }
-        catch (IOException ex) { Message = "Could not save it: " + ex.Message; }
+        Try(() => { Queue.SaveAudio(r.Message.Id, path); Note.Ok("Saved " + Path.GetFileName(path) + "."); });
     }
 
     void Refresh()
     {
         var open = Rows.Where(r => r.Expanded).Select(r => r.Message.Id).ToHashSet();
+        var keep = _selected?.Message.Id;
         var now = Queue.Current;
         Rows.Clear();
         foreach (var m in Queue.Messages)
         {
             if (_filter == 1 && !(m.IsOpen && m != now)) continue;
             if (_filter == 2 && m.Status != SpeechStatus.Failed) continue;
-            var first = m.Parts.FirstOrDefault()?.Voice;
-            var row = new SpeechRow(m, IconImage.Resolve(first?.Icon ?? "chat", _host.Icons), first?.Color ?? "#5A5A63", m == now) { Expanded = open.Contains(m.Id) };
+            var row = Row(m, m == now);
+            row.Expanded = open.Contains(m.Id);
             Rows.Add(row);
         }
+        Selected = Rows.FirstOrDefault(r => r.Message.Id == keep);
         Raise(nameof(HasNone));
         Raise(nameof(EmptyText));
+        Raise(nameof(PausingAfter));
+        ClearWaiting.NotifyCanExecuteChanged();
     }
 }
 
@@ -237,7 +343,7 @@ public sealed class VoiceRow : ObservableObject
     readonly VoicesPage _page;
     bool _enabled;
 
-    internal VoiceRow(VoicesPage page, VoiceAlias v, IconImage image, string engineName, string service, bool isDefault)
+    internal VoiceRow(VoicesPage page, VoiceAlias v, IconImage image, string engineName, string service, bool isDefault, bool hasPitch)
     {
         _page = page;
         Voice = v;
@@ -245,8 +351,12 @@ public sealed class VoiceRow : ObservableObject
         EngineName = engineName;
         Service = service;
         IsDefault = isDefault;
+        Brand = ServiceBrand.For(v.Engine);
+        PitchText = hasPitch ? Signed(v.Pitch) : "-";
         _enabled = v.Enabled;
     }
+
+    static string Signed(int n) => n > 0 ? "+" + n.ToString(CultureInfo.CurrentCulture) : n.ToString(CultureInfo.CurrentCulture);
 
     public VoiceAlias Voice { get; }
     public string Name => Voice.Name;
@@ -255,7 +365,12 @@ public sealed class VoiceRow : ObservableObject
     public IconImage Image { get; }
     public string EngineName { get; }
     public string Service { get; }
+    /// <summary>Like Windows - David or ElevenLabs - Rachel.</summary>
+    public string ServiceLine => $"{Service} \u00b7 {EngineName}";
+    public ServiceBrand Brand { get; }
     public bool IsDefault { get; }
+    public string SpeedText => Signed(Voice.Speed);
+    public string PitchText { get; }
 
     public bool Enabled
     {
@@ -264,14 +379,23 @@ public sealed class VoiceRow : ObservableObject
     }
 }
 
-/// <summary>Voice > Voices: your named voices. Each name is the [tag] chat types to switch to it.</summary>
+/// <summary>Voice > Voices, like Yaploq's: a toolbar, search and a service filter over a table. Each name is the [tag] chat types to switch to it.</summary>
 public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
 {
+    const string AllServices = "All services";
+    readonly List<VoiceRow> _all = new();
+    string _search = "";
+    string _service = AllServices;
+    VoiceRow? _selected;
+    IReadOnlyList<string> _services = new[] { AllServices };
+
     public VoicesPage(ShowHost host, IShellServices ui) : base(host, ui)
     {
         Add = new RelayCommand(() => Edit(null));
-        EditVoice = new RelayCommand(p => { if (p is VoiceRow r) Edit(r.Voice); });
-        Play = new AsyncCommand(p => p is VoiceRow r ? PlayAsync(r) : Task.CompletedTask, ex => ui.Post(() => Message = ex.Message));
+        EditVoice = new RelayCommand(p => { if ((p as VoiceRow ?? Selected) is { } r) Edit(r.Voice); }, p => (p as VoiceRow ?? Selected) is not null);
+        RemoveVoice = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);
+        Play = new AsyncCommand(p => (p as VoiceRow ?? Selected) is { } r ? PlayAsync(r) : Task.CompletedTask, ex => ui.Post(() => Note.Error(ex.Message)), p => (p as VoiceRow ?? Selected) is not null);
+        MakeDefault = new RelayCommand(() => { if (Selected is { } r) Try(() => Store.SetDefault(r.Voice.Id)); }, () => Selected is { IsDefault: false });
         Store.Changed += () => ui.Post(Refresh);
         host.VoiceServices.Changed += () => ui.Post(Refresh);
         Refresh();
@@ -286,19 +410,23 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public override string? Subtitle => "Chat switches voices by name, like [Plankton] Hello!";
 
     public ObservableCollection<VoiceRow> Rows { get; } = new();
-    public bool HasNone => Rows.Count == 0;
-    public string? WindowsLine
+    public bool HasNone => _all.Count == 0;
+    public bool NoMatches => _all.Count > 0 && Rows.Count == 0;
+    public string Search { get => _search; set { if (Set(ref _search, value)) Filter(); } }
+    public IReadOnlyList<string> Services { get => _services; private set => Set(ref _services, value); }
+    public string ServiceFilter { get => _service; set { if (Set(ref _service, value ?? AllServices)) Filter(); } }
+    public VoiceRow? Selected
     {
-        get
-        {
-            // Only worth a line when something is wrong.
-            return WindowsVoices().Count == 0 ? "No Windows voices found. Add them in Windows Settings > Time and language > Speech." : null;
-        }
+        get => _selected;
+        set { if (Set(ref _selected, value)) { foreach (var c in new[] { EditVoice, RemoveVoice, MakeDefault }) c.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
     }
+    public string? WindowsLine => WindowsVoices().Count == 0 ? "No Windows voices found. Add them in Windows Settings > Time and language > Speech." : null;
 
     public RelayCommand Add { get; }
     public RelayCommand EditVoice { get; }
+    public RelayCommand RemoveVoice { get; }
     public AsyncCommand Play { get; }
+    public RelayCommand MakeDefault { get; }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a voice", () => Add.Execute(null), Glyphs.Add) };
 
@@ -306,7 +434,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     {
         MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
         MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
-        MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Message = $"Copied {r.Tag}."; }, Glyphs.Copy),
+        MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
         MenuEntry.Separator,
         MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
     };
@@ -318,11 +446,12 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
         Try(() => Store.Save(v));
     }
 
-    void Edit(VoiceAlias? v)
+    /// <summary>Opens the voice editor; Services sends Add a voice here.</summary>
+    public void Edit(VoiceAlias? v)
     {
         var dialog = new VoiceEditorDialog(_host, v, _ui);
         _ui.ShowDialog(dialog);
-        if (dialog.Saved is { } saved) Message = $"Saved {saved.Name}. Chat can use it with [{saved.Name}].";
+        if (dialog.Saved is { } saved) Note.Ok($"Saved {saved.Name}. Chat can use it with [{saved.Name}].");
     }
 
     void Delete(VoiceRow r)
@@ -334,20 +463,14 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
 
     async Task PlayAsync(VoiceRow r)
     {
-        Message = null;
+        _ui.Post(Note.Clear);
         await Queue.PreviewAsync(r.Voice, $"Hi, I am {r.Name}.").ConfigureAwait(false);
-    }
-
-    void Try(Action a)
-    {
-        try { a(); }
-        catch (InvalidOperationException ex) { Message = ex.Message; }
     }
 
     void Refresh()
     {
         var def = Store.Default?.Id;
-        Rows.Clear();
+        _all.Clear();
         foreach (var v in Store.All.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
         {
             var engine = Queue.Engine(v.Engine);
@@ -355,10 +478,31 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
             try { known = engine?.Voices() ?? Array.Empty<EngineVoice>(); } catch (InvalidOperationException) { known = Array.Empty<EngineVoice>(); }
             var name = known.FirstOrDefault(w => string.Equals(w.Id, v.EngineVoice, StringComparison.OrdinalIgnoreCase))?.Name
                 ?? (v.Engine == VoiceAlias.WindowsEngineId && known.Count > 0 ? WindowsName(v.EngineVoice) + " (not installed)" : ShortId(v.EngineVoice));
-            Rows.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons), name, engine?.Title ?? v.Engine, v.Id == def));
+            var title = engine is null ? v.Engine : engine.Id == VoiceAlias.WindowsEngineId ? "Windows" : engine.Title;
+            var pitch = engine is not VoiceService s || s.HasPitch;
+            _all.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
         }
+        Services = new[] { AllServices }.Concat(_all.Select(r => r.Service).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (!Services.Contains(_service)) _service = AllServices;
+        Raise(nameof(ServiceFilter));
+        Filter();
         Raise(nameof(HasNone));
         Raise(nameof(WindowsLine));
+    }
+
+    void Filter()
+    {
+        var keep = _selected?.Voice.Id;
+        var q = _search.Trim();
+        Rows.Clear();
+        foreach (var r in _all)
+        {
+            if (_service != AllServices && r.Service != _service) continue;
+            if (q.Length > 0 && !(r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || r.ServiceLine.Contains(q, StringComparison.OrdinalIgnoreCase))) continue;
+            Rows.Add(r);
+        }
+        Selected = Rows.FirstOrDefault(r => r.Voice.Id == keep);
+        Raise(nameof(NoMatches));
     }
 }
 
@@ -570,8 +714,8 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
     {
         var s = Store.Settings;
         edit(s);
-        try { Store.SaveSettings(s); Message = null; }
-        catch (InvalidOperationException ex) { Message = ex.Message; }
+        try { Store.SaveSettings(s); Note.Clear(); }
+        catch (InvalidOperationException ex) { Note.Error(ex.Message); }
         Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice)); Raise(nameof(Volume)); Raise(nameof(VolumeText)); Raise(nameof(WriteTextFiles));
     }
 
@@ -582,34 +726,48 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
         foreach (var saved in new[] { Store.Settings.OutputDevice, Store.Settings.PreviewDevice })
             if (saved is not null && !list.Contains(saved)) list.Add(saved);
         Devices = list;
-        Message = null;
+        Note.Clear();
         Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice));
     }
 }
 
 /// <summary>
-/// The player docked above Activity on every page: who is speaking and what, pause, pause after
-/// this, skip, how many wait, and Stop all. Hidden while nothing is said, waiting or paused.
+/// The speech player, like Yaploq's: who is speaking and what, back (play the last one again),
+/// pause, skip, a progress bar, clear waiting, stop all and pop out. Docked above Activity, always
+/// on the Voice pages and elsewhere only while something is said, waiting or paused. The same
+/// player shows as a strip in the Chat window and in its own window.
 /// </summary>
 public sealed class SpeechPlayer : ObservableObject
 {
     readonly ShowHost _host;
+    readonly IShellServices _ui;
+    IDisposable? _tick;
+    bool _onVoicePage;
 
     public SpeechPlayer(ShowHost host, IShellServices ui, Action openQueue)
     {
         _host = host;
+        _ui = ui;
         TogglePause = new RelayCommand(() => { if (Queue.IsPaused) Queue.Resume(); else Queue.Pause(); });
         PauseAfter = new RelayCommand(() => Queue.PauseAfterCurrent());
-        Skip = new RelayCommand(() => Queue.Skip());
-        StopAll = new RelayCommand(() => Queue.StopAll());
+        Skip = new RelayCommand(() => Queue.Skip(), () => Speaking);
+        Back = new RelayCommand(PlayLastAgain, () => LastPlayed() is not null);
+        ClearWaiting = new RelayCommand(() => Queue.ClearWaiting(), () => Queue.Waiting > 0);
+        StopAll = new RelayCommand(() => Queue.StopAll(), () => Active);
         OpenQueue = new RelayCommand(openQueue);
+        PopOut = new RelayCommand(() => ui.ShowWindow(Window ??= new SpeechPlayerWindow(this), "Cuetra Voice", 640, 150));
         Queue.Changed += () => ui.Post(Update);
         Update();
     }
 
     SpeechQueue Queue => _host.Speech;
+    internal SpeechPlayerWindow? Window { get; private set; }
 
-    public bool Visible { get; private set; }
+    /// <summary>Set by the shell: on the Voice pages the player always shows, even with nothing to play.</summary>
+    public bool OnVoicePage { get => _onVoicePage; set { if (Set(ref _onVoicePage, value)) Raise(nameof(Visible)); } }
+    /// <summary>Something is said, waiting or paused.</summary>
+    public bool Active { get; private set; }
+    public bool Visible => Active || _onVoicePage;
     public bool Speaking { get; private set; }
     public bool Paused { get; private set; }
     /// <summary>Two-way for the Pause after this chip.</summary>
@@ -623,13 +781,41 @@ public sealed class SpeechPlayer : ObservableObject
     public string Color { get; private set; } = "#5A5A63";
     public IconImage Image { get; private set; } = IconImage.Resolve("chat", null);
     public string WaitingText { get; private set; } = "";
-    public string PauseTip => Paused ? "Resume (goes on from the same spot)" : "Pause now (resume goes on from the same spot)";
+    public string PauseTip => Paused ? "Resume" : "Pause";
+    /// <summary>0 to 1 through the current message.</summary>
+    public double Progress { get; private set; }
+    public string ElapsedText { get; private set; } = "0:00";
+    public string LengthText { get; private set; } = "0:00";
 
     public RelayCommand TogglePause { get; }
     public RelayCommand PauseAfter { get; }
     public RelayCommand Skip { get; }
+    public RelayCommand Back { get; }
+    public RelayCommand ClearWaiting { get; }
     public RelayCommand StopAll { get; }
     public RelayCommand OpenQueue { get; }
+    public RelayCommand PopOut { get; }
+
+    SpeechMessage? LastPlayed() => Queue.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
+
+    void PlayLastAgain()
+    {
+        if (LastPlayed() is { } m)
+            try { Queue.Replay(m.Id); } catch (InvalidOperationException) { }
+    }
+
+    static string Clock(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+
+    void UpdatePosition()
+    {
+        var pos = Queue.Position;
+        Progress = pos is { } p && p.Length > TimeSpan.Zero ? Math.Clamp(p.Elapsed / p.Length, 0, 1) : 0;
+        ElapsedText = Clock(pos?.Elapsed ?? TimeSpan.Zero);
+        LengthText = Clock(pos?.Length ?? TimeSpan.Zero);
+        Raise(nameof(Progress));
+        Raise(nameof(ElapsedText));
+        Raise(nameof(LengthText));
+    }
 
     void Update()
     {
@@ -638,13 +824,25 @@ public sealed class SpeechPlayer : ObservableObject
         var waiting = Queue.Waiting;
         Speaking = m is not null;
         Paused = Queue.IsPaused;
-        Visible = Speaking || waiting > 0 || Paused;
+        Active = Speaking || waiting > 0 || Paused;
         var voice = part?.Voice ?? m?.Parts.FirstOrDefault()?.Voice;
-        Who = m is null ? (Paused ? "Speech paused" : "Up next") : string.Join(" \u00b7 ", new[] { voice?.Name, m.Who }.Where(s => !string.IsNullOrEmpty(s)));
-        Text = m is null ? (waiting > 0 ? "Press play to go on." : "Nothing waiting.") : part?.Text ?? m.Text;
+        Who = m is null ? (Paused ? "Speech paused" : waiting > 0 ? "Up next" : "Nothing playing") : string.Join(" \u00b7 ", new[] { voice?.Name, m.Who }.Where(s => !string.IsNullOrEmpty(s)));
+        Text = m is null ? (waiting > 0 ? "Press play to go on." : "Queue empty") : part?.Text ?? m.Text;
         Color = voice?.Color ?? "#5A5A63";
         Image = IconImage.Resolve(voice?.Icon ?? "chat", _host.Icons);
         WaitingText = waiting == 0 ? "Nothing waiting" : $"{waiting} waiting";
+        // The progress bar moves only while something plays.
+        if (Speaking && !Paused) _tick ??= _ui.Every(TimeSpan.FromMilliseconds(250), UpdatePosition);
+        else { _tick?.Dispose(); _tick = null; }
+        UpdatePosition();
         Raise(string.Empty);
+        foreach (var c in new[] { Skip, Back, ClearWaiting, StopAll }) c.NotifyCanExecuteChanged();
     }
+}
+
+/// <summary>The player in its own small window, opened from its pop-out button.</summary>
+public sealed class SpeechPlayerWindow(SpeechPlayer player) : PageViewModel
+{
+    public SpeechPlayer Player => player;
+    public override string Title => "Voice player";
 }

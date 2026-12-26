@@ -416,6 +416,8 @@ public static class Catalog
             new("send", "Send it to chat", ArgKind.Bool, Default: "true", Help: "Off: only sets %aiReply% for a later step."),
             new("bot", "Send as bot", ArgKind.Bool, Default: "true") { ShownWhen = "send" },
             new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
+            new("speak", "Read it aloud", ArgKind.Bool, Help: "Also says the answer in the speech queue on the Voice page."),
+            new("speakVoice", "Read it aloud with", ArgKind.Text, Help: "A voice from Voice > Voices. Empty: your default voice.") { ShownWhen = "speak" },
         }),
         new("ai.ask", "AI", "Ask AI", "Asks Claude or ChatGPT anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
         {

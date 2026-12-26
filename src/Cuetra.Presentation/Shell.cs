@@ -366,12 +366,24 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
+        var speakPage = new VoiceSpeakPage(session.Host, ui);
+        var voiceSpeakNode = new NavNode("Speak", Glyphs.Play, speakPage);
         var voiceQueueNode = new NavNode("Queue", Glyphs.Queue, new VoiceQueuePage(session.Host, ui));
-        var voicesNode = new NavNode("Voices", Glyphs.Voice, new VoicesPage(session.Host, ui));
-        var voiceServicesNode = new NavNode("Services", Glyphs.Services, new VoiceServicesPage(session.Host, ui));
+        var voicesPage = new VoicesPage(session.Host, ui);
+        var voicesNode = new NavNode("Voices", Glyphs.Voice, voicesPage);
+        var voiceServicesPage = new VoiceServicesPage(session.Host, ui);
+        var voiceServicesNode = new NavNode("Services", Glyphs.Services, voiceServicesPage);
         var voiceOutputNode = new NavNode("Output", Glyphs.Settings, new VoiceOutputPage(session.Host, ui));
-        var voicePlace = new NavNode("Voice", Glyphs.Voice, voiceQueueNode.Page, voiceQueueNode, voicesNode, voiceServicesNode, voiceOutputNode);
+        // Yaploq's order: Speak (its Dashboard), Voices, Queue, Services, then where it plays.
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
+        speakPage.GoServices = () => Go(voiceServicesNode);
+        speakPage.GoQueue = () => Go(voiceQueueNode);
+        voiceServicesPage.AddVoice = () => { Go(voicesNode); voicesPage.Edit(null); };
         Player = new SpeechPlayer(session.Host, ui, () => Go(voiceQueueNode));
+        Chat.Player = Player;
+        // Connections lists the voice services too, with which ones are set up.
+        var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
+        connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, creditsNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode, webhooksNode, webSocketNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
@@ -449,16 +461,40 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(ServicesTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
             new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
             new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebSocketStatus, webSocketNode, () => session.Host.WebSocket.Settings.Enabled),
-        }, RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
+        }.Concat(VoiceServiceItems(session.Host, voiceServicesNode)), RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
         session.Host.Discord.Changed += () => ui.Post(CheckServices);
         session.Host.Webhooks.Changed += () => ui.Post(CheckServices);
         session.Host.Tunnel.Changed += () => ui.Post(CheckServices);
         session.Host.WebSocket.Changed += () => ui.Post(CheckServices);
+        session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         CheckServices();
     }
 
     const string StreamAppsTitle = "Stream apps";
+    const string VoiceTitle = "Voice services";
+    readonly List<(Cuetra.Core.Voice.Services.VoiceService Service, PlatformStatus Status)> _voiceStatus = new();
+
+    /// <summary>A row per online voice service, shown once it is set up, like Yaploq's connected services.</summary>
+    IEnumerable<ConnectionItem> VoiceServiceItems(ShowHost host, NavNode target)
+    {
+        foreach (var service in host.VoiceServices.All)
+        {
+            var status = new PlatformStatus(service.Title);
+            _voiceStatus.Add((service, status));
+            var brand = ServiceBrand.For(service.Id);
+            var (letter, tile) = service.Id switch
+            {
+                "elevenlabs" => ("11", "#111111"),
+                "google" => ("G", "#4285F4"),
+                "polly" => ("P", "#232F3E"),
+                "azure" => ("A", "#0078D4"),
+                "watson" => ("W", "#0F62FE"),
+                _ => (brand.Monogram, brand.Color),
+            };
+            yield return new ConnectionItem(VoiceTitle, Glyphs.Voice, letter, tile, status, target, () => service.IsSetUp);
+        }
+    }
 
     /// <summary>The top bar's Connections button and menu.</summary>
     public ConnectionsMenu Connections { get; }
@@ -471,6 +507,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     /// <summary>Incoming webhooks: listening, and whether public ones can be reached.</summary>
     public PlatformStatus WebhooksStatus { get; } = new("Webhooks");
+    public PlatformStatus VoiceServicesStatus { get; } = new("Voice services");
 
     /// <summary>The WebSocket server: on, how many apps, or why it did not start.</summary>
     public PlatformStatus WebSocketStatus { get; } = new("WebSocket server");
@@ -491,6 +528,18 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         else if (incoming.Any(h => h.Public && h.Enabled) && _s.Host.Webhooks.PublicBase is null)
             WebhooksStatus.SetProblem(_s.Host.Webhooks.StartTunnel ? "The tunnel is not up, so online services cannot reach you. Open Webhooks." : "Public webhooks need a tunnel. Open Webhooks.", Plural(incoming.Count, "webhook"));
         else WebhooksStatus.SetConnected(Plural(incoming.Count, "webhook") + (_s.Host.Webhooks.PublicBase is null ? ", this PC" : ", this PC and online"));
+        var setUp = _s.Host.VoiceServices.SetUp;
+        if (setUp.Count == 0) VoiceServicesStatus.SetOff();
+        else if (setUp.FirstOrDefault(v => _s.Host.VoiceServices.Problem(v.Id) is not null) is { } bad) VoiceServicesStatus.SetProblem($"{bad.Title} needs a look. Open Voice > Services.", string.Join(", ", setUp.Select(v => v.Title)));
+        else VoiceServicesStatus.SetConnected(string.Join(", ", setUp.Select(v => v.Title)));
+        foreach (var (service, status) in _voiceStatus)
+        {
+            var problem = _s.Host.VoiceServices.Problem(service.Id);
+            var count = service.Voices().Count;
+            if (!service.IsSetUp) status.SetOff();
+            else if (problem is not null) status.SetProblem(problem + " Open Voice > Services.");
+            else status.SetConnected(count == 0 ? "Set up" : Plural(count, "voice"));
+        }
         var ws = _s.Host.WebSocket;
         if (!ws.Settings.Enabled) WebSocketStatus.SetOff();
         else if (ws.Problem is { } wp) WebSocketStatus.SetProblem(wp);
@@ -577,7 +626,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public PageViewModel Current
     {
         get => _current;
-        private set { if (Set(ref _current, value)) value.OnShown(); }
+        private set
+        {
+            if (!Set(ref _current, value)) return;
+            value.OnShown();
+            // The player always shows on the Voice pages, like Yaploq's.
+            if (Player is not null) Player.OnVoicePage = value is VoicePageBase or VoiceServicesPage;
+        }
     }
 
     /// <summary>The place the rail has selected. Its pages show in the list next to the rail.</summary>

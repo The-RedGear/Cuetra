@@ -44,17 +44,50 @@ public class VoicePagesTests
 
         var player = new SpeechPlayer(host, ui, () => { });
         Assert.False(player.Visible);
+        player.OnVoicePage = true;   // the Voice pages always show it, like Yaploq
+        Assert.True(player.Visible);
+        Assert.Equal(("Nothing playing", "Queue empty"), (player.Who, player.Text));
+        player.OnVoicePage = false;
+
+        var speak = new VoiceSpeakPage(host, ui);
         var queue = new VoiceQueuePage(host, ui);
-        Assert.Equal("Plankton", queue.Voice!.Name);   // the default voice is picked
-        queue.Text = "hello chat";
-        queue.Speak.Execute(null);
-        Assert.Equal("", queue.Text);
+        Assert.Equal("Plankton", speak.Voice!.Name);   // the default voice is picked
+        speak.Text = "hello chat";
+        Assert.Equal("10 characters", speak.CountText);
+        speak.ShowOptions = true;
+        speak.SpeedChange = 3;
+        Assert.Equal("+3", speak.SpeedText);
+        speak.Speak.Execute(null);
+        Assert.Equal("", speak.Text);
         await Until(() => output.Played.Count == 1 && player.Speaking);
         Assert.True(player.Visible);
         Assert.Equal("hello chat", player.Text);
         Assert.Equal("Plankton", player.Who);
+        Assert.Equal("Speaking", Assert.Single(speak.UpNext).StatusText);
+        Assert.Equal(3, engine.Made.Single().Voice.Speed);   // Speech options changed the speed for this message
         await Until(() => queue.Rows.Count == 1 && queue.Rows[0].StatusText == "Speaking");
         Assert.Equal("typed here", host.Speech.Messages.Single().Origin);
+        Assert.Equal("Plankton", queue.Rows[0].VoiceName);
+        Assert.Equal("typed here", queue.Rows[0].Viewer);
+
+        // Two more wait; the toolbar moves the last one up, then removes it.
+        speak.Text = "second";
+        speak.Speak.Execute(null);
+        speak.Text = "third";
+        speak.Speak.Execute(null);
+        await Until(() => queue.Rows.Count == 3);
+        queue.Selected = queue.Rows.First(r => r.Text == "third");
+        Assert.True(queue.MoveUp.CanExecute(null));
+        queue.MoveUp.Execute(null);
+        Assert.Equal(new[] { "third", "second" }, host.Speech.Messages.Where(m => m.IsOpen && m != host.Speech.Current).Reverse().Select(m => m.Text));
+        queue.Selected = queue.Rows.First(r => r.Text == "third");
+        queue.Remove.Execute(null);
+        Assert.Equal(SpeechStatus.Cleared, host.Speech.Messages.First(m => m.Text == "third").Status);
+        Assert.Equal("1 waiting", player.WaitingText);
+
+        // The pop-out opens the same player in its own window.
+        player.PopOut.Execute(null);
+        Assert.Equal("Cuetra Voice", ui.Windows.Single());
 
         player.TogglePause.Execute(null);
         Assert.True(output.Last.Paused);
@@ -102,22 +135,26 @@ public class VoicePagesTests
         host.Speech.AddEngine(new FakeVoices());
         var ui = new FakeShell();
 
-        var page = new VoiceServicesPage(host, ui);
+        var page = new VoiceServicesPage(host, ui) { AddVoice = () => { } };
         var row = page.Rows.Single(r => r.Title == "ElevenLabs");
         Assert.Equal("Not set up", row.Status);
-        ui.Answers.Enqueue(d =>
-        {
-            var dialog = (ServiceSetupDialog)d;
-            dialog.Ok.Execute(null);
-            Assert.Equal("Add your API key.", dialog.Error);
-            dialog.GetKey.Execute(null);
-            dialog.Fields.Single().Secret = "el-key";
-            dialog.Ok.Execute(null);
-        });
-        page.SetUp.Execute(row);
+        Assert.Equal(new ServiceBrand("elevenlabs", "#111111", ""), row.Brand);
+        page.Pick.Execute(row);
+        var setup = page.Setup!;
+        Assert.Equal("ElevenLabs", setup.Title);
+        Assert.True(row.Selected);
+        await setup.Save.ExecuteAsync(null);
+        Assert.Equal("Add your API key.", setup.Error);
+        setup.GetKey.Execute(null);
         Assert.Contains("elevenlabs.io", ui.Opened.Single());
+        setup.Fields.Single().Secret = "el-key";
+        await setup.Save.ExecuteAsync(null);
         await Until(() => page.Message?.Contains("1 voice") == true);
+        Assert.Equal(NoticeKind.Ok, page.Note.Kind);   // success is green
+        Assert.Equal("Add a voice", page.Note.ActionText);
         Assert.Equal("1 voice", page.Rows.First().Status);   // set up services come first
+        Assert.True(page.Rows.First().IsReady);
+        Assert.Equal("ElevenLabs", page.Setup!.Title);   // stays on the one just set up
 
         var voices = new VoicesPage(host, ui);
         ui.Answers.Enqueue(d =>
@@ -134,5 +171,36 @@ public class VoicePagesTests
         var saved = host.Voices.All.Single();
         Assert.Equal(("elevenlabs", "rachel"), (saved.Engine, saved.EngineVoice));
         Assert.Equal(("Rachel", "ElevenLabs"), (voices.Rows.Single().EngineName, voices.Rows.Single().Service));
+        Assert.Equal("ElevenLabs \u00b7 Rachel", voices.Rows.Single().ServiceLine);
+        Assert.Equal("-", voices.Rows.Single().PitchText);   // ElevenLabs has no pitch
+        Assert.Equal(new[] { "All services", "ElevenLabs" }, voices.Services);
+        voices.Search = "zzz";
+        Assert.True(voices.NoMatches);
+        voices.Search = "rach";
+        Assert.Single(voices.Rows);
+        voices.ServiceFilter = "ElevenLabs";
+        Assert.Single(voices.Rows);
+    }
+
+    [Fact]
+    public async Task A_voice_service_shows_on_Connections_once_it_is_set_up_and_the_player_shows_on_Voice_pages()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            Assert.DoesNotContain(shell.Connections.Items, i => i.Group == "Voice services");
+            session.Host.VoiceServices.Save("voicestudio", new Dictionary<string, string?> { ["url"] = "http://127.0.0.1:3900" });
+            await Until(() => shell.Connections.Items.Any(i => i.Title == "VoiceStudio"));
+            var hub = shell.Nav.Single(n => n.Title == "Connections").Children.First().Page as HubViewModel;
+            Assert.Contains("VoiceStudio", hub!.Items.Single(i => i.Title == "Voice services").Status!.Detail);
+
+            var voice = shell.Nav.Single(n => n.Title == "Voice");
+            Assert.Equal(new[] { "Speak", "Voices", "Queue", "Services", "Output" }, voice.Children.Select(c => c.Title));
+            shell.Go(voice.Children[0]);
+            Assert.True(shell.Player.Visible);
+            shell.Go(shell.Nav.Single(n => n.Title == "Recipes"));
+            Assert.False(shell.Player.Visible);
+            Assert.Same(shell.Player, shell.Chat.Player);
+        }
     }
 }

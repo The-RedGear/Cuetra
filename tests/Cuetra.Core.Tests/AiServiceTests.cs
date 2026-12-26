@@ -312,4 +312,33 @@ public class AiServiceTests
         Assert.Equal("Stopped watching for a copied key.", page.ClaudeKeyNote);
         Assert.False(page.StopKeyWatch.CanExecute(null));
     }
+
+    [Fact]
+    public async Task AI_reply_can_read_its_answer_aloud_in_a_picked_voice()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Wire(host);
+        var engine = new FakeVoices();
+        host.Speech.AddEngine(engine);
+        host.Speech.Output = new FakeOutput { AutoFinish = true };
+        host.Voices.Save(new Cuetra.Core.Voice.VoiceAlias { Name = "Announcer", Engine = Cuetra.Core.Voice.VoiceAlias.WindowsEngineId, EngineVoice = "zira" });
+        host.Runtime.Load([
+            R("loud", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("speakVoice", "%who%"))),
+            R("quiet", Make.Step("ai.reply", ("send", "false"))),
+        ]);
+
+        var run = await host.Runtime.RunAsync("loud", new() { ["user"] = "Ava", ["rawInput"] = "what game?", ["who"] = "Announcer" });
+        Assert.True(run.Success, run.Error);
+        var said = host.Speech.Messages.Single();
+        Assert.Equal("Hi from ChatGPT.", said.Text);
+        Assert.Equal("Announcer", said.Voices);
+        Assert.Equal("Ava", said.Who);
+
+        Assert.True((await host.Runtime.RunAsync("quiet", new() { ["rawInput"] = "hi" })).Success);
+        Assert.Single(host.Speech.Messages);
+
+        var missing = await host.Runtime.RunAsync("loud", new() { ["rawInput"] = "hi", ["who"] = "Nobody" });
+        Assert.StartsWith("AI reply: the answer was ready but could not be read aloud:", missing.Error);
+    }
 }

@@ -7,9 +7,10 @@ namespace Cuetra.Core.Recipes.Steps;
 /// <summary>
 /// ai.reply: asks Claude to answer, in the personality the step picks (empty: the default), and sends the answer
 /// to chat. Sets %aiReply%. Only runs when a recipe reaches it, so a !ask command spends tokens and a
-/// plain chat message does not. Simulated runs never call Claude.
+/// plain chat message does not. Simulated runs never call Claude. Read it aloud also puts the answer in
+/// the speech queue, in the voice picked.
 /// </summary>
-sealed class AiReplyStep(AiReplies? replies) : IStepHandler
+sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) : IStepHandler
 {
     public string Kind => "ai.reply";
     public string Summary => "Ask AI and reply in chat";
@@ -68,6 +69,25 @@ sealed class AiReplyStep(AiReplies? replies) : IStepHandler
                 new SendOptions(AsBot: On(step, "bot", true))).ConfigureAwait(false);
             ctx.Vars["sent"] = sent.Ok;
             if (!sent.Ok) throw new StepException($"AI reply: the answer was ready but did not send: {sent.Error}");
+        }
+
+        if (On(step, "speak", false))
+        {
+            var voice = ctx.OptionalArg(step, "speakVoice")?.Trim();
+            if (ctx.Simulated)
+                ctx.Activity.Info("voice", $"[simulated] would read the AI reply aloud{(string.IsNullOrEmpty(voice) ? "" : " as " + voice)}", ctx.RunId, simulated: true);
+            else
+            {
+                if (speech is null) throw new StepException("AI reply: Read it aloud is on, but speech is not available here.");
+                string? Var(string key) => ctx.Vars.TryGetValue(key, out var v) && v?.ToString() is { Length: > 0 } s ? s : null;
+                try
+                {
+                    var said = speech.Speak(new Voice.SpeechAsk(answer, string.IsNullOrEmpty(voice) ? null : voice,
+                        Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}"));
+                    ctx.Vars["speechId"] = said.Id;
+                }
+                catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }
+            }
         }
         return StepOutcome.Continue;
     }

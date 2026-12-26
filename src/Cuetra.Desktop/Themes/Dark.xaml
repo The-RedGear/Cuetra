@@ -25,6 +25,14 @@
     <SolidColorBrush x:Key="WarnSoftBrush" Color="#3A3420" />
     <SolidColorBrush x:Key="WarnBrush" Color="#F2C14E" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#F2695C" />
+    <SolidColorBrush x:Key="ErrorSoftBrush" Color="#3A2221" />
+    <!-- The big card on Voice > Speak and Services, like Yaploq's hero. -->
+    <LinearGradientBrush x:Key="VoiceHeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#3A1D1A" Offset="0" />
+        <GradientStop Color="#22181D" Offset="0.65" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="HeroLineBrush" Color="#6B2E25" />
+    <SolidColorBrush x:Key="HeroTitleBrush" Color="#FFD9D0" />
     <SolidColorBrush x:Key="SelfBrush" Color="#7FB4FF" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#5A5A63" />
     <SolidColorBrush x:Key="GroupHeaderBrush" Color="#343439" />

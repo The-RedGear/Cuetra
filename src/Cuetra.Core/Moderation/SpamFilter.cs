@@ -21,6 +21,12 @@ public enum SpamAudience { Catch, Warn, Allow }
 /// <summary>One rung of the strike ladder.</summary>
 public enum SpamAction { Delete, Timeout, Ban, TwitchWarning }
 
+/// <summary>Where a rule works: on chat messages, on what is read aloud, or both.</summary>
+public enum SpamUse { Chat, Voice, Both }
+
+/// <summary>What happens to speech that breaks a rule.</summary>
+public enum SpamVoiceAction { LeaveOut, Bleep, Skip }
+
 public sealed class SpamStep
 {
     public SpamAction Action { get; set; } = SpamAction.Delete;
@@ -60,6 +66,15 @@ public sealed class SpamRule
     public int StrikeResetMinutes { get; set; } = 10;
     /// <summary>Said to viewers set to Warn only, after their message is removed.</summary>
     public string? WarnText { get; set; }
+    /// <summary>Chat (the default), Voice, or Both.</summary>
+    public SpamUse Use { get; set; } = SpamUse.Chat;
+    /// <summary>For voice: leave out the words, bleep them, or skip the whole message. Rules that are not about words always skip.</summary>
+    public SpamVoiceAction VoiceAction { get; set; } = SpamVoiceAction.LeaveOut;
+
+    public bool ForChat => Use != SpamUse.Voice;
+    public bool ForVoice => Use != SpamUse.Chat;
+    /// <summary>Words, phrases, swear words and links can be cut out of speech; the rest can only skip it.</summary>
+    public bool CanCutWords => Kind is SpamKind.Phrases or SpamKind.SwearWords or SpamKind.Links;
 }
 
 public sealed class SpamFilterSettings
@@ -144,6 +159,71 @@ public sealed class SpamFilter
 
     // ------------------------------------------------------------------ checking
 
+    /// <summary>
+    /// The speech queue's screen, for rules set to Voice or Both: null when the text is fine,
+    /// else the text with the words left out or bleeped, or a skip naming the rule.
+    /// </summary>
+    public Voice.SpeechScreen? ScreenSpeech(string text)
+    {
+        SpamFilterSettings s;
+        lock (_gate) s = _settings;
+        if (!s.Enabled) return null;
+        var pieces = new List<Voice.SpeechPiece> { new(text, false) };
+        var changed = false;
+        foreach (var rule in s.Rules.Where(r => r.Enabled && r.ForVoice))
+        {
+            if (!pieces.Any(p => !p.Bleep && Check(rule, p.Text) is not null)) continue;
+            if (rule.VoiceAction == SpamVoiceAction.Skip || !rule.CanCutWords) return new Voice.SpeechScreen(rule.Name, Array.Empty<Voice.SpeechPiece>());
+            var next = new List<Voice.SpeechPiece>();
+            foreach (var p in pieces)
+            {
+                if (p.Bleep) { next.Add(p); continue; }
+                next.AddRange(Cut(rule, p.Text, rule.VoiceAction == SpamVoiceAction.Bleep));
+            }
+            pieces = next;
+            changed = true;
+        }
+        if (!changed) return null;
+        // Neighbouring text pieces join up; empty ones go.
+        var tidy = new List<Voice.SpeechPiece>();
+        foreach (var p in pieces)
+        {
+            var t = p.Bleep ? p.Text : System.Text.RegularExpressions.Regex.Replace(p.Text, @"\s+", " ").Trim();
+            if (!p.Bleep && t.Length == 0) continue;
+            if (!p.Bleep && tidy.Count > 0 && !tidy[^1].Bleep) tidy[^1] = new(tidy[^1].Text + " " + t, false);
+            else tidy.Add(new(t, p.Bleep));
+        }
+        return new Voice.SpeechScreen(null, tidy);
+    }
+
+    /// <summary>
+    /// Splits text around what breaks a word rule. Words are checked one at a time and in runs of
+    /// up to six, so phrases and spaced-out letters (s h i t) are found too.
+    /// </summary>
+    static IEnumerable<Voice.SpeechPiece> Cut(SpamRule rule, string text, bool bleep)
+    {
+        var tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var bad = new bool[tokens.Length];
+        for (var i = 0; i < tokens.Length; i++)
+            for (var len = 1; len <= 6 && i + len <= tokens.Length; len++)
+                if (Check(rule, string.Join(' ', tokens, i, len)) is not null)
+                {
+                    // The shortest run that breaks it starting here is the part to cut, unless it
+                    // still breaks without this word: then the run starts later.
+                    if (len > 1 && Check(rule, string.Join(' ', tokens, i + 1, len - 1)) is not null) break;
+                    for (var k = i; k < i + len; k++) bad[k] = true;
+                    break;
+                }
+        var sb = new StringBuilder();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (!bad[i]) { sb.Append(tokens[i]).Append(' '); continue; }
+            if (sb.Length > 0) { yield return new(sb.ToString(), false); sb.Clear(); }
+            if (bleep && (i == 0 || !bad[i - 1])) yield return new("****", true);
+        }
+        if (sb.Length > 0) yield return new(sb.ToString(), false);
+    }
+
     /// <summary>The ChatHub screen: true means the message was caught and must not reach recipes.</summary>
     public async Task<bool> ScreenAsync(ChatMessage message, CancellationToken ct)
     {
@@ -155,7 +235,7 @@ public sealed class SpamFilter
 
         var now = _time.GetUtcNow();
         var repeats = RememberText(message, now);
-        foreach (var rule in s.Rules.Where(r => r.Enabled))
+        foreach (var rule in s.Rules.Where(r => r.Enabled && r.ForChat))
         {
             var match = Check(rule, message.Text, repeats);
             if (match is null) continue;
@@ -173,7 +253,7 @@ public sealed class SpamFilter
         SpamFilterSettings s;
         lock (_gate) s = _settings;
         var actor = new Actor("twitch", "test", "test", "Test", from.Roles);
-        foreach (var rule in (rules ?? s.Rules).Where(r => r.Enabled))
+        foreach (var rule in (rules ?? s.Rules).Where(r => r.Enabled && r.ForChat))
         {
             var match = Check(rule, text, 1);
             if (match is null) continue;
