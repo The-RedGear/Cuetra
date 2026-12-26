@@ -83,7 +83,7 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) :
                 try
                 {
                     var said = speech.Speak(new Voice.SpeechAsk(answer, string.IsNullOrEmpty(voice) ? null : voice,
-                        Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}"));
+                        Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Ai));
                     ctx.Vars["speechId"] = said.Id;
                 }
                 catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }

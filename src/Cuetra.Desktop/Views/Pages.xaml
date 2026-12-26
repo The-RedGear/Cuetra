@@ -3634,6 +3634,9 @@
                                      Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />
                             <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
                                       Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+                            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding PickedChoice}" Style="{StaticResource SearchCombo}"
+                                      views:ComboSearch.Show="{Binding ManyChoices}" AutomationProperties.Name="{Binding Label}"
+                                      Visibility="{Binding IsPickList, Converter={StaticResource BoolToVisible}}" />
                             <TextBlock Text="{Binding Help}" Visibility="{Binding Help, Converter={StaticResource NullToCollapsed}}"
                                        Style="{StaticResource OptionText}" Margin="0,4,0,0" />
                         </StackPanel>
@@ -3717,6 +3720,35 @@
                 <ComboBox ItemsSource="{Binding RewardNames}" SelectedItem="{Binding Reward}" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Which reward" />
                 <TextBlock Text="Fires for Twitch Channel Points and for Cuetra points from any chat. Make rewards on Viewers > Rewards." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
+
+            <Grid Visibility="{Binding IsSpeechMessage, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Voice" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding SpeechVoices}" SelectedItem="{Binding SpeechVoice}" AutomationProperties.Name="Voice" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Came from" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding SpeechFromNames}" SelectedItem="{Binding SpeechFromName}" AutomationProperties.Name="Came from" />
+                </StackPanel>
+                <StackPanel Grid.Row="2">
+                    <TextBlock Text="Read as viewer (empty for anyone)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding Viewer, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Read as viewer" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="2">
+                    <TextBlock Text="{Binding TextContainsLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding TextContains, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Contains" />
+                </StackPanel>
+            </Grid>
 
             <StackPanel Visibility="{Binding IsSubathon, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="Which subathon (* for any)" Style="{StaticResource Muted}" Margin="0,0,0,4" />

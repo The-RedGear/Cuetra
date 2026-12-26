@@ -51,6 +51,7 @@ public sealed class ShowHost : IAsyncDisposable
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
         VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
+        VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices);
         Steps.Register(Overlay);

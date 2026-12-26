@@ -203,7 +203,7 @@ internal static class ScriptCalls
                 try
                 {
                     var alias = Text("voice").Trim();
-                    queue.Speak(new Voice.SpeechAsk(message, alias.Length == 0 ? null : alias, Var("user") ?? Var("userName"), Var("platform"), $"CPH.TtsSpeak in {ctx.Recipe.Name}"));
+                    queue.Speak(new Voice.SpeechAsk(message, alias.Length == 0 ? null : alias, Var("user") ?? Var("userName"), Var("platform"), $"CPH.TtsSpeak in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Script));
                     return 0;
                 }
                 catch (InvalidOperationException ex)

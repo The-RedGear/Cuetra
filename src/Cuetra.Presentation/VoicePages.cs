@@ -208,7 +208,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         if (Resolve(Voice) is not { } v) { Note.Warn("Pick a voice first. Add one with the + button."); return; }
         Try(() =>
         {
-            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here", SpeedChange: (int)_speed, VolumePercent: (int)_volume));
+            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here", SpeedChange: (int)_speed, VolumePercent: (int)_volume, From: SpeechFrom.SpeakPage));
             Text = "";
             Note.Clear();
         });

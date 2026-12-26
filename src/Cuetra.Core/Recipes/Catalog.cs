@@ -1,6 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook }
+/// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -345,12 +346,12 @@ public static class Catalog
         ("meld.stream", "Streaming apps", "Meld Studio"),
         ("meld.record", "Streaming apps", "Meld Studio"),
 
+        ("tts.speak", "Voice", null),
+        ("tts.control", "Voice", null),
+        ("tts.stop", "Voice", null),
+        ("tts.voices", "Voice", null),
+        ("tts.queue", "Voice", null),
         ("sound.play", "Sound and overlays", null),
-        ("tts.speak", "Sound and overlays", null),
-        ("tts.stop", "Sound and overlays", null),
-        ("tts.voices", "Sound and overlays", null),
-        ("tts.control", "Sound and overlays", null),
-        ("tts.queue", "Sound and overlays", null),
         ("sound.folder", "Sound and overlays", null),
         ("sound.stop", "Sound and overlays", null),
         ("sound.keyword", "Sound and overlays", null),
@@ -1008,13 +1009,20 @@ public static class Catalog
 
     static IEnumerable<TriggerInfo> SpeechTriggers()
     {
-        string[] common = { "speechId", "speechText", "speechVoice", "speechUser", "speechPlatform", "speechOrigin", "speechWaiting" };
+        string[] common = { "speechId", "speechText", "speechVoice", "speechUser", "speechPlatform", "speechOrigin", "speechFrom", "speechWaiting" };
         TriggerInfo T(string type, string title, string description, params string[] more) =>
             new(type, "Core", title, description, TriggerKind.Event, type, Voice.SpeechQueue.Source) { Group = "Voice", Variables = more.Concat(common).ToArray() };
         yield return T(Voice.SpeechQueue.QueuedType, "Speech queued", "A message joined the speech queue on the Voice page. %speechWaiting% is how many were already waiting.");
         yield return T(Voice.SpeechQueue.StartedType, "Speech started", "A message started being read aloud.");
         yield return T(Voice.SpeechQueue.FinishedType, "Speech finished", "A message was read all the way through.");
         yield return T(Voice.SpeechQueue.FailedType, "Speech failed", "A message could not be read aloud. %speechError% says why.", "speechError");
+        yield return T(Voice.SpeechQueue.SkippedType, "Speech skipped by a spam rule", "The spam filter kept a message from being read aloud. %speechRule% is the rule, %speechError% says what happened.", "speechRule", "speechError");
+        TriggerInfo Q(string type, string title, string description, params string[] vars) =>
+            new(type, "Core", title, description, TriggerKind.Event, type, Voice.SpeechQueue.Source) { Group = "Voice", Variables = vars };
+        yield return Q(Voice.SpeechQueue.EmptiedType, "Speech queue emptied", "The last message finished, was skipped or was cleared, and nothing is waiting.", "speechWaiting", "speechPaused");
+        yield return Q(Voice.SpeechQueue.PausedType, "Speech paused", "The speech queue paused, from the player, a recipe, or Pause after this.", "speechWaiting", "speechPaused");
+        yield return Q(Voice.SpeechQueue.ResumedType, "Speech resumed", "The speech queue started again after a pause.", "speechWaiting", "speechPaused");
+        yield return Q(Voice.SpeechQueue.ServiceProblemType, "Voice service problem", "An online voice service failed: a key that stopped working, no credits left, or the service is down. %voiceService% is which, %speechError% says why.", "voiceService", "voiceServiceId", "speechError");
     }
 
     static IEnumerable<TriggerInfo> SubathonTriggers()

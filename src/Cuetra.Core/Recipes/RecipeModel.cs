@@ -307,6 +307,12 @@ public sealed class Trigger
     /// <summary>For Reward redeemed triggers: the reward's id on the Rewards page. Empty or * is any reward.</summary>
     public string? Reward { get; set; }
 
+    /// <summary>For Voice triggers: only messages in this voice (one of the voices it uses). Empty is any voice.</summary>
+    public string? Voice { get; set; }
+    /// <summary>For Voice triggers: only messages from these, comma separated: speak page, recipe, ai reply, script, replay. Empty is any.</summary>
+    public string? SpeechFrom { get; set; }
+    /// <summary>For Voice triggers: only messages read as this viewer. Empty is anyone.</summary>
+    public string? Viewer { get; set; }
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
     public List<string>? Roles { get; set; }
 

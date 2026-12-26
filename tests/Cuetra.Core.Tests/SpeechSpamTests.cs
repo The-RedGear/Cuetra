@@ -93,6 +93,31 @@ public class SpeechSpamTests
     }
 
     [Fact]
+    public async Task A_skip_fires_Speech_skipped_with_the_rule_and_the_filter_can_be_turned_off()
+    {
+        var caps = new SpamRule { Name = "Shouting", Kind = SpamKind.Caps, Threshold = 70, Use = SpamUse.Voice };
+        var (host, output, temp) = await HostAsync(Rules(caps));
+        using (temp)
+        await using (host)
+        {
+            var events = new System.Collections.Concurrent.ConcurrentQueue<Cuetra.Core.Events.ShowEvent>();
+            using var sub = host.Bus.Subscribe("test", (ev, _) => { if (ev.Type.StartsWith("voice.")) events.Enqueue(ev); return Task.CompletedTask; });
+            host.Speech.Speak(new SpeechAsk("STOP SHOUTING AT ME PLEASE", Who: "loud_viewer"));
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (!events.Any(e => e.Type == SpeechQueue.SkippedType) && DateTime.UtcNow < until) await Task.Delay(10);
+            var skipped = Assert.Single(events, e => e.Type == SpeechQueue.SkippedType);
+            Assert.Equal("Shouting", skipped.Data["speechRule"]);
+            Assert.Equal("STOP SHOUTING AT ME PLEASE", skipped.Data["speechText"]);
+            Assert.DoesNotContain(events, e => e.Type == SpeechQueue.FailedType);
+
+            var read = host.Speech.Speak(new SpeechAsk("STOP SHOUTING AT ME PLEASE", UseFilter: false));
+            await read.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(SpeechStatus.Done, read.Status);
+            Assert.Single(output.Played);
+        }
+    }
+
+    [Fact]
     public void Bleep_tone_is_short_and_starts_silent()
     {
         var b = SpeechQueue.Bleep();

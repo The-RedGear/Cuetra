@@ -11,7 +11,26 @@ public enum SpeechStatus { Waiting, Making, Speaking, Done, Failed, Skipped, Cle
 /// <param name="Origin">Where it came from, for the queue: "typed here", "Speak step in Welcome", "!say".</param>
 /// <param name="SpeedChange">Added to the voice's own speed.</param>
 /// <param name="VolumePercent">Scales the voice's own volume.</param>
-public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100);
+/// <param name="PitchChange">Added to the voice's own pitch.</param>
+/// <param name="Device">Where it plays: null for the voice's own output (or Output's), "preview" for the preview output, or a device's name.</param>
+/// <param name="Priority">Wait in line, go next, or interrupt what is speaking.</param>
+/// <param name="UseFilter">False skips the spam filter's Voice rules for this message.</param>
+/// <param name="From">What kind of thing asked, for trigger filters: one of SpeechFrom's values.</param>
+public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100,
+    int PitchChange = 0, string? Device = null, SpeechPriority Priority = SpeechPriority.Normal, bool UseFilter = true, string? From = null);
+
+/// <summary>Normal waits its turn; Next goes before everything waiting; Now also stops what is speaking.</summary>
+public enum SpeechPriority { Normal, Next, Now }
+
+/// <summary>What asked for a message to be read, for Voice trigger filters.</summary>
+public static class SpeechFrom
+{
+    public const string SpeakPage = "speak page", Recipe = "recipe", Ai = "ai reply", Script = "script", Replay = "replay";
+    public static readonly string[] All = [SpeakPage, Recipe, Ai, Script, Replay];
+    public const string PreviewDevice = "preview";
+    /// <summary>How the step editor names the stream and preview outputs in Plays on.</summary>
+    public const string StreamOutput = "Stream output", PreviewOutput = "Preview output";
+}
 
 /// <summary>A stretch of text after the spam filter: words to say, or a bleep.</summary>
 public sealed record SpeechPiece(string Text, bool Bleep);
@@ -41,7 +60,12 @@ public sealed class SpeechMessage
     internal SpeechMessage(string id, string text, SpeechAsk ask, DateTimeOffset created, IReadOnlyList<SpeechPart> parts)
     {
         Id = id; Text = text; Who = ask.Who; Platform = ask.Platform; Origin = ask.Origin; Created = created; Parts = parts;
+        From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device;
     }
+    /// <summary>What asked for it: one of SpeechFrom's values.</summary>
+    public string From { get; }
+    /// <summary>Where it plays when set: "preview" or a device's name. Null uses the voice's own output.</summary>
+    public string? Device { get; }
     public string Id { get; }
     public string Text { get; }
     public string? Who { get; }
@@ -83,6 +107,11 @@ public sealed class SpeechQueue : IAsyncDisposable
     public const string StartedType = "voice.started";
     public const string FinishedType = "voice.finished";
     public const string FailedType = "voice.failed";
+    public const string SkippedType = "voice.skipped";
+    public const string EmptiedType = "voice.emptied";
+    public const string PausedType = "voice.paused";
+    public const string ResumedType = "voice.resumed";
+    public const string ServiceProblemType = "voice.serviceProblem";
 
     static readonly Regex Links = new(@"\b(?:https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -102,6 +131,8 @@ public sealed class SpeechQueue : IAsyncDisposable
     SpeechPart? _currentPart;
     IPlayback? _playing;
     bool _paused, _pauseAfter;
+    // Something was queued since the queue last emptied, for Queue emptied.
+    bool _busy;
     // When the current clip started, and how long it has been paused since, for Position.
     DateTimeOffset _clipStart;
     DateTimeOffset? _pauseStart;
@@ -172,7 +203,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         var screened = false;
         foreach (var s in segments)
         {
-            var screen = Screen?.Invoke(s.Text);
+            var screen = ask.UseFilter ? Screen?.Invoke(s.Text) : null;
             if (screen is null) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); continue; }
             screened = true;
             if (screen.SkipRule is not null) { skippedBy = screen.SkipRule; parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); break; }
@@ -193,19 +224,31 @@ public sealed class SpeechQueue : IAsyncDisposable
             Raise();
             var data = Data(message);
             data["speechError"] = message.Error;
-            _ = _publish(FailedType, data);
+            data["speechRule"] = skippedBy;
+            data["speechText"] = text;
+            _ = _publish(SkippedType, data);
             return message;
         }
         // Its audio starts before it joins the queue, so the player never finds a part without it.
         foreach (var part in parts) part.Audio = Observe(MakeAsync(message, part));
+        SpeechMessage? interrupted = null;
         lock (_gate)
         {
-            _all.Add(message);
+            _busy = true;
+            if (ask.Priority == SpeechPriority.Normal) _all.Add(message);
+            else
+            {
+                // Before everything that waits: right after the history and what is speaking.
+                var first = _all.FindIndex(m => m.IsOpen && m != _current);
+                if (first < 0) _all.Add(message); else _all.Insert(first, message);
+                if (ask.Priority == SpeechPriority.Now) interrupted = _current;
+            }
             Trim();
         }
         _signal.Release();
         Raise();
         _ = _publish(QueuedType, Data(message));
+        if (interrupted is not null) Skip();
         return message;
     }
 
@@ -219,8 +262,9 @@ public sealed class SpeechQueue : IAsyncDisposable
             if (!old.CanReplay) throw new InvalidOperationException("Its audio is gone: only the last messages that played keep theirs. Speak it again instead.");
             var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why) { Audio = Task.FromResult(p.Recording!) }).ToList();
             again = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), old.Text,
-                new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay"), _time.GetUtcNow(), parts) { ReplayOf = old.Id };
+                new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id };
             _all.Add(again);
+            _busy = true;
             Trim();
         }
         _signal.Release();
@@ -267,6 +311,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             if (_playing is not null) _pauseStart = _time.GetUtcNow();
         }
         Raise();
+        _ = _publish(PausedType, QueueData());
     }
 
     /// <summary>
@@ -322,6 +367,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         gate.TrySetResult();
         _signal.Release();
         Raise();
+        _ = _publish(ResumedType, QueueData());
     }
 
     /// <summary>Lets the current message finish, then pauses. Pressing it again cancels it.</summary>
@@ -362,7 +408,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             foreach (var m in dropped) m.Status = SpeechStatus.Cleared;
         }
         foreach (var m in dropped) { m.Cancel.Cancel(); m.Done.TrySetResult(); }
-        if (dropped.Count > 0) Raise();
+        if (dropped.Count > 0) { Raise(); CheckEmptied(); }
         return dropped.Count;
     }
 
@@ -381,6 +427,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         m.Cancel.Cancel();
         m.Done.TrySetResult();
         Raise();
+        CheckEmptied();
         return true;
     }
 
@@ -409,20 +456,62 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     // ------------------------------------------------------------------ inside
 
+    /// <summary>What the step editor lists first: your default voice.</summary>
+    public const string DefaultVoiceName = "Default voice";
+    /// <summary>Between a service and one of its voices, like "ElevenLabs · Rachel".</summary>
+    public const string ServiceSeparator = " \u00b7 ";
+
+    /// <summary>
+    /// Every voice a recipe can name: yours from Voice > Voices, then each service's own voices as
+    /// "Service · Voice" (Windows included), for the step editor's voice list.
+    /// </summary>
+    public IReadOnlyList<string> VoiceNames()
+    {
+        var names = new List<string> { DefaultVoiceName };
+        names.AddRange(_voices.All.Select(v => v.Name));
+        foreach (var engine in Engines.OrderBy(e => e.Id == VoiceAlias.WindowsEngineId ? 0 : 1).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase))
+        {
+            IReadOnlyList<EngineVoice> list;
+            try { list = engine.Voices(); } catch (InvalidOperationException) { continue; }
+            names.AddRange(list.Select(v => engine.Title + ServiceSeparator + v.Name));
+        }
+        return names;
+    }
+
     (VoiceAlias Voice, string Why) Resolve(string? asked)
     {
         var name = asked?.Trim();
+        if (string.Equals(name, DefaultVoiceName, StringComparison.OrdinalIgnoreCase)) name = null;
         if (string.IsNullOrEmpty(name))
         {
             if (_voices.Default is { } d) return (d, "the default voice");
             return (WindowsVoice(null) ?? throw new InvalidOperationException("There are no voices yet. Add one on Voice > Voices."), "the Windows default voice");
         }
         if (_voices.Find(name) is { } mine) return (mine, "the voice the step or command asked for");
+        if (ServiceVoice(name) is { } once) return (once, "the service voice the step asked for");
         if (WindowsVoice(name) is { } win) return (win, "the Windows voice the step asked for");
         var names = _voices.All.Select(v => v.Name).ToList();
         throw new InvalidOperationException(names.Count > 0
             ? $"There is no voice called {name}. Your voices: {string.Join(", ", names)}. Add more on Voice > Voices."
             : $"There is no voice called {name}. Add voices on Voice > Voices.");
+    }
+
+    /// <summary>A service's voice used once, without saving it on the Voice page: "ElevenLabs · Rachel".</summary>
+    VoiceAlias? ServiceVoice(string name)
+    {
+        var cut = name.IndexOf(ServiceSeparator, StringComparison.Ordinal);
+        if (cut <= 0) return null;
+        var (service, voiceName) = (name[..cut].Trim(), name[(cut + ServiceSeparator.Length)..].Trim());
+        var engine = Engines.FirstOrDefault(e => string.Equals(e.Title, service, StringComparison.OrdinalIgnoreCase) || string.Equals(e.Id, service, StringComparison.OrdinalIgnoreCase));
+        if (engine is null) throw new InvalidOperationException($"{service} is not a voice service in Cuetra. Set one up on Voice > Services.");
+        IReadOnlyList<EngineVoice> list;
+        try { list = engine.Voices(); } catch (InvalidOperationException ex) { throw new InvalidOperationException($"{engine.Title}: {ex.Message}"); }
+        var v = list.FirstOrDefault(x => string.Equals(x.Name, voiceName, StringComparison.OrdinalIgnoreCase))
+            ?? list.FirstOrDefault(x => string.Equals(x.Id, voiceName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException(list.Count == 0
+                ? $"{engine.Title} has no voices loaded. Check it on Voice > Services."
+                : $"{engine.Title} has no voice called {voiceName}.");
+        return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id, Color = "#5A5A63", Icon = "chat" };
     }
 
     /// <summary>A Windows voice, not saved on the Voice page: the first whose name contains the text, or the first of all.</summary>
@@ -438,9 +527,10 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     static VoiceAlias Adjust(VoiceAlias v, SpeechAsk ask)
     {
-        if (ask.SpeedChange == 0 && ask.VolumePercent == 100) return v;
+        if (ask.SpeedChange == 0 && ask.VolumePercent == 100 && ask.PitchChange == 0) return v;
         var c = v.Copy();
         c.Speed = Math.Clamp(c.Speed + ask.SpeedChange, -10, 10);
+        c.Pitch = Math.Clamp(c.Pitch + ask.PitchChange, -10, 10);
         c.Volume = Math.Clamp(c.Volume * ask.VolumePercent / 100, 0, 100);
         return c;
     }
@@ -496,7 +586,8 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     async Task PlayAsync(SpeechMessage m)
     {
-        lock (_gate) _current = m;
+        var pausedNow = false;
+        lock (_gate) { _current = m; _busy = true; }
         var ct = m.Cancel.Token;
         try
         {
@@ -509,7 +600,12 @@ public sealed class SpeechQueue : IAsyncDisposable
                 await gate.WaitAsync(ct).ConfigureAwait(false);
                 var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
                 var settings = _voices.Settings;
-                var device = part.Voice.Output ?? settings.OutputDevice;
+                var device = m.Device switch
+                {
+                    null or "" => part.Voice.Output ?? settings.OutputDevice,
+                    SpeechFrom.PreviewDevice => settings.PreviewDevice,
+                    var named => named,
+                };
                 IPlayback playback;
                 lock (_gate)
                 {
@@ -540,9 +636,10 @@ public sealed class SpeechQueue : IAsyncDisposable
             lock (_gate)
             {
                 m.Status = SpeechStatus.Done;
-                if (_pauseAfter) { _pauseAfter = false; _paused = true; _resumed = NewGate(open: false); }
+                if (_pauseAfter) { _pauseAfter = false; _paused = true; _resumed = NewGate(open: false); pausedNow = true; }
             }
             m.Done.TrySetResult();
+            if (pausedNow) _ = _publish(PausedType, QueueData());
             _ = _publish(FinishedType, Data(m));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -561,11 +658,15 @@ public sealed class SpeechQueue : IAsyncDisposable
             var data = Data(m);
             data["speechError"] = reason;
             _ = _publish(FailedType, data);
+            // An online voice that fails is worth its own trigger: a key ran out, credits ran out, the service is down.
+            if (m.Parts.FirstOrDefault(p => p.Status != SpeechStatus.Done)?.Voice.Engine is { } engineId && engineId != VoiceAlias.WindowsEngineId && Engine(engineId) is { } engine)
+                PublishServiceProblem(engine.Id, engine.Title, reason);
         }
         finally
         {
             lock (_gate) { _current = null; _currentPart = null; }
             Raise();
+            CheckEmptied();
         }
     }
 
@@ -599,8 +700,28 @@ public sealed class SpeechQueue : IAsyncDisposable
         return new()
         {
             ["speechId"] = m.Id, ["speechText"] = m.Text, ["speechVoice"] = m.Voices, ["speechUser"] = m.Who ?? "",
-            ["speechPlatform"] = m.Platform ?? "", ["speechOrigin"] = m.Origin ?? "", ["speechWaiting"] = waiting,
+            ["speechPlatform"] = m.Platform ?? "", ["speechOrigin"] = m.Origin ?? "", ["speechWaiting"] = waiting, ["speechFrom"] = m.From,
         };
+    }
+
+    /// <summary>For Voice service problem: a voice service failed to read a message or to load its voices.</summary>
+    public void PublishServiceProblem(string serviceId, string service, string error) =>
+        _ = _publish(ServiceProblemType, new() { ["voiceServiceId"] = serviceId, ["voiceService"] = service, ["speechError"] = error });
+
+    /// <summary>Queue emptied fires once each time the last open message ends, however it ends.</summary>
+    void CheckEmptied()
+    {
+        lock (_gate)
+        {
+            if (!_busy || _current is not null || _all.Any(m => m.IsOpen)) return;
+            _busy = false;
+        }
+        _ = _publish(EmptiedType, QueueData());
+    }
+
+    Dictionary<string, object?> QueueData()
+    {
+        lock (_gate) return new() { ["speechWaiting"] = _all.Count(x => x.IsOpen && x != _current), ["speechPaused"] = _paused };
     }
 
     static string Short(string text) => text.Length <= 60 ? text : text[..57] + "...";

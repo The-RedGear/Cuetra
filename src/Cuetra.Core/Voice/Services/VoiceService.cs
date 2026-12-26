@@ -176,6 +176,8 @@ public sealed class VoiceServices
     public IAudioDecoder? Decoder { get; set; }
 
     public event Action? Changed;
+    /// <summary>A service could not load its voices (a bad key, no credits, it is down), with the reason.</summary>
+    public event Action<VoiceService, string>? Failed;
 
     internal string? Value(string service, string key)
     {
@@ -252,6 +254,7 @@ public sealed class VoiceServices
             lock (_gate) _problems[service] = ex.Message;
             _activity.Warn("voice", $"{s.Title}: {ex.Message}");
             Changed?.Invoke();
+            Failed?.Invoke(s, ex.Message);
             throw;
         }
     }

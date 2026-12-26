@@ -51,6 +51,8 @@ internal static class TriggerMatcher
                 if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardName")?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Voice triggers can watch one voice, where the message came from, and one viewer.
+                if (trigger.Type.StartsWith("voice.", StringComparison.OrdinalIgnoreCase) && SpeechFiltered(trigger, ev) is { } speechWhy) return Result.Filtered(speechWhy);
                 // A subathon trigger can watch one subathon (its id in Timer), or any with * or nothing.
                 if (trigger.Type.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
                     && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Timers.Subathon.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
@@ -71,10 +73,28 @@ internal static class TriggerMatcher
             if (!ok) return Result.Filtered($"needs role {string.Join(" or ", roles)}");
         }
 
-        if (!string.IsNullOrEmpty(trigger.TextContains) && !(ev.Text?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
+        var said = ev.Text ?? (ev.Type.StartsWith("voice.", StringComparison.OrdinalIgnoreCase) ? ev.Data.GetValueOrDefault("speechText")?.ToString() : null);
+        if (!string.IsNullOrEmpty(trigger.TextContains) && !(said?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
             return Result.Filtered($"message does not contain \"{trigger.TextContains}\"");
 
         return Result.Yes with { Hit = hit };
+    }
+
+    static string? SpeechFiltered(Trigger trigger, ShowEvent ev)
+    {
+        string Data(string key) => ev.Data.GetValueOrDefault(key)?.ToString() ?? "";
+        if (trigger.Voice is { Length: > 0 } voice && voice.Trim() != "*"
+            && !Data("speechVoice").Split(" + ", StringSplitOptions.TrimEntries).Contains(voice.Trim(), StringComparer.OrdinalIgnoreCase))
+            return $"not in the {voice.Trim()} voice";
+        if (trigger.SpeechFrom is { Length: > 0 } from && from.Trim() != "*")
+        {
+            var wanted = from.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!wanted.Contains(Data("speechFrom"), StringComparer.OrdinalIgnoreCase)) return $"not from {string.Join(" or ", wanted)}";
+        }
+        if (trigger.Viewer is { Length: > 0 } viewer && viewer.Trim() != "*"
+            && !string.Equals(viewer.Trim().TrimStart('@'), Data("speechUser"), StringComparison.OrdinalIgnoreCase))
+            return $"not read as {viewer.Trim()}";
+        return null;
     }
 
     static bool AtMatches(string? at, object? mark) =>
