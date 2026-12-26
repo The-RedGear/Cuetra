@@ -21,9 +21,10 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     string _port;
     string _note = "";
 
-    public AiAssistantsPage(ShowHost host)
+    public AiAssistantsPage(ShowHost host, AiApps? apps = null)
     {
         _host = host;
+        _apps = apps ?? new AiApps(AiAppPlaces.ThisPc());
         try { _settings = AiSettings.Load(host.Paths); }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
@@ -587,7 +588,8 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     {
         _host.Secrets.Save(AiSettings.KeyName, AiSettings.NewKey());
         _host.Activity.Info("ai", "AI assistants have a new key. Apps set up with the old one can no longer connect until you copy the setup again.");
-        Note = "New key made. Copy the setup again into your AI app.";
+        Note = "New key made. Press Connect again for your apps, or copy the setup again.";
+        RefreshApps();
     }
 
     string Key => _host.Secrets.Load(AiSettings.KeyName) ?? "";
@@ -622,8 +624,44 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         catch (IOException ex) { _host.Activity.Error("ai", $"Could not save Connections/{AiSettings.FileName}: {ex.Message}"); }
     }
 
+    // ---- Connect: set up Claude Code, Cursor and VS Code found on this PC in one click
+
+    readonly AiApps _apps;
+    IReadOnlyList<AiAppRow>? _appRows;
+
+    /// <summary>The AI apps on this PC, each with Connect. Looked for once, when the page first shows them.</summary>
+    public IReadOnlyList<AiAppRow> Apps => _appRows ??= Enum.GetValues<AiAppKind>()
+        .Where(_apps.IsInstalled)
+        .Select(a => new AiAppRow(a, this))
+        .ToList();
+    public bool NoAppsFound => Apps.Count == 0;
+
+    internal bool AppConnected(AiAppKind app) => IsOn && _apps.IsConnected(app, Url, Key);
+
+    internal async Task ConnectAppAsync(AiAppRow row)
+    {
+        var label = AiApps.Label(row.App);
+        try
+        {
+            await _apps.ConnectAsync(row.App, Url, Key);
+            row.Refresh();
+            Note = row.App == AiAppKind.ClaudeCode
+                ? "Claude Code has Cuetra now. Start a new Claude Code session to use it."
+                : $"{label} has Cuetra now. If {label} is open, restart it so it loads Cuetra.";
+            _host.Activity.Info("ai", $"Connected {label} to Cuetra's AI assistant server.");
+        }
+        catch (AiAppException ex)
+        {
+            Note = ex.Message;
+            _host.Activity.Warn("ai", $"Could not connect {label}: {ex.Message}");
+        }
+    }
+
+    void RefreshApps() { if (_appRows is { } rows) foreach (var r in rows) r.Refresh(); }
+
     void RaiseAll()
     {
+        RefreshApps();
         Raise(nameof(Enabled));
         Raise(nameof(IsOn));
         Raise(nameof(Url));
@@ -639,6 +677,35 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         _watch = null;
         _watching = null;
         if (_server is { } s) { _server = null; await s.DisposeAsync().ConfigureAwait(false); }
+    }
+}
+
+/// <summary>One AI app found on this PC: its name, whether it has Cuetra, and Connect.</summary>
+public sealed class AiAppRow : ObservableObject
+{
+    readonly AiAssistantsPage _page;
+
+    internal AiAppRow(AiAppKind app, AiAssistantsPage page)
+    {
+        App = app;
+        _page = page;
+        Connect = new AsyncCommand(() => page.ConnectAppAsync(this), _ => { }, () => page.IsOn);
+    }
+
+    public AiAppKind App { get; }
+    public string Label => AiApps.Label(App);
+    /// <summary>"claude", "cursor" or "vscode": the logo to show, when there is one.</summary>
+    public string Logo => App switch { AiAppKind.ClaudeCode => "claude", AiAppKind.Cursor => "cursor", _ => "vscode" };
+    public AsyncCommand Connect { get; }
+    public bool IsConnected => _page.AppConnected(App);
+    public string Status => IsConnected ? "Connected" : _page.IsOn ? "Found on this PC" : "Found. Turn AI assistants on to connect";
+
+
+    public void Refresh()
+    {
+        Raise(nameof(IsConnected));
+        Raise(nameof(Status));
+        Connect.NotifyCanExecuteChanged();
     }
 }
 

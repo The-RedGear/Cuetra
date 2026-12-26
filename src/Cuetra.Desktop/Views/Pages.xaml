@@ -4201,7 +4201,41 @@
                             </StackPanel>
                             <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Margin="0,0,16,0" AutomationProperties.Name="Address" />
                         </DockPanel>
-                        <WrapPanel Margin="0,10,0,0">
+                        <!-- One click for the AI apps found on this PC -->
+                        <TextBlock Text="Connect your AI app" Style="{StaticResource RowTitle}" Margin="0,14,0,2" />
+                        <TextBlock Text="Cuetra found these on this PC. Connect sets them up with your address and key, nothing to copy."
+                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Visibility="{Binding NoAppsFound, Converter={StaticResource InverseBoolToVisible}}" />
+                        <TextBlock Text="No Claude Code, Cursor or VS Code found on this PC. Copy setup below works with any app that speaks MCP."
+                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Visibility="{Binding NoAppsFound, Converter={StaticResource BoolToVisible}}" />
+                        <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Connect" Command="{Binding Connect}"
+                                                    AutomationProperties.Name="{Binding Label, StringFormat=Connect {0}}"
+                                                    Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVisible}}" />
+                                            <Button DockPanel.Dock="Right" Content="Connect again" Command="{Binding Connect}"
+                                                    AutomationProperties.Name="{Binding Label, StringFormat=Connect {0} again}"
+                                                    Visibility="{Binding IsConnected, Converter={StaticResource BoolToVisible}}" />
+                                            <Grid Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <Image Source="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Stretch="Uniform" />
+                                                <TextBlock Text="&#xE943;" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
+                                            </Grid>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
+                                                <TextBlock Text="{Binding Status}" Style="{StaticResource FieldHint}" Margin="0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Or copy the setup into any other MCP app:" Style="{StaticResource RowText}" Margin="0,10,0,0" />
+                        <WrapPanel Margin="0,6,0,0">
                             <Button Content="Copy setup for Claude Code" Command="{Binding CopyClaudeCode}" Margin="0,0,8,0"
                                     ToolTip="A command for a terminal: adds Cuetra to Claude Code, in every folder." />
                             <Button Content="Copy JSON setup" Command="{Binding CopyJson}" Margin="0,0,8,0"

@@ -5,7 +5,11 @@ Connections > AI assistants lets an AI app on your PC (Claude Code, Claude Deskt
 ## Turning it on
 
 1. Open Connections > AI assistants and turn on **Allow AI assistants**. Cuetra starts listening at `http://127.0.0.1:7474/mcp` (change the port on the page if 7474 is taken).
-2. Press **Copy setup for Claude Code** and paste the line into a terminal (it adds Cuetra for every folder), or **Copy JSON setup** and paste it into the MCP settings of Cursor, VS Code or another app.
+2. Under **Connect your AI app**, Cuetra lists Claude Code, Cursor and VS Code if they are on this PC. Press **Connect** beside one and it is set up, nothing to copy:
+   - Claude Code: Cuetra runs `claude mcp add --scope user` for you (an older Cuetra entry is removed first). Start a new Claude Code session to use it.
+   - Cursor: Cuetra adds itself to `.cursor\mcp.json` in your user folder. VS Code: to `%APPDATA%\Code\User\mcp.json`. Everything else in the file stays. A file with comments or broken JSON is left alone, with a message saying so. Restart the app if it was open.
+   The row says Connected once the app has Cuetra with your current key; after **New key**, press **Connect again**.
+   Or press **Copy setup for Claude Code** and paste the line into a terminal (it adds Cuetra for every folder), or **Copy JSON setup** and paste it into the MCP settings of Cursor, VS Code or another app.
    Claude Code asks before every Cuetra tool until you trust Cuetra once: type `/permissions` in Claude Code, pick Allow, and add `mcp__cuetra`. The switches on Cuetra's page still decide what it may do. In Claude Desktop, pick Always allow when it asks.
 3. Ask your AI app something like "List my Cuetra recipes" or "Make a !wheel command in Cuetra that picks a random prize in C#".
 
@@ -15,7 +19,7 @@ Claude Desktop and ChatGPT's own app only connect to MCP servers on the internet
 
 - Off until you turn it on. Turning it off closes the door at once.
 - Only apps on this PC can reach it (127.0.0.1). Web pages in a browser are turned away, even on this PC.
-- Apps need your key. It is kept in UserData/Secrets, never in the settings file or the logs, and only leaves when you press a Copy button. **New key** locks out every app set up with the old one.
+- Apps need your key. It is kept in UserData/Secrets, never in the settings file or the logs, and only leaves when you press a Copy button or Connect. **New key** locks out every app set up with the old one.
 - Each kind of action has its own switch. Read, Simulate and check code, and Create and edit recipes start on. Test code (it runs code on this PC), Run recipes for real, Send chat messages and Change variables start off.
 - New recipes an AI makes start turned off. Turning one on is its own step that you can see.
 - Every call shows in Activity under the AI tab, with the app's name: "Claude created the recipe "Wheel spin" with 1 code step(s). It starts turned off." Refused calls show too, with the switch that refused them.
