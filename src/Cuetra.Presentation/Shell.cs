@@ -442,6 +442,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             _prefs.Save(PrefsPath);
         };
         Recipes.ExportRequested = ids => { Export.Refresh(); Export.PickOnly(ids); Show(Export); };
+        Recipes.ShowRecipe = OpenRecipe;
         OpenChat = new RelayCommand(() => ui.ShowWindow(Chat, "Cuetra Chat", 460, 720));
         OpenActivity = new RelayCommand(() => ActivityOpen = true);
         OpenSimulate = new RelayCommand(() => Go(simulateNode));
@@ -967,6 +968,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         yield return new PaletteItem(ActivityOpen ? "Hide Activity" : "Show Activity", "Action", Glyphs.Activity, () => ActivityOpen = !ActivityOpen);
         yield return new PaletteItem("Open chat window", "Action", Glyphs.Chat, () => OpenChat.Execute(null));
         yield return new PaletteItem("Open variables window", "Action", Glyphs.Variables, () => OpenVariables.Execute(null));
+        yield return new PaletteItem("Open trigger viewer", "Action", Glyphs.Triggers, Recipes.OpenTriggerViewer);
         yield return new PaletteItem(IsDark ? "Switch to light theme" : "Switch to dark theme", "Action", Glyphs.Settings, () => IsDark = !IsDark);
         foreach (var t in _s.Host.Subathon.Subathons)
             yield return new PaletteItem(t.Name, "Subathon", Glyphs.Timer, () => Timers.OpenSubathon(t.Id));

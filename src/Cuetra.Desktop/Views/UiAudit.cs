@@ -373,6 +373,58 @@ static class UiAudit
     }
 
     /// <summary>
+    /// The Trigger viewer window, with sample recipes added to the loaded ones (nothing is saved), folded,
+    /// opened all the way and filtered, in both themes: checked like a page and saved as pictures.
+    /// </summary>
+    public static async Task TriggersAsync(ShellViewModel shell, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        static Cuetra.Core.Recipes.Trigger Ev(string source, string type, bool on = true, string? name = null) =>
+            new() { Kind = Cuetra.Core.Recipes.TriggerKind.Event, Source = source, Type = type, Enabled = on, Name = name };
+        static Cuetra.Core.Recipes.Recipe R(string id, string name, bool on, params Cuetra.Core.Recipes.Trigger[] t) => new() { Id = id, Name = name, Enabled = on, Triggers = t.ToList() };
+        var samples = new[]
+        {
+            R("audit-raid", "Raid alert", true, Ev("twitch", "raid")),
+            R("audit-shout", "Raid shoutout with a long name that has to trim", false, Ev("twitch", "raid")),
+            R("audit-subs", "Sub thanks", true, Ev("twitch", "sub"), Ev("twitch", "resub", on: false)),
+            R("audit-ban", "Ban button", true, Ev("cuetra", "chat.quick-viewer", name: "Ban")),
+            R("audit-obs", "Scene sounds", true, Ev("obs", "connected")),
+        };
+        shell.Recipes.OpenTriggerViewer();
+        var page = shell.Recipes.TriggerViewer!;
+        page.Load(shell.Recipes.Items.Select(r => r.Recipe).Concat(samples));
+        var window = Application.Current.Windows.OfType<PopoutWindow>().Single(w => w.Title == "Cuetra Trigger viewer");
+        var total = 0;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            var theme = dark ? "dark" : "light";
+            foreach (var (name, setup) in new (string, Action)[]
+            {
+                ("folded", () => { page.Filter = ""; page.SetAllExpanded(false); }),
+                ("open", () => page.SetAllExpanded(true)),
+                ("filtered", () => page.Filter = "raid"),
+                ("no match", () => page.Filter = "nothing like this"),
+            })
+            {
+                setup();
+                await Settle();
+                await Task.Delay(300);
+                foreach (var f in Check(window, $"{theme} Trigger viewer {name}").Distinct())
+                {
+                    report.AppendLine($"[{f.Kind}] {theme} Trigger viewer {name}: {f.Where}\n    {f.Detail}");
+                    total++;
+                }
+                SaveWhole(window, Path.Combine(folder, $"{theme} Trigger viewer {name}.png"));
+            }
+        }
+        report.Insert(0, $"Cuetra Trigger viewer audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
     /// The top bar's Connections menu, open, with sample statuses (nothing connects), in both themes:
     /// checked like a page and saved as pictures of the top bar and of the menu.
     /// </summary>

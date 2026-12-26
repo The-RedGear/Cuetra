@@ -9,6 +9,7 @@
                 <!-- Index 0 is the theme. App.SetTheme swaps it. -->
                 <ResourceDictionary Source="Themes/Dark.xaml" />
                 <ResourceDictionary Source="Themes/Controls.xaml" />
+                <ResourceDictionary Source="Views/TriggerViewer.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisible" />
             <local:InverseBoolToVisibleConverter x:Key="InverseBoolToVisible" />

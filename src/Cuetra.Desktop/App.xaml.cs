@@ -94,6 +94,12 @@ public partial class App : Application
             await Views.UiAudit.ChatAsync(shell, host, chatAudit);
             return;
         }
+        // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
+        {
+            await Views.UiAudit.TriggersAsync(shell, triggerAudit);
+            return;
+        }
         if (ArgValue(e.Args, "--ui-audit") is { } audit)
         {
             await Views.UiAudit.RunAsync(window, shell, audit, ArgValue(e.Args, "--ui-audit-page"));

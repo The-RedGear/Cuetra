@@ -193,9 +193,31 @@ public sealed partial class RecipesViewModel : PageViewModel
         MenuEntry.Do("Collapse all groups", () => CollapseAll.Execute(null)),
         MenuEntry.Do("Expand all groups", () => ExpandAll.Execute(null)),
         MenuEntry.Separator,
+        MenuEntry.Do("Trigger viewer", OpenTriggerViewer, Glyphs.Triggers),
+        MenuEntry.Separator,
         MenuEntry.Do("Reload from disk", () => Reload.Execute(null), Glyphs.Reload),
         MenuEntry.Do("Open the recipes folder", () => OpenFolder.Execute(null), Glyphs.Folder),
     };
+
+    TriggerViewerViewModel? _triggerViewer;
+
+    /// <summary>The Trigger viewer, once it has been opened.</summary>
+    public TriggerViewerViewModel? TriggerViewer => _triggerViewer;
+
+    /// <summary>The shell shows a recipe from anywhere (switching to Recipes first); true also opens its editor.</summary>
+    public Action<string, bool>? ShowRecipe { get; set; }
+
+    /// <summary>Every recipe trigger by source and type, in a window of its own, like Chat and Variables.</summary>
+    public void OpenTriggerViewer() =>
+        _ui.ShowWindow(_triggerViewer ??= TriggerViewerViewModel.For(_s, _ui, (id, edit) => (ShowRecipe ?? SelectRecipe)(id, edit)), "Cuetra Trigger viewer", 440, 640);
+
+    void SelectRecipe(string id, bool edit)
+    {
+        var row = Items.FirstOrDefault(r => r.Id == id);
+        if (row is null) { LastResult = $"There is no recipe {id} any more. It may have been deleted or renamed."; return; }
+        Selected = row;
+        if (edit) EditRecipe(row);
+    }
     public override string? Subtitle => "Right-click a recipe, folder or category for everything you can do with it. Double-click to edit, drag the dots to move.";
 
     /// <summary>Recipes that match the filter, in list order (headers left out).</summary>
@@ -527,6 +549,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         MenuEntry.Separator,
         MenuEntry.Sub("Sort by", null, SortNames.Select((n, i) => MenuEntry.Check(n, SortIndex == i, () => SortIndex = i)).ToArray()),
         MenuEntry.Separator,
+        MenuEntry.Do("Trigger viewer", OpenTriggerViewer, Glyphs.Triggers),
         MenuEntry.Do("Reload from disk", () => _s.Host.ReloadRecipes(), Glyphs.Reload),
         MenuEntry.Do("Open Recipes folder", () => _ui.OpenFolder(_s.Host.Paths.Recipes), Glyphs.Folder),
         MenuEntry.Separator,

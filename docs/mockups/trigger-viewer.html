@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: Trigger viewer</title>
+<style>
+  body { margin: 0; background: #0e0e10; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #F4F4F6; display: flex; gap: 28px; padding: 28px; align-items: flex-start; }
+  .win { width: 440px; height: 600px; background: #19191C; border: 1px solid #33333A; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 12px 40px #0008; }
+  .title { height: 32px; background: #131315; display: flex; align-items: center; padding: 0 0 0 12px; font-size: 12px; color: #B4B4BC; }
+  .title .caps { margin-left: auto; display: flex; }
+  .title .caps span { width: 44px; text-align: center; color: #B4B4BC; }
+  .top { padding: 14px 14px 10px; }
+  .search { display: flex; align-items: center; gap: 8px; background: #141416; border: 1px solid #46464D; border-radius: 6px; height: 32px; padding: 0 10px; color: #85858F; }
+  .tools { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; color: #B4B4BC; }
+  .tools span:hover { color: #F4F4F6; }
+  .list { flex: 1; overflow: hidden; padding: 0 0 8px; }
+  .src { margin: 7px 6px 4px; height: 34px; background: #37373E; border-radius: 6px; display: flex; align-items: center; padding: 0 12px 0 8px; font-weight: 600; font-size: 14px; }
+  .arrow { width: 16px; color: #B4B4BC; font-size: 10px; }
+  .count { color: #B4B4BC; font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .type { height: 30px; display: flex; align-items: center; padding: 0 12px 0 22px; background: #1E1E22; border-bottom: 1px solid #33333A; font-weight: 500; }
+  .hint { margin-left: auto; color: #85858F; font-size: 12px; font-weight: 400; }
+  .use { height: 30px; display: flex; align-items: center; padding: 0 12px 0 46px; border-bottom: 1px solid #33333A; }
+  .use .detail { color: #B4B4BC; margin-left: 8px; font-size: 12px; }
+  .use .pill { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 9px; background: #3E3E45; color: #B4B4BC; }
+  .off { opacity: .45; }
+  .sel { background: #43302B; box-shadow: inset 3px 0 #FF6B4A; }
+  .bolt { color: #FF6B4A; margin-right: 8px; font-size: 12px; }
+  .menu { position: absolute; left: 330px; top: 352px; background: #2A2A2F; border: 1px solid #46464D; border-radius: 6px; padding: 4px; width: 170px; box-shadow: 0 8px 24px #0009; }
+  .menu div { padding: 6px 10px; border-radius: 4px; }
+  .menu div:first-child { background: #3A3A40; }
+  .notes { width: 340px; color: #B4B4BC; line-height: 1.55; }
+  .notes h2 { color: #F4F4F6; font-size: 16px; margin: 0 0 8px; }
+  .notes b { color: #F4F4F6; font-weight: 600; }
+  .notes ul { padding-left: 18px; margin: 6px 0 14px; }
+  .wrap { position: relative; }
+</style></head>
+<body>
+<div class="wrap">
+<div class="win">
+  <div class="title">Cuetra Trigger viewer<div class="caps"><span>&#x2500;</span><span>&#x25A1;</span><span>&#x2715;</span></div></div>
+  <div class="top">
+    <div class="search">&#x2315; Filter by source, trigger or recipe</div>
+    <div class="tools"><span>Expand all</span><span>Collapse all</span></div>
+  </div>
+  <div class="list">
+    <div class="src"><span class="arrow">&#x203A;</span>Chat quick actions<span class="count">(2)</span></div>
+    <div class="src"><span class="arrow">&#x203A;</span>Core<span class="count">(5)</span></div>
+    <div class="src"><span class="arrow">&#x203A;</span>OBS Studio<span class="count">(2)</span></div>
+    <div class="src"><span class="arrow">&#x2304;</span>Twitch<span class="count">(6)</span></div>
+    <div class="type"><span class="arrow">&#x2304;</span>Raid<span class="count">(2)</span></div>
+    <div class="use sel"><span class="bolt">&#x26A1;</span>Raid alert</div>
+    <div class="use off"><span class="bolt">&#x26A1;</span>Raid shoutout<span class="pill">Recipe off</span></div>
+    <div class="type"><span class="arrow">&#x2304;</span>Resubscription<span class="count">(1)</span><span class="hint">Subscriptions</span></div>
+    <div class="use off"><span class="bolt">&#x26A1;</span>Sub thanks<span class="pill">Trigger off</span></div>
+    <div class="type"><span class="arrow">&#x203A;</span>Subscription<span class="count">(2)</span><span class="hint">Subscriptions</span></div>
+    <div class="type"><span class="arrow">&#x203A;</span>Cheer<span class="count">(1)</span><span class="hint">Cheers</span></div>
+    <div class="src"><span class="arrow">&#x203A;</span>YouTube<span class="count">(3)</span></div>
+  </div>
+</div>
+<div class="menu"><div>Show in Recipes</div><div>Edit recipe...</div></div>
+</div>
+<div class="notes">
+  <h2>Trigger viewer</h2>
+  Every recipe trigger, by source, then trigger type, then the recipes it starts. Counts are triggers.
+  <ul>
+    <li>Sources and types start folded. Click a line to open it.</li>
+    <li>The filter matches a source, a trigger or a recipe, and opens what it finds.</li>
+    <li><b>Dimmed</b>: the recipe or the trigger is turned off. The pill says which.</li>
+    <li><b>Double-click</b> a recipe to show it on the Recipes page. Right-click to edit it.</li>
+    <li>Updates by itself when recipes reload.</li>
+  </ul>
+  <b>Opens from</b>
+  <ul>
+    <li>Ctrl+K: "Open trigger viewer"</li>
+    <li>Recipes page right-click menu: "Trigger viewer"</li>
+  </ul>
+  Its own small window, like Chat and Variables, so it can sit beside the Recipes page.
+</div>
+</body></html>
