@@ -222,6 +222,9 @@ public class VarispeedTests
         Assert.Equal(1, Seconds(s.Output.Audio.Last()), 2);
         Assert.DoesNotContain("pitch.", log);
 
+        // Sound played and the other sound triggers offer soundPitch.
+        Assert.Contains("soundPitch", Catalog.Triggers.First(t => t.Type == SpeechQueue.SoundStartedType).Variables);
+
         // A new sound plays as recorded.
         Assert.Equal((0, 0), (new VoiceSound().PitchLow, new VoiceSound().PitchHigh));
     }

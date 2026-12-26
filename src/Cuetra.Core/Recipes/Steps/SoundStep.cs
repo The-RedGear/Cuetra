@@ -294,7 +294,7 @@ public static class PlaySound
     {
         var queued = string.Equals(when?.Trim(), SoundStep.AfterQueue, StringComparison.OrdinalIgnoreCase);
         var folder = string.Equals(source?.Trim(), SoundStep.AFolder, StringComparison.OrdinalIgnoreCase);
-        return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + (queued ? " %speechId%" : "");
+        return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + " %soundPitch%" + (queued ? " %speechId%" : "");
     }
 }
 

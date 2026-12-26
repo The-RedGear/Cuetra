@@ -1041,7 +1041,7 @@ public static class Catalog
         yield return Q(Voice.SpeechQueue.ViewerChangedType, "Viewer voice changed", "A viewer got their own voice, or lost it, from Voice > Viewers or a Viewer voice step.", "viewerVoiceUser", "viewerVoice", "viewerVoiceBefore", "viewerVoiceBy");
         yield return Q(Voice.SpeechQueue.SwapStartedType, "Voice for a while started", "Everyone, or one viewer, started talking in another voice for a while.", "swapVoice", "swapViewer", "swapEveryone", "swapUntil");
         yield return Q(Voice.SpeechQueue.SwapEndedType, "Voice for a while ended", "A voice for a while ran out or was ended, and voices went back.", "swapVoice", "swapViewer", "swapEveryone");
-        string[] sound = { "soundName", "soundFile", "soundPause", "soundError" };
+        string[] sound = { "soundName", "soundFile", "soundPause", "soundError", "soundPitch" };
         TriggerInfo S(string type, string title, string description) => T(type, title, description, sound);
         yield return S(Voice.SpeechQueue.SoundStartedType, "Sound played", "A sound from Voice > Sounds started in something read aloud: a [tag], a word it replaces, or a spam rule. Pick one sound or any. Replays are left out unless you pick Replays.");
         yield return S(Voice.SpeechQueue.SoundFinishedType, "Sound finished", "A sound from Voice > Sounds played to the end.");
