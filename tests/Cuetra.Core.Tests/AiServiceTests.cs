@@ -137,7 +137,7 @@ public class AiServiceTests
         host.Replies.SetOpenAiKey("sk-openai-test");
 
         fake.Status = HttpStatusCode.Unauthorized;
-        Assert.Equal("Ask AI: OpenAI did not accept the API key. Paste a new one on Connections > AI assistants > AI replies.", await Error());
+        Assert.Equal("Ask AI: OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI assistants > AI replies.", await Error());
         fake.Status = HttpStatusCode.TooManyRequests; fake.ErrorCode = "insufficient_quota";
         Assert.Contains("out of credits. Add some under Billing at platform.openai.com", await Error());
         fake.ErrorCode = "rate_limit_exceeded";
@@ -202,5 +202,114 @@ public class AiServiceTests
         fake.Status = HttpStatusCode.Unauthorized;
         await page.LoadModelsAsync();
         Assert.StartsWith("OpenAI did not accept the API key", page.ModelsNote);
+    }
+
+    const string ClaudeKey = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-BBBB";
+    const string OpenAiKey = "sk-proj-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC_DDDD";
+
+    [Theory]
+    [InlineData(ClaudeKey, AiService.Claude)]
+    [InlineData("  " + ClaudeKey + "\r\n", AiService.Claude)]
+    [InlineData(OpenAiKey, AiService.ChatGpt)]
+    [InlineData("sk-ant-admin01-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", null)]
+    [InlineData("sk-or-v1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", null)]
+    [InlineData("sk-short", null)]
+    [InlineData("my key is " + OpenAiKey, null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_copied_key_is_known_by_its_shape(string? text, string? service) => Assert.Equal(service, AiService.SpotKey(text));
+
+    static (ShowHost Host, FakeAi Fake, AiAssistantsPage Page, PresentationTests.FakeShell Ui) KeyPage(TempUserData d, ManualTime time)
+    {
+        var host = new ShowHost(d.Paths, time, writeLogFiles: false);
+        var fake = new FakeAi();
+        var http = new HttpClient(fake);
+        host.Replies.Redirect(http, "https://claude.test/v1/messages");
+        host.Replies.RedirectOpenAi(http, "https://openai.test/v1");
+        var page = new AiAssistantsPage(host);
+        var ui = new PresentationTests.FakeShell { Clipboard = "something copied earlier" };
+        page.AttachUi(ui);
+        return (host, fake, page, ui);
+    }
+
+    static async Task Tick(PresentationTests.FakeShell ui, AiAssistantsPage page)
+    {
+        foreach (var t in ui.Tickers.ToList()) t();
+        await Task.Yield();
+    }
+
+    [Fact]
+    public async Task Get_a_key_opens_the_key_page_and_takes_the_key_the_moment_it_is_copied()
+    {
+        using var d = new TempUserData();
+        var time = new ManualTime();
+        var (host, fake, page, ui) = KeyPage(d, time);
+        await using var _ = host;
+        await using var __ = page;
+
+        page.GetClaudeKey.Execute(null);
+        Assert.Equal("https://console.anthropic.com/settings/keys", Assert.Single(ui.Opened));
+        Assert.True(page.IsWatchingClaude);
+        Assert.StartsWith("Make a key on the page that just opened", page.ClaudeKeyNote);
+
+        // Something that is not a key is left alone, and so is what was on the clipboard before.
+        await Tick(ui, page);
+        ui.Clipboard = "a note about my stream";
+        await Tick(ui, page);
+        Assert.True(page.IsWatchingClaude);
+        Assert.False(host.Replies.HasKey);
+
+        ui.Clipboard = ClaudeKey;
+        await Tick(ui, page);
+        for (var i = 0; i < 200 && !host.Replies.HasKey; i++) await Task.Delay(10);
+        Assert.True(host.Replies.HasKey);
+        Assert.False(page.IsWatchingClaude);
+        Assert.Equal("Got your Claude key and it works. Saved, encrypted on this PC.", page.ClaudeKeyNote);
+        var check = fake.Calls.Last();
+        Assert.Equal("/v1/models", check.Path);
+        Assert.Equal(ClaudeKey, check.Request.Headers.GetValues("x-api-key").Single());
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message == "Picked up a copied Claude API key and checked it. AI steps can use Claude.");
+        Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains(ClaudeKey));
+
+        // Get a key for OpenAI too: its page opens and its key is picked up the same way.
+        page.GetOpenAiKey.Execute(null);
+        Assert.Equal("https://platform.openai.com/api-keys", ui.Opened.Last());
+        ui.Clipboard = OpenAiKey;
+        foreach (var t in ui.Tickers.ToList()) t();
+        for (var i = 0; i < 200 && !host.Replies.HasOpenAiKey; i++) await Task.Delay(10);
+        Assert.True(host.Replies.HasOpenAiKey);
+        for (var i = 0; i < 200 && !page.OpenAiKeyNote.StartsWith("Got your"); i++) await Task.Delay(10);
+        Assert.Equal("Got your OpenAI key and it works. Saved, encrypted on this PC.", page.OpenAiKeyNote);
+    }
+
+    [Fact]
+    public async Task A_key_the_service_turns_down_is_not_saved_and_the_watch_gives_up_after_ten_minutes()
+    {
+        using var d = new TempUserData();
+        var time = new ManualTime();
+        var (host, fake, page, ui) = KeyPage(d, time);
+        await using var _ = host;
+        await using var __ = page;
+
+        fake.Status = HttpStatusCode.Unauthorized;
+        page.GetOpenAiKey.Execute(null);
+        ui.Clipboard = OpenAiKey;
+        foreach (var t in ui.Tickers.ToList()) t();
+        for (var i = 0; i < 200 && !page.OpenAiKeyNote.StartsWith("OpenAI did not"); i++) await Task.Delay(10);
+        Assert.Equal("OpenAI did not accept the key you copied, so it was not saved. Make a new one and copy it, or press Paste key.", page.OpenAiKeyNote);
+        Assert.False(host.Replies.HasOpenAiKey);
+
+        page.GetClaudeKey.Execute(null);
+        time.Advance(AiAssistantsPage.KeyWatchTime);
+        ui.Clipboard = ClaudeKey;
+        foreach (var t in ui.Tickers.ToList()) t();
+        Assert.False(page.IsWatchingClaude);
+        Assert.Equal("Stopped watching after 10 minutes. Press Get a key to try again, or Paste key.", page.ClaudeKeyNote);
+        Assert.False(host.Replies.HasKey);
+
+        page.GetClaudeKey.Execute(null);
+        page.StopKeyWatch.Execute(null);
+        Assert.Equal("Stopped watching for a copied key.", page.ClaudeKeyNote);
+        Assert.False(page.StopKeyWatch.CanExecute(null));
     }
 }

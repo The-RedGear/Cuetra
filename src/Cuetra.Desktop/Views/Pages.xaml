@@ -4297,13 +4297,17 @@
                                 <TextBlock Text="{Binding ClaudeMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
-                            <DockPanel Margin="0,2,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="Remove" Command="{Binding RemoveClaudeKey}" Margin="0,0,8,0" />
-                                    <Button Content="Paste key..." Command="{Binding SetClaudeKey}" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
-                            </DockPanel>
+                            <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,8" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Button Style="{StaticResource PrimaryButton}" Content="Get a key" Command="{Binding GetClaudeKey}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsWatchingClaude, Converter={StaticResource InverseBoolToVisible}}" />
+                                <Button Content="Stop watching" Command="{Binding StopKeyWatch}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsWatchingClaude, Converter={StaticResource BoolToVisible}}" />
+                                <Button Content="Paste key..." Command="{Binding SetClaudeKey}" Margin="0,0,8,0" />
+                                <Button Content="Remove" Command="{Binding RemoveClaudeKey}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding ClaudeKeyNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,-4,0,10"
+                                       Visibility="{Binding ClaudeKeyNote, Converter={StaticResource NullToCollapsed}}" />
                             <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
                             <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Margin="0,2,0,0" AutomationProperties.Name="Claude model" />
                             <TextBlock Text="Smarter models cost more per answer." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
@@ -4321,13 +4325,17 @@
                                 <TextBlock Text="{Binding ChatGptMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
-                            <DockPanel Margin="0,2,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="Remove" Command="{Binding RemoveOpenAiKey}" Margin="0,0,8,0" />
-                                    <Button Content="Paste key..." Command="{Binding SetOpenAiKey}" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding OpenAiKeyStatus}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
-                            </DockPanel>
+                            <TextBlock Text="{Binding OpenAiKeyStatus}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,8" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Button Style="{StaticResource PrimaryButton}" Content="Get a key" Command="{Binding GetOpenAiKey}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsWatchingOpenAi, Converter={StaticResource InverseBoolToVisible}}" />
+                                <Button Content="Stop watching" Command="{Binding StopKeyWatch}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsWatchingOpenAi, Converter={StaticResource BoolToVisible}}" />
+                                <Button Content="Paste key..." Command="{Binding SetOpenAiKey}" Margin="0,0,8,0" />
+                                <Button Content="Remove" Command="{Binding RemoveOpenAiKey}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding OpenAiKeyNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,-4,0,10"
+                                       Visibility="{Binding OpenAiKeyNote, Converter={StaticResource NullToCollapsed}}" />
                             <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
                             <DockPanel Margin="0,2,0,0">
                                 <Button DockPanel.Dock="Right" Command="{Binding LoadModels}" Margin="8,0,0,0" ToolTip="Load the models your OpenAI account offers" AutomationProperties.Name="Refresh models">

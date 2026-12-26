@@ -143,9 +143,30 @@ public static class AiService
         if (t.Equals("openrouter", StringComparison.OrdinalIgnoreCase)) return OpenRouter;
         throw new AiReplyException($"AI service is \"{t}\". Use Claude, ChatGPT or OpenRouter, or leave it empty for your default.");
     }
+
+    /// <summary>
+    /// Whose API key this text is, when it is one whole key and nothing else: <see cref="Claude"/> for
+    /// sk-ant-api keys, <see cref="ChatGpt"/> for OpenAI's sk- keys, else null. Admin and OpenRouter
+    /// keys are not AI reply keys, so they are left alone.
+    /// </summary>
+    public static string? SpotKey(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length is < 30 or > 400 || !t.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
+        if (t.StartsWith("sk-ant-api", StringComparison.Ordinal)) return Claude;
+        if (t.StartsWith("sk-ant-", StringComparison.Ordinal) || t.StartsWith("sk-or-", StringComparison.Ordinal) || t.StartsWith("sk-admin-", StringComparison.Ordinal)) return null;
+        return t.StartsWith("sk-", StringComparison.Ordinal) ? ChatGpt : null;
+    }
+
+    /// <summary>Where to make a key for the service, opened by Get a key.</summary>
+    public static string KeyPage(string service) => service == ChatGpt ? "https://platform.openai.com/api-keys" : "https://console.anthropic.com/settings/keys";
 }
 
-public sealed class AiReplyException(string message) : Exception(message);
+public sealed class AiReplyException(string message) : Exception(message)
+{
+    /// <summary>The service said no to the key itself (wrong, revoked), not that it was busy or out of reach.</summary>
+    public bool KeyRejected { get; init; }
+}
 
 /// <summary>
 /// Asks Claude for one chat reply: the personality is the system prompt, the viewer's words are the
@@ -307,9 +328,9 @@ public sealed class AiReplies
     /// The chat models this OpenAI key can use, newest first. Speech, image, embedding and other
     /// models that can't answer a chat message are left out.
     /// </summary>
-    public async Task<IReadOnlyList<string>> OpenAiModelsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> OpenAiModelsAsync(CancellationToken ct = default, string? tryKey = null)
     {
-        var key = _secrets.Load(AiReplySettings.OpenAiKeyName);
+        var key = tryKey ?? _secrets.Load(AiReplySettings.OpenAiKeyName);
         if (string.IsNullOrEmpty(key)) throw new AiReplyException("Paste an OpenAI API key first.");
         using var request = new HttpRequestMessage(HttpMethod.Get, _openAiBase + "/models");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
@@ -480,14 +501,15 @@ public sealed class AiReplies
             JsonNode? json = null;
             try { json = JsonNode.Parse(text); } catch (JsonException) { }
             if (!response.IsSuccessStatusCode)
-                throw new AiReplyException(ExplainOpenAi(response.StatusCode, json?["error"]?["code"]?.GetValue<string>(), json?["error"]?["message"]?.GetValue<string>()));
+                throw new AiReplyException(ExplainOpenAi(response.StatusCode, json?["error"]?["code"]?.GetValue<string>(), json?["error"]?["message"]?.GetValue<string>()))
+                    { KeyRejected = response.StatusCode == HttpStatusCode.Unauthorized };
             return json ?? throw new AiReplyException("OpenAI sent back something Cuetra could not read.");
         }
     }
 
     static string ExplainOpenAi(HttpStatusCode status, string? code, string? message) => (int)status switch
     {
-        401 => "OpenAI did not accept the API key. Paste a new one on Connections > AI assistants > AI replies.",
+        401 => "OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI assistants > AI replies.",
         429 when code == "insufficient_quota" => "Your OpenAI account is out of credits. Add some under Billing at platform.openai.com (a ChatGPT Plus plan does not cover this).",
         429 => "OpenAI says too many requests right now. Wait a minute and try again.",
         404 when code == "model_not_found" => "OpenAI does not offer that model to this key. Pick another ChatGPT model on Connections > AI assistants > AI replies.",
@@ -560,6 +582,32 @@ public sealed class AiReplies
         _ when message?.Contains("credit balance", StringComparison.OrdinalIgnoreCase) == true => "Your Claude account is out of credits. Add some under Billing at console.anthropic.com.",
         _ => $"Claude turned the request down: {message ?? type ?? status.ToString()}",
     };
+
+    /// <summary>
+    /// Tries a Claude or OpenAI key without spending anything: lists the models it can use. Throws
+    /// with <see cref="AiReplyException.KeyRejected"/> when the service says the key is no good.
+    /// </summary>
+    public async Task CheckKeyAsync(string service, string key, CancellationToken ct = default)
+    {
+        if (service == AiService.ChatGpt) { await OpenAiModelsAsync(ct, key).ConfigureAwait(false); return; }
+        var models = _endpoint.EndsWith("/messages", StringComparison.Ordinal) ? _endpoint[..^"/messages".Length] + "/models" : _endpoint;
+        using var request = new HttpRequestMessage(HttpMethod.Get, models);
+        request.Headers.Add("x-api-key", key);
+        request.Headers.Add("anthropic-version", "2026-10-21");
+        HttpResponseMessage response;
+        try { response = await _http.SendAsync(request, ct).ConfigureAwait(false); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiReplyException("Claude took too long to answer. Try again."); }
+        catch (HttpRequestException ex) { throw new AiReplyException($"Could not reach Claude ({ex.Message}). Check the internet connection."); }
+        using (response)
+        {
+            if (response.IsSuccessStatusCode) return;
+            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            JsonNode? json = null;
+            try { json = JsonNode.Parse(text); } catch (JsonException) { }
+            throw new AiReplyException(Explain(response.StatusCode, json?["error"]?["type"]?.GetValue<string>(), json?["error"]?["message"]?.GetValue<string>()))
+                { KeyRejected = response.StatusCode == HttpStatusCode.Unauthorized };
+        }
+    }
 
     /// <summary>One line, like a chat message: no line breaks, no markdown bold or headings.</summary>
     internal static string Flatten(string text)

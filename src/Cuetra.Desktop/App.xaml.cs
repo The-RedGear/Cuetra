@@ -357,6 +357,11 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 
     sealed class Stopper(DispatcherTimer timer) : IDisposable
     {
-        public void Dispose() => timer.Stop();
+        /// <summary>Safe from any thread: a timer belongs to the window's thread, so stopping it from elsewhere goes through that thread.</summary>
+        public void Dispose()
+        {
+            if (timer.Dispatcher.CheckAccess()) timer.Stop();
+            else if (!timer.Dispatcher.HasShutdownStarted) timer.Dispatcher.BeginInvoke(timer.Stop);
+        }
     }
 }

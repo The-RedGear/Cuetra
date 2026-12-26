@@ -51,6 +51,9 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
             RaiseReplies();
             host.Activity.Info("ai", "Signed out of OpenRouter. AI steps that use OpenRouter stop until you sign in again.");
         }, () => host.Replies.HasOpenRouterKey);
+        GetClaudeKey = new RelayCommand(() => WatchForKey(AiService.Claude));
+        GetOpenAiKey = new RelayCommand(() => WatchForKey(AiService.ChatGpt));
+        StopKeyWatch = new RelayCommand(() => StopWatching("Stopped watching for a copied key."), () => _watching is not null);
         LoadOpenRouterModels = new AsyncCommand(_ => LoadOpenRouterModelsAsync(), ex => OpenRouterNote = "Could not load the models: " + ex.Message, _ => !_loadingOpenRouter);
         NewPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
         Models = AiReplySettings.Models.Select(m => new ChoiceItem(m.Id, m.Label)).ToList();
@@ -107,6 +110,112 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         _host.Activity.Info("ai", ready
             ? $"AI steps now ask {label}, unless a step picks another one."
             : $"AI steps now ask {label}, unless a step picks another one. {todo} first, or they stop with a message.");
+    }
+
+    // ---- Get a key: opens the service's key page, then picks up the key the moment it is copied
+
+    public RelayCommand GetClaudeKey { get; }
+    public RelayCommand GetOpenAiKey { get; }
+    public RelayCommand StopKeyWatch { get; }
+
+    /// <summary>How long Get a key waits for a copied key before it stops looking.</summary>
+    public static readonly TimeSpan KeyWatchTime = TimeSpan.FromMinutes(10);
+
+    string? _watching;
+    IDisposable? _watch;
+    string? _clipboardSeen;
+    DateTimeOffset _watchEnds;
+    string _claudeKeyNote = "", _openAiKeyNote = "";
+
+    public bool IsWatchingClaude => _watching == AiService.Claude;
+    public bool IsWatchingOpenAi => _watching == AiService.ChatGpt;
+    /// <summary>Under the Claude key row: watching, checking, or how the picked-up key went.</summary>
+    public string ClaudeKeyNote { get => _claudeKeyNote; private set => Set(ref _claudeKeyNote, value); }
+    public string OpenAiKeyNote { get => _openAiKeyNote; private set => Set(ref _openAiKeyNote, value); }
+
+    void KeyNote(string service, string text) { if (service == AiService.ChatGpt) OpenAiKeyNote = text; else ClaudeKeyNote = text; }
+
+    internal void WatchForKey(string service)
+    {
+        if (_ui is null) return;
+        StopWatching(null);
+        ClaudeKeyNote = OpenAiKeyNote = "";
+        // Whatever is on the clipboard now was there before, so only a new copy counts.
+        _clipboardSeen = _ui.ReadClipboardText();
+        _watching = service;
+        _watchEnds = _host.Time.GetUtcNow() + KeyWatchTime;
+        KeyNote(service, $"Make a key on the page that just opened and press its Copy button. Cuetra picks it up from here, nothing to paste.");
+        _ui.OpenUrl(AiService.KeyPage(service));
+        _watch = _ui.Every(TimeSpan.FromSeconds(1), LookAtClipboard);
+        RaiseWatching();
+    }
+
+    void StopWatching(string? why)
+    {
+        var was = _watching;
+        _watch?.Dispose();
+        _watch = null;
+        _watching = null;
+        if (was is not null && why is not null) KeyNote(was, why);
+        RaiseWatching();
+    }
+
+    void RaiseWatching()
+    {
+        Raise(nameof(IsWatchingClaude));
+        Raise(nameof(IsWatchingOpenAi));
+        StopKeyWatch.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Once a second while watching. The clipboard text is never logged or shown, only checked for a key shape.</summary>
+    internal void LookAtClipboard()
+    {
+        if (_watching is not { } service || _ui is null) return;
+        if (_host.Time.GetUtcNow() >= _watchEnds)
+        {
+            StopWatching("Stopped watching after 10 minutes. Press Get a key to try again, or Paste key.");
+            return;
+        }
+        string? text;
+        try { text = _ui.ReadClipboardText(); } catch (Exception) { return; }   // another app holds the clipboard; try next second
+        if (text == _clipboardSeen) return;
+        _clipboardSeen = text;
+        if (AiService.SpotKey(text) is not { } kind) return;
+        StopWatching(null);
+        _ = TakeKeyAsync(kind, text!.Trim(), asked: service);
+    }
+
+    internal async Task TakeKeyAsync(string service, string key, string asked)
+    {
+        var label = service == AiService.ChatGpt ? "OpenAI" : "Claude";
+        var where = service == asked ? "" : $" That was a{(service == AiService.ChatGpt ? "n" : "")} {label} key, so it went under {label}.";
+        if (service != asked) KeyNote(asked, "");
+        KeyNote(service, $"Got a key. Checking it with {label}...");
+        try
+        {
+            await _host.Replies.CheckKeyAsync(service, key);
+        }
+        catch (AiReplyException ex) when (ex.KeyRejected)
+        {
+            KeyNote(service, $"{label} did not accept the key you copied, so it was not saved. Make a new one and copy it, or press Paste key.");
+            return;
+        }
+        catch (AiReplyException ex)
+        {
+            Save();
+            KeyNote(service, $"Saved the key, but Cuetra could not check it just now: {ex.Message}{where}");
+            return;
+        }
+        Save();
+        KeyNote(service, $"Got your {label} key and it works. Saved, encrypted on this PC.{where}");
+        _host.Activity.Info("ai", $"Picked up a copied {label} API key and checked it. AI steps can use {(service == AiService.ChatGpt ? "ChatGPT" : "Claude")}.");
+
+        void Save()
+        {
+            if (service == AiService.ChatGpt) _host.Replies.SetOpenAiKey(key); else _host.Replies.SetKey(key);
+            RaiseReplies();
+            if (service == AiService.ChatGpt) LoadModels.Execute(null);
+        }
     }
 
     // ---- OpenRouter: one sign-in, no key to copy, hundreds of models paid from the streamer's own credits
@@ -206,7 +315,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         }
     }
 
-    public string OpenAiKeyStatus => _host.Replies.HasOpenAiKey ? "Saved, encrypted on this PC." : "Not set. Make one at platform.openai.com.";
+    public string OpenAiKeyStatus => _host.Replies.HasOpenAiKey ? "Saved, encrypted on this PC." : "Not set. Press Get a key, or make one at platform.openai.com.";
 
     IReadOnlyList<string> _openAiModels;
     bool _loadingModels;
@@ -312,7 +421,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
 
     public string LongestNote { get => _longestNote; private set => Set(ref _longestNote, value); }
 
-    public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. Make one at console.anthropic.com.";
+    public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. Press Get a key, or make one at console.anthropic.com.";
 
     public ChoiceItem? Model
     {
@@ -525,6 +634,10 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
 
     public async ValueTask DisposeAsync()
     {
+        // Closing can run off the window's thread: stop the watch without touching anything on screen.
+        _watch?.Dispose();
+        _watch = null;
+        _watching = null;
         if (_server is { } s) { _server = null; await s.DisposeAsync().ConfigureAwait(false); }
     }
 }
