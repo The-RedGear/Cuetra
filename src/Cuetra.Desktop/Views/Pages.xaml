@@ -4248,6 +4248,7 @@
                             </StackPanel>
                             <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
+                                    <Image Source="{Binding Source=openrouter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <TextBlock Text="OpenRouter" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                     <Border Background="{DynamicResource OkSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="Easiest" FontSize="11" Foreground="{DynamicResource OkTextBrush}" FontWeight="SemiBold" />
@@ -4287,6 +4288,7 @@
                     <Border Style="{StaticResource SettingRow}" Margin="0">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Image Source="{Binding Source=claude, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                 <TextBlock Text="Claude" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                 <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                         Visibility="{Binding ClaudeTag, Converter={StaticResource NullToCollapsed}}">
