@@ -189,22 +189,77 @@ public class VarispeedTests
         s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Files = [file], PitchLow = 12, PitchHigh = 12 });
 
         // The step's setting wins over the sound's own range.
-        var (ok, log) = await s.Run(new() { ["drop"] = "-12" }, ("source", "your sound"), ("sound", "Boom"), ("pitch", "%drop%"), ("wait", "true"));
+        var (ok, log) = await s.Run(new() { ["drop"] = "-12" }, ("source", "your sound"), ("sound", "Boom"), ("vary", "true"), ("pitch", "%drop%"), ("wait", "true"));
         Assert.True(ok, log);
         Assert.Contains("Played Boom at -12 pitch.", log);
         Assert.Equal(2, Seconds(s.Output.Audio.Last()), 2);
 
         // A raw file plays with the same option.
-        (ok, log) = await s.Run(new() { ["lo"] = "12", ["hi"] = "12" }, ("source", "a file"), ("path", file), ("pitch", "%lo% to %hi%"), ("wait", "true"));
+        (ok, log) = await s.Run(new() { ["lo"] = "12", ["hi"] = "12" }, ("source", "a file"), ("path", file), ("vary", "true"), ("pitch", "%lo% to %hi%"), ("wait", "true"));
         Assert.True(ok, log);
         Assert.Contains("Played boom at +12 pitch.", log);
         Assert.Equal(0.5, Seconds(s.Output.Audio.Last()), 2);
 
         // 0 plays it as recorded, even when the sound has its own range.
-        (ok, log) = await s.Run(new(), ("source", "your sound"), ("sound", "Boom"), ("pitch", "0"), ("wait", "true"));
+        (ok, log) = await s.Run(new(), ("source", "your sound"), ("sound", "Boom"), ("vary", "true"), ("pitch", "0"), ("wait", "true"));
         Assert.True(ok, log);
         Assert.Equal(1, Seconds(s.Output.Audio.Last()), 2);
         Assert.Contains("PITCH 0", log);
+    }
+
+    [Fact]
+    public async Task Pitch_is_an_option_that_starts_off()
+    {
+        // The step: off by default, and a pitch typed while it is off does nothing.
+        var spec = Assert.Single(Cuetra.Core.Recipes.Steps.SoundStep.Definitions[0].Args, a => a.Name == "vary");
+        Assert.Equal("false", spec.Default);
+        Assert.Equal("vary", Assert.Single(Cuetra.Core.Recipes.Steps.SoundStep.Definitions[0].Args, a => a.Name == "pitch").ShownWhen);
+
+        await using var s = new Setup();
+        var file = s.Wav("boom.wav");
+        var (ok, log) = await s.Run(new(), ("source", "a file"), ("path", file), ("pitch", "12"), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Equal(1, Seconds(s.Output.Audio.Last()), 2);
+        Assert.DoesNotContain("pitch.", log);
+
+        // A new sound plays as recorded.
+        Assert.Equal((0, 0), (new VoiceSound().PitchLow, new VoiceSound().PitchHigh));
+    }
+
+    [Fact]
+    public async Task The_Sounds_editor_has_the_switch_off_until_you_turn_it_on()
+    {
+        await using var s = new Setup();
+        var file = s.Wav("boom.wav");
+        var ui = new PresentationTests.FakeShell();
+
+        var add = new Cuetra.Presentation.SoundEditorDialog(s.Host, null, ui) { Name = "Boom" };
+        add.Files.Add(new Cuetra.Presentation.SoundFileRow(new SoundFile { Path = file }));
+        Assert.False(add.VaryPitch);
+        add.PitchLow = 5;                       // moved while off: still plays as recorded
+        add.Ok.Execute(null);
+        Assert.True(add.Accepted, add.Error);
+        Assert.Equal((0, 0), (s.Host.Voices.FindSound("Boom")!.PitchLow, s.Host.Voices.FindSound("Boom")!.PitchHigh));
+
+        var edit = new Cuetra.Presentation.SoundEditorDialog(s.Host, s.Host.Voices.FindSound("Boom"), ui);
+        Assert.False(edit.VaryPitch);
+        edit.VaryPitch = true;
+        edit.PitchLow = -3;
+        edit.PitchHigh = 4;
+        Assert.Equal("-3 to +4", edit.PitchText);
+        edit.PitchHigh = -5;                    // past Lowest: Lowest moves along
+        Assert.Equal((-5.0, -5.0), (edit.PitchLow, edit.PitchHigh));
+        edit.PitchHigh = 3;
+        edit.Ok.Execute(null);
+        Assert.True(edit.Accepted, edit.Error);
+        Assert.Equal((-5.0, 3.0), (s.Host.Voices.FindSound("Boom")!.PitchLow, s.Host.Voices.FindSound("Boom")!.PitchHigh));
+
+        // Opening it again shows it on, and turning it off saves plain playback.
+        var again = new Cuetra.Presentation.SoundEditorDialog(s.Host, s.Host.Voices.FindSound("Boom"), ui);
+        Assert.True(again.VaryPitch);
+        again.VaryPitch = false;
+        again.Ok.Execute(null);
+        Assert.Equal((0, 0), (s.Host.Voices.FindSound("Boom")!.PitchLow, s.Host.Voices.FindSound("Boom")!.PitchHigh));
     }
 
     [Fact]
@@ -215,16 +270,20 @@ public class VarispeedTests
         s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Files = [file] });
 
         // From a variable: the run fails and says which recipe.
-        var (ok, log) = await s.Run(new() { ["p"] = "loud" }, ("source", "your sound"), ("sound", "Boom"), ("pitch", "%p%"));
+        var (ok, log) = await s.Run(new() { ["p"] = "loud" }, ("source", "your sound"), ("sound", "Boom"), ("vary", "true"), ("pitch", "%p%"));
         Assert.False(ok);
         Assert.Contains("Boom alert failed: Play sound: pitch and speed should be semitones like 2 or -3 to 3, not \"loud\".", log);
         Assert.Empty(s.Output.Audio);
 
         // Typed in the step: the editor says so before it runs.
         var handler = s.Host.Steps.Find("sound.play")!;
-        var step = new Step { Kind = "sound.play", Args = { ["source"] = "your sound", ["sound"] = "Boom", ["pitch"] = "40" } };
+        var step = new Step { Kind = "sound.play", Args = { ["source"] = "your sound", ["sound"] = "Boom", ["vary"] = "true", ["pitch"] = "40" } };
         Assert.Contains(handler.Validate(step), e => e.Contains("-12 to +12"));
         step.Args["pitch"] = "%p%";
+        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
+        step.Args["pitch"] = "";
+        Assert.Contains(handler.Validate(step), e => e.Contains("type a pitch like 2 or -3 to 3"));
+        step.Args["vary"] = "false";
         Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
 
         // Voice > Sounds will not save one.

@@ -1228,7 +1228,8 @@ public sealed class SoundEditorDialog : DialogViewModel
     readonly VoiceSound _original;
     readonly bool _isNew;
     string _name, _words, _pause, _device;
-    double _volume;
+    double _volume, _pitchLow, _pitchHigh;
+    bool _vary;
     int _mode;
     SoundFileRow? _selectedFile;
 
@@ -1243,6 +1244,9 @@ public sealed class SoundEditorDialog : DialogViewModel
         _original = sound?.Copy() ?? new VoiceSound();
         _name = _original.Name;
         _volume = _original.Volume;
+        // Off unless this sound already varies: most sounds play as recorded.
+        _vary = _original.PitchLow != 0 || _original.PitchHigh != 0;
+        (_pitchLow, _pitchHigh) = _vary ? (_original.PitchLow, _original.PitchHigh) : (-2, 2);
         _mode = (int)_original.Mode;
         _pause = _original.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture);
         _words = string.Join(", ", _original.CensorWords);
@@ -1287,6 +1291,20 @@ public sealed class SoundEditorDialog : DialogViewModel
     public SoundFileRow? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    /// <summary>Off by default. On: each play picks a pitch from Lowest to Highest, tape style.</summary>
+    public bool VaryPitch { get => _vary; set => Set(ref _vary, value); }
+    /// <summary>Semitones, -12 to 12. Moving one past the other moves the other along.</summary>
+    public double PitchLow
+    {
+        get => _pitchLow;
+        set { if (Set(ref _pitchLow, Math.Clamp(Math.Round(value * 2) / 2, -12, 12))) { if (_pitchHigh < _pitchLow) { _pitchHigh = _pitchLow; Raise(nameof(PitchHigh)); } Raise(nameof(PitchText)); } }
+    }
+    public double PitchHigh
+    {
+        get => _pitchHigh;
+        set { if (Set(ref _pitchHigh, Math.Clamp(Math.Round(value * 2) / 2, -12, 12))) { if (_pitchLow > _pitchHigh) { _pitchLow = _pitchHigh; Raise(nameof(PitchLow)); } Raise(nameof(PitchText)); } }
+    }
+    public string PitchText => Varispeed.Label(_pitchLow, _pitchHigh) is "off" ? "0" : Varispeed.Label(_pitchLow, _pitchHigh);
     public IReadOnlyList<string> Devices { get; }
     public string Device { get => _device; set { if (value is not null) Set(ref _device, value); } }
     /// <summary>Words that play this sound in their place, separated by commas or new lines.</summary>
@@ -1322,6 +1340,7 @@ public sealed class SoundEditorDialog : DialogViewModel
         s.Name = _name.Trim();
         s.Files = Files.Select(f => f.ToFile()).ToList();
         s.Volume = (int)_volume;
+        (s.PitchLow, s.PitchHigh) = _vary ? (_pitchLow, _pitchHigh) : (0, 0);
         s.Enabled = Enabled;
         s.Mode = (SoundMode)_mode;
         if (double.TryParse(_pause.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var secs)) s.PauseSeconds = secs;

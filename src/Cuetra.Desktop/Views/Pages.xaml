@@ -7661,6 +7661,26 @@
                     <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
                     <TextBlock Grid.Column="2" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
+                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding VaryPitch}" Content="Vary pitch and speed" Margin="0,12,0,0" AutomationProperties.Name="Vary pitch and speed" />
+                <StackPanel Visibility="{Binding VaryPitch, Converter={StaticResource BoolToVisible}}">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Lowest" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding PitchLow}" SmallChange="0.5" LargeChange="1" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Lowest pitch" />
+                        <TextBlock Grid.Row="1" Text="Highest" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,6,0,0" />
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding PitchHigh}" SmallChange="0.5" LargeChange="1" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" Margin="0,6,0,0" AutomationProperties.Name="Highest pitch" />
+                        <TextBlock Grid.Column="2" Grid.RowSpan="2" Text="{Binding PitchText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="Semitones. Each play picks a new point. Higher is faster." Style="{StaticResource FieldHint}" Margin="90,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="90" />
