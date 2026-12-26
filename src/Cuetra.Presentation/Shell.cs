@@ -444,6 +444,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
+            Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
             chatSettings.NewRecipeFor = info => { if (!Recipes.NewRecipeWith(info)) return false; Go(recipesNode); return true; };
             chatSettings.OpenRecipe = id => OpenRecipe(id, edit: false);
         }

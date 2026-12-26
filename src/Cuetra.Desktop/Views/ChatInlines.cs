@@ -64,7 +64,8 @@ public static class ChatInlines
         if (e.NewValue is not ChatLine line) { block.Inlines.Clear(); return; }
         PropertyChangedEventHandler handler = (_, a) =>
         {
-            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted)) Build(block, line);
+            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor))
+                Build(block, line);
         };
         line.PropertyChanged += handler;
         block.SetValue(HandlerProperty, handler);
@@ -80,9 +81,29 @@ public static class ChatInlines
         Build(block, line);
     }
 
+    static readonly PlatformLogoConverter Logos = new();
+
     static void Build(TextBlock block, ChatLine line)
     {
         block.Inlines.Clear();
+        // The time and the platform logo sit in the line, not in columns of their own, so wrapped words use the whole width.
+        if (line.Look.ShowTime && line.Time.Length > 0)
+        {
+            var time = new Run(line.Time + "  ") { FontSize = Math.Max(10, line.Look.TextSize - 2.5) };
+            time.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+            block.Inlines.Add(time);
+        }
+        if (line.Look.ShowPlatform && line.PlatformLetter.Length > 0
+            && Logos.Convert(line.PlatformLetter, typeof(ImageSource), "logo", System.Globalization.CultureInfo.InvariantCulture) is ImageSource logo)
+        {
+            var tile = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 4, 0), ToolTip = line.Platform,
+                Background = Logos.Convert(line.PlatformLetter, typeof(Brush), "tile", System.Globalization.CultureInfo.InvariantCulture) as Brush,
+                Child = new Image { Source = logo, Margin = new Thickness(3.5), Stretch = Stretch.Uniform },
+            };
+            block.Inlines.Add(new InlineUIContainer(tile) { BaselineAlignment = BaselineAlignment.Center });
+        }
         foreach (var b in line.Badges)
         {
             var badge = Badge(b);
@@ -94,6 +115,7 @@ public static class ChatInlines
         else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
         block.Inlines.Add(name);
         block.Inlines.Add(new Run("  "));
+        var words = block.Inlines.Count;
         foreach (var p in line.Parts)
         {
             if (p.ImageUrl is { } url && Picture(url) is { } img && !Failed.Contains(url))
@@ -116,7 +138,14 @@ public static class ChatInlines
         }
         // Deleted, or its sender timed out or banned: the words crossed out (the row is faded too).
         if (line.IsDeleted)
-            foreach (var run in block.Inlines.OfType<Run>().Skip(2)) run.TextDecorations = TextDecorations.Strikethrough;
+            foreach (var run in block.Inlines.Skip(words).OfType<Run>()) run.TextDecorations = TextDecorations.Strikethrough;
+        // MENTIONS YOU, FIRST CHAT: small, after the words, in the highlight's color made readable.
+        if (line.HighlightTag is { Length: > 0 } tag)
+        {
+            var run = new Run("   " + tag) { FontSize = 10, FontWeight = FontWeights.Bold };
+            if (Brush(line.HighlightColor) is { } hc) run.Foreground = new SolidColorBrush(Readable(hc.Color, Background(block), 6));
+            block.Inlines.Add(run);
+        }
     }
 
     static FrameworkElement Badge(BadgeView b)
@@ -180,7 +209,8 @@ public static class ChatInlines
         catch (Exception ex) when (ex is FormatException or NotSupportedException) { return null; }
     }
 
-    static BitmapImage? Picture(string url)
+    /// <summary>An emote or badge picture, loaded once and shared. Null for anything but an https address.</summary>
+    internal static BitmapImage? Picture(string url)
     {
         if (Cache.TryGetValue(url, out var cached)) return cached;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;

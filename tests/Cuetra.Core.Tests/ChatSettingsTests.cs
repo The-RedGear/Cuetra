@@ -246,7 +246,7 @@ public class ChatSettingsTests
             await PresentationTests.Until(() => shell.Chat.Messages.Count == 2);
             var reward = shell.Chat.Messages.Single(l => l.EventKind == "reward");
             Assert.Equal("Bo redeemed Hydrate", reward.Text);
-            Assert.Equal("Twitch · drink up", reward.Detail);
+            Assert.Equal("drink up", reward.Detail);
             Assert.Equal("twitch", reward.Platform);
             Assert.Contains(shell.Chat.Messages, l => l.EventKind == "membership");
         }

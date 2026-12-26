@@ -44,6 +44,12 @@ public class KickTests : IAsyncLifetime
                     Assert.Equal("pusher", JsonNode.Parse(body)!["capabilities"]!["accepted_providers"]![0]!["provider"]!.GetValue<string>());
                     return Json(200, new { data = new { connections = new[] { new { provider = "pusher", credentials = new { app_key = FeedKey, cluster = "us2" } } } } });
                 case "site.test":
+                    if (url.AbsolutePath == "/emotes/gear-stream")
+                        return Json(200, new object[]
+                        {
+                            new { id = 5, slug = "gear-stream", emotes = new[] { new { id = 900001, name = "gearHype" } } },
+                            new { name = "Global", id = "Global", emotes = new[] { new { id = 37226, name = "KEKW" } } },
+                        });
                     return url.AbsolutePath == "/api/v2/channels/gear-stream"
                         ? Json(200, new { id = 5, user_id = 42, slug = "gear-stream", chatroom = new { id = 777 } })
                         : Json(404, new { message = "Not found" });
@@ -293,6 +299,17 @@ public class KickTests : IAsyncLifetime
         (ok, log) = await RunStep("kick.category", new() { ["category"] = "jc" });
         Assert.False(ok);
         Assert.Contains("at least 3 letters", log);
+    }
+
+    [Fact]
+    public async Task Connecting_loads_the_channels_emotes_for_the_emote_list()
+    {
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
+        await _kick.ConnectAsync();
+        await Until(() => _host.Look.Search("gear").Count > 0);
+        var own = Assert.Single(_host.Look.Search("gearHype"));
+        Assert.Equal(("Kick", true, "https://files.kick.com/emotes/900001/fullsize"), (own.Source, own.Channel, own.Url));
+        Assert.False(_host.Look.Search("KEKW").Single().Channel);
     }
 
     [Fact]

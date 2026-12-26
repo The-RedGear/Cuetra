@@ -24,6 +24,7 @@
             <local:WideEnoughConverter x:Key="WideEnough" />
             <local:AtLeastConverter x:Key="AtLeast" />
             <local:PlatformLogoConverter x:Key="PlatformLogo" />
+            <local:EmotePictureConverter x:Key="EmotePicture" />
             <local:FractionConverter x:Key="Fraction" />
         </ResourceDictionary>
     </Application.Resources>

@@ -56,10 +56,14 @@ public sealed class ChatRowLook : ObservableObject
     public string RowPadding { get => _rowPadding; set => Set(ref _rowPadding, value); }
     public bool ShowPlatform { get => _showPlatform; set => Set(ref _showPlatform, value); }
     public double EmoteHeight { get => _emoteHeight; set => Set(ref _emoteHeight, value); }
+    string? _font;
+    /// <summary>The chat font by name, or null for Cuetra's own.</summary>
+    public string? Font { get => _font; set => Set(ref _font, value); }
     public bool OwnNameColors { get => _ownNameColors; set => Set(ref _ownNameColors, value); }
 
     public void Apply(ChatLookSettings s, bool showPlatform)
     {
+        Font = s.Font.Length > 0 ? s.Font : null;
         TextSize = s.TextSize;
         TimeWidth = s.TimeStamps switch { "off" => 0, "12h" => 60, _ => 38 };
         RowPadding = s.Spacing switch { "compact" => "10,1,10,1", "roomy" => "10,7,10,7", _ => "10,4,10,4" };
@@ -106,6 +110,8 @@ public sealed class ChatLine : ObservableObject
     public string EventGlyph { get; init; } = "";
     public string Detail { get; init; } = "";
     public bool HasDetail => Detail.Length > 0;
+    /// <summary>The detail after the headline on the same line, with room before it.</summary>
+    public string DetailSpaced => Detail.Length > 0 ? "   " + Detail : "";
 
     /// <summary>The highlight kind from Chat settings (first, mention, keyword...), or empty.</summary>
     public string Highlight { get => _highlight; private set => Set(ref _highlight, value); }
@@ -116,7 +122,9 @@ public sealed class ChatLine : ObservableObject
     /// <summary>The same color, see-through, behind the line: works on the dark and the light theme.</summary>
     public string HighlightTint => _highlightColor is { Length: 7 } c ? "#2A" + c[1..] : "#00000000";
     /// <summary>A short tag under the message, like FIRST CHAT. Null when the badge already says it.</summary>
-    public string? HighlightLabel { get => _highlightLabel; private set => Set(ref _highlightLabel, value); }
+    public string? HighlightLabel { get => _highlightLabel; private set { if (Set(ref _highlightLabel, value)) Raise(nameof(HighlightTag)); } }
+    /// <summary>The label at the top right of the line: MENTIONS YOU, FIRST CHAT.</summary>
+    public string? HighlightTag => _highlightLabel?.ToUpperInvariant();
 
     public void SetHighlight(ChatHighlight? h)
     {
@@ -154,10 +162,20 @@ public sealed class SendTarget(string platform) : ObservableObject
 /// events like subs and raids in the feed, first chats and mentions highlighted, hover actions
 /// on each message, slash commands, and quick-action icons. Opens in its own window too.
 /// </summary>
-public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
+/// <summary>A group in the emote panel: Used lately, Channel emotes, then each service.</summary>
+public sealed record EmoteGroup(string Title, IReadOnlyList<EmoteInfo> Emotes);
+
+/// <summary>A settings page inside the Chat window. Mark is a platform for its logo, else Glyph shows.</summary>
+public sealed record ChatSettingsPageItem(string Key, string Title, string Glyph, string Mark = "")
 {
-    /// <summary>The speech player, shown as a strip at the bottom of chat while something is said or waiting. Set by the shell.</summary>
-    public SpeechPlayer? Player { get; set; }
+    public bool HasMark => Mark.Length > 0;
+}
+
+public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus
+{
+    SpeechPlayer? _player;
+    /// <summary>The speech player, shown under the message box when the Player switch is on. Set by the shell.</summary>
+    public SpeechPlayer? Player { get => _player; set { if (Set(ref _player, value)) Raise(nameof(PlayerVisible)); } }
 
     const int Max = 500;
     public const string AllTab = "All";
@@ -202,6 +220,27 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
             return Task.CompletedTask;
         });
         Send = new AsyncCommand(() => SendAsync(all: _settings.EnterSendsToAll), ex => ui.Post(() => Error = ex.Message));
+        Submit = new RelayCommand(() => { if (HasEmoteSuggestions) PickEmote(EmoteSuggestion); else Send.Execute(null); });
+        MoveSuggestion = new RelayCommand(o => Move(o is string s && s == "-1" ? -1 : 1));
+        CloseSuggestions = new RelayCommand(() =>
+        {
+            if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+            else EmotePanelOpen = false;
+        });
+        PickEmoteCommand = new RelayCommand(o => PickEmote(o as EmoteInfo));
+        InsertEmote = new RelayCommand(o => { if (o is EmoteInfo e) Insert(e); });
+        HoverEmote = new RelayCommand(o => HoveredEmote = o as EmoteInfo);
+        ToggleEmotePanel = new RelayCommand(() => EmotePanelOpen = !EmotePanelOpen);
+        TogglePlayer = new RelayCommand(() => ShowPlayer = !ShowPlayer);
+        CloseSimulate = new RelayCommand(() => Simulate = false);
+        ToggleRail = new RelayCommand(() =>
+        {
+            var x = _s.Host.Look.Settings;
+            x.RailFolded = !x.RailFolded;
+            _s.Host.Look.Save(x);   // Changed redraws, which raises RailShown
+        });
+        OpenSettingsHere = new RelayCommand(() => SettingsOpen = true);
+        CloseSettings = new RelayCommand(() => SettingsOpen = false);
         SendAll = new AsyncCommand(() => SendAsync(all: true), ex => ui.Post(() => Error = ex.Message));
         Clear = new RelayCommand(() => { _all.Clear(); Messages.Clear(); });
         Complete = new RelayCommand(CompleteSuggestion);
@@ -223,17 +262,36 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     public ObservableCollection<SendTarget> Targets { get; } = new();
     public ObservableCollection<QuickButton> QuickActions { get; } = new();
     public ObservableCollection<SlashCommand> Suggestions { get; } = new();
+    /// <summary>Emotes for the :name you are typing, best first.</summary>
+    public ObservableCollection<EmoteInfo> EmoteSuggestions { get; } = new();
 
     public bool HasQuickActions => QuickActions.Count > 0;
     public bool HasSuggestions => Suggestions.Count > 0;
+    public bool HasEmoteSuggestions => EmoteSuggestions.Count > 0;
     public bool HasTargets => Targets.Count > 0;
     public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
 
     public string Tab
     {
         get => _tab;
-        set { if (value is not null && Set(ref _tab, value)) { Rebuild(); RaisePlatform(); } }
+        set
+        {
+            if (value is null || !Set(ref _tab, value)) return;
+            if (value == EventsTab) UnseenEvents = 0;
+            Rebuild();
+            RaisePlatform();
+        }
     }
+
+    int _unseenEvents;
+    /// <summary>Events that came in while you were on another tab: the count on the Events icon.</summary>
+    public int UnseenEvents { get => _unseenEvents; private set { if (Set(ref _unseenEvents, value)) Raise(nameof(UnseenEventsText)); } }
+    public string UnseenEventsText => _unseenEvents > 99 ? "99+" : _unseenEvents.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Chat reads from the top down: the newest message is the first line.</summary>
+    public bool NewestFirst => _settings.NewestFirst;
+    /// <summary>2 for alternate backgrounds on every other line, else 0.</summary>
+    public int AlternationCount => _settings.AlternateRows ? 2 : 0;
 
     void RaisePlatform() { Look.ShowPlatform = ShowPlatform; Raise(nameof(ShowPlatform)); }
 
@@ -260,6 +318,23 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         : Targets.Any(t => t.IsConnected) ? string.Join(" and ", Targets.Where(t => t.IsConnected).Select(t => t.Name)) : "Not connected";
 
     public AsyncCommand Send { get; }
+    /// <summary>Enter: picks the highlighted emote while the :name list is open, else sends.</summary>
+    public RelayCommand Submit { get; }
+    public RelayCommand MoveSuggestion { get; }
+    public RelayCommand CloseSuggestions { get; }
+    public RelayCommand PickEmoteCommand { get; }
+    public RelayCommand InsertEmote { get; }
+    public RelayCommand HoverEmote { get; }
+    public RelayCommand ToggleEmotePanel { get; }
+    public RelayCommand TogglePlayer { get; }
+    public RelayCommand CloseSimulate { get; }
+    /// <summary>Folds the left rail away or brings it back. Remembered.</summary>
+    public RelayCommand ToggleRail { get; }
+    /// <summary>The rail shows unless you folded it; settings always show it, as their pages live there.</summary>
+    public bool RailShown => !_settings.RailFolded || _settingsOpen;
+    public bool RailFolded => _settings.RailFolded;
+    public RelayCommand OpenSettingsHere { get; }
+    public RelayCommand CloseSettings { get; }
     public AsyncCommand SendAll { get; }
     public RelayCommand Clear { get; }
     public RelayCommand Complete { get; }
@@ -271,9 +346,18 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         _all.Add(line);
         while (_all.Count > Max) _all.RemoveAt(0);
+        if (line.IsEvent && _tab != EventsTab && InFeed(line)) UnseenEvents++;
         if (!Visible(line)) return;
-        Messages.Add(line);
-        while (Messages.Count > Max) Messages.RemoveAt(0);
+        if (NewestFirst)
+        {
+            Messages.Insert(0, line);
+            while (Messages.Count > Max) Messages.RemoveAt(Messages.Count - 1);
+        }
+        else
+        {
+            Messages.Add(line);
+            while (Messages.Count > Max) Messages.RemoveAt(0);
+        }
         if (_scrolledUp) Unseen++;
     }
 
@@ -332,7 +416,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         ScrolledUp = false;
         Messages.Clear();
-        foreach (var line in _all.Where(Visible)) Messages.Add(line);
+        var lines = _all.Where(Visible);
+        foreach (var line in NewestFirst ? lines.Reverse() : lines) Messages.Add(line);
     }
 
     /// <summary>Chat settings changed, or new badge and emote pictures arrived: redraw what is on screen.</summary>
@@ -353,6 +438,13 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         }
         Rebuild();
         RaisePlatform();
+        Raise(nameof(NewestFirst));
+        Raise(nameof(AlternationCount));
+        Raise(nameof(ShowPlayer));
+        Raise(nameof(PlayerVisible));
+        Raise(nameof(RailShown));
+        Raise(nameof(RailFolded));
+        if (_emotePanel) RefreshEmotePanel();
     }
 
     ChatHighlight? HighlightFor(ChatMessage m) =>
@@ -433,7 +525,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         var headline = ChatEvents.Headline(ev);
         var source = kind == "reward" ? Data("platform") : ev.Source;
         var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
-        var detail = string.Join(" · ", new[] { source switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => source }, said }.Where(x => x.Length > 0));
+        // The platform shows as its logo, so the detail is only what they said.
+        var detail = said;
         var line = new ChatLine
         {
             Look = Look,
@@ -509,6 +602,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     void RefreshSuggestions()
     {
         Suggestions.Clear();
+        RefreshEmoteSuggestions();
         var d = _draft;
         if (d.StartsWith('/') && !d.StartsWith("//") && !d.Contains(' '))
             foreach (var c in _s.Host.Slash.Matching(d).Take(8)) Suggestions.Add(c);
@@ -528,9 +622,249 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 
     void CompleteSuggestion()
     {
+        if (HasEmoteSuggestions) { PickEmote(EmoteSuggestion); return; }
         if (Suggestion is not { } c) return;
         var prefix = Draft.StartsWith('!') ? "!" : "/";
         Draft = prefix + c.Name + " ";
+        PutCaret(Draft.Length);
+    }
+
+    // ---- Emotes: :name in the box, and the emote panel ----
+
+    int _caretAt = -1;
+    /// <summary>Where the cursor goes after Cuetra rewrites the message box. The box moves its cursor here.</summary>
+    public int CaretAt { get => _caretAt; private set => Set(ref _caretAt, value); }
+
+    void PutCaret(int at) { CaretAt = -1; CaretAt = at; }
+
+    EmoteInfo? _emoteSuggestion;
+    public EmoteInfo? EmoteSuggestion { get => _emoteSuggestion; set => Set(ref _emoteSuggestion, value); }
+
+    /// <summary>The word being typed: from the last space to the end of the box.</summary>
+    static string LastWord(string text)
+    {
+        var at = text.Length;
+        while (at > 0 && !char.IsWhiteSpace(text[at - 1])) at--;
+        return text[at..];
+    }
+
+    void RefreshEmoteSuggestions()
+    {
+        EmoteSuggestions.Clear();
+        var word = LastWord(_draft);
+        if (word.Length >= 3 && word[0] == ':' && !_draft.StartsWith('/'))
+        {
+            var name = word[1..];
+            if (name.EndsWith(':') && name.Length > 1)
+            {
+                // :name: typed out in full, like Discord: it becomes the emote.
+                var code = name[..^1];
+                if (_s.Host.Look.Emotes().FirstOrDefault(e => string.Equals(e.Code, code, StringComparison.OrdinalIgnoreCase)) is { } hit)
+                {
+                    Replace(word, hit.Code + " ");
+                    _s.Host.Look.UseEmote(hit.Code);
+                    return;
+                }
+            }
+            else if (!name.Contains(':'))
+                foreach (var e in _s.Host.Look.Search(name, 8)) EmoteSuggestions.Add(e);
+        }
+        EmoteSuggestion = EmoteSuggestions.FirstOrDefault();
+        Raise(nameof(HasEmoteSuggestions));
+    }
+
+    void Replace(string word, string with)
+    {
+        Draft = _draft[..(_draft.Length - word.Length)] + with;
+        PutCaret(Draft.Length);
+    }
+
+    void PickEmote(EmoteInfo? e)
+    {
+        e ??= EmoteSuggestions.FirstOrDefault();
+        if (e is null) return;
+        var word = LastWord(_draft);
+        _s.Host.Look.UseEmote(e.Code);
+        if (word.StartsWith(':')) Replace(word, e.Code + " ");
+        else Insert(e);
+    }
+
+    void Move(int by)
+    {
+        if (HasEmoteSuggestions)
+        {
+            var i = EmoteSuggestion is null ? -1 : EmoteSuggestions.IndexOf(EmoteSuggestion);
+            EmoteSuggestion = EmoteSuggestions[(i + by + EmoteSuggestions.Count) % EmoteSuggestions.Count];
+        }
+        else if (HasSuggestions)
+        {
+            var i = Suggestion is null ? -1 : Suggestions.IndexOf(Suggestion);
+            Suggestion = Suggestions[(i + by + Suggestions.Count) % Suggestions.Count];
+        }
+    }
+
+    /// <summary>An emote from the panel, added to the end of the message with a space around it.</summary>
+    void Insert(EmoteInfo e)
+    {
+        var gap = _draft.Length == 0 || char.IsWhiteSpace(_draft[^1]) ? "" : " ";
+        Draft = _draft + gap + e.Code + " ";
+        PutCaret(Draft.Length);
+        _s.Host.Look.UseEmote(e.Code);
+        if (_emotePanel && _emoteSearch.Length == 0) RefreshEmotePanel();
+    }
+
+    bool _emotePanel;
+    public bool EmotePanelOpen
+    {
+        get => _emotePanel;
+        set { if (Set(ref _emotePanel, value) && value) RefreshEmotePanel(); }
+    }
+
+    string _emoteSearch = "";
+    public string EmoteSearch { get => _emoteSearch; set { if (Set(ref _emoteSearch, value ?? "")) RefreshEmotePanel(); } }
+
+    public const string AllEmotes = "All";
+    /// <summary>The source chips: All, then each source that has emotes now.</summary>
+    public ObservableCollection<string> EmoteSources { get; } = new() { AllEmotes };
+    string _emoteSource = AllEmotes;
+    public string EmoteSource { get => _emoteSource; set { if (value is not null && Set(ref _emoteSource, value)) RefreshEmotePanel(); } }
+
+    public ObservableCollection<EmoteGroup> EmoteGroups { get; } = new();
+    public bool HasEmotes => EmoteGroups.Count > 0;
+
+    EmoteInfo? _hovered;
+    public EmoteInfo? HoveredEmote { get => _hovered; set { if (Set(ref _hovered, value)) Raise(nameof(HoveredText)); } }
+    public string HoveredText => _hovered is null ? "Click an emote to add it" : $"{_hovered.Code}  ·  {_hovered.Where}";
+
+    static readonly string[] SourceOrder = { ChatLook.Twitch, ChatLook.Kick, ChatLook.YouTube, ChatLook.SevenTv, ChatLook.Bttv, ChatLook.Ffz };
+    static string SourceTitle(string source) => source switch { ChatLook.Bttv => "BetterTTV", ChatLook.Ffz => "FrankerFaceZ", _ => source };
+
+    void RefreshEmotePanel()
+    {
+        const int PerGroup = 300;
+        var all = _s.Host.Look.Emotes();
+        var sources = SourceOrder.Where(src => all.Any(e => e.Source == src)).ToList();
+        if (!EmoteSources.Skip(1).SequenceEqual(sources))
+        {
+            while (EmoteSources.Count > 1) EmoteSources.RemoveAt(1);
+            foreach (var src in sources) EmoteSources.Add(src);
+        }
+        if (_emoteSource != AllEmotes && !sources.Contains(_emoteSource)) { _emoteSource = AllEmotes; Raise(nameof(EmoteSource)); }
+        var shown = _emoteSource == AllEmotes ? all : all.Where(e => e.Source == _emoteSource).ToList();
+        EmoteGroups.Clear();
+        if (_emoteSearch.Trim().Length > 0)
+        {
+            var found = ChatLook.Rank(shown, _emoteSearch, _s.Host.Look.Recent).Take(PerGroup).ToList();
+            if (found.Count > 0) EmoteGroups.Add(new EmoteGroup("Results", found));
+        }
+        else
+        {
+            var byCode = shown.ToDictionary(e => e.Code, StringComparer.Ordinal);
+            var recent = _s.Host.Look.Recent.Where(byCode.ContainsKey).Select(c => byCode[c]).ToList();
+            if (recent.Count > 0) EmoteGroups.Add(new EmoteGroup("Used lately", recent));
+            var channel = shown.Where(e => e.Channel).Take(PerGroup).ToList();
+            if (channel.Count > 0) EmoteGroups.Add(new EmoteGroup("Channel emotes", channel));
+            foreach (var src in SourceOrder)
+            {
+                var list = shown.Where(e => !e.Channel && e.Source == src).Take(PerGroup).ToList();
+                if (list.Count > 0) EmoteGroups.Add(new EmoteGroup(SourceTitle(src), list));
+            }
+        }
+        Raise(nameof(HasEmotes));
+    }
+
+    // ---- Player ----
+
+    /// <summary>The Player switch under the message box: shows or hides the speech player. Remembered.</summary>
+    public bool ShowPlayer
+    {
+        get => _settings.ShowPlayer;
+        set
+        {
+            if (_settings.ShowPlayer == value) return;
+            var x = _s.Host.Look.Settings;
+            x.ShowPlayer = value;
+            _s.Host.Look.Save(x);   // Changed redraws, which raises ShowPlayer
+        }
+    }
+
+    public bool PlayerVisible => ShowPlayer && _player is not null;
+
+    // ---- Settings inside the window ----
+
+    ChatSettingsViewModel? _chatSettings;
+    /// <summary>The Chat settings page's view model, shown inside this window behind the gear. Set by the shell.</summary>
+    public ChatSettingsViewModel? Settings { get => _chatSettings; set { if (Set(ref _chatSettings, value)) Raise(nameof(CanOpenSettings)); } }
+    public bool CanOpenSettings => _chatSettings is not null;
+
+    bool _settingsOpen;
+    public bool SettingsOpen
+    {
+        get => _settingsOpen;
+        set
+        {
+            if (value && _chatSettings is null) return;
+            if (!Set(ref _settingsOpen, value)) return;
+            if (value) BuildSettingsPages();
+            Raise(nameof(ChatOpen));
+            Raise(nameof(RailShown));
+        }
+    }
+
+    public bool ChatOpen => !_settingsOpen;
+
+    public ObservableCollection<ChatSettingsPageItem> SettingsPages { get; } = new();
+
+    ChatSettingsPageItem? _settingsPage;
+    public ChatSettingsPageItem? SettingsPage
+    {
+        get => _settingsPage;
+        set
+        {
+            if (value is null || !Set(ref _settingsPage, value)) return;
+            if (value.HasMark && _chatSettings is { } cs) cs.EventPlatform = value.Title.Replace(" events", "");
+            Raise(nameof(SettingsTitle));
+            Raise(nameof(SettingsSection));
+        }
+    }
+
+    /// <summary>Which cards the page shows: general, events, quick, emotes, highlights, hide or overlay.</summary>
+    public string SettingsSection => _settingsPage?.Key.Split(':')[0] ?? "general";
+
+    public string SettingsTitle => _settingsPage?.Title ?? "General";
+
+    void BuildSettingsPages()
+    {
+        var key = _settingsPage?.Key;
+        SettingsPages.Clear();
+        SettingsPages.Add(new("general", "General", Glyphs.Settings));
+        foreach (var p in _chatSettings?.EventPlatforms ?? new ObservableCollection<string>())
+            SettingsPages.Add(new("events:" + p.ToLowerInvariant(), p + " events", Glyphs.Star, p.ToLowerInvariant()));
+        SettingsPages.Add(new("quick", "Quick actions", "\uE945"));
+        SettingsPages.Add(new("emotes", "Emotes", "\uE76E"));
+        SettingsPages.Add(new("highlights", "Highlights", "\uE7E8"));
+        SettingsPages.Add(new("hide", "Hide", "\uED1A"));
+        SettingsPages.Add(new("overlay", "Chat overlay for OBS", "\uE7F4"));
+        SettingsPage = SettingsPages.FirstOrDefault(p => p.Key == key) ?? SettingsPages[0];
+    }
+
+    /// <summary>The ☰ menu in the message box, and the breadcrumb's list of settings pages.</summary>
+    public IReadOnlyList<MenuEntry>? ListMenu(string key)
+    {
+        if (key == "settings-pages")
+            return SettingsPages.Select(p => MenuEntry.Check(p.Title, p == _settingsPage, () => SettingsPage = p)).ToList();
+        if (key != "composer") return null;
+        var look = _s.Host.Look;
+        return new[]
+        {
+            MenuEntry.Check("Send as bot", AsBot, () => AsBot = !AsBot),
+            MenuEntry.Check("Simulate as a viewer", Simulate, () => Simulate = !Simulate),
+            MenuEntry.Check("Enter sends to every chat", _settings.EnterSendsToAll, () => { var x = look.Settings; x.EnterSendsToAll = !x.EnterSendsToAll; look.Save(x); }),
+            MenuEntry.Separator,
+            MenuEntry.Check("Show the side menu", !RailFolded, () => ToggleRail.Execute(null)),
+            MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
+            MenuEntry.Do("Chat settings", () => SettingsOpen = true, Glyphs.Settings, CanOpenSettings),
+        };
     }
 
     // ---- Quick actions ----

@@ -191,7 +191,18 @@ public sealed class KickIntegration : IAsyncDisposable
     {
         if (!HasChannel) throw new KickException("Type your Kick channel name on Connections > Kick first.");
         Chat.Start(ChannelToRead, Settings.ChatroomId);
+        _ = LoadEmotesAsync(ChannelToRead);
         return Task.CompletedTask;
+    }
+
+    /// <summary>Kick emotes for the emote panel and :name in the Chat window. Chat works without them.</summary>
+    async Task LoadEmotesAsync(string channel)
+    {
+        try { _host.Look.SetPlatformEmotes("kick", await Api.EmotesAsync(channel, CancellationToken.None).ConfigureAwait(false)); }
+        catch (Exception ex) when (ex is KickException or HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _host.Activity.Warn("kick", $"Kick emotes could not be loaded for the emote list, so only ones seen in chat can be picked: {ex.Message}");
+        }
     }
 
     public Task DisconnectAsync() => Chat.StopAsync();

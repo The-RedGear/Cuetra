@@ -49,6 +49,8 @@ public class TwitchStepTests
             if (path == "moderation/moderators?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.Forbidden, """{"error":"Forbidden","status":403,"message":"Missing scope: moderation:read"}""");
             if (path == "users?id=111") return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png","broadcaster_type":"affiliate"}"""));
             if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","game_id":"743","title":"Ava plays chess","tags":["Chess","English"]}"""));
+            if (path == "chat/emotes/global") return Reply(HttpStatusCode.OK, Data("""{"id":"25","name":"Kappa"},{"id":"1","name":"meHype"}"""));
+            if (path == "chat/emotes?broadcaster_id=999") return Reply(HttpStatusCode.OK, Data("""{"id":"emotesv2_abc","name":"meHype"}"""));
             if (path.StartsWith("channels/commercial")) return Reply(HttpStatusCode.OK, Data("""{"length":90,"message":"","retry_after":480}"""));
             return Reply(HttpStatusCode.NoContent, "");
         }
@@ -70,6 +72,20 @@ public class TwitchStepTests
     }
 
     static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+
+    [Fact]
+    public async Task The_channels_own_emotes_and_Twitchs_global_ones_load_for_the_emote_list()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var account = Streamer();
+        var api = new TwitchApi(new HttpClient(new FakeHelix()), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account));
+        Assert.Equal(3, await api.LoadEmotesAsync(host.Look, "999", CancellationToken.None));
+        var all = host.Look.Emotes();
+        Assert.Equal(new[] { "meHype", "Kappa" }, all.Select(e => e.Code));
+        // The channel's own wins over a global emote with the same name.
+        Assert.Equal(("Twitch", true, "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_abc/default/dark/1.0"), (all[0].Source, all[0].Channel, all[0].Url));
+    }
 
     [Fact]
     public async Task Steps_call_Twitch_as_the_streamer_and_set_variables()

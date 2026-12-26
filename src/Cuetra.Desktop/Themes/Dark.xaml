@@ -6,6 +6,8 @@
     <SolidColorBrush x:Key="ContentBrush" Color="#19191C" />
     <SolidColorBrush x:Key="RowBrush" Color="#222226" />
     <SolidColorBrush x:Key="RowHoverBrush" Color="#2D2D32" />
+    <!-- Every other chat line, when Alternate background is on -->
+    <SolidColorBrush x:Key="AltRowBrush" Color="#0BFFFFFF" />
     <SolidColorBrush x:Key="NavHoverBrush" Color="#212124" />
     <SolidColorBrush x:Key="NavSelectedBrush" Color="#2B2B30" />
     <SolidColorBrush x:Key="InputBrush" Color="#141416" />

@@ -244,6 +244,35 @@ static class UiAudit
                 total++;
             }
             SaveWhole(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Chat.png"));
+
+            // The other states of the window: the :name list, the emote panel, settings inside it, the rail folded away.
+            var theme = dark ? "dark" : "light";
+            async Task Shot(string name)
+            {
+                await Settle();
+                await Task.Delay(300);
+                foreach (var f in Check(window, $"{theme} Chat {name}").Distinct())
+                {
+                    report.AppendLine($"[{f.Kind}] {theme} Chat {name}: {f.Where}\n    {f.Detail}");
+                    total++;
+                }
+                SaveWhole(window, Path.Combine(folder, $"{theme} Chat {name}.png"));
+            }
+            var draft = chat.Draft;
+            chat.Draft = ":k";
+            chat.Draft = ":ke";
+            await Shot("emote list");
+            chat.Draft = "";
+            chat.EmotePanelOpen = true;
+            await Shot("emote panel");
+            chat.EmotePanelOpen = false;
+            chat.OpenSettingsHere.Execute(null);
+            await Shot("settings");
+            chat.CloseSettings.Execute(null);
+            chat.ToggleRail.Execute(null);
+            await Shot("folded");
+            chat.ToggleRail.Execute(null);
+            chat.Draft = draft;
         }
         report.Insert(0, $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());

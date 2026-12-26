@@ -58,11 +58,17 @@ public sealed class ChatLookSettings
     public ChatOverlaySettings Overlay { get; set; } = new();
 
     // Look
+    /// <summary>The chat's font by name. Empty: Cuetra's own font.</summary>
+    public string Font { get; set; } = "";
     public int TextSize { get; set; } = 14;
+    /// <summary>Every other line on a slightly different background, easier to follow in busy chat.</summary>
+    public bool AlternateRows { get; set; }
+    /// <summary>The newest message at the top, so chat reads from the top down. Off: newest at the bottom.</summary>
+    public bool NewestFirst { get; set; }
     /// <summary>compact, comfortable or roomy.</summary>
     public string Spacing { get; set; } = "comfortable";
     /// <summary>off, 24h or 12h.</summary>
-    public string TimeStamps { get; set; } = "24h";
+    public string TimeStamps { get; set; } = "off";
     /// <summary>The platform letter on the All tab.</summary>
     public bool PlatformIcon { get; set; } = true;
     public bool Badges { get; set; } = true;
@@ -88,6 +94,10 @@ public sealed class ChatLookSettings
     public bool SendAsBot { get; set; } = true;
     /// <summary>Enter sends to every connected chat instead of the ones picked under Send to.</summary>
     public bool EnterSendsToAll { get; set; }
+    /// <summary>The speech player under the message box. Off hides it; speech keeps playing.</summary>
+    public bool ShowPlayer { get; set; } = true;
+    /// <summary>The Chat window's left icon rail folded away, so chat gets the whole width. The gear in the message box brings it back.</summary>
+    public bool RailFolded { get; set; }
 
     /// <summary>A copy, so a page can change one without touching what the Chat window draws.</summary>
     public ChatLookSettings Copy()
@@ -112,9 +122,10 @@ public sealed class ChatLookSettings
         c.Keywords = (c.Keywords ?? new()).Select(k => k?.Trim() ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         c.BotNames = (c.BotNames ?? new()).Select(k => k?.Trim().TrimStart('@') ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         c.TextSize = Math.Clamp(c.TextSize, 11, 22);
+        c.Font = (c.Font ?? "").Trim();
         c.Overlay = c.Overlay.Normalized();
         if (c.Spacing is not ("compact" or "comfortable" or "roomy")) c.Spacing = "comfortable";
-        if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "24h";
+        if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "off";
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
         return c;
     }
@@ -126,7 +137,7 @@ public sealed class ChatLookSettings
 /// Twitch channel from their public APIs and matched by word. Settings live in Services/chat-look.json.
 /// A source that cannot be reached is an Activity warning, and chat keeps working without it.
 /// </summary>
-public sealed class ChatLook
+public sealed partial class ChatLook
 {
     public const string Bttv = "BTTV", Ffz = "FFZ", SevenTv = "7TV", Native = "Native";
 
@@ -140,6 +151,11 @@ public sealed class ChatLook
     {
         [Bttv] = new(StringComparer.Ordinal), [Ffz] = new(StringComparer.Ordinal), [SevenTv] = new(StringComparer.Ordinal),
     };
+    /// <summary>The codes in each extension set that are the channel's own, not the extension's global ones.</summary>
+    readonly Dictionary<string, HashSet<string>> _extraChannel = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Bttv] = new(StringComparer.Ordinal), [Ffz] = new(StringComparer.Ordinal), [SevenTv] = new(StringComparer.Ordinal),
+    };
     ChatLookSettings _settings = new();
     string? _loadedFor;
 
@@ -147,6 +163,8 @@ public sealed class ChatLook
     {
         Directory.CreateDirectory(servicesDirectory);
         _path = Path.Combine(servicesDirectory, "chat-look.json");
+        _recentPath = Path.Combine(servicesDirectory, "chat-emotes-recent.json");
+        LoadRecent();
         _activity = activity;
         _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         _http.Timeout = TimeSpan.FromSeconds(15);
@@ -210,10 +228,49 @@ public sealed class ChatLook
             return list.Select(b =>
             {
                 var key = $"{m.Platform}/{b.Set}/{b.Version}";
-                var url = b.ImageUrl ?? (_badgeImages.TryGetValue(key, out var u) ? u : null);
+                var url = b.ImageUrl ?? (_badgeImages.TryGetValue(key, out var u) ? u : null)
+                    ?? Nearest(m.Platform, b.Set, b.Version) ?? TwitchDefault(m.Platform, b.Set);
                 var title = b.Title ?? (_badgeTitles.TryGetValue(key, out var t) ? t : null);
                 return b with { ImageUrl = url, Title = title ?? Pretty(b.Set) };
             }).ToList();
+    }
+
+    /// <summary>
+    /// A sub badge for 14 months when the channel has art for 12 and 18: the nearest one below,
+    /// as Twitch itself shows it. Caller holds the lock.
+    /// </summary>
+    string? Nearest(string platform, string set, string version)
+    {
+        if (!int.TryParse(version, out var want)) return null;
+        var prefix = $"{platform}/{set}/";
+        var best = _badgeImages.Where(p => p.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(p => (v: int.TryParse(p.Key[prefix.Length..], out var n) ? n : -1, url: p.Value))
+            .Where(x => x.v >= 0 && x.v <= want && (x.v >= 1000) == (want >= 1000))   // tier 2 and 3 badges count from 2000 and 3000
+            .OrderByDescending(x => x.v).FirstOrDefault();
+        return best.url;
+    }
+
+    /// <summary>
+    /// Twitch's own pictures for its standard badges, from its picture server, so they show before
+    /// you sign in or when the badge list could not be loaded. Your channel's badges replace them once loaded.
+    /// </summary>
+    static string? TwitchDefault(string platform, string set)
+    {
+        if (!string.Equals(platform, "twitch", StringComparison.OrdinalIgnoreCase)) return null;
+        var id = set.ToLowerInvariant() switch
+        {
+            "broadcaster" => "5527c58c-fb7d-422d-b71b-f309dcb85cc1",
+            "moderator" => "3267646d-33f0-4b17-b3df-f923a41db1d0",
+            "vip" => "b817aba4-fad8-49e2-b88a-7cc744dfa6ec",
+            "subscriber" => "5d9f2208-5dd8-11e7-8513-2ff4adfae661",
+            "founder" => "511b78a9-ab37-472f-9569-457753bbe7d3",
+            "partner" => "d12a2e27-16f6-41d0-ab77-b780518f00a3",
+            "staff" => "d97c37bd-a6f5-4c38-8f57-4e4bef88af34",
+            "premium" => "bbbe0db0-a598-423e-86d0-f9fb98ca1933",
+            "turbo" => "bd444ec6-8f34-4bf9-91f4-af1e3428d80f",
+            _ => null,
+        };
+        return id is null ? null : $"https://static-cdn.jtvnw.net/badges/v1/{id}/2";
     }
 
     static IReadOnlyList<ChatBadge> FromRoles(IEnumerable<string> roles) =>
@@ -247,6 +304,7 @@ public sealed class ChatLook
         var native = s.NativeEmotes && m.Emotes is { Count: > 0 }
             ? m.Emotes.Where(e => e.Start >= 0 && e.Length > 0 && e.Start + e.Length <= text.Length).OrderBy(e => e.Start).ToList()
             : new List<ChatEmote>();
+        if (m.Emotes is { Count: > 0 }) Learn(m.Platform, m.Emotes);
         var at = 0;
         foreach (var e in native)
         {
@@ -370,13 +428,13 @@ public sealed class ChatLook
     public async Task LoadExtensionsAsync(string twitchUserId, CancellationToken ct = default)
     {
         var results = await Task.WhenAll(
-            Try(Bttv, () => LoadBttvAsync(twitchUserId, ct)),
-            Try(Ffz, () => LoadFfzAsync(twitchUserId, ct)),
-            Try(SevenTv, () => LoadSevenTvAsync(twitchUserId, ct))).ConfigureAwait(false);
+            Try(Bttv, ch => LoadBttvAsync(twitchUserId, ch, ct)),
+            Try(Ffz, ch => LoadFfzAsync(twitchUserId, ch, ct)),
+            Try(SevenTv, ch => LoadSevenTvAsync(twitchUserId, ch, ct))).ConfigureAwait(false);
         lock (_gate)
         {
-            foreach (var (provider, emotes) in results)
-                if (emotes is not null) _extra[provider] = emotes;
+            foreach (var (provider, emotes, channel) in results)
+                if (emotes is not null) { _extra[provider] = emotes; _extraChannel[provider] = channel; }
             _loadedFor = twitchUserId;
         }
         var counts = string.Join(", ", results.Where(r => r.Emotes is not null).Select(r => $"{r.Emotes!.Count} {r.Provider}"));
@@ -387,13 +445,14 @@ public sealed class ChatLook
     /// <summary>The Twitch channel id extension emotes were last loaded for.</summary>
     public string? LoadedFor { get { lock (_gate) return _loadedFor; } }
 
-    async Task<(string Provider, Dictionary<string, string>? Emotes)> Try(string provider, Func<Task<Dictionary<string, string>>> load)
+    async Task<(string Provider, Dictionary<string, string>? Emotes, HashSet<string> Channel)> Try(string provider, Func<HashSet<string>, Task<Dictionary<string, string>>> load)
     {
-        try { return (provider, await load().ConfigureAwait(false)); }
+        var channel = new HashSet<string>(StringComparer.Ordinal);
+        try { return (provider, await load(channel).ConfigureAwait(false), channel); }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException or KeyNotFoundException)
         {
             _activity.Warn("chat", $"{provider} emotes could not be loaded, so chat shows their names as text: {ex.Message}");
-            return (provider, null);
+            return (provider, null, channel);
         }
     }
 
@@ -406,29 +465,32 @@ public sealed class ChatLook
         return doc.RootElement.Clone();
     }
 
-    async Task<Dictionary<string, string>> LoadBttvAsync(string id, CancellationToken ct)
+    async Task<Dictionary<string, string>> LoadBttvAsync(string id, HashSet<string> channel, CancellationToken ct)
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        void Add(JsonElement arr)
+        void Add(JsonElement arr, bool own)
         {
             if (arr.ValueKind != JsonValueKind.Array) return;
             foreach (var e in arr.EnumerateArray())
                 if (e.TryGetProperty("id", out var eid) && e.TryGetProperty("code", out var code) && code.GetString() is { Length: > 0 } c)
+                {
                     d[c] = $"https://cdn.betterttv.net/emote/{eid.GetString()}/1x";
+                    if (own) channel.Add(c);
+                }
         }
-        if (await GetAsync("https://api.betterttv.net/3/cached/emotes/global", ct, missingIsEmpty: false).ConfigureAwait(false) is { } global) Add(global);
+        if (await GetAsync("https://api.betterttv.net/3/cached/emotes/global", ct, missingIsEmpty: false).ConfigureAwait(false) is { } global) Add(global, false);
         if (await GetAsync($"https://api.betterttv.net/3/cached/users/twitch/{Uri.EscapeDataString(id)}", ct).ConfigureAwait(false) is { } user)
         {
-            if (user.TryGetProperty("channelEmotes", out var ch)) Add(ch);
-            if (user.TryGetProperty("sharedEmotes", out var sh)) Add(sh);
+            if (user.TryGetProperty("channelEmotes", out var ch)) Add(ch, true);
+            if (user.TryGetProperty("sharedEmotes", out var sh)) Add(sh, true);
         }
         return d;
     }
 
-    async Task<Dictionary<string, string>> LoadFfzAsync(string id, CancellationToken ct)
+    async Task<Dictionary<string, string>> LoadFfzAsync(string id, HashSet<string> channel, CancellationToken ct)
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        void AddSets(JsonElement root, IEnumerable<string>? only)
+        void AddSets(JsonElement root, IEnumerable<string>? only, bool own = false)
         {
             if (!root.TryGetProperty("sets", out var sets) || sets.ValueKind != JsonValueKind.Object) return;
             var keep = only?.ToHashSet();
@@ -441,6 +503,7 @@ public sealed class ChatLook
                     if (!e.TryGetProperty("name", out var name) || name.GetString() is not { Length: > 0 } n) continue;
                     if (!e.TryGetProperty("urls", out var urls) || !urls.TryGetProperty("1", out var u1) || u1.GetString() is not { Length: > 0 } url) continue;
                     d[n] = url.StartsWith("//") ? "https:" + url : url;
+                    if (own) channel.Add(n);
                 }
             }
         }
@@ -450,14 +513,14 @@ public sealed class ChatLook
                 ? ds.EnumerateArray().Select(x => x.ToString()).ToList() : null;
             AddSets(global, defaults);
         }
-        if (await GetAsync($"https://api.frankerfacez.com/v1/room/id/{Uri.EscapeDataString(id)}", ct).ConfigureAwait(false) is { } room) AddSets(room, null);
+        if (await GetAsync($"https://api.frankerfacez.com/v1/room/id/{Uri.EscapeDataString(id)}", ct).ConfigureAwait(false) is { } room) AddSets(room, null, own: true);
         return d;
     }
 
-    async Task<Dictionary<string, string>> LoadSevenTvAsync(string id, CancellationToken ct)
+    async Task<Dictionary<string, string>> LoadSevenTvAsync(string id, HashSet<string> channel, CancellationToken ct)
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        void Add(JsonElement set)
+        void Add(JsonElement set, bool own)
         {
             if (!set.TryGetProperty("emotes", out var list) || list.ValueKind != JsonValueKind.Array) return;
             foreach (var e in list.EnumerateArray())
@@ -474,11 +537,12 @@ public sealed class ChatLook
                     file = names.FirstOrDefault(x => x == "1x.png") ?? names.FirstOrDefault(x => x == "1x.gif") ?? names.FirstOrDefault(x => x.StartsWith("1x.")) ?? file;
                 }
                 d[n] = $"{baseUrl}/{file}";
+                if (own) channel.Add(n);
             }
         }
-        if (await GetAsync("https://7tv.io/v3/emote-sets/global", ct, missingIsEmpty: false).ConfigureAwait(false) is { } global) Add(global);
+        if (await GetAsync("https://7tv.io/v3/emote-sets/global", ct, missingIsEmpty: false).ConfigureAwait(false) is { } global) Add(global, false);
         if (await GetAsync($"https://7tv.io/v3/users/twitch/{Uri.EscapeDataString(id)}", ct).ConfigureAwait(false) is { } user
-            && user.TryGetProperty("emote_set", out var set) && set.ValueKind == JsonValueKind.Object) Add(set);
+            && user.TryGetProperty("emote_set", out var set) && set.ValueKind == JsonValueKind.Object) Add(set, true);
         return d;
     }
 

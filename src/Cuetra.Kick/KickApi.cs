@@ -94,6 +94,30 @@ public sealed class KickApi
         }
     }
 
+    /// <summary>
+    /// The emotes a channel's chat can use, as kick.com lists them: the channel's own set (flagged
+    /// as channel emotes), then Kick's global and emoji sets.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Code, string Url, bool Channel)>> EmotesAsync(string channel, CancellationToken ct)
+    {
+        var slug = Slug(channel);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{_site}/emotes/{Uri.EscapeDataString(slug)}");
+        Browser(request);
+        using var doc = await SendAsync(request, $"load the emotes of {slug}", ct).ConfigureAwait(false);
+        var list = new List<(string, string, bool)>();
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
+        foreach (var set in doc.RootElement.EnumerateArray())
+        {
+            if (!set.TryGetProperty("emotes", out var emotes) || emotes.ValueKind != JsonValueKind.Array) continue;
+            // The channel's own set names the channel; Kick's shared sets are called Global and Emojis.
+            var own = string.Equals(Str(set, "slug"), slug, StringComparison.OrdinalIgnoreCase);
+            foreach (var e in emotes.EnumerateArray())
+                if (Str(e, "id") is { Length: > 0 } id && Str(e, "name") is { Length: > 0 } name)
+                    list.Add((name, $"https://files.kick.com/emotes/{id}/fullsize", own));
+        }
+        return list;
+    }
+
     /// <summary>The signed-in account and its channel.</summary>
     public async Task<KickMe> MeAsync(CancellationToken ct)
     {

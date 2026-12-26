@@ -305,7 +305,17 @@ public sealed class ChatSettingsViewModel : PageViewModel
     public bool RewardEvents { get => _x.RewardEvents; set => Change(x => x.RewardEvents = value); }
 
     // Look
+    public const string CuetraFont = "Cuetra's font";
+    /// <summary>Fonts for chat: Cuetra's own, then ones every Windows has.</summary>
+    public IReadOnlyList<string> Fonts { get; } = new[] { CuetraFont, "Segoe UI", "Arial", "Verdana", "Tahoma", "Calibri", "Georgia", "Consolas", "Comic Sans MS" };
+    public string Font
+    {
+        get => _x.Font.Length == 0 ? CuetraFont : _x.Font;
+        set => Change(x => x.Font = value is null || value == CuetraFont ? "" : value);
+    }
     public double TextSize { get => _x.TextSize; set => Change(x => x.TextSize = (int)Math.Round(value)); }
+    public bool AlternateRows { get => _x.AlternateRows; set => Change(x => x.AlternateRows = value); }
+    public bool NewestFirst { get => _x.NewestFirst; set => Change(x => x.NewestFirst = value); }
     public bool SpacingCompact { get => _x.Spacing == "compact"; set { if (value) Change(x => x.Spacing = "compact"); } }
     public bool SpacingComfortable { get => _x.Spacing == "comfortable"; set { if (value) Change(x => x.Spacing = "comfortable"); } }
     public bool SpacingRoomy { get => _x.Spacing == "roomy"; set { if (value) Change(x => x.Spacing = "roomy"); } }
@@ -420,7 +430,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
         {
             nameof(EventCount), nameof(OverlayMax), nameof(OverlayFade), nameof(OverlaySize), nameof(OverlayBadges), nameof(OverlayPlatform), nameof(OverlayBackground), nameof(OverlayEvents),
             nameof(OverlayFadeText), nameof(OverlayPreviewSize), nameof(DimBots), nameof(SubEvents), nameof(RaidEvents), nameof(MoneyEvents), nameof(FollowEvents), nameof(MembershipEvents), nameof(RewardEvents),
-            nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
+            nameof(Font), nameof(AlternateRows), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),

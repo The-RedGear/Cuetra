@@ -330,6 +330,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
         {
             try { await Api.LoadBadgesAsync(_host.Look, roomId, CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _host.Activity.Warn("chat", $"Twitch badge pictures could not be loaded, so chat draws plain badges: {ex.Message}"); }
+            try { await Api.LoadEmotesAsync(_host.Look, roomId, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { _host.Activity.Warn("chat", $"Twitch emotes could not be loaded for the emote list, so only ones seen in chat can be picked: {ex.Message}"); }
         }
         if (_host.Look.LoadedFor != roomId) await _host.Look.LoadExtensionsAsync(roomId).ConfigureAwait(false);
     }

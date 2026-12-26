@@ -7,7 +7,8 @@ namespace Cuetra.Desktop.Views;
 
 /// <summary>
 /// Attached behavior: keeps a live list pinned to the newest item, unless the user has scrolled
-/// up to read. Usage: views:AutoScroll.Enabled="True" on a ListBox.
+/// away to read. Usage: views:AutoScroll.Enabled="True" on a ListBox. With NewestOnTop the newest
+/// item is the first one and the list sticks to the top instead.
 /// </summary>
 public static class AutoScroll
 {
@@ -29,6 +30,13 @@ public static class AutoScroll
     {
         if (e.NewValue is false && d.GetValue(HookProperty) is Hook hook && !hook.Settling) hook.ScrollToEnd();
     }
+
+    /// <summary>The newest item is at the top of the list (Newest at the top in Chat settings).</summary>
+    public static readonly DependencyProperty NewestOnTopProperty = DependencyProperty.RegisterAttached(
+        "NewestOnTop", typeof(bool), typeof(AutoScroll), new PropertyMetadata(false, (d, _) => (d.GetValue(HookProperty) as Hook)?.ScrollToEnd()));
+
+    public static bool GetNewestOnTop(DependencyObject d) => (bool)d.GetValue(NewestOnTopProperty);
+    public static void SetNewestOnTop(DependencyObject d, bool value) => d.SetValue(NewestOnTopProperty, value);
 
     static readonly DependencyProperty HookProperty = DependencyProperty.RegisterAttached(
         "Hook", typeof(Hook), typeof(AutoScroll), new PropertyMetadata(null));
@@ -63,7 +71,7 @@ public static class AutoScroll
         {
             // Only the reader's own scrolling counts; new lines growing the list do not.
             if (e.ExtentHeightChange != 0 && e.VerticalChange == 0) return;
-            var away = !IsNearBottom();
+            var away = !IsNearEnd();
             if (GetAway(list) == away) return;
             Settling = true;
             try { SetAway(list, away); } finally { Settling = false; }
@@ -79,19 +87,28 @@ public static class AutoScroll
 
         void OnChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
-            if (e.Action == NotifyCollectionChangedAction.Add && !GetAway(list) && IsNearBottom()) ScrollToEnd();
-            else if (e.Action == NotifyCollectionChangedAction.Reset) { ScrollToEnd(); }
+            if (e.Action == NotifyCollectionChangedAction.Add && GetNewestOnTop(list) && GetAway(list) && e.NewStartingIndex == 0 && _viewer is { CanContentScroll: true } sv)
+            {
+                // Reading further down: the new line pushes in above, so move with it and the text holds still.
+                Settling = true;
+                try { sv.ScrollToVerticalOffset(sv.VerticalOffset + (e.NewItems?.Count ?? 1)); } finally { Settling = false; }
+            }
+            else if (e.Action == NotifyCollectionChangedAction.Add && !GetAway(list) && IsNearEnd()) ScrollToEnd();
+            else if (e.Action == NotifyCollectionChangedAction.Reset) ScrollToEnd();
         }
 
-        bool IsNearBottom()
+        bool IsNearEnd()
         {
             var sv = Find(list);
-            return sv is null || sv.VerticalOffset >= sv.ScrollableHeight - 2;
+            if (sv is null) return true;
+            return GetNewestOnTop(list) ? sv.VerticalOffset <= 1 : sv.VerticalOffset >= sv.ScrollableHeight - 2;
         }
 
         public void ScrollToEnd()
         {
-            if (list.Items.Count > 0) list.ScrollIntoView(list.Items[list.Items.Count - 1]);
+            if (list.Items.Count == 0) return;
+            if (GetNewestOnTop(list)) { list.ScrollIntoView(list.Items[0]); Find(list)?.ScrollToTop(); }
+            else list.ScrollIntoView(list.Items[list.Items.Count - 1]);
         }
 
         static ScrollViewer? Find(DependencyObject d)

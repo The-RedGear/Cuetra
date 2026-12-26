@@ -263,3 +263,12 @@ public sealed class PlatformLogoConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>An emote's https address to its picture, from the same cache chat uses.</summary>
+public sealed class EmotePictureConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string url ? Views.ChatInlines.Picture(url) : null;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}

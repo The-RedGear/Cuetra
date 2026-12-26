@@ -106,8 +106,18 @@ public class ChatLookTests
         look.SetBadge("twitch", "moderator", "1", "https://img/mod", "Moderator");
         var badges = look.BadgesFor(Msg("hi", badges: new[] { new ChatBadge("moderator"), new ChatBadge("subscriber", "12", "Subscriber, 14 months") }));
         Assert.Equal("https://img/mod", badges[0].ImageUrl);
-        Assert.Null(badges[1].ImageUrl);
+        // Not loaded yet: Twitch's own standard sub badge, from its picture server.
+        Assert.Equal("https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2", badges[1].ImageUrl);
         Assert.Equal("Subscriber, 14 months", badges[1].Title);
+        // The channel's own sub badges: 14 months shows the 12 month art, a tier 3 badge stays in tier 3.
+        look.SetBadge("twitch", "subscriber", "0", "https://img/sub0");
+        look.SetBadge("twitch", "subscriber", "12", "https://img/sub12");
+        look.SetBadge("twitch", "subscriber", "18", "https://img/sub18");
+        look.SetBadge("twitch", "subscriber", "3000", "https://img/t3");
+        Assert.Equal("https://img/sub12", look.BadgesFor(Msg("hi", badges: new[] { new ChatBadge("subscriber", "14") }))[0].ImageUrl);
+        Assert.Equal("https://img/t3", look.BadgesFor(Msg("hi", badges: new[] { new ChatBadge("subscriber", "3006") }))[0].ImageUrl);
+        // A badge Twitch has no standard picture for, never loaded: no picture, the glyph tile draws instead.
+        Assert.Null(look.BadgesFor(Msg("hi", badges: new[] { new ChatBadge("glhf-pledge") }))[0].ImageUrl);
         // No badge list (simulated chat): roles are drawn as badges.
         Assert.Equal(new[] { "VIP" }, look.BadgesFor(Msg("hi", roles: "vip")).Select(b => b.Title));
         look.Save(new ChatLookSettings { Badges = false });

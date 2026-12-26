@@ -636,6 +636,28 @@ public sealed class TwitchApi : ITwitchRewards
         return count;
     }
 
+    /// <summary>
+    /// The channel's own emotes (subs, bits, follower) and Twitch's global ones, for the emote panel
+    /// and :name in the Chat window. Any signed-in account can read them.
+    /// </summary>
+    public async Task<int> LoadEmotesAsync(global::Cuetra.Core.Chat.ChatLook look, string broadcasterId, CancellationToken ct)
+    {
+        var list = new List<(string, string, bool)>();
+        foreach (var (path, own) in new[] { ("chat/emotes/global", false), ($"chat/emotes?broadcaster_id={Uri.EscapeDataString(broadcasterId)}", true) })
+        {
+            var root = await Send(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+            foreach (var e in Items(root))
+            {
+                var name = e.TryGetProperty("name", out var n) ? n.GetString() : null;
+                var id = e.TryGetProperty("id", out var i) ? i.GetString() : null;
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(id)) continue;
+                list.Add((name, $"https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0", own));
+            }
+        }
+        look.SetPlatformEmotes(TwitchChatConnection.PlatformName, list);
+        return list.Count;
+    }
+
     /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>
     Task<JsonElement> Send(HttpMethod method, string path, object? body, CancellationToken ct, bool missingIsGone = false) => SendAs(_account, method, path, body, ct, missingIsGone);
 
