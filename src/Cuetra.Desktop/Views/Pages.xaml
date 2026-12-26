@@ -4647,87 +4647,318 @@
         </Border>
     </DataTemplate>
 
+    <!-- One step setting: its name with ? and {x}, then the box, list, slider or switch for it. -->
+    <DataTemplate x:Key="StepFieldCell">
+        <StackPanel Margin="0,0,0,12" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <DockPanel Margin="0,0,0,4" MinHeight="22">
+                <!-- Characters used, for settings with a limit like a chat message. -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CounterText}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"
+                           Visibility="{Binding HasCounter, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding OverLimit}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <!-- {x}: this switch or list takes a %variable% instead, filled in when the recipe runs. -->
+                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="10,0,0,0"
+                              ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+                              Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center"
+                          Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <ToggleButton DockPanel.Dock="Left" Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="7,0,0,0"
+                              HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
+                              Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
+                <Border />
+            </DockPanel>
+            <DockPanel Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}">
+                <Button DockPanel.Dock="Right" Content="Browse" Command="{Binding Browse}" Margin="8,0,0,0" Padding="12,0" MinHeight="34"
+                        Visibility="{Binding HasBrowse, Converter={StaticResource BoolToVisible}}" />
+                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="{Binding Label}" />
+            </DockPanel>
+            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding SegmentLabels}" SelectedIndex="{Binding SegmentIndex}"
+                     HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                     Visibility="{Binding IsSegmented, Converter={StaticResource BoolToVisible}}" />
+            <DockPanel Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
+                <!-- The slider covers the usual range; the box takes any allowed number, even past the slider's end. -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding SliderUnitText}" Style="{StaticResource Muted}" MinWidth="0" Margin="8,0,0,0" VerticalAlignment="Center" />
+                <TextBox DockPanel.Dock="Right" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="12,0,0,0" TextAlignment="Right"
+                         AutomationProperties.Name="{Binding Label}" />
+                <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" TickFrequency="{Binding SliderStep}" IsSnapToTickEnabled="True"
+                        SmallChange="{Binding SliderStep}" LargeChange="{Binding SliderStep}" Value="{Binding SliderValue}" VerticalAlignment="Center"
+                        AutomationProperties.Name="{Binding Label}" />
+            </DockPanel>
+            <TextBlock Text="{Binding RangeProblem}" Visibility="{Binding RangeProblem, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,4,0,0" />
+            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
+                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                     Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />
+            <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding PickedChoice}" Style="{StaticResource SearchCombo}"
+                      views:ComboSearch.Show="{Binding ManyChoices}" AutomationProperties.Name="{Binding Label}"
+                      Visibility="{Binding IsPickList, Converter={StaticResource BoolToVisible}}" />
+            <DockPanel Margin="0,4,0,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding EditText}" Command="{Binding Edit}" FontSize="12"
+                        Visibility="{Binding EditText, Converter={StaticResource NullToCollapsed}}" />
+                <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpInline, Converter={StaticResource BoolToVisible}}"
+                           Style="{StaticResource OptionText}" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Step settings as rows: two short ones side by side, or one across. -->
+    <DataTemplate DataType="{x:Type vm:FieldPairRow}">
+        <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource StepFieldCell}" Focusable="False" Margin="0,0,-14,0"
+                      Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemContainerStyle>
+                <Style TargetType="ContentPresenter">
+                    <Setter Property="Margin" Value="0,0,14,0" />
+                </Style>
+            </ItemsControl.ItemContainerStyle>
+        </ItemsControl>
+    </DataTemplate>
+
+    <!-- A small heading where a step's settings start a part of their own, like Sound. -->
+    <DataTemplate DataType="{x:Type vm:FieldSectionRow}">
+        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,6" Margin="0,2,0,0"
+                Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource Muted}" FontSize="11.5" FontWeight="SemiBold" />
+        </Border>
+    </DataTemplate>
+
+    <!-- Name, slider and number on one line. With {x} on, the slider becomes a box for a %variable%. -->
+    <DataTemplate DataType="{x:Type vm:FieldSliderRow}">
+        <StackPanel DataContext="{Binding Field}" Margin="0,0,0,8" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="140" ToolTip="{Binding Label}" />
+                    <ToggleButton Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="6,0,0,0"
+                                  AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
+                                  Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
+                </StackPanel>
+                <DockPanel Grid.Column="1" Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding SliderUnitText}" Style="{StaticResource Muted}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBox DockPanel.Dock="Right" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="64" Margin="12,0,0,0" TextAlignment="Right" MinHeight="30"
+                             AutomationProperties.Name="{Binding Label}" />
+                    <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" TickFrequency="{Binding SliderStep}" IsSnapToTickEnabled="True"
+                            SmallChange="{Binding SliderStep}" LargeChange="{Binding SliderStep}" Value="{Binding SliderValue}" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Label}" />
+                </DockPanel>
+                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="30" AutomationProperties.Name="{Binding Label}"
+                         Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}" />
+                <ToggleButton Grid.Column="2" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="10,0,0,0" VerticalAlignment="Center"
+                              ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+                              Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
+            </Grid>
+            <TextBlock Text="{Binding RangeProblem}" Visibility="{Binding RangeProblem, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="170,4,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Switches side by side as chips. With {x} on, a chip holds a box for a %variable% instead. -->
+    <DataTemplate DataType="{x:Type vm:FieldChipRow}">
+        <ItemsControl ItemsSource="{Binding Fields}" Focusable="False" Margin="0,2,0,8" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="17"
+                            Padding="6,3,8,3" Margin="0,0,8,8" MinHeight="34" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox IsChecked="{Binding BoolValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"
+                                      Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="13" />
+                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="130" MinHeight="26" Margin="8,0,0,0" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{Binding Label}" Visibility="{Binding UseVariable, Converter={StaticResource BoolToVisible}}" />
+                            <ToggleButton Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="7,0,0,0" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
+                                          Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
+                            <ToggleButton Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                          ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+                                          Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </DataTemplate>
+
+    <!-- In the step editor's title bar: the weight (only in a random group or recipe) and On. -->
+    <DataTemplate DataType="{x:Type vm:StepHeader}">
+        <StackPanel Orientation="Horizontal" DataContext="{Binding Dialog}" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" Visibility="{Binding ShowWeight, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Weight" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox Width="44" MinHeight="28" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Right" AutomationProperties.Name="Random weight" />
+                <ToggleButton Style="{StaticResource HelpButton}" Margin="6,0,0,0" Width="16" Height="16" VerticalAlignment="Center"
+                              Tag="This step is in a random group or recipe. Weight 2 is twice as likely to be picked as weight 1." />
+            </StackPanel>
+            <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="On" ToolTip="Off: the recipe skips this step" />
+            <TextBlock Text="On" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,4,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- One variable in the panel: a flat line that lights up on hover. -->
+    <Style x:Key="VariableRow" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The Variables panel, slid out on the right of a recipe window. -->
+    <DataTemplate DataType="{x:Type vm:VariablesPanel}">
+        <Border Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1,0,0,0">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="16,12,10,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="10" Width="28" Height="28" Command="{Binding Close}" ToolTip="Close" />
+                    <TextBlock Text="Variables" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Tag="Click one to put it where the cursor is. Right-click to copy. Values come from this recipe's last run; e.g. marks an example." />
+                </DockPanel>
+                <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Search name, platform or meaning" Margin="14,0,14,8" MinHeight="32"
+                         Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" AutomationProperties.Name="Search variables" />
+                <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" Margin="12,0,10,4" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Show">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd" CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Padding="9,2" Margin="0,0,5,5">
+                                            <TextBlock x:Name="T" Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="T" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                <Setter TargetName="T" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="16,8">
+                    <TextBlock TextWrapping="Wrap" FontSize="12">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                <Setter Property="Text" Value="{Binding Note}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Note}" Value="{x:Null}">
+                                        <Setter Property="Text" Value="Click one to add it where the cursor is." />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+                <Grid>
+                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" Margin="16,12" TextWrapping="Wrap"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False" Margin="0,0,0,8">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <DockPanel Margin="16,10,14,4">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Muted}" FontSize="11.5" FontWeight="SemiBold" />
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Command="{Binding Pick}" Style="{StaticResource VariableRow}" Padding="16,6,14,7"
+                                                            views:RowMenu.Enabled="True" AutomationProperties.Name="{Binding Usage}" ToolTip="{Binding Description}">
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding ValueText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                                                           Foreground="{DynamicResource MutedBrush}" MaxWidth="110" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding Usage}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}"
+                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <Border CornerRadius="7" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                                        Padding="6,0" Margin="7,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                                    <TextBlock Text="{Binding PlatformText}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" />
+                                                                </Border>
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                            <Border CornerRadius="5" Padding="7,3" Margin="0,5,0,0" BorderThickness="1"
+                                                                    Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding NoteIsGood}" Value="True">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding Note}" FontSize="11.5" TextWrapping="Wrap" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- Add or edit a step: one field per setting, picked from the step catalog. -->
     <DataTemplate DataType="{x:Type vm:StepEditorDialog}">
         <StackPanel>
-            <DockPanel Margin="0,0,0,14">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Enabled" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Enabled" />
-                </StackPanel>
-                <TextBlock Text="Random weight" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBox Width="64" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Random weight" />
-                <ToggleButton Style="{StaticResource HelpButton}" Margin="8,0,0,0" Width="18" Height="18" HorizontalAlignment="Left"
-                              Tag="In a random recipe, weight 2 is twice as likely as weight 1." />
-            </DockPanel>
-            <ItemsControl ItemsSource="{Binding Fields}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,0,0,10" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
-                            <DockPanel Margin="0,0,0,4" MinHeight="22">
-                                <!-- Characters used, for settings with a limit like a chat message. -->
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding CounterText}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"
-                                           Visibility="{Binding HasCounter, Converter={StaticResource BoolToVisible}}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding OverLimit}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <!-- {x}: this switch or list takes a %variable% instead, filled in when the recipe runs. -->
-                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="10,0,0,0"
-                                              ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
-                                              Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
-                                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center"
-                                          Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                                <ToggleButton DockPanel.Dock="Left" Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="7,0,0,0"
-                                              HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
-                                              Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
-                                <Border />
-                            </DockPanel>
-                            <DockPanel Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}">
-                                <Button DockPanel.Dock="Right" Content="Browse" Command="{Binding Browse}" Margin="8,0,0,0" Padding="12,0" MinHeight="34"
-                                        Visibility="{Binding HasBrowse, Converter={StaticResource BoolToVisible}}" />
-                                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="{Binding Label}" />
-                            </DockPanel>
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding SegmentLabels}" SelectedIndex="{Binding SegmentIndex}"
-                                     HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
-                                     Visibility="{Binding IsSegmented, Converter={StaticResource BoolToVisible}}" />
-                            <DockPanel Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
-                                <!-- The slider covers the usual range; the box takes any allowed number, even past the slider's end. -->
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding SliderUnitText}" Style="{StaticResource Muted}" MinWidth="0" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                <TextBox DockPanel.Dock="Right" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="12,0,0,0" TextAlignment="Right"
-                                         AutomationProperties.Name="{Binding Label}" />
-                                <Slider Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" TickFrequency="{Binding SliderStep}" IsSnapToTickEnabled="True"
-                                        SmallChange="{Binding SliderStep}" LargeChange="{Binding SliderStep}" Value="{Binding SliderValue}" VerticalAlignment="Center"
-                                        AutomationProperties.Name="{Binding Label}" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding RangeProblem}" Visibility="{Binding RangeProblem, Converter={StaticResource NullToCollapsed}}"
-                                       Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,4,0,0" />
-                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
-                                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
-                                     Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />
-                            <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
-                            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding PickedChoice}" Style="{StaticResource SearchCombo}"
-                                      views:ComboSearch.Show="{Binding ManyChoices}" AutomationProperties.Name="{Binding Label}"
-                                      Visibility="{Binding IsPickList, Converter={StaticResource BoolToVisible}}" />
-                            <DockPanel Margin="0,4,0,0">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding EditText}" Command="{Binding Edit}" FontSize="12"
-                                        Visibility="{Binding EditText, Converter={StaticResource NullToCollapsed}}" />
-                                <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpInline, Converter={StaticResource BoolToVisible}}"
-                                           Style="{StaticResource OptionText}" />
-                            </DockPanel>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" />
             <TextBlock Text="{Binding SetsText}" Visibility="{Binding SetsText, Converter={StaticResource NullToCollapsed}}"
                        Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,4" />
             <StackPanel Visibility="{Binding HasOthers, Converter={StaticResource BoolToVisible}}">
@@ -4736,10 +4967,6 @@
                     <TextBlock Text="Other settings" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                 </DockPanel>
                 <ContentPresenter Content="{Binding Others}" ContentTemplate="{StaticResource ArgRows}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <TextBlock Text="Variables" Style="{StaticResource OptionText}" VerticalAlignment="Center" />
-                <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" Tag="{Binding VariablesHint}" />
             </StackPanel>
         </StackPanel>
     </DataTemplate>

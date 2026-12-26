@@ -183,6 +183,8 @@ static class DarkTitleBar
 /// </summary>
 sealed class DialogWindow : Window
 {
+    const double PanelWidth = 360;
+
     public DialogWindow(DialogViewModel dialog)
     {
         Title = dialog.Title;
@@ -233,6 +235,14 @@ sealed class DialogWindow : Window
             header.Children.Add(new Border());
         }
         else header.Children.Add(title);
+        if (dialog.HeaderExtra is { } extra)
+        {
+            // Small controls beside the title, like a step's weight and On switch.
+            var extras = new ContentPresenter { Content = extra, Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(extras, true);
+            DockPanel.SetDock(extras, Dock.Right);
+            header.Children.Insert(1, extras);
+        }
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
 
@@ -248,6 +258,13 @@ sealed class DialogWindow : Window
         buttons.Children.Add(ok);
         DockPanel.SetDock(buttons, Dock.Right);
         footerRow.Children.Add(buttons);
+        if (dialog.Variables is { } vars)
+        {
+            var open = new Button { Content = "{x}  Variables", Command = vars.Toggle, MinWidth = 90, ToolTip = "Every variable you can use here (Ctrl+Shift+V)" };
+            DockPanel.SetDock(open, Dock.Left);
+            footerRow.Children.Add(open);
+            InputBindings.Add(new System.Windows.Input.KeyBinding(vars.Toggle, System.Windows.Input.Key.V, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
+        }
         if (dialog.OtherText is { } otherText)
         {
             // The third choice stands apart on the left, so it is not hit by mistake.
@@ -274,7 +291,41 @@ sealed class DialogWindow : Window
             // Room between the contents and the scroll bar.
             Content = new ContentControl { Content = dialog, Focusable = false, Margin = new Thickness(0, 0, 14, 0) },
         };
-        root.Children.Add(body);
+        if (dialog.Variables is { } panelVm)
+        {
+            // The Variables panel slides out on the right; the window grows to make room for it.
+            var split = new Grid();
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            split.Children.Add(body);
+            var panel = new ContentPresenter { Content = panelVm, Width = PanelWidth, Visibility = Visibility.Collapsed };
+            Grid.SetColumn(panel, 1);
+            split.Children.Add(panel);
+            root.Children.Add(split);
+            System.Windows.Controls.TextBox? last = null;
+            body.GotKeyboardFocus += (_, e) => { if (e.NewFocus is System.Windows.Controls.TextBox { IsReadOnly: false } box) last = box; };
+            panelVm.InsertAtCursor = text =>
+            {
+                if (last is not { IsVisible: true } box) return false;
+                var at = box.SelectionStart;
+                box.SelectedText = text;
+                box.Focus();
+                box.CaretIndex = at + text.Length;
+                return true;
+            };
+            void Show()
+            {
+                var on = panelVm.IsOpen;
+                if ((panel.Visibility == Visibility.Visible) == on) return;
+                panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                Width += on ? PanelWidth : -PanelWidth;
+                var area = SystemParameters.WorkArea;
+                if (on && Left + Width > area.Right) Left = Math.Max(area.Left, area.Right - Width);
+            }
+            panelVm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VariablesPanel.IsOpen)) Show(); };
+            Loaded += (_, _) => Show();
+        }
+        else root.Children.Add(body);
         Content = root;
 
         // Opening a section (Import icon, the color picker) makes the window taller. Keep it on the

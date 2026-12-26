@@ -26,6 +26,8 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     public bool Segmented { get; init; }
     /// <summary>"file" or "folder": a Browse button beside the box.</summary>
     public string? Browse { get; init; }
+    /// <summary>A small heading above this setting in the step editor, like Sound, so a long step reads in parts.</summary>
+    public string? Section { get; init; }
 }
 
 public enum StepChildren { None, ThenElse, Inside }
@@ -634,7 +636,10 @@ public static class Catalog
         }, StepChildren.ThenElse),
         new("loop.break", "Logic", "Break loop", "Leaves the nearest While, Repeat or For each and carries on after it.", Array.Empty<ArgSpec>()),
         new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),
-        new("group", "Logic", "Group", "Keeps a few steps together so you can fold or turn them off as one.", Array.Empty<ArgSpec>(), StepChildren.Inside),
+        new("group", "Logic", "Group", "Keeps a few steps together so you can fold or turn them off as one. With Random on, it runs one of its steps instead, picked by weight.", new ArgSpec[]
+        {
+            new("random", "Random", ArgKind.Bool, Default: "false", Help: "Runs one step inside, picked at random. Right-click a step inside to set its weight."),
+        }, StepChildren.Inside),
         new("set", "Variables", "Set run variable", "Sets %name% for the rest of this run.", new ArgSpec[]
         {
             new("name", "Name", ArgKind.Text, true, "Without percent signs, like greeting."),

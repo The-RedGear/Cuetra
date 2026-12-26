@@ -134,8 +134,9 @@ static class UiAudit
                 var speak = new Step { Kind = "tts.speak" };
                 speak.Args["text"] = "%rawinput%";
                 var none = Array.Empty<string>();
-                var step = new DialogWindow(new StepEditorDialog(Catalog.Step("tts.speak"), speak, new EditorChoices(none, none, none), session.Host.Steps, isNew: true, ui))
-                    { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                var speakDialog = new StepEditorDialog(Catalog.Step("tts.speak"), speak, new EditorChoices(none, none, none), session.Host.Steps, isNew: true, ui)
+                    { Variables = new VariablesPanel(session.Host, session.Host.Runtime.Find("hello"), ui) };
+                var step = new DialogWindow(speakDialog) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
                 step.Show();
                 await Settle();
                 foreach (var f in Check(step, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
@@ -151,6 +152,14 @@ static class UiAudit
                         SaveElement(card, Path.Combine(folder, $"{theme} {Safe(name)} help {i + 1}.png"));
                     b.IsChecked = false;
                 }
+                // The Variables panel slid out, searched the way a streamer would.
+                speakDialog.Variables!.IsOpen = true;
+                await Settle();
+                foreach (var f in Check(step, name + " variables").Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name} variables: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(step, Path.Combine(folder, $"{theme} {Safe(name)} variables.png"));
+                speakDialog.Variables.Search = "user";
+                await Settle();
+                SaveWhole(step, Path.Combine(folder, $"{theme} {Safe(name)} variables search.png"));
                 step.Close();
 
                 // The step search, one line a step.

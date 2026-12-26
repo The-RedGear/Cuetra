@@ -212,16 +212,36 @@ sealed class IfStep : IStepHandler
     }
 }
 
-/// <summary>group: runs its Steps. Useful to disable several steps at once.</summary>
-sealed class GroupStep : IStepHandler
+/// <summary>
+/// group: runs its Steps. Useful to turn several steps off at once. With random on, it runs one of
+/// them instead, picked by weight.
+/// </summary>
+public sealed class GroupStep : IStepHandler
 {
+    public const string RandomArg = "random";
+
     public string Kind => "group";
     public string Summary => "Group steps together";
     // An empty group is allowed (it does nothing), so it can be added first and filled afterwards.
-    public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+    public IEnumerable<string> Validate(Step step)
+    {
+        if (step.Arg(RandomArg) is { Length: > 0 } r && !r.Contains('%') && !bool.TryParse(r, out _))
+            yield return $"Random should be true or false, not \"{r}\".";
+    }
 
-    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) =>
-        step.Steps is null ? Task.FromResult(StepOutcome.Continue) : ctx.Runtime.ExecuteStepsAsync(step.Steps, ctx);
+    public static bool IsRandom(Step step) => string.Equals(step.Arg(RandomArg)?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        if (step.Steps is null) return Task.FromResult(StepOutcome.Continue);
+        var random = ctx.OptionalArg(step, RandomArg)?.Trim();
+        if (!string.Equals(random, "true", StringComparison.OrdinalIgnoreCase)) return ctx.Runtime.ExecuteStepsAsync(step.Steps, ctx);
+        var on = step.Steps.Where(s => s.Enabled).ToList();
+        if (on.Count == 0) return Task.FromResult(StepOutcome.Continue);
+        var pick = ctx.Runtime.PickWeighted(on);
+        ctx.Runtime.Activity.Info("recipe", $"{ctx.Recipe.Name}: group picked step {pick + 1} of {on.Count} at random ({on[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
+        return ctx.Runtime.ExecuteStepsAsync(new[] { on[pick] }, ctx);
+    }
 }
 
 /// <summary>stop: ends the run here. Not an error.</summary>

@@ -510,9 +510,20 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             MenuEntry.Do("Edit...", () => EditStep(item), Glyphs.Edit),
             MenuEntry.Check("Enabled", step.Enabled, () => ChangeSelected(_ => step.Enabled = !step.Enabled)),
+        };
+        // A group can pick one of its steps at random; a step in a random group or recipe gets a weight.
+        if (step.Kind == "group")
+            list.Add(MenuEntry.Check("Random", GroupStep.IsRandom(step), () => ChangeSelected(_ =>
+            {
+                if (GroupStep.IsRandom(step)) step.Args.Remove(GroupStep.RandomArg); else step.Args[GroupStep.RandomArg] = "true";
+            })));
+        if (Selected is { } open && InRandomList(open.Recipe, item.Parent))
+            list.Add(MenuEntry.Do($"Weight ({step.Weight})...", () => AskWeight(step)));
+        list.AddRange(new[]
+        {
             MenuEntry.Separator,
             MenuEntry.Sub("Add after", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, item.Parent.IndexOf(step) + 1))),
-        };
+        });
         var kids = Catalog.Step(step.Kind)?.Children;
         if (kids == StepChildren.ThenElse)
         {
@@ -532,6 +543,36 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Do("Delete", () => DeleteStep(item), Glyphs.Delete),
         });
         return list;
+    }
+
+    /// <summary>True when this list runs one step at random: the recipe's own steps with Random on, or a group with Random on.</summary>
+    internal static bool InRandomList(Recipe recipe, List<Step> parent)
+    {
+        if (recipe.Random && (ReferenceEquals(parent, recipe.Steps) || (recipe.States?.Any(s => ReferenceEquals(s.Steps, parent)) ?? false))) return true;
+        var roots = new[] { recipe.Steps }.Concat(recipe.States?.Select(s => s.Steps) ?? Enumerable.Empty<List<Step>>());
+        return roots.Select(Owner).FirstOrDefault(g => g is not null) is { } group && GroupStep.IsRandom(group);
+
+        Step? Owner(List<Step>? steps)
+        {
+            foreach (var s in steps ?? new List<Step>())
+            {
+                if (ReferenceEquals(s.Steps, parent)) return s;
+                if ((Owner(s.Steps) ?? Owner(s.Then) ?? Owner(s.Else)) is { } found) return found;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>The Variables panel for a window about the open recipe.</summary>
+    VariablesPanel Panel() => new(_s.Host, Selected?.Recipe, _ui);
+
+    void AskWeight(Step step)
+    {
+        static bool Read(string text, out int w) => int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out w) && w >= 1;
+        var ask = new PromptDialog("Weight", "How likely this step is picked. Weight 2 is twice as likely as weight 1.", step.Weight.ToString(CultureInfo.InvariantCulture), "Save",
+            t => Read(t, out _) ? null : "Use a whole number from 1 up.");
+        _ui.ShowDialog(ask);
+        if (ask.Accepted && Read(ask.Text, out var weight)) ChangeSelected(_ => step.Weight = weight);
     }
 
     /// <summary>Right-click on empty space in the Steps list.</summary>
@@ -589,9 +630,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             }
             return;
         }
-        if (info.Args.Count > 0)
+        // A group goes straight in too: its only setting, Random, is a right-click away.
+        if (info.Args.Count > 0 && info.Kind != "group")
         {
-            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound);
+            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound) { ShowWeight = Selected is { } r && InRandomList(r.Recipe, into), Variables = Panel() };
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             step = dialog.Result!;
@@ -615,7 +657,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
             return;
         }
-        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound);
+        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound) { ShowWeight = InRandomList(Selected.Recipe, item.Parent), Variables = Panel() };
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         if (item.IsFailed) _s.Host.Runtime.ClearFailure(Selected.Id);
@@ -726,7 +768,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         // Triggers that need nothing typed in (raid, sub, any event) go straight in.
         if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage or Hotkey.Type)
         {
-            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true);
+            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true) { Variables = Panel() };
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             trigger = dialog.Result!;
@@ -744,6 +786,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         var key = RecipeRuntime.CounterKey(Selected.Id, item.Trigger);
         var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false)
         {
+            Variables = Panel(),
             Reset = users => _s.Host.Runtime.Counters.Update(key + (users ? ":users" : ":total"), null, false)
         };
         _ui.ShowDialog(dialog);
@@ -837,7 +880,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     }
 
     /// <summary>Changes the selected recipe, saves it and reloads. If saving fails, the file on disk wins.</summary>
-    void ChangeSelected(Action<Recipe> change)
+    internal void ChangeSelected(Action<Recipe> change)
     {
         if (Selected is { } row) Change(row, change);
     }
@@ -1044,6 +1087,12 @@ public sealed class ArgRow : ObservableObject
     public string Value { get => _value; set => Set(ref _value, value); }
 }
 
+/// <summary>What the step editor puts in its title bar: the random weight and the On switch.</summary>
+public sealed class StepHeader(StepEditorDialog dialog)
+{
+    public StepEditorDialog Dialog { get; } = dialog;
+}
+
 public sealed class StepEditorDialog : DialogViewModel, IRowMenus
 {
     readonly StepInfo? _info;
@@ -1141,7 +1190,15 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     public override double Width => 560;
     public string Description => _info?.Description ?? $"{_original.Kind} is not a built-in step. Its settings are listed as they are in the file.";
     public override string? HelpTip => Description;
+    /// <summary>Only for a step in a random group or recipe; elsewhere the weight does nothing, so it stays out of sight.</summary>
+    public bool ShowWeight { get; init; }
     public IReadOnlyList<ArgField> Fields { get; }
+    /// <summary>The settings as the editor lays them out: pairs, sliders, chips and headings.</summary>
+    public IReadOnlyList<object> Rows => _rows ??= StepLayout.Rows(Fields);
+    IReadOnlyList<object>? _rows;
+    /// <summary>Weight and On sit in the title bar, beside the step's name.</summary>
+    public override object? HeaderExtra => _header ??= new StepHeader(this);
+    StepHeader? _header;
     public ObservableCollection<ArgRow> Others { get; } = new();
     public bool HasOthers => Others.Count > 0 || _info is null;
     public RelayCommand AddOther { get; }

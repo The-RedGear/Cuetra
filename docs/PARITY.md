@@ -48,7 +48,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Set Action Group State | Yes, `recipe.group.state` |
 | | Set Action State | Yes, `recipe.state` (saved, lasts after a restart) |
 | | Set Sub-Action State | Yes, `step.state` by step number, saved |
-| | Set Sub-Action Weight | Yes, `step.weight`, saved |
+| | Set Sub-Action Weight | Yes, `step.weight`, saved; right-click > Weight on a step in a random group or recipe |
 | Arguments | Set Argument | Yes, `set` |
 | Commands | Get Command Group State | Yes, `command.group.if` |
 | | Get Command State | Yes, `command.if` |

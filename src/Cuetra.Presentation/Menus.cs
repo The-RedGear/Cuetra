@@ -143,6 +143,12 @@ public abstract class DialogViewModel : ObservableObject
         Other = new RelayCommand(() => { OtherPicked = true; Close(false); });
     }
 
+    /// <summary>Small controls in the title bar, on the right before the close button. Null shows none.</summary>
+    public virtual object? HeaderExtra => null;
+
+    /// <summary>The slide-out list of variables, for windows that take %variables%. Null: no Variables button.</summary>
+    public VariablesPanel? Variables { get; set; }
+
     /// <summary>A third choice, shown on the left of the footer, like Quit without saving. Null hides it.</summary>
     public virtual string? OtherText => null;
     public RelayCommand Other { get; }

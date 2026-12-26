@@ -616,17 +616,24 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return await RunStepListAsync(recipe, recipe.Steps, ctx).ConfigureAwait(false);
     }
 
+    /// <summary>One of the steps at random, by weight: weight 2 is twice as likely as weight 1. Returns its index.</summary>
+    internal int PickWeighted(IReadOnlyList<Step> steps)
+    {
+        var total = steps.Sum(s => (long)Math.Max(1, s.Weight));
+        var rng = Rng;
+        long ticket;
+        lock (rng) ticket = total <= int.MaxValue ? rng.Next((int)total) : rng.NextInt64(total);
+        var pick = 0;
+        while ((ticket -= Math.Max(1, steps[pick].Weight)) >= 0) pick++;
+        return pick;
+    }
+
     async Task<StepOutcome> RunStepListAsync(Recipe recipe, List<Step> all, RunContext ctx)
     {
         var steps = all.Where(s => s.Enabled).ToList();
         if (recipe.Random && steps.Count > 0)
         {
-            var total = steps.Sum(s => (long)Math.Max(1, s.Weight));
-            var rng = Rng;
-            long ticket;
-            lock (rng) ticket = total <= int.MaxValue ? rng.Next((int)total) : rng.NextInt64(total);
-            var pick = 0;
-            while ((ticket -= Math.Max(1, steps[pick].Weight)) >= 0) pick++;
+            var pick = PickWeighted(steps);
             Activity.Info("recipe", $"{recipe.Name}: picked step {pick + 1} of {steps.Count} at random ({steps[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
             steps = new List<Step> { steps[pick] };
         }

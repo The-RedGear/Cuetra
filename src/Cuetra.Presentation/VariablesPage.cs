@@ -119,7 +119,10 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
             "A value for each viewer, like their own counter or favorite color. Cuetra picks the value for whoever started the recipe."),
     };
 
-    public IReadOnlyList<RunVariableInfo> RunVariables { get; } = new[]
+    public IReadOnlyList<RunVariableInfo> RunVariables => BuiltIns;
+
+    /// <summary>The run variables most recipes have, with a sample and what they mean. The Variables panel uses them too.</summary>
+    public static readonly IReadOnlyList<RunVariableInfo> BuiltIns = new[]
     {
         new RunVariableInfo("user", "Alice", "Display name of the viewer"),
         new RunVariableInfo("userName", "alice", "Their login, lowercase"),
