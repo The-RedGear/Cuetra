@@ -5854,9 +5854,8 @@
                     <TextBlock Text="Voice" Style="{StaticResource FieldLabel}" />
                     <ComboBox ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" DisplayMemberPath="Title" MinHeight="32" Margin="0,0,0,6" AutomationProperties.Name="Service"
                               Visibility="{Binding HasServices, Converter={StaticResource BoolToVisible}}" />
-                    <TextBox Style="{StaticResource SearchBox}" Text="{Binding VoiceSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search voices..." MinHeight="32" Margin="0,0,0,6"
-                             AutomationProperties.Name="Search voices" Visibility="{Binding ManyVoices, Converter={StaticResource BoolToVisible}}" />
-                    <ComboBox ItemsSource="{Binding ShownVoices}" SelectedItem="{Binding EngineVoice}" MinHeight="32" AutomationProperties.Name="Voice"
+                    <ComboBox ItemsSource="{Binding EngineVoices}" SelectedItem="{Binding EngineVoice}" MinHeight="32" AutomationProperties.Name="Voice"
+                              Style="{StaticResource SearchCombo}" views:ComboSearch.Show="{Binding ManyVoices}"
                               IsEnabled="{Binding HasEngineVoices}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>

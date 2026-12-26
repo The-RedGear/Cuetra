@@ -183,7 +183,7 @@ public class VoicePagesTests
     }
 
     [Fact]
-    public async Task The_voice_picker_shows_names_and_searches_a_long_list()
+    public async Task A_long_voice_list_gets_a_search_box_in_its_picker()
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
@@ -199,12 +199,8 @@ public class VoicePagesTests
         e.Engine = e.Engines.Single(x => x.Title == "ElevenLabs");
         Assert.True(e.ManyVoices);
         Assert.Equal("Adam", e.EngineVoice!.Name);   // sorted by name
-        e.VoiceSearch = "ge";
-        Assert.Equal(new[] { "Adam", "George" }, e.ShownVoices.Select(v => v.Name));   // the picked voice stays
-        e.EngineVoice = e.ShownVoices[1];
-        e.VoiceSearch = "";
-        Assert.Equal(10, e.ShownVoices.Count);
-        Assert.Equal("George", e.EngineVoice!.Name);
+        e.Engine = e.Engines.Single(x => x.Title == "Windows");
+        Assert.False(e.ManyVoices);   // a short list needs no search
     }
 
     [Fact]

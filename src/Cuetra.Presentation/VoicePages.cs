@@ -514,7 +514,6 @@ public sealed class VoiceEditorDialog : IconColorDialog
     readonly bool _isNew;
     string _name;
     EngineVoice? _engineVoice;
-    string _voiceSearch = "";
     EngineChoice? _engine;
     IReadOnlyList<EngineVoice> _engineVoices = Array.Empty<EngineVoice>();
     double _speed, _pitch, _volume;
@@ -571,23 +570,9 @@ public sealed class VoiceEditorDialog : IconColorDialog
         set { if (Set(ref _engine, value)) { LoadEngineVoices(null); Raise(nameof(HasPitch)); } }
     }
     public bool HasPitch => _engine?.Engine is not VoiceService s || s.HasPitch;
-    public IReadOnlyList<EngineVoice> EngineVoices { get => _engineVoices; private set { if (Set(ref _engineVoices, value)) { Raise(nameof(HasEngineVoices)); Raise(nameof(ManyVoices)); Raise(nameof(ShownVoices)); } } }
-    /// <summary>Online services list hundreds of voices, so the picker gets a search box.</summary>
+    public IReadOnlyList<EngineVoice> EngineVoices { get => _engineVoices; private set { if (Set(ref _engineVoices, value)) { Raise(nameof(HasEngineVoices)); Raise(nameof(ManyVoices)); } } }
+    /// <summary>Online services list hundreds of voices, so the picker shows a search box at the top of its list.</summary>
     public bool ManyVoices => EngineVoices.Count > 8;
-    public string VoiceSearch { get => _voiceSearch; set { if (Set(ref _voiceSearch, value)) Raise(nameof(ShownVoices)); } }
-    /// <summary>The voices matching the search by name, language or id. The picked voice always stays in the list.</summary>
-    public IReadOnlyList<EngineVoice> ShownVoices
-    {
-        get
-        {
-            var q = _voiceSearch.Trim();
-            if (q.Length == 0) return EngineVoices;
-            var shown = EngineVoices.Where(v => v.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || v.Language.Contains(q, StringComparison.OrdinalIgnoreCase) || v.Id.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (_engineVoice is { } picked && !shown.Contains(picked) && EngineVoices.Contains(picked)) shown.Insert(0, picked);
-            return shown;
-        }
-    }
     public bool HasEngineVoices => EngineVoices.Count > 0;
 
     /// <summary>The chosen service's voices. A service whose list is not loaded yet loads it now.</summary>
