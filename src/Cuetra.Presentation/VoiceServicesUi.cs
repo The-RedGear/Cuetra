@@ -28,10 +28,10 @@ public sealed record ServiceBrand(string Id, string Color, string Monogram)
         "azure" => new(id, "#0078D4", ""),
         "watson" => new(id, "#0F62FE", ""),
         "ttsmonster" => new(id, "#7C3AED", "TM"),
-        "uberduck" => new(id, "#D99A00", "UD"),
+        "uberduck" => new(id, "#946600", "UD"),
         "cereproc" => new(id, "#0E7C86", "CP"),
-        "acapela" => new(id, "#D9482B", "AC"),
-        "voicestudio" => new(id, "#2F8A57", "VS"),
+        "acapela" => new(id, "#C23B1F", "AC"),
+        "voicestudio" => new(id, "#277A4B", "VS"),
         VoiceAlias.WindowsEngineId => new(id, "#2B6CB0", "W"),
         _ => new(id, "#5A5A63", id.Length > 1 ? id[..2].ToUpperInvariant() : id.ToUpperInvariant()),
     };

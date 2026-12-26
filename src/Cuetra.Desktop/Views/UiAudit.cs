@@ -364,7 +364,9 @@ static class UiAudit
             if (el is System.Windows.Shapes.Ellipse { Name: "Knob" } knob)
             {
                 // The track is the knob's sibling, drawn under it; the page shows through a clear track.
-                var trackBorder = (VisualTreeHelper.GetParent(knob) as Panel)?.Children.OfType<Border>().FirstOrDefault(b => b.Name == "Track");
+                // A switch that is on fades its colored track ("OnTrack") in over the outline.
+                var tracks = (VisualTreeHelper.GetParent(knob) as Panel)?.Children.OfType<Border>().ToList();
+                var trackBorder = tracks?.FirstOrDefault(b => b.Name == "OnTrack" && b.Opacity > 0.5) ?? tracks?.FirstOrDefault(b => b.Name == "Track");
                 var under = trackBorder is not null && Solid(trackBorder.Background, 1) is { A: > 0 } tb ? tb : (Color?)null;
                 var pageColor = Behind(knob);
                 Color? trackColor = under is { } u && pageColor is { } pg ? Over(u, pg) : under ?? pageColor;
@@ -407,6 +409,9 @@ static class UiAudit
             if (el is TextBlock t && t.TextWrapping == TextWrapping.NoWrap && !icon)
             {
                 var width = Measure(t);
+                // Inside a Viewbox the box on screen is scaled; compare in the text's own size.
+                var scale = Ancestors(t).OfType<Viewbox>().Any() && t.ActualWidth > 0 ? Math.Max(1, t.ActualWidth / Math.Max(1, box.Width)) : 1;
+                box = new Rect(box.X, box.Y, box.Width * scale, box.Height * scale);
                 var room = Math.Min(t.ActualWidth, box.Width);   // a cell or panel may clip it narrower than itself
                 // With an ellipsis the text shortens itself to its own width; it is still cut when something
                 // narrower (a cell, a panel) clips it, because then the ... never shows.
@@ -434,6 +439,8 @@ static class UiAudit
             var line = group.Where(t => t.Box.Height < 34).OrderBy(t => t.Box.X).ToList();
             // A card (title over description beside an icon) centers on the whole block: not one line.
             var all = group.ToList();
+            // A control scrolled half out of view shows only some of its words: judge it when it is all on screen.
+            if (group.Key is FrameworkElement owner && Bounds(owner, top, out var shown) && shown.Height < owner.ActualHeight - 1) continue;
             if (all.Any(x => all.Any(y => x != y && x.Box.Left < y.Box.Right - 1 && y.Box.Left < x.Box.Right - 1))) continue;
             for (var i = 1; i < line.Count; i++)
             {
@@ -615,7 +622,8 @@ static class UiAudit
                 if (d is FrameworkElement fe && LayoutClip(fe) is { } layout) box.Intersect(toTop.TransformBounds(layout.Bounds));
                 if (d is FrameworkElement { ClipToBounds: true } c) box.Intersect(toTop.TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight)));
                 if (VisualTreeHelper.GetClip(v) is { } clip) box.Intersect(toTop.TransformBounds(clip.Bounds));
-                if (box.IsEmpty) return null;   // wholly hidden: another check's business
+                // Wholly hidden, or only touching the edge: another check's business.
+                if (box.IsEmpty || box.Width < 0.5 || box.Height < 0.5) return null;
             }
             var w = full.Width - box.Width;
             var h = full.Height - box.Height;

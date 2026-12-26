@@ -359,27 +359,50 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- A category's or folder's own color for its icon. With no color picked, the theme's color, which
+         follows a switch between dark and light (a converter fallback would keep the old theme's color). -->
+    <Style x:Key="TagColor" TargetType="FrameworkElement">
+        <Setter Property="TextElement.Foreground" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Color}" Value="{x:Null}"><Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Color}" Value=""><Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="FolderColor" TargetType="FrameworkElement">
+        <Setter Property="TextElement.Foreground" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Color}" Value="{x:Null}"><Setter Property="TextElement.Foreground" Value="{DynamicResource FolderBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Color}" Value=""><Setter Property="TextElement.Foreground" Value="{DynamicResource FolderBrush}" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- ===================== Recipes ===================== -->
     <!-- A group header bar: fold arrow, color, name, count. Right-click for group actions. -->
     <DataTemplate DataType="{x:Type vm:RecipeGroupRow}">
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{DynamicResource GroupHeaderBrush}" Padding="0,0,12,0" Height="32">
-                        <ContentPresenter VerticalAlignment="Stretch" />
+                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Padding="0,0,12,0" Height="36">
+                        <Grid>
+                            <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                    views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ContentPresenter VerticalAlignment="Stretch" />
+                        </Grid>
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <DockPanel>
                 <!-- Drag handle: hidden until hovered, in the space that was left padding -->
                 <views:DragGrip DockPanel.Dock="Left" Width="10" Padding="1,0,0,0" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <!-- The count steps aside in a narrow list, so the category name keeps its room -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                           Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource WideEnough}, ConverterParameter=380}" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <!-- Category: a tag in the category's color, so it never looks like a folder -->
                 <views:IconView Icon="{Binding Image}" Size="13" Margin="1,0,9,0" VerticalAlignment="Center"
-                                TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}" />
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                Style="{StaticResource TagColor}" />
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
@@ -394,7 +417,7 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent" Padding="0,0,12,0" Height="30">
+                    <Border Background="Transparent" Padding="0,0,12,0" Height="32">
                         <ContentPresenter VerticalAlignment="Stretch" />
                     </Border>
                 </ControlTemplate>
@@ -404,11 +427,11 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
                 <!-- The folder icon opens and closes as it folds, unless you picked your own icon -->
-                <Grid Margin="0,0,8,0" VerticalAlignment="Center" TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=FolderBrush}">
+                <Grid Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource FolderColor}">
                     <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" />
                     <views:IconView x:Name="FolderIcon" Icon="{Binding Image}" Size="13" VerticalAlignment="Center" Visibility="Collapsed" />
                 </Grid>
-                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
@@ -428,21 +451,27 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{DynamicResource GroupHeaderBrush}" Padding="0,0,12,0" Height="32">
-                        <ContentPresenter VerticalAlignment="Stretch" />
+                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Padding="0,0,12,0" Height="36">
+                        <Grid>
+                            <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                    views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ContentPresenter VerticalAlignment="Stretch" />
+                        </Grid>
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <DockPanel>
                 <!-- Drag handle: hidden until hovered, in the space that was left padding -->
                 <views:DragGrip DockPanel.Dock="Left" Width="10" Padding="1,0,0,0" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <!-- The count steps aside in a narrow list, so the category name keeps its room -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                           Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource WideEnough}, ConverterParameter=380}" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <!-- Category: a tag in the category's color, so it never looks like a folder -->
                 <views:IconView Icon="{Binding Image}" Size="13" Margin="1,0,9,0" VerticalAlignment="Center"
-                                TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=MutedBrush}" />
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                Style="{StaticResource TagColor}" />
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
@@ -457,7 +486,7 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent" Padding="0,0,12,0" Height="30">
+                    <Border Background="Transparent" Padding="0,0,12,0" Height="32">
                         <ContentPresenter VerticalAlignment="Stretch" />
                     </Border>
                 </ControlTemplate>
@@ -467,11 +496,11 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
                 <!-- The folder icon opens and closes as it folds, unless you picked your own icon -->
-                <Grid Margin="0,0,8,0" VerticalAlignment="Center" TextElement.Foreground="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=FolderBrush}">
+                <Grid Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource FolderColor}">
                     <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" />
                     <views:IconView x:Name="FolderIcon" Icon="{Binding Image}" Size="13" VerticalAlignment="Center" Visibility="Collapsed" />
                 </Grid>
-                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
@@ -782,7 +811,7 @@
                                         </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="Source" Binding="{Binding Category}" Width="120" ElementStyle="{StaticResource CellTrim}" />
                                         <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="120" ElementStyle="{StaticResource CellTrim}" />
-                                        <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="50" />
+                                        <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="58" />
                                         <DataGridTemplateColumn Header="Trigger" Width="*">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
@@ -2724,15 +2753,18 @@
                 </Border>
 
                 <!-- Presets and results -->
-                <Grid Grid.Column="2">
+                <Grid Grid.Column="2" x:Name="SimulateRight">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="12" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Panel}">
-                        <StackPanel>
-                            <TextBlock Text="Quick tests" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                    <Border Style="{StaticResource Panel}" Padding="14,12,14,6">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Quick tests" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                            <!-- In a short window the tests scroll, so What happened keeps its room -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                          MaxHeight="{Binding ActualHeight, ElementName=SimulateRight, Converter={StaticResource Fraction}, ConverterParameter=0.4}">
                             <ItemsControl ItemsSource="{Binding Presets}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
@@ -2747,7 +2779,8 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
                     </Border>
 
                     <Border Grid.Row="2" Style="{StaticResource Panel}">
@@ -5349,7 +5382,7 @@
                         </Setter>
                     </Style>
                 </Button.Style>
-                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="White">
+                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource OnAccentBrush}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Text" Value="&#xE768;" />
@@ -5409,7 +5442,7 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="{Binding WaitingText}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding PausingAfter}" Margin="0,0,8,0" VerticalAlignment="Center"
-                          Content="Pause after this" ToolTip="Let this message finish, then pause" AutomationProperties.Name="Pause after this" />
+                          Content="Pause after" ToolTip="Let this message finish, then pause" AutomationProperties.Name="Pause after this message" />
                 <Button Style="{StaticResource IconButton}" Command="{Binding ClearWaiting}" ToolTip="Clear what is waiting" AutomationProperties.Name="Clear waiting">
                     <TextBlock Text="&#xE894;" Style="{StaticResource Glyph}" FontSize="13" />
                 </Button>
@@ -5815,20 +5848,17 @@
                     <Border Style="{StaticResource Panel}" Padding="16,14">
                         <StackPanel>
                             <TextBlock Text="Show it on stream" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
-                            <DockPanel Margin="0,0,0,10">
-                                <Button DockPanel.Dock="Right" Command="{Binding CopyCaptions}" Content="Copy link" VerticalAlignment="Center" />
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="Browser source for OBS" Style="{StaticResource RowText}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Command="{Binding OpenTextFolder}" Content="Open folder" VerticalAlignment="Center" />
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Text files" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="For OBS Text sources" Style="{StaticResource RowText}" />
-                                </StackPanel>
-                            </DockPanel>
+                            <!-- The button sits under its words, so a narrow column never cuts it off -->
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Browser source for OBS" Style="{StaticResource RowText}" />
+                                <Button Command="{Binding CopyCaptions}" Content="Copy link" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Text files" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="For OBS Text sources" Style="{StaticResource RowText}" />
+                                <Button Command="{Binding OpenTextFolder}" Content="Open folder" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -6839,7 +6869,7 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                     <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
-                                        <TextBlock Text="1" Foreground="White" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <TextBlock Text="1" Foreground="{DynamicResource OnAccentBrush}" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="{Binding KeyStep}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -6856,7 +6886,7 @@
                             <StackPanel Grid.Column="2">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                     <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
-                                        <TextBlock Text="2" Foreground="White" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <TextBlock Text="2" Foreground="{DynamicResource OnAccentBrush}" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="{Binding PasteStep}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -6880,7 +6910,7 @@
                             <StackPanel Grid.Column="4">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                     <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
-                                        <TextBlock Text="3" Foreground="White" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <TextBlock Text="3" Foreground="{DynamicResource OnAccentBrush}" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="Check it" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -7634,6 +7664,15 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Dark mode" Style="{StaticResource RowTitle}" />
                             <TextBlock Text="Turn off for the light theme." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ReduceMotion}" VerticalAlignment="Center" AutomationProperties.Name="Reduce motion" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Reduce motion" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="No fades, slides or zooms. Windows' Animation effects switch does this too." Style="{StaticResource RowText}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

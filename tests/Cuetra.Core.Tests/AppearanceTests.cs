@@ -89,6 +89,21 @@ public class AppearanceTests
     }
 
     [Fact]
+    public async Task Reduce_motion_is_saved_and_tells_the_app()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            Assert.False(shell.ReduceMotion);
+            bool? told = null;
+            shell.MotionChanged += on => told = on;
+            shell.Settings.ReduceMotion = true;
+            Assert.True(told);
+            Assert.True(new ShellViewModel(session, new FakeShell()).ReduceMotion);
+        }
+    }
+
+    [Fact]
     public void Icon_tiles_have_white_icons_in_the_light_theme_on_a_fill_deep_enough_for_them()
     {
         foreach (var color in new[] { "#F2C14E", "#4CC38A", "#2EC4C4", "#A0A0A8", "#FF6B4A", "#3BA7FF", "#9B7BFF", "#FFFFFF" })

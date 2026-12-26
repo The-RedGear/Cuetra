@@ -9,6 +9,9 @@ public sealed class Preferences
     public bool Dark { get; set; } = true;
     public string Accent { get; set; } = Appearance.DefaultAccent;
 
+    /// <summary>Settings > Reduce motion: no hover fades, sliding switches or opening animations.</summary>
+    public bool ReduceMotion { get; set; }
+
     /// <summary>Simulations change points, leaderboards and variables live (chat is still never posted).</summary>
     public bool SimulationsAffectStats { get; set; }
 

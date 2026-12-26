@@ -63,6 +63,8 @@ public partial class App : Application
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
         shell.ThemeChanged += SetTheme;
+        Views.Motion.Reduce = shell.ReduceMotion;
+        shell.MotionChanged += on => Views.Motion.Reduce = on;
         shell.AccentChanged += ApplyAccent;
         if (!shell.IsDark) SetTheme(false);
         ApplyAccent(shell.Palette);
@@ -135,6 +137,8 @@ public partial class App : Application
         Resources["OnAccentBrush"] = B(p.OnAccent);
         Resources["AccentTextBrush"] = B(p.Text);
         Resources["SwitchOnBrush"] = B(p.SwitchOn);
+        // The keyboard focus ring: the accent shaded to read on every surface.
+        Resources["FocusBrush"] = B(p.Text);
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -189,35 +193,62 @@ sealed class DialogWindow : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
         DataContext = dialog;
 
-        var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18), LastChildFill = true };
+        // Every dialog has the same frame: a header with its title and a close button, the contents with
+        // one padding, and a footer bar with Cancel and the main button on the right.
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CaptionHeight = 56,
+            GlassFrameThickness = new Thickness(0, 0, 0, 1),   // keeps Windows' own shadow and rounded corners
+            ResizeBorderThickness = new Thickness(0),
+            UseAeroCaptionButtons = false,
+        });
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var root = new DockPanel { LastChildFill = true };
+
+        var header = new DockPanel { Height = 56, Margin = new Thickness(24, 0, 12, 0) };
+        var close = new Button { Content = "\uE711", ToolTip = "Close", Command = dialog.Cancel, Width = 32, Height = 32, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        close.SetResourceReference(StyleProperty, "IconButton");
+        System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(close, true);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
+        header.Children.Add(title);
+        DockPanel.SetDock(header, Dock.Top);
+        root.Children.Add(header);
+
+        var footer = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 14, 20, 14) };
+        footer.SetResourceReference(Border.BorderBrushProperty, "PanelLineBrush");
+        footer.SetResourceReference(Border.BackgroundProperty, "ChromeBrush");
+        var footerRow = new DockPanel();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = "Cancel", Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
         var ok = new Button { Content = dialog.OkText, Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), FontSize = 13 };
+        DockPanel.SetDock(buttons, Dock.Right);
+        footerRow.Children.Add(buttons);
+        // A problem that stops the save shows in the footer, beside the button it is about.
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 16, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
         error.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)));
         error.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)) { Converter = new NullToCollapsedConverter() });
-        DockPanel.SetDock(error, Dock.Bottom);
-        root.Children.Add(error);
+        footerRow.Children.Add(error);
+        footer.Child = footerRow;
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
 
         // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
         MaxHeight = SystemParameters.WorkArea.Height - 40;
-        root.Margin = new Thickness(22, 18, 8, 18);
-        buttons.Margin = new Thickness(0, 16, 14, 0);
-        error.Margin = new Thickness(0, 12, 14, 0);
-        root.Children.Add(new ScrollViewer
+        var body = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(24, 4, 10, 20),
             // Room between the contents and the scroll bar.
             Content = new ContentControl { Content = dialog, Focusable = false, Margin = new Thickness(0, 0, 14, 0) },
-        });
+        };
+        root.Children.Add(body);
         Content = root;
 
         // Opening a section (Import icon, the color picker) makes the window taller. Keep it on the
@@ -231,7 +262,11 @@ sealed class DialogWindow : Window
         dialog.CloseRequested += Close;
         Closed += (_, _) => dialog.CloseRequested -= Close;
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
-        Loaded += (_, _) => MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+        Loaded += (_, _) =>
+        {
+            body.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+            Views.DialogMotion.Enter(root);
+        };
     }
 }
 
@@ -342,6 +377,7 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
         Window w = dialog is CodeEditorDialog code ? new Views.CodeEditorWindow(code) : new DialogWindow(dialog);
         if (owner is not null && owner.IsLoaded) w.Owner = owner;
+        using var dim = Views.DialogMotion.Dim(w.Owner);
         w.ShowDialog();
     }
 

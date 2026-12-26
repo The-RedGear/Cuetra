@@ -5,6 +5,30 @@ using System.Windows.Media;
 
 namespace Cuetra.Desktop;
 
+/// <summary>What a line in a grouped list is: "category", "folder" or "row". Categories get space above
+/// them and folders their own tint, so the three never blend together.</summary>
+public sealed class RowKindConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        Cuetra.Presentation.RecipeGroupRow or Cuetra.Presentation.ListHeaderRow => "category",
+        Cuetra.Presentation.RecipeFolderRow or Cuetra.Presentation.ListFolderRow => "folder",
+        _ => "row",
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>A share of a size: ConverterParameter=0.4 gives 40% of the value.</summary>
+public sealed class FractionConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double size && double.TryParse(parameter?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var share) && size > 0
+            ? Math.Max(60, size * share) : double.PositiveInfinity;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class NullToCollapsedConverter : IValueConverter
 {
     /// <summary>ConverterParameter=invert shows the element only when the value IS empty.</summary>

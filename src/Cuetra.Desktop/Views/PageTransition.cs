@@ -7,8 +7,8 @@ using System.Windows.Media.Animation;
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// A very short settle when a ContentControl shows a new page: 90 ms, starting from 50% opacity, never from
-/// invisible, so the page is readable the moment it is built. Respects Windows' "show animations" setting.
+/// A short settle when a ContentControl shows a new page: 180 ms, rising 6 px from 60% opacity, never from
+/// invisible, so the page is readable the moment it is built. Off with Reduce motion or Windows' "Animation effects".
 /// </summary>
 public static class PageTransition
 {
@@ -28,11 +28,11 @@ public static class PageTransition
 
     static void Play(ContentControl c)
     {
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!Motion.On) return;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var time = TimeSpan.FromMilliseconds(90);
-        c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.5, 1, time) { EasingFunction = ease });
+        var time = TimeSpan.FromMilliseconds(180);
+        c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, time) { EasingFunction = ease });
         if (c.RenderTransform is TranslateTransform t)
-            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4, 0, time) { EasingFunction = ease });
+            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, time) { EasingFunction = ease });
     }
 }

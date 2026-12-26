@@ -33,7 +33,7 @@
     <SolidColorBrush x:Key="HeroTitleBrush" Color="#8A2E1B" />
     <SolidColorBrush x:Key="SelfBrush" Color="#2F6FD6" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C6BFC3" />
-    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#E6E2E4" />
+    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#E7E2E5" />
     <!-- Folders in the Recipes list: a warm folder color, so they stand out from rows and categories -->
     <SolidColorBrush x:Key="FolderBrush" Color="#B8860B" />
     <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
@@ -45,6 +45,12 @@
     <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PanelLineBrush" Color="#DCD6D9" />
     <SolidColorBrush x:Key="ToggleOffBrush" Color="#C6BFC3" />
+    <SolidColorBrush x:Key="ButtonBrush" Color="#F3F0F2" />
+    <SolidColorBrush x:Key="FolderRowBrush" Color="#F6F3F5" />
+    <SolidColorBrush x:Key="FocusBrush" Color="#C03A1E" />
+    <SolidColorBrush x:Key="RaisedBrush" Color="#FFFFFF" />
+    <Color x:Key="ShadowColor">#5A3A40</Color>
+    <SolidColorBrush x:Key="HoverOverlayBrush" Color="#0F2A0A10" />
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#FBE3DC" Offset="0" />

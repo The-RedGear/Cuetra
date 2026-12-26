@@ -673,6 +673,22 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     public event Action<bool>? ThemeChanged;
 
+    /// <summary>Settings > Reduce motion. Windows' own "Animation effects" switch turns motion off too.</summary>
+    public bool ReduceMotion
+    {
+        get => _prefs.ReduceMotion;
+        set
+        {
+            if (_prefs.ReduceMotion == value) return;
+            _prefs.ReduceMotion = value;
+            _prefs.Save(PrefsPath);
+            Raise();
+            MotionChanged?.Invoke(value);
+        }
+    }
+
+    public event Action<bool>? MotionChanged;
+
     /// <summary>The app's main color, as #RRGGBB. Every accent brush follows it.</summary>
     public string Accent
     {
