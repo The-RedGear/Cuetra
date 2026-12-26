@@ -283,7 +283,9 @@ sealed class DialogWindow : Window
         root.Children.Add(footer);
 
         // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
+        // The height of the screen it opens on, which may not be the main one.
         MaxHeight = SystemParameters.WorkArea.Height - 40;
+        SourceInitialized += (_, _) => MaxHeight = Views.ScreenArea.Of(Owner ?? this).Height - 40;
         var body = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -319,7 +321,7 @@ sealed class DialogWindow : Window
                 if ((panel.Visibility == Visibility.Visible) == on) return;
                 panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 Width += on ? PanelWidth : -PanelWidth;
-                var area = SystemParameters.WorkArea;
+                var area = Views.ScreenArea.Of(this);
                 if (on && Left + Width > area.Right) Left = Math.Max(area.Left, area.Right - Width);
             }
             panelVm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VariablesPanel.IsOpen)) Show(); };
@@ -332,8 +334,9 @@ sealed class DialogWindow : Window
         // screen, above the taskbar: move it up first, and once it reaches full height it scrolls.
         SizeChanged += (_, _) =>
         {
-            var area = SystemParameters.WorkArea;
+            var area = Views.ScreenArea.Of(this);
             if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+            if (Top < area.Top) Top = area.Top;
         };
 
         dialog.CloseRequested += Close;

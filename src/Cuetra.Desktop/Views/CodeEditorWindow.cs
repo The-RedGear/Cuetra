@@ -36,6 +36,13 @@ sealed class CodeEditorWindow : Window
         Title = vm.Title;
         Width = Math.Min(vm.Width, SystemParameters.WorkArea.Width - 60);
         Height = Math.Min(820, SystemParameters.WorkArea.Height - 60);
+        // Sized to the screen it opens on, which may not be the main one.
+        SourceInitialized += (_, _) =>
+        {
+            var area = ScreenArea.Of(Owner ?? this);
+            Width = Math.Min(vm.Width, area.Width - 60);
+            Height = Math.Min(820, area.Height - 60);
+        };
         MinWidth = 760;
         MinHeight = 480;
         ShowInTaskbar = false;
