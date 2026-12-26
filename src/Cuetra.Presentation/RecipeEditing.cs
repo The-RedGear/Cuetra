@@ -107,7 +107,7 @@ public sealed class StepItem : IHasMenu
 
 /// <summary>Lists the editors offer in drop-downs.</summary>
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null);
+    IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null);
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -556,7 +556,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Speech.VoiceNames(),
         new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }
             .Concat(DevicesOrNone()).ToList(),
-        _s.Host.Voices.All.Select(v => v.Name).ToList());
+        _s.Host.Voices.All.Select(v => v.Name).ToList(),
+        _s.Host.Voices.Sounds.Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList());
 
     IReadOnlyList<string> DevicesOrNone()
     {
@@ -882,7 +883,7 @@ public sealed class ArgField : ObservableObject
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -964,7 +965,7 @@ public sealed class ArgField : ObservableObject
     public IReadOnlyList<string> Choices { get; }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook && !_useVariable;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound && !_useVariable;
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -1030,6 +1031,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.Personality => choices.Personalities ?? Array.Empty<string>(),
             ArgKind.Webhook => choices.Webhooks ?? Array.Empty<string>(),
             ArgKind.Voice => WithCurrent(choices.Voices ?? new[] { Cuetra.Core.Voice.SpeechQueue.DefaultVoiceName }, step.Arg(a.Name)),
+            ArgKind.Sound => WithCurrent(choices.Sounds ?? Array.Empty<string>(), step.Arg(a.Name)),
             ArgKind.AudioDevice => WithCurrent(choices.Devices ?? new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }, step.Arg(a.Name)),
             _ => Array.Empty<string>(),
         })).ToList();
@@ -1219,8 +1221,10 @@ public sealed class TriggerEditorDialog : DialogViewModel
             : AnyReward;
         if (!RewardNames.Contains(_reward)) RewardNames = RewardNames.Append(_reward).ToList();
         _subathon = trigger.Kind == TriggerKind.Event && (trigger.Type ?? "").StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && trigger.Timer is { Length: > 0 } which ? which : "*";
-        SpeechVoices = new[] { AnyVoice }.Concat(choices.MyVoices ?? Array.Empty<string>()).ToList();
-        _speechVoice = trigger.Voice is { Length: > 0 } sv && sv != "*" ? sv : AnyVoice;
+        _myVoices = choices.MyVoices ?? Array.Empty<string>();
+        _sounds = choices.Sounds ?? Array.Empty<string>();
+        SpeechVoices = VoiceList(trigger.Type);
+        _speechVoice = trigger.Voice is { Length: > 0 } sv && sv != "*" ? sv : SpeechVoices[0];
         if (!SpeechVoices.Contains(_speechVoice)) SpeechVoices = SpeechVoices.Append(_speechVoice).ToList();
         _speechFrom = FromChoices.FirstOrDefault(f => string.Equals(f.Value, trigger.SpeechFrom?.Trim(), StringComparison.OrdinalIgnoreCase)).Key ?? AnyFrom;
         _viewer = trigger.Viewer ?? "";
@@ -1228,18 +1232,36 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     // ---- Voice triggers: which voice, where the message came from, which viewer
 
-    const string AnyVoice = "Any voice", AnyFrom = "Anywhere";
+    const string AnyVoice = "Any voice", AnySound = "Any sound", AnyFrom = "Anywhere";
+    readonly IReadOnlyList<string> _myVoices, _sounds;
+    /// <summary>Sound triggers pick a sound where the others pick a voice.</summary>
+    IReadOnlyList<string> VoiceList(string? type) => IsSoundType(type)
+        ? new[] { AnySound }.Concat(_sounds).ToList()
+        : new[] { AnyVoice }.Concat(_myVoices).ToList();
+    static bool IsSoundType(string? type) => (type ?? "").Trim().StartsWith("voice.sound", StringComparison.OrdinalIgnoreCase);
+    public bool IsSound => IsEvent && IsSoundType(Type);
+    public string SpeechVoiceLabel => IsSound ? "Sound" : "Voice";
     static readonly KeyValuePair<string, string>[] FromChoices =
     [
-        new(AnyFrom, ""), new("The Speak tab", Cuetra.Core.Voice.SpeechFrom.SpeakPage), new("Recipes", Cuetra.Core.Voice.SpeechFrom.Recipe),
+        new(AnyFrom, ""), new("The Speak tab", Cuetra.Core.Voice.SpeechFrom.SpeakPage), new("Chat", Cuetra.Core.Voice.SpeechFrom.Chat), new("Recipes", Cuetra.Core.Voice.SpeechFrom.Recipe),
         new("AI replies", Cuetra.Core.Voice.SpeechFrom.Ai), new("Scripts", Cuetra.Core.Voice.SpeechFrom.Script), new("Replays", Cuetra.Core.Voice.SpeechFrom.Replay),
     ];
     string _speechVoice, _speechFrom, _viewer;
     /// <summary>Speech queued, started, finished, failed and skipped are about one message, so they can be narrowed down.</summary>
-    public bool IsSpeechMessage => IsEvent && Type.Trim() is Cuetra.Core.Voice.SpeechQueue.QueuedType or Cuetra.Core.Voice.SpeechQueue.StartedType
-        or Cuetra.Core.Voice.SpeechQueue.FinishedType or Cuetra.Core.Voice.SpeechQueue.FailedType or Cuetra.Core.Voice.SpeechQueue.SkippedType;
+    public bool IsSpeechMessage => IsEvent && (Type.Trim() is Cuetra.Core.Voice.SpeechQueue.QueuedType or Cuetra.Core.Voice.SpeechQueue.StartedType
+        or Cuetra.Core.Voice.SpeechQueue.FinishedType or Cuetra.Core.Voice.SpeechQueue.FailedType or Cuetra.Core.Voice.SpeechQueue.SkippedType || IsSoundType(Type));
     public bool IsVoice => IsEvent && Type.Trim().StartsWith("voice.", StringComparison.OrdinalIgnoreCase);
     public IReadOnlyList<string> SpeechVoices { get; private set; }
+
+    void RefreshVoiceList()
+    {
+        if (_myVoices is null) return;   // still being built
+        SpeechVoices = VoiceList(_type);
+        Raise(nameof(SpeechVoices));
+        Raise(nameof(IsSound));
+        Raise(nameof(SpeechVoiceLabel));
+        SpeechVoice = SpeechVoices[0];
+    }
     public string SpeechVoice { get => _speechVoice; set => Set(ref _speechVoice, value); }
     public IReadOnlyList<string> SpeechFromNames => FromChoices.Select(f => f.Key).ToList();
     public string SpeechFromName { get => _speechFrom; set => Set(ref _speechFrom, value); }
@@ -1325,7 +1347,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); } } }
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
+                    RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1379,7 +1402,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
                 : _rewards.FirstOrDefault(r => r.Value == Reward).Key ?? Reward.Trim();
             if (IsSpeechMessage)
             {
-                t.Voice = string.IsNullOrWhiteSpace(SpeechVoice) || SpeechVoice == AnyVoice ? null : SpeechVoice.Trim();
+                t.Voice = string.IsNullOrWhiteSpace(SpeechVoice) || SpeechVoice == AnyVoice || SpeechVoice == AnySound ? null : SpeechVoice.Trim();
                 t.SpeechFrom = FromChoices.FirstOrDefault(f => f.Key == SpeechFromName).Value is { Length: > 0 } from ? from : null;
                 t.Viewer = Viewer.Trim().TrimStart('@') is { Length: > 0 } who ? who : null;
                 if (TextContains.Trim().Length > 0) t.TextContains = TextContains.Trim();

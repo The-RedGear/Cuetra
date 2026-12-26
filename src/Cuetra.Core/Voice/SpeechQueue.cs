@@ -57,6 +57,11 @@ public sealed class SpeechPart
     /// <summary>The audio once it has played, for Replay and Save audio.</summary>
     public SpeechAudio? Recording { get; internal set; }
     internal Task<SpeechAudio>? Audio;
+    /// <summary>For a sound: the file picked this time, empty for a pause.</summary>
+    public string? SoundFile { get; internal set; }
+    /// <summary>For a sound: why it could not play its file, so it kept quiet instead.</summary>
+    public string? SoundProblem { get; internal set; }
+    public bool IsPause { get; internal set; }
 }
 
 /// <summary>A message in the queue or history.</summary>
@@ -117,6 +122,10 @@ public sealed class SpeechQueue : IAsyncDisposable
     public const string PausedType = "voice.paused";
     public const string ResumedType = "voice.resumed";
     public const string ServiceProblemType = "voice.serviceProblem";
+    public const string SoundStartedType = "voice.soundStarted";
+    public const string SoundFinishedType = "voice.soundFinished";
+    public const string SoundFailedType = "voice.soundFailed";
+    public const string SoundCancelledType = "voice.soundCancelled";
 
     static readonly Regex Links = new(@"\b(?:https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -210,7 +219,9 @@ public sealed class SpeechQueue : IAsyncDisposable
         var (start, why) = Resolve(ask);
         start = Adjust(start, ask);
         var chat = _voices.All.Where(v => v.Enabled).Select(v => Adjust(v, ask)).ToList();
-        var segments = VoiceTags.Split(text, start, why, chat, _voices.Sounds.Where(x => x.Enabled).ToList());
+        var sounds = _voices.Sounds.Where(x => x.Enabled).ToList();
+        text = ReplaceWords(text, sounds);
+        var segments = VoiceTags.Split(text, start, why, chat, sounds);
         if (segments.Count == 0) throw new InvalidOperationException("There is nothing to say once the voice tags are taken out.");
         var parts = new List<SpeechPart>();
         string? skippedBy = null;
@@ -229,6 +240,19 @@ public sealed class SpeechQueue : IAsyncDisposable
         // What shows in captions and the queue is what is said, never the words taken out.
         if (screened) text = string.Join(" ", parts.Select(p => p.Text));
         return (text, parts, skippedBy);
+    }
+
+    /// <summary>Words a sound replaces (Voice > Sounds) become its [tag], outside the tags already there.</summary>
+    static string ReplaceWords(string text, IReadOnlyList<VoiceSound> sounds)
+    {
+        var words = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sounds) foreach (var w in s.CensorWords) if (w.Trim().Length > 0) words.TryAdd(w.Trim(), s.Name);
+        if (words.Count == 0) return text;
+        var pattern = new Regex(@"(?<!\w)(?:" + string.Join("|", words.Keys.OrderByDescending(k => k.Length).Select(Regex.Escape)) + @")(?!\w)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var pieces = Regex.Split(text, @"(\[[^\[\]\r\n]*\])");
+        for (var i = 0; i < pieces.Length; i += 2) pieces[i] = pattern.Replace(pieces[i], m => " [" + words[m.Value] + "] ");
+        return Readable(string.Concat(pieces));
     }
 
     SpeechMessage Enqueue(SpeechMessage message, SpeechAsk ask, string text, string? skippedBy, List<SpeechPart> parts)
@@ -279,7 +303,8 @@ public sealed class SpeechQueue : IAsyncDisposable
         {
             var old = _all.FirstOrDefault(m => m.Id == id) ?? throw new InvalidOperationException("That message is no longer in the history.");
             if (!old.CanReplay) throw new InvalidOperationException("Its audio is gone: only the last messages that played keep theirs. Speak it again instead.");
-            var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why, p.IsBleep, p.Sound) { Audio = Task.FromResult(p.Recording!) }).ToList();
+            var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why, p.IsBleep, p.Sound)
+                { Audio = Task.FromResult(p.Recording!), SoundFile = p.SoundFile, SoundProblem = p.SoundProblem, IsPause = p.IsPause }).ToList();
             again = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), old.Text,
                 new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id };
             _all.Add(again);
@@ -315,7 +340,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         foreach (var part in parts)
         {
             ct.ThrowIfCancellationRequested();
-            if (part.Sound is { } sound) clips.Add(LoadSound(sound));
+            if (part.Sound is { } sound) clips.Add(LoadSound(sound, ask.Who is { Length: > 0 }).Audio);
             else if (part.IsBleep) clips.Add(Bleep());
             else
             {
@@ -325,6 +350,39 @@ public sealed class SpeechQueue : IAsyncDisposable
             }
         }
         return SpeechAudio.Join(clips);
+    }
+
+    /// <summary>
+    /// Plays a sound right away, over whatever is being read, outside the queue. Fires Sound played and
+    /// Sound finished (or Sound failed). Returns the file it picked, empty for a pause.
+    /// </summary>
+    public async Task<string> PlaySoundNowAsync(VoiceSound sound, string? device, bool forViewer, string? who, CancellationToken ct = default)
+    {
+        var output = Output ?? throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
+        var pick = await Task.Run(() => LoadSound(sound, forViewer), ct).ConfigureAwait(false);
+        var settings = _voices.Settings;
+        var data = new Dictionary<string, object?>
+        {
+            ["speechId"] = "", ["speechText"] = "[" + sound.Name + "]", ["speechVoice"] = "", ["speechUser"] = who ?? "", ["speechPlatform"] = "",
+            ["speechOrigin"] = "", ["speechWaiting"] = Waiting, ["speechFrom"] = SpeechFrom.Recipe,
+            ["soundName"] = sound.Name, ["soundFile"] = pick.File ?? "", ["soundPause"] = pick.Pause, ["soundError"] = pick.Problem ?? "",
+        };
+        // Already in Activity as a warning: it fires Sound failed and plays nothing, like it does in a message.
+        if (pick.Problem is not null) { _ = _publish(SoundFailedType, data); return ""; }
+        var where = (sound.Device is { Length: > 0 } own ? own : device) switch
+        {
+            null or "" => settings.OutputDevice,
+            SpeechFrom.PreviewDevice => settings.PreviewDevice,
+            var named => named,
+        };
+        _ = _publish(SoundStartedType, data);
+        using (var playback = output.Play(pick.Audio, where, settings.Volume))
+        using (ct.Register(playback.Stop))
+        {
+            await playback.Finished.ConfigureAwait(false);
+        }
+        _ = _publish(ct.IsCancellationRequested ? SoundCancelledType : SoundFinishedType, data);
+        return pick.File ?? "";
     }
 
     /// <summary>The speech volume on Voice > Output, 0 to 100, on top of each voice's own.</summary>
@@ -356,9 +414,10 @@ public sealed class SpeechQueue : IAsyncDisposable
     public async Task PreviewSoundAsync(VoiceSound sound, CancellationToken ct = default)
     {
         var output = Output ?? throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
-        var audio = await Task.Run(() => LoadSound(sound), ct).ConfigureAwait(false);
+        var pick = await Task.Run(() => LoadSound(sound, forViewer: false, preview: true), ct).ConfigureAwait(false);
+        if (pick.Problem is { } problem) throw new InvalidOperationException(problem);
         var settings = _voices.Settings;
-        using var playback = output.Play(audio, settings.PreviewDevice, settings.Volume);
+        using var playback = output.Play(pick.Audio, settings.PreviewDevice, settings.Volume);
         using var reg = ct.Register(playback.Stop);
         await playback.Finished.ConfigureAwait(false);
     }
@@ -632,7 +691,12 @@ public sealed class SpeechQueue : IAsyncDisposable
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (part.Sound is { } sound) return LoadSound(sound);
+            if (part.Sound is { } sound)
+            {
+                var pick = LoadSound(sound, m.Who is { Length: > 0 });
+                lock (_gate) { part.SoundFile = pick.File; part.SoundProblem = pick.Problem; part.IsPause = pick.Pause; }
+                return pick.Audio;
+            }
             if (part.IsBleep) return Bleep();
             var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
@@ -674,6 +738,7 @@ public sealed class SpeechQueue : IAsyncDisposable
     async Task PlayAsync(SpeechMessage m)
     {
         var pausedNow = false;
+        SpeechPart? soundNow = null;
         lock (_gate) { _current = m; _busy = true; }
         var ct = m.Cancel.Token;
         try
@@ -687,7 +752,8 @@ public sealed class SpeechQueue : IAsyncDisposable
                 await gate.WaitAsync(ct).ConfigureAwait(false);
                 var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
                 var settings = _voices.Settings;
-                var device = m.Device switch
+                // A sound with its own device plays there; the rest go where the message or voice says.
+                var device = (part.Sound?.Device is { Length: > 0 } own ? own : m.Device) switch
                 {
                     null or "" => part.Voice.Output ?? settings.OutputDevice,
                     SpeechFrom.PreviewDevice => settings.PreviewDevice,
@@ -709,6 +775,11 @@ public sealed class SpeechQueue : IAsyncDisposable
                 }
                 Raise();
                 if (first) { first = false; _ = _publish(StartedType, Data(m)); }
+                if (part.Sound is not null)
+                {
+                    soundNow = part;
+                    _ = _publish(part.SoundProblem is null ? SoundStartedType : SoundFailedType, SoundData(m, part));
+                }
                 using (playback)
                 using (ct.Register(playback.Stop))
                     await playback.Finished.ConfigureAwait(false);
@@ -719,6 +790,8 @@ public sealed class SpeechQueue : IAsyncDisposable
                     part.Status = ct.IsCancellationRequested ? SpeechStatus.Skipped : SpeechStatus.Done;
                 }
                 ct.ThrowIfCancellationRequested();
+                if (part.Sound is not null && part.SoundProblem is null) _ = _publish(SoundFinishedType, SoundData(m, part));
+                soundNow = null;
             }
             lock (_gate)
             {
@@ -733,6 +806,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         {
             lock (_gate) if (m.Status is not (SpeechStatus.Skipped or SpeechStatus.Cleared)) m.Status = SpeechStatus.Skipped;
             m.Done.TrySetResult();
+            if (soundNow is { SoundProblem: null }) _ = _publish(SoundCancelledType, SoundData(m, soundNow));
         }
         catch (Exception ex)
         {
@@ -778,6 +852,17 @@ public sealed class SpeechQueue : IAsyncDisposable
             pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8);
         }
         return new SpeechAudio(pcm, rate, 1, 16);
+    }
+
+    /// <summary>A sound's events: the message's own data, then which sound, which file, and why it failed.</summary>
+    Dictionary<string, object?> SoundData(SpeechMessage m, SpeechPart part)
+    {
+        var data = Data(m);
+        data["soundName"] = part.Sound?.Name ?? "";
+        data["soundFile"] = part.SoundFile ?? "";
+        data["soundPause"] = part.IsPause;
+        data["soundError"] = part.SoundProblem ?? "";
+        return data;
     }
 
     Dictionary<string, object?> Data(SpeechMessage m)
@@ -921,29 +1006,46 @@ public sealed class SpeechQueue : IAsyncDisposable
     readonly Dictionary<string, (DateTime Written, SpeechAudio Audio)> _soundCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>One of the sound's files, picked at random, at the sound's volume. A sound with no file to play warns and plays a short silence.</summary>
-    internal SpeechAudio LoadSound(VoiceSound sound)
+    /// <summary>What a sound plays this time: a file picked by weight, or a pause. A problem keeps it quiet for a moment instead.</summary>
+    internal readonly record struct SoundPick(SpeechAudio Audio, string? File, string? Problem, bool Pause);
+
+    static SpeechAudio Silence(double seconds) => new(new byte[(int)Math.Round(seconds * 22050) * 2], 22050, 1, 16);
+
+    internal SoundPick LoadSound(VoiceSound sound, bool forViewer, bool preview = false)
     {
-        var files = sound.Files.Where(File.Exists).ToList();
-        if (files.Count == 0)
+        if (!preview && sound.PausesFor(forViewer)) return new(Silence(Math.Clamp(sound.PauseSeconds, 0.1, 60)), "", null, true);
+        SoundPick Quiet(string problem)
         {
-            _activity.Warn("voice", sound.Files.Count == 0
-                ? $"The sound {sound.Name} has no files yet. Add one on Voice > Sounds."
-                : $"The sound {sound.Name} could not find its file{(sound.Files.Count == 1 ? "" : "s")} ({string.Join(", ", sound.Files.Select(Path.GetFileName))}). It was moved or deleted; pick it again on Voice > Sounds.");
-            return new SpeechAudio(new byte[4410], 22050, 1, 16);
+            if (!preview) _activity.Warn("voice", problem);
+            return new(Silence(0.2), null, problem, false);
         }
-        var path = files[_random.Next(files.Count)];
-        var written = File.GetLastWriteTimeUtc(path);
+        var on = sound.Files.Where(f => f.Enabled).ToList();
+        if (on.Count == 0)
+            return Quiet(sound.Files.Count == 0 ? $"The sound {sound.Name} has no files yet. Add one on Voice > Sounds." : $"The sound {sound.Name} has no files turned on. Turn one on on Voice > Sounds.");
+        var found = on.Where(f => File.Exists(f.Path)).ToList();
+        if (found.Count == 0)
+            return Quiet($"The sound {sound.Name} could not find its file{(on.Count == 1 ? "" : "s")} ({string.Join(", ", on.Select(f => Path.GetFileName(f.Path)))}). It was moved or deleted; pick it again on Voice > Sounds.");
+        SoundFile chosen;
+        lock (_random)
+        {
+            var roll = _random.Next(found.Sum(f => Math.Clamp(f.Weight, 1, 100)));
+            chosen = found.First(f => (roll -= Math.Clamp(f.Weight, 1, 100)) < 0);
+        }
+        var path = chosen.Path;
+        var info = new FileInfo(path);
+        if (info.Length > VoiceSound.MaxFileBytes) return Quiet($"{info.Name} for the sound {sound.Name} is over 64 MB. Use a shorter or smaller file.");
         SpeechAudio audio;
         lock (_soundCache)
-            if (_soundCache.TryGetValue(path, out var hit) && hit.Written == written) audio = hit.Audio;
+            if (_soundCache.TryGetValue(path, out var hit) && hit.Written == info.LastWriteTimeUtc) audio = hit.Audio;
             else
             {
-                try { audio = AudioFormats.Read(File.ReadAllBytes(path), Decoder, $"The sound {sound.Name} ({Path.GetFileName(path)})"); }
-                catch (IOException ex) { throw new InvalidOperationException($"Could not read {Path.GetFileName(path)} for the sound {sound.Name}: {ex.Message}"); }
+                try { audio = AudioFormats.Read(File.ReadAllBytes(path), Decoder, $"The sound {sound.Name} ({info.Name})"); }
+                catch (IOException ex) { throw new InvalidOperationException($"Could not read {info.Name} for the sound {sound.Name}: {ex.Message}"); }
                 if (_soundCache.Count > 100) _soundCache.Clear();
-                _soundCache[path] = (written, audio);
+                _soundCache[path] = (info.LastWriteTimeUtc, audio);
             }
-        return Scale(audio, sound.Volume);
+        if (audio.Duration > VoiceSound.MaxLength) return Quiet($"{info.Name} for the sound {sound.Name} is longer than 5 minutes. Use a shorter file.");
+        return new(Scale(Scale(audio, chosen.Volume), sound.Volume), path, null, false);
     }
 
     static SpeechAudio Scale(SpeechAudio a, int volume)

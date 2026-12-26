@@ -1079,13 +1079,14 @@ public sealed class SoundRow : ObservableObject
     public string Name => Sound.Name;
     public string Tag => "[" + Sound.Name + "]";
     public string Color => Sound.Color;
-    public string FilesText => Sound.Files.Count switch
-    {
-        0 => "No file yet",
-        1 => Path.GetFileName(Sound.Files[0]),
-        var n => $"{n} files, one at random",
-    };
-    public bool Missing => Sound.Files.Count > 0 && Sound.Files.Any(f => !File.Exists(f));
+    public string FilesText => Sound.Mode == SoundMode.Pause ? $"A {Sound.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture)} second pause"
+        : Sound.Files.Count(f => f.Enabled) switch
+        {
+            0 => Sound.Files.Count == 0 ? "No file yet" : "No file turned on",
+            1 => Path.GetFileName(Sound.Files.First(f => f.Enabled).Path),
+            var n => $"{n} files, one at random",
+        } + (Sound.CensorWords.Count > 0 ? $" · replaces {Sound.CensorWords.Count} word{(Sound.CensorWords.Count == 1 ? "" : "s")}" : "");
+    public bool Missing => Sound.Mode != SoundMode.Pause && Sound.Files.Any(f => f.Enabled && !File.Exists(f.Path));
     public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%";
     public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) _page.SetEnabled(this, value); } }
 }
@@ -1174,16 +1175,42 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     }
 }
 
-/// <summary>Add or edit a sound: its name (the [tag]), its files, volume and color.</summary>
+/// <summary>One file of a sound in its editor: on or off, its own volume, and how often it is picked.</summary>
+public sealed class SoundFileRow : ObservableObject
+{
+    bool _enabled;
+    double _volume, _weight;
+    public SoundFileRow(SoundFile f) { Path = f.Path; _enabled = f.Enabled; _volume = f.Volume; _weight = Math.Clamp(f.Weight, 1, 100); WeightMax = Math.Max(10, _weight); }
+    public string Path { get; }
+    public string Name => System.IO.Path.GetFileName(Path);
+    public bool Missing => !File.Exists(Path);
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
+    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public double Weight { get => _weight; set { if (Set(ref _weight, Math.Clamp(Math.Round(value), 1, 100))) Raise(nameof(WeightText)); } }
+    public string WeightText => "x" + _weight.ToString(CultureInfo.CurrentCulture);
+    /// <summary>The slider goes to 10, or further for a file already picked more often than that.</summary>
+    public double WeightMax { get; private set; } = 10;
+    public SoundFile ToFile() => new() { Path = Path, Enabled = _enabled, Volume = (int)_volume, Weight = (int)_weight };
+}
+
+/// <summary>
+/// Add or edit a sound, Yaploq's Audio Stim: its name (the [tag]), what it does (play a file or
+/// pause), its files with their own volume and odds, where it plays, and words it replaces.
+/// </summary>
 public sealed class SoundEditorDialog : DialogViewModel
 {
     readonly ShowHost _host;
     readonly IShellServices _ui;
     readonly VoiceSound _original;
     readonly bool _isNew;
-    string _name;
+    string _name, _words, _pause, _device;
     double _volume;
-    string? _selectedFile;
+    int _mode;
+    SoundFileRow? _selectedFile;
+
+    public static IReadOnlyList<string> ModeChoices { get; } = new[] { "Play a file", "Pause", "Play for viewers, pause for the rest", "Pause for viewers, play for the rest" };
+    public const string SameAsSpeech = "Where speech plays";
 
     public SoundEditorDialog(ShowHost host, VoiceSound? sound, IShellServices ui)
     {
@@ -1193,23 +1220,52 @@ public sealed class SoundEditorDialog : DialogViewModel
         _original = sound?.Copy() ?? new VoiceSound();
         _name = _original.Name;
         _volume = _original.Volume;
+        _mode = (int)_original.Mode;
+        _pause = _original.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture);
+        _words = string.Join(", ", _original.CensorWords);
         Enabled = _original.Enabled;
-        foreach (var f in _original.Files) Files.Add(f);
+        foreach (var f in _original.Files) Files.Add(new SoundFileRow(f));
+        var devices = new List<string> { SameAsSpeech, Core.Voice.SpeechFrom.PreviewOutput };
+        try { devices.AddRange(host.Speech.Output?.Devices() ?? Array.Empty<string>()); } catch (InvalidOperationException) { }
+        _device = _original.Device switch
+        {
+            null or "" => SameAsSpeech,
+            Core.Voice.SpeechFrom.PreviewDevice => Core.Voice.SpeechFrom.PreviewOutput,
+            var d => d,
+        };
+        if (!devices.Contains(_device)) devices.Add(_device);
+        Devices = devices;
         AddFile = new RelayCommand(DoAddFile);
-        RemoveFile = new RelayCommand(p => { if ((p as string ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); } });
-        Preview = new AsyncCommand(_ => _host.Speech.PreviewSoundAsync(Build()), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0);
+        RemoveFile = new RelayCommand(p => { if ((p as SoundFileRow ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); } });
+        Preview = new AsyncCommand(_ => _host.Speech.PreviewSoundAsync(Build()), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0 && PlaysFiles);
         Files.CollectionChanged += (_, _) => Preview.NotifyCanExecuteChanged();
     }
 
     public override string Title => _isNew ? "Add sound" : "Edit sound";
     public override string OkText => _isNew ? "Add" : "Save";
+    public override double Width => 600;
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
     public string TagExample => $"Chat and recipes type [{(_name.Trim().Length > 0 ? _name.Trim() : "boom")}] to play it.";
-    public ObservableCollection<string> Files { get; } = new();
+
+    /// <summary>0 play a file, 1 pause, 2 and 3 depend on whether a viewer's message is read.</summary>
+    public int ModeIndex
+    {
+        get => _mode;
+        set { if (Set(ref _mode, Math.Clamp(value, 0, 3))) { Raise(nameof(PlaysFiles)); Raise(nameof(Pauses)); Preview.NotifyCanExecuteChanged(); } }
+    }
+    public bool PlaysFiles => _mode != (int)SoundMode.Pause;
+    public bool Pauses => _mode != (int)SoundMode.Sound;
+    public string PauseSeconds { get => _pause; set => Set(ref _pause, value); }
+
+    public ObservableCollection<SoundFileRow> Files { get; } = new();
     public bool HasFiles => Files.Count > 0;
-    public string? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
+    public SoundFileRow? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public IReadOnlyList<string> Devices { get; }
+    public string Device { get => _device; set { if (value is not null) Set(ref _device, value); } }
+    /// <summary>Words that play this sound in their place, separated by commas or new lines.</summary>
+    public string Words { get => _words; set => Set(ref _words, value); }
     public bool Enabled { get; set; }
     public RelayCommand AddFile { get; }
     public RelayCommand RemoveFile { get; }
@@ -1219,7 +1275,7 @@ public sealed class SoundEditorDialog : DialogViewModel
     void DoAddFile()
     {
         if (_ui.PickOpenFile("Pick a sound", "Sounds (*.wav;*.mp3;*.flac;*.m4a;*.wma)|*.wav;*.mp3;*.flac;*.m4a;*.wma") is not { } path) return;
-        if (!Files.Contains(path, StringComparer.OrdinalIgnoreCase)) Files.Add(path);
+        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(new SoundFileRow(new SoundFile { Path = path }));
         if (_name.Trim().Length == 0) Name = Path.GetFileNameWithoutExtension(path);
         Raise(nameof(HasFiles));
     }
@@ -1228,18 +1284,24 @@ public sealed class SoundEditorDialog : DialogViewModel
     {
         var s = _original.Copy();
         s.Name = _name.Trim();
-        s.Files = Files.ToList();
+        s.Files = Files.Select(f => f.ToFile()).ToList();
         s.Volume = (int)_volume;
         s.Enabled = Enabled;
+        s.Mode = (SoundMode)_mode;
+        if (double.TryParse(_pause.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var secs)) s.PauseSeconds = secs;
+        s.Device = _device == SameAsSpeech ? null : _device == Core.Voice.SpeechFrom.PreviewOutput ? Core.Voice.SpeechFrom.PreviewDevice : _device;
+        s.CensorWords = _words.Split(new[] { ',', '\n', '\r' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
         return s;
     }
 
     protected override bool TryAccept()
     {
+        if (Pauses && !double.TryParse(_pause.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out _)) { Error = "Type how long the pause is, in seconds, like 1 or 0.5."; return false; }
         var s = Build();
-        if (s.Files.Count == 0) { Error = "Add a sound file to play."; return false; }
+        if (s.Files.Count == 0 && PlaysFiles) { Error = "Add a sound file to play."; return false; }
         try { Saved = _host.Voices.SaveSound(s); return true; }
         catch (InvalidOperationException ex) { Error = ex.Message; return false; }
         catch (IOException ex) { Error = "Could not save it: " + ex.Message; return false; }
     }
 }
+

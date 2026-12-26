@@ -1,7 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
 /// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -352,6 +352,7 @@ public static class Catalog
         ("tts.voice-for", "Voice", null),
         ("tts.wait", "Voice", null),
         ("tts.save", "Voice", null),
+        ("tts.sound", "Voice", null),
         ("tts.control", "Voice", null),
         ("tts.stop", "Voice", null),
         ("tts.voices", "Voice", null),
@@ -1030,6 +1031,12 @@ public static class Catalog
         yield return Q(Voice.SpeechQueue.ViewerChangedType, "Viewer voice changed", "A viewer got their own voice, or lost it, from Voice > Viewers or a Viewer voice step.", "viewerVoiceUser", "viewerVoice", "viewerVoiceBefore", "viewerVoiceBy");
         yield return Q(Voice.SpeechQueue.SwapStartedType, "Voice for a while started", "Everyone, or one viewer, started talking in another voice for a while.", "swapVoice", "swapViewer", "swapEveryone", "swapUntil");
         yield return Q(Voice.SpeechQueue.SwapEndedType, "Voice for a while ended", "A voice for a while ran out or was ended, and voices went back.", "swapVoice", "swapViewer", "swapEveryone");
+        string[] sound = { "soundName", "soundFile", "soundPause", "soundError" };
+        TriggerInfo S(string type, string title, string description) => T(type, title, description, sound);
+        yield return S(Voice.SpeechQueue.SoundStartedType, "Sound played", "A sound from Voice > Sounds started in something read aloud: a [tag], a word it replaces, or a spam rule. Pick one sound or any. Replays are left out unless you pick Replays.");
+        yield return S(Voice.SpeechQueue.SoundFinishedType, "Sound finished", "A sound from Voice > Sounds played to the end.");
+        yield return S(Voice.SpeechQueue.SoundFailedType, "Sound failed", "A sound could not play its file: it was moved, too big or too long. %soundError% says why. The message carried on without it.");
+        yield return S(Voice.SpeechQueue.SoundCancelledType, "Sound cut off", "A sound was skipped or stopped before it ended.");
         yield return Q(Voice.SpeechQueue.ServiceProblemType, "Voice service problem", "An online voice service failed: a key that stopped working, no credits left, or the service is down. %voiceService% is which, %speechError% says why.", "voiceService", "voiceServiceId", "speechError");
     }
 

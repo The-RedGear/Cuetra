@@ -83,7 +83,15 @@ internal static class TriggerMatcher
     static string? SpeechFiltered(Trigger trigger, ShowEvent ev)
     {
         string Data(string key) => ev.Data.GetValueOrDefault(key)?.ToString() ?? "";
-        if (trigger.Voice is { Length: > 0 } voice && voice.Trim() != "*"
+        if (ev.Type.StartsWith("voice.sound", StringComparison.OrdinalIgnoreCase))
+        {
+            // Sound triggers pick a sound in the voice filter, and leave replays out unless they ask for them,
+            // so playing a message again does not run its recipes twice.
+            if (trigger.Voice is { Length: > 0 } sound && sound.Trim() != "*" && !string.Equals(sound.Trim().Trim('[', ']'), Data("soundName"), StringComparison.OrdinalIgnoreCase))
+                return $"not the {sound.Trim()} sound";
+            if (string.IsNullOrWhiteSpace(trigger.SpeechFrom) && Data("speechFrom") == Voice.SpeechFrom.Replay) return "a replay";
+        }
+        else if (trigger.Voice is { Length: > 0 } voice && voice.Trim() != "*"
             && !Data("speechVoice").Split(" + ", StringSplitOptions.TrimEntries).Contains(voice.Trim(), StringComparer.OrdinalIgnoreCase))
             return $"not in the {voice.Trim()} voice";
         if (trigger.SpeechFrom is { Length: > 0 } from && from.Trim() != "*")

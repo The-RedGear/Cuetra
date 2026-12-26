@@ -188,10 +188,20 @@ public sealed class VoiceStore
         if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
         if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
-        if (s.Files.FirstOrDefault(f => !VoiceSound.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is { } odd)
-            return $"{Path.GetFileName(odd)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, M4A or WMA.";
+        if (s.Files.FirstOrDefault(f => !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
+            return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, M4A or WMA.";
+        if (s.Files.FirstOrDefault(f => f.Volume is < 0 or > 100) is { } loud) return $"{Path.GetFileName(loud.Path)}: volume goes from 0 to 100.";
+        if (s.Files.FirstOrDefault(f => f.Weight is < 1 or > 100) is { } heavy) return $"{Path.GetFileName(heavy.Path)}: how often goes from 1 to 100.";
+        if (!double.IsFinite(s.PauseSeconds) || s.PauseSeconds < 0.1 || s.PauseSeconds > 60) return "A pause goes from 0.1 to 60 seconds.";
+        if (!Enum.IsDefined(s.Mode)) return "Pick what the sound does.";
+        if (s.Mode != SoundMode.Pause && s.Files.Count > 0 && !s.Files.Any(f => f.Enabled)) return "Turn on at least one file, or the sound has nothing to play.";
+        if (s.CensorWords.Count > 100) return "Use at most 100 words to replace.";
+        if (s.CensorWords.FirstOrDefault(w => w.Length > 60 || w.IndexOfAny(new[] { '[', ']' }) >= 0) is { } badWord) return $"\"{badWord}\" cannot be replaced: keep words under 60 characters, without [ or ].";
         lock (_gate)
         {
+            foreach (var word in s.CensorWords)
+                if (_file.Sounds.FirstOrDefault(o => o.Id != s.Id && o.CensorWords.Contains(word, StringComparer.OrdinalIgnoreCase)) is { } other)
+                    return $"The sound {other.Name} already replaces \"{word}\". A word can play only one sound.";
             if (_file.Sounds.FirstOrDefault(o => o.Id != s.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
                 return $"There is already a sound called {taken.Name}.";
             if (_file.Voices.FirstOrDefault(o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } voice)
@@ -204,7 +214,10 @@ public sealed class VoiceStore
     {
         var s = sound.Copy();
         s.Name = (s.Name ?? "").Trim();
-        s.Files = s.Files.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        s.Files = s.Files.Where(f => !string.IsNullOrWhiteSpace(f.Path)).Select(f => { f.Path = f.Path.Trim(); return f; })
+            .DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        s.CensorWords = s.CensorWords.Select(w => w.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        s.Device = string.IsNullOrWhiteSpace(s.Device) ? null : s.Device.Trim();
         if (Problem(s) is { } problem) throw new InvalidOperationException(problem);
         lock (_gate)
         {

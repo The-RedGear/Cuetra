@@ -68,16 +68,75 @@ public sealed class VoiceSound
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
     /// <summary>What goes in the brackets, like boom for [boom].</summary>
     public string Name { get; set; } = "";
-    /// <summary>Full paths to WAV, MP3 or FLAC files.</summary>
-    public List<string> Files { get; set; } = new();
-    /// <summary>0 to 100.</summary>
+    /// <summary>WAV, MP3, FLAC, M4A or WMA files. One that is on is picked at random, by weight, each time.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(SoundFileListConverter))]
+    public List<SoundFile> Files { get; set; } = new();
+    /// <summary>0 to 100, for every file, on top of each file's own.</summary>
     public int Volume { get; set; } = 100;
     /// <summary>Off: [tags] stay as text and spam rules play the bleep tone instead.</summary>
     public bool Enabled { get; set; } = true;
     public string Color { get; set; } = "#B6A3FF";
+    /// <summary>Play a file, or keep quiet for PauseSeconds. The viewer ones depend on whether a viewer's message is being read.</summary>
+    public SoundMode Mode { get; set; } = SoundMode.Sound;
+    /// <summary>0.1 to 60, for the pause modes.</summary>
+    public double PauseSeconds { get; set; } = 1;
+    /// <summary>A device name, "preview" for your preview output, or empty to play where the speech plays.</summary>
+    public string? Device { get; set; }
+    /// <summary>Words that play this sound in their place in anything read aloud, without a spam rule.</summary>
+    public List<string> CensorWords { get; set; } = new();
 
     public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".m4a", ".wma"];
-    public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.ToList(); return c; }
+    public const long MaxFileBytes = 64L * 1024 * 1024;
+    public static readonly TimeSpan MaxLength = TimeSpan.FromMinutes(5);
+    public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.Select(f => f.Copy()).ToList(); c.CensorWords = CensorWords.ToList(); return c; }
+
+    /// <summary>True when this time it keeps quiet instead of playing a file.</summary>
+    public bool PausesFor(bool forViewer) => Mode switch
+    {
+        SoundMode.Pause => true,
+        SoundMode.PauseWithoutViewer => !forViewer,
+        SoundMode.PauseWithViewer => forViewer,
+        _ => false,
+    };
+}
+
+public enum SoundMode { Sound, Pause, PauseWithoutViewer, PauseWithViewer }
+
+/// <summary>One file of a sound, with its own volume and how often it is picked.</summary>
+public sealed class SoundFile
+{
+    public string Path { get; set; } = "";
+    /// <summary>0 to 100.</summary>
+    public int Volume { get; set; } = 100;
+    /// <summary>1 to 100: a file with 2 is picked twice as often as one with 1.</summary>
+    public int Weight { get; set; } = 1;
+    public bool Enabled { get; set; } = true;
+    public SoundFile Copy() => (SoundFile)MemberwiseClone();
+    public static implicit operator SoundFile(string path) => new() { Path = path };
+}
+
+/// <summary>Reads sound files saved as plain paths too, from before files had their own settings.</summary>
+public sealed class SoundFileListConverter : System.Text.Json.Serialization.JsonConverter<List<SoundFile>>
+{
+    public override List<SoundFile> Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    {
+        var list = new List<SoundFile>();
+        if (reader.TokenType == System.Text.Json.JsonTokenType.Null) return list;
+        if (reader.TokenType != System.Text.Json.JsonTokenType.StartArray) throw new System.Text.Json.JsonException("Sound files should be a list.");
+        while (reader.Read() && reader.TokenType != System.Text.Json.JsonTokenType.EndArray)
+        {
+            if (reader.TokenType == System.Text.Json.JsonTokenType.String) list.Add(new SoundFile { Path = reader.GetString() ?? "" });
+            else list.Add(System.Text.Json.JsonSerializer.Deserialize<SoundFile>(ref reader, options) ?? new SoundFile());
+        }
+        return list;
+    }
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, List<SoundFile> value, System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var f in value) System.Text.Json.JsonSerializer.Serialize(writer, f, options);
+        writer.WriteEndArray();
+    }
 }
 
 /// <summary>A viewer who always talks in one voice when what they say is read aloud.</summary>

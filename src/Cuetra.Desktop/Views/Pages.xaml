@@ -3733,8 +3733,8 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Voice" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding SpeechVoices}" SelectedItem="{Binding SpeechVoice}" AutomationProperties.Name="Voice" />
+                    <TextBlock Text="{Binding SpeechVoiceLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding SpeechVoices}" SelectedItem="{Binding SpeechVoice}" AutomationProperties.Name="{Binding SpeechVoiceLabel}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Came from" Style="{StaticResource Muted}" Margin="0,0,0,4" />
@@ -6236,49 +6236,106 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:SoundEditorDialog}">
-        <StackPanel MinWidth="440">
+        <StackPanel MinWidth="520">
             <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" MaxLength="40" />
             <TextBlock Text="{Binding TagExample}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,12" />
-            <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" Command="{Binding AddFile}" Padding="10,2" MinHeight="28">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
-                        <TextBlock Text="Add file" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <TextBlock Text="Files (one plays at random)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
-            </DockPanel>
-            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" MinHeight="44" MaxHeight="180" Margin="0,0,0,12">
-                <Grid>
-                    <TextBlock Text="WAV, MP3 or FLAC." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
-                               Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVisible}}" />
-                    <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Files"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Margin="0" Padding="6,0" MinHeight="24" ToolTip="Remove this file"
-                                            Command="{Binding DataContext.RemoveFile, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}">
-                                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
-                                    </Button>
-                                    <TextBlock Text="{Binding}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
-                                </DockPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+
+            <TextBlock Text="What it does" Style="{StaticResource FieldLabel}" />
+            <ComboBox ItemsSource="{Binding ModeChoices}" SelectedIndex="{Binding ModeIndex}" MinHeight="32" AutomationProperties.Name="What it does" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding Pauses, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Pause for" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBox Text="{Binding PauseSeconds, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Pause seconds" />
+                <TextBlock Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
+
+            <StackPanel Margin="0,14,0,0" Visibility="{Binding PlaysFiles, Converter={StaticResource BoolToVisible}}">
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Command="{Binding AddFile}" Padding="10,2" MinHeight="28">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Add file" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Files (one plays at random)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" MinHeight="44" MaxHeight="220">
+                    <Grid>
+                        <TextBlock Text="WAV, MP3 or FLAC." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
+                                   Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVisible}}" />
+                        <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="10,8,10,0" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisible}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="152" />
+                                <ColumnDefinition Width="116" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Text="Volume" Style="{StaticResource Muted}" FontSize="11.5" />
+                            <TextBlock Grid.Column="2" Text="How often" Style="{StaticResource Muted}" FontSize="11.5" Margin="12,0,0,0" />
+                        </Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Files}" Focusable="False" Margin="10,4">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="42" />
+                                                <ColumnDefinition Width="80" />
+                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Name, StringFormat={}{0} on}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="&#xE7BA;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource WarnBrush}" Margin="0,0,6,0"
+                                                           Visibility="{Binding Missing, Converter={StaticResource BoolToVisible}}" ToolTip="This file was moved or deleted." />
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Slider Grid.Column="2" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center"
+                                                    ToolTip="This file's volume" AutomationProperties.Name="{Binding Name, StringFormat={}{0} volume}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <Slider Grid.Column="4" Minimum="1" Maximum="{Binding WeightMax}" Value="{Binding Weight}" SmallChange="1" LargeChange="1" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                    ToolTip="How often it is picked: x2 plays twice as often as x1" AutomationProperties.Name="{Binding Name, StringFormat={}{0} how often}" />
+                                            <TextBlock Grid.Column="5" Text="{Binding WeightText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <Button Grid.Column="6" Style="{StaticResource ToolButton}" Margin="6,0,0,0" Padding="6,0" MinHeight="24" ToolTip="Remove this file"
+                                                    Command="{Binding DataContext.RemoveFile, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                                <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="48" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Volume" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+                    <TextBlock Grid.Column="2" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
-            </Border>
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="48" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Volume" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
-                <TextBlock Grid.Column="2" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Plays on" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" MinHeight="32" AutomationProperties.Name="Plays on" />
+                </Grid>
+            </StackPanel>
+
+            <TextBlock Text="Words it replaces" Style="{StaticResource FieldLabel}" Margin="0,14,0,4" />
+            <TextBox Text="{Binding Words, UpdateSourceTrigger=PropertyChanged}" Tag="darn, heck" AutomationProperties.Name="Words it replaces" />
+            <TextBlock Text="In anything read aloud, these words play this sound instead. Separate them with commas." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,14" />
+
             <DockPanel>
                 <Button DockPanel.Dock="Left" Command="{Binding Preview}" Padding="12,3" MinHeight="30">
                     <StackPanel Orientation="Horizontal">
