@@ -140,7 +140,13 @@ public abstract class DialogViewModel : ObservableObject
     {
         Ok = new RelayCommand(() => { if (TryAccept()) Close(true); });
         Cancel = new RelayCommand(() => Close(false));
+        Other = new RelayCommand(() => { OtherPicked = true; Close(false); });
     }
+
+    /// <summary>A third choice, shown on the left of the footer, like Quit without saving. Null hides it.</summary>
+    public virtual string? OtherText => null;
+    public RelayCommand Other { get; }
+    public bool OtherPicked { get; private set; }
 
     public abstract string Title { get; }
     public virtual string OkText => "Save";
@@ -200,6 +206,18 @@ public sealed class ConfirmDialog(string title, string message, string okText) :
     public override string Title { get; } = title;
     public override string OkText { get; } = okText;
     public string Message { get; } = message;
+    protected override bool TryAccept() => true;
+}
+
+/// <summary>Closing Cuetra with edits a page has not saved: save and quit, quit anyway, or stay.</summary>
+public sealed class UnsavedChangesDialog(IReadOnlyList<string> pages) : DialogViewModel
+{
+    public override string Title => "Save before you quit?";
+    public override string OkText => "Save and quit";
+    public override string? OtherText => "Quit without saving";
+    public IReadOnlyList<string> Pages { get; } = pages;
+    public string Message => (Pages.Count == 1 ? $"{Pages[0]} has" : $"{string.Join(", ", Pages.Take(Pages.Count - 1))} and {Pages[^1]} have")
+        + " changes that are not saved. Quit without saving and they are lost.";
     protected override bool TryAccept() => true;
 }
 

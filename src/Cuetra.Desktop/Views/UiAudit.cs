@@ -118,6 +118,16 @@ static class UiAudit
         {
             shell.IsDark = dark;
             var theme = dark ? "dark" : "light";
+            // Closing with unsaved edits: Save and quit, Quit without saving on the left, Cancel.
+            {
+                const string name = "Save before you quit";
+                var ask = new DialogWindow(new UnsavedChangesDialog(new[] { "Twitch", "Spam Filter" })) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                ask.Show();
+                await Settle();
+                foreach (var f in Check(ask, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(ask, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                ask.Close();
+            }
             // A long step, the way the owner saw it: its description and hints wait behind ? icons.
             {
                 const string name = "Edit step Speak text";

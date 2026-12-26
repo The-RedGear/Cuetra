@@ -242,6 +242,13 @@ sealed class DialogWindow : Window
         buttons.Children.Add(ok);
         DockPanel.SetDock(buttons, Dock.Right);
         footerRow.Children.Add(buttons);
+        if (dialog.OtherText is { } otherText)
+        {
+            // The third choice stands apart on the left, so it is not hit by mistake.
+            var other = new Button { Content = otherText, Command = dialog.Other, MinWidth = 90, Margin = new Thickness(0, 0, 16, 0) };
+            DockPanel.SetDock(other, Dock.Left);
+            footerRow.Children.Add(other);
+        }
         // A problem that stops the save shows in the footer, beside the button it is about.
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 16, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");

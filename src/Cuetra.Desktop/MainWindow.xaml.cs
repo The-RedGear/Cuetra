@@ -13,6 +13,8 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
         // Glue only: the shell decides whether the open menu has room.
         SizeChanged += (_, _) => { if (DataContext is ShellViewModel s) s.WindowWidth = ActualWidth; };
+        // Glue only: the shell decides whether Cuetra may close (it asks when something is not saved).
+        Closing += (_, e) => { if (DataContext is ShellViewModel s && !s.CanQuit()) e.Cancel = true; };
         DataContextChanged += (_, e) =>
         {
             if (e.NewValue is ShellViewModel shell) shell.Search.PropertyChanged += OnSearchChanged;

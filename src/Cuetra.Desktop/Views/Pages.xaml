@@ -4288,6 +4288,10 @@
         <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:UnsavedChangesDialog}">
+        <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
+    </DataTemplate>
+
     <!-- Edit recipe: like Streamer.bot's Edit Action window. -->
     <!-- An option row in Edit recipe: title and one line on the left, toggle on the right. -->
     <Style x:Key="OptionTitle" TargetType="TextBlock">

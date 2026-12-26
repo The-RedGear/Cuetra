@@ -213,11 +213,11 @@ public class OrderingTests
             // The top bar menus, and the same things one Ctrl+K away.
             Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Import...");
             Assert.Contains(shell.ListMenu("file")!, m => m.Header == "User Data");
-            Assert.Equal(new[] { "Chat", "Variables", "Activity" }, shell.ListMenu("window")!.Select(m => m.Header));
-            shell.ListMenu("window")!.Click("Activity");
-            Assert.True(shell.ActivityOpen);
-            Assert.True(shell.ListMenu("window")!.Find("Activity")!.IsChecked);
-            shell.ActivityOpen = false;
+            // Save, Chat and Variables are top bar buttons now, and the Window menu is gone.
+            Assert.Null(shell.ListMenu("window"));
+            Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Save and back up");
+            shell.OpenChat.Execute(null);
+            Assert.Contains("Cuetra Chat", ui.Windows);
             shell.Search.Open();
             Assert.Contains(shell.Search.Results, i => i.Title == "Import");
             Assert.Contains(shell.Search.Results, i => i.Title == "Show Activity");

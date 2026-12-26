@@ -95,6 +95,9 @@ public abstract class PageViewModel : ObservableObject
 public interface ISavesEdits
 {
     void SaveEdits();
+
+    /// <summary>True while the page holds changes that are not on disk yet, like a channel name typed but not saved.</summary>
+    bool HasUnsavedEdits => false;
 }
 
 /// <summary>One entry in the left sidebar. Entries with children expand and have a hub page.</summary>
@@ -402,6 +405,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;
+        // The dot on Save: any page holding edits that are not on disk yet.
+        foreach (var p in AllPages.OfType<ISavesEdits>().Distinct().OfType<PageViewModel>())
+            p.PropertyChanged += (_, e) => { if (e.PropertyName != nameof(HasUnsaved)) Raise(nameof(HasUnsaved)); };
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
         Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
@@ -779,7 +785,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>A short message in the top bar after Save or Reload. Clears itself.</summary>
     public string? Toast { get => _toast; private set => Set(ref _toast, value); }
 
-    /// <summary>The top bar menus, like a desktop app's File and Window menus. Ctrl+K reaches the same things.</summary>
+    /// <summary>The top bar's File menu. Save, Chat and Variables sit beside it as buttons; Ctrl+K reaches the same things.</summary>
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
         "file" => new[]
@@ -791,12 +797,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new MenuEntry("Export...", OpenExport, Glyphs.Export),
             MenuEntry.Separator,
             new MenuEntry("User Data", OpenUserData, Glyphs.Data),
-        },
-        "window" => new[]
-        {
-            new MenuEntry("Chat", OpenChat, Glyphs.Chat),
-            new MenuEntry("Variables", OpenVariables, Glyphs.Variables),
-            MenuEntry.Check(ActivityOpen ? "Activity" : "Activity", ActivityOpen, () => ActivityOpen = !ActivityOpen),
         },
         _ => null,
     };
@@ -856,12 +856,42 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             var backup = Backups.Create(_s.Host.Paths, "manual-save", automatic: false);
             _s.Host.Activity.Info("host", $"Saved. Backup: Backups/Manual/{Path.GetFileName(backup)}");
             ShowToast($"Saved at {DateTime.Now:h:mm tt}. Backup made.");
+            Raise(nameof(HasUnsaved));
         }
         catch (Exception ex)
         {
             _s.Host.Activity.Error("host", $"Save failed: {ex.Message}");
             ShowToast($"Save failed: {ex.Message}");
         }
+    }
+
+    /// <summary>The pages holding edits that are not saved, by title.</summary>
+    public IReadOnlyList<string> UnsavedPages() =>
+        AllPages.OfType<ISavesEdits>().Distinct().Where(p => p.HasUnsavedEdits).Select(p => (p as PageViewModel)?.Title ?? "A page").ToList();
+
+    public bool HasUnsaved => UnsavedPages().Count > 0;
+
+    /// <summary>
+    /// Asked when Cuetra is about to close. With nothing unsaved it just closes. Otherwise: Save and quit
+    /// (stays open if the save did not take), Quit without saving, or Cancel.
+    /// </summary>
+    public bool CanQuit()
+    {
+        var pages = UnsavedPages();
+        if (pages.Count == 0) return true;
+        var ask = new UnsavedChangesDialog(pages);
+        _ui.ShowDialog(ask);
+        if (ask.OtherPicked)
+        {
+            _s.Host.Activity.Warn("host", $"Closed without saving changes on {string.Join(", ", pages)}.");
+            return true;
+        }
+        if (!ask.Accepted) return false;
+        SaveAll();
+        var left = UnsavedPages();
+        if (left.Count == 0) return true;
+        ShowToast($"Not saved: {string.Join(", ", left)}. Cuetra stayed open.");
+        return false;
     }
 
     void ShowToast(string text)

@@ -279,6 +279,11 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         foreach (var r in Rules) r.Count = _s.Host.Spam.Caught(r.Id);
     }
 
+    bool _unsaved;
+    /// <summary>The spam filter saves every change; this is true only when that save failed.</summary>
+    public bool HasUnsavedEdits => _unsaved;
+    void SetUnsaved(bool on) { if (_unsaved != on) { _unsaved = on; Raise(nameof(HasUnsavedEdits)); } }
+
     public void SaveEdits()
     {
         if (_loading) return;
@@ -286,11 +291,13 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         {
             _s.Host.Spam.Save(new SpamFilterSettings { Enabled = _enabled, Rules = Rules.Select(r => r.ToRule()).ToList() });
             Message = null;
+            SetUnsaved(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Message = $"Could not save the spam filter: {ex.Message}";
             _s.Host.Activity.Error("ui", Message);
+            SetUnsaved(true);
         }
         Retest();
     }

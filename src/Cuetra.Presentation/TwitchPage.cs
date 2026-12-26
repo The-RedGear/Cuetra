@@ -313,6 +313,19 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
 
     public override void OnShown() { Raise(nameof(FirstWordsText)); Raise(nameof(EventSubText)); }
 
+    /// <summary>The typed boxes differ from what is saved. The switch saves the moment it changes.</summary>
+    public bool HasUnsavedEdits
+    {
+        get
+        {
+            var t = _s.Twitch.Settings;
+            var bots = BotLogins.Split(',', ' ', ';').Select(b => b.Trim()).Where(b => b.Length > 0);
+            return !string.Equals(Cuetra.Twitch.TwitchChatConnection.NormalizeChannel(Channel), t.Channel, StringComparison.OrdinalIgnoreCase)
+                || ClientId.Trim() != t.ClientId
+                || !bots.SequenceEqual(t.BotLogins, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     public void SaveEdits()
     {
         _s.Twitch.SaveSettings(new TwitchSettings
