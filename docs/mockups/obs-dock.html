@@ -1,0 +1,254 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cuetra OBS dock mockup</title>
+<style>
+  :root { --bg:#161618; --panel:#1E1E22; --raised:#2A2A2F; --input:#111113; --line:#33333A; --line2:#46464D;
+          --text:#F4F4F6; --muted:#B4B4BC; --faint:#85858F; --accent:#FF6B4A; --sel:#2B2B30; --ok:#4CC38A; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px; background:#0C0C0E; color:var(--text); font:13px/1.4 Poppins, "Segoe UI", sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 22px; max-width:1100px; }
+  .row { display:flex; gap:28px; align-items:flex-start; }
+  .cap { color:var(--muted); font-size:12px; margin:10px 2px 0; max-width:360px; } .cap b { color:var(--text); }
+  svg { width:16px; height:16px; }
+
+  /* a plain host window standing in for OBS, so the dock is seen in place */
+  .host { width:740px; height:820px; background:#24252B; border:1px solid #3A3B42; border-radius:8px; display:grid; grid-template-columns:1fr 340px; grid-template-rows:1fr 180px; gap:4px; padding:4px; }
+  .scene { background:#0F1013; border-radius:4px; display:grid; place-items:center; color:#5C5D66; font-size:12px; grid-row:1; }
+  .scene .frame { width:88%; aspect-ratio:16/9; border:1px dashed #3A3B42; border-radius:3px; display:grid; place-items:center; }
+  .lower { grid-column:1; grid-row:2; display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; }
+  .lower div { background:#2B2C33; border-radius:4px; padding:6px 8px; color:#8B8C95; font-size:11px; }
+  .dockwrap { grid-column:2; grid-row:1 / span 2; display:flex; flex-direction:column; min-height:0; }
+  .dtitle { height:24px; background:#2B2C33; border-radius:4px 4px 0 0; color:#C8C9D0; font-size:11px; display:flex; align-items:center; padding:0 8px; gap:6px; }
+  .dtitle .x { margin-left:auto; color:#8B8C95; letter-spacing:8px; }
+
+  /* the dock itself: the chat window at dock width */
+  .dock { flex:1; background:var(--bg); display:flex; flex-direction:column; overflow:hidden; min-height:0; border-radius:0 0 4px 4px; }
+  .solo { width:340px; border:1px solid var(--line); border-radius:8px; }
+  .solo.short { height:250px; } .solo.tall { height:500px; }
+  .step { color:var(--muted); font-size:12px; font-weight:600; margin:0 2px 6px; }
+  .step ~ .step { margin-top:16px; }
+  .tabs { height:38px; display:flex; align-items:center; gap:2px; padding:0 6px; border-bottom:1px solid var(--line); }
+  .tab { width:34px; height:30px; border-radius:6px; display:grid; place-items:center; color:var(--faint); position:relative; }
+  .tab.on { color:var(--text); } .tab.on::after { content:""; position:absolute; bottom:-4px; left:8px; right:8px; height:2px; border-radius:2px; background:var(--accent); }
+  .tab .n { position:absolute; top:0; right:1px; background:var(--accent); color:#fff; font-size:9px; font-style:normal; font-weight:700; border-radius:7px; padding:0 4px; }
+  .live { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:5px; margin-right:4px; }
+  .live i { width:7px; height:7px; border-radius:50%; background:var(--ok); }
+  .grow { flex:1; }
+  .list { flex:1; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; padding-bottom:4px; }
+  .m { padding:5px 10px; font-size:13px; line-height:1.45; position:relative; }
+  .logo { width:15px; height:15px; border-radius:4px; display:inline-grid; place-items:center; vertical-align:-3px; }
+  .logo svg { width:10px; height:10px; }
+  .bd { width:15px; height:15px; border-radius:3px; display:inline-block; vertical-align:-3px; }
+  .nm { font-weight:700; } .nm::after { content:":"; color:var(--muted); font-weight:400; }
+  .emote { display:inline-block; width:22px; height:22px; border-radius:5px; vertical-align:-6px; }
+  .emote.sm { width:20px; height:20px; vertical-align:-5px; }
+  .first { background:#16241D; } .tag { margin-left:6px; font-size:9px; font-weight:700; letter-spacing:.06em; color:var(--ok); }
+  .ev { border-left:3px solid #9146FF; background:#1C1A24; font-weight:600; } .ev .dm { color:var(--muted); font-weight:400; }
+  .ev.raid { border-color:#FF8A3D; background:#221B16; }
+  .hov { background:var(--sel); }
+  .bar { position:absolute; right:6px; top:-14px; display:flex; gap:1px; background:#232327; border:1px solid var(--line2); border-radius:7px; padding:2px; box-shadow:0 3px 10px rgba(0,0,0,.4); }
+  .qb, .sb { width:24px; height:24px; border-radius:5px; display:grid; place-items:center; color:var(--muted); }
+  .qb { color:var(--c); background:color-mix(in srgb, var(--c) 22%, transparent); }
+  .qb svg, .sb svg { width:14px; height:14px; }
+
+  .composer { border-top:1px solid var(--line); padding:7px 8px; }
+  .box { display:flex; align-items:center; gap:2px; background:var(--input); border:1px solid var(--line2); border-radius:9px; padding:3px; }
+  .box.focus { border-color:var(--accent); }
+  .ib { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; color:var(--muted); }
+  .field { flex:1; color:var(--text); font-size:13px; padding:0 3px; white-space:nowrap; overflow:hidden; } .field b { font-weight:400; }
+  .caret { display:inline-block; width:1px; height:15px; background:var(--text); vertical-align:-3px; margin-left:1px; }
+  .plat { display:flex; gap:3px; padding:0 4px; border-left:1px solid var(--line); border-right:1px solid var(--line); }
+  .plat .logo { width:19px; height:19px; } .plat .logo svg { width:12px; height:12px; }
+  .send { width:30px; height:28px; border-radius:7px; background:var(--accent); display:grid; place-items:center; color:#fff; } .send svg { width:14px; height:14px; }
+  .under { display:flex; align-items:center; gap:5px; margin-top:6px; }
+  .qa { width:26px; height:26px; border-radius:7px; display:grid; place-items:center; color:#fff; } .qa svg { width:14px; height:14px; }
+  .pill { display:flex; align-items:center; gap:5px; border:1px solid var(--line2); border-radius:7px; padding:3px 8px; font-size:11.5px; color:var(--muted); } .pill svg { width:13px; height:13px; }
+  .menu { position:absolute; right:6px; top:16px; width:200px; background:#232327; border:1px solid var(--line2); border-radius:8px; padding:4px; box-shadow:0 8px 24px rgba(0,0,0,.5); z-index:2; font-size:12.5px; }
+  .menu div { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:5px; color:var(--text); }
+  .menu div svg { width:14px; height:14px; color:var(--muted); }
+  .menu div.hi { background:var(--sel); }
+  .menu hr { border:0; border-top:1px solid var(--line); margin:4px 2px; }
+
+  /* settings, at dock width: a list that opens a page, back arrow to return */
+  .shead { height:38px; display:flex; align-items:center; gap:6px; padding:0 8px; border-bottom:1px solid var(--line); font-weight:600; }
+  .shead .ib { color:var(--text); }
+  .slist { padding:6px; display:flex; flex-direction:column; gap:2px; }
+  .si { display:flex; align-items:center; gap:10px; padding:8px; border-radius:7px; color:var(--text); }
+  .si .ico { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; background:var(--raised); color:var(--muted); }
+  .si small { display:block; color:var(--faint); font-size:11px; }
+  .si.on { background:var(--sel); }
+  .page { padding:10px 12px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+  .lbl { font-weight:600; font-size:12.5px; } .note { color:var(--faint); font-size:11px; }
+  .squares { display:flex; gap:5px; flex-wrap:wrap; margin-top:6px; }
+  .sq { width:30px; height:30px; border-radius:7px; display:grid; place-items:center; color:#fff; } .sq svg { width:15px; height:15px; }
+  .sq.sel { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+  .sq.add { background:transparent; border:1px dashed var(--line2); color:var(--muted); font-size:16px; }
+  .input { background:var(--input); border:1px solid var(--line2); border-radius:7px; padding:6px 9px; margin-top:5px; color:var(--text); display:flex; align-items:center; }
+  .input .dd { margin-left:auto; color:var(--faint); font-size:10px; }
+  .sw { width:34px; height:19px; border-radius:10px; background:var(--accent); position:relative; flex:none; }
+  .sw::after { content:""; position:absolute; right:2px; top:2px; width:15px; height:15px; border-radius:50%; background:#fff; }
+  .sw.off { background:#45454C; } .sw.off::after { right:auto; left:2px; }
+  .line { display:flex; align-items:center; gap:10px; }
+
+  /* the Cuetra page that hands you the dock */
+  .card { width:470px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  .card h2 { font-size:15px; margin:0 0 2px; display:flex; align-items:center; gap:8px; }
+  .card h2 .ico { width:28px; height:28px; border-radius:7px; background:var(--accent); display:grid; place-items:center; color:#fff; }
+  .card .note { font-size:12px; margin-bottom:14px; }
+  .url { display:flex; gap:6px; align-items:center; }
+  .url .input { flex:1; margin:0; font-family:Consolas, monospace; font-size:12px; color:var(--muted); }
+  .btn { white-space:nowrap; flex:none; border:1px solid var(--line2); border-radius:7px; padding:6px 11px; display:flex; gap:6px; align-items:center; font-size:12.5px; background:var(--raised); }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn svg { width:14px; height:14px; }
+  .steps { margin:16px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:9px; counter-reset:s; }
+  .steps li { display:flex; gap:10px; color:var(--muted); font-size:12.5px; }
+  .steps li::before { counter-increment:s; content:counter(s); width:20px; height:20px; border-radius:50%; background:var(--raised); color:var(--text); display:grid; place-items:center; font-size:11px; flex:none; }
+  .steps b { color:var(--text); font-weight:600; }
+  .sect { border-top:1px solid var(--line); margin-top:16px; padding-top:14px; display:flex; flex-direction:column; gap:12px; }
+  .ok { color:var(--ok); display:flex; align-items:center; gap:6px; font-size:12px; } .ok svg { width:14px; height:14px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="tw" viewBox="0 0 2400 2800"><path fill="#fff" d="M500,0L0,500v1800h600v500l500-500h400l900-900V0H500z M2200,1300l-400,400h-400l-350,350v-350H600V200h1600V1300z M1700,550h200v600h-200z M1150,550h200v600h-200z"/></symbol>
+    <symbol id="yt" viewBox="0 0 24 24"><path fill="#fff" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+    <symbol id="kk" viewBox="0 0 26 26"><path fill="#53FC18" d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"/></symbol>
+    <symbol id="chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+    <symbol id="hand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L9 15"/></symbol>
+    <symbol id="brush" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M14 4l6 6-8 8H6v-6z M4 20h4"/></symbol>
+    <symbol id="hl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M5 4h14v12H10l-5 4z M12 7v4 M12 13v.5"/></symbol>
+    <symbol id="hide" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z M4 4l16 16"/></symbol>
+    <symbol id="obs" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M3 5h18v12H3z M8 21h8 M12 17v4"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 7h16 M4 12h16 M4 17h16"/></symbol>
+    <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M8 14s1.5 2 4 2 4-2 4-2 M9 9.5v.5 M15 9.5v.5"/></symbol>
+    <symbol id="sendi" viewBox="0 0 24 24"><path fill="currentColor" d="M3 20l18-8L3 4l2 7 9 1-9 1z"/></symbol>
+    <symbol id="music" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M9 18V6l11-2v12 M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3z M20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="skip" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5l10 7-10 7z M17 5h2v14h-2z"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="win" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 5h16v14H4z M4 9h16"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></symbol>
+  
+    <symbol id="reply" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M10 8L5 12l5 4 M5 12h9a5 5 0 0 1 5 5v1"/></symbol>
+    <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 9v4l2 2 M10 3h4"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="speak" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 10h4l5-4v12l-5-4H4z M16 9a4 4 0 0 1 0 6 M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="sword" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M14 4h6v6L9 21l-6-6z M6 14l4 4 M4 20l2-2"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M8 8h11v12H8z M5 16V4h11"/></symbol>
+    <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M11 12l9-9 M17 6l3 3 M15 8l2 2"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 12l5 5 9-10"/></symbol>
+  </defs>
+</svg>
+<h1>Chat as an OBS dock</h1>
+<p class="sub">The same chat window, served by Cuetra as a web page you add to OBS under Docks, Custom Browser Docks. Everything works the same: hover quick actions, emotes in the box, Up for history, settings behind the cog. Changes made in the dock and in the Cuetra window show in both.</p>
+<div class="row">
+  <div>
+    <div class="host">
+      <div class="scene"><div class="frame">Scene preview</div></div>
+      <div class="lower"><div>Scenes</div><div>Sources</div><div>Audio mixer</div></div>
+      <div class="dockwrap">
+        <div class="dtitle">Cuetra Chat<span class="x">&#x2750; &#x2715;</span></div>
+        <div class="dock">
+          
+    <div class="tabs">
+      <span class="tab on"><svg><use href="#chat"/></svg></span>
+      <span class="tab"><svg><use href="#spark"/></svg><i class="n">3</i></span>
+      <span class="grow"></span>
+      <span class="live"><i></i>Cuetra</span>
+      <span class="tab"><svg><use href="#gear"/></svg></span>
+    </div>
+          <div class="list">
+      <div class="m"><span class="logo" style="background:#9146FF"><svg><use href="#tw"/></svg></span> <span class="bd" style="background:#8B5CF6"></span> <span class="nm" style="color:#7FB4FF">Bo</span> that jump was clean <span class="emote" style="background:#C9A27E"></span></div>
+      <div class="m first"><span class="logo" style="background:#CC0000"><svg><use href="#yt"/></svg></span> <span class="nm" style="color:#FF8A6B">Priya</span> hi from YouTube! first time here<span class="tag">FIRST CHAT</span></div>
+      <div class="m ev">Mia subscribed for 6 months <span class="dm">love the cozy streams</span></div>
+      <div class="m hov"><div class="bar"><span class="qb" style="--c:#E5484D" title="TTS Message"><svg><use href="#speak"/></svg></span><span class="qb" style="--c:#8B5CF6" title="Combat"><svg><use href="#sword"/></svg></span><span class="sb"><svg><use href="#reply"/></svg></span><span class="sb"><svg><use href="#timer"/></svg></span><span class="sb"><svg><use href="#trash"/></svg></span><span class="sb"><svg><use href="#more"/></svg></span></div><span class="logo" style="background:#9146FF"><svg><use href="#tw"/></svg></span> <span class="bd" style="background:#00AD03"></span><span class="bd" style="background:#E005B9"></span> <span class="nm" style="color:#4CC38A">Cy_plays</span> !so ava please, that raid was huge</div>
+      <div class="m"><span class="logo" style="background:#0B0B0B"><svg><use href="#kk"/></svg></span> <span class="nm" style="color:#53FC18">Dex_k</span> what keyboard is that? <span class="emote" style="background:#B5651D"></span></div>
+      <div class="m ev raid">Ava raided with 48 viewers</div>
+      <div class="m"><span class="logo" style="background:#9146FF"><svg><use href="#tw"/></svg></span> <span class="bd" style="background:#E5484D"></span> <span class="nm" style="color:#FF6B4A">TheRedGear</span> thanks everyone, giveaway at 9</div></div>
+          
+    <div class="composer">
+      <div class="box focus">
+        <span class="ib"><svg><use href="#menu"/></svg></span>
+        <span class="field"><b>gg chat</b> <span class="emote sm" style="background:#C9A27E"></span> <b>nice</b><i class="caret"></i></span>
+        <span class="plat"><span class="logo" style="background:#9146FF"><svg><use href="#tw"/></svg></span><span class="logo" style="background:#CC0000"><svg><use href="#yt"/></svg></span></span>
+        <span class="ib"><svg><use href="#smile"/></svg></span>
+        <span class="send"><svg><use href="#sendi"/></svg></span>
+      </div>
+      <div class="under">
+        <span class="qa" style="background:#E5484D"><svg><use href="#speak"/></svg></span>
+        <span class="qa" style="background:#2EA44F"><svg><use href="#bolt"/></svg></span>
+        <span class="qa" style="background:#8B5CF6"><svg><use href="#heart"/></svg></span>
+        <span class="grow"></span>
+        <span class="pill"><svg><use href="#music"/></svg>Player</span>
+      </div>
+    </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Docked in OBS, 340 px wide.</b> Tabs are icons (All, Events) so there is room for the cog. Hover a line and the bar floats over it: your quick actions in their colors, then reply, timeout, delete and &#x22EE;. The green dot says the dock is talking to Cuetra; if Cuetra closes, it turns gray and the box says "Cuetra is not running".</p>
+  </div>
+
+  <div>
+    <div class="step">1. The cog opens the settings list</div>
+    <div class="dock solo short">
+      <div class="shead"><span class="ib"><svg><use href="#back"/></svg></span>Chat settings</div>
+      <div class="slist">
+        <div class="si"><span class="ico"><svg><use href="#brush"/></svg></span><div>Look<small>Font, size, newest at the top</small></div></div>
+        <div class="si on"><span class="ico"><svg><use href="#bolt"/></svg></span><div>Quick actions<small>3 on messages, 3 on the chat bar</small></div></div>
+        <div class="si"><span class="ico"><svg><use href="#smile"/></svg></span><div>Emotes<small>Twitch, 7TV, BTTV, FFZ</small></div></div>
+        <div class="si"><span class="ico"><svg><use href="#hl"/></svg></span><div>Highlights<small>Mentions, first chat, VIPs</small></div></div>
+      </div>
+    </div>
+    <div class="step">2. A page opens in the same column, with a back arrow</div>
+    <div class="dock solo tall">
+      <div class="shead"><span class="ib"><svg><use href="#back"/></svg></span>Quick actions</div>
+      <div class="page">
+        <div>
+          <div class="lbl">On messages</div>
+          <div class="squares">
+            <span class="sq sel" style="background:#E5484D"><svg><use href="#speak"/></svg></span>
+            <span class="sq" style="background:#8B5CF6"><svg><use href="#sword"/></svg></span>
+            <span class="sq" style="background:#2EA44F"><svg><use href="#bolt"/></svg></span>
+            <span class="sq add">+</span>
+          </div>
+        </div>
+        <div><div class="lbl">Title</div><div class="input">TTS Message</div></div>
+        <div><div class="lbl">Recipe</div><div class="input">Speak from chat<span class="dd">&#x25BC;</span></div></div>
+        <div><div class="lbl">Platform</div><div class="input">All platforms<span class="dd">&#x25BC;</span></div></div>
+        <div class="line"><div class="sw off"></div><div><div class="lbl">Collapse</div><div class="note">Put it in the &#x22EE; menu instead of its own button</div></div></div>
+        <div class="line"><span class="btn"><svg><use href="#brush"/></svg>Icon and color</span><span class="btn" style="color:#FF6B6B"><svg><use href="#trash"/></svg>Remove</span></div>
+      </div>
+    </div>
+    <p class="cap"><b>Settings at dock width.</b> The cog opens one column: a list of settings pages, and a page with a back arrow. No side menu, so nothing gets squeezed. Picking a recipe uses the same searchable list as the app.</p>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2><span class="ico"><svg><use href="#obs"/></svg></span>OBS dock</h2>
+      <div class="note">Chat, quick actions and settings, inside OBS.</div>
+      <div class="url"><div class="input">http://127.0.0.1:18765/dock?key=&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;</div><span class="btn pri"><svg><use href="#copy"/></svg>Copy</span></div>
+      <ol class="steps">
+        <li><span>In OBS, open <b>Docks</b>, then <b>Custom Browser Docks</b>.</span></li>
+        <li><span>Name it <b>Cuetra Chat</b> and paste the link.</span></li>
+        <li><span>Click <b>Apply</b>, then drag the dock where you want it.</span></li>
+      </ol>
+      <div class="sect">
+        <div class="ok"><svg><use href="#check"/></svg>Open in OBS now</div>
+        <div class="line"><div class="sw"></div><div><div class="lbl">Allow moderation from the dock</div><div class="note">Timeout, delete and ban buttons</div></div></div>
+        <div class="line"><div class="sw"></div><div><div class="lbl">Allow quick actions from the dock</div><div class="note">Runs your recipes</div></div></div>
+        <div class="line"><span class="btn"><svg><use href="#key"/></svg>New link</span><span class="note">The link sends chat as you. If you shared it by mistake, make a new one and the old one stops working.</span></div>
+      </div>
+    </div>
+    <p class="cap"><b>Where you get it.</b> A card in Chat settings and on the OBS connection page. The link only works on this PC and carries a key, so a web page in a browser source can not use it to post in your chat.</p>
+  </div>
+</div>
+</body>
+</html>
