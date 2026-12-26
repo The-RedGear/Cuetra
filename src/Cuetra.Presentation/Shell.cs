@@ -138,10 +138,8 @@ public sealed class NavNode : ObservableObject
     public string? Caption { get; init; }
     public bool HasCaption => Caption is not null;
 
-    /// <summary>A platform's letter on its brand color, drawn in the menu in place of the icon: "T" on Twitch purple.</summary>
+    /// <summary>A platform whose official logo the menu draws in place of the icon: "T", "Y" or "K".</summary>
     public string? Mark { get; init; }
-    public string MarkColor { get; init; } = "#00000000";
-    public string MarkText { get; init; } = "#FFFFFF";
     public bool HasMark => Mark is not null;
 
     /// <summary>For a place: the page inside it that was open last.</summary>
@@ -343,7 +341,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
-        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", MarkColor = "#9146FF", SectionBefore = PlatformsTitle };
+        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", SectionBefore = PlatformsTitle };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
@@ -373,9 +371,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui));
         YouTube = new YouTubePage(session, ui);
-        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y", MarkColor = "#CC0000" };
+        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y" };
         Kick = new KickPage(session, ui);
-        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick) { Mark = "K", MarkColor = "#53FC18", MarkText = "#0B0E0F" };
+        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick) { Mark = "K" };
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
