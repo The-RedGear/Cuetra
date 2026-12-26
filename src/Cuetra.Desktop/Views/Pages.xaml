@@ -2506,6 +2506,49 @@
     </DataTemplate>
 
     <!-- Chat overlay for OBS -->
+    <DataTemplate x:Key="CsDock">
+        <Border Style="{StaticResource CsCard}">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,2,0,0">
+                        <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding DockStatus}" Style="{StaticResource CsHint}" Margin="0" />
+                    </StackPanel>
+                    <TextBlock Text="OBS dock" Style="{StaticResource CsTitle}" />
+                </DockPanel>
+                <TextBlock Text="This chat window inside OBS, with your quick actions and settings. Changes show in both." Style="{StaticResource CsHint}" TextWrapping="Wrap" />
+                <DockPanel Margin="0,2,0,8">
+                    <Button DockPanel.Dock="Right" Content="Copy link" Command="{Binding CopyDockUrl}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                    <TextBox IsReadOnly="True" Text="{Binding DockUrl, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="OBS dock link" />
+                </DockPanel>
+                <TextBlock Text="{Binding DockMessage}" Style="{StaticResource CsNote}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8" TextWrapping="Wrap"
+                           Visibility="{Binding DockMessage, Converter={StaticResource NullToCollapsed}}" />
+                <Border Style="{StaticResource CsRow}">
+                    <StackPanel>
+                        <TextBlock Text="1.  In OBS open Docks, then Custom Browser Docks." Style="{StaticResource CsNote}" />
+                        <TextBlock Text="2.  Name it Cuetra Chat and paste the link as the URL." Style="{StaticResource CsNote}" Margin="0,4,0,0" />
+                        <TextBlock Text="3.  Click Apply. Drag the dock where you like it." Style="{StaticResource CsNote}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding DockModeration}" AutomationProperties.Name="Allow moderation from the dock" />
+                        <StackPanel><TextBlock Text="Allow moderation from the dock" Style="{StaticResource CsName}" /><TextBlock Text="Delete, time out and ban" Style="{StaticResource CsHint}" Margin="0" /></StackPanel></DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding DockQuickActions}" AutomationProperties.Name="Allow quick actions from the dock" />
+                        <StackPanel><TextBlock Text="Allow quick actions from the dock" Style="{StaticResource CsName}" /><TextBlock Text="Run them, and add or change them" Style="{StaticResource CsHint}" Margin="0" /></StackPanel></DockPanel>
+                </Border>
+                <DockPanel Margin="0,10,0,0">
+                    <Button DockPanel.Dock="Right" Content="New link" Command="{Binding NewDockLink}" Margin="10,0,0,0" VerticalAlignment="Top" />
+                    <TextBlock Text="The link sends chat as you. If you shared it by mistake, make a new one and the old one stops working." Style="{StaticResource CsHint}" TextWrapping="Wrap" Margin="0" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding DockOpen}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{DynamicResource OkBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <DataTemplate x:Key="CsOverlay">
         <Border Style="{StaticResource CsCard}">
             <StackPanel>
@@ -3442,6 +3485,7 @@
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="highlights"><Setter Property="ContentTemplate" Value="{StaticResource CsHighlights}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="hide"><Setter Property="ContentTemplate" Value="{StaticResource CsHide}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="overlay"><Setter Property="ContentTemplate" Value="{StaticResource CsOverlay}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding SettingsSection}" Value="dock"><Setter Property="ContentTemplate" Value="{StaticResource CsDock}" /></DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </ContentControl.Style>
@@ -3478,6 +3522,7 @@
                                         <StackPanel>
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsQuick}" />
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsOverlay}" />
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsDock}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsLook}" />
 
@@ -8669,6 +8714,31 @@
 
     <!-- OBS Studio, Streamlabs Desktop and Meld Studio: a list of named connections (right-click for more,
          double-click to edit), the selected one's status card and what the app is doing right now. -->
+    <DataTemplate DataType="{x:Type vm:ObsDockCard}">
+        <Border Style="{StaticResource Panel}" Padding="18,16">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,2,0,0">
+                        <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource RowText}" />
+                    </StackPanel>
+                    <TextBlock Text="Chat as an OBS dock" Style="{StaticResource RowTitle}" FontSize="14" />
+                </DockPanel>
+                <TextBlock Text="Your chat window inside OBS, with quick actions and settings. In OBS: Docks, Custom Browser Docks, name it Cuetra Chat, paste the link, Apply."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Copy dock link" Command="{Binding Copy}" Style="{StaticResource PrimaryButton}" />
+                    <Button Content="Dock settings" Command="{Binding Settings}" Margin="8,0,0,0" />
+                </StackPanel>
+                <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" Foreground="{DynamicResource OkBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+            </StackPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Open}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{DynamicResource OkBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ConnectionsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="1000" HorizontalAlignment="Left">
@@ -8807,6 +8877,17 @@
 
                 <TextBlock Text="How to connect" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="{Binding HelpText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+
+                <!-- OBS only: the chat window as an OBS dock -->
+                <ContentPresenter Content="{Binding DockCard}" Margin="0,18,0,0">
+                    <ContentPresenter.Style>
+                        <Style TargetType="ContentPresenter">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DockCard}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentPresenter.Style>
+                </ContentPresenter>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

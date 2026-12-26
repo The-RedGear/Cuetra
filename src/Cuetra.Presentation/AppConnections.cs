@@ -252,6 +252,9 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
     // What the edit dialog asks for.
     public abstract int DefaultPort { get; }
     public virtual bool UsesPort => true;
+
+    /// <summary>The OBS dock card, on the OBS page only.</summary>
+    public virtual ObsDockCard? DockCard => null;
     /// <summary>"Password" or "Token", or null when the app needs neither.</summary>
     public abstract string? SecretLabel { get; }
     public abstract string SecretHint { get; }

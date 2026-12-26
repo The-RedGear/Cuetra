@@ -924,6 +924,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         SettingsPages.Add(new("highlights", "Highlights", "\uE7E8"));
         SettingsPages.Add(new("hide", "Hide", "\uED1A"));
         SettingsPages.Add(new("overlay", "Chat overlay for OBS", "\uE7F4"));
+        SettingsPages.Add(new("dock", "OBS dock", "\uE737"));
         SettingsPage = SettingsPages.FirstOrDefault(p => p.Key == key) ?? SettingsPages[0];
     }
 

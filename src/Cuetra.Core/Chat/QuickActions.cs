@@ -63,3 +63,89 @@ public static class QuickActions
         return runtime.RunAsync(action.RecipeId, vars, ev);
     }
 }
+
+/// <summary>One quick action button as it is saved: a trigger on a recipe, at its place in the trigger list.</summary>
+public sealed record QuickActionSlot(string RecipeId, int Index, string Where, string Label, string? Title, string? Icon, string? Color,
+    string? Platform, bool Collapse, string RecipeName, bool RecipeOff)
+{
+    /// <summary>"recipeId/3": names the button for the OBS dock. Goes stale when the recipe's triggers change.</summary>
+    public string Key => $"{RecipeId}/{Index}";
+
+    public QuickAction Action => new(RecipeId, Label, Where, Icon, Color, Platform, Collapse);
+}
+
+/// <summary>
+/// Making and changing quick actions: the Chat settings page and the OBS dock both go through here,
+/// so a button made in one shows in the other. Each change loads the recipe from disk, changes it,
+/// checks it, saves it and reloads recipes. A problem comes back as a sentence and goes to Activity.
+/// </summary>
+public static class QuickActionEdits
+{
+    /// <summary>Every button in one place, from every recipe (turned off ones too), in recipe order.</summary>
+    public static IReadOnlyList<QuickActionSlot> Slots(RecipeRuntime runtime, string where)
+    {
+        var list = new List<QuickActionSlot>();
+        foreach (var r in runtime.Recipes)
+            for (var i = 0; i < r.Triggers.Count; i++)
+                if (r.Triggers[i] is { Enabled: true, Kind: TriggerKind.Event } t && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase))
+                    list.Add(new QuickActionSlot(r.Id, i, where, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), t.Name, t.Icon ?? r.Icon, t.Color ?? r.Color,
+                        string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim(), t.Collapse, r.Name, !r.Enabled));
+        return list;
+    }
+
+    /// <summary>The trigger at a slot, or a clear error when the recipe changed since the list was drawn.</summary>
+    public static Trigger At(Recipe r, int index, string where) =>
+        index >= 0 && index < r.Triggers.Count && r.Triggers[index] is { Kind: TriggerKind.Event } t && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase)
+            ? t : throw new InvalidOperationException($"{r.Name} changed since the list was drawn. Try again.");
+
+    /// <summary>A new quick action trigger for a place.</summary>
+    public static Trigger NewTrigger(string where, string? title, string? icon = null, string? color = null, string? platform = null, bool collapse = false) =>
+        new() { Kind = TriggerKind.Event, Source = QuickActions.Source, Type = where, Name = Blank(title), Icon = Blank(icon), Color = Blank(color), Platform = Blank(platform), Collapse = collapse };
+
+    /// <summary>Changes one recipe on disk. Null when it worked, else what went wrong, in words.</summary>
+    public static string? ChangeRecipe(Hosting.ShowHost host, string recipeId, string what, Action<Recipe> change)
+    {
+        try
+        {
+            var recipe = host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
+                ?? throw new InvalidOperationException("its recipe is not there any more. It may have been deleted.");
+            change(recipe);
+            var issues = host.Store.Validate(recipe);
+            if (issues.Count > 0) throw new InvalidOperationException(string.Join(" ", issues));
+            host.Store.Save(recipe);
+            host.ReloadRecipes();
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            host.Activity.Error("ui", $"Quick action: could not {what}: {ex.Message}");
+            return $"Could not {what}: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// A new recipe that holds this button, turned off and with the usual starter step, for the dock's New recipe.
+    /// Its steps are added in Cuetra. Returns the new recipe's id, or the problem.
+    /// </summary>
+    public static (string? Id, string? Error) NewRecipe(Hosting.ShowHost host, Trigger trigger, string name)
+    {
+        try
+        {
+            // The same starting point as New recipe on the Recipes page: turned off, ready for steps.
+            var recipe = host.Store.Create(name, null, host.Store.LoadAll().Recipes.Select(r => r.Id));
+            recipe.Enabled = false;
+            recipe.Triggers.Add(trigger);
+            host.Store.Save(recipe);
+            host.ReloadRecipes();
+            host.Activity.Info("ui", $"Quick action: made the recipe {name} for it. It starts turned off: add its steps under Recipes.");
+            return (recipe.Id, null);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            host.Activity.Error("ui", $"Quick action: could not make a recipe for it: {ex.Message}");
+            return (null, $"Could not make a recipe for it: {ex.Message}");
+        }
+    }
+
+    static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

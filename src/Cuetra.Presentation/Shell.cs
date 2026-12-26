@@ -254,44 +254,7 @@ public static class Glyphs
     public const string Overlay = "\uE7F4";   // monitor: the Overlays place     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
-    public static string ForIcon(string? name) => (name ?? "").ToLowerInvariant() switch
-    {
-        "chat" => "\uE8BD",
-        "wave" => "\uE76E",
-        "coin" => "\uE8C7",
-        "shop" => "\uE719",
-        "star" => "\uE734",
-        "trophy" => "\uE735",
-        "heart" => "\uEB51",
-        "users" => "\uE716",
-        "user" => "\uE77B",
-        "timer" => "\uE916",
-        "clock" => "\uE823",
-        "calendar" => "\uE787",
-        "bell" => "\uEA8F",
-        "mail" => "\uE715",
-        "music" => "\uE8D6",
-        "volume" => "\uE767",
-        "camera" => "\uE722",
-        "video" => "\uE714",
-        "game" => "\uE7FC",
-        "shield" => "\uEA18",
-        "flag" => "\uE7C1",
-        "pin" => "\uE718",
-        "link" => "\uE71B",
-        "globe" => "\uE774",
-        "search" => "\uE721",
-        "lock" => "\uE72E",
-        "home" => "\uE80F",
-        "play" => "\uE768",
-        "pause" => "\uE769",
-        "stop" => "\uE71A",
-        "refresh" => "\uE72C",
-        "code" => "\uE943",
-        "settings" => "\uE713",
-        "folder" => "\uE8B7",
-        _ => "\uE945",
-    };
+    public static string ForIcon(string? name) => Core.Recipes.RecipeIcons.Glyph(name);
 }
 
 public sealed class ShellViewModel : ObservableObject, IListMenus
@@ -434,6 +397,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
+        session.Obs.DockCard.AttachUi(ui);
+        session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;

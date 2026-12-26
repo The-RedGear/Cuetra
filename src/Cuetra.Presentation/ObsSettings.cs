@@ -18,6 +18,10 @@ public sealed class ObsSettings(ShowHost host) : ConnectionsPage(host, "obs.json
         "Two-PC setup: add a connection with the streaming PC's address and allow the port in that PC's firewall. " +
         "Steps use the default connection unless you type a connection name in the step.";
 
+    /// <summary>The OBS dock card under the connections: the chat window inside OBS.</summary>
+    readonly ObsDockCard _dockCard = new(host);
+    public override ObsDockCard DockCard => _dockCard;
+
     protected override AppLink CreateLink(ConnectionProfile profile, string? secret, bool quiet) => new ObsLink(Host, profile, secret, quiet);
 
     /// <summary>Before named connections: obs.json held host, port and enabled, and the password was saved as "obs".</summary>
@@ -29,4 +33,34 @@ public sealed class ObsSettings(ShowHost host) : ConnectionsPage(host, "obs.json
         var enabled = old.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.True;
         return (new ConnectionProfile { Name = "OBS Studio", Host = host, Port = port, AutoConnect = enabled }, "obs");
     }
+}
+
+/// <summary>
+/// Connections > OBS Studio: the short OBS dock card. The full card, with its switches, is in Chat settings.
+/// </summary>
+public sealed class ObsDockCard : ObservableObject
+{
+    readonly ShowHost _host;
+    IShellServices? _ui;
+    string? _message;
+
+    public ObsDockCard(ShowHost host)
+    {
+        _host = host;
+        host.Dock.Changed += () => { if (_ui is { } ui) ui.Post(() => { Raise(nameof(Open)); Raise(nameof(Status)); }); };
+        Copy = new RelayCommand(() =>
+        {
+            _ui?.CopyText(_host.Dock.Url);
+            Message = "Link copied. In OBS: Docks, Custom Browser Docks, name it Cuetra Chat, paste, Apply.";
+        });
+        Settings = new RelayCommand(() => OpenSettings?.Invoke());
+    }
+
+    public void AttachUi(IShellServices ui) => _ui = ui;
+    public bool Open => _host.Dock.IsOpen;
+    public string Status => Open ? "Open in OBS now" : "Not open in OBS";
+    public string? Message { get => _message; private set => Set(ref _message, value); }
+    public RelayCommand Copy { get; }
+    public RelayCommand Settings { get; }
+    public Action? OpenSettings { get; set; }
 }

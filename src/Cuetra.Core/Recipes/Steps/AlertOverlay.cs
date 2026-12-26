@@ -34,6 +34,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>The chat settings and lines /chat.json gives the chat page when it opens. Set by ChatOverlay.</summary>
     public Func<object>? ChatState { get; set; }
 
+    /// <summary>
+    /// Answers /dock and everything under it: the chat window as an OBS dock. Set by ChatDock, which
+    /// checks the key. These answers never carry Access-Control-Allow-Origin, so other pages can not read them.
+    /// </summary>
+    public Func<DockRequest, Task<(string Status, string Type, byte[] Body)>>? Dock { get; set; }
+
     /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
     public Func<object>? CreditsState { get; set; }
 
@@ -126,13 +132,84 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             var lines = headers.Split("\r\n");
             var host = lines.Where(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)).ToArray();
             var request = host.Length == 1 && host[0][5..].Trim() == new Uri(Url).Authority ? lines[0] : "";
-            var (status, type, body) = Route(request);
-            var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\nContent-Length: {body.Length}\r\n\r\n";
+            var target = request.Split(' ') is { Length: 3 } rl ? rl[1] : "";
+            string status, type; byte[] body; string extra;
+            if (Dock is { } dock && (target == "/dock" || target.StartsWith("/dock/", StringComparison.Ordinal) || target.StartsWith("/dock?", StringComparison.Ordinal)))
+            {
+                // The dock sends messages and runs recipes: a longer wait, a body, and no reading from other pages.
+                timeout.CancelAfter(30000);
+                var req = await ReadDock(stream, buffer, n, headers, request, timeout.Token).ConfigureAwait(false);
+                (status, type, body) = req is null ? Text("400 Bad Request", "text/plain", "Bad request") : await dock(req).ConfigureAwait(false);
+                extra = "Content-Security-Policy: frame-ancestors 'none'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
+            }
+            else
+            {
+                (status, type, body) = Route(request);
+                extra = "Access-Control-Allow-Origin: *\r\n";
+            }
+            var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{extra}Connection: close\r\nContent-Length: {body.Length}\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), timeout.Token).ConfigureAwait(false);
             await stream.WriteAsync(body, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { /* disconnected */ }
         finally { client.Dispose(); if (!token.IsCancellationRequested) slots.Release(); }
+    }
+
+    /// <summary>The dock request: line, headers and up to 64 KB of body. Null when it is malformed or too big.</summary>
+    static async Task<DockRequest?> ReadDock(NetworkStream stream, byte[] buffer, int read, string headers, string requestLine, CancellationToken ct)
+    {
+        var end = headers.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        if (end < 0) return null;
+        var parts = requestLine.Split(' ');
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in headers[..end].Split("\r\n").Skip(1))
+            if (l.IndexOf(':') is var i and > 0) map[l[..i].Trim()] = l[(i + 1)..].Trim();
+        const int Most = 64 * 1024;
+        var chunked = map.TryGetValue("Transfer-Encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase);
+        var length = map.TryGetValue("Content-Length", out var cl) && int.TryParse(cl, out var len) ? len : 0;
+        if (length is < 0 or > Most) return null;
+        var raw = new MemoryStream();
+        raw.Write(buffer, end + 4, read - end - 4);
+        var chunk = new byte[8192];
+        // A length: read that much. Chunks: read until the last, empty one.
+        while (chunked ? !EndsChunks(raw) : raw.Length < length)
+        {
+            if (raw.Length > Most + 4096) return null;
+            var got = await stream.ReadAsync(chunk, ct).ConfigureAwait(false);
+            if (got == 0) return null;
+            raw.Write(chunk, 0, got);
+        }
+        var body = chunked ? Unchunk(raw.ToArray()) : raw.ToArray().AsSpan(0, length).ToArray();
+        if (body is null || body.Length > Most) return null;
+        var target = parts[1];
+        var q = target.IndexOf('?');
+        return new DockRequest(parts[0], Uri.UnescapeDataString(q < 0 ? target : target[..q]), q < 0 ? "" : target[(q + 1)..], map, body);
+    }
+
+    static bool EndsChunks(MemoryStream raw)
+    {
+        var b = raw.GetBuffer();
+        var n = (int)raw.Length;
+        return n >= 5 && b[n - 5] == (byte)'0' && b[n - 4] == '\r' && b[n - 3] == '\n' && b[n - 2] == '\r' && b[n - 1] == '\n';
+    }
+
+    /// <summary>Chunked body to plain bytes: size line in hex, the bytes, and so on until size 0. Null when malformed.</summary>
+    static byte[]? Unchunk(byte[] raw)
+    {
+        var body = new MemoryStream();
+        var at = 0;
+        while (true)
+        {
+            var eol = Array.IndexOf(raw, (byte)'\n', at);
+            if (eol < 0) return null;
+            var line = Encoding.ASCII.GetString(raw, at, eol - at).Trim().Split(';')[0];
+            if (!int.TryParse(line, System.Globalization.NumberStyles.HexNumber, null, out var size) || size < 0) return null;
+            if (size == 0) return body.ToArray();
+            at = eol + 1;
+            if (at + size > raw.Length) return null;
+            body.Write(raw, at, size);
+            at += size + 2;
+        }
     }
 
     static (string Status, string Type, byte[] Body) Text(string status, string type, string body) => (status, type + "; charset=utf-8", Encoding.UTF8.GetBytes(body));
@@ -465,4 +542,10 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         ctx.Activity.Info("overlay", "Browser alert: " + message, ctx.RunId, simulated: ctx.Simulated);
         return Task.FromResult(StepOutcome.Continue);
     }
+}
+
+/// <summary>One request to /dock on the overlay server.</summary>
+public sealed record DockRequest(string Method, string Path, string Query, IReadOnlyDictionary<string, string> Headers, byte[] Body)
+{
+    public string? Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
 }

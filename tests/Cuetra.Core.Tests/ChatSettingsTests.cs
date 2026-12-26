@@ -177,6 +177,41 @@ public class ChatSettingsTests
     }
 
     [Fact]
+    public async Task The_OBS_dock_card_copies_the_real_link_never_shows_the_key_and_New_link_asks_first()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var ui = new PresentationTests.FakeShell();
+            var page = new ChatSettingsViewModel(session, ui, shell.Chat);
+            var key = host.Dock.Key;
+            Assert.DoesNotContain(key, page.DockUrl);       // shown on screen with the key hidden
+            page.CopyDockUrl.Execute(null);
+            Assert.Equal(host.Dock.Url, ui.Clipboard);      // Copy gives the real link
+            Assert.Contains("Custom Browser Docks", page.DockMessage);
+            Assert.Equal("Not open in OBS", page.DockStatus);
+
+            page.DockModeration = false;
+            Assert.False(host.Look.Settings.DockModeration);
+
+            page.NewDockLink.Execute(null);                 // cancelled: nothing changes
+            Assert.Equal(key, host.Dock.Key);
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.NewDockLink.Execute(null);
+            Assert.NotEqual(key, host.Dock.Key);
+            Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains(key) || e.Message.Contains(host.Dock.Key));
+
+            // The OBS connection page has the short card, with the same link.
+            var obs = session.Obs.DockCard;
+            obs.AttachUi(ui);
+            obs.Copy.Execute(null);
+            Assert.Equal(host.Dock.Url, ui.Clipboard);
+            Assert.Null(session.Streamlabs.DockCard);
+        }
+    }
+
+    [Fact]
     public async Task The_settings_page_saves_each_change_and_colors_the_chat()
     {
         var (session, shell, _, d) = await PresentationTests.Open();

@@ -87,6 +87,7 @@ public sealed class ShowHost : IAsyncDisposable
         ReloadRecipes();
         WatchScripts();
         WireCuetraEvents();
+        Dock = new ChatDock(this);
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
         WebSocket = new WebSocketApi(this);
         if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
@@ -162,6 +163,9 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatLook Look { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
+
+    /// <summary>The chat window as an OBS dock, at /dock on the overlay server with its own key.</summary>
+    public ChatDock Dock { get; private set; } = null!;
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
 
@@ -441,6 +445,7 @@ public sealed class ShowHost : IAsyncDisposable
         WebhookServer.Dispose();
         Credits.Dispose();
         ChatOverlay.Dispose();
+        Dock?.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
         Subathon.Dispose();

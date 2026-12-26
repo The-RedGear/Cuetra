@@ -98,6 +98,10 @@ public sealed class ChatLookSettings
     public bool ShowPlayer { get; set; } = true;
     /// <summary>Animated emotes play in chat, the emote list and the preview. Off shows their first frame.</summary>
     public bool AnimateEmotes { get; set; } = true;
+    /// <summary>The OBS dock may time out, delete and ban.</summary>
+    public bool DockModeration { get; set; } = true;
+    /// <summary>The OBS dock may run your quick actions.</summary>
+    public bool DockQuickActions { get; set; } = true;
     /// <summary>The Chat window's left icon rail folded away, so chat gets the whole width. The gear in the message box brings it back.</summary>
     /// <summary>Old setting from when the side menu could fold away. Kept so older files still read; not used.</summary>
     public bool RailFolded { get; set; }

@@ -290,6 +290,17 @@ public sealed class ChatSettingsViewModel : PageViewModel
         CopyOverlayUrl = new RelayCommand(() => { ui.CopyText(OverlayUrl); OverlayMessage = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenOverlay = new RelayCommand(() => ui.OpenUrl(OverlayUrl));
         s.Host.ChatOverlay.Changed += () => ui.Post(RefreshOverlayPreview);
+        CopyDockUrl = new RelayCommand(() => { ui.CopyText(_s.Host.Dock.Url); DockMessage = "Link copied. In OBS: Docks, Custom Browser Docks, name it Cuetra Chat, paste, Apply."; });
+        NewDockLink = new RelayCommand(() =>
+        {
+            var ask = new ConfirmDialog("New dock link", "Make a new OBS dock link? The old one stops working right away, so paste the new one into OBS under Docks, Custom Browser Docks.", "Make new link");
+            ui.ShowDialog(ask);
+            if (!ask.Accepted) return;
+            _s.Host.Dock.NewLink();
+            DockMessage = "New link made. Copy it and paste it into OBS in place of the old one.";
+            Raise(nameof(DockUrl));
+        });
+        s.Host.Dock.Changed += () => ui.Post(() => { Raise(nameof(DockOpen)); Raise(nameof(DockStatus)); });
         RefreshQuick();
         RefreshEventPlatforms();
         s.Host.Look.Changed += () => ui.Post(Load);
@@ -312,6 +323,18 @@ public sealed class ChatSettingsViewModel : PageViewModel
     public AsyncCommand ReloadEmotes { get; }
     /// <summary>A line after Reload emotes: what loaded, or why nothing could.</summary>
     public string? Message { get => _message; private set => Set(ref _message, value); }
+
+    // OBS dock: this window inside OBS
+    string? _dockMessage;
+    /// <summary>The link with its key hidden, for showing on the page. Copy puts the real one on the clipboard.</summary>
+    public string DockUrl => _s.Host.Overlay.Url.TrimEnd('/') + "/dock?key=" + new string('\u2022', 12);
+    public RelayCommand CopyDockUrl { get; }
+    public RelayCommand NewDockLink { get; }
+    public string? DockMessage { get => _dockMessage; private set => Set(ref _dockMessage, value); }
+    public bool DockOpen => _s.Host.Dock.IsOpen;
+    public string DockStatus => DockOpen ? "Open in OBS now" : "Not open in OBS";
+    public bool DockModeration { get => _x.DockModeration; set => Change(x => x.DockModeration = value); }
+    public bool DockQuickActions { get => _x.DockQuickActions; set => Change(x => x.DockQuickActions = value); }
 
     // Chat overlay for OBS
     string? _overlayMessage;
@@ -405,32 +428,16 @@ public sealed class ChatSettingsViewModel : PageViewModel
             if (Catalog.Triggers.FirstOrDefault(t => t.Type == place.Where) is { } info && vm.NewRecipeFor?.Invoke(info) == true) vm.RefreshQuick();
         }
 
-        static Trigger At(Recipe r, QuickActionRow row, QuickActionPlace place) =>
-            row.Index < r.Triggers.Count && r.Triggers[row.Index] is { Kind: TriggerKind.Event } t && string.Equals(t.Type, place.Where, StringComparison.OrdinalIgnoreCase)
-                ? t : throw new InvalidOperationException($"{r.Name} changed since the list was drawn. Try again.");
+        static Trigger At(Recipe r, QuickActionRow row, QuickActionPlace place) => QuickActionEdits.At(r, row.Index, place.Where);
     }
 
     /// <summary>Loads the recipe from disk, changes it, saves it and reloads. Problems show on the page and in Activity.</summary>
     bool ChangeRecipe(string recipeId, string what, Action<Recipe> change)
     {
-        try
-        {
-            var recipe = _s.Host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
-                ?? throw new InvalidOperationException("its recipe is not there any more. It may have been deleted.");
-            change(recipe);
-            var issues = _s.Host.Store.Validate(recipe);
-            if (issues.Count > 0) throw new InvalidOperationException(string.Join(" ", issues));
-            _s.Host.Store.Save(recipe);
-            _s.Host.ReloadRecipes();
-            RefreshQuick();
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            Message = $"Could not {what}: {ex.Message}";
-            _s.Host.Activity.Error("ui", $"Quick action: could not {what}: {ex.Message}");
-            return false;
-        }
+        // Shared with the OBS dock; a change made there shows here when recipes reload.
+        if (QuickActionEdits.ChangeRecipe(_s.Host, recipeId, what, change) is { } problem) { Message = problem; return false; }
+        RefreshQuick();
+        return true;
     }
 
     void RefreshQuick()
@@ -658,7 +665,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
             nameof(Font), nameof(AlternateRows), nameof(AnimateEmotes), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
-            nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
+            nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
         }) Raise(name);
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();

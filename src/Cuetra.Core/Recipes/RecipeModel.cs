@@ -220,6 +220,49 @@ public static class RecipeIcons
     };
 
     public static bool IsKnown(string? name) => name is not null && All.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The Segoe Fluent Icons character for a name, for the app and for Cuetra's web pages (the OBS
+    /// dock). Unknown names (like old "mdi:" ids) get the lightning bolt.
+    /// </summary>
+    public static string Glyph(string? name) => (name ?? "").ToLowerInvariant() switch
+    {
+        "chat" => "\uE8BD",
+        "wave" => "\uE76E",
+        "coin" => "\uE8C7",
+        "shop" => "\uE719",
+        "star" => "\uE734",
+        "trophy" => "\uE735",
+        "heart" => "\uEB51",
+        "users" => "\uE716",
+        "user" => "\uE77B",
+        "timer" => "\uE916",
+        "clock" => "\uE823",
+        "calendar" => "\uE787",
+        "bell" => "\uEA8F",
+        "mail" => "\uE715",
+        "music" => "\uE8D6",
+        "volume" => "\uE767",
+        "camera" => "\uE722",
+        "video" => "\uE714",
+        "game" => "\uE7FC",
+        "shield" => "\uEA18",
+        "flag" => "\uE7C1",
+        "pin" => "\uE718",
+        "link" => "\uE71B",
+        "globe" => "\uE774",
+        "search" => "\uE721",
+        "lock" => "\uE72E",
+        "home" => "\uE80F",
+        "play" => "\uE768",
+        "pause" => "\uE769",
+        "stop" => "\uE71A",
+        "refresh" => "\uE72C",
+        "code" => "\uE943",
+        "settings" => "\uE713",
+        "folder" => "\uE8B7",
+        _ => "\uE945",
+    };
 }
 
 public enum TriggerKind
