@@ -185,7 +185,10 @@ internal interface IQuickEditor
     void NewRecipe(QuickActionPlace place);
 }
 
-public sealed record RecipeChoice(string Id, string Name);
+public sealed record RecipeChoice(string Id, string Name)
+{
+    public override string ToString() => Name;
+}
 
 /// <summary>One quick-action button: its label, icon, color and the recipe trigger it comes from. Right-click to open the recipe.</summary>
 public sealed class QuickActionRow : ObservableObject, IHasMenu

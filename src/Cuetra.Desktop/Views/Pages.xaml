@@ -2431,7 +2431,9 @@
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="New recipe" Command="{Binding NewRecipe}" Margin="6,0,0,0" FontSize="12.5"
                                                         ToolTip="Make a new recipe that runs from this button, and open it." />
-                                                <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding EditRecipe}" DisplayMemberPath="Name" AutomationProperties.Name="Recipe" />
+                                                <!-- The recipe it runs: names only, with a search box at the top of the list. -->
+                                                <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding EditRecipe}" DisplayMemberPath="Name" AutomationProperties.Name="Recipe"
+                                                          Style="{StaticResource SearchCombo}" views:ComboSearch.Show="True" />
                                             </DockPanel>
                                             <TextBlock Text="Pick the recipe it runs, or make a new one." Style="{StaticResource CsNote}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                        Visibility="{Binding NeedsRecipe, Converter={StaticResource BoolToVisible}}" />

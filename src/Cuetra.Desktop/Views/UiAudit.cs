@@ -276,6 +276,8 @@ static class UiAudit
                 chat.SettingsPage = quick;
                 var place = cs.QuickPlaces.First(p => p.Where == Core.Chat.QuickActions.Message);
                 place.Add.Execute(null);
+                // Scratch data only: pick a recipe so the box shows a name, then take the button off again below.
+                if (place.Recipes.FirstOrDefault() is { } first) { place.EditTitle = "Read message"; place.EditRecipe = first; }
                 await Shot("quick actions");
                 place.Remove.Execute(null);
             }
