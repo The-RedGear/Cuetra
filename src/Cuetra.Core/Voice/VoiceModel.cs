@@ -84,6 +84,12 @@ public sealed class VoiceSound
     public string? Device { get; set; }
     /// <summary>Words that play this sound in their place in anything read aloud, without a spam rule.</summary>
     public List<string> CensorWords { get; set; } = new();
+    /// <summary>
+    /// Vary pitch and speed, in semitones from -12 to 12: each play picks a random point from low to high,
+    /// tape style (higher is faster). Both 0: plays as recorded.
+    /// </summary>
+    public double PitchLow { get; set; }
+    public double PitchHigh { get; set; }
 
     public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".wma"];
     public const long MaxFileBytes = 64L * 1024 * 1024;
@@ -234,6 +240,18 @@ public sealed record SpeechAudio(byte[] Pcm, int SampleRate, int Channels, int B
         var at = 0;
         foreach (var p in parts) { Buffer.BlockCopy(p.Pcm, 0, pcm, at, p.Pcm.Length); at += p.Pcm.Length; }
         return new SpeechAudio(pcm, rate, channels, 16);
+    }
+
+    /// <summary>
+    /// Faster and higher, or slower and lower, like a tape: plays the audio as if it were recorded at
+    /// the rate times the factor, then brings it back to its own rate. 16-bit out.
+    /// </summary>
+    public SpeechAudio Varispeed(double semitones)
+    {
+        if (semitones == 0) return this;
+        var plain = To(SampleRate, Channels);
+        var faster = (int)Math.Round(plain.SampleRate * Voice.Varispeed.Factor(semitones));
+        return (plain with { SampleRate = Math.Max(faster, 1) }).To(plain.SampleRate, plain.Channels);
     }
 
     /// <summary>Quieter, 0 to 100 percent. Works on 16-bit audio, the rest is left as it is.</summary>

@@ -124,9 +124,16 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             yield return $"{title}: When is right now or after the speech queue.";
         if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= 100))
             yield return $"{title}: choose a whole volume from 0 to 100.";
+        if (step.Arg("pitch") is { } pitch && !HasVar(pitch) && Problem(() => Varispeed.Parse(pitch, title)) is { } bad) yield return bad;
         foreach (var name in new[] { "wait", "subfolders" })
             if (step.Arg(name) is { } flag && !HasVar(flag) && !bool.TryParse(flag, out _))
                 yield return $"{title}: set the switches to true or false.";
+    }
+
+    static string? Problem(Action check)
+    {
+        try { check(); return null; }
+        catch (InvalidOperationException ex) { return ex.Message; }
     }
 
     /// <summary>A path from a setting, with its variables filled in, checked again: on a drive of this PC, no links.</summary>
@@ -210,10 +217,20 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
                 };
                 break;
         }
+        // Pitch and speed for this play only, on top of nothing: it replaces the sound's own range.
+        var pitchText = ctx.OptionalArg(step, "pitch");
+        try
+        {
+            if (Varispeed.Parse(pitchText, title) is { } range) (sound.PitchLow, sound.PitchHigh) = range;
+            else Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}");
+        }
+        catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
         ctx.Vars["soundName"] = sound.Name;
+        ctx.Vars["soundPitch"] = 0;
         if (ctx.Simulated)
         {
-            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}", ctx.RunId, simulated: true);
+            var range = Varispeed.Label(sound.PitchLow, sound.PitchHigh);
+            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}{(range == "off" ? "" : $" at {range} pitch")}", ctx.RunId, simulated: true);
             return StepOutcome.Continue;
         }
         var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
@@ -234,6 +251,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             {
                 await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
                 Picked(message.Parts.FirstOrDefault()?.SoundFile);
+                ctx.Vars["soundPitch"] = message.Parts.FirstOrDefault()?.SoundPitch ?? 0;
             }
             return StepOutcome.Continue;
         }
@@ -242,6 +260,9 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         try { pick = await Task.Run(() => q.LoadSound(sound, who is not null), ctx.CancellationToken).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         Picked(pick.File);
+        ctx.Vars["soundPitch"] = pick.Pitch;
+        if (pick.Pitch != 0 && pick.Problem is null)
+            ctx.Activity.Info("sound", $"Played {sound.Name} at {Varispeed.Label(pick.Pitch)} pitch.", ctx.RunId);
         // Your sounds follow the speech volume on Voice > Output, like when chat plays them.
         var play = q.PlayPickedNowAsync(sound, pick, device, who, ctx.CancellationToken, speechVolume: source == YourSound);
         if (!wait)

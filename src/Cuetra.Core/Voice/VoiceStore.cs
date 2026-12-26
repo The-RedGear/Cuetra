@@ -197,6 +197,9 @@ public sealed class VoiceStore
         if (s.Files.FirstOrDefault(f => f.Weight is < 1 or > 100) is { } heavy) return $"{Path.GetFileName(heavy.Path)}: how often goes from 1 to 100.";
         if (!double.IsFinite(s.PauseSeconds) || s.PauseSeconds < 0.1 || s.PauseSeconds > 60) return "A pause goes from 0.1 to 60 seconds.";
         if (!Enum.IsDefined(s.Mode)) return "Pick what the sound does.";
+        if (!double.IsFinite(s.PitchLow) || !double.IsFinite(s.PitchHigh) || Math.Min(s.PitchLow, s.PitchHigh) < -Varispeed.Limit || Math.Max(s.PitchLow, s.PitchHigh) > Varispeed.Limit)
+            return "Pitch and speed go from -12 to +12 semitones.";
+        if (s.PitchLow > s.PitchHigh) return "Pitch and speed: put the lower number first, like -3 to 3.";
         if (s.Mode != SoundMode.Pause && s.Files.Count > 0 && !s.Files.Any(f => f.Enabled)) return "Turn on at least one file, or the sound has nothing to play.";
         if (s.CensorWords.Count > 100) return "Use at most 100 words to replace.";
         if (s.CensorWords.FirstOrDefault(w => w.Length > 60 || w.IndexOfAny(new[] { '[', ']' }) >= 0) is { } badWord) return $"\"{badWord}\" cannot be replaced: keep words under 60 characters, without [ or ].";

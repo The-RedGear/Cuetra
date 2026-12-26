@@ -46,6 +46,8 @@ sealed class FakeOutput : IAudioOutput
 {
     public bool AutoFinish { get; set; }
     public ConcurrentQueue<FakePlay> Played { get; } = new();
+    /// <summary>The audio itself, in the order it played.</summary>
+    public ConcurrentQueue<SpeechAudio> Audio { get; } = new();
     public List<string> DeviceNames { get; } = ["Speakers", "Headphones", "VB-Cable"];
 
     public IReadOnlyList<string> Devices() => DeviceNames;
@@ -53,6 +55,7 @@ sealed class FakeOutput : IAudioOutput
     public IPlayback Play(SpeechAudio audio, string? device, int volume)
     {
         var p = new FakePlay(Encoding.UTF8.GetString(audio.Pcm), device, volume);
+        Audio.Enqueue(audio);
         Played.Enqueue(p);
         if (AutoFinish) p.Finish();
         return p;
