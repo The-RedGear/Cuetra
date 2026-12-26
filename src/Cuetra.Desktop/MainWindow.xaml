@@ -41,10 +41,31 @@
                 <Setter Property="CommandParameter" Value="{Binding}" />
                 <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
             </Style>
+            <!-- A page's icon in the menu: its glyph, or a platform's letter on its brand color. -->
+            <DataTemplate x:Key="NavIcon">
+                <Grid Width="18" Height="18">
+                    <TextBlock x:Name="G" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border x:Name="M" Width="16" Height="16" CornerRadius="4" Background="{Binding MarkColor}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Mark}" FontSize="10" FontWeight="Bold" Foreground="{Binding MarkText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasMark}" Value="True">
+                        <Setter TargetName="G" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="M" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                        <Setter TargetName="G" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
             <DataTemplate x:Key="MenuPage">
                 <Grid Margin="0,1">
-                    <Button x:Name="Btn" Style="{StaticResource MenuLine}" Height="32" Padding="44,0,8,0">
-                        <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="Btn" Style="{StaticResource MenuLine}" Height="32" Padding="40,0,8,0">
+                        <DockPanel>
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource NavIcon}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="10,0,0,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
                     </Button>
                     <Border x:Name="Bar" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Margin="30,0,0,0" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
                 </Grid>
@@ -119,7 +140,10 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button x:Name="B" Style="{StaticResource MenuLine}" Height="30" Padding="8,0">
-                                            <TextBlock x:Name="T" Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                            <DockPanel>
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource NavIcon}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="T" Text="{Binding Title}" FontSize="13" Margin="10,0,0,0" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                            </DockPanel>
                                         </Button>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">

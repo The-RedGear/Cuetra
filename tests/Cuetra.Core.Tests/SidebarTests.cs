@@ -39,4 +39,21 @@ public class SidebarTests
             Assert.True(shell.MenuOpen);
         }
     }
+
+    [Fact]
+    public async Task Every_page_in_the_menu_has_its_own_icon_within_its_place()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            foreach (var place in shell.Nav.Concat(shell.BottomNav).Where(n => n.HasChildren))
+            {
+                Assert.All(place.Children, c => Assert.False(string.IsNullOrEmpty(c.Glyph), $"{place.Title} > {c.Title} has no icon"));
+                var pictures = place.Children.Select(c => c.HasMark ? "mark:" + c.Mark : c.Glyph).ToList();
+                Assert.True(pictures.Distinct().Count() == pictures.Count, $"Two pages in {place.Title} share an icon: {string.Join(", ", place.Children.GroupBy(c => c.HasMark ? c.Mark : c.Glyph).Where(g => g.Count() > 1).SelectMany(g => g).Select(c => c.Title))}");
+            }
+            var connections = shell.Nav.Single(n => n.Title == "Connections");
+            Assert.Equal(new[] { "T", "Y", "K" }, connections.Children.Where(c => c.HasMark).Select(c => c.Mark));
+        }
+    }
 }

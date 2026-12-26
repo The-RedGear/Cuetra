@@ -138,6 +138,12 @@ public sealed class NavNode : ObservableObject
     public string? Caption { get; init; }
     public bool HasCaption => Caption is not null;
 
+    /// <summary>A platform's letter on its brand color, drawn in the menu in place of the icon: "T" on Twitch purple.</summary>
+    public string? Mark { get; init; }
+    public string MarkColor { get; init; } = "#00000000";
+    public string MarkText { get; init; } = "#FFFFFF";
+    public bool HasMark => Mark is not null;
+
     /// <summary>For a place: the page inside it that was open last.</summary>
     public NavNode? LastOpened { get; set; }
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -223,6 +229,30 @@ public static class Glyphs
     public const string Ai = "\uE99A";        // robot
     public const string Voice = "\uE8BD";
     public const string Sound = "\uE767";
+    // Pages in the menu: each its own picture, so a list of pages reads at a glance.
+    public const string RunHistory = "\uE81C";   // clock with an arrow back
+    public const string List = "\uE8FD";
+    public const string Checklist = "\uE9D5";
+    public const string Conversation = "\uE8F2";
+    public const string Person = "\uE716";
+    public const string Group = "\uE902";
+    public const string Stopwatch = "\uE916";
+    public const string Smile = "\uE76E";
+    public const string Shield = "\uEA18";
+    public const string Megaphone = "\uE789";
+    public const string Lines = "\uEA37";
+    public const string Microphone = "\uE720";
+    public const string Music = "\uE8D6";
+    public const string Globe = "\uE774";
+    public const string Speaker = "\uE7F5";
+    public const string HomeOutline = "\uE80F";
+    public const string Camera = "\uE714";
+    public const string Broadcast = "\uE95A";
+    public const string Monitor = "\uE7F4";
+    public const string Gamepad = "\uE7FC";
+    public const string Network = "\uF22C";
+    public const string Sliders = "\uE9E9";
+    public const string Gear = "\uE713";
     public const string Overlay = "\uE7F4";   // monitor: the Overlays place     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
@@ -310,48 +340,48 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Export = new ExportViewModel(session, ui);
 
         var recipesNode = _recipesNode = new NavNode("Recipes", Glyphs.Recipes, Recipes);
-        var queuesNode = new NavNode("Queues", Glyphs.Queue, new QueuesViewModel(session, ui));
-        var historyNode = new NavNode("Run History", Glyphs.History, new RunHistoryViewModel(session, ui));
+        var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
+        var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
-        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { SectionBefore = PlatformsTitle };
-        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Plug, session.Streamlabs);
+        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", MarkColor = "#9146FF", SectionBefore = PlatformsTitle };
+        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
-        var redemptionsNode = new NavNode("Redemptions", Glyphs.Queue, new RedemptionsPage(Rewards));
-        var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Chat, new RewardChatPage(Rewards));
+        var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
+        var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
-        var overlayNode = new NavNode("Browser alerts", Glyphs.Overlay, new OverlayPage(session, ui));
-        var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
+        var overlayNode = new NavNode("Browser alerts", Glyphs.Megaphone, new OverlayPage(session, ui));
+        var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
-        var creditsNode = new NavNode("Credits", Glyphs.Star, new CreditsPage(session, ui));
-        var spamNode = new NavNode("Spam filter", Glyphs.Warning, new SpamFilterViewModel(session, ui));
+        var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
+        var spamNode = new NavNode("Spam filter", Glyphs.Shield, new SpamFilterViewModel(session, ui));
         WatchTime = new WatchTimeViewModel(session, ui);
-        var watchTimeNode = new NavNode("Watch time", Glyphs.Timer, WatchTime);
-        var viewerListNode = new NavNode("Viewers", Glyphs.People, new ViewersViewModel(session, ui));
-        var groupsNode = new NavNode("Viewer Groups", Glyphs.People, new ViewerGroupsViewModel(session, ui));
+        var watchTimeNode = new NavNode("Watch time", Glyphs.Stopwatch, WatchTime);
+        var viewerListNode = new NavNode("Viewers", Glyphs.Person, new ViewersViewModel(session, ui));
+        var groupsNode = new NavNode("Viewer Groups", Glyphs.Group, new ViewerGroupsViewModel(session, ui));
         SimulateNode = simulateNode;
         TwitchNode = twitchNode;
 
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
-        var obsNode = new NavNode("OBS Studio", Glyphs.Plug, session.Obs) { SectionBefore = ServicesTitle };
-        var meldNode = new NavNode("Meld Studio", Glyphs.Plug, session.Meld);
+        var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { SectionBefore = ServicesTitle };
+        var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld);
         var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
-        var discordNode = new NavNode("Discord", Glyphs.Chat, new DiscordPage(session.Host, ui));
+        var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui));
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
-        var webSocketNode = new NavNode("WebSocket server", Glyphs.Link, new WebSocketPage(session.Host, ui));
+        var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui));
         YouTube = new YouTubePage(session, ui);
-        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube);
+        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y", MarkColor = "#CC0000" };
         Kick = new KickPage(session, ui);
-        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick);
+        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick) { Mark = "K", MarkColor = "#53FC18", MarkText = "#0B0E0F" };
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
         // Connections opens on an overview: every platform and app with its status.
         var connectionsHub = new HubViewModel("Connections", "Everything Cuetra talks to, and whether it is connected.");
-        var overviewNode = new NavNode("Overview", Glyphs.Platforms, connectionsHub);
+        var overviewNode = new NavNode("Overview", Glyphs.HomeOutline, connectionsHub);
         connectionsHub.Items.AddRange(new[]
         {
             new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus)
@@ -369,8 +399,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
-        var settingsNode = new NavNode("Settings", Glyphs.Settings, Settings);
-        var chatSettingsNode = new NavNode("Chat settings", Glyphs.Chat, new ChatSettingsViewModel(session, ui, Chat));
+        var settingsNode = new NavNode("Settings", Glyphs.Gear, Settings);
+        var chatSettingsNode = new NavNode("Chat settings", Glyphs.Sliders, new ChatSettingsViewModel(session, ui, Chat));
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
 
         // One rail entry for each thing a streamer looks for by name. A place with more than one page lists them as tabs.
@@ -383,15 +413,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
-        var voiceSpeakNode = new NavNode("Speak", Glyphs.Play, speakPage);
-        var voiceQueueNode = new NavNode("Queue", Glyphs.Queue, new VoiceQueuePage(session.Host, ui));
+        var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
+        var voiceQueueNode = new NavNode("Queue", Glyphs.List, new VoiceQueuePage(session.Host, ui));
         var voicesPage = new VoicesPage(session.Host, ui);
-        var voicesNode = new NavNode("Voices", Glyphs.Voice, voicesPage);
+        var voicesNode = new NavNode("Voices", Glyphs.Microphone, voicesPage);
         var voiceServicesPage = new VoiceServicesPage(session.Host, ui);
-        var voiceServicesNode = new NavNode("Services", Glyphs.Services, voiceServicesPage);
-        var voiceOutputNode = new NavNode("Output", Glyphs.Settings, new VoiceOutputPage(session.Host, ui));
-        var voiceViewersNode = new NavNode("Viewers", Glyphs.People, new VoiceViewersPage(session.Host, ui));
-        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Play, new VoiceSoundsPage(session.Host, ui));
+        var voiceServicesNode = new NavNode("Services", Glyphs.Globe, voiceServicesPage);
+        var voiceOutputNode = new NavNode("Output", Glyphs.Speaker, new VoiceOutputPage(session.Host, ui));
+        var voiceViewersNode = new NavNode("Viewers", Glyphs.Person, new VoiceViewersPage(session.Host, ui));
+        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, new VoiceSoundsPage(session.Host, ui));
         // Yaploq's order: Speak (its Dashboard), Voices, then who uses them and the sounds, Queue, Services, then where it plays.
         var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
         speakPage.GoServices = () => Go(voiceServicesNode);
