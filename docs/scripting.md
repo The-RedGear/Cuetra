@@ -162,9 +162,10 @@ Paste a Streamer.bot script as it is. When the code declares `public class CPHIn
 | `RunAction(name, runImmediately)`, `RunActionById(id, runImmediately)` | Runs a recipe by name or id: right here and waiting when runImmediately is true, on its own queue otherwise. False when there is no such recipe |
 | `Wait(milliseconds)` | Pauses the code |
 | `PlaySound(file, volume, finishBeforeContinuing)` | The Play Sound step. Volume is 0 to 1. Returns 0 for now |
+| `WebsocketBroadcastJson(data)`, `WebsocketBroadcastString(data)` | Sends `data` exactly as written to every app connected to Connections > WebSocket server (docs/websocket.md). The Json one fails when `data` is not valid JSON. With the server off, nothing is sent and Activity says so |
 | `ObsSetSourceVisibility(scene, source, visible)`, `ObsSetFilterState(scene, [source,] filter, state)` | The OBS steps on your default OBS connection. State 0 shows the filter, 1 hides it, 2 toggles it. Connection numbers other than 0 are refused, because Cuetra names its connections |
 
-Any other CPH method stops the script from compiling with a clear message, like `C# error on line 6: CPH.WebsocketBroadcastJson is not in Cuetra yet`. The References tab lists the methods above.
+Any other CPH method stops the script from compiling with a clear message, like `C# error on line 6: CPH.ObsSetScene is not in Cuetra yet`. The References tab lists the methods above.
 
 Differences to know about:
 - Each run is its own process, so `Init()` runs before every run, not once, and `static` fields start fresh each time. Keep anything that must last in a global variable.

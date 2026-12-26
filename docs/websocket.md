@@ -63,6 +63,13 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 - Only this PC, unless Other PCs on your network is on, and that needs a password. Windows may ask to let Cuetra through the firewall.
 - Web pages from other sites can never connect: Cuetra refuses any page whose origin is not this PC, a file, or a browser extension. Your own pages served by Cuetra (port 18764) and OBS browser sources with local files are fine.
 
+## Sending to apps from recipes and scripts
+
+- The **Send to WebSocket apps** step (Add > Sound and overlays) sends a message, exactly as written, to every connected app past the password. Apps get the text itself, not wrapped in an event. Must be JSON (on by default) fails the step when the message is not valid JSON. It sets `%websocketSent%` to how many apps got it.
+- C# scripts: `CPH.WebsocketBroadcastJson(data)` and `CPH.WebsocketBroadcastString(data)` do the same, with no %variables% filled in (docs/scripting.md).
+- The **Send to overlay** step reaches apps too, as an Overlay event, for apps that subscribed.
+- With the server off, nothing is sent and Activity says so. Simulate sends nothing.
+
 ## Triggers
 
 - **WebSocket app connected** and **WebSocket app left** (Core > WebSocket server) run recipes with `%websocketClient%` and `%websocketFrom%`.
@@ -70,5 +77,5 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 ## Not built yet
 
 - Streamer.bot's per-event data fields (Cuetra sends its own).
-- WebSocket clients (Cuetra connecting out to another app's server) and the `WebsocketBroadcastJson` C# method.
+- WebSocket clients (Cuetra connecting out to another app's server).
 - Requests not in the table above, such as emotes, user pronouns and the Streamer.bot-only connection requests.

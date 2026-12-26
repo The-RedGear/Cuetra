@@ -81,6 +81,7 @@ public sealed class ShowHost : IAsyncDisposable
         WireCuetraEvents();
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
         WebSocket = new WebSocketApi(this);
+        if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
         if (writeLogFiles) _ = WebSocket.StartAsync();
         _ = PublishCuetraAsync("cuetra-started", null);
     }

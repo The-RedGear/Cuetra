@@ -41,6 +41,7 @@ public sealed class StepRegistry
         foreach (var h in SubathonSteps.All(subathon)) r.Register(h);
         foreach (var h in WatchTimeSteps.All(watch)) r.Register(h);
         r.Register(new CustomEventStep(bus));
+        r.Register(new WebSocketBroadcastStep());
         r.Register(new DiscordStep(discord));
         r.Register(new KeyboardStep(keys));
         r.Register(new NotifyStep(notify));

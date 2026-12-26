@@ -140,6 +140,19 @@ public sealed class CphMethods
         return 0;
     }
 
+    // ------------------------------------------------------------------ WebSocket server
+
+    /// <summary>
+    /// Sends JSON, exactly as written, to every app connected to Cuetra's WebSocket server. Fails
+    /// when it is not valid JSON. Sends nothing (and says so in Activity) when the server is off.
+    /// </summary>
+    public void WebsocketBroadcastJson(string data) =>
+        Call("websocket.broadcast", new JsonObject { ["text"] = data ?? "", ["json"] = true });
+
+    /// <summary>Like WebsocketBroadcastJson, for any text.</summary>
+    public void WebsocketBroadcastString(string data) =>
+        Call("websocket.broadcast", new JsonObject { ["text"] = data ?? "", ["json"] = false });
+
     // ------------------------------------------------------------------ OBS Studio
 
     /// <summary>Shows or hides a source in a scene.</summary>

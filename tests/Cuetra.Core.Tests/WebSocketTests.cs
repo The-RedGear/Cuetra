@@ -26,14 +26,16 @@ public class WebSocketTests
             return a;
         }
 
-        public async Task<JsonObject> Next()
+        public async Task<JsonObject> Next() => (JsonObject)JsonNode.Parse(await NextText())!;
+
+        public async Task<string> NextText()
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var buffer = new byte[64 * 1024];
             var ms = new MemoryStream();
             WebSocketReceiveResult r;
             do { r = await _ws.ReceiveAsync(buffer, cts.Token); ms.Write(buffer, 0, r.Count); } while (!r.EndOfMessage);
-            return (JsonObject)JsonNode.Parse(Encoding.UTF8.GetString(ms.ToArray()))!;
+            return Encoding.UTF8.GetString(ms.ToArray());
         }
 
         public async Task<JsonObject> NextFrom(string source, string? type = null)
@@ -202,5 +204,52 @@ public class WebSocketTests
             Assert.Equal("1 app connected", page.ClientsTitle);
             Assert.Contains("From this PC", page.Clients[0]);
         }
+    }
+
+    [Fact]
+    public async Task Recipes_and_CSharp_scripts_broadcast_to_apps()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "step", Name = "Score", Steps = { Make.Step("websocket.broadcast", ("message", "{\"score\": %score%}")) } },
+            new Recipe { Id = "bad", Name = "Broken", Steps = { Make.Step("websocket.broadcast", ("message", "{score: %score%}")) } },
+            new Recipe { Id = "script", Name = "Script", Steps = { Make.Step("code.csharp", ("timeout", "30"), ("code", """
+                public class CPHInline
+                {
+                    public bool Execute()
+                    {
+                        CPH.WebsocketBroadcastJson("{\"from\":\"script\",\"pct\":\"100%\"}");
+                        CPH.WebsocketBroadcastString("plain text");
+                        return true;
+                    }
+                }
+                """)) } },
+        });
+
+        // Off: nothing is sent, and Activity says why.
+        var off = await host.Runtime.RunAsync("step", new() { ["score"] = 1L });
+        Assert.True(off.Success);
+        Assert.Contains("the WebSocket server is off", Log(host));
+
+        await On(host);
+        await using var app = await App.Connect(host);
+        var r = await host.Runtime.RunAsync("step", new() { ["score"] = 7L });
+        Assert.True(r.Success, r.Error);
+        Assert.Equal("{\"score\": 7}", await app.NextText());   // as written, no event wrapper
+
+        var bad = await host.Runtime.RunAsync("bad", new() { ["score"] = 7L });
+        Assert.False(bad.Success);
+        Assert.Contains("not valid JSON", bad.Error);
+
+        var sim = await host.Runtime.RunAsync("step", new() { ["score"] = 2L }, simulated: true);
+        Assert.True(sim.Success);
+        Assert.Contains("Would send to WebSocket apps", Log(host));
+
+        var script = await host.Runtime.RunAsync("script", new());
+        Assert.True(script.Success, script.Error);
+        Assert.Equal("{\"from\":\"script\",\"pct\":\"100%\"}", await app.NextText());   // raw: no %variables% filled in
+        Assert.Equal("plain text", await app.NextText());
     }
 }

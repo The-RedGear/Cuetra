@@ -529,6 +529,28 @@ public sealed class WebSocketApi : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Sends text, exactly as written, to every connected app that is past the password (no event
+    /// wrapper). Returns how many got it. The Send to WebSocket apps step and CPH.WebsocketBroadcastJson use it.
+    /// </summary>
+    public async Task<int> BroadcastAsync(string text)
+    {
+        List<Client> to;
+        lock (_gate) to = _listener is null ? new() : _clients.Where(c => c.Authenticated).ToList();
+        var sent = 0;
+        foreach (var c in to)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await c.SendTextAsync(text, cts.Token).ConfigureAwait(false);
+                sent++;
+            }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException) { }
+        }
+        return sent;
+    }
+
     // ---- the rest
 
     JsonObject GetActiveViewers(string? id)
@@ -694,9 +716,11 @@ public sealed class WebSocketApi : IAsyncDisposable
             }
         }
 
-        public async Task SendAsync(JsonNode message, CancellationToken ct)
+        public Task SendAsync(JsonNode message, CancellationToken ct) => SendTextAsync(message.ToJsonString(), ct);
+
+        public async Task SendTextAsync(string text, CancellationToken ct)
         {
-            var bytes = Encoding.UTF8.GetBytes(message.ToJsonString());
+            var bytes = Encoding.UTF8.GetBytes(text);
             await _send.WaitAsync(ct).ConfigureAwait(false);
             try { if (Socket.State == WebSocketState.Open) await Socket.SendAsync(bytes, WebSocketMessageType.Text, true, ct).ConfigureAwait(false); }
             finally { _send.Release(); }

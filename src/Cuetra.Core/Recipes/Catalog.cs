@@ -353,6 +353,7 @@ public static class Catalog
         ("sound.stop", "Sound and overlays", null),
         ("sound.keyword", "Sound and overlays", null),
         ("overlay.send", "Sound and overlays", null),
+        (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Sound and overlays", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),
@@ -882,7 +883,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
-     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).ToArray();
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

@@ -26,6 +26,7 @@ public static class CSharpWorker
         "LogInfo", "LogWarn", "LogError", "LogDebug", "LogVerbose",
         "SendMessage", "RunAction", "RunActionById", "Wait", "PlaySound",
         "ObsSetSourceVisibility", "ObsSetFilterState",
+        "WebsocketBroadcastJson", "WebsocketBroadcastString",
     };
 
     public static string? Find()

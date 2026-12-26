@@ -66,6 +66,15 @@ internal static class ScriptCalls
                 return result.Ok;
             }
 
+            case "websocket.broadcast":
+            {
+                var who = Flag("json", true) ? "CPH.WebsocketBroadcastJson" : "CPH.WebsocketBroadcastString";
+                var handler = ctx.Runtime.Steps.Find(Steps.WebSocketBroadcastStep.StepKind) as Steps.WebSocketBroadcastStep
+                    ?? throw new StepException($"{who}: the WebSocket server is not available here.");
+                await handler.SendAsync(ctx, Text("text"), Flag("json", true), who).ConfigureAwait(false);
+                return null;
+            }
+
             case "recipe.run":
             {
                 var byId = args["id"] is not null;
