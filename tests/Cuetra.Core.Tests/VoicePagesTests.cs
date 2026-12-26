@@ -183,6 +183,31 @@ public class VoicePagesTests
     }
 
     [Fact]
+    public async Task The_voice_picker_shows_names_and_searches_a_long_list()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var list = string.Join(",", new[] { "Rachel", "Adam", "Bella", "Callum", "Daniel", "Emily", "Freya", "George", "Harry", "Josh" }
+            .Select(n => $$"""{"voice_id":"{{n.ToLowerInvariant()}}","name":"{{n}}"}"""));
+        var fake = new FakeServices { Answer = (_, _) => FakeServices.Json($$"""{"voices":[{{list}}]}""") };
+        host.VoiceServices.Redirect(new HttpClient(fake));
+        host.Speech.AddEngine(new FakeVoices());
+        host.VoiceServices.Save("elevenlabs", new Dictionary<string, string?> { ["key"] = "el-key" });
+        Assert.Equal(10, await host.VoiceServices.RefreshAsync("elevenlabs"));
+
+        var e = new VoiceEditorDialog(host, null, new FakeShell());
+        e.Engine = e.Engines.Single(x => x.Title == "ElevenLabs");
+        Assert.True(e.ManyVoices);
+        Assert.Equal("Adam", e.EngineVoice!.Name);   // sorted by name
+        e.VoiceSearch = "ge";
+        Assert.Equal(new[] { "Adam", "George" }, e.ShownVoices.Select(v => v.Name));   // the picked voice stays
+        e.EngineVoice = e.ShownVoices[1];
+        e.VoiceSearch = "";
+        Assert.Equal(10, e.ShownVoices.Count);
+        Assert.Equal("George", e.EngineVoice!.Name);
+    }
+
+    [Fact]
     public async Task A_voice_service_shows_on_Connections_once_it_is_set_up_and_the_player_shows_on_Voice_pages()
     {
         var (session, shell, ui, d) = await Open();
