@@ -431,8 +431,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
             if (at <= 0) { problems.Add($"Keyword sounds: \"{line}\" needs a keyword, an equals sign and a sound file, like bruh = C:\\Sounds\\bruh.mp3."); continue; }
             var word = line[..at].Trim();
             var path = line[(at + 1)..].Trim().Trim('"');
-            var check = new Step { Kind = "sound.play", Args = { ["path"] = path } };
-            if (new SoundStep(SoundStep.Definitions[0], null).Validate(check).FirstOrDefault() is { })
+            if (!SoundStep.IsKeywordSoundFile(path))
                 problems.Add($"Keyword sounds: the sound for \"{word}\" must be a fixed local file like C:\\Sounds\\bruh.mp3 (WAV, MP3, WMA or M4A).");
             else entries.Add((word, path));
         }

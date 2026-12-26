@@ -5,7 +5,7 @@ using Cuetra.Core.Timers;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Subathon triggers (started, ended, time left reached, running for...), subathon steps, and Play sound from folder.</summary>
+/// <summary>Subathon triggers (started, ended, time left reached, running for...), and subathon steps.</summary>
 public class SubathonTriggerTests : IAsyncLifetime
 {
     readonly TempUserData _data = new();
@@ -13,14 +13,12 @@ public class SubathonTriggerTests : IAsyncLifetime
     ShowHost _host = null!;
     FakeConnection _twitch = null!;
     string _id = "";
-    readonly List<(string Path, int Volume)> _played = new();
 
     public Task InitializeAsync()
     {
         _host = new ShowHost(_data.Paths, _time, writeLogFiles: false);
         _twitch = new FakeConnection();
         _host.Chat.Register(_twitch);
-        _host.Sound.Execute = (path, volume, wait, ct) => { lock (_played) _played.Add((path!, volume)); return Task.CompletedTask; };
         _id = _host.Subathon.Create("Weekend subathon", new SubathonSettings { StartSeconds = 2 * 3600 }).Id;
         return Task.CompletedTask;
     }
@@ -199,50 +197,5 @@ public class SubathonTriggerTests : IAsyncLifetime
         _host.Runtime.Load(new[] { recipe });
         Assert.True((await _host.Runtime.SimulateTriggerAsync("hour", recipe.Triggers[0])).Success);
         Assert.True(Make.HasActivity(_host.Activity, "Mark 45:00"));
-    }
-
-    // ------------------------------------------------------------------ sound from folder
-
-    string SoundFolder(params string[] names)
-    {
-        var dir = Path.Combine(_data.Paths.Root, "Sounds");
-        Directory.CreateDirectory(dir);
-        foreach (var n in names) File.WriteAllBytes(Path.Combine(dir, n), new byte[] { 1 });
-        return dir;
-    }
-
-    [Fact]
-    public async Task Shuffle_plays_every_file_once_before_any_repeats_and_in_order_goes_round()
-    {
-        var dir = SoundFolder("a.wav", "b.mp3", "c.m4a", "notes.txt");
-        _host.Runtime.Load(new[]
-        {
-            Make.Command("shuffle", "!shuffle", Make.Step("sound.folder", ("folder", dir), ("volume", "40")), Say("%soundFile%")),
-            Make.Command("order", "!order", Make.Step("sound.folder", ("folder", dir + "\\"), ("order", "in order"))),
-        });
-        for (var i = 0; i < 3; i++) await Chat("!shuffle");
-        Assert.Equal(new[] { "a.wav", "b.mp3", "c.m4a" }, Sent.Order().ToArray());
-        Assert.All(_played, p => Assert.Equal(40, p.Volume));
-        await Chat("!shuffle");                                           // a new round
-        Assert.Equal(4, _played.Count);
-
-        _played.Clear();
-        for (var i = 0; i < 4; i++) await Chat("!order");
-        Assert.Equal(new[] { "a.wav", "b.mp3", "c.m4a", "a.wav" }, _played.Select(p => Path.GetFileName(p.Path)).ToArray());
-    }
-
-    [Fact]
-    public async Task Sound_from_folder_refuses_variables_and_says_when_the_folder_is_empty()
-    {
-        var dir = SoundFolder();
-        _host.Runtime.Load(new[]
-        {
-            Make.Command("empty", "!empty", Make.Step("sound.folder", ("folder", dir))),
-            Make.Command("var", "!var", Make.Step("sound.folder", ("folder", "C:\\%rawInput%"))),
-        });
-        await Chat("!empty");
-        Assert.True(Make.HasActivity(_host.Activity, "has no WAV, MP3, WMA or M4A files"));
-        Assert.Contains(_host.Store.Validate(_host.Runtime.Recipes.Single(r => r.Id == "var")), p => p.Contains("without variables"));
-        Assert.Empty(_played);
     }
 }

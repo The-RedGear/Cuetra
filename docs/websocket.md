@@ -65,7 +65,7 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 
 ## Sending to apps from recipes and scripts
 
-- The **Send to WebSocket apps** step (Add > Sound and overlays) sends a message, exactly as written, to every connected app past the password. Apps get the text itself, not wrapped in an event. Must be JSON (on by default) fails the step when the message is not valid JSON. It sets `%websocketSent%` to how many apps got it.
+- The **Send to WebSocket apps** step (Add > Overlays) sends a message, exactly as written, to every connected app past the password. Apps get the text itself, not wrapped in an event. Must be JSON (on by default) fails the step when the message is not valid JSON. It sets `%websocketSent%` to how many apps got it.
 - C# scripts: `CPH.WebsocketBroadcastJson(data)` and `CPH.WebsocketBroadcastString(data)` do the same, with no %variables% filled in (docs/scripting.md).
 - The **Send to overlay** step reaches apps too, as an Overlay event, for apps that subscribed.
 - With the server off, nothing is sent and Activity says so. Simulate sends nothing.

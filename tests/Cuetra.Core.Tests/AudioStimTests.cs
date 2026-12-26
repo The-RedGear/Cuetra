@@ -11,7 +11,7 @@ namespace Cuetra.Core.Tests;
 
 /// <summary>
 /// Voice > Sounds as Yaploq's Audio Stims: files with their own volume and odds, pauses, a device per
-/// sound, words a sound replaces, Sound played triggers and the Play voice sound step.
+/// sound, words a sound replaces, Sound played triggers, and Play voice sound steps from before Play sound took them over.
 /// </summary>
 public class AudioStimTests
 {
@@ -187,7 +187,7 @@ public class AudioStimTests
         {
             var step = new Step { Kind = "tts.sound" };
             foreach (var (k, v) in args) step.Args[k] = v;
-            s.Host.Runtime.Load([new Recipe { Id = "p", Name = "Boom", Steps = { step, new Step { Kind = "log", Args = { ["message"] = "FILE %soundFile% ID %speechId%" } } } }]);
+            s.Host.Runtime.Load([new Recipe { Id = "p", Name = "Boom", Steps = { step, new Step { Kind = "log", Args = { ["message"] = "FILE %soundPath% ID %speechId%" } } } }]);
             var r = await s.Host.Runtime.RunAsync("p", new() { ["user"] = "Mia" }, simulated: false);
             return (r.Success, string.Join("\n", s.Host.Activity.Snapshot().Select(e => e.Message)));
         }

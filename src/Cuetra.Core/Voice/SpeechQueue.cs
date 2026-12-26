@@ -356,10 +356,18 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// Plays a sound right away, over whatever is being read, outside the queue. Fires Sound played and
     /// Sound finished (or Sound failed). Returns the file it picked, empty for a pause.
     /// </summary>
-    public async Task<string> PlaySoundNowAsync(VoiceSound sound, string? device, bool forViewer, string? who, CancellationToken ct = default)
+    public async Task<string> PlaySoundNowAsync(VoiceSound sound, string? device, bool forViewer, string? who, CancellationToken ct = default, bool speechVolume = true)
+    {
+        if (Output is null) throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
+        var pick = await Task.Run(() => LoadSound(sound, forViewer), ct).ConfigureAwait(false);
+        await PlayPickedNowAsync(sound, pick, device, who, ct, speechVolume).ConfigureAwait(false);
+        return pick.File ?? "";
+    }
+
+    /// <summary>Plays a sound already picked, so a step can set %soundFile% before it starts.</summary>
+    internal async Task PlayPickedNowAsync(VoiceSound sound, SoundPick pick, string? device, string? who, CancellationToken ct, bool speechVolume)
     {
         var output = Output ?? throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
-        var pick = await Task.Run(() => LoadSound(sound, forViewer), ct).ConfigureAwait(false);
         var settings = _voices.Settings;
         var data = new Dictionary<string, object?>
         {
@@ -368,7 +376,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ["soundName"] = sound.Name, ["soundFile"] = pick.File ?? "", ["soundPause"] = pick.Pause, ["soundError"] = pick.Problem ?? "",
         };
         // Already in Activity as a warning: it fires Sound failed and plays nothing, like it does in a message.
-        if (pick.Problem is not null) { _ = _publish(SoundFailedType, data); return ""; }
+        if (pick.Problem is not null) { _ = _publish(SoundFailedType, data); return; }
         var where = (sound.Device is { Length: > 0 } own ? own : device) switch
         {
             null or "" => settings.OutputDevice,
@@ -376,13 +384,44 @@ public sealed class SpeechQueue : IAsyncDisposable
             var named => named,
         };
         _ = _publish(SoundStartedType, data);
-        using (var playback = output.Play(pick.Audio, where, settings.Volume))
+        var playback = output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100);
+        // A recipe sound played right now takes over from the one before, like Play sound always has.
+        IPlayback? before;
+        lock (_gate) { before = _now; _now = playback; }
+        before?.Stop();
+        var cut = false;
+        using (playback)
         using (ct.Register(playback.Stop))
         {
             await playback.Finished.ConfigureAwait(false);
         }
-        _ = _publish(ct.IsCancellationRequested ? SoundCancelledType : SoundFinishedType, data);
-        return pick.File ?? "";
+        lock (_gate) { if (_now == playback) _now = null; else cut = true; }
+        // Cut off: skipped, stopped, or another sound took over.
+        _ = _publish(ct.IsCancellationRequested || cut ? SoundCancelledType : SoundFinishedType, data);
+    }
+
+    IPlayback? _now;
+
+    /// <summary>Stops the sound a recipe is playing right now. Speech and the queue go on.</summary>
+    public void StopSoundNow()
+    {
+        IPlayback? now;
+        lock (_gate) { now = _now; _now = null; }
+        now?.Stop();
+    }
+
+    /// <summary>
+    /// Puts one sound in the speech queue on its own, after what is waiting. For the Play sound step:
+    /// your sounds and also a file or folder made into a sound for this once.
+    /// </summary>
+    public SpeechMessage QueueSound(VoiceSound sound, string? who, string? platform, string origin, string? device)
+    {
+        var ask = new SpeechAsk("[" + sound.Name + "]", null, who, platform, origin, Device: device, UseFilter: false, From: SpeechFrom.Recipe);
+        var (voice, why) = Resolve(ask);
+        var parts = new List<SpeechPart> { new(voice, "", why, sound: sound) };
+        SpeechMessage message;
+        lock (_gate) message = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), ask.Text, ask, _time.GetUtcNow(), parts);
+        return Enqueue(message, ask, ask.Text, null, parts);
     }
 
     /// <summary>The speech volume on Voice > Output, 0 to 100, on top of each voice's own.</summary>
@@ -1003,6 +1042,8 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     /// <summary>Turns compressed sound files (MP3, FLAC) into audio. The desktop app sets it.</summary>
     public IAudioDecoder? Decoder { get; set; }
+    /// <summary>Shared by folders in sounds and the Play sound step, so one folder keeps one shuffle.</summary>
+    public SoundFolders Folders { get; } = new();
     readonly Dictionary<string, (DateTime Written, SpeechAudio Audio)> _soundCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>One of the sound's files, picked at random, at the sound's volume. A sound with no file to play warns and plays a short silence.</summary>
@@ -1022,9 +1063,9 @@ public sealed class SpeechQueue : IAsyncDisposable
         var on = sound.Files.Where(f => f.Enabled).ToList();
         if (on.Count == 0)
             return Quiet(sound.Files.Count == 0 ? $"The sound {sound.Name} has no files yet. Add one on Voice > Sounds." : $"The sound {sound.Name} has no files turned on. Turn one on on Voice > Sounds.");
-        var found = on.Where(f => File.Exists(f.Path)).ToList();
+        var found = on.Where(f => f.Folder ? Directory.Exists(f.Path) : File.Exists(f.Path)).ToList();
         if (found.Count == 0)
-            return Quiet($"The sound {sound.Name} could not find its file{(on.Count == 1 ? "" : "s")} ({string.Join(", ", on.Select(f => Path.GetFileName(f.Path)))}). It was moved or deleted; pick it again on Voice > Sounds.");
+            return Quiet($"The sound {sound.Name} could not find its file{(on.Count == 1 ? "" : "s")} ({string.Join(", ", on.Select(f => f.Name))}). It was moved or deleted; pick it again on Voice > Sounds.");
         SoundFile chosen;
         lock (_random)
         {
@@ -1032,6 +1073,12 @@ public sealed class SpeechQueue : IAsyncDisposable
             chosen = found.First(f => (roll -= Math.Clamp(f.Weight, 1, 100)) < 0);
         }
         var path = chosen.Path;
+        if (chosen.Folder)
+        {
+            var (inside, problem) = Folders.Pick(chosen.Path, chosen.Order, chosen.Subfolders);
+            if (problem is not null) return Quiet($"The sound {sound.Name}: {problem}");
+            path = inside!;
+        }
         var info = new FileInfo(path);
         if (info.Length > VoiceSound.MaxFileBytes) return Quiet($"{info.Name} for the sound {sound.Name} is over 64 MB. Use a shorter or smaller file.");
         SpeechAudio audio;

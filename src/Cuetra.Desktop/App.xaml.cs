@@ -351,6 +351,12 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         return d.ShowDialog() == true ? d.FileName : null;
     }
 
+    public string? PickFolder(string title)
+    {
+        var d = new Microsoft.Win32.OpenFolderDialog { Title = title };
+        return d.ShowDialog() == true ? d.FolderName : null;
+    }
+
     public string? PickSaveFile(string title, string filter, string suggestedName)
     {
         var d = new Microsoft.Win32.SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, OverwritePrompt = true };

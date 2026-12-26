@@ -124,7 +124,7 @@ public class SliderBoxTests
         minutes.SliderValue = 45;
         Assert.Equal("45", minutes.Value);
 
-        var volume = Field("sound.folder", "volume");
+        var volume = Field("sound.play", "volume");
         Assert.True(volume.IsSlider);
         volume.Value = "140";
         Assert.Equal("Use 0 to 100.", volume.RangeProblem);

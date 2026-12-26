@@ -3616,8 +3616,14 @@
                                           Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
                                 <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                                     Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}" />
+                            <DockPanel Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}">
+                                <Button DockPanel.Dock="Right" Content="Browse" Command="{Binding Browse}" Margin="8,0,0,0" Padding="12,0" MinHeight="34"
+                                        Visibility="{Binding HasBrowse, Converter={StaticResource BoolToVisible}}" />
+                                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="{Binding Label}" />
+                            </DockPanel>
+                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding SegmentLabels}" SelectedIndex="{Binding SegmentIndex}"
+                                     HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                                     Visibility="{Binding IsSegmented, Converter={StaticResource BoolToVisible}}" />
                             <DockPanel Visibility="{Binding IsSlider, Converter={StaticResource BoolToVisible}}">
                                 <!-- The slider covers the usual range; the box takes any allowed number, even past the slider's end. -->
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SliderUnitText}" Style="{StaticResource Muted}" MinWidth="0" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -3637,12 +3643,18 @@
                             <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding PickedChoice}" Style="{StaticResource SearchCombo}"
                                       views:ComboSearch.Show="{Binding ManyChoices}" AutomationProperties.Name="{Binding Label}"
                                       Visibility="{Binding IsPickList, Converter={StaticResource BoolToVisible}}" />
-                            <TextBlock Text="{Binding Help}" Visibility="{Binding Help, Converter={StaticResource NullToCollapsed}}"
-                                       Style="{StaticResource OptionText}" Margin="0,4,0,0" />
+                            <DockPanel Margin="0,4,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding EditText}" Command="{Binding Edit}" FontSize="12"
+                                        Visibility="{Binding EditText, Converter={StaticResource NullToCollapsed}}" />
+                                <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpText, Converter={StaticResource NullToCollapsed}}"
+                                           Style="{StaticResource OptionText}" />
+                            </DockPanel>
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Text="{Binding SetsText}" Visibility="{Binding SetsText, Converter={StaticResource NullToCollapsed}}"
+                       Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,4" />
             <StackPanel Visibility="{Binding HasOthers, Converter={StaticResource BoolToVisible}}">
                 <DockPanel Margin="0,4,0,4">
                     <Button DockPanel.Dock="Right" Content="Add setting" Command="{Binding AddOther}" Padding="10,2" MinHeight="26" FontSize="12" />
@@ -6251,17 +6263,23 @@
 
             <StackPanel Margin="0,14,0,0" Visibility="{Binding PlaysFiles, Converter={StaticResource BoolToVisible}}">
                 <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Command="{Binding AddFolder}" Padding="10,2" MinHeight="28" Margin="6,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Add folder" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button DockPanel.Dock="Right" Command="{Binding AddFile}" Padding="10,2" MinHeight="28">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
                             <TextBlock Text="Add file" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="Files (one plays at random)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                    <TextBlock Text="Plays one at random" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
                 </DockPanel>
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" MinHeight="44" MaxHeight="220">
                     <Grid>
-                        <TextBlock Text="WAV, MP3 or FLAC." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
+                        <TextBlock Text="WAV, MP3 or FLAC files, or a folder of them." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
                                    Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVisible}}" />
                         <DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="10,8,10,0" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisible}}">
@@ -6278,6 +6296,7 @@
                             <ItemsControl ItemsSource="{Binding Files}" Focusable="False" Margin="10,4">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+                                        <StackPanel>
                                         <Grid Margin="0,4">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -6291,7 +6310,9 @@
                                             <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Name, StringFormat={}{0} on}" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                                                 <TextBlock Text="&#xE7BA;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource WarnBrush}" Margin="0,0,6,0"
-                                                           Visibility="{Binding Missing, Converter={StaticResource BoolToVisible}}" ToolTip="This file was moved or deleted." />
+                                                           Visibility="{Binding Missing, Converter={StaticResource BoolToVisible}}" ToolTip="This was moved or deleted." />
+                                                <TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                           Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisible}}" />
                                                 <TextBlock Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" VerticalAlignment="Center" />
                                             </StackPanel>
                                             <Slider Grid.Column="2" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center"
@@ -6305,6 +6326,15 @@
                                                 <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
                                             </Button>
                                         </Grid>
+                                        <!-- A folder: how it picks inside, and whether subfolders count. -->
+                                        <StackPanel Orientation="Horizontal" Margin="46,0,0,6" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisible}}">
+                                            <TextBlock Text="Inside the folder:" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <ComboBox ItemsSource="{Binding OrderChoices}" SelectedIndex="{Binding Order}" MinWidth="110" MinHeight="26" FontSize="12"
+                                                      AutomationProperties.Name="How the folder picks" />
+                                            <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding Subfolders}" Content="{Binding SubfoldersText}" FontSize="12" Margin="8,0,0,0"
+                                                      VerticalAlignment="Center" AutomationProperties.Name="Include subfolders" />
+                                        </StackPanel>
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -6312,6 +6342,8 @@
                         </DockPanel>
                     </Grid>
                 </Border>
+                <TextBlock Text="A folder counts as one pick, then plays one of its sounds." Style="{StaticResource FieldHint}" Margin="0,4,0,0"
+                           Visibility="{Binding HasFolders, Converter={StaticResource BoolToVisible}}" />
                 <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="90" />

@@ -406,7 +406,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Twitch" => Glyphs.Twitch,
         "Streaming apps" => Glyphs.Services,
         "Voice" => Glyphs.Voice,
-        "Sound and overlays" => Glyphs.Play,
+        "Sound" => Glyphs.Sound,
+        "Overlays" => Glyphs.Window,
         "Code" => Glyphs.Console,
         _ => null,
     };
@@ -590,7 +591,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
         if (info.Args.Count > 0)
         {
-            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true);
+            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound);
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             step = dialog.Result!;
@@ -598,6 +599,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         ChangeSelected(_ => into.Insert(Math.Clamp(index, 0, into.Count), step));
         Recent.Used(info.Kind);
         LastResult = $"Added {info.Title}.";
+    }
+
+    /// <summary>"Edit airhorn" under a sound in a step: the same editor as Voice > Sounds.</summary>
+    void EditSound(string name)
+    {
+        if (_s.Host.Voices.FindSound(name) is { } sound) _ui.ShowDialog(new SoundEditorDialog(_s.Host, sound, _ui));
     }
 
     internal void EditStep(StepItem item)
@@ -608,7 +615,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
             return;
         }
-        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false);
+        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         if (item.IsFailed) _s.Host.Runtime.ClearFailure(Selected.Id);
@@ -951,7 +958,7 @@ public sealed class ArgField : ObservableObject
             if (!CanUseVariable || !Set(ref _useVariable, value)) return;
             // Back to the switch or list: a variable it cannot show goes back to the default.
             if (!value && _value.Contains('%')) Value = IsBool ? (Spec.Default ?? "false") : Spec.Default ?? "";
-            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice) }) Raise(n);
+            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex) }) Raise(n);
         }
     }
 
@@ -965,7 +972,7 @@ public sealed class ArgField : ObservableObject
     public IReadOnlyList<string> Choices { get; }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound && !_useVariable;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound && !_useVariable && !Spec.Segmented;
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -975,7 +982,38 @@ public sealed class ArgField : ObservableObject
         get => _value.Trim().Length == 0 ? Choices.FirstOrDefault() : Choices.FirstOrDefault(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? _value;
         set { if (value is not null) Value = value == Choices.FirstOrDefault() ? "" : value; }
     }
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented;
+
+    // ---- short choices as side-by-side buttons (Your sound | A file | A folder)
+
+    public bool IsSegmented => Spec.Segmented && Spec.Kind == ArgKind.Choice && !_useVariable;
+    public IReadOnlyList<string> SegmentLabels => Choices.Select(c => c.Length == 0 ? c : char.ToUpperInvariant(c[0]) + c[1..]).ToList();
+    public int SegmentIndex
+    {
+        get
+        {
+            var at = Choices.ToList().FindIndex(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase));
+            return at >= 0 ? at : _value.Trim().Length == 0 ? Math.Max(0, Choices.ToList().IndexOf(Spec.Default ?? "")) : -1;
+        }
+        set { if (value >= 0 && value < Choices.Count) Value = Choices[value]; }
+    }
+
+    // ---- a Browse button beside a file or folder box, and live help like "12 sounds"
+
+    internal Func<string?>? Picker { get; set; }
+    public bool HasBrowse => Spec.Browse is not null && Picker is not null;
+    public RelayCommand Browse => _browse ??= new RelayCommand(() => { if (Picker?.Invoke() is { } picked) Value = picked; });
+    RelayCommand? _browse;
+    internal Func<string?>? LiveHelp { get; set; }
+    public string? HelpText => LiveHelp?.Invoke() ?? Help;
+    internal void RecheckHelp() { Raise(nameof(HelpText)); Raise(nameof(EditText)); }
+
+    /// <summary>A link under the setting, like "Edit airhorn" under a sound. Hidden when there is nothing to open.</summary>
+    internal Func<string?>? EditFor { get; set; }
+    internal Action? EditAction { get; set; }
+    public string? EditText => EditFor?.Invoke();
+    public RelayCommand Edit => _edit ??= new RelayCommand(() => { EditAction?.Invoke(); RecheckHelp(); });
+    RelayCommand? _edit;
 
     public string Value
     {
@@ -983,7 +1021,7 @@ public sealed class ArgField : ObservableObject
         set
         {
             if (!Set(ref _value, value)) return;
-            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice) }) Raise(n);
+            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText) }) Raise(n);
         }
     }
 
@@ -1011,7 +1049,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     readonly bool _isNew;
     bool _enabled;
 
-    public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew)
+    public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew, IShellServices? ui = null, Action<string>? editSound = null)
     {
         _info = info;
         _original = step;
@@ -1042,7 +1080,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         // or one of several values ("change=Twitch price|points price").
         ArgField? Named(string? rule) => rule is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == rule.Split('=')[0]);
         static bool Holds(ArgField field, string rule) => field.UseVariable ||
-            (rule.Contains('=') ? rule[(rule.IndexOf('=') + 1)..].Split('|').Any(v => string.Equals(field.Value.Trim(), v, StringComparison.OrdinalIgnoreCase)) : field.BoolValue);
+            (rule.Contains('=') ? rule[(rule.IndexOf('=') + 1)..].Split('|').Any(v => string.Equals(field.Value.Trim() is { Length: > 0 } picked ? picked : field.Spec.Default, v, StringComparison.OrdinalIgnoreCase)) : field.BoolValue);
         foreach (var f in Fields.Where(f => f.Spec.ShownWhen is not null || f.Spec.HiddenWhen is not null))
         {
             var (on, off) = (Named(f.Spec.ShownWhen), Named(f.Spec.HiddenWhen));
@@ -1051,7 +1089,45 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             foreach (var c in new[] { on, off }.OfType<ArgField>()) c.PropertyChanged += (_, _) => f.Recheck();
         }
         AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));
+        foreach (var f in Fields.Where(f => f.Spec.Browse is not null && ui is not null))
+            f.Picker = f.Spec.Browse == "folder" ? () => ui!.PickFolder("Pick a folder of sounds")
+                : () => ui!.PickOpenFile("Pick a sound", "Sounds|*.wav;*.mp3;*.flac;*.m4a;*.wma|All files|*.*");
+        if (Fields.FirstOrDefault(f => f.Spec.Browse == "folder") is { } folder)
+        {
+            var sub = Fields.FirstOrDefault(f => f.Spec.Name == "subfolders");
+            folder.LiveHelp = () => FolderCount(folder.Value.Trim(), sub?.BoolValue == true) ?? folder.Help;
+            if (sub is not null) sub.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) folder.RecheckHelp(); };
+        }
+        if (editSound is not null && Fields.FirstOrDefault(f => f.Spec.Kind == ArgKind.Sound) is { } pick)
+        {
+            string? Known() => pick.UseVariable ? null : choices.Sounds?.FirstOrDefault(n => string.Equals(n, pick.Value.Trim().Trim('[', ']'), StringComparison.OrdinalIgnoreCase));
+            pick.EditFor = () => Known() is { } n ? "Edit " + n : null;
+            pick.EditAction = () => { if (Known() is { } n) editSound(n); };
+        }
+        if (_original.Kind == "sound.play")
+        {
+            var (source, when) = (Fields.First(f => f.Spec.Name == "source"), Fields.First(f => f.Spec.Name == "when"));
+            Sets = () => PlaySound.Sets(source.Value, when.Value);
+            foreach (var f in new[] { source, when }) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Raise(nameof(SetsText)); };
+        }
     }
+
+    /// <summary>"12 sounds · read again each time it plays", or null when the folder can't be read yet.</summary>
+    static string? FolderCount(string folder, bool subfolders)
+    {
+        if (folder.Length == 0 || folder.Contains('%') || !Core.Voice.SoundFolders.IsLocalPath(folder.TrimEnd('\\') + "\\")) return null;
+        try
+        {
+            if (!Directory.Exists(folder)) return "Cannot find this folder.";
+            var n = Core.Voice.SoundFolders.Files(folder, subfolders).Count;
+            return (n == 1 ? "1 sound" : $"{n} sounds") + " · read again each time it plays";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Cannot read this folder."; }
+    }
+
+    Func<string>? Sets;
+    /// <summary>The variables the step gives the steps after it, like "Sets %soundName% %soundFile%".</summary>
+    public string? SetsText => Sets?.Invoke();
 
     /// <summary>A saved value the list no longer has (a voice since removed) stays in it, so it still shows and saves.</summary>
     static IReadOnlyList<string> WithCurrent(IReadOnlyList<string> list, string? current) =>

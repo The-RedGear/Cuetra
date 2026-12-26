@@ -1083,10 +1083,11 @@ public sealed class SoundRow : ObservableObject
         : Sound.Files.Count(f => f.Enabled) switch
         {
             0 => Sound.Files.Count == 0 ? "No file yet" : "No file turned on",
+            1 when Sound.Files.First(f => f.Enabled) is { Folder: true } folder => folder.Name + " folder",
             1 => Path.GetFileName(Sound.Files.First(f => f.Enabled).Path),
-            var n => $"{n} files, one at random",
+            var n => Sound.Files.Any(f => f.Enabled && f.Folder) ? $"{n} files and folders, one at random" : $"{n} files, one at random",
         } + (Sound.CensorWords.Count > 0 ? $" · replaces {Sound.CensorWords.Count} word{(Sound.CensorWords.Count == 1 ? "" : "s")}" : "");
-    public bool Missing => Sound.Mode != SoundMode.Pause && Sound.Files.Any(f => f.Enabled && !File.Exists(f.Path));
+    public bool Missing => Sound.Mode != SoundMode.Pause && Sound.Files.Any(f => f.Enabled && !(f.Folder ? Directory.Exists(f.Path) : File.Exists(f.Path)));
     public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%";
     public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) _page.SetEnabled(this, value); } }
 }
@@ -1180,10 +1181,31 @@ public sealed class SoundFileRow : ObservableObject
 {
     bool _enabled;
     double _volume, _weight;
-    public SoundFileRow(SoundFile f) { Path = f.Path; _enabled = f.Enabled; _volume = f.Volume; _weight = Math.Clamp(f.Weight, 1, 100); WeightMax = Math.Max(10, _weight); }
+    int _order;
+    bool _subfolders;
+    public SoundFileRow(SoundFile f)
+    {
+        Path = f.Path; _enabled = f.Enabled; _volume = f.Volume; _weight = Math.Clamp(f.Weight, 1, 100); WeightMax = Math.Max(10, _weight);
+        IsFolder = f.Folder; _subfolders = f.Subfolders; _order = Math.Max(0, Array.IndexOf(SoundFile.Orders, f.Order));
+    }
     public string Path { get; }
-    public string Name => System.IO.Path.GetFileName(Path);
-    public bool Missing => !File.Exists(Path);
+    public string Name => IsFolder ? System.IO.Path.GetFileName(Path.TrimEnd('\\')) + " folder · " + CountText : System.IO.Path.GetFileName(Path);
+    public bool Missing => IsFolder ? !Directory.Exists(Path) : !File.Exists(Path);
+
+    // ---- a folder: counts as one pick, then plays one of its sounds
+    public bool IsFolder { get; }
+    public static IReadOnlyList<string> OrderChoices { get; } = new[] { "Shuffle", "Random", "In order" };
+    public int Order { get => _order; set => Set(ref _order, Math.Clamp(value, 0, 2)); }
+    public bool Subfolders { get => _subfolders; set { if (Set(ref _subfolders, value)) { Raise(nameof(Name)); Raise(nameof(SubfoldersText)); } } }
+    public string SubfoldersText => _subfolders ? "Subfolders on" : "Subfolders off";
+    string CountText
+    {
+        get
+        {
+            try { return Directory.Exists(Path) ? SoundFolders.Files(Path, _subfolders).Count switch { 1 => "1 sound", var n => $"{n} sounds" } : "not found"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "cannot be read"; }
+        }
+    }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
@@ -1191,7 +1213,8 @@ public sealed class SoundFileRow : ObservableObject
     public string WeightText => "x" + _weight.ToString(CultureInfo.CurrentCulture);
     /// <summary>The slider goes to 10, or further for a file already picked more often than that.</summary>
     public double WeightMax { get; private set; } = 10;
-    public SoundFile ToFile() => new() { Path = Path, Enabled = _enabled, Volume = (int)_volume, Weight = (int)_weight };
+    public SoundFile ToFile() => new() { Path = Path, Enabled = _enabled, Volume = (int)_volume, Weight = (int)_weight,
+        Folder = IsFolder, Order = SoundFile.Orders[_order], Subfolders = _subfolders };
 }
 
 /// <summary>
@@ -1236,7 +1259,8 @@ public sealed class SoundEditorDialog : DialogViewModel
         if (!devices.Contains(_device)) devices.Add(_device);
         Devices = devices;
         AddFile = new RelayCommand(DoAddFile);
-        RemoveFile = new RelayCommand(p => { if ((p as SoundFileRow ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); } });
+        AddFolder = new RelayCommand(DoAddFolder);
+        RemoveFile = new RelayCommand(p => { if ((p as SoundFileRow ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); Raise(nameof(HasFolders)); } });
         Preview = new AsyncCommand(_ => _host.Speech.PreviewSoundAsync(Build()), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0 && PlaysFiles);
         Files.CollectionChanged += (_, _) => Preview.NotifyCanExecuteChanged();
     }
@@ -1259,6 +1283,7 @@ public sealed class SoundEditorDialog : DialogViewModel
 
     public ObservableCollection<SoundFileRow> Files { get; } = new();
     public bool HasFiles => Files.Count > 0;
+    public bool HasFolders => Files.Any(f => f.IsFolder);
     public SoundFileRow? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
@@ -1271,6 +1296,17 @@ public sealed class SoundEditorDialog : DialogViewModel
     public RelayCommand RemoveFile { get; }
     public AsyncCommand Preview { get; }
     public VoiceSound? Saved { get; private set; }
+
+    public RelayCommand AddFolder { get; }
+
+    void DoAddFolder()
+    {
+        if (_ui.PickFolder("Pick a folder of sounds") is not { } path) return;
+        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(new SoundFileRow(new SoundFile { Path = path, Folder = true }));
+        if (_name.Trim().Length == 0) Name = Path.GetFileName(path.TrimEnd('\\'));
+        Raise(nameof(HasFiles));
+        Raise(nameof(HasFolders));
+    }
 
     void DoAddFile()
     {

@@ -22,6 +22,10 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     public string? ShownWhen { get; init; }
     /// <summary>Hidden in the editor while this switch is on, like Pin for while Until the stream ends is on.</summary>
     public string? HiddenWhen { get; init; }
+    /// <summary>A short choice shown as side-by-side buttons instead of a list.</summary>
+    public bool Segmented { get; init; }
+    /// <summary>"file" or "folder": a Browse button beside the box.</summary>
+    public string? Browse { get; init; }
 }
 
 public enum StepChildren { None, ThenElse, Inside }
@@ -352,17 +356,15 @@ public static class Catalog
         ("tts.voice-for", "Voice", null),
         ("tts.wait", "Voice", null),
         ("tts.save", "Voice", null),
-        ("tts.sound", "Voice", null),
         ("tts.control", "Voice", null),
         ("tts.stop", "Voice", null),
         ("tts.voices", "Voice", null),
         ("tts.queue", "Voice", null),
-        ("sound.play", "Sound and overlays", null),
-        ("sound.folder", "Sound and overlays", null),
-        ("sound.stop", "Sound and overlays", null),
-        ("sound.keyword", "Sound and overlays", null),
-        ("overlay.send", "Sound and overlays", null),
-        (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Sound and overlays", null),
+        ("sound.play", "Sound", null),
+        ("sound.stop", "Sound", null),
+        ("sound.keyword", "Sound", null),
+        ("overlay.send", "Overlays", null),
+        (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Overlays", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),

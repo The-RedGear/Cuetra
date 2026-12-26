@@ -87,7 +87,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Quotes | Add, Delete, Get, Get Count (4) | Yes, `quote.add`, `quote.delete`, `quote.get` (number, random or words), `quote.count` (QuoteTests), and a Quotes page |
 | Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
-| | Play Sound From Folder | Yes, `sound.folder` (shuffle, random or in order) |
+| | Play Sound From Folder | Yes, `sound.play` with a folder (shuffle, random or in order) |
 | | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
 | | Stop Sound Playback | Yes, `sound.stop` |
 | System | Keyboard Press | Yes, `keys.press` (KeyboardStepTests, desktop app only) |

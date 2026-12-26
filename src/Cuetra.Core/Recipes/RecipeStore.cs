@@ -54,6 +54,7 @@ public sealed partial class RecipeStore
             if (isGroupFile) recipe.Group = group;
             if (string.IsNullOrWhiteSpace(recipe.Id)) recipe.Id = fallbackId;
             if (string.IsNullOrWhiteSpace(recipe.Name)) recipe.Name = recipe.Id;
+            Upgrade(recipe);
 
             var issues = Validate(recipe);
             if (seen.TryGetValue(recipe.Id, out var other)) issues.Add($"Id '{recipe.Id}' is already used by {other}.");
@@ -179,6 +180,14 @@ public sealed partial class RecipeStore
             catch (JsonException) { }
         }
         return ids;
+    }
+
+    /// <summary>Steps saved under an old kind open as the step that took over, with their settings.</summary>
+    public static bool Upgrade(Recipe recipe)
+    {
+        var changed = Steps.SoundStep.UpgradeAll(recipe.Steps);
+        foreach (var state in recipe.States ?? new()) changed |= Steps.SoundStep.UpgradeAll(state.Steps);
+        return changed;
     }
 
     public List<string> Validate(Recipe recipe)

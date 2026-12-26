@@ -8,7 +8,6 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public const int MaxLength = SpeechQueue.MaxLength;
     public static readonly string[] Controls = ["pause", "resume", "toggle pause", "pause after this", "skip", "clear waiting", "remove", "replay", "replay last", "set volume"];
     public static readonly string[] WaitFor = ["this message is said", "the queue is empty"];
-    public static readonly string[] SoundWhen = ["in the speech queue", "right now"];
     public static readonly string[] Priorities = ["wait in line", "go next", "interrupt now"];
     public static readonly string[] ViewerActions = ["set", "clear", "get"];
     public static readonly string[] SwapActions = ["start", "end"];
@@ -56,11 +55,6 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("pitch", "Pitch change", ArgKind.Number, Default: "0") { Min = -10, Max = 10 },
             new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
             new("filter", "Use the spam filter", ArgKind.Bool, Default: "true")]),
-        new("tts.sound", "Sound", "Play voice sound", "Play one of your sounds from Voice > Sounds: in the speech queue after what is waiting, or right now over whatever is being read. A sound with a few files picks one each time. Fires Sound played. Sets %soundFile% (right now) or %speechId% (in the queue).", [
-            new("sound", "Sound", ArgKind.Sound, true, "One of your sounds. Takes a %variable% with its name."),
-            new("when", "When", ArgKind.Choice, Default: SoundWhen[0], Choices: SoundWhen),
-            new("playOn", "Plays on", ArgKind.AudioDevice, Default: StreamOutput, Help: "A sound with its own device on Voice > Sounds always plays there."),
-            new("wait", "Wait until it ends", ArgKind.Bool, Default: "false")]),
         new("tts.wait", "Sound", "Wait for speech", "Hold the recipe until a message has been said, or until nothing is left to say, then carry on. Sets %speechStatus% (done, skipped, failed or cleared) and %speechTimedOut%.", [
             new("until", "Wait until", ArgKind.Choice, true, Default: WaitFor[0], Choices: WaitFor),
             new("message", "Message", ArgKind.Text, Default: "%speechId%", Help: "%speechId% is the last one this recipe spoke.") { ShownWhen = "until=this message is said" },
@@ -82,7 +76,6 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public IEnumerable<string> Validate(Step step) => Kind switch
     {
         "tts.speak" or "tts.save" => BuiltInSteps.Need(step, "text"),
-        "tts.sound" => BuiltInSteps.Need(step, "sound"),
         "tts.control" or "tts.viewer-voice" or "tts.voice-for" => BuiltInSteps.Need(step, "action"),
         _ => [],
     };
@@ -164,8 +157,6 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
                 return await SaveAsync(step, ctx).ConfigureAwait(false);
             case "tts.wait":
                 return await WaitAsync(step, ctx).ConfigureAwait(false);
-            case "tts.sound":
-                return await PlaySoundAsync(step, ctx).ConfigureAwait(false);
             case "tts.queue":
             {
                 var q = Need("Get speech queue");
@@ -234,50 +225,6 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         return StepOutcome.Continue;
     }
 
-    async Task<StepOutcome> PlaySoundAsync(Step step, RunContext ctx)
-    {
-        const string title = "Play voice sound";
-        var name = ctx.RequireArg(step, "sound").Trim().Trim('[', ']');
-        var store = voices ?? throw new StepException($"{title}: sounds are not available here.");
-        var sound = store.FindSound(name);
-        if (sound is null)
-        {
-            var names = store.Sounds.Select(s => s.Name).ToList();
-            throw new StepException(names.Count == 0 ? $"{title}: there is no sound called {name}. Add sounds on Voice > Sounds."
-                : $"{title}: there is no sound called {name}. Your sounds: {string.Join(", ", names)}.");
-        }
-        if (!sound.Enabled) throw new StepException($"{title}: the sound {sound.Name} is turned off on Voice > Sounds.");
-        var when = ctx.OptionalArg(step, "when")?.Trim().ToLowerInvariant() is { Length: > 0 } w ? w : SoundWhen[0];
-        if (!SoundWhen.Contains(when)) throw new StepException($"{title}: When should be one of {string.Join(", ", SoundWhen)}, not \"{when}\".");
-        var waitRaw = ctx.OptionalArg(step, "wait")?.Trim();
-        var wait = !string.IsNullOrEmpty(waitRaw) && (bool.TryParse(waitRaw, out var b) ? b : throw new StepException($"{title}: Wait until it ends should be true or false, not \"{waitRaw}\"."));
-        var playOn = ctx.OptionalArg(step, "playOn")?.Trim();
-        var device = string.IsNullOrEmpty(playOn) || playOn.Equals(StreamOutput, StringComparison.OrdinalIgnoreCase) ? null
-            : playOn.Equals(PreviewOutput, StringComparison.OrdinalIgnoreCase) ? SpeechFrom.PreviewDevice : playOn;
-        if (ctx.Simulated) { ctx.Activity.Info("voice", $"[simulated] would play [{sound.Name}] {when}", ctx.RunId, simulated: true); return StepOutcome.Continue; }
-        var q = Need(title);
-        var who = Var(ctx, "user") ?? Var(ctx, "userName");
-        if (when == SoundWhen[1])
-        {
-            var play = q.PlaySoundNowAsync(sound, device, who is not null, who, ctx.CancellationToken);
-            if (!wait)
-            {
-                var recipe = ctx.Recipe.Name;
-                _ = play.ContinueWith(t => ctx.Activity.Warn("voice", $"{title} in {recipe}: {(t.Exception?.InnerException ?? t.Exception)?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
-                return StepOutcome.Continue;
-            }
-            try { ctx.Vars["soundFile"] = await play.ConfigureAwait(false); }
-            catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
-            return StepOutcome.Continue;
-        }
-        SpeechMessage message;
-        try { message = q.Speak(new SpeechAsk("[" + sound.Name + "]", null, who, Var(ctx, "platform"), $"{title} in {ctx.Recipe.Name}", Device: device, UseFilter: false, From: SpeechFrom.Recipe)); }
-        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
-        ctx.Vars["speechId"] = message.Id;
-        if (wait) await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
-        return StepOutcome.Continue;
-    }
-
     async Task<StepOutcome> WaitAsync(Step step, RunContext ctx)
     {
         const string title = "Wait for speech";
@@ -330,7 +277,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         return StepOutcome.Continue;
     }
 
-    static string? Var(RunContext ctx, string key) => ctx.Vars.TryGetValue(key, out var v) && v is not null && v.ToString() is { Length: > 0 } s ? s : null;
+    internal static string? Var(RunContext ctx, string key) => ctx.Vars.TryGetValue(key, out var v) && v is not null && v.ToString() is { Length: > 0 } s ? s : null;
 
     async Task<StepOutcome> ReadChatAsync(Step step, RunContext ctx)
     {

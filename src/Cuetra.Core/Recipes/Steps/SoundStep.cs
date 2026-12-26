@@ -1,135 +1,278 @@
+using Cuetra.Core.Voice;
+
 namespace Cuetra.Core.Recipes.Steps;
 
+/// <summary>Plays and stops the file sounds of Keyword sounds, through the desktop app.</summary>
 public sealed class SoundControl
 {
     public Func<string?, int, bool, CancellationToken, Task>? Execute { get; set; }
 }
 
-internal sealed class SoundStep(StepInfo info, SoundControl? control) : IStepHandler
+/// <summary>
+/// Play sound: one of your sounds from Voice > Sounds, a file or a folder, right now or after the
+/// speech queue, on any device. Stop sound stops it. Play sound from folder and Play voice sound
+/// were steps of their own; recipes that have them open as Play sound (see Upgrade).
+/// </summary>
+internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueue? speech = null, VoiceStore? voices = null) : IStepHandler
 {
+    public const string YourSound = "your sound", AFile = "a file", AFolder = "a folder";
+    public static readonly string[] Sources = [YourSound, AFile, AFolder];
+    public const string RightNow = "right now", AfterQueue = "after the speech queue";
+    public static readonly string[] When = [RightNow, AfterQueue];
+    /// <summary>Old kinds that open as Play sound.</summary>
+    public const string OldFolder = "sound.folder", OldVoiceSound = "tts.sound";
+
     public static readonly StepInfo[] Definitions =
     [
-        new("sound.play", "Sound", "Play Sound", "Replace the current sound with a trusted local audio file.", [
-            new("path", "Full local file path", ArgKind.Text, true, "WAV, MP3, WMA or M4A. No variables or links."),
-            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
-            new("wait", "Wait until finished", ArgKind.Bool, Default: "false")]),
-        new("sound.folder", "Sound", "Play sound from folder", "Plays one audio file from a folder: at random, shuffled so none repeats until all have played, or in order. Add or remove files any time; the folder is read each run. Sets %soundFile% (the file name) and %soundPath%.", [
-            new("folder", "Folder", ArgKind.Text, true, "A fixed local folder like C:\\Sounds\\Hype. No variables or links."),
-            new("order", "Pick", ArgKind.Choice, Default: "shuffle", Choices: ["shuffle", "random", "in order"], Help: "Shuffle plays each file once before any repeats."),
-            new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false"),
-            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
-            new("wait", "Wait until finished", ArgKind.Bool, Default: "false")]),
-        new("sound.stop", "Sound", "Stop Sound", "Stop the current recipe sound.", [])
+        new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. Fires Sound played. Sets %soundName%, %soundFile% (the file name) and %soundPath%, and %speechId% when it waits in the queue.", [
+            new("source", "Play", ArgKind.Choice, Default: YourSound, Choices: Sources) { Segmented = true },
+            new("sound", "Sound", ArgKind.Sound, Help: "From Voice > Sounds.") { ShownWhen = "source=" + YourSound },
+            new("path", "File", ArgKind.Text, Help: "WAV, MP3, FLAC, M4A or WMA on this PC.") { ShownWhen = "source=" + AFile, Browse = "file" },
+            new("folder", "Folder", ArgKind.Text, Help: "A folder on this PC. It is read again each time it plays.") { ShownWhen = "source=" + AFolder, Browse = "folder" },
+            new("order", "Pick", ArgKind.Choice, Default: "shuffle", Choices: SoundFile.Orders) { Segmented = true, ShownWhen = "source=" + AFolder },
+            new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false") { ShownWhen = "source=" + AFolder },
+            new("when", "When", ArgKind.Choice, Default: RightNow, Choices: When) { Segmented = true },
+            new("volume", "Volume", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            new("playOn", "Plays on", ArgKind.AudioDevice, Default: SpeechFrom.StreamOutput, Help: "A sound with its own device on Voice > Sounds always plays there."),
+            new("wait", "Wait until it ends", ArgKind.Bool, Default: "false")]),
+        new("sound.stop", "Sound", "Stop sound", "Stop the sound a recipe is playing right now. Speech and the speech queue go on.", [])
     ];
 
-    static readonly string[] Audio = [".wav", ".mp3", ".wma", ".m4a"];
-    readonly object _gate = new();
-    // Per folder: the files still to come this shuffle round, and where in order is.
-    readonly Dictionary<string, List<string>> _rounds = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, int> _next = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>A fixed local path with nothing that could take a file from an event: no variables, links or odd characters.</summary>
-    static bool IsFixedPath(string path) =>
-        path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1..3] == @":\" &&
-        path[3..].IndexOfAny([':', '{', '}', '%', '$', '<', '>', '"', '|', '?', '*', '\0']) < 0;
-
-    static void CheckLocal(string path, string title)
+    /// <summary>
+    /// Turns the old sound steps into Play sound, keeping every setting, and fills in Play for Play sound
+    /// steps saved before it had one. Changes the steps in place; true when anything changed.
+    /// </summary>
+    public static bool Upgrade(Step step)
     {
-        if (new DriveInfo(path[..1]).DriveType != DriveType.Fixed)
-            throw new StepException($"{title}: choose a file on a local fixed drive.");
-        for (string? item = path; item != null; item = Path.GetDirectoryName(item))
-            if (File.Exists(item) || Directory.Exists(item))
-                if (File.GetAttributes(item).HasFlag(FileAttributes.ReparsePoint))
-                    throw new StepException($"{title}: choose a local file without links or junctions.");
-    }
-
-    static bool TryVolume(Step step, out int volume) => int.TryParse(step.Arg("volume") ?? "100", out volume) && volume is >= 0 and <= 100;
-
-    /// <summary>The file Play sound from folder plays next. Public for tests.</summary>
-    internal string Pick(string folder, string order, bool subfolders)
-    {
-        var files = Directory.EnumerateFiles(folder, "*", subfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-            .Where(f => Audio.Contains(Path.GetExtension(f).ToLowerInvariant()) && !File.GetAttributes(f).HasFlag(FileAttributes.ReparsePoint))
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-        if (files.Count == 0) throw new StepException($"Play sound from folder: {folder} has no WAV, MP3, WMA or M4A files.");
-        lock (_gate)
+        switch (step.Kind.ToLowerInvariant())
         {
-            switch (order)
-            {
-                case "random": return files[Random.Shared.Next(files.Count)];
-                case "in order":
-                    var i = _next.GetValueOrDefault(folder) % files.Count;
-                    _next[folder] = i + 1;
-                    return files[i];
-                default:
-                    // Shuffle: what is left of this round, minus files that were removed since.
-                    var left = _rounds.TryGetValue(folder, out var round) ? round.Where(files.Contains).ToList() : new();
-                    if (left.Count == 0) left = files.OrderBy(_ => Random.Shared.Next()).ToList();
-                    var pick = left[0];
-                    left.RemoveAt(0);
-                    _rounds[folder] = left;
-                    return pick;
-            }
+            case OldFolder:
+                step.Kind = "sound.play";
+                step.Args["source"] = AFolder;
+                return true;
+            case OldVoiceSound:
+                step.Kind = "sound.play";
+                step.Args["source"] = YourSound;
+                // It waited in the queue unless set to right now.
+                step.Args["when"] = string.Equals(step.Arg("when")?.Trim(), RightNow, StringComparison.OrdinalIgnoreCase) ? RightNow : AfterQueue;
+                return true;
+            case "sound.play" when string.IsNullOrWhiteSpace(step.Arg("source")):
+                step.Args["source"] = !string.IsNullOrWhiteSpace(step.Arg("folder")) ? AFolder : !string.IsNullOrWhiteSpace(step.Arg("sound")) ? YourSound : AFile;
+                return true;
+            default: return false;
         }
     }
+
+    /// <summary>Upgrades a whole tree of steps.</summary>
+    public static bool UpgradeAll(IEnumerable<Step>? steps)
+    {
+        var changed = false;
+        foreach (var s in steps ?? Enumerable.Empty<Step>())
+        {
+            changed |= Upgrade(s);
+            changed |= UpgradeAll(s.Then);
+            changed |= UpgradeAll(s.Else);
+            changed |= UpgradeAll(s.Steps);
+        }
+        return changed;
+    }
+
+    /// <summary>Keyword sounds play through Windows Media: a fixed local WAV, MP3, WMA or M4A, no variables.</summary>
+    static readonly string[] MediaAudio = [".wav", ".mp3", ".wma", ".m4a"];
+    public static bool IsKeywordSoundFile(string path) =>
+        SoundFolders.IsLocalPath(path) && path.Length >= 4 && MediaAudio.Contains(Path.GetExtension(path).ToLowerInvariant());
+
     public string Kind => info.Kind;
     public string Summary => info.Description;
-    public IEnumerable<string> Validate(Step step)
+
+    /// <summary>The step as Play sound, for one saved under an old kind or before Play existed.</summary>
+    static Step Current(Step step)
     {
-        if (Kind == "sound.stop") yield break;
-        if (Kind == "sound.folder")
-        {
-            var folder = (step.Arg("folder") ?? "").TrimEnd('\\');
-            if (!IsFixedPath(folder.Length == 2 ? folder + "\\" : folder))
-                yield return "Play sound from folder: enter a fixed local folder like C:\\Sounds\\Hype, without variables.";
-            if ((step.Arg("order") ?? "shuffle") is not ("shuffle" or "random" or "in order"))
-                yield return "Play sound from folder: Pick is shuffle, random or in order.";
-            if (!TryVolume(step, out _)) yield return "Play sound from folder: choose a whole volume from 0 to 100.";
-            if (!bool.TryParse(step.Arg("wait") ?? "false", out _) || !bool.TryParse(step.Arg("subfolders") ?? "false", out _))
-                yield return "Play sound from folder: set the switches to true or false.";
-            yield break;
-        }
-        var path = step.Arg("path") ?? "";
-        if (path.Length < 4 || !IsFixedPath(path) || !Audio.Contains(Path.GetExtension(path).ToLowerInvariant()))
-            yield return "Play Sound: enter a fixed local audio path like C:\\Sounds\\alert.wav, without variables.";
-        if (!TryVolume(step, out _))
-            yield return "Play Sound: choose a whole volume from 0 to 100.";
-        if (!bool.TryParse(step.Arg("wait") ?? "false", out _))
-            yield return "Play Sound: set wait to true or false.";
+        if (step.Kind.Equals("sound.play", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(step.Arg("source"))) return step;
+        var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
+        Upgrade(copy);
+        return copy;
     }
 
-    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    static bool HasVar(string? v) => v?.Contains('%') == true;
+
+    public IEnumerable<string> Validate(Step original)
+    {
+        if (Kind == "sound.stop") yield break;
+        const string title = "Play sound";
+        var step = Current(original);
+        var source = step.Arg("source")!.Trim().ToLowerInvariant();
+        if (!Sources.Contains(source)) { yield return $"{title}: Play is your sound, a file or a folder, not \"{source}\"."; yield break; }
+        if (source == YourSound && string.IsNullOrWhiteSpace(step.Arg("sound"))) yield return $"{title}: pick one of your sounds.";
+        if (source == AFile)
+        {
+            var path = step.Arg("path")?.Trim() ?? "";
+            if (path.Length == 0) yield return $"{title}: pick a sound file.";
+            else if (!HasVar(path) && (!SoundFolders.IsLocalPath(path) || !VoiceSound.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+                yield return $"{title}: use a WAV, MP3, FLAC, M4A or WMA file on this PC, like C:\\Sounds\\alert.wav.";
+        }
+        if (source == AFolder)
+        {
+            var folder = step.Arg("folder")?.Trim().TrimEnd('\\') ?? "";
+            if (folder.Length == 0) yield return $"{title}: pick a folder.";
+            else if (!HasVar(folder) && !SoundFolders.IsLocalPath(folder.Length == 2 ? folder + "\\" : folder))
+                yield return $"{title}: use a folder on this PC, like C:\\Sounds\\Hype.";
+            if (step.Arg("order") is { } order && !HasVar(order) && !SoundFile.Orders.Contains(order.Trim().ToLowerInvariant()))
+                yield return $"{title}: Pick is shuffle, random or in order.";
+        }
+        if (step.Arg("when") is { } when && !HasVar(when) && !When.Contains(when.Trim().ToLowerInvariant()))
+            yield return $"{title}: When is right now or after the speech queue.";
+        if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= 100))
+            yield return $"{title}: choose a whole volume from 0 to 100.";
+        foreach (var name in new[] { "wait", "subfolders" })
+            if (step.Arg(name) is { } flag && !HasVar(flag) && !bool.TryParse(flag, out _))
+                yield return $"{title}: set the switches to true or false.";
+    }
+
+    /// <summary>A path from a setting, with its variables filled in, checked again: on a drive of this PC, no links.</summary>
+    static string LocalPath(string path, string what)
+    {
+        const string title = "Play sound";
+        if (!SoundFolders.IsLocalPath(path)) throw new StepException($"{title}: {path} is not a {what} on this PC. Use one like C:\\Sounds.");
+        var full = Path.GetFullPath(path);
+        if (new DriveInfo(full[..1]).DriveType != DriveType.Fixed) throw new StepException($"{title}: use a {what} on a drive inside this PC.");
+        for (string? item = full; item != null; item = Path.GetDirectoryName(item))
+            if ((File.Exists(item) || Directory.Exists(item)) && File.GetAttributes(item).HasFlag(FileAttributes.ReparsePoint))
+                throw new StepException($"{title}: use a {what} without links or junctions.");
+        return full;
+    }
+
+    static bool Flag(RunContext ctx, Step step, string name, string label)
+    {
+        var raw = ctx.OptionalArg(step, name)?.Trim();
+        if (string.IsNullOrEmpty(raw)) return false;
+        return bool.TryParse(raw, out var b) ? b : throw new StepException($"Play sound: {label} should be true or false, not \"{raw}\".");
+    }
+
+    public async Task<StepOutcome> ExecuteAsync(Step original, RunContext ctx)
     {
         ctx.CancellationToken.ThrowIfCancellationRequested();
-        if (Validate(step).FirstOrDefault() is string error) throw new StepException(error);
-        if (Kind == "sound.folder")
+        if (Kind == "sound.stop")
         {
-            const string title = "Play sound from folder";
-            var folder = Path.GetFullPath(step.Arg("folder")!.TrimEnd('\\') + "\\");
-            CheckLocal(folder, title);
-            if (!Directory.Exists(folder)) throw new StepException($"{title}: cannot find the folder {folder}.");
-            var file = Pick(folder, step.Arg("order") ?? "shuffle", bool.Parse(step.Arg("subfolders") ?? "false"));
-            CheckLocal(file, title);
-            ctx.Vars["soundFile"] = Path.GetFileName(file);
-            ctx.Vars["soundPath"] = file;
-            if (ctx.Simulated) { ctx.Activity.Info("sound", $"[simulated] would play {Path.GetFileName(file)}", ctx.RunId, simulated: true); return StepOutcome.Continue; }
-            var play = control?.Execute ?? throw new StepException("Run sound steps in Cuetra Desktop.");
-            await play(file, int.Parse(step.Arg("volume") ?? "100"), bool.Parse(step.Arg("wait") ?? "false"), ctx.CancellationToken);
+            if (ctx.Simulated) return StepOutcome.Continue;
+            speech?.StopSoundNow();
+            if (control?.Execute is { } stop) await stop(null, 0, false, ctx.CancellationToken);
             return StepOutcome.Continue;
         }
-        if (!ctx.Simulated)
+        const string title = "Play sound";
+        var step = Current(original);
+        if (Validate(step).FirstOrDefault() is string error) throw new StepException(error);
+        var source = step.Arg("source")!.Trim().ToLowerInvariant();
+        var when = ctx.OptionalArg(step, "when")?.Trim().ToLowerInvariant() is { Length: > 0 } w ? w : RightNow;
+        if (!When.Contains(when)) throw new StepException($"{title}: When is right now or after the speech queue, not \"{when}\".");
+        var volumeText = ctx.OptionalArg(step, "volume")?.Trim();
+        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= 100 ? vol
+            : throw new StepException($"{title}: Volume should be a whole number from 0 to 100, not \"{volumeText}\".");
+        var wait = Flag(ctx, step, "wait", "Wait until it ends");
+        var playOn = ctx.OptionalArg(step, "playOn")?.Trim();
+        var device = string.IsNullOrEmpty(playOn) || playOn.Equals(SpeechFrom.StreamOutput, StringComparison.OrdinalIgnoreCase) ? null
+            : playOn.Equals(SpeechFrom.PreviewOutput, StringComparison.OrdinalIgnoreCase) ? SpeechFrom.PreviewDevice : playOn;
+
+        VoiceSound sound;
+        switch (source)
         {
-            var execute = control?.Execute ?? throw new StepException("Run sound steps in Cuetra Desktop.");
-            if (Kind == "sound.stop") await execute(null, 0, false, ctx.CancellationToken);
-            else
-            {
-                // Never expand tokens or take a file from the event.
-                var path = Path.GetFullPath(step.Arg("path")!);
-                CheckLocal(path, "Play Sound");
-                if (!File.Exists(path)) throw new StepException($"Play Sound: cannot find or read {path}.");
-                await execute(path, int.Parse(step.Arg("volume") ?? "100"), bool.Parse(step.Arg("wait") ?? "false"), ctx.CancellationToken);
-            }
+            case YourSound:
+                var name = ctx.RequireArg(step, "sound").Trim().Trim('[', ']');
+                var store = voices ?? throw new StepException($"{title}: your sounds are not available here.");
+                var found = store.FindSound(name);
+                if (found is null)
+                {
+                    var names = store.Sounds.Select(s => s.Name).ToList();
+                    throw new StepException(names.Count == 0 ? $"{title}: there is no sound called {name}. Add sounds on Voice > Sounds."
+                        : $"{title}: there is no sound called {name}. Your sounds: {string.Join(", ", names)}.");
+                }
+                if (!found.Enabled) throw new StepException($"{title}: the sound {found.Name} is turned off on Voice > Sounds.");
+                sound = found.Copy();
+                sound.Volume = sound.Volume * volume / 100;
+                break;
+            case AFile:
+                var file = LocalPath(ctx.RequireArg(step, "path").Trim().Trim('"'), "file");
+                if (!VoiceSound.Extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                    throw new StepException($"{title}: {Path.GetFileName(file)} is not a sound. Use WAV, MP3, FLAC, M4A or WMA.");
+                if (!File.Exists(file)) throw new StepException($"{title}: cannot find {file}. It was moved or deleted.");
+                sound = new VoiceSound { Name = Path.GetFileNameWithoutExtension(file), Files = [file], Volume = volume };
+                break;
+            default:
+                var folder = LocalPath(ctx.RequireArg(step, "folder").Trim().Trim('"').TrimEnd('\\') + "\\", "folder");
+                if (!Directory.Exists(folder)) throw new StepException($"{title}: cannot find the folder {folder}.");
+                var order = ctx.OptionalArg(step, "order")?.Trim().ToLowerInvariant() is { Length: > 0 } o ? o : "shuffle";
+                if (!SoundFile.Orders.Contains(order)) throw new StepException($"{title}: Pick is shuffle, random or in order, not \"{order}\".");
+                sound = new VoiceSound
+                {
+                    Name = Path.GetFileName(folder.TrimEnd('\\')),
+                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = Flag(ctx, step, "subfolders", "Include subfolders") }],
+                    Volume = volume,
+                };
+                break;
         }
+        ctx.Vars["soundName"] = sound.Name;
+        if (ctx.Simulated)
+        {
+            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}", ctx.RunId, simulated: true);
+            return StepOutcome.Continue;
+        }
+        var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
+        var who = SpeechStep.Var(ctx, "user") ?? SpeechStep.Var(ctx, "userName");
+        void Picked(string? path)
+        {
+            ctx.Vars["soundFile"] = path is { Length: > 0 } ? Path.GetFileName(path) : "";
+            ctx.Vars["soundPath"] = path ?? "";
+        }
+
+        if (when == AfterQueue)
+        {
+            SpeechMessage message;
+            try { message = q.QueueSound(sound, who, SpeechStep.Var(ctx, "platform"), $"{title} in {ctx.Recipe.Name}", device); }
+            catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+            ctx.Vars["speechId"] = message.Id;
+            if (wait)
+            {
+                await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
+                Picked(message.Parts.FirstOrDefault()?.SoundFile);
+            }
+            return StepOutcome.Continue;
+        }
+
+        SpeechQueue.SoundPick pick;
+        try { pick = await Task.Run(() => q.LoadSound(sound, who is not null), ctx.CancellationToken).ConfigureAwait(false); }
+        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        Picked(pick.File);
+        // Your sounds follow the speech volume on Voice > Output, like when chat plays them.
+        var play = q.PlayPickedNowAsync(sound, pick, device, who, ctx.CancellationToken, speechVolume: source == YourSound);
+        if (!wait)
+        {
+            var recipe = ctx.Recipe.Name;
+            _ = play.ContinueWith(t => ctx.Activity.Warn("sound", $"{title} in {recipe}: {(t.Exception?.InnerException ?? t.Exception)?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
+            return StepOutcome.Continue;
+        }
+        try { await play.ConfigureAwait(false); }
+        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         return StepOutcome.Continue;
     }
+}
+
+/// <summary>What Play sound tells the editor.</summary>
+public static class PlaySound
+{
+    /// <summary>The variables Play sound sets, for the line under its settings.</summary>
+    public static string Sets(string? source, string? when)
+    {
+        var queued = string.Equals(when?.Trim(), SoundStep.AfterQueue, StringComparison.OrdinalIgnoreCase);
+        var folder = string.Equals(source?.Trim(), SoundStep.AFolder, StringComparison.OrdinalIgnoreCase);
+        return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + (queued ? " %speechId%" : "");
+    }
+}
+
+/// <summary>Runs a step saved under an old kind (Play sound from folder, Play voice sound) as Play sound.</summary>
+internal sealed class OldSoundStep(string kind, SoundStep play) : IStepHandler
+{
+    public string Kind => kind;
+    public string Summary => play.Summary;
+    public IEnumerable<string> Validate(Step step) => play.Validate(step);
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) => play.ExecuteAsync(step, ctx);
 }

@@ -188,8 +188,11 @@ public sealed class VoiceStore
         if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
         if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
-        if (s.Files.FirstOrDefault(f => !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
+        if (s.Files.FirstOrDefault(f => !f.Folder && !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
             return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, M4A or WMA.";
+        if (s.Files.FirstOrDefault(f => f.Folder && !SoundFolders.IsLocalPath(f.Path)) is { } far)
+            return $"{far.Name}: use a folder on this PC, like C:\\Sounds\\Hype.";
+        if (s.Files.FirstOrDefault(f => f.Folder && !SoundFile.Orders.Contains(f.Order)) is { } mixed) return $"{mixed.Name}: pick shuffle, random or in order.";
         if (s.Files.FirstOrDefault(f => f.Volume is < 0 or > 100) is { } loud) return $"{Path.GetFileName(loud.Path)}: volume goes from 0 to 100.";
         if (s.Files.FirstOrDefault(f => f.Weight is < 1 or > 100) is { } heavy) return $"{Path.GetFileName(heavy.Path)}: how often goes from 1 to 100.";
         if (!double.IsFinite(s.PauseSeconds) || s.PauseSeconds < 0.1 || s.PauseSeconds > 60) return "A pause goes from 0.1 to 60 seconds.";

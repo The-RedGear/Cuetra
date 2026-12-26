@@ -9,7 +9,8 @@ public class CatalogTests
     [Fact]
     public void Every_step_the_engine_knows_is_in_the_catalog()
     {
-        var engine = StepRegistry.CreateDefault().All.Select(h => h.Kind).OrderBy(k => k).ToArray();
+        // Old kinds still run, but open as the step that took over, so the menu leaves them out.
+        var engine = StepRegistry.CreateDefault().All.Where(h => h is not OldSoundStep).Select(h => h.Kind).OrderBy(k => k).ToArray();
         var catalog = Catalog.Steps.Select(s => s.Kind).OrderBy(k => k).ToArray();
         Assert.Equal(engine, catalog);
     }
@@ -36,9 +37,8 @@ public class CatalogTests
             var step = new Step { Kind = info.Kind };
             foreach (var a in info.Args.Where(a => a.Required || a.Default is not null))
                 step.Args[a.Name] = a.Default ?? (a.Kind == ArgKind.Number ? "1" : "x");
-            if (info.Kind == "sound.play") step.Args["path"] = @"C:\Sounds\alert.wav";
+            if (info.Kind == "sound.play") step.Args["sound"] = "airhorn";
             if (info.Kind == "sound.keyword") step.Args["keywords"] = @"bruh = C:\Sounds\bruh.mp3";
-            if (info.Kind == "sound.folder") step.Args["folder"] = @"C:\Sounds";
             if (info.Kind == "if") step.Args["right"] = "x";
             Assert.True(registry.Validate(new[] { step }).Count == 0, $"{info.Kind}: {string.Join("; ", registry.Validate(new[] { step }))}");
         }

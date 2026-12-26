@@ -73,6 +73,8 @@ public class PresentationTests
         public string? Clipboard { get; set; }
         public void ShowWindow(PageViewModel page, string title, double width, double height) => Windows.Add(title);
         public string? PickOpenFile(string title, string filter) => NextOpenPath;
+        public string? NextFolderPath { get; set; }
+        public string? PickFolder(string title) => NextFolderPath;
         public string? PickSaveFile(string title, string filter, string suggestedName) => NextSavePath;
         public string? ReadClipboardText() => Clipboard;
         public List<DialogViewModel> Dialogs { get; } = new();

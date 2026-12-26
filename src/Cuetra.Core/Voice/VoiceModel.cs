@@ -111,6 +111,14 @@ public sealed class SoundFile
     /// <summary>1 to 100: a file with 2 is picked twice as often as one with 1.</summary>
     public int Weight { get; set; } = 1;
     public bool Enabled { get; set; } = true;
+    /// <summary>Path is a folder: each time it is picked it plays one of the sounds inside.</summary>
+    public bool Folder { get; set; }
+    /// <summary>For a folder: shuffle (none repeats until all have played), random or in order.</summary>
+    public string Order { get; set; } = "shuffle";
+    public bool Subfolders { get; set; }
+    public static readonly string[] Orders = ["shuffle", "random", "in order"];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Name => System.IO.Path.GetFileName(Path.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : Path;
     public SoundFile Copy() => (SoundFile)MemberwiseClone();
     public static implicit operator SoundFile(string path) => new() { Path = path };
 }

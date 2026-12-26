@@ -211,7 +211,8 @@ public static class Glyphs
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
     public const string Ai = "\uE99A";        // robot
-    public const string Voice = "\uE8BD";     // speech bubble: the Voice place
+    public const string Voice = "\uE8BD";
+    public const string Sound = "\uE767";     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
     public static string ForIcon(string? name) => (name ?? "").ToLowerInvariant() switch
