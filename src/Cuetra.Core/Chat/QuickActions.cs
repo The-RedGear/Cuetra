@@ -4,7 +4,7 @@ using Cuetra.Core.Recipes;
 namespace Cuetra.Core.Chat;
 
 /// <summary>A recipe button in the Chat window: on the chat bar, on a viewer, on a message or on an event.</summary>
-public sealed record QuickAction(string RecipeId, string Label, string Where, string? Icon, string? Color, string? Platform = null)
+public sealed record QuickAction(string RecipeId, string Label, string Where, string? Icon, string? Color, string? Platform = null, bool Collapsed = false)
 {
     /// <summary>Whether the button shows on something from this platform.</summary>
     public bool On(string? platform) => string.IsNullOrEmpty(Platform) || string.Equals(Platform, platform, StringComparison.OrdinalIgnoreCase);
@@ -23,11 +23,14 @@ public static class QuickActions
     public const string Event = "chat.quick-event";
     public static readonly string[] All = [Global, Viewer, Message, Event];
 
-    /// <summary>The buttons for one place, from recipes and triggers that are on, in recipe order.</summary>
+    /// <summary>
+    /// The buttons for one place, in recipe order. A button shows as long as its own trigger is on,
+    /// also when its recipe is turned off: clicking it is you running the recipe, like Run now.
+    /// </summary>
     public static IReadOnlyList<QuickAction> For(RecipeRuntime runtime, string where) =>
-        runtime.Recipes.Where(r => r.Enabled)
+        runtime.Recipes
             .SelectMany(r => r.Triggers.Where(t => t.Enabled && t.Kind == TriggerKind.Event && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase))
-                .Select(t => new QuickAction(r.Id, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), where, t.Icon ?? r.Icon, t.Color ?? r.Color, string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim())))
+                .Select(t => new QuickAction(r.Id, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), where, t.Icon ?? r.Icon, t.Color ?? r.Color, string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim(), t.Collapse)))
             .GroupBy(a => (a.RecipeId, a.Label)).Select(g => g.First())
             .ToList();
 

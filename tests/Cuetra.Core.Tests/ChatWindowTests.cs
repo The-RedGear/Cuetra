@@ -77,12 +77,14 @@ public class ChatWindowTests
             Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Shout" }, new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "BRB scene" } },
             Steps = { Make.Step("log", ("message", "QA %quickAction% %targetUser% %targetUserName% [%message%] %msgId%")) },
         });
+        // A turned-off recipe keeps its button (clicking runs it, like Run now); a turned-off trigger hides it.
         host.Store.Save(new Recipe { Id = "off", Name = "Off", Enabled = false, Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message } }, Steps = { Make.Step("log", ("message", "x")) } });
+        host.Store.Save(new Recipe { Id = "hid", Name = "Hidden", Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Enabled = false } }, Steps = { Make.Step("log", ("message", "x")) } });
         host.ReloadRecipes();
 
         var buttons = QuickActions.For(host.Runtime, QuickActions.Message);
-        var b = Assert.Single(buttons);
-        Assert.Equal("Shout", b.Label);
+        Assert.Equal(new[] { "Shout", "Off" }, buttons.Select(x => x.Label));
+        var b = buttons[0];
 
         var msg = Make.Chat("cy_plays", "so ava please");
         var r = await QuickActions.RunAsync(host.Runtime, b, msg);

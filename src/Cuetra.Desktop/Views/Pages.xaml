@@ -1997,28 +1997,33 @@
                 Background="{Binding HighlightTint, Converter={StaticResource HexToBrush}}"
                     Visibility="{Binding IsEvent, Converter={StaticResource InverseBoolToVisible}}">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="1" x:Name="Tag" Visibility="Collapsed" />
-                    <!-- Hover actions: moderation and your quick actions, icons only, in their own space so they never cover the text. -->
-                    <Border Grid.Column="1">
-                        <Border x:Name="Hover" VerticalAlignment="Top" Margin="8,-1,0,0" Visibility="Collapsed"
-                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
-                        <ItemsControl ItemsSource="{Binding Actions}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" Width="28" Height="24">
-                                        <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Border>
+                    <TextBlock x:Name="Tag" Visibility="Collapsed" />
+                    <!-- Hover bar, like Streamer.bot: floats over the top right of the line, so the text never moves.
+                         Your quick actions first as colored buttons, then reply and moderation, then ⋮ for the rest. -->
+                    <Border x:Name="Hover" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,4,0" Panel.ZIndex="1" Visibility="Collapsed"
+                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="7" Padding="2">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.3" Color="{DynamicResource ShadowColor}" />
+                        </Border.Effect>
+                        <StackPanel Orientation="Horizontal">
+                            <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                                                Width="26" Height="26" Margin="1,0" Padding="0" Background="{Binding Color, Converter={StaticResource Tint}}">
+                                            <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Style="{StaticResource IconButton}" views:RowMenu.More="True" ToolTip="More: collapsed quick actions, moderation, copy" AutomationProperties.Name="More"
+                                    Width="22" Height="26" Margin="1,0" Padding="0">
+                                <TextBlock Text="&#xE712;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                        </StackPanel>
                     </Border>
                     <!-- Time, platform logo, badges, name, words and the MENTIONS YOU tag all flow as one line, so a long message wraps back to the left edge. -->
                     <TextBlock x:Name="Line" views:ChatInlines.Line="{Binding}" TextWrapping="Wrap" FontSize="{Binding Look.TextSize}" LineHeight="{Binding Look.LineHeight}" Foreground="{DynamicResource TextBrush}"
@@ -2075,8 +2080,6 @@
                 <Setter TargetName="CardHover" Property="Visibility" Value="Visible" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Actions.Count}" Value="0">
-                <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
-                <Setter TargetName="Tag" Property="Opacity" Value="1" />
                 <Setter TargetName="CardHover" Property="Visibility" Value="Collapsed" />
             </DataTrigger>
                                     <DataTrigger Binding="{Binding IsDimmed}" Value="True">
@@ -2401,8 +2404,8 @@
                                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBrush}" />
                                                                     <Setter TargetName="Ic" Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
                                                                 </DataTrigger>
-                                                                <DataTrigger Binding="{Binding RecipeOff}" Value="True">
-                                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                                                                <DataTrigger Binding="{Binding Collapse}" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                     <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -2437,7 +2440,7 @@
                                             </DockPanel>
                                             <TextBlock Text="Pick the recipe it runs, or make a new one." Style="{StaticResource CsNote}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                        Visibility="{Binding NeedsRecipe, Converter={StaticResource BoolToVisible}}" />
-                                            <TextBlock Text="This recipe is off. Turn it on in Recipes to see the button." Style="{StaticResource CsNote}" Foreground="{DynamicResource WarnBrush}"
+                                            <TextBlock Text="This recipe is turned off. The button still runs it when you click." Style="{StaticResource CsNote}"
                                                        Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding RecipeOff, Converter={StaticResource BoolToVisible}}" />
 
                                             <Grid Margin="0,10,0,0">
@@ -2475,6 +2478,14 @@
                                                               ToolTip="Show it only on this platform's chat." />
                                                 </StackPanel>
                                             </Grid>
+
+                                            <DockPanel Margin="0,12,0,0">
+                                                <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding EditCollapse}" AutomationProperties.Name="Collapse" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="Collapse" Style="{StaticResource CsName}" />
+                                                    <TextBlock Text="Put it in the ⋮ menu instead of its own button" Style="{StaticResource CsNote}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
 
                                             <Button Command="{Binding Remove}" HorizontalAlignment="Left" Margin="0,14,0,0" FontSize="12.5"
                                                     ToolTip="Take this button off the recipe. The recipe stays." AutomationProperties.Name="Remove">
@@ -3076,30 +3087,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <!-- Your draft with its emotes drawn, as chat will show it. Only while it has an emote. -->
-                            <Border views:Motion.Enter="6" Visibility="{Binding HasDraftEmotes, Converter={StaticResource BoolToVisible}}" Padding="10,4,10,6" Margin="0,0,0,4"
-                                    CornerRadius="7" Background="{DynamicResource RaisedBrush}" AutomationProperties.Name="Preview">
-                                <ItemsControl ItemsSource="{Binding DraftParts}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid VerticalAlignment="Center">
-                                                <TextBlock x:Name="Words" Text="{Binding Text}" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" xml:space="preserve" />
-                                                <Image x:Name="Pic" Height="24" Margin="1,0" Stretch="Uniform" Visibility="Collapsed" ToolTip="{Binding Text}"
-                                                       views:AnimatedImage.Url="{Binding ImageUrl}" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Grid>
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsEmote}" Value="True">
-                                                    <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
-                                                    <Setter TargetName="Pic" Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Border>
+
                             <!-- The message box: menu, text, Send to logos, emotes, send -->
                             <Border x:Name="Box" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
                                 <DockPanel>
@@ -3161,18 +3149,33 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </Border>
-                                    <TextBox x:Name="Draft" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" views:Caret.At="{Binding CaretAt}"
-                                             Tag="Send a message. / for commands, : for emotes" BorderThickness="0" Background="Transparent" MinHeight="30" Padding="2,4"
-                                             AutomationProperties.Name="Message">
-                                        <TextBox.InputBindings>
+                                    <!-- Emotes show as pictures right in the box, as chat will show them. -->
+                                    <Grid>
+                                    <TextBlock Text="Send a message. / for commands, : for emotes" Foreground="{DynamicResource MutedBrush}" FontSize="14" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Draft}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <views:EmoteBox x:Name="Draft" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Parts="{Binding DraftParts}" CaretAt="{Binding CaretAt}"
+                                             BorderThickness="0" Background="Transparent" MinHeight="30" Padding="2,5" FontSize="14" VerticalContentAlignment="Center"
+                                             Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}" SelectionBrush="{DynamicResource AccentBrush}"
+                                             FontFamily="{StaticResource UiFont}" AutomationProperties.Name="Message">
+                                        <views:EmoteBox.InputBindings>
                                             <KeyBinding Key="Enter" Command="{Binding Submit}" />
                                             <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendAll}" />
                                             <KeyBinding Key="Tab" Command="{Binding Complete}" />
                                             <KeyBinding Key="Up" Command="{Binding MoveSuggestion}" CommandParameter="-1" />
                                             <KeyBinding Key="Down" Command="{Binding MoveSuggestion}" CommandParameter="1" />
                                             <KeyBinding Key="Escape" Command="{Binding CloseSuggestions}" />
-                                        </TextBox.InputBindings>
-                                    </TextBox>
+                                        </views:EmoteBox.InputBindings>
+                                    </views:EmoteBox>
+                                    </Grid>
                                 </DockPanel>
                             </Border>
 

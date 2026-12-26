@@ -78,6 +78,10 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     /// <summary>Raised with the channel's Twitch user id once chat has joined it, for badges and emotes.</summary>
     public event Action<string>? RoomJoined;
 
+    /// <summary>The emote sets your account may use here, from USERSTATE. Raised when they change.</summary>
+    public event Action<IReadOnlyList<string>>? EmoteSetsChanged;
+    string _emoteSets = "";
+
     /// <summary>Starts connecting in the background. Pass null to join read-only.</summary>
     public async Task StartAsync(string channel, TwitchAccount? account)
     {
@@ -240,6 +244,12 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 if (NullIfEmpty(msg.Tag("color")) is { } uc) _selfColor = uc;
                 _selfBadges = msg.Badges();
                 _selfRoles = msg.Roles();
+                // Sent again after each of your messages; only a change is news.
+                if (msg.Tag("emote-sets") is { Length: > 0 } sets && sets != _emoteSets)
+                {
+                    _emoteSets = sets;
+                    try { EmoteSetsChanged?.Invoke(sets.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); } catch { }
+                }
                 return LineOutcome.None;
 
             case "ROOMSTATE":

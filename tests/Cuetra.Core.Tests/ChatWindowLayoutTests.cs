@@ -208,4 +208,76 @@ public class ChatWindowLayoutTests
             Assert.Contains(chat.DraftParts, p => p.Text == "gearPog" && p.IsEmote);
         }
     }
+
+    [Fact]
+    public async Task Every_quick_action_you_made_shows_on_hover_and_Collapse_puts_it_in_the_menu()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            // A recipe that is turned off, like a new one: its buttons still show and run.
+            host.Store.Save(new Recipe
+            {
+                Id = "read", Name = "Read message", Enabled = false,
+                Triggers =
+                {
+                    new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "TTS", Color = "#E5484D" },
+                    new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Combat", Collapse = true },
+                },
+                Steps = { Make.Step("log", ("message", "read %message%")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+            await host.Chat.IngestAsync(Make.Chat("bo", "hello there"));
+            await PresentationTests.Until(() => chat.Messages.Count == 1);
+            var line = chat.Messages[0];
+            Assert.Equal("TTS", line.Actions[0].Label);                       // yours first, before reply and moderation
+            Assert.DoesNotContain(line.Actions, a => a.Label == "Combat");   // collapsed: not a button of its own
+            var menu = chat.MenuFor(line)!;
+            Assert.Equal("Combat", menu[0].Header);                          // the ⋮ menu has it at the top
+
+            line.Actions[0].Run.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("read hello there")));
+
+            // A button made while the message is already in chat shows on it too, and the screen is told.
+            var told = false;
+            line.PropertyChanged += (_, e) => told |= e.PropertyName == nameof(ChatLine.Actions);
+            var r = host.Store.LoadAll().Recipes.Single(x => x.Id == "read");
+            r.Triggers.Add(new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Later" });
+            host.Store.Save(r);
+            host.ReloadRecipes();
+            await PresentationTests.Until(() => line.Actions.Any(a => a.Label == "Later"));
+            Assert.True(told);
+        }
+    }
+
+    [Fact]
+    public async Task Up_and_Down_in_the_message_box_go_through_what_you_sent()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var chat = shell.Chat;
+            chat.Simulate = true;   // nothing connected in a test: simulated lines are remembered too
+            foreach (var text in new[] { "first", "second" })
+            {
+                chat.Draft = text;
+                chat.Send.Execute(null);
+                await PresentationTests.Until(() => chat.Draft == "");
+            }
+            chat.Draft = "half typ";
+            chat.MoveSuggestion.Execute("-1");
+            Assert.Equal("second", chat.Draft);
+            chat.MoveSuggestion.Execute("-1");
+            Assert.Equal("first", chat.Draft);
+            chat.MoveSuggestion.Execute("-1");
+            Assert.Equal("first", chat.Draft);      // stays at the oldest
+            chat.MoveSuggestion.Execute("1");
+            Assert.Equal("second", chat.Draft);
+            chat.MoveSuggestion.Execute("1");
+            Assert.Equal("half typ", chat.Draft);   // past the newest: what you were typing comes back
+            Assert.Equal(chat.Draft.Length, chat.CaretAt);
+        }
+    }
 }

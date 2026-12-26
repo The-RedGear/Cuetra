@@ -265,6 +265,16 @@ static class UiAudit
             chat.Draft = ":k";
             chat.Draft = ":ke";
             await Shot("emote list");
+            // An emote in the draft shows as its picture inside the message box itself.
+            // Kappa, learned from Bo's Twitch message above; the draft goes to Twitch.
+            if (host.Look.Emotes().FirstOrDefault(e => e.Code == "Kappa") is { } emote)
+            {
+                chat.Draft = $"nice {emote.Code} clip";
+                await Shot("draft emotes");
+                var box = Walk(window).OfType<EmoteBox>().FirstOrDefault();
+                var pictures = box?.Document.Blocks.OfType<System.Windows.Documents.Paragraph>().SelectMany(p => p.Inlines).OfType<System.Windows.Documents.InlineUIContainer>().Count() ?? -1;
+                report.AppendLine(pictures == 1 ? $"Message box: {emote.Code} shows as its picture inside the box." : $"[BROKEN] Message box: expected 1 emote picture in the box, found {pictures}.");
+            }
             chat.Draft = "";
             chat.EmotePanelOpen = true;
             await Shot("emote panel");
@@ -279,6 +289,17 @@ static class UiAudit
                 // Scratch data only: pick a recipe so the box shows a name, then take the button off again below.
                 if (place.Recipes.FirstOrDefault() is { } first) { place.EditTitle = "Read message"; place.EditRecipe = first; }
                 await Shot("quick actions");
+                // The hover bar on the first message, opened by hand (the audit has no mouse), with that button in it.
+                chat.CloseSettings.Execute(null);
+                await Settle();
+                if (Walk(window).OfType<FrameworkElement>().FirstOrDefault(x => x.Name == "Hover") is { } bar)
+                {
+                    bar.Visibility = Visibility.Visible;
+                    await Shot("hover");
+                    bar.Visibility = Visibility.Collapsed;   // the template's own starting value
+                }
+                chat.OpenSettingsHere.Execute(null);
+                chat.SettingsPage = quick;
                 place.Remove.Execute(null);
             }
             chat.CloseSettings.Execute(null);

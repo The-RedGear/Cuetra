@@ -32,7 +32,11 @@ public sealed record BadgeView(string Title, string? ImageUrl, string Glyph, str
 }
 
 /// <summary>A quick-action button: only its icon shows, the name is the tooltip.</summary>
-public sealed record QuickButton(string Label, IconImage Icon, string? Color, ICommand Run);
+/// <summary>A hover or chat-bar button. Quick ones are yours (a recipe); the rest are reply and moderation.</summary>
+public sealed record QuickButton(string Label, IconImage Icon, string? Color, ICommand Run)
+{
+    public bool IsQuick { get; init; }
+}
 
 /// <summary>
 /// How every line in a chat list is drawn, from Chat settings: shared by all lines, so a change
@@ -150,7 +154,9 @@ public sealed class ChatLine : ObservableObject
     public IReadOnlyList<BadgeView> Badges { get => _badges; set => Set(ref _badges, value); }
 
     /// <summary>Hover buttons for this message: moderation first, then your message quick actions.</summary>
-    public IReadOnlyList<QuickButton> Actions { get; set; } = Array.Empty<QuickButton>();
+    IReadOnlyList<QuickButton> _actions = Array.Empty<QuickButton>();
+    /// <summary>The hover buttons. Raised, so lines already in chat redraw when you add or change a quick action.</summary>
+    public IReadOnlyList<QuickButton> Actions { get => _actions; set => Set(ref _actions, value); }
 }
 
 /// <summary>A chat to send to, as a chip under the message box.</summary>
@@ -299,7 +305,56 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public string Draft
     {
         get => _draft;
-        set { if (Set(ref _draft, value)) { RefreshSuggestions(); RefreshDraftPreview(); } }
+        set
+        {
+            if (!Set(ref _draft, value)) return;
+            if (!_browsing) _historyAt = -1;   // typing leaves the history
+            RefreshSuggestions();
+            RefreshDraftPreview();
+        }
+    }
+
+    // ---- Your sent messages, for Up and Down in the message box ----
+    const int HistoryMax = 50;
+    readonly List<string> _sent = new();
+    int _historyAt = -1;   // -1: not going through the history
+    string _beforeHistory = "";
+    bool _browsing;
+
+    /// <summary>What you sent this session, oldest first (also commands and simulated lines).</summary>
+    public IReadOnlyList<string> SentHistory => _sent;
+
+    void RememberSent(string text)
+    {
+        _sent.Remove(text);   // sent again: it moves to the newest place
+        _sent.Add(text);
+        if (_sent.Count > HistoryMax) _sent.RemoveAt(0);
+        _historyAt = -1;
+    }
+
+    /// <summary>
+    /// Up goes back to the message you sent before, Down comes forward again; past the newest, your
+    /// half-typed text comes back. Like a terminal, and like Streamer.bot's chat.
+    /// </summary>
+    void History(int by)
+    {
+        if (_sent.Count == 0) return;
+        if (_historyAt < 0)
+        {
+            if (by > 0) return;
+            _beforeHistory = _draft;
+            _historyAt = _sent.Count;
+        }
+        var next = Math.Max(0, _historyAt + by);
+        string text;
+        if (next >= _sent.Count) { _historyAt = -1; text = _beforeHistory; }
+        else { _historyAt = next; text = _sent[next]; }
+        _browsing = true;
+        try { Draft = text; }
+        finally { _browsing = false; }
+        // A remembered /command would open its list; Up and Down keep going through the history instead.
+        if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+        PutCaret(text.Length);
     }
 
     IReadOnlyList<ChatPart> _draftParts = Array.Empty<ChatPart>();
@@ -588,6 +643,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         var text = Draft.Trim();
         if (text.Length == 0) return;
+        RememberSent(text);
         Error = null;
         Notice = null;
         if (Simulate)
@@ -713,6 +769,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     void Move(int by)
     {
+        if (_historyAt >= 0 || (!HasEmoteSuggestions && !HasSuggestions)) { History(by); return; }
         if (HasEmoteSuggestions)
         {
             var i = EmoteSuggestion is null ? -1 : EmoteSuggestions.IndexOf(EmoteSuggestion);
@@ -885,7 +942,16 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             MenuEntry.Separator,
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
             MenuEntry.Do("Chat settings", () => SettingsOpen = true, Glyphs.Settings, CanOpenSettings),
-        };
+        }.Concat(CollapsedGlobal()).ToList();
+    }
+
+    /// <summary>Chat bar quick actions set to Collapse: in the ☰ menu instead of under the box.</summary>
+    IEnumerable<MenuEntry> CollapsedGlobal()
+    {
+        var hidden = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Global).Where(q => q.Collapsed).ToList();
+        if (hidden.Count == 0) yield break;
+        yield return MenuEntry.Separator;
+        foreach (var q in hidden) yield return MenuEntry.Do(q.Label, () => Button(q, null, null).Run.Execute(null), Glyphs.Recipes);
     }
 
     // ---- Quick actions ----
@@ -893,20 +959,22 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     void RefreshQuickActions()
     {
         QuickActions.Clear();
-        foreach (var q in Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Global))
+        foreach (var q in Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Global).Where(q => !q.Collapsed))
             QuickActions.Add(Button(q, null, null));
         Raise(nameof(HasQuickActions));
         foreach (var line in _all) line.Actions = line.IsEvent ? EventActions(line) : MessageActions(line);
     }
 
     QuickButton Button(QuickAction q, ChatMessage? message, ShowEvent? ev) =>
-        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, new AsyncCommand(async () =>
-        {
-            Error = null;
-            var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev);
-            if (r.Success) Notice = $"Ran {q.Label}.";
-            else Error = $"{q.Label} failed: {r.Error}";
-        }, ex => _ui.Post(() => Error = ex.Message)));
+        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, new AsyncCommand(RunQuick(q, message, ev), ex => _ui.Post(() => Error = ex.Message))) { IsQuick = true };
+
+    Func<Task> RunQuick(QuickAction q, ChatMessage? message, ShowEvent? ev) => async () =>
+    {
+        Error = null;
+        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev);
+        if (r.Success) Notice = $"Ran {q.Label}.";
+        else Error = $"{q.Label} failed: {r.Error}";
+    };
 
     QuickButton Mod(string label, string glyph, Func<Task<SlashResult>> run) =>
         new(label, new IconImage(label, glyph, null), null, new AsyncCommand(async () =>
@@ -921,15 +989,17 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         if (line.Message is not { } m) return Array.Empty<QuickButton>();
         var on = new[] { m.Platform };
         var user = m.Author.Login;
-        var list = new List<QuickButton>();
-        // Your quick actions work on every message, your own and simulated ones too; reply and moderation only on viewers'.
+        // Like Streamer.bot: your quick actions first, as their own colored buttons (ones you set to
+        // Collapse wait in the ⋮ menu), then reply and moderation on viewers' messages. Yours work on
+        // every message, your own and simulated ones too.
+        var list = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
+            .Where(q => q.On(m.Platform) && !q.Collapsed).Select(q => Button(q, m, null)).ToList();
         if (!m.IsSelf && !m.Simulated)
         {
             list.Add(new("Reply", new IconImage("reply", "\uE97A", null), null, new RelayCommand(() => Draft = $"@{m.Author.DisplayName} " + Draft)));
             list.Add(Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on)));
             list.Add(Mod("Delete message", Glyphs.Delete, () => _s.Host.Slash.DeleteAsync(m)));
         }
-        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message).Where(q => q.On(m.Platform)).Select(q => Button(q, m, null)));
         return list;
     }
 
@@ -939,7 +1009,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var list = new List<QuickButton>();
         if (ev.Source == "twitch" && ev.Actor is { } who && ev.Type.Contains("raid"))
             list.Add(Mod($"Shout out {who.DisplayName}", "\uE789", () => _s.Host.Slash.RunAsync($"/shoutout {who.Login}", new[] { "twitch" })));
-        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source)).Select(q => Button(q, null, ev)));
+        list.InsertRange(0, Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source) && !q.Collapsed).Select(q => Button(q, null, ev)));
         return list;
     }
 
@@ -974,6 +1044,19 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var list = new List<MenuEntry>();
         if (c.Message is { } m)
         {
+            // Your quick actions at the top: the ones set to Collapse first, as this is where they live.
+            var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
+                .Concat(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Viewer)).Where(q => q.On(m.Platform)).OrderBy(q => !q.Collapsed).ToList();
+            if (quick.Count > 0)
+            {
+                foreach (var q in quick)
+                    list.Add(MenuEntry.Do(q.Label, () => _ = Run(async () =>
+                    {
+                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author);
+                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}");
+                    }), Glyphs.Recipes));
+                list.Add(MenuEntry.Separator);
+            }
             if (!m.IsSelf && !m.Simulated)
             {
                 var on = new[] { m.Platform };
@@ -995,18 +1078,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                         Slash("Remove VIP", "\uEB51", $"/unvip {user}"),
                         Slash("Make moderator", "\uEA18", $"/mod {user}"),
                         Slash("Remove moderator", "\uEA18", $"/unmod {user}")));
-            }
-            var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
-                .Concat(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Viewer)).Where(q => q.On(m.Platform)).ToList();
-            if (quick.Count > 0)
-            {
-                list.Add(MenuEntry.Separator);
-                foreach (var q in quick)
-                    list.Add(MenuEntry.Do(q.Label, () => _ = Run(async () =>
-                    {
-                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author);
-                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}");
-                    }), Glyphs.Recipes));
             }
             list.Add(MenuEntry.Separator);
         }

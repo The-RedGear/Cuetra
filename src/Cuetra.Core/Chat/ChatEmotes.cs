@@ -24,7 +24,42 @@ public sealed partial class ChatLook
     readonly string _recentPath;
     readonly List<string> _recent = new();
     /// <summary>Platform emotes: loaded for the channel (Twitch), or learned from messages (any platform). Code to picture and channel flag.</summary>
-    readonly Dictionary<string, Dictionary<string, (string Url, bool Channel)>> _platformEmotes = new(StringComparer.OrdinalIgnoreCase);
+    /// The set is the platform's emote set id (Twitch), null when it is not known (seen in chat).
+    readonly Dictionary<string, Dictionary<string, (string Url, bool Channel, string? Set)>> _platformEmotes = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The emote sets your account may use, per platform (Twitch's USERSTATE). No entry: not known, so everything shows.</summary>
+    readonly Dictionary<string, HashSet<string>> _usableSets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Twitch tells chat which emote sets your account can use (subs, follower, bits and globals).
+    /// After this, the emote panel, :name and your own messages offer only those, so a sub emote you
+    /// do not have is not drawn as if it worked. Null forgets, and everything shows again.
+    /// </summary>
+    public void SetUsableEmoteSets(string platform, IEnumerable<string>? sets)
+    {
+        var source = SourceName(platform);
+        lock (_gate)
+        {
+            if (sets is null) _usableSets.Remove(source);
+            else _usableSets[source] = new HashSet<string>(sets.Where(x => x.Length > 0), StringComparer.Ordinal);
+        }
+        Raise();
+    }
+
+    /// <summary>The sets from SetUsableEmoteSets that no loaded emote belongs to yet, to look up.</summary>
+    public IReadOnlyList<string> UnknownEmoteSets(string platform)
+    {
+        var source = SourceName(platform);
+        lock (_gate)
+        {
+            if (!_usableSets.TryGetValue(source, out var sets)) return Array.Empty<string>();
+            var known = _platformEmotes.TryGetValue(source, out var d) ? d.Values.Select(v => v.Set).OfType<string>().ToHashSet(StringComparer.Ordinal) : new HashSet<string>();
+            return sets.Where(x => !known.Contains(x)).ToList();
+        }
+    }
+
+    /// <summary>Call under _gate. Can you type this platform emote? Yes when your sets are not known.</summary>
+    bool Usable(string source, (string Url, bool Channel, string? Set) e) =>
+        !_usableSets.TryGetValue(source, out var sets) || (e.Set is not null && sets.Contains(e.Set));
 
     static string SourceName(string platform) => platform.ToLowerInvariant() switch { "twitch" => Twitch, "kick" => Kick, "youtube" => YouTube, _ => platform };
 
@@ -32,14 +67,22 @@ public sealed partial class ChatLook
     /// The platform's own emotes for your channel and its globals, from its API. Channel ones
     /// replace a global one with the same code.
     /// </summary>
-    public void SetPlatformEmotes(string platform, IEnumerable<(string Code, string Url, bool Channel)> emotes)
+    public void SetPlatformEmotes(string platform, IEnumerable<(string Code, string Url, bool Channel)> emotes) =>
+        SetPlatformEmotes(platform, emotes.Select(e => (e.Code, e.Url, e.Channel, (string?)null)));
+
+    /// <summary>The same, with each emote's set, so only ones your account may use are offered.</summary>
+    public void SetPlatformEmotes(string platform, IEnumerable<(string Code, string Url, bool Channel, string? Set)> emotes)
     {
         var source = SourceName(platform);
         lock (_gate)
         {
             if (!_platformEmotes.TryGetValue(source, out var d)) _platformEmotes[source] = d = new(StringComparer.Ordinal);
-            foreach (var (code, url, channel) in emotes)
-                if (code.Length > 0 && url.Length > 0 && (!d.TryGetValue(code, out var had) || channel || !had.Channel)) d[code] = (url, channel);
+            foreach (var (code, url, channel, set) in emotes)
+            {
+                if (code.Length == 0 || url.Length == 0) continue;
+                if (!d.TryGetValue(code, out var had) || channel || !had.Channel) d[code] = (url, channel, set ?? had.Set);
+                else if (had.Set is null && set is not null) d[code] = had with { Set = set };   // a channel one keeps its picture, gains its set
+            }
         }
         Raise();
     }
@@ -52,7 +95,7 @@ public sealed partial class ChatLook
         {
             if (!_platformEmotes.TryGetValue(source, out var d)) _platformEmotes[source] = d = new(StringComparer.Ordinal);
             foreach (var e in emotes)
-                if (e.Code.Length > 0 && !d.ContainsKey(e.Code)) d[e.Code] = (e.ImageUrl, false);   // seen in chat: may be another channel's sub emote
+                if (e.Code.Length > 0 && !d.ContainsKey(e.Code)) d[e.Code] = (e.ImageUrl, false, null);   // seen in chat: may be another channel's sub emote
         }
     }
 
@@ -65,7 +108,7 @@ public sealed partial class ChatLook
         {
             if (s.NativeEmotes)
                 foreach (var (source, d) in _platformEmotes)
-                    all.AddRange(d.Select(p => new EmoteInfo(p.Key, p.Value.Url, source, p.Value.Channel)));
+                    all.AddRange(d.Where(p => Usable(source, p.Value)).Select(p => new EmoteInfo(p.Key, p.Value.Url, source, p.Value.Channel)));
             void Ext(string provider, bool on)
             {
                 if (!on) return;

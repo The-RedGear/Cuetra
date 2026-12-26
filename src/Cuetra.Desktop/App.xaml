@@ -16,6 +16,7 @@
             <local:NotConverter x:Key="Not" />
             <local:SearchWidthConverter x:Key="SearchWidth" />
             <local:HexToBrushConverter x:Key="HexToBrush" />
+            <local:TintConverter x:Key="Tint" />
             <local:IndexToBoolConverter x:Key="IndexToBool" />
             <local:IndexToVisibleConverter x:Key="IndexToVisible" />
             <local:PixelsToGridLengthConverter x:Key="Px" />

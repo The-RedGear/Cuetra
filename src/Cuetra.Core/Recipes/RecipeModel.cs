@@ -291,6 +291,9 @@ public sealed class Trigger
     /// <summary>Quick action triggers: show the button only on this platform's messages, viewers and events ("twitch", "youtube", "kick"). Empty means every platform.</summary>
     public string? Platform { get; set; }
 
+    /// <summary>Quick action triggers: in the ⋮ menu when you hover, instead of a button of its own.</summary>
+    public bool Collapse { get; set; }
+
     /// <summary>Platform filter. "*" or empty means any platform.</summary>
     public string? Source { get; set; }
 

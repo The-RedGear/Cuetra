@@ -72,7 +72,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
         };
         // Connected and disconnected, for the Connections triggers. Only real changes count.
         Reader.StatusChanged += s => OnStatus(s, "broadcaster", ref _readerUp);
-        Reader.RoomJoined += roomId => _ = LoadChatLookAsync(roomId);
+        Reader.RoomJoined += roomId => { _roomId = roomId; _ = LoadChatLookAsync(roomId); };
+        Reader.EmoteSetsChanged += sets => _ = EmoteSetsAsync(sets);
         Writer.StatusChanged += s => OnStatus(s, "bot", ref _writerUp);
         // Writer traffic is not ingested: the reader already sees everything in the channel.
     }
@@ -321,6 +322,24 @@ public sealed class TwitchIntegration : IAsyncDisposable
         }
         if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
+    }
+
+    string? _roomId;
+
+    /// <summary>
+    /// Twitch said which emote sets your account may use. From now on only those emotes are offered
+    /// and drawn in your own messages; sets not loaded yet (subs to other channels) are looked up.
+    /// </summary>
+    async Task EmoteSetsAsync(IReadOnlyList<string> sets)
+    {
+        _host.Look.SetUsableEmoteSets(TwitchChatConnection.PlatformName, sets);
+        if (Streamer is null && Bot is null) return;
+        // The channel's own list may still be loading; wait for it so its sets do not get looked up twice.
+        for (var i = 0; i < 20 && _roomId is null; i++) await Task.Delay(250).ConfigureAwait(false);
+        var missing = _host.Look.UnknownEmoteSets(TwitchChatConnection.PlatformName);
+        if (missing.Count == 0) return;
+        try { await Api.LoadEmoteSetsAsync(_host.Look, _roomId ?? "", missing, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception ex) { _host.Activity.Warn("chat", $"Your Twitch emotes from other channels could not be loaded, so the emote list shows this channel's only: {ex.Message}"); }
     }
 
     /// <summary>Badge pictures (needs a sign-in) and BTTV, FFZ and 7TV emotes (public) for the channel chat just joined.</summary>

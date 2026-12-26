@@ -93,6 +93,29 @@ public static class RowMenu
         };
     }
 
+    /// <summary>
+    /// On a button: clicking opens the same menu right-clicking its row opens, under the button.
+    /// The ⋮ in a chat line's hover bar uses it.
+    /// </summary>
+    public static readonly DependencyProperty MoreProperty = DependencyProperty.RegisterAttached(
+        "More", typeof(bool), typeof(RowMenu), new PropertyMetadata(false, OnMoreChanged));
+
+    public static bool GetMore(DependencyObject o) => (bool)o.GetValue(MoreProperty);
+    public static void SetMore(DependencyObject o, bool value) => o.SetValue(MoreProperty, value);
+
+    static void OnMoreChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.Primitives.ButtonBase button || e.NewValue is not true || e.OldValue is true) return;
+        button.Click += (_, _) =>
+        {
+            var row = button.DataContext;
+            IReadOnlyList<MenuEntry>? entries = row switch { IHasMenu m => m.BuildMenu(), null => null, _ => FindPage(button)?.MenuFor(row) };
+            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, VerticalOffset = 2 };
+            if (!Fill(menu, entries)) return;
+            menu.IsOpen = true;
+        };
+    }
+
     /// <summary>The nearest element, from <paramref name="start"/> up, that has a list menu key.</summary>
     static FrameworkElement? NearestList(DependencyObject start)
     {

@@ -58,6 +58,25 @@ public sealed class HexToBrushConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>A color as a soft tint behind its own icon: "#E5484D" at about a fifth. Nothing for no color.</summary>
+public sealed class TintConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string hex || hex.Length == 0) return null;
+        try
+        {
+            var c = (Color)ColorConverter.ConvertFromString(hex);
+            var b = new SolidColorBrush(Color.FromArgb(0x38, c.R, c.G, c.B));
+            b.Freeze();
+            return b;
+        }
+        catch (Exception ex) when (ex is FormatException or NotSupportedException) { return null; }
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>True becomes false and back.</summary>
 public sealed class NotConverter : IValueConverter
 {

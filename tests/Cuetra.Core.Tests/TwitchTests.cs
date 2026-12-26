@@ -147,6 +147,45 @@ public class TwitchConnectionTests
     }
 
     [Fact]
+    public async Task A_sub_emote_you_do_not_have_is_not_drawn_in_your_message_or_offered()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        await using var conn = new TwitchChatConnection(host.Activity, server.Uri);
+        host.Chat.Register(conn);
+        conn.MessageReceived += m => host.Chat.IngestAsync(m);
+        IReadOnlyList<string>? told = null;
+        conn.EmoteSetsChanged += s => { told = s; host.Look.SetUsableEmoteSets("twitch", s); };
+        // The channel's emotes: a follower one (set 300) and a tier 1 sub one (set 301), and a global (set 0).
+        host.Look.SetPlatformEmotes("twitch", new (string, string, bool, string?)[]
+        {
+            ("gearHi", "https://e/hi", true, "300"), ("gearPog", "https://e/pog", true, "301"), ("Kappa", "https://e/kappa", false, "0"),
+        });
+        await conn.StartAsync("someone", new TwitchAccount { Login = "viewer", UserId = "2", AccessToken = "tok" });
+        for (var i = 0; i < 4; i++) await server.NextLineAsync();
+        // A follower who is not subbed: Twitch lists the globals and the follower set only.
+        await server.SendAsync(":tmi.twitch.tv 001 viewer :Welcome\r\n@badges=;display-name=Viewer;emote-sets=0,300;mod=0 :tmi.twitch.tv USERSTATE #someone\r\n@room-id=9 :tmi.twitch.tv ROOMSTATE #someone");
+        await WaitUntil(() => conn.Status.State == ConnectionState.Connected && told is not null);
+        Assert.Equal(new[] { "0", "300" }, told);
+
+        Assert.True((await conn.SendAsync("someone", "gearHi gearPog Kappa", null, default)).Ok);
+        await server.NextLineAsync();
+        await WaitUntil(() => host.Chat.History.Any(m => m.IsSelf));
+        var parts = host.Look.Parts(host.Chat.History.Single(m => m.IsSelf));
+        Assert.Contains(parts, p => p.Text == "gearHi" && p.IsEmote);
+        Assert.Contains(parts, p => p.Text == "Kappa" && p.IsEmote);
+        Assert.Contains(parts, p => p.Text.Contains("gearPog") && !p.IsEmote);   // plain text, as Twitch shows it
+        Assert.DoesNotContain(host.Look.Emotes(), e => e.Code == "gearPog");
+        Assert.Empty(host.Look.UnknownEmoteSets("twitch"));
+
+        // Subbing adds the set (Twitch sends USERSTATE again); now it is drawn and offered.
+        host.Look.SetUsableEmoteSets("twitch", new[] { "0", "300", "301", "555" });
+        Assert.Contains(host.Look.Emotes(), e => e.Code == "gearPog");
+        Assert.Equal(new[] { "555" }, host.Look.UnknownEmoteSets("twitch"));   // another channel's sub: to look up
+    }
+
+    [Fact]
     public async Task Anonymous_connection_is_read_only()
     {
         await using var server = await FakeTwitchServer.StartAsync();

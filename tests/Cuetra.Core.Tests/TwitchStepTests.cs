@@ -51,6 +51,8 @@ public class TwitchStepTests
             if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","game_id":"743","title":"Ava plays chess","tags":["Chess","English"]}"""));
             if (path == "chat/emotes/global") return Reply(HttpStatusCode.OK, Data("""{"id":"25","name":"Kappa"},{"id":"1","name":"meHype"}"""));
             if (path == "chat/emotes?broadcaster_id=999") return Reply(HttpStatusCode.OK, Data("""{"id":"emotesv2_abc","name":"meHype"}"""));
+            if (path == "chat/emotes/set?emote_set_id=555&emote_set_id=301")
+                return Reply(HttpStatusCode.OK, Data("""{"id":"e1","name":"otherLove","emote_set_id":"555","owner_id":"42"},{"id":"e2","name":"meHype","emote_set_id":"301","owner_id":"999"}"""));
             if (path.StartsWith("channels/commercial")) return Reply(HttpStatusCode.OK, Data("""{"length":90,"message":"","retry_after":480}"""));
             return Reply(HttpStatusCode.NoContent, "");
         }
@@ -85,6 +87,16 @@ public class TwitchStepTests
         Assert.Equal(new[] { "meHype", "Kappa" }, all.Select(e => e.Code));
         // The channel's own wins over a global emote with the same name.
         Assert.Equal(("Twitch", true, "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_abc/default/dark/1.0"), (all[0].Source, all[0].Channel, all[0].Url));
+
+        // Your sets, from chat: a sub to another channel (555) and this channel's tier 1 (301). Looked up by id.
+        host.Look.SetUsableEmoteSets("twitch", new[] { "555", "301" });
+        Assert.Equal(new[] { "555", "301" }, host.Look.UnknownEmoteSets("twitch"));
+        Assert.Equal(2, await api.LoadEmoteSetsAsync(host.Look, "999", host.Look.UnknownEmoteSets("twitch"), CancellationToken.None));
+        all = host.Look.Emotes();
+        Assert.Equal(new[] { "meHype", "otherLove" }, all.Select(e => e.Code));   // Kappa (set unknown here) is not yours
+        Assert.True(all[0].Channel);                                              // this channel's own, still first
+        Assert.False(all[1].Channel);
+        Assert.Empty(host.Look.UnknownEmoteSets("twitch"));
     }
 
     [Fact]

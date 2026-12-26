@@ -642,20 +642,40 @@ public sealed class TwitchApi : ITwitchRewards
     /// </summary>
     public async Task<int> LoadEmotesAsync(global::Cuetra.Core.Chat.ChatLook look, string broadcasterId, CancellationToken ct)
     {
-        var list = new List<(string, string, bool)>();
+        var list = new List<(string, string, bool, string?)>();
         foreach (var (path, own) in new[] { ("chat/emotes/global", false), ($"chat/emotes?broadcaster_id={Uri.EscapeDataString(broadcasterId)}", true) })
+            list.AddRange(EmoteRows(await Send(HttpMethod.Get, path, null, ct).ConfigureAwait(false), _ => own));
+        look.SetPlatformEmotes(TwitchChatConnection.PlatformName, list);
+        return list.Count;
+    }
+
+    /// <summary>
+    /// The emotes in sets your account may use that are not loaded yet: subs to other channels,
+    /// Turbo, Prime. Twitch's chat names the sets; this turns them into codes and pictures. 25 a call.
+    /// </summary>
+    public async Task<int> LoadEmoteSetsAsync(global::Cuetra.Core.Chat.ChatLook look, string broadcasterId, IReadOnlyList<string> sets, CancellationToken ct)
+    {
+        var list = new List<(string, string, bool, string?)>();
+        foreach (var chunk in sets.Chunk(25))
         {
-            var root = await Send(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
-            foreach (var e in Items(root))
-            {
-                var name = e.TryGetProperty("name", out var n) ? n.GetString() : null;
-                var id = e.TryGetProperty("id", out var i) ? i.GetString() : null;
-                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(id)) continue;
-                list.Add((name, $"https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0", own));
-            }
+            var query = string.Join("&", chunk.Select(s => "emote_set_id=" + Uri.EscapeDataString(s)));
+            list.AddRange(EmoteRows(await Send(HttpMethod.Get, "chat/emotes/set?" + query, null, ct).ConfigureAwait(false),
+                e => e.TryGetProperty("owner_id", out var o) && o.GetString() == broadcasterId));
         }
         look.SetPlatformEmotes(TwitchChatConnection.PlatformName, list);
         return list.Count;
+    }
+
+    static IEnumerable<(string, string, bool, string?)> EmoteRows(JsonElement root, Func<JsonElement, bool> channel)
+    {
+        foreach (var e in Items(root))
+        {
+            var name = e.TryGetProperty("name", out var n) ? n.GetString() : null;
+            var id = e.TryGetProperty("id", out var i) ? i.GetString() : null;
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(id)) continue;
+            var set = e.TryGetProperty("emote_set_id", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+            yield return (name, $"https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0", channel(e), string.IsNullOrEmpty(set) ? null : set);
+        }
     }
 
     /// <summary>One Helix call as the streamer. Renews the sign-in once if Twitch says the token ran out.</summary>

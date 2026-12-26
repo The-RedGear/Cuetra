@@ -348,7 +348,7 @@ public sealed partial class ChatLook
     {
         lock (_gate)
         {
-            if (platform is not null && _platformEmotes.TryGetValue(platform, out var own) && own.TryGetValue(word, out var p)) return (p.Url, Native);
+            if (platform is not null && _platformEmotes.TryGetValue(platform, out var own) && own.TryGetValue(word, out var p) && Usable(SourceName(platform), p)) return (p.Url, Native);
             // 7TV first, as most viewers' extensions do, then FFZ, then BTTV.
             if (s.SevenTv && _extra[SevenTv].TryGetValue(word, out var u7)) return (u7, SevenTv);
             if (s.Ffz && _extra[Ffz].TryGetValue(word, out var uf)) return (uf, Ffz);

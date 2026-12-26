@@ -136,6 +136,13 @@ public sealed class QuickActionPlace : ObservableObject
         }
     }
 
+    /// <summary>In the ⋮ menu when you hover (the ☰ menu for the chat bar), instead of a button of its own.</summary>
+    public bool EditCollapse
+    {
+        get => _selected?.Collapse ?? false;
+        set { if (_selected is not null && value != _selected.Collapse) Edit(value ? "move it into the menu" : "take it out of the menu", t => t.Collapse = value); }
+    }
+
     void Edit(string what, Action<Trigger> change)
     {
         if (_selected is not { } r) return;
@@ -143,7 +150,7 @@ public sealed class QuickActionPlace : ObservableObject
         {
             // Not saved yet: remember it, it is saved with the recipe you pick.
             var t = r.Draft; change(t);
-            r.Label = t.Name ?? r.Label; r.Color = t.Color; r.Platform = t.Platform; r.IconImage = _editor.Icon(t.Icon);
+            r.Label = t.Name ?? r.Label; r.Color = t.Color; r.Platform = t.Platform; r.Collapse = t.Collapse; r.IconImage = _editor.Icon(t.Icon);
             RaiseEditor();
             return;
         }
@@ -167,7 +174,7 @@ public sealed class QuickActionPlace : ObservableObject
     internal void RaiseEditor()
     {
         Raise(nameof(Selected)); Raise(nameof(Editing)); Raise(nameof(NeedsRecipe)); Raise(nameof(EditTitle));
-        Raise(nameof(EditRecipe)); Raise(nameof(EditPlatform)); Raise(nameof(Recipes)); Raise(nameof(RecipeOff));
+        Raise(nameof(EditRecipe)); Raise(nameof(EditPlatform)); Raise(nameof(EditCollapse)); Raise(nameof(Recipes)); Raise(nameof(RecipeOff));
     }
 
     internal void Changed() => Raise(nameof(HasButtons));
@@ -203,6 +210,7 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     {
         _place = place; RecipeId = recipeId; Index = index; _label = label; _color = color; _platform = platform;
         Draft = new Trigger { Kind = TriggerKind.Event, Source = QuickActions.Source, Type = place.Where, Name = label, Icon = icon, Color = color, Platform = platform };
+        Draft.Collapse = Collapse;
     }
 
     public string RecipeId { get; }
@@ -216,7 +224,8 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     public IconImage IconImage { get => _icon; set => Set(ref _icon, value); }
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
     public bool RecipeOff { get; init; }
-    public string Tip => RecipeName.Length == 0 ? Label : RecipeOff ? $"{Label}: runs {RecipeName}, which is turned off" : $"{Label}: runs {RecipeName}";
+    public bool Collapse { get; set; }
+    public string Tip => RecipeName.Length == 0 ? Label : Collapse ? $"{Label}: runs {RecipeName}, from the menu" : $"{Label}: runs {RecipeName}";
     public Action<string>? OpenRecipe { get; init; }
     public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
     public IReadOnlyList<MenuEntry> BuildMenu() => RecipeId.Length == 0 || OpenRecipe is null
@@ -439,7 +448,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
                         var label = string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim();
                         place.Buttons.Add(new QuickActionRow(place, r.Id, i, label, t.Icon ?? r.Icon, t.Color ?? r.Color, t.Platform)
                         {
-                            RecipeName = r.Name, RecipeOff = !r.Enabled, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
+                            RecipeName = r.Name, RecipeOff = !r.Enabled, Collapse = t.Collapse, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
                         });
                     }
             place.Changed();
