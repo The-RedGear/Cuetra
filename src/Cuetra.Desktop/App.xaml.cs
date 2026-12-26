@@ -293,6 +293,8 @@ sealed class PopoutWindow : Window
         Views.RowMenu.SetPage(host, true);
         Content = host;
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        // Opens with the same short fade and settle as dialogs (none with Reduce motion).
+        Loaded += (_, _) => Views.DialogMotion.Enter(host);
     }
 }
 

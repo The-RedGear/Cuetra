@@ -92,7 +92,7 @@ public sealed class TimerRow : ObservableObject, IGroupedItem
 }
 
 /// <summary>
-/// Triggers > Timers: one list of every timer, in groups and folders, with icons and colors.
+/// Timers: one list of every timer, in groups and folders, with icons and colors.
 /// Subathons and hype trains are timer types like the rest: make as many as you like.
 /// </summary>
 public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows

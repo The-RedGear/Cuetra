@@ -135,7 +135,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | User In Group | `group.if`, an If / else, role groups included for the run's own viewer |
 | Rewards | Set Cost | `rewards.change` with Twitch price (or points price for Cuetra points). Tests in `RewardTests` and `TwitchRewardsTests` |
 | | Set Enabled, Set Paused | `rewards.change` with turn on, turn off, pause or resume |
-| | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Viewers > Rewards |
+| | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Rewards |
 | | Set Title, Set Prompt, Set Background Color, Set Global Cooldown, Set Max Per Stream, Set Max Per User Per Stream (6) | `rewards.change` with rename, description, color, cooldown, max per stream or max per viewer (RewardTests) |
 | | Get Reward Info | `rewards.get` |
 | Channel | Add Viewer Count | `twitch.stream-info` (%viewerCount%, %isLive%, for your channel or another) |
@@ -144,7 +144,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Add Random Users | `twitch.random-viewers` from everyone in chat now, never you |
 | | Get Team Info for Target | `twitch.team` |
 | | Set Group Enabled, Set Group Paused | `rewards.group` with turn on, turn off, pause or resume |
-| | Reset Counter, Reset User Counters (Part) | `rewards.reset-counts` starts every reward's per-stream count over together; one reward on its own is not built |
+| | Reset Counter, Reset User Counters (Part) | `rewards.reset-counts` starts every reward's per-stream count over together, or with a reward named, that reward's count and every viewer's count for it at once (RewardTests). Resetting only the viewer counts of one reward is not built |
 | Polls | Create Poll | `twitch.poll-create`, with extra votes for Channel Points. Tests in `TwitchPollTests` |
 | | Terminate Active Poll, Archive Active Poll | `twitch.poll-end` with Show results or Hide results |
 | | Get Active Poll | `twitch.poll-get`: winner (or tie), votes, results line |
@@ -286,7 +286,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
-| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a rewards page on Viewers > Rewards that also takes Cuetra points from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. No: a polls and predictions page, pyramids, sub counter or the Add Present User step. Emote handlers: BTTV, 7TV and FFZ emotes show in the Chat window |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a Rewards place: rewards in groups with price, limits, this stream's count and On and Paused switches on each row, an editor with Twitch's 45 and 200 character counts, groups, and Persist Counter and Persist User Counter as Keep the count between streams and Keep each viewer's count (%rewardCounter%, %rewardViewerCounter%), a Redemptions page and a Redeem in chat page; Cuetra points work from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. No: a polls and predictions page, pyramids, sub counter or the Add Present User step. Emote handlers: BTTV, 7TV and FFZ emotes show in the Chat window |
 | YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel through your own Google app, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
 | Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API with your own Kick app; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |

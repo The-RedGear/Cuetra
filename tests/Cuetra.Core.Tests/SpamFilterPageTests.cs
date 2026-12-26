@@ -6,7 +6,7 @@ namespace Cuetra.Core.Tests;
 public class SpamFilterPageTests
 {
     static SpamFilterViewModel Page(ShellViewModel shell) =>
-        (SpamFilterViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Spam filter").Page!;
+        (SpamFilterViewModel)shell.Find("Spam filter").Page!;
 
     [Fact]
     public async Task Edits_save_straight_away_and_the_tester_shows_who_gets_through()

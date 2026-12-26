@@ -108,7 +108,7 @@ public class FirstWordsServiceTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
-            var groups = (ViewerGroupsViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Viewer Groups").Page;
+            var groups = (ViewerGroupsViewModel)shell.Find("Viewer Groups").Page;
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Regulars"; dlg.Ok.Execute(null); });
             groups.NewGroup.Execute(null);
             Assert.Equal("Regulars", groups.Selected!.Name);

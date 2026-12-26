@@ -32,6 +32,11 @@ public sealed class Reward
     /// <summary>How many times one viewer can redeem it per stream. 0 is no limit.</summary>
     public int MaxPerViewer { get; set; }
 
+    /// <summary>Keep its redemption count (%rewardCounter%) when a new stream starts, instead of starting at 0.</summary>
+    public bool KeepCount { get; set; }
+    /// <summary>Keep each viewer's count (%rewardViewerCounter%) when a new stream starts.</summary>
+    public bool KeepViewerCounts { get; set; }
+
     /// <summary>Its price in Twitch Channel Points. Null: not on Twitch.</summary>
     public long? TwitchCost { get; set; }
     /// <summary>Twitch's id for the custom reward Cuetra made for it. Null until it exists on Twitch.</summary>
@@ -53,6 +58,17 @@ public sealed class Reward
     [JsonIgnore] public bool WithPoints => PointsCost is not null;
 
     public Reward Copy() => (Reward)MemberwiseClone();
+}
+
+/// <summary>How often a reward was redeemed: in all, and by each viewer ("platform:userId").</summary>
+public sealed class RewardCount
+{
+    public long Count { get; set; }
+    public Dictionary<string, long> Viewers { get; set; } = new();
+    /// <summary>When this reward's per-stream limits started counting, if it was started over on its own.</summary>
+    public DateTimeOffset? Since { get; set; }
+
+    public RewardCount Copy() => new() { Count = Count, Viewers = new(Viewers), Since = Since };
 }
 
 public enum RedemptionStatus { Waiting, Done, Refunded }

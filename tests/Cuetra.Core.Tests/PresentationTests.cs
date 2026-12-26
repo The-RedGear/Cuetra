@@ -148,18 +148,20 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Recipes", "Triggers", "Viewers", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Live", "Recipes", "Commands", "Timers", "Rewards", "Viewers", "Overlays", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
-            Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Commands", "Timers", "Queues" }, shell.Nav.Single(n => n.Title == "Triggers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "Rewards", "Quotes", "Credits", "First Words", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Browser alerts", "AI assistants", "Discord", "Webhooks", "WebSocket server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Recipes", "Run History", "Simulate", "Queues" }, recipes.Children.Select(c => c.Title));
+            Assert.False(shell.Find("Commands").HasChildren);
+            Assert.Equal(new[] { "Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Browser alerts", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "AI assistants", "Discord", "Webhooks", "WebSocket server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
             // Connections come in two kinds, labelled the same in the tabs and on the overview.
-            Assert.Equal(new[] { null, "Platforms", null, null, "Services", null, null, null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            Assert.Equal(new[] { null, "Platforms", null, null, "Services", null, null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<HubViewModel>(shell.Current);
             Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);
@@ -472,7 +474,7 @@ public class PresentationTests
         await using (session) using (d)
         {
             var history = (RunHistoryViewModel)shell.Nav.Single(n => n.Title == "Recipes").Children.Single(c => c.Title == "Run History").Page;
-            var queues = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Queues").Page;
+            var queues = (QueuesViewModel)shell.Find("Queues").Page;
 
             await session.Host.SimulateChatAsync("Viewer", "!hello");
             await session.Host.Runtime.DrainAsync();
@@ -490,7 +492,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var page = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Commands").Page;
+            var page = (CommandsViewModel)shell.Find("Commands").Page;
             Assert.Equal(new[] { "!addquote", "!brb", "!coins", "!hello", "!hydrate", "!quote", "!top" }, page.Items.Select(c => c.Command));
             Assert.Equal("!hi", page.Items.Single(c => c.Command == "!hello").Aliases);
             Assert.Equal("moderator", page.Items.Single(c => c.Command == "!brb").Roles);
@@ -548,7 +550,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var currencies = (CurrenciesViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Currencies").Page;
+            var currencies = (CurrenciesViewModel)shell.Find("Currencies").Page;
             currencies.NewId = "gems";
             currencies.Add.Execute(null);
             Assert.Contains(currencies.Items, c => c.Id == "gems" && c.Name == "gems" && c.PluralName == "gems");
@@ -558,7 +560,7 @@ public class PresentationTests
 
             session.Host.Points.Add(new Core.Points.ViewerKey("twitch", "1"), "cogCoins", 40, "test", "alice");
             session.Host.Points.Add(new Core.Points.ViewerKey("twitch", "2"), "cogCoins", 90, "test", "bob");
-            var viewers = (ViewersViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Viewers").Page;
+            var viewers = (ViewersViewModel)shell.Find("Viewers").Page;
             Assert.Equal(new[] { "bob", "alice" }, viewers.Items.Select(v => v.Name));
             Assert.Contains("gems", viewers.Currencies);
             viewers.Filter = "ali";

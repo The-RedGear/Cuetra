@@ -570,7 +570,6 @@
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Enabled}" Value="False">
                 <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -3763,7 +3762,7 @@
             <StackPanel Visibility="{Binding IsReward, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="Which reward" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <ComboBox ItemsSource="{Binding RewardNames}" SelectedItem="{Binding Reward}" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Which reward" />
-                <TextBlock Text="Fires for Twitch Channel Points and for Cuetra points from any chat. Make rewards on Viewers > Rewards." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock Text="Fires for Twitch Channel Points and for Cuetra points from any chat. Make rewards on Rewards." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
 
             <Grid Visibility="{Binding IsSpeechMessage, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
@@ -5130,7 +5129,7 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- ===================== Viewers > Credits ===================== -->
+    <!-- ===================== Overlays > Credits ===================== -->
     <DataTemplate DataType="{x:Type vm:CreditsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="980" HorizontalAlignment="Left">
@@ -6477,22 +6476,31 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- Viewers > Rewards: one list of rewards for Twitch Channel Points and Cuetra points, the queue, and rewards made on Twitch -->
+    <!-- Rewards > Rewards: every reward in its group, as a table: price, limits, this stream's count, and switches for On and Paused -->
+    <Style x:Key="RewardColumns" TargetType="Grid">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style x:Key="ColumnLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <DataTemplate DataType="{x:Type vm:RewardsPage}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
                 <DockPanel Margin="0,8,0,6">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource FlatButton}" Command="{Binding Sync}" Padding="10,3" MinHeight="30" FontSize="13" Margin="0,0,8,0"
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding Sync}" Padding="10,3" MinHeight="32" FontSize="13" Margin="0,0,8,0"
                                 ToolTip="Bring Twitch up to date and read the rewards made on Twitch">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
                                 <TextBlock Text="Sync with Twitch" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewReward}" Padding="12,3" MinHeight="30" FontSize="13">
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewReward}" Padding="12,3" MinHeight="32" FontSize="13">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                 <TextBlock Text="New reward" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -6502,119 +6510,142 @@
                     <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Filters}" SelectedIndex="{Binding FilterIndex}" HorizontalAlignment="Left" VerticalAlignment="Center"
                              AutomationProperties.Name="Show" />
                 </DockPanel>
-                <TextBlock Text="{Binding TwitchLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <DockPanel Margin="0,2,0,4">
+                    <Ellipse x:Name="TwitchDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{DynamicResource MutedBrush}" />
+                    <TextBlock Text="{Binding TwitchLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
                 <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4"
                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
 
-                <!-- The queue: redemptions waiting to be done or refunded -->
-                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,10,0,4"
-                        Visibility="{Binding HasWaiting, Converter={StaticResource BoolToVisible}}">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,4">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Done all" Command="{Binding DoneAll}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding WaitingTitle}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <ItemsControl ItemsSource="{Binding Waiting}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,8">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                                <Button Command="{Binding Done}" Margin="0,0,8,0" MinWidth="80" ToolTip="It happened: mark it done">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" Foreground="{DynamicResource OkBrush}" />
-                                                        <TextBlock Text="Done" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Content="Refund" Command="{Binding Refund}" MinWidth="80" ToolTip="Give the points back" />
-                                            </StackPanel>
-                                            <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
-                                                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap"
-                                                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding FromTwitch}" Value="True">
-                                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource TwitchTextBrush}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock Text="Your rewards" Style="{StaticResource SectionTitle}" Margin="0,14,0,2" />
-                <TextBlock Text="Each reward can be redeemed with Twitch Channel Points, with Cuetra points from chat, or both. Right-click one for more, like a recipe that runs when it is redeemed."
-                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource SettingRow}" Margin="0,12,0,0" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
                         <TextBlock Text="Make your first reward" Style="{StaticResource RowTitle}" />
                         <TextBlock Text="Press New reward. Give it a name and a price in Channel Points, Cuetra points, or both, then add a recipe for what happens." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
-                <ItemsControl ItemsSource="{Binding Rewards}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True" views:DoubleClick.Command="{Binding Edit}">
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                        <Border x:Name="StatePill" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource WarnBrush}" Padding="9,0" Margin="0,0,10,0"
-                                                VerticalAlignment="Center" Visibility="{Binding HasState, Converter={StaticResource BoolToVisible}}">
-                                            <TextBlock Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center" />
-                                        </Border>
-                                        <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" />
-                                    </StackPanel>
-                                    <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center"
-                                            views:Tile.Color="{Binding Color}">
-                                        <views:IconView Icon="{Binding IconImage}" Size="18"
-                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="NameText" Text="{Binding Name}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
-                                        <WrapPanel Margin="0,3,0,0">
-                                            <Border CornerRadius="9" Padding="8,1" Margin="0,0,6,2" Background="{DynamicResource TwitchSoftBrush}"
-                                                    Visibility="{Binding HasTwitch, Converter={StaticResource BoolToVisible}}">
+
+                <!-- The table: column names, then group bars and rewards -->
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasRewards, Converter={StaticResource BoolToVisible}}">
+                    <Grid Margin="10,0,10,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="180" />
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="86" />
+                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="36" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Reward" Style="{StaticResource ColumnLabel}" Margin="44,0,0,0" />
+                        <TextBlock Grid.Column="1" Text="Price" Style="{StaticResource ColumnLabel}" />
+                        <TextBlock Grid.Column="2" Text="Limits" Style="{StaticResource ColumnLabel}" />
+                        <TextBlock Grid.Column="3" Text="This stream" Style="{StaticResource ColumnLabel}" ToolTip="Redeemed this stream. A count kept between streams shows in brackets." />
+                        <TextBlock Grid.Column="4" Text="On" Style="{StaticResource ColumnLabel}" />
+                        <TextBlock Grid.Column="5" Text="Paused" Style="{StaticResource ColumnLabel}" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                        <ItemsControl.Resources>
+                            <DataTemplate DataType="{x:Type vm:RewardGroupRow}">
+                                <Button Command="{Binding Toggle}" Style="{StaticResource FlatButton}" Background="{DynamicResource GroupHeaderBrush}" Height="36" Padding="10,0"
+                                        Margin="0,12,0,6" HorizontalContentAlignment="Stretch" views:RowMenu.Enabled="True"
+                                        AutomationProperties.Name="{Binding Name}" ToolTip="Click to fold. Right-click to turn the whole group on, off, paused or resumed.">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding LiveText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="Chevron" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsFolded}" Value="True">
+                                        <Setter TargetName="Chevron" Property="Text" Value="&#xE76C;" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:RewardRow}">
+                                <Border x:Name="Row" CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
+                                        views:RowMenu.Enabled="True" views:DoubleClick.Command="{Binding Edit}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MinWidth="180" />
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="86" />
+                                            <ColumnDefinition Width="60" />
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="36" />
+                                        </Grid.ColumnDefinitions>
+                                        <DockPanel x:Name="Who" Margin="0,0,12,0">
+                                            <Border Width="32" Height="32" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}">
+                                                <views:IconView Icon="{Binding IconImage}" Size="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                <TextBlock Text="{Binding Prompt}" Style="{StaticResource RowText}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prompt}"
+                                                           Visibility="{Binding HasPrompt, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBlock Text="{Binding Problem}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                           Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding WaitingOnTwitch}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <Border CornerRadius="9" Padding="8,1" Margin="0,1,6,1" Background="{DynamicResource TwitchSoftBrush}"
+                                                    Visibility="{Binding HasTwitch, Converter={StaticResource BoolToVisible}}" ToolTip="Twitch Channel Points">
                                                 <TextBlock Text="{Binding TwitchText}" FontSize="11.5" Foreground="{DynamicResource TwitchTextBrush}" />
                                             </Border>
-                                            <Border CornerRadius="9" Padding="8,1" Margin="0,0,6,2" Background="{DynamicResource AccentSoftBrush}"
-                                                    Visibility="{Binding HasPoints, Converter={StaticResource BoolToVisible}}">
+                                            <Border CornerRadius="9" Padding="8,1" Margin="0,1,6,1" Background="{DynamicResource AccentSoftBrush}"
+                                                    Visibility="{Binding HasPoints, Converter={StaticResource BoolToVisible}}" ToolTip="Cuetra points, from any chat">
                                                 <TextBlock Text="{Binding PointsText}" FontSize="11.5" Foreground="{DynamicResource PointsTextBrush}" />
                                             </Border>
-                                            <TextBlock Text="Asks for text" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="2,0,0,2"
-                                                       Visibility="{Binding AsksForText, Converter={StaticResource BoolToVisible}}" />
                                         </WrapPanel>
-                                        <TextBlock Text="{Binding Prompt}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prompt}"
-                                                   Visibility="{Binding HasPrompt, Converter={StaticResource BoolToVisible}}" />
-                                        <TextBlock Text="{Binding Problem}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding WaitingOnTwitch}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                        <TextBlock Grid.Column="2" Text="{Binding LimitsText}" ToolTip="{Binding LimitsTip}" Style="{StaticResource RowText}" FontSize="12.5"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                        <TextBlock Grid.Column="3" Text="{Binding RedeemedText}" ToolTip="{Binding RedeemedTip}" FontSize="13" Foreground="{DynamicResource TextBrush}"
+                                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                        <CheckBox Grid.Column="4" IsChecked="{Binding IsOn, Mode=TwoWay}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                  AutomationProperties.Name="On" ToolTip="A reward that is off can't be redeemed anywhere, and is hidden on Twitch" />
+                                        <CheckBox Grid.Column="5" IsChecked="{Binding IsPaused, Mode=TwoWay}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                  AutomationProperties.Name="Paused" ToolTip="Still listed, but nobody can redeem it until you resume it" />
+                                        <Button Grid.Column="6" Style="{StaticResource IconButton}" Command="{Binding Edit}" ToolTip="Edit" AutomationProperties.Name="Edit reward"
+                                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                        <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.Resources>
+                    </ItemsControl>
+                </StackPanel>
 
                 <!-- Rewards made on Twitch's own page: recipes can react, Cuetra can't change them -->
                 <StackPanel Visibility="{Binding HasTwitchOwn, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="Made on Twitch" Style="{StaticResource SectionTitle}" Margin="0,14,0,2" />
-                    <TextBlock Text="Twitch only lets an app change the rewards it made. These still start recipes. Take over turns one into a Cuetra reward that shares its settings with Twitch."
+                    <TextBlock Text="Made on Twitch" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="Twitch only lets an app change the rewards it made. These still start recipes. Take over turns one into a Cuetra reward."
                                Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                     <ItemsControl ItemsSource="{Binding TwitchOwn}" Focusable="False">
                         <ItemsControl.ItemTemplate>
@@ -6625,8 +6656,8 @@
                                             <Button Content="New recipe..." Command="{Binding NewRecipe}" Margin="0,0,8,0" />
                                             <Button Content="Take over..." Command="{Binding TakeOver}" ToolTip="Make it a Cuetra reward that Cuetra keeps up to date on Twitch" />
                                         </StackPanel>
-                                        <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" Background="{DynamicResource TwitchSoftBrush}">
-                                            <TextBlock Text="&#xE734;" Style="{StaticResource Glyph}" FontSize="16" Foreground="{DynamicResource TwitchTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Border Width="32" Height="32" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" Background="{DynamicResource TwitchSoftBrush}">
+                                            <TextBlock Text="&#xE734;" Style="{StaticResource Glyph}" FontSize="15" Foreground="{DynamicResource TwitchTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
@@ -6638,90 +6669,266 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding TwitchConnected}" Value="True">
+                <Setter TargetName="TwitchDot" Property="Fill" Value="{DynamicResource OkBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
 
-                <!-- Redeeming with Cuetra points from chat -->
-                <TextBlock Text="Redeem in chat" Style="{StaticResource SectionTitle}" Margin="0,14,0,2" />
-                <TextBlock Text="{Binding ChatHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <Border Style="{StaticResource SettingRow}">
+    <!-- One redemption: who, what, where, and Done or Refund while it waits -->
+    <DataTemplate x:Key="RedemptionLine">
+        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,9">
+            <DockPanel>
+                <StackPanel x:Name="Act" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Command="{Binding Done}" Margin="0,0,8,0" MinWidth="80" ToolTip="It happened: mark it done">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" Foreground="{DynamicResource OkBrush}" />
+                            <TextBlock Text="Done" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Refund" Command="{Binding Refund}" MinWidth="80" ToolTip="Give the points back" />
+                </StackPanel>
+                <Border x:Name="Status" DockPanel.Dock="Right" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource OkBrush}" Padding="9,0"
+                        VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="StatusText" Text="{Binding StatusText}" FontSize="11.5" Foreground="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                </Border>
+                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                    <TextBlock Text="{Binding Note}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap"
+                               Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding FromTwitch}" Value="True">
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource TwitchTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
+                <Setter TargetName="Act" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Status" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsRefunded}" Value="True">
+                <Setter TargetName="Status" Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+                <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Rewards > Redemptions: what is waiting, then what happened lately -->
+    <DataTemplate DataType="{x:Type vm:RedemptionsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,4"
+                           Visibility="{Binding Rewards.HasNote, Converter={StaticResource BoolToVisible}}" />
+                <Border Style="{StaticResource SettingRow}" Margin="0,12,0,0" Visibility="{Binding HasNothing, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
+                        <TextBlock Text="Nothing redeemed yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Redemptions show up here as they come in, from Twitch and from every chat. Rewards that skip the queue go straight to Lately." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel Margin="0,24,0,8">
+                        <Button DockPanel.Dock="Right" Content="Mark all done" Command="{Binding DoneAll}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding WaitingTitle}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Border Style="{StaticResource Panel}" Padding="16,0">
+                        <ItemsControl ItemsSource="{Binding Waiting}" ItemTemplate="{StaticResource RedemptionLine}" Focusable="False" Margin="0,-1,0,0" />
+                    </Border>
+                </StackPanel>
+                <StackPanel Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="Lately" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource Panel}" Padding="16,0">
+                        <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource RedemptionLine}" Focusable="False" Margin="0,-1,0,0" />
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Rewards > Redeem in chat: the two commands, and starting counts over -->
+    <DataTemplate DataType="{x:Type vm:RewardChatPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="Commands" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Rewards.ChatHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,12" />
                         <WrapPanel>
                             <StackPanel Margin="0,0,16,0">
                                 <TextBlock Text="Redeem command" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                                 <DockPanel>
                                     <TextBlock Text="!" Style="{StaticResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                    <TextBox Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}" Width="150" AutomationProperties.Name="Redeem command" />
+                                    <TextBox Text="{Binding Rewards.Command, UpdateSourceTrigger=PropertyChanged}" Width="160" AutomationProperties.Name="Redeem command" />
                                 </DockPanel>
                             </StackPanel>
                             <StackPanel Margin="0,0,16,0">
                                 <TextBlock Text="List command" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                                 <DockPanel>
                                     <TextBlock Text="!" Style="{StaticResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                    <TextBox Text="{Binding ListCommand, UpdateSourceTrigger=PropertyChanged}" Width="150" AutomationProperties.Name="List command" />
+                                    <TextBox Text="{Binding Rewards.ListCommand, UpdateSourceTrigger=PropertyChanged}" Width="160" AutomationProperties.Name="List command" />
                                 </DockPanel>
                             </StackPanel>
-                            <Button Content="Save" Command="{Binding SaveCommands}" VerticalAlignment="Bottom" MinWidth="80" Margin="0,0,16,0" />
-                            <Button Content="Start this stream's counts over" Command="{Binding ResetCounts}" VerticalAlignment="Bottom"
-                                    ToolTip="Per-stream limits count from now. Cuetra also does this when Twitch says you went live." />
+                            <Button Content="Save" Command="{Binding Rewards.SaveCommands}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" MinWidth="80" />
                         </WrapPanel>
-                        <TextBlock Text="{Binding CommandError}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Visibility="{Binding HasCommandError, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding Rewards.CommandError}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding Rewards.HasCommandError, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding Rewards.Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding Rewards.HasNote, Converter={StaticResource BoolToVisible}}" />
                     </StackPanel>
+                </Border>
+                <TextBlock Text="Counts" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Start counts over" Command="{Binding Rewards.ResetCounts}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="This stream's counts" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Max per stream and max per viewer count from when you went live. Cuetra starts them over when Twitch says you went live. Counts a reward keeps between streams stay."
+                                       Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- The reward editor: sections with a title, each a card of rows with the switch or field on the right -->
+    <Style x:Key="EditorSection" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Margin" Value="0,18,0,6" />
+    </Style>
+    <Style x:Key="EditorCard" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14,2" />
+    </Style>
+    <Style x:Key="EditorRow" TargetType="DockPanel">
+        <Setter Property="Margin" Value="0,10" />
+        <Setter Property="LastChildFill" Value="True" />
+    </Style>
+    <Style x:Key="EditorLine" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelLineBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Margin" Value="-14,0" />
+    </Style>
+    <Style x:Key="CountText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:RewardEditorDialog}">
         <StackPanel>
-            <Grid Margin="0,0,0,12">
+            <!-- Name with its icon, and Twitch's length limit -->
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="40" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <TextBlock Grid.Column="2" Text="Turned on" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
-                <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
-                        views:Tile.Color="{Binding Color}">
-                    <views:IconView Icon="{Binding IconImage}" Size="20"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                <Button Grid.RowSpan="2" Width="44" Height="44" Padding="0" Margin="0,0,12,0" VerticalAlignment="Bottom" Command="{Binding ToggleLook}"
+                        ToolTip="Icon and color" AutomationProperties.Name="Icon and color" views:Tile.Color="{Binding Color}">
+                    <views:IconView Icon="{Binding IconImage}" Size="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+                <DockPanel Grid.Column="1" Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding NameCount}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CountText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NameTooLong}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Name" Style="{StaticResource Muted}" />
+                </DockPanel>
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
-                         Height="40" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center" AutomationProperties.Name="Reward name" />
-                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
-                          ToolTip="A reward that is off can't be redeemed anywhere" />
+                         Height="44" MinHeight="0" Padding="12,0" FontSize="15" VerticalContentAlignment="Center" AutomationProperties.Name="Reward name" />
             </Grid>
 
-            <TextBlock Text="Description" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Description" MaxLength="200" />
-            <TextBlock Text="Optional. Shown under the name on Twitch." Style="{StaticResource FieldHint}" Margin="0,2,0,12" />
+            <DockPanel Margin="0,14,0,4">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PromptCount}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CountText}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PromptTooLong}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="Description, optional" Style="{StaticResource Muted}" />
+            </DockPanel>
+            <TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Description" TextWrapping="Wrap" MinHeight="58"
+                     VerticalContentAlignment="Top" Padding="12,8" />
 
-            <TextBlock Text="Redeem with" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,12">
+            <!-- On, paused, group -->
+            <Border Style="{StaticResource EditorCard}" Margin="0,14,0,0">
                 <StackPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox Text="{Binding TwitchCost, UpdateSourceTrigger=PropertyChanged}" Width="110" IsEnabled="{Binding OnTwitch}" AutomationProperties.Name="Channel Points price" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Turned on" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Turned on" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="Off: it can't be redeemed anywhere, and Twitch hides it." Style="{StaticResource OptionText}" />
                         </StackPanel>
-                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding OnTwitch}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="Twitch Channel Points" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    </DockPanel>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Paused}" VerticalAlignment="Center" AutomationProperties.Name="Paused" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Paused" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="Still listed, but nobody can redeem it until you resume it." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Group" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Group" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="Pick one or type a new name. A recipe can turn a whole group on or off." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Price" Style="{StaticResource EditorSection}" />
+            <Border Style="{StaticResource EditorCard}">
+                <StackPanel>
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding OnTwitch}" VerticalAlignment="Center" Margin="14,0,0,0" AutomationProperties.Name="Twitch Channel Points" />
+                        <TextBox DockPanel.Dock="Right" Text="{Binding TwitchCost, UpdateSourceTrigger=PropertyChanged}" Width="110" IsEnabled="{Binding OnTwitch}"
+                                 VerticalAlignment="Center" AutomationProperties.Name="Channel Points price" />
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Twitch Channel Points" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="{Binding TwitchHint}" Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
-                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,8" />
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox Text="{Binding PointsCost, UpdateSourceTrigger=PropertyChanged}" Width="110" IsEnabled="{Binding WithPoints}" AutomationProperties.Name="Cuetra points price" />
-                            <ComboBox ItemsSource="{Binding CurrencyNames}" SelectedIndex="{Binding CurrencyIndex}" Width="140" Margin="8,0,0,0" IsEnabled="{Binding WithPoints}"
-                                      AutomationProperties.Name="Currency" />
-                        </StackPanel>
-                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding WithPoints}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="Cuetra points" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding WithPoints}" VerticalAlignment="Center" Margin="14,0,0,0" AutomationProperties.Name="Cuetra points" />
+                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding CurrencyNames}" SelectedIndex="{Binding CurrencyIndex}" Width="130" Margin="8,0,0,0" IsEnabled="{Binding WithPoints}"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Currency" />
+                        <TextBox DockPanel.Dock="Right" Text="{Binding PointsCost, UpdateSourceTrigger=PropertyChanged}" Width="110" IsEnabled="{Binding WithPoints}"
+                                 VerticalAlignment="Center" AutomationProperties.Name="Cuetra points price" />
+                        <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Cuetra points, from chat" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="{Binding ChatExample}" Style="{StaticResource OptionText}" />
                         </StackPanel>
@@ -6729,8 +6936,8 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Text="Limits" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <Grid Margin="0,0,0,2">
+            <TextBlock Text="Limits" Style="{StaticResource EditorSection}" />
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="12" />
@@ -6739,42 +6946,73 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Cooldown, seconds" Style="{StaticResource OptionText}" Margin="0,0,0,3" />
-                    <TextBox Text="{Binding Cooldown, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Cooldown" />
+                    <TextBlock Text="Cooldown, seconds" Style="{StaticResource OptionText}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding Cooldown, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Cooldown in seconds" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                    <TextBlock Text="Max per stream" Style="{StaticResource OptionText}" Margin="0,0,0,3" />
+                    <TextBlock Text="Max per stream" Style="{StaticResource OptionText}" Margin="0,0,0,4" />
                     <TextBox Text="{Binding MaxPerStream, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Max per stream" />
                 </StackPanel>
                 <StackPanel Grid.Column="4">
-                    <TextBlock Text="Max per viewer per stream" Style="{StaticResource OptionText}" Margin="0,0,0,3" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="Max per viewer, per stream" Style="{StaticResource OptionText}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
                     <TextBox Text="{Binding MaxPerViewer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Max per viewer per stream" />
                 </StackPanel>
             </Grid>
-            <TextBlock Text="0 means no limit. Twitch and chat redemptions count together." Style="{StaticResource FieldHint}" Margin="0,2,0,12" />
+            <TextBlock Text="0 means no limit. Twitch and chat redemptions count together." Style="{StaticResource FieldHint}" Margin="0,4,0,0" />
 
-            <TextBlock Text="Options" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,12">
-                <UniformGrid Columns="2">
-                    <DockPanel Margin="0,5,14,5">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AsksForText}" VerticalAlignment="Center" />
+            <TextBlock Text="When it is redeemed" Style="{StaticResource EditorSection}" />
+            <Border Style="{StaticResource EditorCard}">
+                <StackPanel>
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AsksForText}" VerticalAlignment="Center" AutomationProperties.Name="Asks for text" />
                         <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Asks for text" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="The viewer writes something with it, like a song name." Style="{StaticResource OptionText}" />
+                            <TextBlock Text="The viewer writes something with it, like a song name. Recipes get it as %rewardInput%." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
-                    <DockPanel Margin="14,5,0,5">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding SkipQueue}" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding SkipQueue}" VerticalAlignment="Center" AutomationProperties.Name="Skip the queue" />
                         <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Skip the queue" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="Marked done right away instead of waiting for you." Style="{StaticResource OptionText}" />
+                            <TextBlock Text="Marked done right away instead of waiting on Redemptions." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
-                </UniformGrid>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding KeepCount}" VerticalAlignment="Center" AutomationProperties.Name="Keep the count between streams" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Keep the count between streams" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="%rewardCounter% keeps going up instead of starting at 1 each stream." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding KeepViewerCounts}" VerticalAlignment="Center" AutomationProperties.Name="Keep each viewer's count" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Keep each viewer's count" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="%rewardViewerCounter%: how many times this viewer redeemed it." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
             </Border>
 
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
+            <!-- Icon and color: open for a new reward, folded otherwise -->
+            <Button Command="{Binding ToggleLook}" Style="{StaticResource FlatButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0,6" Margin="0,14,0,6"
+                    AutomationProperties.Name="Icon and color">
+                <DockPanel>
+                    <TextBlock x:Name="LookChevron" DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" VerticalAlignment="Center" />
+                    <TextBlock Text="Icon and color" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                </DockPanel>
+            </Button>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}"
+                              Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding ShowLook}" Value="False">
+                <Setter TargetName="LookChevron" Property="Text" Value="&#xE76C;" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- Voice > Services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->

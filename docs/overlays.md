@@ -125,7 +125,7 @@ The page asks Cuetra for new events a few times a second (`/events?after=N`). Cu
 
 ## Timers on stream
 
-Every timer from Triggers > Timers (subathons and hype trains are timer types too) can be shown three ways.
+Every timer from the Timers page (subathons and hype trains are timer types too) can be shown three ways.
 
 **The ready timer page.** Add a Browser Source with `http://127.0.0.1:18764/timer?id=brb`, using the timer's id from the Timers page. It counts by itself between updates, so it stays smooth. You can add to the address:
 
@@ -155,7 +155,7 @@ The hype train also sends `hype-train` with `active`, `level`, `percent`, `total
 
 ## Credits on stream
 
-Viewers > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
+Overlays > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
 
 **The ready rolling page.** Add a Browser Source with `http://127.0.0.1:18764/credits`. You can add to the address:
 

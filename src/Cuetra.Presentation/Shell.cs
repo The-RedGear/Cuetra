@@ -212,7 +212,8 @@ public static class Glyphs
     public const string User = "\uE77B";
     public const string Ai = "\uE99A";        // robot
     public const string Voice = "\uE8BD";
-    public const string Sound = "\uE767";     // speech bubble: the Voice place
+    public const string Sound = "\uE767";
+    public const string Overlay = "\uE7F4";   // monitor: the Overlays place     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
     public static string ForIcon(string? name) => (name ?? "").ToLowerInvariant() switch
@@ -308,9 +309,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
+        var redemptionsNode = new NavNode("Redemptions", Glyphs.Queue, new RedemptionsPage(Rewards));
+        var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Chat, new RewardChatPage(Rewards));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
-        var overlayNode = new NavNode("Browser alerts", Glyphs.Services, new OverlayPage(session, ui));
+        var overlayNode = new NavNode("Browser alerts", Glyphs.Overlay, new OverlayPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Chat, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Star, new CreditsPage(session, ui));
@@ -349,7 +352,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 { SectionBefore = ServicesTitle, SectionText = ServicesText },
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
-            new HubItem(Glyphs.Services, "Browser alerts", "Show recipe alerts in OBS as a browser source.", overlayNode),
             new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
             new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
             new HubItem(Glyphs.Link, "Webhooks", "Let Stream Deck, scripts, Ko-fi, Patreon, IFTTT or Zapier start your recipes.", webhooksNode),
@@ -361,12 +363,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var chatSettingsNode = new NavNode("Chat settings", Glyphs.Chat, new ChatSettingsViewModel(session, ui, Chat));
         AboutNode = new NavNode("About", Glyphs.Info, new AboutViewModel(session, ui));
 
-        // Five places instead of seventeen pages. A place with more than one page lists them next to the rail.
+        // One rail entry for each thing a streamer looks for by name. A place with more than one page lists them as tabs.
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
         var live = new NavNode("Live", Glyphs.Live, Live);
-        // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
-        var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
+        // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
+        // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode);
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
+        // What viewers see on stream: browser sources and the credits roll.
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Play, speakPage);
         var voiceQueueNode = new NavNode("Queue", Glyphs.Queue, new VoiceQueuePage(session.Host, ui));
@@ -387,11 +392,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Connections lists the voice services too, with which ones are set up.
         var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
         connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, creditsNode, firstWordsNode, spamNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode, webhooksNode, webSocketNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, voicePlace, ConnectionsPlace };
+        Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
@@ -758,6 +763,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public RelayCommand OpenExport { get; }
 
     IEnumerable<NavNode> AllNodes => Nav.Concat(BottomNav).SelectMany(n => n.Children.Prepend(n));
+
+    /// <summary>The sidebar entry with this title, wherever it sits: a place or one of its pages.</summary>
+    public NavNode Find(string title) => AllNodes.First(n => n.Title == title);
 
     IEnumerable<PageViewModel> AllPages => AllNodes.Select(n => n.Page).Concat(new PageViewModel[] { Chat, Activity, Import, Export });
 

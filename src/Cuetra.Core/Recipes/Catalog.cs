@@ -544,7 +544,7 @@ public static class Catalog
             new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Changes),
             new("value", "New value", ArgKind.Text, false, "A price of at least 1; a name; a description; a color like #9146FF; seconds for a cooldown; or a limit, where 0 means none.") { ShownWhen = "change=Twitch price|points price|rename|description|color|cooldown|max per stream|max per viewer" },
         }),
-        new("rewards.get", "Rewards", "Get reward info", "Sets %rewardName%, %rewardDescription%, %rewardEnabled%, %rewardPaused%, %rewardTwitchPrice%, %rewardPointsPrice%, %rewardCooldown%, %rewardMaxPerStream%, %rewardMaxPerViewer%, %rewardRedeemed% (this stream), %rewardColor% and %rewardGroup%.", new ArgSpec[]
+        new("rewards.get", "Rewards", "Get reward info", "Sets %rewardName%, %rewardDescription%, %rewardEnabled%, %rewardPaused%, %rewardTwitchPrice%, %rewardPointsPrice%, %rewardCooldown%, %rewardMaxPerStream%, %rewardMaxPerViewer%, %rewardRedeemed% (this stream), %rewardCounter%, %rewardColor% and %rewardGroup%.", new ArgSpec[]
         {
             new("reward", "Reward", ArgKind.Text, true, "Its name on the Rewards page."),
         }),
@@ -553,7 +553,10 @@ public static class Catalog
             new("group", "Group", ArgKind.Text, true, "The group set on the rewards."),
             new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Switches),
         }),
-        new("rewards.reset-counts", "Rewards", "Start reward counts over", "Every reward's per-stream count starts over, as if you just went live, so max per stream and max per viewer count from now.", Array.Empty<ArgSpec>()),
+        new("rewards.reset-counts", "Rewards", "Start reward counts over", "Every reward's per-stream count starts over, as if you just went live, so max per stream and max per viewer count from now. Counts a reward keeps between streams stay. Name one reward to start all of its counts over, kept ones too.", new ArgSpec[]
+        {
+            new("reward", "Reward", ArgKind.Text, false, "Empty: every reward. Or its name on the Rewards page."),
+        }),
         new("recipe.state", "Recipes", "Turn recipe on or off", "Turns a recipe on or off, like the switch on the Recipes page. It stays that way after a restart. A run already going finishes. Sets %recipeEnabled%.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
@@ -921,7 +924,7 @@ public static class Catalog
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
         yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
-            { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform" }, Shared = user };
+            { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform", "rewardCounter", "rewardViewerCounter" }, Shared = user };
         // Buttons in the Chat window. The trigger's name is the button's label. Cuetra's own, so no Streamer.bot code.
         string[] clicked = { "quickAction", "targetUser", "targetUserName", "targetUserId", "targetPlatform" };
         yield return new(global::Cuetra.Core.Chat.QuickActions.Global, "Chat", "Quick action: chat bar", "A button under the Chat window's message box, and a slash command by the same name. Name the trigger to set the button's label.", TriggerKind.Event, global::Cuetra.Core.Chat.QuickActions.Global, "cuetra")
@@ -1047,7 +1050,7 @@ public static class Catalog
         string[] common = { "subathonId", "subathonName", "subathonDisplay", "subathonLeft", "subathonState", "subathonEndsAt", "subathonElapsed", "subathonElapsedDisplay", "subathonTotalAdded", "subathonHappyHour" };
         TriggerInfo T(string type, string title, string description, params string[] more) =>
             new(type, "Core", title, description, TriggerKind.Event, type, Timers.Subathon.Source) { Group = "Subathon", Variables = more.Concat(common).ToArray() };
-        yield return T(Timers.Subathon.StartedType, "Subathon started", "A subathon started, from Triggers > Timers or Start subathon. Pick one subathon, or any.");
+        yield return T(Timers.Subathon.StartedType, "Subathon started", "A subathon started, from the Timers page or Start subathon. Pick one subathon, or any.");
         yield return T(Timers.Subathon.PausedType, "Subathon paused", "The subathon was paused.");
         yield return T(Timers.Subathon.ResumedType, "Subathon resumed", "The subathon went on after a pause.");
         yield return T(Timers.Subathon.EndedType, "Subathon ended", "The subathon's time ran out, or End subathon ended it.");

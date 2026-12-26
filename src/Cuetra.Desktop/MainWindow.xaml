@@ -299,7 +299,10 @@
 
             <DockPanel>
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,10" />
-                <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource RailItem}" Margin="4,4,4,0" />
+                <!-- Scrolls only when the window is too short for every place -->
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource RailItem}" Margin="4,4,4,0" Focusable="False" />
+                </ScrollViewer>
             </DockPanel>
 
             <Grid Grid.Column="1">

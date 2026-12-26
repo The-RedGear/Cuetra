@@ -5,9 +5,9 @@ using Cuetra.Core.Rewards;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Viewers > Rewards: one list of rewards, each redeemed with Twitch Channel Points, with Cuetra
-/// points from chat, or both; the queue of redemptions waiting to be done or refunded; and the
-/// rewards on Twitch that Cuetra did not make, which recipes can still react to.
+/// Rewards: one list of rewards in their groups, each redeemed with Twitch Channel Points, with
+/// Cuetra points from chat, or both, and the rewards on Twitch that Cuetra did not make, which
+/// recipes can still react to. Redemptions and Redeem in chat are the place's other pages.
 /// </summary>
 public sealed class RewardsPage : PageViewModel, IPageMenu
 {
@@ -18,6 +18,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
     string _command, _listCommand;
     string? _commandError;
     List<RewardRow> _all = new();
+    readonly HashSet<string> _folded = new(StringComparer.OrdinalIgnoreCase);
 
     public RewardsPage(ShowHost host, IShellServices? ui = null)
     {
@@ -47,7 +48,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
     public RelayCommand SaveCommands { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
-    public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) Raise(nameof(Rewards)); } }
+    public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(Rewards)); Raise(nameof(Rows)); } } }
 
     public IReadOnlyList<RewardRow> Rewards => _filter switch
     {
@@ -57,10 +58,40 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
         _ => _all,
     };
 
+    /// <summary>
+    /// The list as shown: each group's bar, then its rewards unless it is folded. With no groups
+    /// at all there are no bars. Rewards with no group come last, under No group.
+    /// </summary>
+    public IReadOnlyList<object> Rows
+    {
+        get
+        {
+            var shown = Rewards;
+            if (!_all.Any(r => !string.IsNullOrWhiteSpace(r.Reward.Group))) return shown.Cast<object>().ToList();
+            var rows = new List<object>();
+            foreach (var g in shown.GroupBy(r => r.Reward.Group?.Trim() ?? "", StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var folded = _folded.Contains(g.Key);
+                rows.Add(new RewardGroupRow(this, g.Key, g.Count(), g.Count(r => r.Reward.Enabled && !r.Reward.Paused), folded));
+                if (!folded) rows.AddRange(g);
+            }
+            return rows;
+        }
+    }
+
+    /// <summary>Every group name in use, for the editor's Group list.</summary>
+    public IReadOnlyList<string> Groups => _all.Select(r => r.Reward.Group?.Trim() ?? "").Where(g => g.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
     public bool HasNone => _all.Count == 0;
+    public bool HasRewards => _all.Count > 0;
     public IReadOnlyList<RedemptionRow> Waiting { get; private set; } = Array.Empty<RedemptionRow>();
     public bool HasWaiting => Waiting.Count > 0;
     public string WaitingTitle => $"Waiting {Waiting.Count}";
+    /// <summary>The last 50 redemptions that were done or refunded, newest first.</summary>
+    public IReadOnlyList<RedemptionRow> Recent { get; private set; } = Array.Empty<RedemptionRow>();
+    public bool HasRecent => Recent.Count > 0;
     public IReadOnlyList<TwitchOwnRow> TwitchOwn { get; private set; } = Array.Empty<TwitchOwnRow>();
     public bool HasTwitchOwn => TwitchOwn.Count > 0;
 
@@ -100,16 +131,58 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
         };
         var now = DateTimeOffset.UtcNow;
         Waiting = service.Waiting.Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
+        Recent = service.Recent.Where(r => r.Status != RedemptionStatus.Waiting).Take(50)
+            .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
-        foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(HasNone), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle),
+        foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
                      nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine) })
             Raise(name);
     }
 
-    internal void Edit(Reward? reward)
+    internal void Fold(RewardGroupRow group)
+    {
+        if (!_folded.Remove(group.Key)) _folded.Add(group.Key);
+        Raise(nameof(Rows));
+    }
+
+    /// <summary>Turns on, turns off, pauses or resumes every reward in a group, like the Change reward group step.</summary>
+    internal void SetGroup(string group, string change)
+    {
+        var problems = new List<string>();
+        var changed = 0;
+        foreach (var r in _host.Rewards.Rewards.Where(r => string.Equals(r.Group?.Trim() ?? "", group, StringComparison.OrdinalIgnoreCase)))
+        {
+            var copy = r.Copy();
+            Switch(copy, change);
+            if (copy.Enabled == r.Enabled && copy.Paused == r.Paused) continue;
+            try { _ = PushQuietAsync(_host.Rewards.Save(copy)); changed++; }
+            catch (RewardException ex) { problems.Add($"{r.Name}: {ex.Message}"); }
+        }
+        var name = group.Length == 0 ? "No group" : group;
+        Note = problems.Count > 0 ? string.Join(" ", problems) : changed == 0 ? $"Nothing in {name} needed that." : $"{name}: {changed} reward{(changed == 1 ? "" : "s")} {Switch(new Reward(), change)}.";
+    }
+
+    static string Switch(Reward r, string change)
+    {
+        switch (change)
+        {
+            case "turn on": r.Enabled = true; return "turned on";
+            case "turn off": r.Enabled = false; return "turned off";
+            case "pause": r.Paused = true; return "paused";
+            default: r.Paused = false; return "resumed";
+        }
+    }
+
+    async Task PushQuietAsync(Reward saved)
+    {
+        if (!saved.OnTwitch && saved.TwitchId is null) return;
+        if (await _host.Rewards.PushAsync(saved.Id).ConfigureAwait(true) is { } problem) Note = problem;
+    }
+
+    internal void Edit(Reward? reward, string? group = null)
     {
         if (_ui is null) return;
-        var dialog = new RewardEditorDialog(_host, reward, _ui);
+        var dialog = new RewardEditorDialog(_host, reward, _ui, Groups) { Group = reward?.Group ?? group ?? "" };
         _ui.ShowDialog(dialog);
         if (dialog.Saved is not { } saved) return;
         _ = PushAsync(saved);
@@ -129,6 +202,12 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
         Note = await _host.Rewards.SyncTwitchAsync().ConfigureAwait(true);
     }
 
+    internal void ResetOne(RewardRow row)
+    {
+        try { _host.Rewards.ResetCounts(row.Reward.Id); Note = $"{row.Name}: its counts start over."; }
+        catch (RewardException ex) { Note = ex.Message; }
+    }
+
     async Task DoneAllAsync()
     {
         var problems = 0;
@@ -146,10 +225,14 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
         catch (RewardException ex) { row.Note = ex.Message; }
     }
 
-    internal void Toggle(RewardRow row, bool pause)
+    internal void Toggle(RewardRow row, bool pause) => Set(row, pause, pause ? !row.Reward.Paused : !row.Reward.Enabled);
+
+    /// <summary>The On and Paused switches on a row.</summary>
+    internal void Set(RewardRow row, bool pause, bool value)
     {
         var r = row.Reward.Copy();
-        if (pause) r.Paused = !r.Paused; else r.Enabled = !r.Enabled;
+        if (pause) { if (r.Paused == value) return; r.Paused = value; }
+        else { if (r.Enabled == value) return; r.Enabled = value; }
         try { _ = PushAsync(_host.Rewards.Save(r)); }
         catch (RewardException ex) { Note = ex.Message; }
     }
@@ -210,7 +293,35 @@ public sealed class RewardRow : ObservableObject, IHasMenu
         PointsText = reward.WithPoints ? pointsPrice : null;
         IconImage = IconImage.Resolve(reward.Icon ?? "star", host.Icons);
         Edit = new RelayCommand(() => _page.Edit(Reward));
+        Kept = reward.KeepCount ? host.Rewards.Counts(reward.Id).Count : null;
     }
+
+    /// <summary>The On switch on the row.</summary>
+    public bool IsOn { get => Reward.Enabled; set => _page.Set(this, pause: false, value); }
+    /// <summary>The Paused switch on the row.</summary>
+    public bool IsPaused { get => Reward.Paused; set => _page.Set(this, pause: true, value); }
+    public bool IsOff => !Reward.Enabled;
+
+    /// <summary>Cooldown and limits in a few words, like "5 min · 1 each".</summary>
+    public string LimitsText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Reward.CooldownSeconds > 0) parts.Add(Duration(Reward.CooldownSeconds));
+            if (Reward.MaxPerStream > 0) parts.Add($"{Reward.MaxPerStream} a stream");
+            if (Reward.MaxPerViewer > 0) parts.Add($"{Reward.MaxPerViewer} each");
+            return parts.Count == 0 ? "None" : string.Join(" · ", parts);
+        }
+    }
+    public string LimitsTip => $"Cooldown: {(Reward.CooldownSeconds > 0 ? Duration(Reward.CooldownSeconds) : "none")}. Max per stream: {(Reward.MaxPerStream > 0 ? Reward.MaxPerStream : "no limit")}. Max per viewer per stream: {(Reward.MaxPerViewer > 0 ? Reward.MaxPerViewer : "no limit")}.";
+
+    static string Duration(int s) => s < 60 ? $"{s} s" : s < 3600 ? $"{s / 60} min{(s % 60 > 0 ? $" {s % 60} s" : "")}" : s < 86400 ? $"{s / 3600} h{(s % 3600 / 60 > 0 ? $" {s % 3600 / 60} min" : "")}" : $"{s / 86400} d";
+
+    /// <summary>The count kept between streams, when the reward keeps one.</summary>
+    public long? Kept { get; }
+    public string RedeemedText => Kept is { } k ? $"{Count} ({k:N0})" : Count.ToString();
+    public string RedeemedTip => Kept is { } k ? $"{Count} this stream, {k:N0} in all (kept between streams)" : $"{Count} this stream";
 
     public Reward Reward { get; }
     public string Name => Reward.Name;
@@ -236,12 +347,95 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do("Edit...", () => _page.Edit(Reward), Glyphs.Edit),
+        MenuEntry.Do("Start its counts over", () => _page.ResetOne(this), null),
         MenuEntry.Do(Reward.Paused ? "Resume" : "Pause", () => _page.Toggle(this, pause: true), null),
         MenuEntry.Do(Reward.Enabled ? "Turn off" : "Turn on", () => _page.Toggle(this, pause: false), null),
         MenuEntry.Do("New recipe for this reward...", () => _page.NewRecipe(Reward.Id), Glyphs.Add),
         MenuEntry.Separator,
         MenuEntry.Do("Delete", () => _page.Delete(this), Glyphs.Delete),
     };
+}
+
+/// <summary>A group's bar in the rewards list: click to fold, switches for the whole group in its menu.</summary>
+public sealed class RewardGroupRow : IHasMenu
+{
+    readonly RewardsPage _page;
+
+    internal RewardGroupRow(RewardsPage page, string key, int count, int live, bool folded)
+    {
+        _page = page;
+        Key = key;
+        IsFolded = folded;
+        CountText = count == 1 ? "1 reward" : $"{count} rewards";
+        LiveText = live == count ? "all on" : live == 0 ? "all off or paused" : $"{live} on";
+        Toggle = new RelayCommand(() => _page.Fold(this));
+    }
+
+    /// <summary>The group name, or empty for No group.</summary>
+    public string Key { get; }
+    public string Name => Key.Length == 0 ? "No group" : Key;
+    public bool IsFolded { get; }
+    public string CountText { get; }
+    public string LiveText { get; }
+    public RelayCommand Toggle { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("New reward in this group...", () => _page.Edit(null, Key), Glyphs.Add),
+        MenuEntry.Separator,
+        MenuEntry.Do("Turn all on", () => _page.SetGroup(Key, "turn on"), null),
+        MenuEntry.Do("Turn all off", () => _page.SetGroup(Key, "turn off"), null),
+        MenuEntry.Do("Pause all", () => _page.SetGroup(Key, "pause"), null),
+        MenuEntry.Do("Resume all", () => _page.SetGroup(Key, "resume"), null),
+    };
+}
+
+/// <summary>Rewards > Redemptions: the queue waiting to be done or refunded, then what happened lately.</summary>
+public sealed class RedemptionsPage : PageViewModel, IPageMenu
+{
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Mark all done", () => DoneAll.Execute(null), null) };
+
+    public RedemptionsPage(RewardsPage rewards)
+    {
+        Rewards = rewards;
+        rewards.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(RewardsPage.Waiting) or nameof(RewardsPage.Recent) or nameof(RewardsPage.Note)) Raise(e.PropertyName);
+            if (e.PropertyName == nameof(RewardsPage.Waiting)) { Raise(nameof(HasWaiting)); Raise(nameof(WaitingTitle)); Raise(nameof(HasNothing)); }
+            if (e.PropertyName == nameof(RewardsPage.Recent)) { Raise(nameof(HasRecent)); Raise(nameof(HasNothing)); }
+        };
+    }
+
+    public RewardsPage Rewards { get; }
+    public override string Title => "Redemptions";
+    public override string? Subtitle => "Mark each one done when it happened, or refund it.";
+    public IReadOnlyList<RedemptionRow> Waiting => Rewards.Waiting;
+    public bool HasWaiting => Rewards.HasWaiting;
+    public string WaitingTitle => Rewards.WaitingTitle;
+    public IReadOnlyList<RedemptionRow> Recent => Rewards.Recent;
+    public bool HasRecent => Rewards.HasRecent;
+    public bool HasNothing => !HasWaiting && !HasRecent;
+    public AsyncCommand DoneAll => Rewards.DoneAll;
+    public string Note => Rewards.Note;
+}
+
+/// <summary>Rewards > Redeem in chat: the commands viewers use to redeem with Cuetra points, and the per-stream counts.</summary>
+public sealed class RewardChatPage : PageViewModel, IPageMenu
+{
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Save the commands", () => Rewards.SaveCommands.Execute(null), Glyphs.Save),
+        MenuEntry.Do("Start this stream's counts over", () => Rewards.ResetCounts.Execute(null), null),
+    };
+
+    public RewardChatPage(RewardsPage rewards)
+    {
+        Rewards = rewards;
+    }
+
+    public RewardsPage Rewards { get; }
+    public override string Title => "Redeem in chat";
+    public override string? Subtitle => "Viewers on any platform redeem with your Cuetra points by typing a command.";
 }
 
 public sealed class RedemptionRow : ObservableObject
@@ -267,6 +461,9 @@ public sealed class RedemptionRow : ObservableObject
     public string Title => $"{Redemption.Name}: {Redemption.RewardName}";
     public string Detail { get; }
     public bool FromTwitch => Redemption.Source == Redemption.FromTwitch;
+    public bool IsWaiting => Redemption.Status == RedemptionStatus.Waiting;
+    public bool IsRefunded => Redemption.Status == RedemptionStatus.Refunded;
+    public string StatusText => Redemption.Status switch { RedemptionStatus.Done => "Done", RedemptionStatus.Refunded => "Refunded", _ => "Waiting" };
     public AsyncCommand Done { get; }
     public AsyncCommand Refund { get; }
     public string Note { get => _note; set { if (Set(ref _note, value)) Raise(nameof(HasNote)); } }
@@ -304,13 +501,15 @@ public sealed class RewardEditorDialog : IconColorDialog
     readonly ShowHost _host;
     readonly Reward _original;
     readonly bool _isNew;
-    string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer;
-    bool _enabled, _onTwitch, _withPoints, _asksForText, _skipQueue;
+    string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "";
+    bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts, _showLook;
     int _currency;
 
-    public RewardEditorDialog(ShowHost host, Reward? reward, IShellServices ui)
+    public RewardEditorDialog(ShowHost host, Reward? reward, IShellServices ui, IReadOnlyList<string>? groups = null)
         : base(reward?.Icon ?? "star", reward?.Color, host.Icons, host.Iconify, ui)
     {
+        Groups = groups ?? host.Rewards.Rewards.Select(r => r.Group?.Trim() ?? "").Where(g => g.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
         _host = host;
         _isNew = reward is null;
         _original = reward?.Copy() ?? new Reward();
@@ -318,6 +517,11 @@ public sealed class RewardEditorDialog : IconColorDialog
         _name = r.Name;
         _prompt = r.Prompt ?? "";
         _enabled = r.Enabled;
+        _paused = r.Paused;
+        _group = r.Group ?? "";
+        _keepCount = r.KeepCount;
+        _keepViewerCounts = r.KeepViewerCounts;
+        _showLook = _isNew;
         _onTwitch = _isNew ? host.Rewards.Twitch.Api is not null : r.OnTwitch;
         _withPoints = _isNew || r.WithPoints;
         _twitchCost = (r.TwitchCost ?? 500).ToString();
@@ -335,15 +539,30 @@ public sealed class RewardEditorDialog : IconColorDialog
 
     public override string Title => _isNew ? "New reward" : "Edit reward";
     public override string OkText => _isNew ? "Add reward" : "Save";
-    public override double Width => 600;
+    public override double Width => 640;
 
     /// <summary>The reward as saved, once Save worked.</summary>
     public Reward? Saved { get; private set; }
 
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(ChatExample)); } }
-    public string Prompt { get => _prompt; set => Set(ref _prompt, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(ChatExample)); Raise(nameof(NameCount)); Raise(nameof(NameTooLong)); } } }
+    public string Prompt { get => _prompt; set { if (Set(ref _prompt, value)) { Raise(nameof(PromptCount)); Raise(nameof(PromptTooLong)); } } }
+    /// <summary>Like 22/45: Twitch's limit on a reward name.</summary>
+    public string NameCount => $"{_name.Trim().Length}/{RewardService.TwitchNameLimit}";
+    public bool NameTooLong => _onTwitch && _name.Trim().Length > RewardService.TwitchNameLimit;
+    public string PromptCount => $"{_prompt.Length}/{RewardService.TwitchPromptLimit}";
+    public bool PromptTooLong => _onTwitch && _prompt.Length > RewardService.TwitchPromptLimit;
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
-    public bool OnTwitch { get => _onTwitch; set => Set(ref _onTwitch, value); }
+    public bool Paused { get => _paused; set => Set(ref _paused, value); }
+    /// <summary>The group it sits in on the Rewards page. Type a new name to start a group.</summary>
+    public string Group { get => _group; set => Set(ref _group, value ?? ""); }
+    public IReadOnlyList<string> Groups { get; }
+    public bool KeepCount { get => _keepCount; set => Set(ref _keepCount, value); }
+    public bool KeepViewerCounts { get => _keepViewerCounts; set => Set(ref _keepViewerCounts, value); }
+    /// <summary>The Icon and color section is open. New rewards start with it open.</summary>
+    public bool ShowLook { get => _showLook; set => Set(ref _showLook, value); }
+    public RelayCommand ToggleLook => _toggleLook ??= new RelayCommand(() => ShowLook = !ShowLook);
+    RelayCommand? _toggleLook;
+    public bool OnTwitch { get => _onTwitch; set { if (Set(ref _onTwitch, value)) { Raise(nameof(NameTooLong)); Raise(nameof(PromptTooLong)); } } }
     public bool WithPoints { get => _withPoints; set { if (Set(ref _withPoints, value)) Raise(nameof(ChatExample)); } }
     public string TwitchCost { get => _twitchCost; set => Set(ref _twitchCost, value); }
     public string PointsCost { get => _pointsCost; set => Set(ref _pointsCost, value); }
@@ -401,6 +620,10 @@ public sealed class RewardEditorDialog : IconColorDialog
             r.Name = Name;
             r.Prompt = Prompt;
             r.Enabled = Enabled;
+            r.Paused = Paused;
+            r.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
+            r.KeepCount = KeepCount;
+            r.KeepViewerCounts = KeepViewerCounts;
             r.TwitchCost = twitch;
             r.PointsCost = points;
             r.Currency = WithPoints && Currencies.Count > 0 ? Currencies[Math.Clamp(CurrencyIndex, 0, Currencies.Count - 1)].Id : null;

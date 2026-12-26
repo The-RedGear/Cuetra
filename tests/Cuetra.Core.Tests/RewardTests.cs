@@ -134,6 +134,36 @@ public class RewardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Counters_count_each_redemption_and_only_kept_ones_survive_a_new_stream()
+    {
+        var hat = await Saved(new Reward { Name = "Hat", PointsCost = 1, Currency = "gears", KeepCount = true });
+        var nap = await Saved(new Reward { Name = "Nap", PointsCost = 1, Currency = "gears" });
+        _host.Runtime.Load(new[] { OnReward("count", null, Make.Step("chat.send", ("text", "%rewardName% %rewardCounter% %rewardViewerCounter%"))) });
+        Give("ana", 10); Give("bob", 10);
+
+        await Chat("ana", "!redeem hat");
+        await Until(() => Said(_twitch).Contains("Hat 1 1"));
+        await Chat("ana", "!redeem hat");
+        await Until(() => Said(_twitch).Contains("Hat 2 2"));
+        await Chat("bob", "!redeem hat");
+        await Chat("bob", "!redeem nap");
+        await Until(() => Said(_twitch).Contains("Hat 3 1") && Said(_twitch).Contains("Nap 1 1"));
+
+        Rewards.ResetStream();
+        Assert.Equal(3, Rewards.Counts(hat.Id).Count);              // kept between streams
+        Assert.Equal(0, Rewards.Counts(hat.Id, "twitch:id-ana").Viewer); // viewer counts were not kept
+        Assert.Equal(0, Rewards.Counts(nap.Id).Count);
+
+        // Counts are saved with the rewards.
+        await _host.DisposeAsync();
+        Start();
+        Assert.Equal(3, Rewards.Counts(hat.Id).Count);
+
+        Rewards.ResetCounts(hat.Id);
+        Assert.Equal(0, Rewards.Counts(hat.Id).Count);
+    }
+
+    [Fact]
     public async Task Text_after_the_name_is_the_input_and_the_longest_name_wins()
     {
         await Saved(new Reward { Name = "Song", PointsCost = 10, Currency = "gears" });
@@ -521,6 +551,89 @@ public class RewardTests : IAsyncLifetime
     }
 
     // ------------------------------------------------------------------ the page
+
+    [Fact]
+    public async Task Rewards_sit_in_groups_with_switches_and_the_editor_saves_paused_group_and_counters()
+    {
+        var ui = new PresentationTests.FakeShell();
+        var page = new RewardsPage(_host, ui);
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears" });
+        await Saved(new Reward { Name = "Hat", PointsCost = 5, Currency = "gears", Group = "Fun" });
+        await Saved(new Reward { Name = "Spin", PointsCost = 5, Currency = "gears", Group = "fun " });
+        await Until(() => page.Rewards.Count == 3);
+
+        // Groups first (names match without case or spaces), then No group.
+        var rows = page.Rows;
+        var fun = Assert.IsType<RewardGroupRow>(rows[0]);
+        Assert.Equal(("Fun", "2 rewards", "all on"), (fun.Name, fun.CountText, fun.LiveText));
+        Assert.Equal(new[] { "Hat", "Spin" }, rows.Skip(1).Take(2).Cast<RewardRow>().Select(r => r.Name));
+        Assert.Equal("No group", Assert.IsType<RewardGroupRow>(rows[3]).Name);
+        Assert.Equal(new[] { "Fun", "fun" }.Take(1), page.Groups);
+
+        // Folding hides the group's rewards; the group's menu pauses all of them.
+        fun.Toggle.Execute(null);
+        Assert.Equal(3, page.Rows.Count);
+        fun.BuildMenu().Single(m => m.Header == "Pause all").Command!.Execute(null);
+        await Until(() => Rewards.Rewards.Where(r => r.Group is not null).All(r => r.Paused));
+        Assert.Contains("Fun: 2 rewards paused.", page.Note);
+        Assert.False(Rewards.Find("Hydrate")!.Paused);
+
+        // The row's switches.
+        var hydrate = page.Rewards.Single(r => r.Name == "Hydrate");
+        hydrate.IsOn = false;
+        await Until(() => !Rewards.Find("Hydrate")!.Enabled);
+        Assert.True(page.Rewards.Single(r => r.Name == "Hydrate").IsOff);
+
+        // The editor: paused, a new group, counters kept, and Twitch's length limits shown.
+        ui.Answers.Enqueue(d =>
+        {
+            var e = Assert.IsType<RewardEditorDialog>(d);
+            Assert.Equal("Fun", Assert.Single(e.Groups));
+            Assert.Equal("7/45", e.NameCount);
+            e.OnTwitch = true;
+            e.Name = new string('x', 46);
+            Assert.True(e.NameTooLong);
+            e.Ok.Execute(null);
+            Assert.Contains("Twitch allows 45 characters", e.Error);
+            e.Name = "Hydrate";
+            e.OnTwitch = false;
+            e.Paused = true;
+            e.Group = " Drinks ";
+            e.KeepCount = true;
+            e.Ok.Execute(null);
+            Assert.True(e.Accepted, e.Error);
+        });
+        page.Rewards.Single(r => r.Name == "Hydrate").Edit.Execute(null);
+        var saved = Rewards.Find("Hydrate")!;
+        Assert.Equal((true, "Drinks", true, false), (saved.Paused, saved.Group, saved.KeepCount, saved.KeepViewerCounts));
+        await Until(() => page.Groups.Contains("Drinks"));
+
+        // A new reward from a group's menu starts in that group.
+        ui.Answers.Enqueue(d => Assert.Equal("Drinks", Assert.IsType<RewardEditorDialog>(d).Group));
+        page.Rows.OfType<RewardGroupRow>().Single(g => g.Name == "Drinks").BuildMenu().Single(m => m.Header.StartsWith("New reward")).Command!.Execute(null);
+    }
+
+    [Fact]
+    public async Task Redemptions_lists_the_queue_then_what_happened_lately()
+    {
+        var page = new RewardsPage(_host, new PresentationTests.FakeShell());
+        var redemptions = new RedemptionsPage(page);
+        Assert.True(redemptions.HasNothing);
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears" });
+        await Saved(new Reward { Name = "Quick", PointsCost = 5, Currency = "gears", SkipQueue = true });
+        Give("ana", 100);
+
+        await Chat("ana", "!redeem hydrate");
+        await Chat("ana", "!redeem quick");
+        await Until(() => redemptions.HasWaiting && redemptions.HasRecent);
+
+        Assert.Equal("ana: Hydrate", Assert.Single(redemptions.Waiting).Title);
+        var quick = Assert.Single(redemptions.Recent);
+        Assert.Equal(("ana: Quick", "Done", false), (quick.Title, quick.StatusText, quick.IsWaiting));
+        redemptions.Waiting[0].Refund.Execute(null);
+        await Until(() => !redemptions.HasWaiting && redemptions.Recent.Count == 2);
+        Assert.Equal("Refunded", redemptions.Recent.Single(r => r.Title == "ana: Hydrate").StatusText);
+    }
 
     [Fact]
     public async Task The_Rewards_page_adds_a_reward_for_both_kinds_of_points_and_works_the_queue()

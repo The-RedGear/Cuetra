@@ -175,7 +175,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
-| `reward` | `rewards.redeemed` triggers: the reward's id from Viewers > Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
+| `reward` | `rewards.redeemed` triggers: the reward's id from Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
 | `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
@@ -232,7 +232,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `subathon.add` | `amount` (like `5m` or `-10m`), `reason` (shown in the recent list), `happy` (default false: on, happy hour multiplies it). The cap applies | `%subathonAdded%` (seconds, after the cap) and the subathon variables |
 | `subathon.end` | Ends it now; Subathon ended fires | the subathon variables |
 | `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
-| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Triggers > Timers, Edit on its row) | the subathon variables |
+| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Timers, Edit on its row) | the subathon variables |
 | `subathon.get` | Reads it | `%subathonId%`, `%subathonName%`, `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
@@ -420,7 +420,7 @@ A global or viewer variable that was never set is empty, not an error. Names use
 
 ## Timers
 
-Make timers on Triggers > Timers with New timer. They are saved in `UserData/Timers/timers.json`, each with an optional `group` and `folder` inside it, an icon and a color.
+Make timers on the Timers page with New timer. They are saved in `UserData/Timers/timers.json`, each with an optional `group` and `folder` inside it, an icon and a color.
 
 - **Countdown**: fires a `timer` trigger when it reaches zero. With Repeat on it starts over by itself.
 - **Stopwatch**: counts up until you pause or reset it.
@@ -465,7 +465,7 @@ A turned-away run shows in Run History as cancelled with the reason. Activity wr
 
 ## Rewards
 
-Viewers > Rewards keeps one list of rewards in `UserData/Rewards/rewards.json`. Each reward can be redeemed two ways, or both:
+Rewards keeps one list of rewards in `UserData/Rewards/rewards.json`. Each reward can be redeemed two ways, or both:
 
 - **Twitch Channel Points**: Cuetra makes the reward on your Twitch channel and keeps it up to date (name, description, price, color, cooldown, limits, paused, on or off). It needs the streamer signed in on Connections > Twitch with the `channel:manage:redemptions` permission (sign in again once if you signed in before rewards existed), and a channel with Affiliate or Partner. Saved while Twitch is not connected, it is added the next time you connect or press Sync with Twitch.
 - **Cuetra points, from chat**: viewers type `!redeem` and the reward's name, plus text if the reward asks for it, in any chat Cuetra is connected to (Twitch, YouTube or Kick). `!rewards` lists the rewards and prices. Both words can be changed on the page. Cuetra answers in that chat and takes the points from the currency you picked.

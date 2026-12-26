@@ -52,7 +52,7 @@ public sealed class SubathonRule : ObservableObject
 }
 
 /// <summary>
-/// One subathon's window, opened from its row on Triggers > Timers: the countdown with its buttons,
+/// One subathon's window, opened from its row on Timers: the countdown with its buttons,
 /// what adds time, happy hour, where to show it, and what added time recently.
 /// </summary>
 public sealed class SubathonViewModel : PageViewModel, IPageMenu

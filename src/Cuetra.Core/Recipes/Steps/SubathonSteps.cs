@@ -126,7 +126,7 @@ public static class SubathonSteps
         static void Need(Subathon sub, string id, string title)
         {
             if (sub.Timer(id) is not { State: TimerState.Running or TimerState.Paused } )
-                throw new StepException($"{title}: {sub.Timer(id)?.Name ?? id} is not running. Start it first with Start subathon or on Triggers > Timers.");
+                throw new StepException($"{title}: {sub.Timer(id)?.Name ?? id} is not running. Start it first with Start subathon or on the Timers page.");
         }
 
         static void Do(RunContext ctx, string what, Action act)

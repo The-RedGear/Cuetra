@@ -255,7 +255,7 @@ public class WatchTimeTests : IAsyncLifetime
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = (Presentation.WatchTimeViewModel)shell.Nav.Single(n => n.Title == "Viewers").Children.Single(c => c.Title == "Watch time").Page!;
+            var page = (Presentation.WatchTimeViewModel)shell.Find("Watch time").Page!;
             Assert.StartsWith("Paused", page.Status);
             Assert.True(page.IsEmpty);
 

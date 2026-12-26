@@ -129,7 +129,7 @@ public sealed class Subathon : IDisposable
         if (string.IsNullOrWhiteSpace(which) || which.Trim() == "*")
         {
             if (all.Count == 1) return all[0].Id;
-            if (all.Count == 0) throw new InvalidOperationException("There is no subathon yet. Make one on Triggers > Timers with New timer > Subathon.");
+            if (all.Count == 0) throw new InvalidOperationException("There is no subathon yet. Make one on the Timers page with New timer > Subathon.");
             throw new InvalidOperationException($"There are {all.Count} subathons ({string.Join(", ", all.Select(t => t.Name))}). Pick which one in the step.");
         }
         var id = _timers.Find(which.Trim());
@@ -510,7 +510,7 @@ public sealed class Subathon : IDisposable
                 var s = Copy(old ?? new());
                 if (sub is null) _timers.Upsert(new TimerDefinition { Id = TimerId, Name = "Subathon", Mode = TimerMode.Subathon, DurationSeconds = Math.Max(s.StartSeconds, 60), Subathon = s });
                 else _timers.Update(TimerId, d => { d.Mode = TimerMode.Subathon; d.Subathon = s; d.DurationSeconds = Math.Max(s.StartSeconds, 60); d.Repeat = false; });
-                _activity.Info("subathon", "Your subathon is now a Subathon timer on Triggers > Timers, with its rules. Make more with New timer > Subathon.");
+                _activity.Info("subathon", "Your subathon is now a Subathon timer on the Timers page, with its rules. Make more with New timer > Subathon.");
             }
             if (_timers.Get(HypeTimerId) is { Mode: TimerMode.Countdown })
             {
@@ -526,7 +526,7 @@ public sealed class Subathon : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            _activity.Error("subathon", $"Could not move your subathon onto Triggers > Timers: {ex.Message}");
+            _activity.Error("subathon", $"Could not move your subathon onto the Timers page: {ex.Message}");
         }
     }
 

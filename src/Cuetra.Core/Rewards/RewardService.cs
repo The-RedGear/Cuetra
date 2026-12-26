@@ -16,6 +16,8 @@ public sealed class RewardsFile
     public string ListCommand { get; set; } = "rewards";
     /// <summary>When this stream started, for the per-stream limits. Set when Twitch says you went live, or by Reset counts.</summary>
     public DateTimeOffset? StreamStarted { get; set; }
+    /// <summary>Each reward's counts, by reward id.</summary>
+    public Dictionary<string, RewardCount> Counts { get; set; } = new();
 }
 
 /// <summary>
@@ -177,6 +179,7 @@ public sealed class RewardService : IDisposable
             gone = _file.Rewards.FirstOrDefault(r => r.Id == rewardId);
             if (gone is null) return null;
             _file.Rewards.Remove(gone);
+            _file.Counts.Remove(gone.Id);
             _twitchProblems.Remove(rewardId);
             SaveRewards();
         }
@@ -216,12 +219,61 @@ public sealed class RewardService : IDisposable
         Raise();
     }
 
-    /// <summary>Starts the per-stream counts over, as if you just went live.</summary>
+    /// <summary>Starts the per-stream counts over, as if you just went live. Counts a reward keeps between streams stay.</summary>
     public void ResetStream()
     {
-        lock (_gate) { _file.StreamStarted = _time.GetUtcNow(); SaveRewards(); }
+        lock (_gate)
+        {
+            _file.StreamStarted = _time.GetUtcNow();
+            foreach (var (id, count) in _file.Counts)
+            {
+                count.Since = null;
+                var r = _file.Rewards.FirstOrDefault(x => x.Id == id);
+                if (r is null || !r.KeepCount) count.Count = 0;
+                if (r is null || !r.KeepViewerCounts) count.Viewers.Clear();
+            }
+            SaveRewards();
+        }
         _activity.Info("rewards", "Reward counts start over: per-stream limits count from now.");
         Raise();
+    }
+
+    /// <summary>One reward's count and every viewer's count for it start at 0, and its per-stream limits count from now.</summary>
+    public void ResetCounts(string rewardId)
+    {
+        string name;
+        lock (_gate)
+        {
+            var r = _file.Rewards.FirstOrDefault(x => x.Id == rewardId) ?? throw new RewardException("That reward is gone.");
+            name = r.Name;
+            _file.Counts[rewardId] = new RewardCount { Since = _time.GetUtcNow() };
+            SaveRewards();
+        }
+        _activity.Info("rewards", $"{name}: its counts start over.");
+        Raise();
+    }
+
+    /// <summary>A reward's count, and one viewer's count for it ("platform:userId"), or 0.</summary>
+    public (long Count, long Viewer) Counts(string rewardId, string? viewer = null)
+    {
+        lock (_gate)
+            return _file.Counts.TryGetValue(rewardId, out var c) ? (c.Count, viewer is not null ? c.Viewers.GetValueOrDefault(viewer) : 0) : (0, 0);
+    }
+
+    /// <summary>Counts one more redemption. Returns the new counts. Simulated ones are shown as one more but not saved.</summary>
+    (long Count, long Viewer) Bump(Reward reward, Redemption r)
+    {
+        var viewer = $"{r.Platform}:{r.UserId}";
+        lock (_gate)
+        {
+            var c = _file.Counts.TryGetValue(reward.Id, out var have) ? have : new RewardCount();
+            if (r.Simulated) return (c.Count + 1, c.Viewers.GetValueOrDefault(viewer) + 1);
+            c.Count++;
+            c.Viewers[viewer] = c.Viewers.GetValueOrDefault(viewer) + 1;
+            _file.Counts[reward.Id] = c;
+            SaveRewards();
+            return (c.Count, c.Viewers[viewer]);
+        }
     }
 
     // ------------------------------------------------------------------ Twitch
@@ -567,6 +619,7 @@ public sealed class RewardService : IDisposable
     IEnumerable<Redemption> ThisStream(string rewardId)
     {
         var since = _file.StreamStarted ?? DateTimeOffset.MinValue;
+        if (_file.Counts.TryGetValue(rewardId, out var own) && own.Since is { } mine && mine > since) since = mine;
         return _redemptions.Where(x => x.RewardId == rewardId && x.Status != RedemptionStatus.Refunded && !x.Simulated && x.At >= since);
     }
 
@@ -617,6 +670,12 @@ public sealed class RewardService : IDisposable
             ["currency"] = r.Currency ?? "", ["redemptionStatus"] = r.Status.ToString().ToLowerInvariant(), ["platform"] = r.Platform,
             ["twitchRedemptionId"] = r.TwitchRedemptionId ?? "", ["twitchRewardId"] = r.TwitchRewardId ?? "",
         };
+        if (reward is not null)
+        {
+            var (count, viewer) = Bump(reward, r);
+            data["rewardCounter"] = count;
+            data["rewardViewerCounter"] = viewer;
+        }
         return _bus.PublishAsync(new ShowEvent
         {
             Source = Source, Type = RedeemedType, Actor = from.Actor, Channel = from.Channel, Text = r.Input, Data = data,

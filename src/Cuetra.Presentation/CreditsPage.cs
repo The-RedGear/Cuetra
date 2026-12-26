@@ -11,7 +11,7 @@ public sealed record CreditSectionRow(string Title, string CountText, IReadOnlyL
 }
 
 /// <summary>
-/// Viewers > Credits: everyone who showed up this stream, by section, the browser source address
+/// Overlays > Credits: everyone who showed up this stream, by section, the browser source address
 /// for rolling credits, Roll now, Reset, and the two switches.
 /// </summary>
 public sealed class CreditsPage : PageViewModel, IPageMenu

@@ -160,6 +160,7 @@ sealed class RewardInfoStep(RewardService? rewards) : IStepHandler
         ctx.Vars["rewardMaxPerStream"] = r.MaxPerStream;
         ctx.Vars["rewardMaxPerViewer"] = r.MaxPerViewer;
         ctx.Vars["rewardRedeemed"] = service.CountThisStream(r.Id);
+        ctx.Vars["rewardCounter"] = service.Counts(r.Id).Count;
         ctx.Vars["rewardAsksForText"] = r.AsksForText;
         return Task.FromResult(StepOutcome.Continue);
     }
@@ -211,7 +212,13 @@ sealed class RewardCountsStep(RewardService? rewards) : IStepHandler
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var service = RewardSteps.Need(rewards, "Start reward counts over");
-        if (ctx.Simulated) ToolSteps.Say(ctx, "Would start every reward's per-stream count over (simulated: nothing changed).");
+        if (ctx.OptionalArg(step, "reward") is { Length: > 0 } named && named.Trim().Length > 0)
+        {
+            var r = RewardSteps.Find(service, step, ctx, "Start reward counts over");
+            if (ctx.Simulated) ToolSteps.Say(ctx, $"Would start {r.Name}'s counts over (simulated: nothing changed).");
+            else service.ResetCounts(r.Id);
+        }
+        else if (ctx.Simulated) ToolSteps.Say(ctx, "Would start every reward's per-stream count over (simulated: nothing changed).");
         else service.ResetStream();
         return Task.FromResult(StepOutcome.Continue);
     }

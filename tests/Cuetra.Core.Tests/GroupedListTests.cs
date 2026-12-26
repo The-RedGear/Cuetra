@@ -151,7 +151,7 @@ public class GroupedListTests
         {
             session.Host.Store.SaveQueues(new[] { new Recipes.QueueDefinition { Name = "alerts", Blocking = true, MaxRunning = 2 } });
             session.Host.ReloadRecipes();
-            var page = (QueuesViewModel)shell.Nav.Single(n => n.Title == "Triggers").Children.Single(c => c.Title == "Queues").Page!;
+            var page = (QueuesViewModel)shell.Find("Queues").Page!;
             await PresentationTests.Until(() => page.Items.Any(q => q.Name == "alerts"));
 
             ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Shows"; dlg.Ok.Execute(null); });
