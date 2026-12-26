@@ -86,6 +86,8 @@ public abstract class PageViewModel : ObservableObject
 {
     public abstract string Title { get; }
     public virtual string? Subtitle => null;
+    /// <summary>What the ? next to the page title teaches.</summary>
+    public virtual HelpTopic? Help => HelpTopics.For(this);
     public virtual void OnShown() { }
 }
 

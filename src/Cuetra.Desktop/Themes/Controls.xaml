@@ -4,6 +4,8 @@
                     xmlns:local="clr-namespace:Cuetra.Desktop">
 
     <local:RowKindConverter x:Key="RowKind" />
+    <local:NotConverter x:Key="HelpNot" />
+    <local:NullToCollapsedConverter x:Key="NullToCollapsedLocal" />
 
     <!-- Poppins ships inside the app (Assets/Fonts, SIL Open Font License), so it looks the same on every PC. -->
     <FontFamily x:Key="UiFont">/Cuetra;component/Assets/Fonts/#Poppins</FontFamily>
@@ -250,6 +252,56 @@
     </Style>
 
     <!-- Small square icon button for table rows. Content is a glyph string. -->
+    <!-- The ? that teaches: a small round button that opens a card. Tag is a short answer; Content
+         (a HelpTopic) is the full how-to under a page title. -->
+    <Style x:Key="HelpButton" TargetType="ToggleButton">
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="How this works" />
+        <Setter Property="AutomationProperties.Name" Value="Help: how this works" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                        <Border x:Name="Bd" CornerRadius="11" BorderThickness="1.5" BorderBrush="{DynamicResource MutedBrush}" Background="Transparent"
+                                IsHitTestVisible="{Binding IsOpen, ElementName=Pop, Converter={StaticResource HelpNot}}">
+                            <TextBlock x:Name="Mark" Text="?" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                        </Border>
+                        <Popup x:Name="Pop" IsOpen="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" StaysOpen="False"
+                               Placement="Bottom" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Focusable="False">
+                            <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
+                                    Padding="16,14" MaxWidth="380" Margin="0,0,10,10">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" Color="{DynamicResource ShadowColor}" />
+                                </Border.Effect>
+                                <StackPanel>
+                                    <TextBlock Text="{TemplateBinding Tag}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextBrush}" LineHeight="19"
+                                               Visibility="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource NullToCollapsedLocal}}" />
+                                    <ContentPresenter Content="{TemplateBinding Content}" />
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+                            <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
         <!-- An icon has no words, so screen readers say the tooltip instead -->
         <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
@@ -1096,7 +1148,7 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FolderRowBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Converter={StaticResource RowKind}}" Value="category">
-                                        <Setter TargetName="Root" Property="Margin" Value="0,14,0,4" />
+                                        <Setter TargetName="Root" Property="Margin" Value="0,7,0,4" />
                                         <Setter TargetName="Bd" Property="BorderThickness" Value="0" />
                                         <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
