@@ -1094,7 +1094,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));
         foreach (var f in Fields.Where(f => f.Spec.Browse is not null && ui is not null))
             f.Picker = f.Spec.Browse == "folder" ? () => ui!.PickFolder("Pick a folder of sounds")
-                : () => ui!.PickOpenFile("Pick a sound", "Sounds|*.wav;*.mp3;*.flac;*.m4a;*.wma|All files|*.*");
+                : () => ui!.PickOpenFile("Pick a sound", "Sounds|*.wav;*.mp3;*.flac;*.ogg;*.m4a;*.wma|All files|*.*");
         if (Fields.FirstOrDefault(f => f.Spec.Browse == "folder") is { } folder)
         {
             var sub = Fields.FirstOrDefault(f => f.Spec.Name == "subfolders");

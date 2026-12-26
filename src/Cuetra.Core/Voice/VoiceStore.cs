@@ -189,7 +189,7 @@ public sealed class VoiceStore
         if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
         if (s.Files.FirstOrDefault(f => !f.Folder && !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
-            return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, M4A or WMA.";
+            return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, OGG, M4A or WMA.";
         if (s.Files.FirstOrDefault(f => f.Folder && !SoundFolders.IsLocalPath(f.Path)) is { } far)
             return $"{far.Name}: use a folder on this PC, like C:\\Sounds\\Hype.";
         if (s.Files.FirstOrDefault(f => f.Folder && !SoundFile.Orders.Contains(f.Order)) is { } mixed) return $"{mixed.Name}: pick shuffle, random or in order.";

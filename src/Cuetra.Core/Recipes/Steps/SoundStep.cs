@@ -27,7 +27,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. Fires Sound played. Sets %soundName%, %soundFile% (the file name) and %soundPath%, and %speechId% when it waits in the queue.", [
             new("source", "Play", ArgKind.Choice, Default: YourSound, Choices: Sources) { Segmented = true },
             new("sound", "Sound", ArgKind.Sound, Help: "From Voice > Sounds.") { ShownWhen = "source=" + YourSound },
-            new("path", "File", ArgKind.Text, Help: "WAV, MP3, FLAC, M4A or WMA on this PC.") { ShownWhen = "source=" + AFile, Browse = "file" },
+            new("path", "File", ArgKind.Text, Help: "WAV, MP3, FLAC, OGG, M4A or WMA on this PC.") { ShownWhen = "source=" + AFile, Browse = "file" },
             new("folder", "Folder", ArgKind.Text, Help: "A folder on this PC. It is read again each time it plays.") { ShownWhen = "source=" + AFolder, Browse = "folder" },
             new("order", "Pick", ArgKind.Choice, Default: "shuffle", Choices: SoundFile.Orders) { Segmented = true, ShownWhen = "source=" + AFolder },
             new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false") { ShownWhen = "source=" + AFolder },
@@ -77,8 +77,8 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         return changed;
     }
 
-    /// <summary>Keyword sounds play through Windows Media: a fixed local WAV, MP3, WMA or M4A, no variables.</summary>
-    static readonly string[] MediaAudio = [".wav", ".mp3", ".wma", ".m4a"];
+    /// <summary>Keyword sounds play through Windows Media (OGG is turned into WAV first): a fixed local file, no variables.</summary>
+    static readonly string[] MediaAudio = [".wav", ".mp3", ".ogg", ".wma", ".m4a"];
     public static bool IsKeywordSoundFile(string path) =>
         SoundFolders.IsLocalPath(path) && path.Length >= 4 && MediaAudio.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -109,7 +109,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             var path = step.Arg("path")?.Trim() ?? "";
             if (path.Length == 0) yield return $"{title}: pick a sound file.";
             else if (!HasVar(path) && (!SoundFolders.IsLocalPath(path) || !VoiceSound.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
-                yield return $"{title}: use a WAV, MP3, FLAC, M4A or WMA file on this PC, like C:\\Sounds\\alert.wav.";
+                yield return $"{title}: use a WAV, MP3, FLAC, OGG, M4A or WMA file on this PC, like C:\\Sounds\\alert.wav.";
         }
         if (source == AFolder)
         {
@@ -193,7 +193,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             case AFile:
                 var file = LocalPath(ctx.RequireArg(step, "path").Trim().Trim('"'), "file");
                 if (!VoiceSound.Extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
-                    throw new StepException($"{title}: {Path.GetFileName(file)} is not a sound. Use WAV, MP3, FLAC, M4A or WMA.");
+                    throw new StepException($"{title}: {Path.GetFileName(file)} is not a sound. Use WAV, MP3, FLAC, OGG, M4A or WMA.");
                 if (!File.Exists(file)) throw new StepException($"{title}: cannot find {file}. It was moved or deleted.");
                 sound = new VoiceSound { Name = Path.GetFileNameWithoutExtension(file), Files = [file], Volume = volume };
                 break;

@@ -1310,7 +1310,7 @@ public sealed class SoundEditorDialog : DialogViewModel
 
     void DoAddFile()
     {
-        if (_ui.PickOpenFile("Pick a sound", "Sounds (*.wav;*.mp3;*.flac;*.m4a;*.wma)|*.wav;*.mp3;*.flac;*.m4a;*.wma") is not { } path) return;
+        if (_ui.PickOpenFile("Pick a sound", "Sounds (*.wav;*.mp3;*.flac;*.ogg;*.m4a;*.wma)|*.wav;*.mp3;*.flac;*.ogg;*.m4a;*.wma") is not { } path) return;
         if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(new SoundFileRow(new SoundFile { Path = path }));
         if (_name.Trim().Length == 0) Name = Path.GetFileNameWithoutExtension(path);
         Raise(nameof(HasFiles));

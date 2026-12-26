@@ -68,7 +68,7 @@ public sealed class VoiceSound
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
     /// <summary>What goes in the brackets, like boom for [boom].</summary>
     public string Name { get; set; } = "";
-    /// <summary>WAV, MP3, FLAC, M4A or WMA files. One that is on is picked at random, by weight, each time.</summary>
+    /// <summary>WAV, MP3, FLAC, OGG, M4A or WMA files. One that is on is picked at random, by weight, each time.</summary>
     [System.Text.Json.Serialization.JsonConverter(typeof(SoundFileListConverter))]
     public List<SoundFile> Files { get; set; } = new();
     /// <summary>0 to 100, for every file, on top of each file's own.</summary>
@@ -85,7 +85,7 @@ public sealed class VoiceSound
     /// <summary>Words that play this sound in their place in anything read aloud, without a spam rule.</summary>
     public List<string> CensorWords { get; set; } = new();
 
-    public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".m4a", ".wma"];
+    public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".wma"];
     public const long MaxFileBytes = 64L * 1024 * 1024;
     public static readonly TimeSpan MaxLength = TimeSpan.FromMinutes(5);
     public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.Select(f => f.Copy()).ToList(); c.CensorWords = CensorWords.ToList(); return c; }

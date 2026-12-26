@@ -1040,7 +1040,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     // ---- Sound effects
 
-    /// <summary>Turns compressed sound files (MP3, FLAC) into audio. The desktop app sets it.</summary>
+    /// <summary>Turns compressed sound files (MP3, FLAC, Ogg Opus) into audio. The desktop app sets it.</summary>
     public IAudioDecoder? Decoder { get; set; }
     /// <summary>Shared by folders in sounds and the Play sound step, so one folder keeps one shuffle.</summary>
     public SoundFolders Folders { get; } = new();

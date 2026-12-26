@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -8,8 +9,30 @@ internal sealed class DesktopSound(Dispatcher dispatcher, Action<string> report)
     Action? stop;
     public void Stop() => stop?.Invoke();
 
-    public Task ExecuteAsync(string? path, int volume, bool wait, CancellationToken token) =>
-        dispatcher.InvokeAsync(() => Start(path, volume, wait, token), DispatcherPriority.Normal, token).Task.Unwrap();
+    public async Task ExecuteAsync(string? path, int volume, bool wait, CancellationToken token)
+    {
+        // Windows Media cannot read Ogg by itself, so an .ogg is turned into a WAV first, off the UI thread.
+        if (path is not null && path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
+            path = await Task.Run(() => OggAsWav(path), token).ConfigureAwait(false);
+        await dispatcher.InvokeAsync(() => Start(path, volume, wait, token), DispatcherPriority.Normal, token).Task.Unwrap().ConfigureAwait(false);
+    }
+
+    /// <summary>The .ogg as a WAV in Windows' temp folder, made once per file and change time.</summary>
+    internal static string OggAsWav(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new InvalidOperationException($"Cannot play {path}: the file is not there.");
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{info.FullName}|{info.LastWriteTimeUtc.Ticks}|{info.Length}")))[..20];
+        var folder = Path.Combine(Path.GetTempPath(), "Cuetra", "ogg");
+        var wav = Path.Combine(folder, id + ".wav");
+        if (File.Exists(wav)) return wav;
+        Directory.CreateDirectory(folder);
+        var audio = Core.Voice.AudioFormats.Read(File.ReadAllBytes(path), null, $"the sound {info.Name}");
+        var part = wav + ".part";
+        File.WriteAllBytes(part, audio.ToWav());   // a cache copy in temp, not a show file
+        File.Move(part, wav, overwrite: true);
+        return wav;
+    }
 
     Task Start(string? path, int volume, bool wait, CancellationToken token)
     {

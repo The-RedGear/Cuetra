@@ -16,4 +16,9 @@
     <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.py" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.py" />
     <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.js" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.js" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Ogg Vorbis sounds: Windows only reads .ogg with an optional Store add-on, so Cuetra decodes Vorbis itself.
+         NVorbis is pure managed code under the MIT license; the two small packages it asks for are already part of .NET 8. -->
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
 </Project>

@@ -32,7 +32,7 @@ public sealed class SoundFolders
         List<string> files;
         try { files = Files(folder, subfolders); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, $"Cannot read the folder {name}: {ex.Message}"); }
-        if (files.Count == 0) return (null, $"The folder {name} has no WAV, MP3, FLAC, M4A or WMA files.");
+        if (files.Count == 0) return (null, $"The folder {name} has no WAV, MP3, FLAC, OGG, M4A or WMA files.");
         lock (_gate)
         {
             switch (order)

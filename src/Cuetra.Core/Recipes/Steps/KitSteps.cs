@@ -432,7 +432,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
             var word = line[..at].Trim();
             var path = line[(at + 1)..].Trim().Trim('"');
             if (!SoundStep.IsKeywordSoundFile(path))
-                problems.Add($"Keyword sounds: the sound for \"{word}\" must be a fixed local file like C:\\Sounds\\bruh.mp3 (WAV, MP3, WMA or M4A).");
+                problems.Add($"Keyword sounds: the sound for \"{word}\" must be a fixed local file like C:\\Sounds\\bruh.mp3 (WAV, MP3, OGG, WMA or M4A).");
             else entries.Add((word, path));
         }
         return (entries, problems);

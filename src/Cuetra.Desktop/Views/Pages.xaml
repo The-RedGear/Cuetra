@@ -7355,7 +7355,7 @@
                 </DockPanel>
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" MinHeight="44" MaxHeight="220">
                     <Grid>
-                        <TextBlock Text="WAV, MP3 or FLAC files, or a folder of them." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
+                        <TextBlock Text="WAV, MP3, FLAC or OGG files, or a folder of them." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
                                    Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVisible}}" />
                         <DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="10,8,10,0" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisible}}">

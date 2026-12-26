@@ -139,7 +139,7 @@ public class SoundTests
         Directory.CreateDirectory(Path.Combine(s.Temp.Paths.Root, "Empty"));
         var (ok, log) = await s.Run(("source", "a folder"), ("folder", Path.Combine(s.Temp.Paths.Root, "Empty")), ("wait", "true"));
         Assert.True(ok, log);   // nothing to play is a warning and a Sound failed event, like in a message
-        Assert.Contains("has no WAV, MP3, FLAC, M4A or WMA files", log);
+        Assert.Contains("has no WAV, MP3, FLAC, OGG, M4A or WMA files", log);
         await Until(() => s.Events.Any(e => e.Type == SpeechQueue.SoundFailedType), "sound failed");
     }
 
