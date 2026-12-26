@@ -38,6 +38,7 @@ public static class CSharpWorker
         "TwitchPollCreate", "TwitchPollTerminate", "TwitchPollArchive",
         "TwitchPredictionCreate", "TwitchPredictionLock", "TwitchPredictionCancel", "TwitchPredictionResolve",
         "DiscordPostTextToWebhook",
+        "TtsSpeak",
     };
 
     public static string? Find()

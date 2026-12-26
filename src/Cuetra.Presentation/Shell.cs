@@ -211,6 +211,7 @@ public static class Glyphs
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
     public const string Ai = "\uE99A";        // robot
+    public const string Voice = "\uE8BD";     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
     public static string ForIcon(string? name) => (name ?? "").ToLowerInvariant() switch
@@ -365,11 +366,16 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens; Triggers is when: commands, timers (subathons and hype trains are timer types), and the queues that line runs up.
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode);
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
+        var voiceQueueNode = new NavNode("Queue", Glyphs.Queue, new VoiceQueuePage(session.Host, ui));
+        var voicesNode = new NavNode("Voices", Glyphs.Voice, new VoicesPage(session.Host, ui));
+        var voiceOutputNode = new NavNode("Output", Glyphs.Settings, new VoiceOutputPage(session.Host, ui));
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, voiceQueueNode.Page, voiceQueueNode, voicesNode, voiceOutputNode);
+        Player = new SpeechPlayer(session.Host, ui, () => Go(voiceQueueNode));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, creditsNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode, webhooksNode, webSocketNode);
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, ConnectionsPlace };
+        Nav = new[] { live, recipesPlace, triggersPlace, viewersPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         LiveNode = live;
         Twitch.OpenFirstWords = () => Go(firstWordsNode);
@@ -523,6 +529,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     }
 
     public HomeViewModel Home { get; }
+    /// <summary>The speech player docked above Activity.</summary>
+    public SpeechPlayer Player { get; }
     public LiveRoomViewModel Live { get; }
     readonly NavNode _recipesNode;
 

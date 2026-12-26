@@ -184,6 +184,35 @@ internal static class ScriptCalls
                 return null;
             }
 
+            case "tts.speak":
+            {
+                var queue = (ctx.Runtime.Steps.Find("tts.speak") as Steps.SpeechStep)?.Queue
+                    ?? throw new StepException("CPH.TtsSpeak: speech is not available here.");
+                var message = Text("message");
+                if (Flag("filter", false))
+                {
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak was asked to filter bad words, which Cuetra cannot do yet, so it was not read aloud. Pass false to read it as written.", ctx.RunId, simulated: ctx.Simulated);
+                    return 1;
+                }
+                if (ctx.Simulated)
+                {
+                    ctx.Activity.Info("voice", $"[simulated] would say: {Preview(message)}", ctx.RunId, simulated: true);
+                    return 0;
+                }
+                string? Var(string key) => ctx.Vars.TryGetValue(key, out var v) && v?.ToString() is { Length: > 0 } s ? s : null;
+                try
+                {
+                    var alias = Text("voice").Trim();
+                    queue.Speak(new Voice.SpeechAsk(message, alias.Length == 0 ? null : alias, Var("user") ?? Var("userName"), Var("platform"), $"CPH.TtsSpeak in {ctx.Recipe.Name}"));
+                    return 0;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak did not speak: {ex.Message}", ctx.RunId);
+                    return 1;
+                }
+            }
+
             case "discord.webhook":
             {
                 var hooks = (ctx.Runtime.Steps.Find("discord.send") as Steps.DiscordStep)?.Hooks

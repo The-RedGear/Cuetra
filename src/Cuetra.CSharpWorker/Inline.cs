@@ -459,6 +459,16 @@ public sealed class CphMethods
             ["url"] = webhookUrl ?? "", ["content"] = content ?? "", ["username"] = username, ["avatar"] = avatarUrl, ["tts"] = textToSpeech,
         })!;
 
+    // ------------------------------------------------------------------ Speech
+
+    /// <summary>
+    /// Reads a message aloud in the speech queue on the Voice page. voiceAlias is a voice's name
+    /// from Voice > Voices (empty uses the default voice). Returns 0 when queued, 1 when not (the
+    /// reason is in Activity). Cuetra has no bad word filter yet, so asking for one is refused.
+    /// </summary>
+    public int TtsSpeak(string voiceAlias, string message, bool badWordFilter = false) =>
+        (int)Call("tts.speak", new JsonObject { ["voice"] = voiceAlias ?? "", ["message"] = message ?? "", ["filter"] = badWordFilter })!;
+
     // ------------------------------------------------------------------ talking to Cuetra
 
     /// <summary>Asks Cuetra for something that gives an answer back, like a global variable.</summary>

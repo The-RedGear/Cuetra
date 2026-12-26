@@ -308,6 +308,7 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Border Grid.RowSpan="2" Background="{DynamicResource ContentBrush}" CornerRadius="8,0,0,0" />
 
@@ -353,8 +354,60 @@
 
                 <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
 
+                <!-- The speech player: who is speaking and what, the controls, how many wait. Hidden while nothing is said, waiting or paused. -->
+                <Border Grid.Row="2" DataContext="{Binding Player}" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,0,12,0"
+                        Visibility="{Binding Visible, Converter={StaticResource BoolToVisible}}">
+                    <Grid Height="52">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding OpenQueue}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Padding="4,2" ToolTip="Open Voice > Queue"
+                                AutomationProperties.Name="Open the speech queue">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="7" Margin="0,0,10,0" views:Tile.Color="{Binding Color}">
+                                    <views:IconView Icon="{Binding Image}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" MaxWidth="460">
+                                    <TextBlock Text="{Binding Who}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Text}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                            <Button Command="{Binding TogglePause}" Width="36" Height="36" Padding="0" ToolTip="{Binding PauseTip}" AutomationProperties.Name="Pause or resume speech">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}" />
+                                </Button.Style>
+                                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="&#xE769;" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Paused}" Value="True">
+                                                    <Setter Property="Text" Value="&#xE768;" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button>
+                            <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding PausingAfter}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                      Content="Pause after this" ToolTip="Let this message finish, then pause" AutomationProperties.Name="Pause after this" />
+                            <Button Style="{StaticResource IconButton}" Command="{Binding Skip}" Margin="6,0,0,0" ToolTip="Skip this message" AutomationProperties.Name="Skip">
+                                <TextBlock Text="&#xE893;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding WaitingText}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                            <Button Command="{Binding StopAll}" Content="Stop all" Padding="12,0" Height="32" ToolTip="Stop speaking and drop everything waiting" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
                 <!-- Activity drawer bar: always there. Closed, it shows the newest line. Ctrl+J opens it. -->
-                <Border Grid.Row="2" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">
+                <Border Grid.Row="3" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">
                     <!-- A grid: the filter tabs always get their whole names; the search takes what is left, up to 200. -->
                     <Grid Height="34">
                         <Grid.ColumnDefinitions>
@@ -404,7 +457,7 @@
                                           Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisible}}" />
                     </Grid>
                 </Border>
-                <Border Grid.Row="3" Height="240" Background="{DynamicResource ContentBrush}" Padding="14,8,14,10"
+                <Border Grid.Row="4" Height="240" Background="{DynamicResource ContentBrush}" Padding="14,8,14,10"
                         Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}">
                     <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Grid.IsSharedSizeScope="True" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"

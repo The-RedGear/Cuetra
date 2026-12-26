@@ -180,6 +180,7 @@ Paste a Streamer.bot script as it is. When the code declares `public class CPHIn
 | `TwitchPollCreate(title, choices, duration, pointsPerVote)`, `TwitchPollTerminate(id)`, `TwitchPollArchive(id)` | The Start poll and End poll steps. Terminate keeps the results on screen, Archive removes the poll |
 | `TwitchPredictionCreate(title, options, duration)` or `(title, first, second, duration)`, `TwitchPredictionLock(id)`, `TwitchPredictionCancel(id)`, `TwitchPredictionResolve(id, winningId)` | The prediction steps. Create returns the prediction's id. The winner can be Twitch's outcome id, its name or its number |
 | `DiscordPostTextToWebhook(url, content, username, avatarUrl, tts)` | Posts to that Discord webhook address and returns the message id. Pings like @everyone stay plain text. The address never shows in Activity. To keep the address out of your script, save it on Connections > Discord and use the Post to Discord step |
+| `TtsSpeak(voiceAlias, message, badWordFilter)` | Reads the message aloud in the speech queue on the Voice page, in that voice from Voice > Voices (empty uses the default). Returns 0 when queued and 1 when not, with the reason in Activity. Cuetra has no bad word filter yet, so passing true is refused rather than reading the message unfiltered |
 
 Any other CPH method stops the script from compiling with a clear message, like `C# error on line 6: CPH.ObsSetScene is not in Cuetra yet`. The References tab lists the methods above.
 

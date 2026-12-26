@@ -349,6 +349,8 @@ public static class Catalog
         ("tts.speak", "Sound and overlays", null),
         ("tts.stop", "Sound and overlays", null),
         ("tts.voices", "Sound and overlays", null),
+        ("tts.control", "Sound and overlays", null),
+        ("tts.queue", "Sound and overlays", null),
         ("sound.folder", "Sound and overlays", null),
         ("sound.stop", "Sound and overlays", null),
         ("sound.keyword", "Sound and overlays", null),
@@ -926,6 +928,7 @@ public static class Catalog
         yield return new(global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "Core", "WebSocket app left", "An app disconnected from Cuetra's WebSocket server.", TriggerKind.Event, global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "cuetra")
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         foreach (var t in SubathonTriggers()) yield return t;
+        foreach (var t in SpeechTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
             { Group = "Watch time", Variables = watch, Shared = user };
@@ -1000,6 +1003,17 @@ public static class Catalog
     /// <summary>True for triggers that fire at a time they name in At, like Subathon time left reached.</summary>
     public static bool NeedsAt(string? type) => type is Timers.Subathon.TimeLeftType or Timers.Subathon.RunningForType
         or global::Cuetra.Core.Viewers.WatchTimeService.ReachedType or global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType;
+
+    static IEnumerable<TriggerInfo> SpeechTriggers()
+    {
+        string[] common = { "speechId", "speechText", "speechVoice", "speechUser", "speechPlatform", "speechOrigin", "speechWaiting" };
+        TriggerInfo T(string type, string title, string description, params string[] more) =>
+            new(type, "Core", title, description, TriggerKind.Event, type, Voice.SpeechQueue.Source) { Group = "Voice", Variables = more.Concat(common).ToArray() };
+        yield return T(Voice.SpeechQueue.QueuedType, "Speech queued", "A message joined the speech queue on the Voice page. %speechWaiting% is how many were already waiting.");
+        yield return T(Voice.SpeechQueue.StartedType, "Speech started", "A message started being read aloud.");
+        yield return T(Voice.SpeechQueue.FinishedType, "Speech finished", "A message was read all the way through.");
+        yield return T(Voice.SpeechQueue.FailedType, "Speech failed", "A message could not be read aloud. %speechError% says why.", "speechError");
+    }
 
     static IEnumerable<TriggerInfo> SubathonTriggers()
     {

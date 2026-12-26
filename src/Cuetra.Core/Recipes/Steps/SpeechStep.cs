@@ -1,62 +1,91 @@
-using System.Text.RegularExpressions;
+using Cuetra.Core.Voice;
 
 namespace Cuetra.Core.Recipes.Steps;
 
-/// <summary>What to say, and how. Voice is part of a voice's name, or empty for the default.</summary>
-public sealed record SpeechRequest(string Text, string? Voice, int Rate, int Volume);
-
-/// <summary>Set by the desktop app: speaks with the voices installed in Windows.</summary>
-public sealed class SpeechControl
+/// <summary>Text to speech through the Voice page's queue: Speak, Stop, Control speech, Get voices and Get speech queue.</summary>
+internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? voices) : IStepHandler
 {
-    /// <summary>Queues the request behind anything already speaking. With wait, finishes when it has been said.</summary>
-    public Func<SpeechRequest, bool, CancellationToken, Task>? Speak { get; set; }
-    /// <summary>Stops what is being said and drops what is waiting.</summary>
-    public Action? Stop { get; set; }
-    /// <summary>The installed voices, by name.</summary>
-    public Func<IReadOnlyList<string>>? Voices { get; set; }
-}
-
-/// <summary>Text to speech: Speak, Stop speaking and Get voices.</summary>
-internal sealed class SpeechStep(StepInfo info, SpeechControl? control) : IStepHandler
-{
-    public const int MaxLength = 1000;
+    public const int MaxLength = SpeechQueue.MaxLength;
+    public static readonly string[] Controls = ["pause", "resume", "pause after this", "skip", "clear waiting"];
 
     public static readonly StepInfo[] Definitions =
     [
-        new("tts.speak", "Sound", "Speak text", "Read text aloud with a voice installed in Windows, like a viewer's message or %user% just followed. Lines wait their turn, so two never talk over each other. Links are read as \"link\".", [
-            new("text", "Text", ArgKind.LongText, true, $"Up to {MaxLength} characters."),
-            new("voice", "Voice", ArgKind.Text, false, "Part of a voice's name, like Zira or David. Empty uses the Windows default. Get voices lists them."),
-            new("rate", "Speed", ArgKind.Number, Default: "0", Help: "From -10 (slow) to 10 (fast). 0 is normal.") { Min = -10, Max = 10 },
-            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+        new("tts.speak", "Sound", "Speak text", "Read text aloud in the speech queue on the Voice page, like a viewer's message or %user% just followed. Messages wait their turn, so two never talk over each other. [Voice name] tags in the text switch voices. Links are read as \"link\". Sets %speechId%.", [
+            new("text", "Text", ArgKind.LongText, true, $"Up to {MaxLength} characters. [Plankton] Hi! switches to your Plankton voice."),
+            new("voice", "Voice", ArgKind.Text, false, "A voice from Voice > Voices, or part of a Windows voice's name, like Zira. Empty uses your default voice."),
+            new("rate", "Speed change", ArgKind.Number, Default: "0", Help: "Added to the voice's own speed, from -10 to 10. 0 keeps it.") { Min = -10, Max = 10 },
+            new("volume", "Volume (%)", ArgKind.Number, Default: "100", Help: "Of the voice's own volume.") { Min = 0, Max = 100 },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false")]),
-        new("tts.stop", "Sound", "Stop speaking", "Stop what is being read aloud and drop the lines waiting their turn.", []),
-        new("tts.voices", "Sound", "Get voices", "Sets %voices% to the voices installed in Windows, comma separated, and %voiceCount%.", []),
+        new("tts.stop", "Sound", "Stop speaking", "Stop what is being read aloud and drop everything waiting in the speech queue.", []),
+        new("tts.control", "Sound", "Control speech", "Pause or resume the speech queue, pause once the current message ends, skip the current message, or drop what is waiting.", [
+            new("action", "Do", ArgKind.Choice, true, Default: "pause", Choices: Controls)]),
+        new("tts.voices", "Sound", "Get voices", "Sets %voices% to your voices from Voice > Voices, %windowsVoices% to the voices installed in Windows (comma separated) and %voiceCount%.", []),
+        new("tts.queue", "Sound", "Get speech queue", "Sets %speechWaiting% (how many wait), %speechSpeaking% (true or false), %speechPaused%, %speechNow% (the text being said) and %speechVoice%.", []),
     ];
 
-    static readonly Regex Links = new(@"\b(?:https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>For CPH.TtsSpeak.</summary>
+    internal SpeechQueue? Queue => queue;
 
     public string Kind => info.Kind;
     public string Summary => info.Description;
-    public IEnumerable<string> Validate(Step step) => Kind == "tts.speak" ? BuiltInSteps.Need(step, "text") : [];
+    public IEnumerable<string> Validate(Step step) => Kind switch
+    {
+        "tts.speak" => BuiltInSteps.Need(step, "text"),
+        "tts.control" => BuiltInSteps.Need(step, "action"),
+        _ => [],
+    };
 
     /// <summary>What actually gets read: links as "link", spaces tidied.</summary>
-    internal static string Readable(string text) => Regex.Replace(Links.Replace(text, "link"), @"\s+", " ").Trim();
+    internal static string Readable(string text) => SpeechQueue.Readable(text);
+
+    SpeechQueue Need(string title) => queue ?? throw new StepException($"{title}: speech is not available here.");
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         switch (Kind)
         {
             case "tts.stop":
-                if (!ctx.Simulated) control?.Stop?.Invoke();
+                if (ctx.Simulated) ctx.Activity.Info("voice", "[simulated] would stop speaking and drop what is waiting", ctx.RunId, simulated: true);
+                else Need("Stop speaking").StopAll();
                 return StepOutcome.Continue;
+            case "tts.control":
+            {
+                var action = (ctx.RequireArg(step, "action") ?? "").Trim().ToLowerInvariant();
+                if (!Controls.Contains(action)) throw new StepException($"Control speech: pick one of {string.Join(", ", Controls)}, not \"{action}\".");
+                if (ctx.Simulated) { ctx.Activity.Info("voice", $"[simulated] would {action} the speech queue", ctx.RunId, simulated: true); return StepOutcome.Continue; }
+                var q = Need("Control speech");
+                switch (action)
+                {
+                    case "pause": q.Pause(); break;
+                    case "resume": q.Resume(); break;
+                    case "pause after this": if (!q.PausesAfterCurrent) q.PauseAfterCurrent(); break;
+                    case "skip": q.Skip(); break;
+                    default: ctx.Vars["speechCleared"] = q.ClearWaiting(); break;
+                }
+                return StepOutcome.Continue;
+            }
             case "tts.voices":
             {
-                var voices = control?.Voices?.Invoke() ?? throw new StepException("Get voices: speech only works in the desktop app on Windows.");
-                ctx.Vars["voices"] = string.Join(", ", voices);
-                ctx.Vars["voiceCount"] = voices.Count;
+                var mine = voices?.All.Select(v => v.Name).ToList() ?? new();
+                var windows = Need("Get voices").Engine(VoiceAlias.WindowsEngineId)?.Voices().Select(v => v.Name).ToList() ?? new();
+                ctx.Vars["voices"] = string.Join(", ", mine);
+                ctx.Vars["windowsVoices"] = string.Join(", ", windows);
+                ctx.Vars["voiceCount"] = mine.Count;
+                return StepOutcome.Continue;
+            }
+            case "tts.queue":
+            {
+                var q = Need("Get speech queue");
+                var now = q.Current;
+                ctx.Vars["speechWaiting"] = q.Waiting;
+                ctx.Vars["speechSpeaking"] = now is not null;
+                ctx.Vars["speechPaused"] = q.IsPaused;
+                ctx.Vars["speechNow"] = now?.Text ?? "";
+                ctx.Vars["speechVoice"] = q.CurrentPart?.Voice.Name ?? "";
                 return StepOutcome.Continue;
             }
         }
+
         var text = Readable(ctx.RequireArg(step, "text"));
         if (text.Length == 0) throw new StepException("Speak text: there is nothing to say. Check the text and the variables it uses.");
         if (text.Length > MaxLength) throw new StepException($"Speak text: {text.Length} characters is too long to read aloud; the most is {MaxLength}.");
@@ -72,8 +101,18 @@ internal sealed class SpeechStep(StepInfo info, SpeechControl? control) : IStepH
         var wait = bool.TryParse(ctx.OptionalArg(step, "wait"), out var w) && w;
         ctx.Vars["spokenText"] = text;
         if (ctx.Simulated) return StepOutcome.Continue;
-        var speak = control?.Speak ?? throw new StepException("Speak text: speech only works in the desktop app on Windows.");
-        await speak(new SpeechRequest(text, string.IsNullOrEmpty(voice) ? null : voice, rate, volume), wait, ctx.CancellationToken);
+        string? Var(string key) => ctx.Vars.TryGetValue(key, out var v) && v is not null && v.ToString() is { Length: > 0 } s ? s : null;
+        SpeechMessage message;
+        try
+        {
+            message = Need("Speak text").Speak(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice,
+                Var("user") ?? Var("userName"), Var("platform"), $"Speak step in {ctx.Recipe.Name}", rate, volume));
+        }
+        catch (InvalidOperationException ex) { throw new StepException($"Speak text: {ex.Message}"); }
+        ctx.Vars["speechId"] = message.Id;
+        if (!wait) return StepOutcome.Continue;
+        try { await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
+        catch (InvalidOperationException ex) { throw new StepException($"Speak text: {ex.Message}"); }
         return StepOutcome.Continue;
     }
 }

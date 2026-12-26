@@ -146,7 +146,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Recipes", "Triggers", "Viewers", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Live", "Recipes", "Triggers", "Viewers", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Simulate" }, recipes.Children.Select(c => c.Title));

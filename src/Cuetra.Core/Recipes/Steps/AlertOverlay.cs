@@ -28,6 +28,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Every countdown and stopwatch as /timers gives it, for a page that just opened. Set by TimerOutputs.</summary>
     public Func<object>? TimersState { get; set; }
 
+    /// <summary>What is being said now, as /voice.json gives it to the captions page. Set by SpeechOutputs.</summary>
+    public Func<object>? SpeechState { get; set; }
+
     /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
     public Func<object>? CreditsState { get; set; }
 
@@ -148,6 +151,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/timer": return Text("200 OK", "text/html", TimerPage);
             case "/credits": return Text("200 OK", "text/html", CreditsPage);
             case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
+            case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
+            case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
                 var after = query.Split('&').Select(p => p.Split('=')).Where(p => p.Length == 2 && p[0] == "after")
@@ -220,6 +225,41 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// align (left, center, right), done (text shown at zero). Counts by itself between updates.
     /// To restyle it fully, copy it into UserData/Overlays.
     /// </summary>
+    const string CaptionsPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra captions</title>
+        <style>
+          html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+          #c { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 24px; text-align: var(--align, center);
+               font: 600 var(--size, 36px)/1.3 var(--font, system-ui, sans-serif); color: var(--color, white);
+               text-shadow: 0 2px 8px rgba(0,0,0,.7); opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; }
+          #c.on { opacity: 1; transform: none; }
+          #c.box span.t { background: rgba(0,0,0,.6); padding: .1em .35em; border-radius: .25em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+          #w { display: block; font-size: .6em; font-weight: 700; margin-bottom: .2em; }
+        </style>
+        <div id="c"><span id="w"></span><span class="t" id="t"></span></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), c = document.getElementById('c'), w = document.getElementById('w'), t = document.getElementById('t');
+          if (q.get('size')) c.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) c.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) c.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) c.style.setProperty('--align', q.get('align'));
+          if (q.get('box') !== '0') c.classList.add('box');
+          const showName = q.get('name') !== '0';
+          function take(s) {
+            if (!s || !s.speaking) { c.classList.remove('on'); return; }
+            t.textContent = s.part || s.text;
+            w.textContent = showName ? [s.user, s.voice].filter(Boolean).join(' \u00b7 ') : '';
+            w.style.color = s.color || 'inherit';
+            c.classList.add('on');
+          }
+          fetch('/voice.json', { cache: 'no-store' }).then(r => r.json()).then(take).catch(() => {});
+          Cuetra.on('speech', take);
+        </script>
+        """;
+
     const string TimerPage = """
         <!doctype html>
         <meta charset="utf-8">

@@ -198,3 +198,20 @@ A page that just opened reads the same data from `/credits.json`.
 
 **In recipes.** Get credits puts a section's names in `%credits%` (Between names `\n` gives one a line, ready for a Set text step) and the count in `%creditsCount%`. Add to credits makes your own sections.
 
+## Speech on stream
+
+Voice > Queue reads messages aloud one at a time. Show what is being said any of these ways:
+
+**The ready captions page.** Add a Browser Source with `http://127.0.0.1:18764/voice/captions`. It shows each message, with who sent it and the voice, while it is read, and hides between messages. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?size=48` | Text size in pixels |
+| `&color=ffcc00` and `&font=Bebas Neue` | Text color and font |
+| `&align=left` | left, center (the default) or right |
+| `&box=0` | No dark box behind the words |
+| `&name=0` | Hide the name and voice line |
+
+**OBS Text sources.** `UserData/Overlays/Text/now-speaking.txt` has the words being read and `speaker.txt` who sent them. Both are empty while nothing is said. Turn them off on Voice > Output.
+
+**Your own page.** `Cuetra.on('speech', s => ...)` runs on every change with `speaking`, `paused`, `waiting`, `id`, `text` (the whole message), `part` (the part being read now), `user`, `platform`, `voice` and `color` (the voice's color). A page that just opened reads the same from `/voice.json`.

@@ -47,7 +47,10 @@ public sealed class ShowHost : IAsyncDisposable
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay);
+        Voices = new Voice.VoiceStore(Paths.Voice, Activity);
+        Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
+        SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -176,7 +179,12 @@ public sealed class ShowHost : IAsyncDisposable
     public ObsControl Obs { get; } = new();
     public SoundControl Sound { get; } = new();
     /// <summary>Speak text. The desktop app sets the Windows voices.</summary>
-    public SpeechControl Speech { get; } = new();
+    /// <summary>The speech queue on the Voice page. The desktop app gives it the Windows voices and audio output.</summary>
+    public Voice.SpeechQueue Speech { get; }
+    /// <summary>Your voices and the Output tab.</summary>
+    public Voice.VoiceStore Voices { get; }
+    /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
+    public Voice.SpeechOutputs SpeechOutputs { get; }
     /// <summary>Press keys. The desktop app sets how keys are sent.</summary>
     public KeyboardControl Keyboard { get; } = new();
     /// <summary>Show notification. The desktop app sets how they are shown.</summary>
@@ -417,6 +425,8 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         WatchTime.Dispose();
         CreditsOutputs.Dispose();
+        SpeechOutputs.Dispose();
+        await Speech.DisposeAsync().ConfigureAwait(false);
         await WebSocket.DisposeAsync().ConfigureAwait(false);
         Tunnel.Dispose();
         WebhookServer.Dispose();
