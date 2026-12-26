@@ -5287,6 +5287,31 @@
         <Setter Property="FontSize" Value="13" />
     </Style>
 
+    <!-- A small rounded tag you click, like the [voice] and [sound] chips on Speak. -->
+    <Style x:Key="ChipButton" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource ChipBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="13"
+                            Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- The play, pause and skip buttons in the middle of the player. -->
     <DataTemplate x:Key="PlayerControls">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -5442,11 +5467,32 @@
                         </StackPanel>
                         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="96" Margin="0,12,0,0" Padding="12,10"
                                  VerticalContentAlignment="Top" Tag="Type a message to speak..." AutomationProperties.Name="What to say"
-                                 ToolTip="[Voice name] tags switch voices, like [Plankton] Hi! [Spongebob] Hello!">
+                                 ToolTip="[Voice name] tags switch voices and [sound] tags play sounds, like [Plankton] Hi! [boom]">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Speak}" />
                             </TextBox.InputBindings>
                         </TextBox>
+                        <!-- Click a voice to switch to it mid-message, or a sound to play it there. -->
+                        <ItemsControl ItemsSource="{Binding Tags}" Margin="0,8,0,0" Focusable="False" Visibility="{Binding HasTags, Converter={StaticResource BoolToVisible}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding DataContext.InsertTag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                            Style="{StaticResource ChipButton}" Margin="0,0,6,6" Padding="8,2" MinHeight="26"
+                                            ToolTip="{Binding Kind, StringFormat={}{0}: click to add it to the message}" AutomationProperties.Name="{Binding Tag}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="8" Height="8" CornerRadius="4" Margin="0,0,6,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}" Visibility="{Binding IsSound, Converter={StaticResource InverseBoolToVisible}}" />
+                                            <TextBlock Text="&#xE767;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsSound, Converter={StaticResource BoolToVisible}}" />
+                                            <TextBlock Text="{Binding Tag}" FontFamily="Consolas" FontSize="12.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <DockPanel Margin="0,12,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding CountText}" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -5949,6 +5995,273 @@
                 </Button>
                 <TextBlock Text="{Binding Note, TargetNullValue='Plays on your preview output only.'}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="12,0,0,0" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:VoiceViewersPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentControl Content="{Binding Note}" Focusable="False" />
+
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasSwaps, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="Voice for a while" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding SwapRows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4">
+                                        <Button DockPanel.Dock="Right" Content="End now" Style="{StaticResource ToolButton}" Margin="0"
+                                                Command="{Binding DataContext.EndSwap, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding LeftText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="13.5" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Who, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" talks as " /><Run Text="{Binding VoiceName, Mode=OneWay}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel Margin="0,0,0,12">
+                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" MinHeight="34" Padding="14,0" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="Give a viewer a voice" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding Change}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Change" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding Remove}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Remove" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+                <TextBox Style="{StaticResource SearchBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="Search viewers..." MinHeight="36" Margin="0,0,0,12"
+                         AutomationProperties.Name="Search viewers" />
+                <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No viewers have their own voice yet. Give one here, or let chat pick with a !voice command and the Viewer voice step." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </Border>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
+                        Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}">
+                    <StackPanel>
+                        <Border Background="{DynamicResource RowBrush}" CornerRadius="10,10,0,0" Padding="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="140" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="VIEWER" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="1" Text="VOICE" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="2" Text="SINCE" Style="{StaticResource TableHeader}" />
+                            </Grid>
+                        </Border>
+                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Viewer voices"
+                                 views:DoubleClick.Command="{Binding Change}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="140" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Viewer}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="10" Height="10" CornerRadius="5" Margin="0,0,8,0" views:Tile.Color="{Binding Color}" />
+                                            <TextBlock Text="{Binding VoiceName}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding SetText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Voices by role" Style="{StaticResource SectionTitle}" Margin="0,22,0,4" />
+                <TextBlock Text="For viewers without their own voice." Style="{StaticResource Muted}" Margin="0,0,0,10" />
+                <Border Style="{StaticResource Panel}">
+                    <ItemsControl ItemsSource="{Binding RoleRows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="180" />
+                                        <ColumnDefinition Width="260" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Picked}" MinHeight="32" AutomationProperties.Name="{Binding Title}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ViewerVoiceDialog}">
+        <StackPanel MinWidth="380">
+            <TextBlock Text="Viewer" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Viewer, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditViewer}" Tag="Their name in chat" views:FocusOnLoad.Enabled="True"
+                     AutomationProperties.Name="Viewer" MaxLength="60" Margin="0,0,0,12" />
+            <TextBlock Text="Voice" Style="{StaticResource FieldLabel}" />
+            <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" MinHeight="32" AutomationProperties.Name="Voice" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:VoiceSoundsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentControl Content="{Binding Note}" Focusable="False" />
+                <WrapPanel Margin="0,0,0,12">
+                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" MinHeight="34" Padding="14,0" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="Add sound" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding EditSound}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Edit" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding RemoveSound}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Remove" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding Play}" ToolTip="Plays on your preview output">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Test sound" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+                <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No sounds yet. Add one, name it boom, and [boom] in any message plays it." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </Border>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
+                        Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}">
+                    <StackPanel>
+                        <Border Background="{DynamicResource RowBrush}" CornerRadius="10,10,0,0" Padding="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="1.6*" />
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="2.4*" />
+                                    <ColumnDefinition Width="80" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="ON" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="1" Text="SOUND" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="2" Text="TAG" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="3" Text="FILES" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="4" Text="VOLUME" Style="{StaticResource TableHeader}" />
+                            </Grid>
+                        </Border>
+                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Sounds"
+                                 views:DoubleClick.Command="{Binding EditSound}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60" />
+                                            <ColumnDefinition Width="1.6*" />
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="2.4*" />
+                                            <ColumnDefinition Width="80" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="On" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="28" Height="28" CornerRadius="7" Margin="0,0,10,0" views:Tile.Color="{Binding Color}">
+                                                <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding Tag}" FontFamily="Consolas" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE7BA;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource WarnBrush}" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                       Visibility="{Binding Missing, Converter={StaticResource BoolToVisible}}" ToolTip="A file was moved or deleted. Edit the sound to pick it again." />
+                                            <TextBlock Text="{Binding FilesText}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="4" Text="{Binding VolumeText}" FontSize="13" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:SoundEditorDialog}">
+        <StackPanel MinWidth="440">
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Name" MaxLength="40" />
+            <TextBlock Text="{Binding TagExample}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,12" />
+            <DockPanel Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" Command="{Binding AddFile}" Padding="10,2" MinHeight="28">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                        <TextBlock Text="Add file" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="Files (one plays at random)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" MinHeight="44" MaxHeight="180" Margin="0,0,0,12">
+                <Grid>
+                    <TextBlock Text="WAV, MP3 or FLAC." Style="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"
+                               Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVisible}}" />
+                    <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Files"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Margin="0" Padding="6,0" MinHeight="24" ToolTip="Remove this file"
+                                            Command="{Binding DataContext.RemoveFile, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}">
+                                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                                    </Button>
+                                    <TextBlock Text="{Binding}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="48" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Volume" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+                <TextBlock Grid.Column="2" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Command="{Binding Preview}" Padding="12,3" MinHeight="30">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                        <TextBlock Text="Preview" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" Content="On" VerticalAlignment="Center" AutomationProperties.Name="On" />
+                <Border />
             </DockPanel>
         </StackPanel>
     </DataTemplate>
@@ -6620,6 +6933,10 @@
                             <StackPanel Visibility="{Binding ForVoice, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="When something to be read aloud breaks it" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
                                 <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding VoiceChoices}" SelectedIndex="{Binding VoiceActionIndex}" HorizontalAlignment="Left" AutomationProperties.Name="What happens to speech" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding ShowBleepSound, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="Bleep with" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <ComboBox ItemsSource="{Binding BleepSounds}" SelectedItem="{Binding BleepSound}" MinWidth="200" AutomationProperties.Name="Bleep with" />
+                                </StackPanel>
                                 <TextBlock Text="Covers everything spoken: chat, recipes, AI replies and scripts." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
 

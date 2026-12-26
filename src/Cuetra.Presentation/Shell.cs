@@ -374,8 +374,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceServicesPage = new VoiceServicesPage(session.Host, ui);
         var voiceServicesNode = new NavNode("Services", Glyphs.Services, voiceServicesPage);
         var voiceOutputNode = new NavNode("Output", Glyphs.Settings, new VoiceOutputPage(session.Host, ui));
-        // Yaploq's order: Speak (its Dashboard), Voices, Queue, Services, then where it plays.
-        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
+        var voiceViewersNode = new NavNode("Viewers", Glyphs.People, new VoiceViewersPage(session.Host, ui));
+        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Play, new VoiceSoundsPage(session.Host, ui));
+        // Yaploq's order: Speak (its Dashboard), Voices, then who uses them and the sounds, Queue, Services, then where it plays.
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
         speakPage.GoServices = () => Go(voiceServicesNode);
         speakPage.GoQueue = () => Go(voiceQueueNode);
         voiceServicesPage.AddVoice = () => { Go(voicesNode); voicesPage.Edit(null); };

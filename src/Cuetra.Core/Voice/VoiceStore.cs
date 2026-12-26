@@ -30,7 +30,88 @@ public sealed class VoiceStore
         }
         _file.Voices ??= new();
         _file.Settings ??= new();
+        _file.Viewers ??= new();
+        _file.Sounds ??= new();
+        _file.RoleVoices = new Dictionary<string, string>(_file.RoleVoices ?? new(), StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>The roles that can have a voice, strongest first: the first a viewer has wins.</summary>
+    public static readonly string[] VoiceRoles = [Events.Roles.Broadcaster, Events.Roles.Moderator, Events.Roles.Vip, Events.Roles.Subscriber];
+
+    public IReadOnlyList<ViewerVoice> ViewerVoices { get { lock (_gate) return _file.Viewers.Select(v => v.Copy()).OrderBy(v => v.Viewer, StringComparer.OrdinalIgnoreCase).ToList(); } }
+
+    /// <summary>The voice a viewer always talks in, by any of their names (login, display name).</summary>
+    public VoiceAlias? ViewerVoiceFor(params string?[] names)
+    {
+        lock (_gate)
+            foreach (var name in names)
+                if (Key(name) is { } key && _file.Viewers.FirstOrDefault(v => string.Equals(v.Viewer, key, StringComparison.OrdinalIgnoreCase)) is { } hit
+                    && _file.Voices.FirstOrDefault(v => v.Id == hit.VoiceId) is { } voice)
+                    return voice.Copy();
+        return null;
+    }
+
+    /// <summary>Gives a viewer their own voice, or takes it away with null. Returns the voice they had.</summary>
+    public VoiceAlias? SetViewerVoice(string viewer, string? voiceId, DateTimeOffset now)
+    {
+        var key = Key(viewer) ?? throw new InvalidOperationException("Say which viewer, by their name in chat.");
+        if (key.Length > 60) throw new InvalidOperationException("That viewer name is too long.");
+        VoiceAlias? before;
+        lock (_gate)
+        {
+            NotBroken();
+            var old = _file.Viewers.FirstOrDefault(v => string.Equals(v.Viewer, key, StringComparison.OrdinalIgnoreCase));
+            before = old is null ? null : _file.Voices.FirstOrDefault(v => v.Id == old.VoiceId)?.Copy();
+            if (voiceId is null)
+            {
+                if (old is null) return null;
+                _file.Viewers.Remove(old);
+            }
+            else
+            {
+                if (_file.Voices.All(v => v.Id != voiceId)) throw new InvalidOperationException("That voice is gone. Pick another.");
+                if (old is null) _file.Viewers.Add(new ViewerVoice { Viewer = key, VoiceId = voiceId, Set = now });
+                else { old.VoiceId = voiceId; old.Set = now; }
+            }
+            Write();
+        }
+        Changed?.Invoke();
+        return before;
+    }
+
+    /// <summary>Role voices by role name; roles without one are left out.</summary>
+    public IReadOnlyDictionary<string, string> RoleVoices { get { lock (_gate) return new Dictionary<string, string>(_file.RoleVoices, StringComparer.OrdinalIgnoreCase); } }
+
+    /// <summary>The voice for the strongest of these roles that has one.</summary>
+    public VoiceAlias? RoleVoiceFor(IEnumerable<string>? roles)
+    {
+        if (roles is null) return null;
+        var have = roles.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        lock (_gate)
+            foreach (var role in VoiceRoles)
+                if (have.Contains(role) && _file.RoleVoices.TryGetValue(role, out var id) && _file.Voices.FirstOrDefault(v => v.Id == id) is { } voice)
+                    return voice.Copy();
+        return null;
+    }
+
+    public void SetRoleVoice(string role, string? voiceId)
+    {
+        if (!VoiceRoles.Contains(role, StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException($"Roles with a voice are {string.Join(", ", VoiceRoles)}.");
+        lock (_gate)
+        {
+            NotBroken();
+            if (voiceId is null) _file.RoleVoices.Remove(role);
+            else
+            {
+                if (_file.Voices.All(v => v.Id != voiceId)) throw new InvalidOperationException("That voice is gone. Pick another.");
+                _file.RoleVoices[role] = voiceId;
+            }
+            Write();
+        }
+        Changed?.Invoke();
+    }
+
+    static string? Key(string? name) => name?.Trim().TrimStart('@') is { Length: > 0 } k ? k : null;
 
     readonly bool _broken;
 
@@ -77,9 +158,75 @@ public sealed class VoiceStore
         if (v.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
         if (!Colors.IsMatch(v.Color ?? "")) return "The color must look like #3FA36B.";
         lock (_gate)
+        {
             if (_file.Voices.FirstOrDefault(o => o.Id != v.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
                 return $"There is already a voice called {taken.Name}. Each needs its own name, so its [tag] is clear.";
+            if (_file.Sounds.FirstOrDefault(o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } sound)
+                return $"There is a sound called {sound.Name}, and [{sound.Name}] can only mean one thing. Pick another name.";
+        }
         return null;
+    }
+
+    // ---- Sound effects
+
+    public IReadOnlyList<VoiceSound> Sounds { get { lock (_gate) return _file.Sounds.Select(s => s.Copy()).ToList(); } }
+
+    public VoiceSound? FindSound(string? idOrName)
+    {
+        if (string.IsNullOrWhiteSpace(idOrName)) return null;
+        var key = idOrName.Trim().Trim('[', ']');
+        lock (_gate)
+            return (_file.Sounds.FirstOrDefault(s => s.Id == key) ?? _file.Sounds.FirstOrDefault(s => string.Equals(s.Name, key, StringComparison.OrdinalIgnoreCase)))?.Copy();
+    }
+
+    /// <summary>Why this sound cannot be saved, or null.</summary>
+    public string? Problem(VoiceSound s)
+    {
+        var name = (s.Name ?? "").Trim();
+        if (name.Length == 0) return "Give the sound a name. Chat types it in brackets, like [boom].";
+        if (name.Length > 40) return "Keep the name to 40 characters or fewer.";
+        if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
+        if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
+        if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
+        if (s.Files.FirstOrDefault(f => !VoiceSound.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is { } odd)
+            return $"{Path.GetFileName(odd)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, M4A or WMA.";
+        lock (_gate)
+        {
+            if (_file.Sounds.FirstOrDefault(o => o.Id != s.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
+                return $"There is already a sound called {taken.Name}.";
+            if (_file.Voices.FirstOrDefault(o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } voice)
+                return $"There is a voice called {voice.Name}, and [{voice.Name}] can only mean one thing. Pick another name.";
+        }
+        return null;
+    }
+
+    public VoiceSound SaveSound(VoiceSound sound)
+    {
+        var s = sound.Copy();
+        s.Name = (s.Name ?? "").Trim();
+        s.Files = s.Files.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (Problem(s) is { } problem) throw new InvalidOperationException(problem);
+        lock (_gate)
+        {
+            NotBroken();
+            var i = _file.Sounds.FindIndex(o => o.Id == s.Id);
+            if (i >= 0) _file.Sounds[i] = s; else _file.Sounds.Add(s);
+            Write();
+        }
+        Changed?.Invoke();
+        return s.Copy();
+    }
+
+    public bool DeleteSound(string id)
+    {
+        lock (_gate)
+        {
+            NotBroken();
+            if (_file.Sounds.RemoveAll(s => s.Id == id) == 0) return false;
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     /// <summary>Adds or updates a voice. Throws with the reason when it cannot be saved.</summary>
@@ -107,6 +254,9 @@ public sealed class VoiceStore
         {
             NotBroken();
             if (_file.Voices.RemoveAll(v => v.Id == id) == 0) return false;
+            // Viewers and roles that used it go back to the usual voice.
+            _file.Viewers.RemoveAll(v => v.VoiceId == id);
+            foreach (var role in _file.RoleVoices.Where(r => r.Value == id).Select(r => r.Key).ToList()) _file.RoleVoices.Remove(role);
             if (_file.Settings.DefaultVoiceId == id) _file.Settings.DefaultVoiceId = _file.Voices.FirstOrDefault()?.Id;
             Write();
         }

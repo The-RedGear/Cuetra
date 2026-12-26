@@ -70,6 +70,8 @@ public sealed class SpamRule
     public SpamUse Use { get; set; } = SpamUse.Chat;
     /// <summary>For voice: leave out the words, bleep them, or skip the whole message. Rules that are not about words always skip.</summary>
     public SpamVoiceAction VoiceAction { get; set; } = SpamVoiceAction.LeaveOut;
+    /// <summary>For Bleep: a sound from Voice > Sounds to play instead of the bleep tone. Empty plays the tone.</summary>
+    public string? BleepSound { get; set; }
 
     public bool ForChat => Use != SpamUse.Voice;
     public bool ForVoice => Use != SpamUse.Chat;
@@ -191,7 +193,7 @@ public sealed class SpamFilter
             var t = p.Bleep ? p.Text : System.Text.RegularExpressions.Regex.Replace(p.Text, @"\s+", " ").Trim();
             if (!p.Bleep && t.Length == 0) continue;
             if (!p.Bleep && tidy.Count > 0 && !tidy[^1].Bleep) tidy[^1] = new(tidy[^1].Text + " " + t, false);
-            else tidy.Add(new(t, p.Bleep));
+            else tidy.Add(p with { Text = t });
         }
         return new Voice.SpeechScreen(null, tidy);
     }
@@ -219,7 +221,7 @@ public sealed class SpamFilter
         {
             if (!bad[i]) { sb.Append(tokens[i]).Append(' '); continue; }
             if (sb.Length > 0) { yield return new(sb.ToString(), false); sb.Clear(); }
-            if (bleep && (i == 0 || !bad[i - 1])) yield return new("****", true);
+            if (bleep && (i == 0 || !bad[i - 1])) yield return new("****", true, string.IsNullOrWhiteSpace(rule.BleepSound) ? null : rule.BleepSound.Trim());
         }
         if (sb.Length > 0) yield return new(sb.ToString(), false);
     }

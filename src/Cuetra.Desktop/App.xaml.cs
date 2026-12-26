@@ -51,6 +51,7 @@ public partial class App : Application
         host.Speech.AddEngine(voices);
         host.Speech.Output = new WaveOutput();
         host.VoiceServices.Decoder = new MediaFoundationDecoder();
+        host.Speech.Decoder = host.VoiceServices.Decoder;   // MP3 and FLAC sound effects
         _ = host.VoiceServices.RefreshAllAsync();   // voice lists for services already set up; problems go to Activity
         Dispatcher.ShutdownStarted += (_, _) => { host.Speech.StopAll(); voices.Dispose(); };
         host.Keyboard.Send = WindowsKeyboard.PressAsync;

@@ -16,8 +16,11 @@ public enum SpeechStatus { Waiting, Making, Speaking, Done, Failed, Skipped, Cle
 /// <param name="Priority">Wait in line, go next, or interrupt what is speaking.</param>
 /// <param name="UseFilter">False skips the spam filter's Voice rules for this message.</param>
 /// <param name="From">What kind of thing asked, for trigger filters: one of SpeechFrom's values.</param>
+/// <param name="Login">The viewer's login, for their viewer voice. Who (the display name) is also tried.</param>
+/// <param name="Roles">The viewer's roles, for role voices.</param>
 public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100,
-    int PitchChange = 0, string? Device = null, SpeechPriority Priority = SpeechPriority.Normal, bool UseFilter = true, string? From = null);
+    int PitchChange = 0, string? Device = null, SpeechPriority Priority = SpeechPriority.Normal, bool UseFilter = true, string? From = null,
+    string? Login = null, IReadOnlyList<string>? Roles = null);
 
 /// <summary>Normal waits its turn; Next goes before everything waiting; Now also stops what is speaking.</summary>
 public enum SpeechPriority { Normal, Next, Now }
@@ -25,15 +28,15 @@ public enum SpeechPriority { Normal, Next, Now }
 /// <summary>What asked for a message to be read, for Voice trigger filters.</summary>
 public static class SpeechFrom
 {
-    public const string SpeakPage = "speak page", Recipe = "recipe", Ai = "ai reply", Script = "script", Replay = "replay";
-    public static readonly string[] All = [SpeakPage, Recipe, Ai, Script, Replay];
+    public const string SpeakPage = "speak page", Recipe = "recipe", Ai = "ai reply", Script = "script", Replay = "replay", Chat = "chat";
+    public static readonly string[] All = [SpeakPage, Chat, Recipe, Ai, Script, Replay];
     public const string PreviewDevice = "preview";
     /// <summary>How the step editor names the stream and preview outputs in Plays on.</summary>
     public const string StreamOutput = "Stream output", PreviewOutput = "Preview output";
 }
 
-/// <summary>A stretch of text after the spam filter: words to say, or a bleep.</summary>
-public sealed record SpeechPiece(string Text, bool Bleep);
+/// <summary>A stretch of text after the spam filter: words to say, or a bleep (a sound's name in Sound plays that instead of the tone).</summary>
+public sealed record SpeechPiece(string Text, bool Bleep, string? Sound = null);
 
 /// <summary>What the spam filter made of text about to be read: skip it (naming the rule), or say these pieces.</summary>
 public sealed record SpeechScreen(string? SkipRule, IReadOnlyList<SpeechPiece> Pieces);
@@ -41,8 +44,10 @@ public sealed record SpeechScreen(string? SkipRule, IReadOnlyList<SpeechPiece> P
 /// <summary>One voice's stretch of a message.</summary>
 public sealed class SpeechPart
 {
-    internal SpeechPart(VoiceAlias voice, string text, string why, bool bleep = false) { Voice = voice; Text = text; Why = why; IsBleep = bleep; }
+    internal SpeechPart(VoiceAlias voice, string text, string why, bool bleep = false, VoiceSound? sound = null) { Voice = voice; Text = text; Why = why; IsBleep = bleep; Sound = sound; }
     public VoiceAlias Voice { get; }
+    /// <summary>A sound effect that plays here: from a [sound] tag, or in place of words the spam filter took out.</summary>
+    public VoiceSound? Sound { get; }
     public string Text { get; }
     /// <summary>A bleep tone in place of words the spam filter took out.</summary>
     public bool IsBleep { get; }
@@ -193,21 +198,23 @@ public sealed class SpeechQueue : IAsyncDisposable
         var text = Readable(ask.Text);
         if (text.Length == 0) throw new InvalidOperationException("There is nothing to say. Check the text and the variables it uses.");
         if (text.Length > MaxLength) throw new InvalidOperationException($"{text.Length} characters is too long to read aloud; the most is {MaxLength}.");
-        var (start, why) = Resolve(ask.Voice);
+        var (start, why) = Resolve(ask);
         start = Adjust(start, ask);
         var chat = _voices.All.Where(v => v.Enabled).Select(v => Adjust(v, ask)).ToList();
-        var segments = VoiceTags.Split(text, start, why, chat);
+        var segments = VoiceTags.Split(text, start, why, chat, _voices.Sounds.Where(x => x.Enabled).ToList());
         if (segments.Count == 0) throw new InvalidOperationException("There is nothing to say once the voice tags are taken out.");
         var parts = new List<SpeechPart>();
         string? skippedBy = null;
         var screened = false;
         foreach (var s in segments)
         {
+            if (s.Sound is { } effect) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why, sound: effect)); continue; }
             var screen = ask.UseFilter ? Screen?.Invoke(s.Text) : null;
             if (screen is null) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); continue; }
             screened = true;
             if (screen.SkipRule is not null) { skippedBy = screen.SkipRule; parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); break; }
-            foreach (var piece in screen.Pieces) parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep));
+            foreach (var piece in screen.Pieces)
+                parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep, piece.Bleep && piece.Sound is { } censor ? _voices.FindSound(censor) : null));
         }
         if (skippedBy is null && parts.Count == 0) skippedBy = "the spam filter";
         // What shows in captions and the queue is what is said, never the words taken out.
@@ -260,7 +267,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         {
             var old = _all.FirstOrDefault(m => m.Id == id) ?? throw new InvalidOperationException("That message is no longer in the history.");
             if (!old.CanReplay) throw new InvalidOperationException("Its audio is gone: only the last messages that played keep theirs. Speak it again instead.");
-            var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why) { Audio = Task.FromResult(p.Recording!) }).ToList();
+            var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why, p.IsBleep, p.Sound) { Audio = Task.FromResult(p.Recording!) }).ToList();
             again = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), old.Text,
                 new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id };
             _all.Add(again);
@@ -294,6 +301,17 @@ public sealed class SpeechQueue : IAsyncDisposable
         var audio = await engine.SynthesizeAsync(Readable(text), voice, ct).ConfigureAwait(false);
         var settings = _voices.Settings;
         using var playback = output.Play(audio, settings.PreviewDevice, Math.Clamp(voice.Volume * settings.Volume / 100, 0, 100));
+        using var reg = ct.Register(playback.Stop);
+        await playback.Finished.ConfigureAwait(false);
+    }
+
+    /// <summary>Plays a sound effect on the preview output only, for Voice > Sounds.</summary>
+    public async Task PreviewSoundAsync(VoiceSound sound, CancellationToken ct = default)
+    {
+        var output = Output ?? throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
+        var audio = await Task.Run(() => LoadSound(sound), ct).ConfigureAwait(false);
+        var settings = _voices.Settings;
+        using var playback = output.Play(audio, settings.PreviewDevice, settings.Volume);
         using var reg = ct.Register(playback.Stop);
         await playback.Finished.ConfigureAwait(false);
     }
@@ -478,6 +496,23 @@ public sealed class SpeechQueue : IAsyncDisposable
         return names;
     }
 
+    (VoiceAlias Voice, string Why) Resolve(SpeechAsk ask)
+    {
+        var name = ask.Voice?.Trim();
+        if (string.Equals(name, DefaultVoiceName, StringComparison.OrdinalIgnoreCase)) name = null;
+        if (string.IsNullOrEmpty(name))
+        {
+            // Nothing asked: a voice for a while, then the viewer's own, then their role's, then the default.
+            // Viewer voices only for what is read as a viewer (Login set), so alerts and replies keep your voice.
+            if (SwapFor(ask.Login, ask.Login is null ? null : ask.Who) is { } swap)
+                return (swap.Voice, swap.Viewer is null ? "the voice everyone uses for a while" : "the voice this viewer uses for a while");
+            if (ask.Login is not null && _voices.ViewerVoiceFor(ask.Login, ask.Who) is { } theirs) return (theirs, "their viewer voice");
+            if (ask.Login is not null && _voices.RoleVoiceFor(ask.Roles) is { } role) return (role, "the voice for their role");
+            return Resolve((string?)null);
+        }
+        return Resolve(name);
+    }
+
     (VoiceAlias Voice, string Why) Resolve(string? asked)
     {
         var name = asked?.Trim();
@@ -546,6 +581,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         try
         {
             ct.ThrowIfCancellationRequested();
+            if (part.Sound is { } sound) return LoadSound(sound);
             if (part.IsBleep) return Bleep();
             var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
@@ -702,6 +738,171 @@ public sealed class SpeechQueue : IAsyncDisposable
             ["speechId"] = m.Id, ["speechText"] = m.Text, ["speechVoice"] = m.Voices, ["speechUser"] = m.Who ?? "",
             ["speechPlatform"] = m.Platform ?? "", ["speechOrigin"] = m.Origin ?? "", ["speechWaiting"] = waiting, ["speechFrom"] = m.From,
         };
+    }
+
+    // ---- Viewer voices and voices for a while
+
+    public const string ViewerChangedType = "voice.viewerChanged";
+    public const string SwapStartedType = "voice.swapStarted";
+    public const string SwapEndedType = "voice.swapEnded";
+    /// <summary>What Set viewer voice takes for "any of your voices that are on".</summary>
+    public const string RandomVoice = "random";
+
+    readonly List<VoiceSwap> _swaps = new();
+    readonly Random _random = new();
+
+    /// <summary>
+    /// Gives a viewer their own voice (one of yours by name, or "random"), or takes it away with null.
+    /// Fires Viewer voice changed. Returns the voice they now have.
+    /// </summary>
+    public VoiceAlias? SetViewerVoice(string viewer, string? voiceName, string by)
+    {
+        VoiceAlias? voice = null;
+        if (voiceName?.Trim() is { Length: > 0 } wanted)
+        {
+            if (wanted.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase))
+            {
+                var on = _voices.All.Where(v => v.Enabled).ToList();
+                if (on.Count == 0) throw new InvalidOperationException("There are no voices that are on to pick from. Add one on Voice > Voices.");
+                voice = on[_random.Next(on.Count)];
+            }
+            else voice = _voices.Find(wanted) ?? throw new InvalidOperationException(NoSuchVoice(wanted));
+        }
+        var before = _voices.SetViewerVoice(viewer, voice?.Id, _time.GetUtcNow());
+        if (before?.Id == voice?.Id) return voice;
+        _activity.Info("voice", voice is null ? $"{viewer.Trim().TrimStart('@')} no longer has their own voice." : $"{viewer.Trim().TrimStart('@')} now talks as {voice.Name}.");
+        _ = _publish(ViewerChangedType, new()
+        {
+            ["viewerVoiceUser"] = viewer.Trim().TrimStart('@'), ["viewerVoice"] = voice?.Name ?? "", ["viewerVoiceBefore"] = before?.Name ?? "", ["viewerVoiceBy"] = by,
+        });
+        return voice;
+    }
+
+    string NoSuchVoice(string name)
+    {
+        var names = _voices.All.Select(v => v.Name).ToList();
+        return names.Count > 0 ? $"There is no voice called {name}. Your voices: {string.Join(", ", names)}." : $"There is no voice called {name}. Add voices on Voice > Voices.";
+    }
+
+    /// <summary>The voices in use for a while, soonest to end first.</summary>
+    public IReadOnlyList<VoiceSwap> Swaps { get { EndDueSwaps(); lock (_gate) return _swaps.OrderBy(s => s.Until).ToList(); } }
+
+    /// <summary>
+    /// Everyone (viewer null) or one viewer talks in this voice until the time is up, then goes back.
+    /// The voice is one of yours, a service voice like "ElevenLabs · Rachel", or a Windows voice.
+    /// A step's or [tag]'s own voice still wins.
+    /// </summary>
+    public VoiceSwap UseVoiceForAWhile(string? viewer, string voiceName, TimeSpan howLong)
+    {
+        if (howLong < TimeSpan.FromSeconds(1) || howLong > TimeSpan.FromHours(24)) throw new InvalidOperationException("For how long goes from 1 second to 24 hours.");
+        if (string.IsNullOrWhiteSpace(voiceName)) throw new InvalidOperationException("Pick the voice to use.");
+        var (voice, _) = Resolve(voiceName.Trim());
+        var who = viewer?.Trim().TrimStart('@') is { Length: > 0 } v ? v : null;
+        var swap = new VoiceSwap(who, voice, _time.GetUtcNow() + howLong);
+        lock (_gate)
+        {
+            _swaps.RemoveAll(s => string.Equals(s.Viewer, who, StringComparison.OrdinalIgnoreCase));
+            _swaps.Add(swap);
+        }
+        _ = _time.CreateTimer(_ => EndDueSwaps(), null, howLong + TimeSpan.FromMilliseconds(50), Timeout.InfiniteTimeSpan);
+        _activity.Info("voice", $"{who ?? "Everyone"} talks as {voice.Name} for {Long(howLong)}.");
+        _ = _publish(SwapStartedType, SwapData(swap));
+        Raise();
+        return swap;
+    }
+
+    /// <summary>Ends a voice for a while now: everyone's with null, or one viewer's. False when there was none.</summary>
+    public bool EndVoiceForAWhile(string? viewer)
+    {
+        var who = viewer?.Trim().TrimStart('@') is { Length: > 0 } v ? v : null;
+        VoiceSwap? ended;
+        lock (_gate)
+        {
+            ended = _swaps.FirstOrDefault(s => string.Equals(s.Viewer, who, StringComparison.OrdinalIgnoreCase));
+            if (ended is not null) _swaps.Remove(ended);
+        }
+        if (ended is null) return false;
+        Ended(ended);
+        return true;
+    }
+
+    VoiceSwap? SwapFor(string? login, string? name)
+    {
+        EndDueSwaps();
+        lock (_gate)
+            return _swaps.FirstOrDefault(s => s.Viewer is not null && (string.Equals(s.Viewer, login, StringComparison.OrdinalIgnoreCase) || string.Equals(s.Viewer, name, StringComparison.OrdinalIgnoreCase)))
+                ?? _swaps.FirstOrDefault(s => s.Viewer is null);
+    }
+
+    void EndDueSwaps()
+    {
+        List<VoiceSwap> due;
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            due = _swaps.Where(s => s.Until <= now).ToList();
+            foreach (var s in due) _swaps.Remove(s);
+        }
+        foreach (var s in due) Ended(s);
+    }
+
+    void Ended(VoiceSwap s)
+    {
+        _activity.Info("voice", $"{s.Viewer ?? "Everyone"} no longer talks as {s.Voice.Name}.");
+        _ = _publish(SwapEndedType, SwapData(s));
+        Raise();
+    }
+
+    static Dictionary<string, object?> SwapData(VoiceSwap s) => new()
+    {
+        ["swapVoice"] = s.Voice.Name, ["swapViewer"] = s.Viewer ?? "", ["swapEveryone"] = s.Viewer is null,
+        ["swapUntil"] = s.Until.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    static string Long(TimeSpan t) => t.TotalHours >= 1 ? $"{t.TotalHours:0.#} h" : t.TotalMinutes >= 1 ? $"{t.TotalMinutes:0.#} min" : $"{t.TotalSeconds:0} s";
+
+    // ---- Sound effects
+
+    /// <summary>Turns compressed sound files (MP3, FLAC) into audio. The desktop app sets it.</summary>
+    public IAudioDecoder? Decoder { get; set; }
+    readonly Dictionary<string, (DateTime Written, SpeechAudio Audio)> _soundCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One of the sound's files, picked at random, at the sound's volume. A sound with no file to play warns and plays a short silence.</summary>
+    internal SpeechAudio LoadSound(VoiceSound sound)
+    {
+        var files = sound.Files.Where(File.Exists).ToList();
+        if (files.Count == 0)
+        {
+            _activity.Warn("voice", sound.Files.Count == 0
+                ? $"The sound {sound.Name} has no files yet. Add one on Voice > Sounds."
+                : $"The sound {sound.Name} could not find its file{(sound.Files.Count == 1 ? "" : "s")} ({string.Join(", ", sound.Files.Select(Path.GetFileName))}). It was moved or deleted; pick it again on Voice > Sounds.");
+            return new SpeechAudio(new byte[4410], 22050, 1, 16);
+        }
+        var path = files[_random.Next(files.Count)];
+        var written = File.GetLastWriteTimeUtc(path);
+        SpeechAudio audio;
+        lock (_soundCache)
+            if (_soundCache.TryGetValue(path, out var hit) && hit.Written == written) audio = hit.Audio;
+            else
+            {
+                try { audio = AudioFormats.Read(File.ReadAllBytes(path), Decoder, $"The sound {sound.Name} ({Path.GetFileName(path)})"); }
+                catch (IOException ex) { throw new InvalidOperationException($"Could not read {Path.GetFileName(path)} for the sound {sound.Name}: {ex.Message}"); }
+                if (_soundCache.Count > 100) _soundCache.Clear();
+                _soundCache[path] = (written, audio);
+            }
+        return Scale(audio, sound.Volume);
+    }
+
+    static SpeechAudio Scale(SpeechAudio a, int volume)
+    {
+        if (volume >= 100 || a.BitsPerSample != 16) return a;
+        var pcm = (byte[])a.Pcm.Clone();
+        for (var i = 0; i + 1 < pcm.Length; i += 2)
+        {
+            var s = (short)(BitConverter.ToInt16(pcm, i) * volume / 100);
+            pcm[i] = (byte)s; pcm[i + 1] = (byte)(s >> 8);
+        }
+        return a with { Pcm = pcm };
     }
 
     /// <summary>For Voice service problem: a voice service failed to read a message or to load its voices.</summary>

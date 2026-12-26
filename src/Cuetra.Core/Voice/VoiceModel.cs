@@ -51,7 +51,47 @@ public sealed class VoiceFile
 {
     public List<VoiceAlias> Voices { get; set; } = new();
     public VoiceSettings Settings { get; set; } = new();
+    /// <summary>Viewers who always talk in one voice.</summary>
+    public List<ViewerVoice> Viewers { get; set; } = new();
+    /// <summary>Sound effects: [boom] in a message plays the sound called boom.</summary>
+    public List<VoiceSound> Sounds { get; set; } = new();
+    /// <summary>Voices by role (broadcaster, moderator, vip, subscriber) for viewers without their own.</summary>
+    public Dictionary<string, string> RoleVoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// A sound effect for speech: [boom] in anything read aloud plays it right there, between the words.
+/// With more than one file, one is picked at random each time. Spam rules can play it in place of a bleep.
+/// </summary>
+public sealed class VoiceSound
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    /// <summary>What goes in the brackets, like boom for [boom].</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Full paths to WAV, MP3 or FLAC files.</summary>
+    public List<string> Files { get; set; } = new();
+    /// <summary>0 to 100.</summary>
+    public int Volume { get; set; } = 100;
+    /// <summary>Off: [tags] stay as text and spam rules play the bleep tone instead.</summary>
+    public bool Enabled { get; set; } = true;
+    public string Color { get; set; } = "#B6A3FF";
+
+    public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".m4a", ".wma"];
+    public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.ToList(); return c; }
+}
+
+/// <summary>A viewer who always talks in one voice when what they say is read aloud.</summary>
+public sealed class ViewerVoice
+{
+    /// <summary>Their login or display name, matched without case.</summary>
+    public string Viewer { get; set; } = "";
+    public string VoiceId { get; set; } = "";
+    public DateTimeOffset Set { get; set; }
+    public ViewerVoice Copy() => (ViewerVoice)MemberwiseClone();
+}
+
+/// <summary>A voice used for a while: for one viewer, or for everyone when Viewer is null.</summary>
+public sealed record VoiceSwap(string? Viewer, VoiceAlias Voice, DateTimeOffset Until);
 
 /// <summary>A voice an engine offers.</summary>
 public sealed record EngineVoice(string Id, string Name, string Language);

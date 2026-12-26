@@ -71,8 +71,11 @@ public sealed class SpamRuleRow : ObservableObject
     bool _on;
     int _count, _use, _voiceAction;
 
-    public SpamRuleRow(SpamRule rule, IEnumerable<string> customGroups, int count, Action changed)
+    public SpamRuleRow(SpamRule rule, IEnumerable<string> customGroups, int count, Action changed, IReadOnlyList<string>? sounds = null)
     {
+        BleepSounds = new[] { BleepTone }.Concat(sounds ?? Array.Empty<string>()).ToList();
+        _bleepSound = rule.BleepSound is { Length: > 0 } bs ? bs : BleepTone;
+        if (!BleepSounds.Contains(_bleepSound, StringComparer.OrdinalIgnoreCase)) BleepSounds = BleepSounds.Append(_bleepSound).ToList();
         _rule = rule;
         _changed = changed;
         _name = rule.Name;
@@ -158,7 +161,14 @@ public sealed class SpamRuleRow : ObservableObject
     public bool ForChat => _use != 1;
     /// <summary>Word rules can cut words out of speech; the rest can only skip it.</summary>
     public IReadOnlyList<string> VoiceChoices => _rule.CanCutWords ? new[] { "Leave out the words", "Bleep them", "Skip the message" } : new[] { "Skip the message" };
-    public int VoiceActionIndex { get => _voiceAction; set { if (Set(ref _voiceAction, value)) _changed(); } }
+    public int VoiceActionIndex { get => _voiceAction; set { if (Set(ref _voiceAction, value)) { Raise(nameof(ShowBleepSound)); _changed(); } } }
+
+    const string BleepTone = "Bleep tone";
+    string _bleepSound;
+    /// <summary>The bleep tone, then your sounds from Voice > Sounds.</summary>
+    public IReadOnlyList<string> BleepSounds { get; private set; }
+    public string BleepSound { get => _bleepSound; set { if (value is not null && Set(ref _bleepSound, value)) _changed(); } }
+    public bool ShowBleepSound => _rule.CanCutWords && _voiceAction == (int)SpamVoiceAction.Bleep;
     public string WarnText { get => _warn; set { if (Set(ref _warn, value)) _changed(); } }
     public bool ShowWarnText => ForChat && Audience.Any(a => a.Action == SpamAudience.Warn);
 
@@ -190,6 +200,7 @@ public sealed class SpamRuleRow : ObservableObject
         WarnText = string.IsNullOrWhiteSpace(_warn) ? null : _warn.Trim(),
         Use = (SpamUse)Math.Clamp(_use, 0, 2),
         VoiceAction = _rule.CanCutWords ? (SpamVoiceAction)Math.Clamp(_voiceAction, 0, 2) : SpamVoiceAction.Skip,
+        BleepSound = _bleepSound == BleepTone ? null : _bleepSound,
     };
 }
 
@@ -259,7 +270,7 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
     SpamRuleRow Row(SpamRule r, IEnumerable<string> custom)
     {
         SpamRuleRow? row = null;
-        row = new SpamRuleRow(r, custom, _s.Host.Spam.Caught(r.Id), () => { row?.AudienceChanged(); SaveEdits(); });
+        row = new SpamRuleRow(r, custom, _s.Host.Spam.Caught(r.Id), () => { row?.AudienceChanged(); SaveEdits(); }, _s.Host.Voices.Sounds.Select(x => x.Name).ToList());
         return row;
     }
 

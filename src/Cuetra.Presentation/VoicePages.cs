@@ -150,6 +150,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
             if (dialog.Saved is { } saved) { LoadChoices(); Voice = VoiceChoices.FirstOrDefault(c => c.Key == saved.Id) ?? Voice; Note.Ok($"Added {saved.Name}."); }
         });
         ToggleOptions = new RelayCommand(() => ShowOptions = !ShowOptions);
+        InsertTag = new RelayCommand(p => { if (p is TagChip c) Text = (_text.Length == 0 || _text.EndsWith(' ') ? _text : _text + " ") + c.Tag + " "; });
         OpenServices = new RelayCommand(() => GoServices?.Invoke());
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
@@ -185,6 +186,12 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public AsyncCommand Preview { get; }
     public RelayCommand AddVoice { get; }
     public RelayCommand ToggleOptions { get; }
+    /// <summary>Puts a voice or sound [tag] at the end of the text.</summary>
+    public RelayCommand InsertTag { get; }
+    /// <summary>Your voices that are on, then your sounds: click one to add its [tag].</summary>
+    public IReadOnlyList<TagChip> Tags { get => _tags; private set { Set(ref _tags, value); Raise(nameof(HasTags)); } }
+    IReadOnlyList<TagChip> _tags = Array.Empty<TagChip>();
+    public bool HasTags => _tags.Count > 0;
     public RelayCommand OpenServices { get; }
     public RelayCommand OpenQueue { get; }
 
@@ -199,6 +206,8 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     {
         var keep = _voice?.Key;
         VoiceChoices = Choices(withWindows: true);
+        Tags = Store.All.Where(v => v.Enabled).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Select(v => new TagChip("[" + v.Name + "]", v.Color, false))
+            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color, true))).ToList();
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));
     }
@@ -847,4 +856,352 @@ public sealed class SpeechPlayerWindow(SpeechPlayer player) : PageViewModel
 {
     public SpeechPlayer Player => player;
     public override string Title => "Voice player";
+}
+
+
+/// <summary>A [tag] on Speak: a voice to switch to, or a sound to play.</summary>
+public sealed record TagChip(string Tag, string Color, bool IsSound)
+{
+    public string Kind => IsSound ? "Sound" : "Voice";
+}
+
+// ---- Voice > Viewers
+
+public sealed class ViewerVoiceRow(ViewerVoice v, VoiceAlias? voice)
+{
+    public ViewerVoice Item { get; } = v;
+    public string Viewer => Item.Viewer;
+    public string VoiceName => voice?.Name ?? "(voice removed)";
+    public string Color => voice?.Color ?? "#5A5A63";
+    public string SetText => Item.Set == default ? "" : Item.Set.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+}
+
+/// <summary>One role's voice on Voice > Viewers. Changing the pick saves it.</summary>
+public sealed class RoleVoiceRow : ObservableObject
+{
+    readonly VoiceViewersPage _page;
+    string _picked;
+    internal RoleVoiceRow(VoiceViewersPage page, string role, string title, IReadOnlyList<string> choices, string picked) { _page = page; Role = role; Title = title; Choices = choices; _picked = picked; }
+    public string Role { get; }
+    public string Title { get; }
+    public IReadOnlyList<string> Choices { get; }
+    public string Picked { get => _picked; set { if (value is not null && Set(ref _picked, value)) _page.SetRole(this); } }
+}
+
+public sealed class SwapRow(VoiceSwap s, DateTimeOffset now)
+{
+    public VoiceSwap Swap { get; } = s;
+    public string Who => Swap.Viewer ?? "Everyone";
+    public string VoiceName => Swap.Voice.Name;
+    public string LeftText => (Swap.Until - now) is var left && left.TotalMinutes >= 1 ? $"{Math.Ceiling(left.TotalMinutes):0} min left" : "under a minute left";
+}
+
+/// <summary>
+/// Voice > Viewers, like Yaploq's Assignments: viewers who always talk in one voice, a voice per role
+/// for everyone else, and the voices in use for a while. Only what is read as a viewer (Read chat
+/// message, or Speak text with Read as viewer) uses these.
+/// </summary>
+public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
+{
+    const string NoRoleVoice = "Default voice";
+    ViewerVoiceRow? _selected;
+    string _search = "";
+
+    public VoiceViewersPage(ShowHost host, IShellServices ui) : base(host, ui)
+    {
+        Add = new RelayCommand(() => Edit(null));
+        Change = new RelayCommand(p => { if ((p as ViewerVoiceRow ?? Selected) is { } r) Edit(r); }, p => (p as ViewerVoiceRow ?? Selected) is not null);
+        Remove = new RelayCommand(() => { if (Selected is { } r) Clear(r); }, () => Selected is not null);
+        EndSwap = new RelayCommand(p => { if (p is SwapRow r) Queue.EndVoiceForAWhile(r.Swap.Viewer); });
+        Store.Changed += () => ui.Post(Refresh);
+        Queue.Changed += () => ui.Post(RefreshSwaps);
+        Refresh();
+    }
+
+    public override string Title => "Viewers";
+    public override string? Subtitle => "Give viewers their own voice for everything of theirs read aloud.";
+
+    public ObservableCollection<ViewerVoiceRow> Rows { get; } = new();
+    public ObservableCollection<RoleVoiceRow> RoleRows { get; } = new();
+    public ObservableCollection<SwapRow> SwapRows { get; } = new();
+    public bool HasNone => Store.ViewerVoices.Count == 0;
+    public bool HasSwaps => SwapRows.Count > 0;
+    public bool HasVoices => Store.All.Count > 0;
+    public string Search { get => _search; set { if (Set(ref _search, value)) Refresh(); } }
+    public ViewerVoiceRow? Selected
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) { Change.NotifyCanExecuteChanged(); Remove.NotifyCanExecuteChanged(); } }
+    }
+
+    public RelayCommand Add { get; }
+    public RelayCommand Change { get; }
+    public RelayCommand Remove { get; }
+    public RelayCommand EndSwap { get; }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Give a viewer a voice", () => Add.Execute(null), Glyphs.Add) };
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not ViewerVoiceRow r ? null : new[]
+    {
+        MenuEntry.Do("Change voice...", () => Edit(r), Glyphs.Edit),
+        MenuEntry.Do("Remove", () => Clear(r), Glyphs.Delete),
+    };
+
+    void Edit(ViewerVoiceRow? row)
+    {
+        if (!HasVoices) { Note.Warn("Add a voice on Voice > Voices first."); return; }
+        var dialog = new ViewerVoiceDialog(Store.All.Select(v => v.Name).ToList(), row?.Viewer, row?.VoiceName);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        Try(() =>
+        {
+            var got = Queue.SetViewerVoice(dialog.Viewer, dialog.Voice, "the Viewers page");
+            Note.Ok($"{dialog.Viewer.Trim().TrimStart('@')} now talks as {got?.Name}.");
+        });
+    }
+
+    void Clear(ViewerVoiceRow r) => Try(() => { Queue.SetViewerVoice(r.Viewer, null, "the Viewers page"); Note.Ok($"{r.Viewer} uses the usual voice again."); });
+
+    internal void SetRole(RoleVoiceRow row) => Try(() =>
+        Store.SetRoleVoice(row.Role, row.Picked == NoRoleVoice ? null : Store.Find(row.Picked)?.Id ?? throw new InvalidOperationException("That voice is gone. Pick another.")));
+
+    static string RoleTitle(string role) => role switch
+    {
+        Cuetra.Core.Events.Roles.Broadcaster => "You (broadcaster)", Cuetra.Core.Events.Roles.Moderator => "Moderators",
+        Cuetra.Core.Events.Roles.Vip => "VIPs", _ => "Subscribers",
+    };
+
+    void Refresh()
+    {
+        var keep = _selected?.Viewer;
+        var voices = Store.All;
+        var q = _search.Trim();
+        Rows.Clear();
+        foreach (var v in Store.ViewerVoices)
+        {
+            if (q.Length > 0 && !v.Viewer.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
+            Rows.Add(new ViewerVoiceRow(v, voices.FirstOrDefault(x => x.Id == v.VoiceId)));
+        }
+        Selected = Rows.FirstOrDefault(r => r.Viewer == keep);
+        var choices = new[] { NoRoleVoice }.Concat(voices.Select(v => v.Name)).ToList();
+        var roles = Store.RoleVoices;
+        RoleRows.Clear();
+        foreach (var role in VoiceStore.VoiceRoles)
+            RoleRows.Add(new RoleVoiceRow(this, role, RoleTitle(role), choices,
+                roles.TryGetValue(role, out var id) && voices.FirstOrDefault(v => v.Id == id) is { } picked ? picked.Name : NoRoleVoice));
+        Raise(nameof(HasNone));
+        Raise(nameof(HasVoices));
+        RefreshSwaps();
+    }
+
+    void RefreshSwaps()
+    {
+        var now = DateTimeOffset.UtcNow;
+        SwapRows.Clear();
+        foreach (var s in Queue.Swaps) SwapRows.Add(new SwapRow(s, now));
+        Raise(nameof(HasSwaps));
+    }
+}
+
+/// <summary>Give a viewer a voice: their name, and one of your voices (or random).</summary>
+public sealed class ViewerVoiceDialog : DialogViewModel
+{
+    const string Random = "Random (any voice that is on)";
+    readonly bool _isNew;
+    public ViewerVoiceDialog(IReadOnlyList<string> voices, string? viewer, string? voice)
+    {
+        _isNew = viewer is null;
+        Voices = voices.Append(Random).ToList();
+        Viewer = viewer ?? "";
+        Voice = voice is not null && voices.Contains(voice) ? voice : voices.FirstOrDefault() ?? Random;
+    }
+    public override string Title => _isNew ? "Give a viewer a voice" : "Change " + Viewer + "'s voice";
+    public override string OkText => "Save";
+    public bool CanEditViewer => _isNew;
+    public string Viewer { get; set; }
+    public IReadOnlyList<string> Voices { get; }
+    public string Voice { get; set; }
+
+    protected override bool TryAccept()
+    {
+        if (Viewer.Trim().TrimStart('@').Length == 0) { Error = "Type the viewer's name, as it shows in chat."; return false; }
+        if (Voice == Random) Voice = SpeechQueue.RandomVoice;
+        return true;
+    }
+}
+
+// ---- Voice > Sounds
+
+public sealed class SoundRow : ObservableObject
+{
+    readonly VoiceSoundsPage _page;
+    bool _enabled;
+    internal SoundRow(VoiceSoundsPage page, VoiceSound s) { _page = page; Sound = s; _enabled = s.Enabled; }
+    public VoiceSound Sound { get; }
+    public string Name => Sound.Name;
+    public string Tag => "[" + Sound.Name + "]";
+    public string Color => Sound.Color;
+    public string FilesText => Sound.Files.Count switch
+    {
+        0 => "No file yet",
+        1 => Path.GetFileName(Sound.Files[0]),
+        var n => $"{n} files, one at random",
+    };
+    public bool Missing => Sound.Files.Count > 0 && Sound.Files.Any(f => !File.Exists(f));
+    public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) _page.SetEnabled(this, value); } }
+}
+
+/// <summary>
+/// Voice > Sounds, Yaploq's Audio Stims: a sound effect by name. [boom] in anything read aloud plays
+/// it right there, and spam rules can play one instead of the bleep tone.
+/// </summary>
+public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
+{
+    SoundRow? _selected;
+    CancellationTokenSource? _preview;
+
+    public VoiceSoundsPage(ShowHost host, IShellServices ui) : base(host, ui)
+    {
+        Add = new RelayCommand(() => Edit(null));
+        EditSound = new RelayCommand(p => { if ((p as SoundRow ?? Selected) is { } r) Edit(r.Sound); }, p => (p as SoundRow ?? Selected) is not null);
+        RemoveSound = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);
+        Play = new AsyncCommand(p => (p as SoundRow ?? Selected) is { } r ? PlayAsync(r.Sound) : Task.CompletedTask, ex => ui.Post(() => Note.Error(ex.Message)), p => (p as SoundRow ?? Selected) is not null);
+        Store.Changed += () => ui.Post(Refresh);
+        Refresh();
+    }
+
+    public override string Title => "Sounds";
+    public override string? Subtitle => "Put a sound's tag in any message, like Nice shot [boom], and it plays right there.";
+
+    public ObservableCollection<SoundRow> Rows { get; } = new();
+    public bool HasNone => Rows.Count == 0;
+    public SoundRow? Selected
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) { EditSound.NotifyCanExecuteChanged(); RemoveSound.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
+    }
+
+    public RelayCommand Add { get; }
+    public RelayCommand EditSound { get; }
+    public RelayCommand RemoveSound { get; }
+    public AsyncCommand Play { get; }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a sound", () => Add.Execute(null), Glyphs.Add) };
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SoundRow r ? null : new[]
+    {
+        MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
+        MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
+        MenuEntry.Separator,
+        MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
+    };
+
+    internal void SetEnabled(SoundRow row, bool on)
+    {
+        var s = row.Sound.Copy();
+        s.Enabled = on;
+        Try(() => Store.SaveSound(s));
+    }
+
+    public void Edit(VoiceSound? s)
+    {
+        var dialog = new SoundEditorDialog(_host, s, _ui);
+        _ui.ShowDialog(dialog);
+        if (dialog.Saved is { } saved) Note.Ok($"Saved. [{saved.Name}] in any message plays it.");
+    }
+
+    void Delete(SoundRow r)
+    {
+        var confirm = new ConfirmDialog("Delete sound", $"Delete {r.Name}? [{r.Name}] in messages will be read as text instead. Your sound files stay where they are.", "Delete");
+        _ui.ShowDialog(confirm);
+        if (confirm.Accepted) Try(() => Store.DeleteSound(r.Sound.Id));
+    }
+
+    async Task PlayAsync(VoiceSound s)
+    {
+        _preview?.Cancel();
+        _preview = new CancellationTokenSource();
+        _ui.Post(Note.Clear);
+        await Queue.PreviewSoundAsync(s, _preview.Token).ConfigureAwait(false);
+    }
+
+    void Refresh()
+    {
+        var keep = _selected?.Sound.Id;
+        Rows.Clear();
+        foreach (var s in Store.Sounds.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)) Rows.Add(new SoundRow(this, s));
+        Selected = Rows.FirstOrDefault(r => r.Sound.Id == keep);
+        Raise(nameof(HasNone));
+    }
+}
+
+/// <summary>Add or edit a sound: its name (the [tag]), its files, volume and color.</summary>
+public sealed class SoundEditorDialog : DialogViewModel
+{
+    readonly ShowHost _host;
+    readonly IShellServices _ui;
+    readonly VoiceSound _original;
+    readonly bool _isNew;
+    string _name;
+    double _volume;
+    string? _selectedFile;
+
+    public SoundEditorDialog(ShowHost host, VoiceSound? sound, IShellServices ui)
+    {
+        _host = host;
+        _ui = ui;
+        _isNew = sound is null;
+        _original = sound?.Copy() ?? new VoiceSound();
+        _name = _original.Name;
+        _volume = _original.Volume;
+        Enabled = _original.Enabled;
+        foreach (var f in _original.Files) Files.Add(f);
+        AddFile = new RelayCommand(DoAddFile);
+        RemoveFile = new RelayCommand(p => { if ((p as string ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); } });
+        Preview = new AsyncCommand(_ => _host.Speech.PreviewSoundAsync(Build()), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0);
+        Files.CollectionChanged += (_, _) => Preview.NotifyCanExecuteChanged();
+    }
+
+    public override string Title => _isNew ? "Add sound" : "Edit sound";
+    public override string OkText => _isNew ? "Add" : "Save";
+    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
+    public string TagExample => $"Chat and recipes type [{(_name.Trim().Length > 0 ? _name.Trim() : "boom")}] to play it.";
+    public ObservableCollection<string> Files { get; } = new();
+    public bool HasFiles => Files.Count > 0;
+    public string? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
+    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public bool Enabled { get; set; }
+    public RelayCommand AddFile { get; }
+    public RelayCommand RemoveFile { get; }
+    public AsyncCommand Preview { get; }
+    public VoiceSound? Saved { get; private set; }
+
+    void DoAddFile()
+    {
+        if (_ui.PickOpenFile("Pick a sound", "Sounds (*.wav;*.mp3;*.flac;*.m4a;*.wma)|*.wav;*.mp3;*.flac;*.m4a;*.wma") is not { } path) return;
+        if (!Files.Contains(path, StringComparer.OrdinalIgnoreCase)) Files.Add(path);
+        if (_name.Trim().Length == 0) Name = Path.GetFileNameWithoutExtension(path);
+        Raise(nameof(HasFiles));
+    }
+
+    VoiceSound Build()
+    {
+        var s = _original.Copy();
+        s.Name = _name.Trim();
+        s.Files = Files.ToList();
+        s.Volume = (int)_volume;
+        s.Enabled = Enabled;
+        return s;
+    }
+
+    protected override bool TryAccept()
+    {
+        var s = Build();
+        if (s.Files.Count == 0) { Error = "Add a sound file to play."; return false; }
+        try { Saved = _host.Voices.SaveSound(s); return true; }
+        catch (InvalidOperationException ex) { Error = ex.Message; return false; }
+        catch (IOException ex) { Error = "Could not save it: " + ex.Message; return false; }
+    }
 }

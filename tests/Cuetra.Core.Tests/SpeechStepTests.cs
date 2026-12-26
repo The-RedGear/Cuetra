@@ -53,7 +53,7 @@ public class SpeechStepTests
         Assert.Equal(SpeechStatus.Done, m.Status);   // wait: it was said before the next step
         Assert.Equal("Mia", m.Who);
         Assert.Equal("twitch", m.Platform);
-        Assert.Equal("Speak step in Talk", m.Origin);
+        Assert.Equal("Speak text in Talk", m.Origin);
     }
 
     [Fact]

@@ -347,6 +347,9 @@ public static class Catalog
         ("meld.record", "Streaming apps", "Meld Studio"),
 
         ("tts.speak", "Voice", null),
+        ("tts.read-chat", "Voice", null),
+        ("tts.viewer-voice", "Voice", null),
+        ("tts.voice-for", "Voice", null),
         ("tts.control", "Voice", null),
         ("tts.stop", "Voice", null),
         ("tts.voices", "Voice", null),
@@ -1022,6 +1025,9 @@ public static class Catalog
         yield return Q(Voice.SpeechQueue.EmptiedType, "Speech queue emptied", "The last message finished, was skipped or was cleared, and nothing is waiting.", "speechWaiting", "speechPaused");
         yield return Q(Voice.SpeechQueue.PausedType, "Speech paused", "The speech queue paused, from the player, a recipe, or Pause after this.", "speechWaiting", "speechPaused");
         yield return Q(Voice.SpeechQueue.ResumedType, "Speech resumed", "The speech queue started again after a pause.", "speechWaiting", "speechPaused");
+        yield return Q(Voice.SpeechQueue.ViewerChangedType, "Viewer voice changed", "A viewer got their own voice, or lost it, from Voice > Viewers or a Viewer voice step.", "viewerVoiceUser", "viewerVoice", "viewerVoiceBefore", "viewerVoiceBy");
+        yield return Q(Voice.SpeechQueue.SwapStartedType, "Voice for a while started", "Everyone, or one viewer, started talking in another voice for a while.", "swapVoice", "swapViewer", "swapEveryone", "swapUntil");
+        yield return Q(Voice.SpeechQueue.SwapEndedType, "Voice for a while ended", "A voice for a while ran out or was ended, and voices went back.", "swapVoice", "swapViewer", "swapEveryone");
         yield return Q(Voice.SpeechQueue.ServiceProblemType, "Voice service problem", "An online voice service failed: a key that stopped working, no credits left, or the service is down. %voiceService% is which, %speechError% says why.", "voiceService", "voiceServiceId", "speechError");
     }
 
