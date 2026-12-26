@@ -130,6 +130,14 @@ public sealed class NavNode : ObservableObject
 
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
 
+    /// <summary>The chevron next to a place in the open menu: shows or hides its pages without leaving this page.</summary>
+    public RelayCommand ToggleExpanded => _toggle ??= new RelayCommand(() => IsExpanded = !IsExpanded);
+    RelayCommand? _toggle;
+
+    /// <summary>A small caption above a place in the open menu, like "Automate".</summary>
+    public string? Caption { get; init; }
+    public bool HasCaption => Caption is not null;
+
     /// <summary>For a place: the page inside it that was open last.</summary>
     public NavNode? LastOpened { get; set; }
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -370,7 +378,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var live = new NavNode("Live", Glyphs.Live, Live);
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode);
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
@@ -394,8 +402,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Connections lists the voice services too, with which ones are set up.
         var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
         connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
-        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode);
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode);
+        var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
@@ -696,6 +704,50 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     public event Action<bool>? MotionChanged;
 
+    /// <summary>The menu on the left: open with names and each place's pages, or folded to icons. Remembered.</summary>
+    public bool MenuOpen
+    {
+        get => _prefs.MenuOpen;
+        set
+        {
+            if (_prefs.MenuOpen == value) return;
+            _prefs.MenuOpen = value;
+            _prefs.Save(PrefsPath);
+            Raise();
+            Raise(nameof(MenuShown));
+        }
+    }
+
+    /// <summary>Below this window width an open menu folds to icons by itself, so pages keep their room.</summary>
+    public const double WideWindow = 1280;
+    double _windowWidth = 1440;
+    bool _openAnyway;
+
+    /// <summary>Set by the window as it is resized.</summary>
+    public double WindowWidth
+    {
+        get => _windowWidth;
+        set
+        {
+            var wasWide = _windowWidth >= WideWindow;
+            if (!Set(ref _windowWidth, value)) return;
+            if (wasWide != value >= WideWindow) _openAnyway = false;
+            Raise(nameof(MenuShown));
+        }
+    }
+
+    /// <summary>What the window draws: the open menu only when it is on and the window has room, or when
+    /// you opened it on purpose in a narrow window.</summary>
+    public bool MenuShown => MenuOpen && (_windowWidth >= WideWindow || _openAnyway);
+
+    public RelayCommand ToggleMenu => _toggleMenu ??= new RelayCommand(() =>
+    {
+        if (!MenuShown && MenuOpen) { _openAnyway = true; Raise(nameof(MenuShown)); return; } // narrow window: open it just this once
+        _openAnyway = false;
+        MenuOpen = !MenuOpen;
+    });
+    RelayCommand? _toggleMenu;
+
     /// <summary>The app's main color, as #RRGGBB. Every accent brush follows it.</summary>
     public string Accent
     {
@@ -780,7 +832,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (node.HasChildren) node = node.LastOpened ?? node.Children[0];
         var place = Nav.Concat(BottomNav).FirstOrDefault(p => ReferenceEquals(p, node) || p.Children.Contains(node));
         foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node) || ReferenceEquals(n, place);
-        if (place is not null && !ReferenceEquals(place, node)) place.LastOpened = node;
+        if (place is not null && !ReferenceEquals(place, node)) { place.LastOpened = node; place.IsExpanded = true; }
         if (place is not null) Place = place;
         Current = node.Page;
     }

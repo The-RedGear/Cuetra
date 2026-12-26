@@ -854,7 +854,15 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Criteria" Binding="{Binding Criteria}" Width="*" />
+                                        <DataGridTextColumn Header="Criteria" Binding="{Binding Criteria}" Width="*">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                                    <Setter Property="ToolTip" Value="{Binding Criteria}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                         <!-- Switch, cycle, hold and momentary recipes: what this trigger does. Right-click to change it. -->
                                         <DataGridTextColumn Header="Does" Binding="{Binding Does}" Width="110" ElementStyle="{StaticResource CellTrim}"
                                                             Visibility="{Binding Data.HasDoes, Source={StaticResource RecipesProxy}, Converter={StaticResource BoolToVisible}}" />
@@ -1027,8 +1035,14 @@
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
             <Border Style="{StaticResource Panel}">
                 <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.InspectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            <Setter Property="ToolTip" Value="Double-click to inspect its variables" />
+                        </Style>
+                    </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220" />
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="180" />
                         <DataGridTemplateColumn Header="State" Width="110">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -1037,11 +1051,12 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Steps" Binding="{Binding Steps}" Width="72" />
-                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="100" />
+                        <DataGridTextColumn Header="Variables" Binding="{Binding Variables}" Width="80" />
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="90" />
                         <DataGridTextColumn Header="Queue" Binding="{Binding Queue}" Width="100" />
-                        <DataGridTextColumn Header="Viewer" Binding="{Binding User}" Width="120" />
-                        <DataGridTextColumn Header="Queued at" Binding="{Binding QueuedAt}" Width="150" />
-                        <DataGridTextColumn Header="Completed at" Binding="{Binding CompletedAt}" Width="150" />
+                        <DataGridTextColumn Header="Viewer" Binding="{Binding User}" Width="100" />
+                        <DataGridTextColumn Header="Queued at" Binding="{Binding QueuedAt}" Width="140" />
+                        <DataGridTextColumn Header="Completed at" Binding="{Binding CompletedAt}" Width="140" />
                         <DataGridTextColumn Header="Error" Binding="{Binding Error}" Width="*" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -3278,10 +3293,71 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:RunVariablesDialog}">
-        <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto">
-            <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-        </ScrollViewer>
+    <!-- Inspect variables: every variable of one run, what it is and what the run did to it. -->
+    <DataTemplate DataType="{x:Type vm:RunVariableDialog}">
+        <DockPanel Height="520">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <CheckBox DockPanel.Dock="Right" Content="Only what changed" IsChecked="{Binding OnlyChanged}" VerticalAlignment="Center" Margin="12,0,0,0"
+                          Visibility="{Binding HasEnded, Converter={StaticResource BoolToVisible}}" />
+                <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter by name or value" Width="230"
+                         Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=120}" AutomationProperties.Name="Filter variables" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Summary}" Style="{StaticResource RowText}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="Right-click a variable to copy it as %name% for a step, or copy its value." Style="{StaticResource Muted}" Margin="0,8,0,0" />
+            <Border Style="{StaticResource Panel}">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Rows}" BorderThickness="0" AutomationProperties.Name="Variables">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Variable" Width="210" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Usage}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
+                            <DataGridTemplateColumn Header="Value" Width="*" SortMemberPath="Value">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="V" Text="{Binding Value}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"
+                                                   ToolTip="{Binding Value}" ToolTipService.ShowDuration="60000" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                <Setter TargetName="V" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                <Setter TargetName="V" Property="FontStyle" Value="Italic" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="When queued" Width="170" SortMemberPath="Before">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Before}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Before}"
+                                                   Visibility="{Binding HasChange, Converter={StaticResource BoolToVisible}}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Run" Width="96" SortMemberPath="Change">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="9" Padding="8,1" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}"
+                                                Visibility="{Binding HasChange, Converter={StaticResource BoolToVisible}}">
+                                            <TextBlock Text="{Binding Change}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No variables match." Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding HasRows, Converter={StaticResource InverseBoolToVisible}}" />
+                </Grid>
+            </Border>
+        </DockPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:ConfirmDialog}">
@@ -6567,7 +6643,7 @@
                             <ColumnDefinition Width="*" MinWidth="180" />
                             <ColumnDefinition Width="170" />
                             <ColumnDefinition Width="130" />
-                            <ColumnDefinition Width="86" />
+                            <ColumnDefinition Width="112" />
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="64" />
                             <ColumnDefinition Width="36" />
@@ -6620,7 +6696,7 @@
                                             <ColumnDefinition Width="*" MinWidth="180" />
                                             <ColumnDefinition Width="170" />
                                             <ColumnDefinition Width="130" />
-                                            <ColumnDefinition Width="86" />
+                                            <ColumnDefinition Width="112" />
                                             <ColumnDefinition Width="60" />
                                             <ColumnDefinition Width="64" />
                                             <ColumnDefinition Width="36" />

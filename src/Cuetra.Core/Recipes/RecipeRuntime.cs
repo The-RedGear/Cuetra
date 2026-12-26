@@ -394,7 +394,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             var recipeId = recipe.Id;
             History.Queued(new RunRecord(runId, recipe.Id, recipe.Name, recipe.Queue, RunState.Queued,
                 vars.GetValueOrDefault("userName")?.ToString(), simulated, _time.GetUtcNow(), null, null, 0, null, ev?.Id)
-                { QueuedVariables = RunHistory.Snapshot(inputs) }, () =>
+                { Queued = RunHistory.Capture(inputs) }, () =>
             {
                 if (Find(recipeId) is not { Enabled: true } current)
                 {
@@ -670,7 +670,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             var outcome = await RunRecipeStepsAsync(run.Recipe, ctx).ConfigureAwait(false);
             result = new RunResult(run.RunId, run.Recipe.Id, true, outcome == StepOutcome.Stop, null, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Snapshot(ctx.Vars));
+            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Capture(ctx.Vars));
             Activity.Info("recipe", $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
             ClearFailure(run.Recipe.Id);
         }
@@ -678,14 +678,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             var why = _shutdown.IsCancellationRequested ? "Cuetra is shutting down" : $"it ran longer than {RunTimeout.TotalSeconds:0}s";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, $"Cancelled because {why}.", sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error, RunHistory.Snapshot(ctx.Vars));
+            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error, RunHistory.Capture(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} cancelled because {why}.", run.RunId, simulated: run.Simulated);
         }
         catch (Exception ex)
         {
             var msg = ex is StepException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, msg, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Snapshot(ctx.Vars));
+            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Capture(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, RecordFailure(run, ctx, msg), run.Simulated);
         }
         try { RunEnded?.Invoke(run.RunId, result.Success, result.Error); }

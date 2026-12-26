@@ -198,13 +198,100 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         : null;
 }
 
-public sealed record RunRow(string RunId, string Name, string State, string Level, int Steps, string Duration, string Queue, string User, string QueuedAt, string StartedAt, string CompletedAt, string Error, bool Simulated);
+public sealed record RunRow(string RunId, string Name, string State, string Level, int Steps, string Duration, string Queue, string User, string QueuedAt, string StartedAt, string CompletedAt, string Error, bool Simulated, int Variables = 0);
 
-public sealed class RunVariablesDialog(string title, string text) : DialogViewModel
+/// <summary>One line of the run inspector: a variable's value when the run was queued and when it ended.</summary>
+public sealed class RunVariableRow(RunVariableDialog page, string name, string type, string before, string after, string change, bool hidden) : IHasMenu
 {
-    public override string Title => title;
+    public string Name { get; } = name;
+    public string Usage => "%" + Name + "%";
+    public string Type { get; } = type;
+    public string Before { get; } = before;
+    public string After { get; } = after;
+    /// <summary>"New", "Changed", "Removed" or empty when the run left it alone.</summary>
+    public string Change { get; } = change;
+    public bool HasChange => Change.Length > 0;
+    public bool Hidden { get; } = hidden;
+    /// <summary>What the Value column shows: the value at the end, or at the start when the run removed it.</summary>
+    public string Value => Hidden ? "Hidden: looks like a password or key" : Change == "Removed" ? Before : After;
+    public bool IsMuted => Hidden || Value.Length == 0;
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("Copy " + Usage, () => page.Copy(Usage), Glyphs.Copy),
+        MenuEntry.Do("Copy value", () => page.Copy(Value), Glyphs.Copy, !Hidden && Value.Length > 0),
+        MenuEntry.Do("Copy value when queued", () => page.Copy(Before), Glyphs.Copy, !Hidden && Change == "Changed"),
+    };
+}
+
+/// <summary>Inspect variables: every variable a run had, its type and value, and what the run changed.
+/// Like Streamer.bot's Inspect Variables, with the start and the end side by side.</summary>
+public sealed class RunVariableDialog : DialogViewModel
+{
+    readonly IShellServices _ui;
+    readonly List<RunVariableRow> _all;
+    string _filter = "";
+    bool _onlyChanged;
+
+    public RunVariableDialog(RunRecord run, IShellServices ui)
+    {
+        _ui = ui;
+        RecipeName = run.RecipeName;
+        var before = run.Queued ?? Array.Empty<RunVariable>();
+        var after = run.Final;
+        HasEnded = after is not null;
+        var start = before.GroupBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
+        _all = new();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var v in after ?? before)
+        {
+            if (!seen.Add(v.Name)) continue;
+            start.TryGetValue(v.Name, out var b);
+            var change = after is null ? "" : b is null ? "New" : b.Value != v.Value || b.Type != v.Type ? "Changed" : "";
+            _all.Add(new RunVariableRow(this, v.Name, v.Type, b?.Value ?? "", v.Value, change, v.Hidden || b?.Hidden == true));
+        }
+        if (after is not null)
+            foreach (var b in before)
+                if (seen.Add(b.Name)) _all.Add(new RunVariableRow(this, b.Name, b.Type, b.Value, "", "Removed", b.Hidden));
+        Changed = _all.Count(r => r.HasChange);
+        Summary = run.State switch
+        {
+            RunState.Queued => "Waiting in its queue: these are the variables it will start with.",
+            RunState.Running => "Still running: these are the variables it started with.",
+            _ => $"{run.State} after {run.StepsRun} {(run.StepsRun == 1 ? "step" : "steps")}" + (run.Duration is { } d ? $" in {d.TotalMilliseconds:0} ms" : "") + ".",
+        };
+        Apply();
+    }
+
+    public override string Title => "Inspect variables: " + RecipeName;
     public override string OkText => "Close";
-    public string Text => text;
+    public override double Width => 860;
+    public string RecipeName { get; }
+    public string Summary { get; }
+    public bool HasEnded { get; }
+    public int Changed { get; }
+    public string CountText => $"{_all.Count} variables" + (HasEnded ? $", {Changed} changed by the run" : "");
+    public ObservableCollection<RunVariableRow> Rows { get; } = new();
+    public bool HasRows => Rows.Count > 0;
+
+    public string Filter { get => _filter; set { if (Set(ref _filter, value)) Apply(); } }
+    /// <summary>Show only what the run added, changed or removed.</summary>
+    public bool OnlyChanged { get => _onlyChanged; set { if (Set(ref _onlyChanged, value)) Apply(); } }
+
+    void Apply()
+    {
+        Rows.Clear();
+        var f = _filter.Trim().Trim('%');
+        foreach (var r in _all)
+        {
+            if (_onlyChanged && !r.HasChange) continue;
+            if (f.Length > 0 && !r.Name.Contains(f, StringComparison.OrdinalIgnoreCase) && !(!r.Hidden && r.Value.Contains(f, StringComparison.OrdinalIgnoreCase))) continue;
+            Rows.Add(r);
+        }
+        Raise(nameof(HasRows));
+    }
+
+    internal void Copy(string text) => _ui.CopyText(text);
     protected override bool TryAccept() => true;
 }
 
@@ -259,16 +346,18 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         MenuEntry.Do("Clear finished runs", () => ClearHistory.Execute(null), Glyphs.Clear),
     };
-    public override string? Subtitle => "Newest first. Open Activity and filter by run id for every step of a run.";
+    public override string? Subtitle => "Newest first. Double-click a run to see every variable it had.";
     public ObservableCollection<RunRow> Items { get; } = new();
 
-    void Inspect(RunRow row, bool final)
+    /// <summary>Opens the variable inspector for a run. Also what double-clicking a run does.</summary>
+    public void Inspect(RunRow row)
     {
-        var run = _history.Recent().FirstOrDefault(x => x.RunId == row.RunId);
-        var text = final ? run?.FinalVariables : run?.QueuedVariables;
-        _menuUi.ShowDialog(new RunVariablesDialog(final ? "Variables after execution" : "Variables when queued",
-            text ?? "No snapshot is available for this run."));
+        if (_history.Recent().FirstOrDefault(x => x.RunId == row.RunId) is not { } run) return;
+        _menuUi.ShowDialog(new RunVariableDialog(run, _menuUi));
     }
+
+    public RelayCommand InspectCommand => _inspect ??= new RelayCommand(p => { if (p is RunRow r) Inspect(r); });
+    RelayCommand? _inspect;
 
     void Upsert(RunRecord r)
     {
@@ -296,7 +385,8 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus, IPageMenu
         r.StartedAt is { } s ? Time(s) : "",
         r.CompletedAt is { } c ? Time(c) : "",
         r.Error ?? "",
-        r.Simulated);
+        r.Simulated,
+        (r.Final ?? r.Queued)?.Count ?? 0);
 
     static string Time(DateTimeOffset t) => t.ToLocalTime().ToString("M/d h:mm:ss tt");
 
@@ -304,9 +394,7 @@ public sealed class RunHistoryViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         RunRow r => new[]
         {
-            MenuEntry.Do("Variables when queued", () => Inspect(r, false)),
-            MenuEntry.Do("Variables after execution", () => Inspect(r, true),
-                enabled: _history.Recent().Any(x => x.RunId == r.RunId && x.FinalVariables != null)),
+            MenuEntry.Do("Inspect variables", () => Inspect(r), Glyphs.Variables),
             MenuEntry.Do("Requeue", () => Requeue(r), enabled: r.CompletedAt.Length > 0),
             MenuEntry.Do("Copy run id", () => _menuUi.CopyText(r.RunId), Glyphs.Copy),
             MenuEntry.Do("Copy error", () => _menuUi.CopyText(r.Error), Glyphs.Copy, r.Error.Length > 0),

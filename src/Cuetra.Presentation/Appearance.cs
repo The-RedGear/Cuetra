@@ -12,6 +12,9 @@ public sealed class Preferences
     /// <summary>Settings > Reduce motion: no hover fades, sliding switches or opening animations.</summary>
     public bool ReduceMotion { get; set; }
 
+    /// <summary>The left menu shows names and each place's pages (true) or only icons (false).</summary>
+    public bool MenuOpen { get; set; } = true;
+
     /// <summary>Simulations change points, leaderboards and variables live (chat is still never posted).</summary>
     public bool SimulationsAffectStats { get; set; }
 

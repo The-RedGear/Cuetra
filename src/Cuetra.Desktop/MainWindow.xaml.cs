@@ -11,6 +11,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        // Glue only: the shell decides whether the open menu has room.
+        SizeChanged += (_, _) => { if (DataContext is ShellViewModel s) s.WindowWidth = ActualWidth; };
         DataContextChanged += (_, e) =>
         {
             if (e.NewValue is ShellViewModel shell) shell.Search.PropertyChanged += OnSearchChanged;

@@ -18,10 +18,17 @@ public sealed record RunRecord(
     string? Error,
     string? EventId = null)
 {
-    public string? QueuedVariables { get; init; }
-    public string? FinalVariables { get; init; }
+    /// <summary>Every variable the run started with, in the order they were set.</summary>
+    public IReadOnlyList<RunVariable>? Queued { get; init; }
+    /// <summary>Every variable the run had when it ended.</summary>
+    public IReadOnlyList<RunVariable>? Final { get; init; }
+    public string? QueuedVariables => Queued is null ? null : RunHistory.Text(Queued);
+    public string? FinalVariables => Final is null ? null : RunHistory.Text(Final);
     public TimeSpan? Duration => StartedAt is { } s && CompletedAt is { } c ? c - s : null;
 }
+
+/// <summary>One variable in a run snapshot. Hidden means the value looked like a password or key and is never kept.</summary>
+public sealed record RunVariable(string Name, string Type, string Value, bool Hidden = false);
 
 public sealed record QueueStats(string Name, bool Blocking, int Pending, int Running, long Completed, long Failed);
 
@@ -38,32 +45,78 @@ public sealed class RunHistory
 
     static readonly string[] Sensitive = { "password", "passwd", "passphrase", "token", "secret", "key", "auth", "cookie", "credential", "session", "webhook", "bearer", "signature", "pwd", "header", "private", "connectionstring", "oauth", "clientid", "email" };
 
-    internal static string Snapshot(Dictionary<string, object?> vars)
+    const int MaxVariables = 1000, MaxValue = 4000;
+
+    /// <summary>Copies a run's variables for the inspector: names in order, a readable type, and values with
+    /// passwords, keys and email addresses hidden. Long text is cut, objects are shown as JSON.</summary>
+    public static IReadOnlyList<RunVariable> Capture(IReadOnlyDictionary<string, object?> vars)
+    {
+        var list = new List<RunVariable>(Math.Min(vars.Count, MaxVariables));
+        foreach (var (name, value) in vars)
+        {
+            if (list.Count >= MaxVariables) break;
+            var label = Clean(name);
+            var (type, raw) = Describe(value);
+            if (raw.Length > MaxValue) raw = raw[..MaxValue] + $" ... ({raw.Length - MaxValue} more characters)";
+            var hide = IsSensitive(label, raw);
+            list.Add(new RunVariable(label, type, hide ? "" : raw, hide));
+        }
+        return list;
+    }
+
+    static (string Type, string Value) Describe(object? value) => value switch
+    {
+        null => ("empty", ""),
+        string s => ("text", Clean(s)),
+        bool b => ("yes or no", b ? "True" : "False"),
+        int or long or short or byte or uint or ulong => ("whole number", Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!),
+        double or float or decimal => ("number", Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!),
+        DateTimeOffset t => ("date and time", t.ToLocalTime().ToString("G", System.Globalization.CultureInfo.CurrentCulture)),
+        DateTime t => ("date and time", t.ToString("G", System.Globalization.CultureInfo.CurrentCulture)),
+        TimeSpan t => ("duration", t.ToString()),
+        System.Collections.IEnumerable and not System.Collections.IDictionary => ("list", Json(value)),
+        _ => ("object", Json(value)),
+    };
+
+    static string Json(object value)
+    {
+        try { return Clean(System.Text.Json.JsonSerializer.Serialize(value)); }
+        catch { return Clean(value.ToString() ?? ""); }
+    }
+
+    static bool IsSensitive(string name, string value)
+    {
+        var key = new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        if (Sensitive.Any(key.Contains)) return true;
+        // Addresses carrying a key in their query, and email addresses. Plain links and @mentions stay visible.
+        if (value.Contains("://") && value.IndexOf('?') is var q and >= 0)
+        {
+            var query = value[q..].ToLowerInvariant();
+            if (Sensitive.Any(query.Contains)) return true;
+        }
+        return EmailLike.IsMatch(value);
+    }
+
+    static readonly System.Text.RegularExpressions.Regex EmailLike =
+        new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    static string Clean(string s) => new(s.Select(c => char.IsControl(c) && c is not '\n' ? ' ' : c).ToArray());
+
+    /// <summary>A short text form of a snapshot, for logs and AI tools: the first 64 variables.</summary>
+    internal static string Text(IReadOnlyList<RunVariable> vars)
     {
         if (vars.Count == 0) return "No variables.";
         var text = new System.Text.StringBuilder();
         int shown = 0;
-        foreach (var (name, value) in vars.Take(64))
+        foreach (var v in vars.Take(64))
         {
-            if (text.Length >= 3800 || name.Length > 80) break;
-            var label = Clean(name);
-            var raw = value switch
-            {
-                null => "(null)",
-                string s when s.Length <= 256 => Clean(s),
-                string => "[long text hidden]",
-                bool or int or long or double or float or decimal or DateTimeOffset => value.ToString()!,
-                _ => "[complex value hidden]"
-            };
-            var check = new string((label + " " + raw).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-            var hide = Sensitive.Any(check.Contains) || raw.Contains("://") || raw.Contains('@');
-            text.Append(label).Append(" = ").AppendLine(hide ? "[hidden]" : raw);
+            if (text.Length >= 3800 || v.Name.Length > 80) break;
+            var raw = v.Hidden ? "[hidden]" : v.Type == "empty" ? "(null)" : v.Value.Length > 256 ? "[long text hidden]" : v.Value.Replace('\n', ' ');
+            text.Append(v.Name).Append(" = ").AppendLine(raw);
             shown++;
         }
         if (shown < vars.Count) text.Append("More variables omitted.");
         return text.ToString();
-
-        static string Clean(string s) => new(s.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
     }
 
     /// <summary>Raised on the thread that changed the run. UI code must marshal.</summary>
@@ -167,12 +220,12 @@ public sealed class RunHistory
         Raise(r);
     }
 
-    internal void Finished(string runId, RunState state, DateTimeOffset at, int steps, string? error, string? snapshot = null)
+    internal void Finished(string runId, RunState state, DateTimeOffset at, int steps, string? error, IReadOnlyList<RunVariable>? snapshot = null)
     {
         RunRecord r;
         lock (_gate)
         {
-            r = Update(runId, x => x with { State = state, CompletedAt = at, StepsRun = steps, Error = error, FinalVariables = snapshot });
+            r = Update(runId, x => x with { State = state, CompletedAt = at, StepsRun = steps, Error = error, Final = snapshot });
             var c = CounterFor(r.Queue);
             c.Running = Math.Max(0, c.Running - 1);
             if (state is RunState.Completed or RunState.Stopped) c.Completed++;
