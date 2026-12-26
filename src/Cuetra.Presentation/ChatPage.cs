@@ -60,6 +60,9 @@ public sealed class ChatRowLook : ObservableObject
     /// <summary>The chat font by name, or null for Cuetra's own.</summary>
     public string? Font { get => _font; set => Set(ref _font, value); }
     public bool OwnNameColors { get => _ownNameColors; set => Set(ref _ownNameColors, value); }
+    bool _animate = true;
+    /// <summary>Animated emotes play. Off shows their first frame.</summary>
+    public bool AnimateEmotes { get => _animate; set => Set(ref _animate, value); }
 
     public void Apply(ChatLookSettings s, bool showPlatform)
     {
@@ -70,6 +73,7 @@ public sealed class ChatRowLook : ObservableObject
         ShowPlatform = showPlatform;
         EmoteHeight = s.EmoteSize switch { "small" => 20, "large" => 34, _ => 26 };
         OwnNameColors = s.OwnNameColors;
+        AnimateEmotes = s.AnimateEmotes;
     }
 
     public static string Time(DateTimeOffset at, ChatLookSettings s) => s.TimeStamps switch
@@ -90,6 +94,9 @@ public sealed class ChatLine : ObservableObject
     bool _deleted, _dimmed;
 
     public required ChatRowLook Look { get; init; }
+    readonly DateTime _made = DateTime.UtcNow;
+    /// <summary>True for a second after the line arrives, so it fades in once; lines scrolled back into view do not.</summary>
+    public bool Fresh => DateTime.UtcNow - _made < TimeSpan.FromSeconds(1);
     public DateTimeOffset At { get; init; }
     public string Time { get => _time; set => Set(ref _time, value); }
     public required string Author { get; init; }
@@ -233,12 +240,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         ToggleEmotePanel = new RelayCommand(() => EmotePanelOpen = !EmotePanelOpen);
         TogglePlayer = new RelayCommand(() => ShowPlayer = !ShowPlayer);
         CloseSimulate = new RelayCommand(() => Simulate = false);
-        ToggleRail = new RelayCommand(() =>
-        {
-            var x = _s.Host.Look.Settings;
-            x.RailFolded = !x.RailFolded;
-            _s.Host.Look.Save(x);   // Changed redraws, which raises RailShown
-        });
         OpenSettingsHere = new RelayCommand(() => SettingsOpen = true);
         CloseSettings = new RelayCommand(() => SettingsOpen = false);
         SendAll = new AsyncCommand(() => SendAsync(all: true), ex => ui.Post(() => Error = ex.Message));
@@ -298,7 +299,24 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public string Draft
     {
         get => _draft;
-        set { if (Set(ref _draft, value)) RefreshSuggestions(); }
+        set { if (Set(ref _draft, value)) { RefreshSuggestions(); RefreshDraftPreview(); } }
+    }
+
+    IReadOnlyList<ChatPart> _draftParts = Array.Empty<ChatPart>();
+
+    /// <summary>
+    /// What you are typing, drawn with its emotes as chat will show it. A text box cannot hold
+    /// pictures, so this shows above it while the draft has at least one emote.
+    /// </summary>
+    public IReadOnlyList<ChatPart> DraftParts { get => _draftParts; private set { if (Set(ref _draftParts, value)) Raise(nameof(HasDraftEmotes)); } }
+    public bool HasDraftEmotes => _draftParts.Any(p => p.IsEmote);
+
+    void RefreshDraftPreview()
+    {
+        if (_draft.Length == 0 || _draft.StartsWith('/')) { DraftParts = Array.Empty<ChatPart>(); return; }
+        var platform = Targets.FirstOrDefault(t => t.IsOn && t.IsConnected)?.Platform ?? Targets.FirstOrDefault()?.Platform ?? "twitch";
+        var me = new Actor(platform, "", "", "you", Array.Empty<string>());
+        DraftParts = _s.Host.Look.Parts(new ChatMessage("draft", platform, "", me, _draft, DateTimeOffset.UtcNow, IsSelf: true));
     }
 
     public SlashCommand? Suggestion { get => _suggestion; set => Set(ref _suggestion, value); }
@@ -328,11 +346,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public RelayCommand ToggleEmotePanel { get; }
     public RelayCommand TogglePlayer { get; }
     public RelayCommand CloseSimulate { get; }
-    /// <summary>Folds the left rail away or brings it back. Remembered.</summary>
-    public RelayCommand ToggleRail { get; }
-    /// <summary>The rail shows unless you folded it; settings always show it, as their pages live there.</summary>
-    public bool RailShown => !_settings.RailFolded || _settingsOpen;
-    public bool RailFolded => _settings.RailFolded;
+    /// <summary>The side menu shows only in settings, where its pages live. Chat gets the whole width.</summary>
+    public bool RailShown => _settingsOpen;
     public RelayCommand OpenSettingsHere { get; }
     public RelayCommand CloseSettings { get; }
     public AsyncCommand SendAll { get; }
@@ -442,8 +457,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Raise(nameof(AlternationCount));
         Raise(nameof(ShowPlayer));
         Raise(nameof(PlayerVisible));
-        Raise(nameof(RailShown));
-        Raise(nameof(RailFolded));
         if (_emotePanel) RefreshEmotePanel();
     }
 
@@ -549,7 +562,16 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     void RefreshTargets()
     {
         var connected = _s.Host.Chat.Writable.Select(w => w.Platform).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var known = _s.Host.Chat.Connections.Select(c => c.Platform).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Only platforms you are connected to (or reading, or reconnecting) get a tab and a Send to logo.
+        var known = _s.Host.Chat.Connections
+            .Where(c => c.State is ConnectionState.Connected or ConnectionState.ReadOnly or ConnectionState.Connecting or ConnectionState.Reconnecting)
+            .Select(c => c.Platform).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var gone in Targets.Where(t => !known.Contains(t.Platform, StringComparer.OrdinalIgnoreCase)).ToList())
+        {
+            Targets.Remove(gone);
+            Tabs.Remove(gone.Name);
+            if (_tab == gone.Name) Tab = AllTab;
+        }
         foreach (var p in known.Where(p => !Targets.Any(t => string.Equals(t.Platform, p, StringComparison.OrdinalIgnoreCase))))
             Targets.Add(new SendTarget(p));
         foreach (var t in Targets) t.IsConnected = connected.Contains(t.Platform);
@@ -861,7 +883,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             MenuEntry.Check("Simulate as a viewer", Simulate, () => Simulate = !Simulate),
             MenuEntry.Check("Enter sends to every chat", _settings.EnterSendsToAll, () => { var x = look.Settings; x.EnterSendsToAll = !x.EnterSendsToAll; look.Save(x); }),
             MenuEntry.Separator,
-            MenuEntry.Check("Show the side menu", !RailFolded, () => ToggleRail.Execute(null)),
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
             MenuEntry.Do("Chat settings", () => SettingsOpen = true, Glyphs.Settings, CanOpenSettings),
         };
@@ -897,16 +918,18 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     IReadOnlyList<QuickButton> MessageActions(ChatLine line)
     {
-        if (line.Message is not { } m || m.IsSelf || m.Simulated) return Array.Empty<QuickButton>();
+        if (line.Message is not { } m) return Array.Empty<QuickButton>();
         var on = new[] { m.Platform };
         var user = m.Author.Login;
-        var list = new List<QuickButton>
+        var list = new List<QuickButton>();
+        // Your quick actions work on every message, your own and simulated ones too; reply and moderation only on viewers'.
+        if (!m.IsSelf && !m.Simulated)
         {
-            new("Reply", new IconImage("reply", "\uE97A", null), null, new RelayCommand(() => Draft = $"@{m.Author.DisplayName} " + Draft)),
-            Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on)),
-            Mod("Delete message", Glyphs.Delete, () => _s.Host.Slash.DeleteAsync(m)),
-        };
-        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message).Select(q => Button(q, m, null)));
+            list.Add(new("Reply", new IconImage("reply", "\uE97A", null), null, new RelayCommand(() => Draft = $"@{m.Author.DisplayName} " + Draft)));
+            list.Add(Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on)));
+            list.Add(Mod("Delete message", Glyphs.Delete, () => _s.Host.Slash.DeleteAsync(m)));
+        }
+        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message).Where(q => q.On(m.Platform)).Select(q => Button(q, m, null)));
         return list;
     }
 
@@ -916,7 +939,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var list = new List<QuickButton>();
         if (ev.Source == "twitch" && ev.Actor is { } who && ev.Type.Contains("raid"))
             list.Add(Mod($"Shout out {who.DisplayName}", "\uE789", () => _s.Host.Slash.RunAsync($"/shoutout {who.Login}", new[] { "twitch" })));
-        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Select(q => Button(q, null, ev)));
+        list.AddRange(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source)).Select(q => Button(q, null, ev)));
         return list;
     }
 
@@ -949,29 +972,32 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         if (row is not ChatLine c) return null;
         var list = new List<MenuEntry>();
-        if (c.Message is { } m && !m.IsSelf && !m.Simulated)
+        if (c.Message is { } m)
         {
-            var on = new[] { m.Platform };
-            var user = m.Author.Login;
-            MenuEntry Slash(string header, string glyph, string line) => MenuEntry.Do(header, () => _ = RunSlash(line, on), glyph);
-            list.Add(MenuEntry.Do("Reply", () => Draft = $"@{c.Author} " + Draft, Glyphs.Chat));
-            list.Add(MenuEntry.Sub("Moderate", "\uEA18",
-                Slash("Time out 1 minute", Glyphs.Timer, $"/timeout {user} 60"),
-                Slash("Time out 10 minutes", Glyphs.Timer, $"/timeout {user} 600"),
-                Slash("Time out 1 hour", Glyphs.Timer, $"/timeout {user} 3600"),
-                MenuEntry.Do("Delete message", () => _ = Run(() => _s.Host.Slash.DeleteAsync(m)), Glyphs.Delete),
-                MenuEntry.Separator,
-                Slash("Ban", "\uE8F8", $"/ban {user}"),
-                Slash("Unban", "\uE8F8", $"/unban {user}")));
-            if (m.Platform == "twitch")
-                list.Add(MenuEntry.Sub("Twitch", Glyphs.Twitch,
-                    Slash("Shoutout", "\uE789", $"/shoutout {user}"),
-                    Slash("Make VIP", "\uEB51", $"/vip {user}"),
-                    Slash("Remove VIP", "\uEB51", $"/unvip {user}"),
-                    Slash("Make moderator", "\uEA18", $"/mod {user}"),
-                    Slash("Remove moderator", "\uEA18", $"/unmod {user}")));
+            if (!m.IsSelf && !m.Simulated)
+            {
+                var on = new[] { m.Platform };
+                var user = m.Author.Login;
+                MenuEntry Slash(string header, string glyph, string line) => MenuEntry.Do(header, () => _ = RunSlash(line, on), glyph);
+                list.Add(MenuEntry.Do("Reply", () => Draft = $"@{c.Author} " + Draft, Glyphs.Chat));
+                list.Add(MenuEntry.Sub("Moderate", "\uEA18",
+                    Slash("Time out 1 minute", Glyphs.Timer, $"/timeout {user} 60"),
+                    Slash("Time out 10 minutes", Glyphs.Timer, $"/timeout {user} 600"),
+                    Slash("Time out 1 hour", Glyphs.Timer, $"/timeout {user} 3600"),
+                    MenuEntry.Do("Delete message", () => _ = Run(() => _s.Host.Slash.DeleteAsync(m)), Glyphs.Delete),
+                    MenuEntry.Separator,
+                    Slash("Ban", "\uE8F8", $"/ban {user}"),
+                    Slash("Unban", "\uE8F8", $"/unban {user}")));
+                if (m.Platform == "twitch")
+                    list.Add(MenuEntry.Sub("Twitch", Glyphs.Twitch,
+                        Slash("Shoutout", "\uE789", $"/shoutout {user}"),
+                        Slash("Make VIP", "\uEB51", $"/vip {user}"),
+                        Slash("Remove VIP", "\uEB51", $"/unvip {user}"),
+                        Slash("Make moderator", "\uEA18", $"/mod {user}"),
+                        Slash("Remove moderator", "\uEA18", $"/unmod {user}")));
+            }
             var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
-                .Concat(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Viewer)).ToList();
+                .Concat(Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Viewer)).Where(q => q.On(m.Platform)).ToList();
             if (quick.Count > 0)
             {
                 list.Add(MenuEntry.Separator);

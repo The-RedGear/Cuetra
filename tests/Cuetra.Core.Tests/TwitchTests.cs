@@ -117,6 +117,36 @@ public class TwitchConnectionTests
     }
 
     [Fact]
+    public async Task Your_own_messages_carry_your_badges_and_your_channels_emotes()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        await using var conn = new TwitchChatConnection(host.Activity, server.Uri);
+        host.Chat.Register(conn);
+        conn.MessageReceived += m => host.Chat.IngestAsync(m);
+        await conn.StartAsync("TheRedGear", new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok" });
+        for (var i = 0; i < 4; i++) await server.NextLineAsync();
+        // Twitch says who you are in the channel when you join: broadcaster and a 12 month sub.
+        await server.SendAsync(":tmi.twitch.tv 001 theredgear :Welcome\r\n@badges=broadcaster/1,subscriber/12;color=#E5484D;display-name=TheRedGear;mod=0 :tmi.twitch.tv USERSTATE #theredgear\r\n@room-id=1 :tmi.twitch.tv ROOMSTATE #theredgear");
+        await WaitUntil(() => conn.Status.State == ConnectionState.Connected);
+        host.Look.SetPlatformEmotes("twitch", new[] { ("gearPog", "https://e/gearpog", true) });
+
+        Assert.True((await conn.SendAsync("theredgear", "test gearPog", null, default)).Ok);
+        await server.NextLineAsync();
+        await WaitUntil(() => host.Chat.History.Any(m => m.IsSelf));
+        var mine = host.Chat.History.Single(m => m.IsSelf);
+        Assert.Equal(new[] { "broadcaster", "subscriber" }, mine.Badges!.Select(b => b.Set));
+        Assert.Equal("#E5484D", mine.Color);
+        Assert.Contains("broadcaster", mine.Author.Roles);
+        // Twitch sends no emote positions for your own messages: the emote is found by its name.
+        var parts = host.Look.Parts(mine);
+        Assert.Contains(parts, p => p.Text == "gearPog" && p.ImageUrl == "https://e/gearpog");
+        // The broadcaster badge draws Twitch's own picture before the badge list loads.
+        Assert.StartsWith("https://static-cdn.jtvnw.net/badges/v1/", host.Look.BadgesFor(mine)[0].ImageUrl);
+    }
+
+    [Fact]
     public async Task Anonymous_connection_is_read_only()
     {
         await using var server = await FakeTwitchServer.StartAsync();

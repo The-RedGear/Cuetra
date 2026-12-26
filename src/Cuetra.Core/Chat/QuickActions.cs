@@ -4,7 +4,11 @@ using Cuetra.Core.Recipes;
 namespace Cuetra.Core.Chat;
 
 /// <summary>A recipe button in the Chat window: on the chat bar, on a viewer, on a message or on an event.</summary>
-public sealed record QuickAction(string RecipeId, string Label, string Where, string? Icon, string? Color);
+public sealed record QuickAction(string RecipeId, string Label, string Where, string? Icon, string? Color, string? Platform = null)
+{
+    /// <summary>Whether the button shows on something from this platform.</summary>
+    public bool On(string? platform) => string.IsNullOrEmpty(Platform) || string.Equals(Platform, platform, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// Quick actions: recipes with a Quick action trigger show as buttons in the Chat window, and run
@@ -23,7 +27,7 @@ public static class QuickActions
     public static IReadOnlyList<QuickAction> For(RecipeRuntime runtime, string where) =>
         runtime.Recipes.Where(r => r.Enabled)
             .SelectMany(r => r.Triggers.Where(t => t.Enabled && t.Kind == TriggerKind.Event && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase))
-                .Select(t => new QuickAction(r.Id, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), where, t.Icon ?? r.Icon, t.Color ?? r.Color)))
+                .Select(t => new QuickAction(r.Id, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), where, t.Icon ?? r.Icon, t.Color ?? r.Color, string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim())))
             .GroupBy(a => (a.RecipeId, a.Label)).Select(g => g.First())
             .ToList();
 

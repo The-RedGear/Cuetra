@@ -90,6 +90,38 @@ public static class Motion
         To(move, TranslateTransform.XProperty, to, Switch);
     }
 
+    // ---- Enter: settle in (fade, and rise a few pixels) each time it is shown: popups, panels, settings ----
+    public static readonly DependencyProperty EnterProperty = DependencyProperty.RegisterAttached(
+        "Enter", typeof(double), typeof(Motion), new PropertyMetadata(0.0, OnEnter));
+    /// <summary>How far it rises, in pixels; positive comes up from below, negative drops from above. 0 is off.</summary>
+    public static double GetEnter(DependencyObject o) => (double)o.GetValue(EnterProperty);
+    public static void SetEnter(DependencyObject o, double v) => o.SetValue(EnterProperty, v);
+
+    static void OnEnter(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || (double)e.OldValue != 0) return;
+        el.IsVisibleChanged += (_, a) => { if (a.NewValue is true) SettleIn(el, GetEnter(el), Open); };
+    }
+
+    // ---- Fresh: a new chat line fades in where it lands (only lines that just arrived, not ones scrolled back into view) ----
+    public static readonly DependencyProperty FreshProperty = DependencyProperty.RegisterAttached(
+        "Fresh", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnFresh));
+    public static bool GetFresh(DependencyObject o) => (bool)o.GetValue(FreshProperty);
+    public static void SetFresh(DependencyObject o, bool v) => o.SetValue(FreshProperty, v);
+
+    static void OnFresh(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FrameworkElement el && e.NewValue is true) SettleIn(el, 6, TimeSpan.FromMilliseconds(220));
+    }
+
+    static void SettleIn(FrameworkElement el, double travel, TimeSpan time)
+    {
+        if (!On || travel == 0) return;
+        if (el.RenderTransform is not TranslateTransform move || move.IsFrozen) el.RenderTransform = move = new TranslateTransform();
+        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = EaseOut });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(travel, 0, time) { EasingFunction = EaseOut });
+    }
+
     /// <summary>Eases a value to <paramref name="to"/>, or sets it at once when motion is off or the element is not on screen yet.</summary>
     public static void To(DependencyObject target, DependencyProperty property, double to, TimeSpan time)
     {

@@ -288,6 +288,9 @@ public sealed class Trigger
     public CommandLocation Location { get; set; } = CommandLocation.Start;
     public bool CaseSensitive { get; set; }
 
+    /// <summary>Quick action triggers: show the button only on this platform's messages, viewers and events ("twitch", "youtube", "kick"). Empty means every platform.</summary>
+    public string? Platform { get; set; }
+
     /// <summary>Platform filter. "*" or empty means any platform.</summary>
     public string? Source { get; set; }
 

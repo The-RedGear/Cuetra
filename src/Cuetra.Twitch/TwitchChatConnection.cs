@@ -34,6 +34,9 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
     string _channel = "";
     string _selfDisplay = "";
     string? _selfColor;
+    /// <summary>Your badges and roles in this channel, from USERSTATE, for the copy of your own messages.</summary>
+    IReadOnlyList<Core.Chat.ChatBadge> _selfBadges = Array.Empty<Core.Chat.ChatBadge>();
+    IReadOnlyCollection<string> _selfRoles = Array.Empty<string>();
     bool _isModHere;
     // Chat modes as last seen in ROOMSTATE, so a change can raise On, Off and Changed events.
     readonly Dictionary<string, string> _room = new(StringComparer.Ordinal);
@@ -234,6 +237,9 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
             case "USERSTATE":
                 _isModHere = msg.Tag("mod") == "1" || msg.Tag("badges").Contains("broadcaster/", StringComparison.Ordinal);
                 if (msg.Tag("display-name") is { Length: > 0 } udn) _selfDisplay = udn;
+                if (NullIfEmpty(msg.Tag("color")) is { } uc) _selfColor = uc;
+                _selfBadges = msg.Badges();
+                _selfRoles = msg.Roles();
                 return LineOutcome.None;
 
             case "ROOMSTATE":
@@ -521,8 +527,8 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
 
         // Twitch does not echo our own messages back, so show them locally.
         if (EchoSends) await RaiseMessageAsync(new ChatMessage(Guid.NewGuid().ToString("n"), PlatformName, target,
-            new Actor(PlatformName, _account.UserId, _account.Login, _selfDisplay.Length > 0 ? _selfDisplay : _account.Login, Array.Empty<string>()),
-            clean, DateTimeOffset.UtcNow, _selfColor, IsSelf: true)).ConfigureAwait(false);
+            new Actor(PlatformName, _account.UserId, _account.Login, _selfDisplay.Length > 0 ? _selfDisplay : _account.Login, _selfRoles),
+            clean, DateTimeOffset.UtcNow, _selfColor, IsSelf: true, Badges: _selfBadges)).ConfigureAwait(false);
         return SendResult.Success;
     }
 

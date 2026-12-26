@@ -55,27 +55,170 @@ public sealed class ChatEventRow(ChatSettingsViewModel page, string platform, Tr
     internal void Refresh() { Raise(nameof(InChat)); Raise(nameof(InFeed)); }
 }
 
-/// <summary>A place in the Chat window where quick-action buttons sit, with the buttons there now.</summary>
-public sealed class QuickActionPlace(string where, string title, string text, string glyph) : ObservableObject
+/// <summary>
+/// A place in the Chat window where quick-action buttons sit: its buttons as a row of icons, and an
+/// editor for the one you click (title, recipe, icon, platform, color), the way Streamer.bot does it.
+/// </summary>
+public sealed class QuickActionPlace : ObservableObject
 {
-    public string Where { get; } = where;
-    public string Title { get; } = title;
-    public string Text { get; } = text;
-    public string Glyph { get; } = glyph;
+    readonly IQuickEditor _editor;
+    QuickActionRow? _selected;
+
+    internal QuickActionPlace(string where, string title, string text, string glyph, IQuickEditor editor)
+    {
+        Where = where; Title = title; Text = text; Glyph = glyph; _editor = editor;
+        Add = new RelayCommand(() => Select(new QuickActionRow(this, "", -1, "New button", null, null, null) { IconImage = editor.Icon(null) }));
+        Pick = new RelayCommand(p => { if (p is QuickActionRow r) Select(r == _selected ? null : r); });
+        Remove = new RelayCommand(() => { if (_selected is { } r) { if (r.Index >= 0) _editor.Remove(this, r); Select(null); } });
+        ChangeLook = new RelayCommand(() =>
+        {
+            if (_selected is { } r && _editor.PickLook(r) is { } look) Edit("change its icon and color", t => { t.Icon = look.Icon; t.Color = look.Color; });
+        });
+        NewRecipe = new RelayCommand(() => { _editor.NewRecipe(this); Select(null); });
+    }
+
+    public string Where { get; }
+    public string Title { get; }
+    public string Text { get; }
+    public string Glyph { get; }
     public ObservableCollection<QuickActionRow> Buttons { get; } = new();
     public bool HasButtons => Buttons.Count > 0;
-    public RelayCommand? New { get; init; }
+    public RelayCommand Add { get; }
+    public RelayCommand Pick { get; }
+    public RelayCommand Remove { get; }
+    /// <summary>Opens the icon and color picker every recipe uses, with icones.js and .svg import.</summary>
+    public RelayCommand ChangeLook { get; }
+    public RelayCommand NewRecipe { get; }
+    /// <summary>Kept for the main Chat settings page's "New button": a new recipe with this trigger.</summary>
+    public RelayCommand New => NewRecipe;
+
+    /// <summary>The button being edited, or null.</summary>
+    public QuickActionRow? Selected => _selected;
+    public bool Editing => _selected is not null;
+    /// <summary>A button not saved yet: it gets a recipe first.</summary>
+    public bool NeedsRecipe => _selected is { Index: < 0 };
+    /// <summary>Its recipe is turned off, so the button does not show in chat yet.</summary>
+    public bool RecipeOff => _selected is { RecipeOff: true };
+
+    public IReadOnlyList<RecipeChoice> Recipes => _editor.Recipes;
+    public IReadOnlyList<string> Platforms { get; } = new[] { "All platforms", "Twitch", "YouTube", "Kick" };
+
+    public string EditTitle
+    {
+        get => _selected?.Label ?? "";
+        set
+        {
+            var v = value.Trim();
+            if (_selected is null || v.Length == 0 || v == _selected.Label) return;
+            if (_selected.Index < 0) { _selected.Label = v; _selected.Draft.Name = v; Raise(); return; }
+            Edit("rename it", t => t.Name = v);
+        }
+    }
+
+    public RecipeChoice? EditRecipe
+    {
+        get => _selected is { RecipeId.Length: > 0 } r ? Recipes.FirstOrDefault(c => c.Id == r.RecipeId) : null;
+        set
+        {
+            if (_selected is not { } r || value is null || value.Id == r.RecipeId) return;
+            _editor.MoveTo(this, r, value.Id);
+        }
+    }
+
+    public string EditPlatform
+    {
+        get => _selected?.Platform switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => "All platforms" };
+        set
+        {
+            var p = value switch { "Twitch" => "twitch", "YouTube" => "youtube", "Kick" => "kick", _ => null };
+            if (_selected is null || p == _selected.Platform) return;
+            Edit("change its platform", t => t.Platform = p);
+        }
+    }
+
+    void Edit(string what, Action<Trigger> change)
+    {
+        if (_selected is not { } r) return;
+        if (r.Index < 0)
+        {
+            // Not saved yet: remember it, it is saved with the recipe you pick.
+            var t = r.Draft; change(t);
+            r.Label = t.Name ?? r.Label; r.Color = t.Color; r.Platform = t.Platform; r.IconImage = _editor.Icon(t.Icon);
+            RaiseEditor();
+            return;
+        }
+        _editor.Change(this, r, what, change);
+    }
+
+    internal void Select(QuickActionRow? row)
+    {
+        foreach (var b in Buttons) b.IsSelected = b == row;
+        _selected = row;
+        RaiseEditor();
+    }
+
+    /// <summary>After a reload: keep editing the same button if it is still there.</summary>
+    internal void Reselect(string recipeId, string label)
+    {
+        var again = Buttons.FirstOrDefault(b => b.RecipeId == recipeId && b.Label == label);
+        Select(again);
+    }
+
+    internal void RaiseEditor()
+    {
+        Raise(nameof(Selected)); Raise(nameof(Editing)); Raise(nameof(NeedsRecipe)); Raise(nameof(EditTitle));
+        Raise(nameof(EditRecipe)); Raise(nameof(EditPlatform)); Raise(nameof(Recipes)); Raise(nameof(RecipeOff));
+    }
+
     internal void Changed() => Raise(nameof(HasButtons));
 }
 
-/// <summary>One quick-action button: its label and the recipe it runs. Right-click to open the recipe.</summary>
-public sealed class QuickActionRow(string label, string recipeId, string recipeName, Action<string> open) : IHasMenu
+/// <summary>What a place needs from Chat settings to change recipes.</summary>
+internal interface IQuickEditor
 {
-    public string Label { get; } = label;
-    public string RecipeId { get; } = recipeId;
-    public string RecipeName { get; } = recipeName;
-    public RelayCommand Open => new(() => open(RecipeId));
-    public IReadOnlyList<MenuEntry> BuildMenu() => new[] { MenuEntry.Do("Open its recipe", () => open(RecipeId), Glyphs.Edit) };
+    IReadOnlyList<RecipeChoice> Recipes { get; }
+    IconImage Icon(string? id);
+    (string? Icon, string? Color)? PickLook(QuickActionRow row);
+    void Change(QuickActionPlace place, QuickActionRow row, string what, Action<Trigger> change);
+    void MoveTo(QuickActionPlace place, QuickActionRow row, string recipeId);
+    void Remove(QuickActionPlace place, QuickActionRow row);
+    void NewRecipe(QuickActionPlace place);
+}
+
+public sealed record RecipeChoice(string Id, string Name);
+
+/// <summary>One quick-action button: its label, icon, color and the recipe trigger it comes from. Right-click to open the recipe.</summary>
+public sealed class QuickActionRow : ObservableObject, IHasMenu
+{
+    readonly QuickActionPlace _place;
+    string _label;
+    string? _color, _platform;
+    bool _selected;
+    IconImage _icon = new("bolt", null, null);
+
+    internal QuickActionRow(QuickActionPlace place, string recipeId, int index, string label, string? icon, string? color, string? platform)
+    {
+        _place = place; RecipeId = recipeId; Index = index; _label = label; _color = color; _platform = platform;
+        Draft = new Trigger { Kind = TriggerKind.Event, Source = QuickActions.Source, Type = place.Where, Name = label, Icon = icon, Color = color, Platform = platform };
+    }
+
+    public string RecipeId { get; }
+    /// <summary>Its trigger's place in the recipe, or -1 for a button not saved yet.</summary>
+    public int Index { get; }
+    public string RecipeName { get; init; } = "";
+    internal Trigger Draft { get; }
+    public string Label { get => _label; set => Set(ref _label, value); }
+    public string? Color { get => _color; set => Set(ref _color, value); }
+    public string? Platform { get => _platform; set => Set(ref _platform, value); }
+    public IconImage IconImage { get => _icon; set => Set(ref _icon, value); }
+    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    public bool RecipeOff { get; init; }
+    public string Tip => RecipeName.Length == 0 ? Label : RecipeOff ? $"{Label}: runs {RecipeName}, which is turned off" : $"{Label}: runs {RecipeName}";
+    public Action<string>? OpenRecipe { get; init; }
+    public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
+    public IReadOnlyList<MenuEntry> BuildMenu() => RecipeId.Length == 0 || OpenRecipe is null
+        ? Array.Empty<MenuEntry>()
+        : new[] { MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit) };
 }
 
 /// <summary>A line in Chat settings' overlay preview, drawn the way the browser source draws it.</summary>
@@ -214,23 +357,92 @@ public sealed class ChatSettingsViewModel : PageViewModel
     public Action<string>? OpenRecipe { get; set; }
     public IReadOnlyList<QuickActionPlace> QuickPlaces { get; }
 
-    QuickActionPlace Place(string where, string title, string text, string glyph) => new(where, title, text, glyph)
+    QuickActionPlace Place(string where, string title, string text, string glyph) => new(where, title, text, glyph, new QuickEditor(this));
+
+    sealed class QuickEditor(ChatSettingsViewModel vm) : IQuickEditor
     {
-        New = new RelayCommand(() =>
+        public IReadOnlyList<RecipeChoice> Recipes => vm._s.Host.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => new RecipeChoice(r.Id, r.Name)).ToList();
+        public IconImage Icon(string? id) => IconImage.Resolve(id, vm._s.Host.Icons);
+        public (string? Icon, string? Color)? PickLook(QuickActionRow row)
         {
-            if (Catalog.Triggers.FirstOrDefault(t => t.Type == where) is { } info && NewRecipeFor?.Invoke(info) == true) RefreshQuick();
-        }),
-    };
+            var d = new LookDialog("Button icon and color", row.Label, row.Draft.Icon ?? row.IconImage.Id, row.Color, Glyphs.ForIcon("bolt"), vm._s.Host.Icons, vm._s.Host.Iconify, vm._ui);
+            vm._ui.ShowDialog(d);
+            return d.Accepted ? d.Result : null;
+        }
+        public void Change(QuickActionPlace place, QuickActionRow row, string what, Action<Trigger> change)
+        {
+            string label = row.Label;
+            if (vm.ChangeRecipe(row.RecipeId, what, r => { var t = At(r, row, place); change(t); label = t.Name ?? r.Name; }))
+                place.Reselect(row.RecipeId, label);
+        }
+        public void MoveTo(QuickActionPlace place, QuickActionRow row, string recipeId)
+        {
+            var t = row.Draft;
+            if (row.Index >= 0)
+            {
+                Trigger? taken = null;
+                if (!vm.ChangeRecipe(row.RecipeId, "move it", r => { taken = At(r, row, place); r.Triggers.Remove(taken); })) return;
+                t = taken!;
+            }
+            if (vm.ChangeRecipe(recipeId, "add it", r => r.Triggers.Add(t))) place.Reselect(recipeId, t.Name ?? row.Label);
+        }
+        public void Remove(QuickActionPlace place, QuickActionRow row) =>
+            vm.ChangeRecipe(row.RecipeId, "remove it", r => r.Triggers.Remove(At(r, row, place)));
+        public void NewRecipe(QuickActionPlace place)
+        {
+            if (Catalog.Triggers.FirstOrDefault(t => t.Type == place.Where) is { } info && vm.NewRecipeFor?.Invoke(info) == true) vm.RefreshQuick();
+        }
+
+        static Trigger At(Recipe r, QuickActionRow row, QuickActionPlace place) =>
+            row.Index < r.Triggers.Count && r.Triggers[row.Index] is { Kind: TriggerKind.Event } t && string.Equals(t.Type, place.Where, StringComparison.OrdinalIgnoreCase)
+                ? t : throw new InvalidOperationException($"{r.Name} changed since the list was drawn. Try again.");
+    }
+
+    /// <summary>Loads the recipe from disk, changes it, saves it and reloads. Problems show on the page and in Activity.</summary>
+    bool ChangeRecipe(string recipeId, string what, Action<Recipe> change)
+    {
+        try
+        {
+            var recipe = _s.Host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
+                ?? throw new InvalidOperationException("its recipe is not there any more. It may have been deleted.");
+            change(recipe);
+            var issues = _s.Host.Store.Validate(recipe);
+            if (issues.Count > 0) throw new InvalidOperationException(string.Join(" ", issues));
+            _s.Host.Store.Save(recipe);
+            _s.Host.ReloadRecipes();
+            RefreshQuick();
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Message = $"Could not {what}: {ex.Message}";
+            _s.Host.Activity.Error("ui", $"Quick action: could not {what}: {ex.Message}");
+            return false;
+        }
+    }
 
     void RefreshQuick()
     {
-        var names = _s.Host.Runtime.Recipes.ToDictionary(r => r.Id, r => r.Name);
+        var recipes = _s.Host.Runtime.Recipes;
         foreach (var place in QuickPlaces)
         {
+            var keep = place.Selected is { Index: >= 0 } k ? (k.RecipeId, k.Label) : default;
+            var draft = place.Selected is { Index: < 0 } d ? d : null;
             place.Buttons.Clear();
-            foreach (var q in QuickActions.For(_s.Host.Runtime, place.Where))
-                place.Buttons.Add(new QuickActionRow(q.Label, q.RecipeId, names.GetValueOrDefault(q.RecipeId, q.RecipeId), id => OpenRecipe?.Invoke(id)));
+            foreach (var r in recipes)
+                for (var i = 0; i < r.Triggers.Count; i++)
+                    if (r.Triggers[i] is { Enabled: true, Kind: TriggerKind.Event } t && string.Equals(t.Type, place.Where, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var label = string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim();
+                        place.Buttons.Add(new QuickActionRow(place, r.Id, i, label, t.Icon ?? r.Icon, t.Color ?? r.Color, t.Platform)
+                        {
+                            RecipeName = r.Name, RecipeOff = !r.Enabled, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
+                        });
+                    }
             place.Changed();
+            if (draft is not null) place.Select(draft);
+            else if (keep.RecipeId is not null) place.Reselect(keep.RecipeId, keep.Label);
+            else place.RaiseEditor();
         }
     }
 
@@ -315,6 +527,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
     }
     public double TextSize { get => _x.TextSize; set => Change(x => x.TextSize = (int)Math.Round(value)); }
     public bool AlternateRows { get => _x.AlternateRows; set => Change(x => x.AlternateRows = value); }
+    public bool AnimateEmotes { get => _x.AnimateEmotes; set => Change(x => x.AnimateEmotes = value); }
     public bool NewestFirst { get => _x.NewestFirst; set => Change(x => x.NewestFirst = value); }
     public bool SpacingCompact { get => _x.Spacing == "compact"; set { if (value) Change(x => x.Spacing = "compact"); } }
     public bool SpacingComfortable { get => _x.Spacing == "comfortable"; set { if (value) Change(x => x.Spacing = "comfortable"); } }
@@ -430,7 +643,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
         {
             nameof(EventCount), nameof(OverlayMax), nameof(OverlayFade), nameof(OverlaySize), nameof(OverlayBadges), nameof(OverlayPlatform), nameof(OverlayBackground), nameof(OverlayEvents),
             nameof(OverlayFadeText), nameof(OverlayPreviewSize), nameof(DimBots), nameof(SubEvents), nameof(RaidEvents), nameof(MoneyEvents), nameof(FollowEvents), nameof(MembershipEvents), nameof(RewardEvents),
-            nameof(Font), nameof(AlternateRows), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
+            nameof(Font), nameof(AlternateRows), nameof(AnimateEmotes), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),

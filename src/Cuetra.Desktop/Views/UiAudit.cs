@@ -177,7 +177,10 @@ static class UiAudit
         using (var dc = picture.RenderOpen())
         {
             dc.DrawRectangle(window.Background ?? Brushes.White, null, new Rect(size));
-            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None }, null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
+            // Pin the brush to the window's own area: with the default, anything drawn past an edge (a popup,
+            // a sliding panel) recenters the whole picture and the shot comes out shifted.
+            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, root.ActualWidth, root.ActualHeight) },
+                null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
         }
         bmp.Render(picture);
         var png = new PngBitmapEncoder();
@@ -268,12 +271,18 @@ static class UiAudit
             chat.EmotePanelOpen = false;
             chat.OpenSettingsHere.Execute(null);
             await Shot("settings");
+            if (chat.Settings is { } cs && chat.SettingsPages.FirstOrDefault(p => p.Key == "quick") is { } quick)
+            {
+                chat.SettingsPage = quick;
+                var place = cs.QuickPlaces.First(p => p.Where == Core.Chat.QuickActions.Message);
+                place.Add.Execute(null);
+                await Shot("quick actions");
+                place.Remove.Execute(null);
+            }
             chat.CloseSettings.Execute(null);
-            chat.ToggleRail.Execute(null);
-            await Shot("folded");
-            chat.ToggleRail.Execute(null);
             chat.Draft = draft;
         }
+        report.AppendLine(AnimatedEmoteCheck());
         report.Insert(0, $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
@@ -335,6 +344,33 @@ static class UiAudit
         png.Frames.Add(BitmapFrame.Create(bmp));
         using var f = File.Create(path);
         png.Save(f);
+    }
+
+    /// <summary>
+    /// The GIF player, checked on a two-frame GIF made here: both frames come back, in order, each
+    /// with its delay. A line in the report; "[ANIMATION]" when it fails.
+    /// </summary>
+    static string AnimatedEmoteCheck()
+    {
+        try
+        {
+            var enc = new System.Windows.Media.Imaging.GifBitmapEncoder();
+            foreach (var c in new[] { System.Windows.Media.Colors.Red, System.Windows.Media.Colors.Blue })
+            {
+                var px = Enumerable.Repeat(new byte[] { c.B, c.G, c.R, 255 }, 16 * 16).SelectMany(b => b).ToArray();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(16, 16, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, 64)));
+            }
+            using var ms = new MemoryStream();
+            enc.Save(ms);
+            var anim = AnimatedImage.Build(ms.ToArray());
+            if (anim is null || anim.KeyFrames.Count != 2) return $"[ANIMATION] A two-frame GIF gave {anim?.KeyFrames.Count ?? 0} frames.";
+            var second = (System.Windows.Media.Imaging.BitmapSource)anim.KeyFrames[1].Value;
+            var pixel = new byte[4];
+            second.CopyPixels(new System.Windows.Int32Rect(8, 8, 1, 1), pixel, 4, 0);
+            return pixel[0] > 200 && pixel[2] < 50 ? $"Animated emotes: a two-frame GIF plays both frames over {anim.Duration.TimeSpan.TotalMilliseconds} ms."
+                : $"[ANIMATION] The second frame drew the wrong color (B{pixel[0]} R{pixel[2]}).";
+        }
+        catch (Exception ex) { return "[ANIMATION] " + ex.Message; }
     }
 
     static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));

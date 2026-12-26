@@ -96,7 +96,10 @@ public sealed class ChatLookSettings
     public bool EnterSendsToAll { get; set; }
     /// <summary>The speech player under the message box. Off hides it; speech keeps playing.</summary>
     public bool ShowPlayer { get; set; } = true;
+    /// <summary>Animated emotes play in chat, the emote list and the preview. Off shows their first frame.</summary>
+    public bool AnimateEmotes { get; set; } = true;
     /// <summary>The Chat window's left icon rail folded away, so chat gets the whole width. The gear in the message box brings it back.</summary>
+    /// <summary>Old setting from when the side menu could fold away. Kept so older files still read; not used.</summary>
     public bool RailFolded { get; set; }
 
     /// <summary>A copy, so a page can change one without touching what the Chat window draws.</summary>
@@ -305,21 +308,24 @@ public sealed partial class ChatLook
             ? m.Emotes.Where(e => e.Start >= 0 && e.Length > 0 && e.Start + e.Length <= text.Length).OrderBy(e => e.Start).ToList()
             : new List<ChatEmote>();
         if (m.Emotes is { Count: > 0 }) Learn(m.Platform, m.Emotes);
+        // Your own messages (the platform does not send them back with emote positions), simulated
+        // ones and messages without an emotes list: words that are one of the platform's emotes become it.
+        var byWord = s.NativeEmotes && (m.IsSelf || m.Simulated || m.Emotes is null) ? SourceName(m.Platform) : null;
         var at = 0;
         foreach (var e in native)
         {
             if (e.Start < at) continue;
-            if (e.Start > at) AddWords(parts, text[at..e.Start], s);
+            if (e.Start > at) AddWords(parts, text[at..e.Start], s, byWord);
             parts.Add(new ChatPart(e.Code, e.ImageUrl, Native));
             at = e.Start + e.Length;
         }
-        if (at < text.Length) AddWords(parts, text[at..], s);
+        if (at < text.Length) AddWords(parts, text[at..], s, byWord);
         return Merge(parts);
     }
 
-    void AddWords(List<ChatPart> parts, string text, ChatLookSettings s)
+    void AddWords(List<ChatPart> parts, string text, ChatLookSettings s, string? platform)
     {
-        if (!s.Bttv && !s.Ffz && !s.SevenTv) { parts.Add(new ChatPart(text)); return; }
+        if (!s.Bttv && !s.Ffz && !s.SevenTv && platform is null) { parts.Add(new ChatPart(text)); return; }
         var i = 0;
         while (i < text.Length)
         {
@@ -328,7 +334,7 @@ public sealed partial class ChatLook
             if (j > i)
             {
                 var word = text[i..j];
-                if (Find(word, s) is { } hit) parts.Add(new ChatPart(word, hit.Url, hit.Provider));
+                if (Find(word, s, platform) is { } hit) parts.Add(new ChatPart(word, hit.Url, hit.Provider));
                 else parts.Add(new ChatPart(word));
             }
             var k = j;
@@ -338,10 +344,11 @@ public sealed partial class ChatLook
         }
     }
 
-    (string Url, string Provider)? Find(string word, ChatLookSettings s)
+    (string Url, string Provider)? Find(string word, ChatLookSettings s, string? platform)
     {
         lock (_gate)
         {
+            if (platform is not null && _platformEmotes.TryGetValue(platform, out var own) && own.TryGetValue(word, out var p)) return (p.Url, Native);
             // 7TV first, as most viewers' extensions do, then FFZ, then BTTV.
             if (s.SevenTv && _extra[SevenTv].TryGetValue(word, out var u7)) return (u7, SevenTv);
             if (s.Ffz && _extra[Ffz].TryGetValue(word, out var uf)) return (uf, Ffz);
@@ -534,7 +541,10 @@ public sealed partial class ChatLook
                 if (host.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
                 {
                     var names = files.EnumerateArray().Select(f => f.TryGetProperty("name", out var fn) ? fn.GetString() ?? "" : "").ToList();
-                    file = names.FirstOrDefault(x => x == "1x.png") ?? names.FirstOrDefault(x => x == "1x.gif") ?? names.FirstOrDefault(x => x.StartsWith("1x.")) ?? file;
+                    // An animated emote's PNG is only its first frame: take the GIF, which Cuetra plays.
+                    var animated = data.TryGetProperty("animated", out var an) && an.ValueKind == JsonValueKind.True;
+                    file = (animated ? names.FirstOrDefault(x => x == "1x.gif") : null)
+                        ?? names.FirstOrDefault(x => x == "1x.png") ?? names.FirstOrDefault(x => x == "1x.gif") ?? names.FirstOrDefault(x => x.StartsWith("1x.")) ?? file;
                 }
                 d[n] = $"{baseUrl}/{file}";
                 if (own) channel.Add(n);

@@ -24,6 +24,12 @@ public static class ChatInlines
     static readonly DependencyProperty HandlerProperty = DependencyProperty.RegisterAttached(
         "Handler", typeof(PropertyChangedEventHandler), typeof(ChatInlines), new PropertyMetadata(null));
 
+    static readonly DependencyProperty LookHandlerProperty = DependencyProperty.RegisterAttached(
+        "LookHandler", typeof(PropertyChangedEventHandler), typeof(ChatInlines), new PropertyMetadata(null));
+
+    static readonly DependencyProperty UnloadHookedProperty = DependencyProperty.RegisterAttached(
+        "UnloadHooked", typeof(bool), typeof(ChatInlines), new PropertyMetadata(false));
+
     static readonly DependencyProperty ThemedProperty = DependencyProperty.RegisterAttached(
         "Themed", typeof(bool), typeof(ChatInlines), new PropertyMetadata(false));
 
@@ -69,6 +75,17 @@ public static class ChatInlines
         };
         line.PropertyChanged += handler;
         block.SetValue(HandlerProperty, handler);
+        // Chat settings changed (time stamps, platform logos, emote size, animation): redraw this line too.
+        if (e.OldValue is ChatLine was && block.GetValue(LookHandlerProperty) is PropertyChangedEventHandler lh) was.Look.PropertyChanged -= lh;
+        PropertyChangedEventHandler lookHandler = (_, _) => { if (GetLine(block) == line) Build(block, line); };
+        line.Look.PropertyChanged += lookHandler;
+        block.SetValue(LookHandlerProperty, lookHandler);
+        if (block.GetValue(UnloadHookedProperty) is not true)
+        {
+            block.Unloaded += (_, _) => { if (GetLine(block) is { } l && block.GetValue(LookHandlerProperty) is PropertyChangedEventHandler x) l.Look.PropertyChanged -= x; };
+            block.Loaded += (_, _) => { if (GetLine(block) is { } l && block.GetValue(LookHandlerProperty) is PropertyChangedEventHandler x) { l.Look.PropertyChanged -= x; l.Look.PropertyChanged += x; } };
+            block.SetValue(UnloadHookedProperty, true);
+        }
         if (block.GetValue(ThemedProperty) is not true)
         {
             // Name colors are fitted to the page color, so a theme switch redraws the line.
@@ -85,6 +102,7 @@ public static class ChatInlines
 
     static void Build(TextBlock block, ChatLine line)
     {
+        AnimatedImage.Enabled = line.Look.AnimateEmotes;
         block.Inlines.Clear();
         // The time and the platform logo sit in the line, not in columns of their own, so wrapped words use the whole width.
         if (line.Look.ShowTime && line.Time.Length > 0)
@@ -132,6 +150,7 @@ public static class ChatInlines
                 var h = line.Look.EmoteHeight;
                 var image = new Image { Source = img, Height = h, Stretch = Stretch.Uniform, Margin = new Thickness(1, h > 20 ? -3 : 0, 1, h > 20 ? -3 : 0), ToolTip = $"{p.Text}  ({p.Provider})" };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                AnimatedImage.SetUrl(image, url);   // plays it when it is an animated GIF
                 block.Inlines.Add(new InlineUIContainer(image) { BaselineAlignment = BaselineAlignment.Center });
             }
             else block.Inlines.Add(new Run(p.Text));

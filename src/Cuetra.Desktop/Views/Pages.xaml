@@ -1991,7 +1991,7 @@
 
     <!-- One chat line, message or event card. Shared by the Chat window and the Chat settings preview. -->
     <DataTemplate x:Key="ChatRow">
-        <Grid x:Name="Row" Background="Transparent">
+        <Grid x:Name="Row" Background="Transparent" views:Motion.Fresh="{Binding Fresh, Mode=OneTime}">
             <!-- A message -->
             <Border x:Name="Msg" Padding="{Binding Look.RowPadding}" BorderThickness="3,0,0,0" BorderBrush="{Binding HighlightStripe, Converter={StaticResource HexToBrush}}"
                 Background="{Binding HighlightTint, Converter={StaticResource HexToBrush}}"
@@ -2358,11 +2358,11 @@
                             <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,10">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Command="{Binding New}" FontSize="12.5" VerticalAlignment="Center"
-                                                AutomationProperties.Name="{Binding Title, StringFormat=New button: {0}}">
+                                        <Button DockPanel.Dock="Right" Command="{Binding Add}" FontSize="12.5" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding Title, StringFormat=Add a quick action: {0}}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="New button" VerticalAlignment="Center" />
+                                                <TextBlock Text="Add" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                         <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
@@ -2375,17 +2375,114 @@
                                     </DockPanel>
                                     <TextBlock Text="No buttons here yet." Style="{StaticResource CsNote}" Margin="40,6,0,0"
                                                Visibility="{Binding HasButtons, Converter={StaticResource InverseBoolToVisible}}" />
-                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,6,0,0" Focusable="False">
+                                    <!-- The buttons as they look in chat. Click one to change it. -->
+                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,8,0,0" Focusable="False">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Command="{Binding Open}" Margin="0,0,6,6" Padding="10,3" FontSize="12.5" views:RowMenu.Enabled="True"
-                                                        ToolTip="{Binding RecipeName, StringFormat=Runs {0}. Click to open the recipe.}" Content="{Binding Label}" />
+                                                <Button Command="{Binding DataContext.Pick, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                        ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Label}" Margin="0,0,6,6" Width="32" Height="32" Cursor="Hand"
+                                                        views:RowMenu.Enabled="True" FocusVisualStyle="{StaticResource FocusRing}">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Ring" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Padding="1">
+                                                                <Border x:Name="Bd" CornerRadius="7" Background="{Binding Color, Converter={StaticResource HexToBrush}}">
+                                                                    <Grid>
+                                                                        <Border CornerRadius="7" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                                                                views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                                                                        <views:IconView x:Name="Ic" Icon="{Binding IconImage}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                                                    </Grid>
+                                                                </Border>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBrush}" />
+                                                                    <Setter TargetName="Ic" Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding RecipeOff}" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <!-- The button you clicked: what it says, what it runs, how it looks, where it shows. -->
+                                    <Border Margin="40,4,0,0" Padding="14,2,14,14" CornerRadius="8" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" views:Motion.Enter="6"
+                                            Visibility="{Binding Editing, Converter={StaticResource BoolToVisible}}">
+                                        <!-- Label above each control, so it fits the narrow chat window as well as the main page. -->
+                                        <StackPanel>
+                                            <StackPanel.Resources>
+                                                <Style x:Key="QaLabel" TargetType="TextBlock" BasedOn="{StaticResource CsName}">
+                                                    <Setter Property="Margin" Value="0,10,0,5" />
+                                                </Style>
+                                            </StackPanel.Resources>
+                                            <TextBlock Text="Title" Style="{StaticResource QaLabel}" />
+                                            <TextBox Text="{Binding EditTitle}" AutomationProperties.Name="Title" />
+
+                                            <TextBlock Text="Recipe" Style="{StaticResource QaLabel}" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="New recipe" Command="{Binding NewRecipe}" Margin="6,0,0,0" FontSize="12.5"
+                                                        ToolTip="Make a new recipe that runs from this button, and open it." />
+                                                <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding EditRecipe}" DisplayMemberPath="Name" AutomationProperties.Name="Recipe" />
+                                            </DockPanel>
+                                            <TextBlock Text="Pick the recipe it runs, or make a new one." Style="{StaticResource CsNote}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                       Visibility="{Binding NeedsRecipe, Converter={StaticResource BoolToVisible}}" />
+                                            <TextBlock Text="This recipe is off. Turn it on in Recipes to see the button." Style="{StaticResource CsNote}" Foreground="{DynamicResource WarnBrush}"
+                                                       Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding RecipeOff, Converter={StaticResource BoolToVisible}}" />
+
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="12" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="Icon and color" Style="{StaticResource CsName}" Margin="0,0,0,5" />
+                                                    <Button Command="{Binding ChangeLook}" HorizontalAlignment="Left" FontSize="12.5" AutomationProperties.Name="Change icon and color">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border Width="22" Height="22" CornerRadius="6" Margin="0,0,8,0" DataContext="{Binding Selected}">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
+                                                                        <Setter Property="TextElement.Foreground" Value="White" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
+                                                                                <Setter Property="Background" Value="{DynamicResource ContentBrush}" />
+                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <views:IconView Icon="{Binding IconImage}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <TextBlock Text="Change" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Platform" Style="{StaticResource CsName}" Margin="0,0,0,5" />
+                                                    <ComboBox ItemsSource="{Binding Platforms}" SelectedItem="{Binding EditPlatform}" AutomationProperties.Name="Platform"
+                                                              ToolTip="Show it only on this platform's chat." />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Button Command="{Binding Remove}" HorizontalAlignment="Left" Margin="0,14,0,0" FontSize="12.5"
+                                                    ToolTip="Take this button off the recipe. The recipe stays." AutomationProperties.Name="Remove">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Remove" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -2526,6 +2623,9 @@
                 </Border>
                 <Border Style="{StaticResource CsRow}">
                     <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding AlternateRows}" AutomationProperties.Name="Alternate background" /><TextBlock Text="Alternate background" Style="{StaticResource CsName}" /></DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding AnimateEmotes}" AutomationProperties.Name="Animate emotes" /><TextBlock Text="Animate emotes" Style="{StaticResource CsName}" /></DockPanel>
                 </Border>
                 <Border Style="{StaticResource CsRow}">
                     <DockPanel>
@@ -2770,6 +2870,60 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- Tabs along the top: an icon each, the selected one gets an accent line under it. -->
+            <Style x:Key="TopTabs" TargetType="ListBox">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" />
+                <Setter Property="ItemsPanel">
+                    <Setter.Value>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="ItemContainerStyle">
+                    <Setter.Value>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid Width="40" Height="38" Background="Transparent">
+                                            <Border x:Name="Bd" Width="32" Height="28" CornerRadius="6" Background="Transparent" VerticalAlignment="Center">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Border x:Name="Bar" Height="2" Width="24" CornerRadius="1" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Opacity="0" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard><DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /></Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                                <Trigger.ExitActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard><DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" /></Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.ExitActions>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBox"><ItemsPresenter /></ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
                 <Setter Property="Width" Value="34" />
                 <Setter Property="Height" Value="34" />
@@ -2818,62 +2972,16 @@
         </DataTemplate.Resources>
 
         <DockPanel>
-            <!-- The rail -->
+            <!-- The side menu: only in settings, like Streamer.bot. Chat gets the whole width. -->
             <Border DockPanel.Dock="Left" Width="48" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,1,0"
-                    Visibility="{Binding RailShown, Converter={StaticResource BoolToVisible}}">
+                    Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
                 <DockPanel Margin="0,8,0,8">
-                    <Button DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Command="{Binding OpenSettingsHere}" ToolTip="Chat settings" AutomationProperties.Name="Chat settings"
-                            Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}" IsEnabled="{Binding CanOpenSettings}">
-                        <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="16" />
-                    </Button>
-                    <!-- Fold the rail away for more room. The gear in the message box brings it back. -->
-                    <Button DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Command="{Binding ToggleRail}" ToolTip="Hide this menu for more room" AutomationProperties.Name="Hide the menu"
-                            Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,2">
-                        <TextBlock Text="&#xE76B;" Style="{StaticResource Glyph}" FontSize="12" />
-                    </Button>
                     <Button DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Command="{Binding CloseSettings}" ToolTip="Back to chat" AutomationProperties.Name="Back to chat"
                             Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
                         <TextBlock Text="&#xE8F2;" Style="{StaticResource Glyph}" FontSize="16" />
                     </Button>
 
                     <Grid>
-                        <!-- Chat: All, each platform, Events -->
-                        <ListBox Style="{StaticResource RailList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" AutomationProperties.Name="Which chat"
-                                 Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Width="26" Height="26" ToolTip="{Binding}" Background="Transparent">
-                                        <Border x:Name="Logo" Width="20" Height="20" CornerRadius="5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                Background="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=tile}">
-                                            <Image Source="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="4" Stretch="Uniform" />
-                                        </Border>
-                                        <TextBlock x:Name="Icon" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                        <Border x:Name="Count" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-7,0" MinWidth="15" Height="15" CornerRadius="7.5"
-                                                Background="{DynamicResource AccentBrush}" Padding="4,0">
-                                            <TextBlock Text="{Binding DataContext.UnseenEventsText, RelativeSource={RelativeSource AncestorType=ListBox}}" FontSize="9" FontWeight="Bold"
-                                                       Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                    </Grid>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding}" Value="All">
-                                            <Setter TargetName="Logo" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="Icon" Property="Text" Value="&#xE8F2;" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding}" Value="Events">
-                                            <Setter TargetName="Logo" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="Icon" Property="Text" Value="&#xEA8F;" />
-                                            <Setter TargetName="Count" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding DataContext.UnseenEvents, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="0">
-                                            <Setter TargetName="Count" Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-
                         <!-- Settings pages -->
                         <ListBox Style="{StaticResource RailList}" ItemsSource="{Binding SettingsPages}" SelectedItem="{Binding SettingsPage}" AutomationProperties.Name="Settings pages"
                                  Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
@@ -2901,7 +3009,51 @@
 
             <Grid>
                 <!-- ============ Chat ============ -->
-                <DockPanel Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}">
+                <DockPanel views:Motion.Enter="-4" Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}">
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="6,0,4,0">
+                        <DockPanel>
+                            <!-- The cog: settings and their side menu. -->
+                            <Button DockPanel.Dock="Right" Style="{StaticResource RailButton}" Width="30" Height="30" Command="{Binding OpenSettingsHere}" ToolTip="Chat settings"
+                                    AutomationProperties.Name="Chat settings" IsEnabled="{Binding CanOpenSettings}" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="15" />
+                            </Button>
+                    <!-- Which chat: All, each connected platform, Events. Tabs along the top, like Streamer.bot. -->
+                    <ListBox Style="{StaticResource TopTabs}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" AutomationProperties.Name="Which chat">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="26" Height="26" ToolTip="{Binding}" Background="Transparent">
+                                    <Border x:Name="Logo" Width="20" Height="20" CornerRadius="5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Background="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=tile}">
+                                        <Image Source="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="4" Stretch="Uniform" />
+                                    </Border>
+                                    <TextBlock x:Name="Icon" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <Border x:Name="Count" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-7,0" MinWidth="15" Height="15" CornerRadius="7.5"
+                                            Background="{DynamicResource AccentBrush}" Padding="4,0">
+                                        <TextBlock Text="{Binding DataContext.UnseenEventsText, RelativeSource={RelativeSource AncestorType=ListBox}}" FontSize="9" FontWeight="Bold"
+                                                   Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="All">
+                                        <Setter TargetName="Logo" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Icon" Property="Text" Value="&#xE8F2;" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding}" Value="Events">
+                                        <Setter TargetName="Logo" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Icon" Property="Text" Value="&#xEA8F;" />
+                                        <Setter TargetName="Count" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DataContext.UnseenEvents, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="0">
+                                        <Setter TargetName="Count" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                        </DockPanel>
+                    </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="10,8,10,8">
                         <StackPanel>
                             <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
@@ -2922,14 +3074,33 @@
                                 </DockPanel>
                             </Border>
 
+                            <!-- Your draft with its emotes drawn, as chat will show it. Only while it has an emote. -->
+                            <Border views:Motion.Enter="6" Visibility="{Binding HasDraftEmotes, Converter={StaticResource BoolToVisible}}" Padding="10,4,10,6" Margin="0,0,0,4"
+                                    CornerRadius="7" Background="{DynamicResource RaisedBrush}" AutomationProperties.Name="Preview">
+                                <ItemsControl ItemsSource="{Binding DraftParts}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid VerticalAlignment="Center">
+                                                <TextBlock x:Name="Words" Text="{Binding Text}" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" xml:space="preserve" />
+                                                <Image x:Name="Pic" Height="24" Margin="1,0" Stretch="Uniform" Visibility="Collapsed" ToolTip="{Binding Text}"
+                                                       views:AnimatedImage.Url="{Binding ImageUrl}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsEmote}" Value="True">
+                                                    <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+                                                    <Setter TargetName="Pic" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
                             <!-- The message box: menu, text, Send to logos, emotes, send -->
                             <Border x:Name="Box" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
                                 <DockPanel>
-                                    <!-- The rail is folded away: this gear brings it back. -->
-                                    <Button DockPanel.Dock="Left" Style="{StaticResource BoxButton}" Command="{Binding ToggleRail}" ToolTip="Show the menu: chats, events and settings"
-                                            AutomationProperties.Name="Show the menu" Visibility="{Binding RailFolded, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="14" />
-                                    </Button>
                                     <Button DockPanel.Dock="Left" Style="{StaticResource BoxButton}" views:RowMenu.DropDown="composer" ToolTip="Send as bot, simulate, more" AutomationProperties.Name="Message options">
                                         <TextBlock Text="&#xE700;" Style="{StaticResource Glyph}" FontSize="14" />
                                     </Button>
@@ -3106,7 +3277,7 @@
                         </Button>
 
                         <!-- :name: emotes matching what you type. Up and Down pick, Tab or Enter puts it in. -->
-                        <Border Style="{StaticResource ChatPop}" Visibility="{Binding HasEmoteSuggestions, Converter={StaticResource BoolToVisible}}">
+                        <Border Style="{StaticResource ChatPop}" views:Motion.Enter="8" Visibility="{Binding HasEmoteSuggestions, Converter={StaticResource BoolToVisible}}">
                             <StackPanel>
                                 <DockPanel Margin="6,2,6,6">
                                     <TextBlock DockPanel.Dock="Right" Text="Up and Down to pick, Tab or Enter to put it in" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
@@ -3140,7 +3311,7 @@
                                                 <DockPanel.InputBindings>
                                                     <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.PickEmoteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
                                                 </DockPanel.InputBindings>
-                                                <Image DockPanel.Dock="Left" Source="{Binding Url, Converter={StaticResource EmotePicture}}" Width="24" Height="24" Margin="0,0,10,0" Stretch="Uniform" />
+                                                <Image DockPanel.Dock="Left" views:AnimatedImage.Url="{Binding Url}" Width="24" Height="24" Margin="0,0,10,0" Stretch="Uniform" />
                                                 <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="5,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Source}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" />
                                                 </Border>
@@ -3160,7 +3331,7 @@
                         </Border>
 
                         <!-- Slash and ! suggestions: Tab or a click fills the box. -->
-                        <Border Style="{StaticResource ChatPop}" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisible}}">
+                        <Border Style="{StaticResource ChatPop}" views:Motion.Enter="8" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisible}}">
                             <ListBox ItemsSource="{Binding Suggestions}" SelectedItem="{Binding Suggestion}" Style="{StaticResource PlainList}" MaxHeight="230" Grid.IsSharedSizeScope="True">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -3185,7 +3356,7 @@
 
                         <!-- The emote panel: search, sources, then Used lately, Channel emotes and each service -->
                         <Border Style="{StaticResource ChatPop}" Padding="0" HorizontalAlignment="Right" Width="340" Height="360"
-                                Visibility="{Binding EmotePanelOpen, Converter={StaticResource BoolToVisible}}">
+                                views:Motion.Enter="10" Visibility="{Binding EmotePanelOpen, Converter={StaticResource BoolToVisible}}">
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="10,10,6,8">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Width="26" Height="26" Command="{Binding ToggleEmotePanel}" ToolTip="Close" AutomationProperties.Name="Close emotes">
@@ -3218,7 +3389,7 @@
                                                                             Command="{Binding DataContext.InsertEmote, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}" CommandParameter="{Binding}"
                                                                             ToolTip="{Binding Code}" AutomationProperties.Name="{Binding Code}"
                                                                             views:HoverCommand.Command="{Binding DataContext.HoverEmote, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}">
-                                                                        <Image Source="{Binding Url, Converter={StaticResource EmotePicture}}" Width="28" Height="28" Stretch="Uniform" />
+                                                                        <Image views:AnimatedImage.Url="{Binding Url}" Width="28" Height="28" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                                                                     </Button>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
@@ -3235,7 +3406,7 @@
                 </DockPanel>
 
                 <!-- ============ Settings inside the window ============ -->
-                <DockPanel Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
+                <DockPanel views:Motion.Enter="6" Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
                     <Border DockPanel.Dock="Top" Height="44" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,0,8,0">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Command="{Binding CloseSettings}" ToolTip="Back to chat" AutomationProperties.Name="Close settings">
