@@ -56,6 +56,10 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public long TimesUsed(string recipeId, Trigger t) =>
         Math.Max(0, Counters.Update(CounterKey(recipeId, t) + ":total", "all", t.Options?.PersistCounter == true, preview: true) - 1);
 
+    /// <summary>Starts every viewer's own count for a command (%userCounter%) over from zero.</summary>
+    public void ResetUserCounts(string recipeId, Trigger t) =>
+        Counters.Update(CounterKey(recipeId, t) + ":users", null, t.Options?.PersistUserCounter == true);
+
     /// <summary>Sets how many times a command has run, so its next use is <paramref name="value"/> + 1.</summary>
     public void SetTimesUsed(string recipeId, Trigger t, long value) =>
         Counters.Set(CounterKey(recipeId, t) + ":total", "all", value, t.Options?.PersistCounter == true);
@@ -162,7 +166,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public IReadOnlyCollection<Recipe> Recipes => _snapshot.Recipes.Values.ToArray();
 
-    public Recipe? Find(string id) => _snapshot.Recipes.GetValueOrDefault(id);
+    public Recipe? Find(string id) => _snapshot.Recipes.GetValueOrDefault(id)
+        // A script may hand back the Guid CPH.GetActions gave it for a recipe.
+        ?? (Guid.TryParse(id, out var g) ? _snapshot.Recipes.Values.FirstOrDefault(r => Scripting.ScriptCalls.ScriptGuid(r.Id) == g) : null);
 
     /// <summary>Swaps in a new set of recipes in one go. Runs already in progress finish with the old definitions.</summary>
     public void Load(IEnumerable<Recipe> recipes, IEnumerable<QueueDefinition>? queues = null)

@@ -125,6 +125,23 @@ public sealed class DiscordWebhooks
             : $"There is no Discord webhook called \"{name}\". Saved ones: {string.Join(", ", _hooks.Select(h => h.Name))}.");
         var url = _secrets.Load(SecretPrefix + hook.Id);
         if (string.IsNullOrEmpty(url)) throw new InvalidOperationException($"The address for {hook.Name} is missing. Edit it on Connections > Discord and paste it again.");
+        await PostAsync(hook.Name, url, message, username, avatarUrl, pings, false, false, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Posts to a webhook address given right here, not one saved on Connections > Discord (what
+    /// CPH.DiscordPostTextToWebhook does). Pings stay plain text. Returns Discord's message id.
+    /// </summary>
+    public async Task<string> SendToAddressAsync(string url, string message, string? username, string? avatarUrl, bool textToSpeech, CancellationToken ct = default)
+    {
+        if (AddressProblem(url ?? "") is { } problem) throw new InvalidOperationException(problem);
+        var address = url!.Trim();
+        address += (address.Contains('?') ? "&" : "?") + "wait=true";
+        return await PostAsync("you gave", address, message, username, avatarUrl, false, textToSpeech, true, ct).ConfigureAwait(false) ?? "";
+    }
+
+    async Task<string?> PostAsync(string name, string url, string message, string? username, string? avatarUrl, bool pings, bool tts, bool wantId, CancellationToken ct)
+    {
         if (message.Trim().Length == 0) throw new InvalidOperationException("The message is empty, so nothing was posted.");
         if (message.Length > LongestMessage) throw new InvalidOperationException($"Discord takes at most {LongestMessage} characters, and this message has {message.Length}. Make it shorter.");
 
@@ -135,6 +152,7 @@ public sealed class DiscordWebhooks
         };
         if (!string.IsNullOrWhiteSpace(username)) body["username"] = username.Trim().Length > 80 ? username.Trim()[..80] : username.Trim();
         if (!string.IsNullOrWhiteSpace(avatarUrl)) body["avatar_url"] = avatarUrl.Trim();
+        if (tts) body["tts"] = true;
         var json = body.ToJsonString();
 
         for (var attempt = 0; ; attempt++)
@@ -146,14 +164,20 @@ public sealed class DiscordWebhooks
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new InvalidOperationException("Discord did not answer in time. Try again in a moment."); }
             using (res)
             {
-                if (res.IsSuccessStatusCode) return;
+                if (res.IsSuccessStatusCode)
+                {
+                    if (!wantId) return null;
+                    var answer = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    try { return JsonNode.Parse(answer)?["id"]?.GetValue<string>(); }
+                    catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
+                }
                 var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (res.StatusCode == (HttpStatusCode)429 && attempt == 0 && RetryAfter(text) is { } wait && wait <= TimeSpan.FromSeconds(5))
                 {
                     await Task.Delay(wait, ct).ConfigureAwait(false);
                     continue;
                 }
-                throw new InvalidOperationException(Explain(hook.Name, res.StatusCode, text));
+                throw new InvalidOperationException(Explain(name, res.StatusCode, text));
             }
         }
     }

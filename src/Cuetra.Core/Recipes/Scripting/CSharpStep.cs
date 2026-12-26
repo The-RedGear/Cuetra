@@ -31,6 +31,13 @@ public static class CSharpWorker
         "EnableReward", "DisableReward", "UpdateRewardTitle", "UpdateRewardCost", "UpdateRewardBackgroundColor",
         "ObsSendRaw", "ObsSetGdiText", "ObsSetColorSourceColor",
         "TwitchGetUserInfoByLogin", "TwitchGetUserInfoById", "TwitchGetExtendedUserInfoByLogin", "TwitchGetExtendedUserInfoById", "TwitchGetBroadcaster",
+        "EnableCommand", "DisableCommand", "CommandGetCounter", "CommandResetCounter", "CommandResetAllUserCounters",
+        "EnableTimer", "DisableTimer", "EnableTimerById", "DisableTimerById",
+        "GetActions", "TwitchGetRewards", "UsersInGroup", "SetTwitchUserVarById",
+        "TwitchAddVip", "TwitchRemoveVip", "SetChannelTitle",
+        "TwitchPollCreate", "TwitchPollTerminate", "TwitchPollArchive",
+        "TwitchPredictionCreate", "TwitchPredictionLock", "TwitchPredictionCancel", "TwitchPredictionResolve",
+        "DiscordPostTextToWebhook",
     };
 
     public static string? Find()

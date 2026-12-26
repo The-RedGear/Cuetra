@@ -6,6 +6,7 @@ namespace Cuetra.Core.Recipes.Steps;
 sealed class DiscordStep(DiscordWebhooks? hooks) : IStepHandler
 {
     public string Kind => "discord.send";
+    internal DiscordWebhooks? Hooks => hooks;
     public string Summary => "Post to Discord";
     public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "webhook", "message");
 

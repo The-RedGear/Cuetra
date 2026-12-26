@@ -345,8 +345,10 @@ public sealed class TwitchApi : ITwitchRewards
             }
             case "twitch.poll-end":
             {
-                var poll = First(await Send(HttpMethod.Get, $"polls?broadcaster_id={id}&first=1", null, ct));
-                if (Str(poll, "status") != "ACTIVE") throw new StepException("End poll: no poll is open right now.");
+                var which = a.TryGetValue("id", out var pid) ? $"&id={Uri.EscapeDataString(pid)}" : "&first=1";
+                var poll = First(await Send(HttpMethod.Get, $"polls?broadcaster_id={id}{which}", null, ct));
+                if (pid is not null && poll.ValueKind != JsonValueKind.Object) throw new StepException($"End poll: Twitch has no poll {pid} on your channel.");
+                if (Str(poll, "status") != "ACTIVE") throw new StepException(pid is null ? "End poll: no poll is open right now." : $"End poll: poll {pid} is not open any more.");
                 await Send(HttpMethod.Patch, "polls", new { broadcaster_id = me.UserId, id = Str(poll, "id"), status = a["show"] == "hide" ? "ARCHIVED" : "TERMINATED" }, ct);
                 return PollVars(poll);
             }
@@ -366,9 +368,11 @@ public sealed class TwitchApi : ITwitchRewards
             case "twitch.prediction-resolve":
             case "twitch.prediction-cancel":
             {
-                var prediction = First(await Send(HttpMethod.Get, $"predictions?broadcaster_id={id}&first=1", null, ct));
+                var which = a.TryGetValue("id", out var pid) ? $"&id={Uri.EscapeDataString(pid)}" : "&first=1";
+                var prediction = First(await Send(HttpMethod.Get, $"predictions?broadcaster_id={id}{which}", null, ct));
                 var status = Str(prediction, "status");
                 var what = kind switch { "twitch.prediction-lock" => "Lock prediction", "twitch.prediction-resolve" => "Pick prediction winner", _ => "Cancel prediction" };
+                if (pid is not null && prediction.ValueKind != JsonValueKind.Object) throw new StepException($"{what}: Twitch has no prediction {pid} on your channel.");
                 if (kind == "twitch.prediction-lock" ? status != "ACTIVE" : status is not ("ACTIVE" or "LOCKED"))
                     throw new StepException(kind == "twitch.prediction-lock" ? $"{what}: no prediction is open for bets right now." : $"{what}: there is no open or locked prediction.");
                 object body = kind switch
@@ -455,7 +459,7 @@ public sealed class TwitchApi : ITwitchRewards
     {
         var outcomes = Array(prediction, "outcomes").ToList();
         var w = winner.Trim();
-        var match = outcomes.FirstOrDefault(o => string.Equals(Str(o, "title"), w, StringComparison.OrdinalIgnoreCase));
+        var match = outcomes.FirstOrDefault(o => string.Equals(Str(o, "title"), w, StringComparison.OrdinalIgnoreCase) || Str(o, "id") == w);
         if (match.ValueKind != JsonValueKind.Object && int.TryParse(w, out var n) && n >= 1 && n <= outcomes.Count) match = outcomes[n - 1];
         if (match.ValueKind != JsonValueKind.Object)
             throw new StepException($"Pick prediction winner: \"{w}\" is not one of the outcomes ({string.Join(", ", outcomes.Select(o => Str(o, "title")))}). Use its name or its number.");

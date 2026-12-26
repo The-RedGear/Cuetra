@@ -371,7 +371,10 @@ sealed class TimerControlStep(string kind, string summary) : IStepHandler
     {
         var timers = ctx.Runtime.Timers ?? throw new StepException("Timers are not available in this host.");
         var id = ctx.RequireArg(step, "timer");
-        if (timers.Get(id) is null) throw new StepException($"{Kind}: no timer with id '{id}'. Check the Timers page.");
+        // By id, or by the name shown on the Timers page (Streamer.bot scripts name their timers).
+        if (timers.Get(id) is null)
+            id = timers.All().FirstOrDefault(t => string.Equals(t.Name, id.Trim(), StringComparison.OrdinalIgnoreCase))?.Id
+                 ?? throw new StepException($"{Kind}: no timer with id or name '{id}'. Check the Timers page.");
         if (ctx.Simulated)
         {
             ctx.Activity.Info("timer", $"[simulated] would {Kind[6..]} {id}", ctx.RunId, simulated: true);

@@ -29,7 +29,7 @@ public class TwitchPollTests
                 return Data(Poll);
             }
             if (path.StartsWith("polls") && request.Method == HttpMethod.Patch) { Poll!["status"] = body!["status"]!.GetValue<string>(); return Data(Poll); }
-            if (path.StartsWith("polls?broadcaster_id=999")) return Data(Poll);
+            if (path.StartsWith("polls?broadcaster_id=999")) return Data(Asked(path, Poll));
             if (path.StartsWith("predictions") && request.Method == HttpMethod.Post)
             {
                 var outcomes = new JsonArray(body!["outcomes"]!.AsArray().Select((o, i) => (JsonNode)new JsonObject { ["id"] = "o" + i, ["title"] = o!["title"]!.GetValue<string>(), ["users"] = 0, ["channel_points"] = 0 }).ToArray());
@@ -42,9 +42,13 @@ public class TwitchPollTests
                 if (body["winning_outcome_id"] is { } w) Prediction["winning_outcome_id"] = w.GetValue<string>();
                 return Data(Prediction);
             }
-            if (path.StartsWith("predictions?broadcaster_id=999")) return Data(Prediction);
+            if (path.StartsWith("predictions?broadcaster_id=999")) return Data(Asked(path, Prediction));
             return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"message":"not here"}""") };
         }
+
+        // Asked for one by id, as Twitch does: nothing comes back when it is not that one.
+        static JsonObject? Asked(string path, JsonObject? item) =>
+            path.Contains("&id=") && item is not null && !path.EndsWith("&id=" + item["id"]!.GetValue<string>()) ? null : item;
     }
 
     readonly FakePolls _helix = new();
@@ -140,5 +144,38 @@ public class TwitchPollTests
         using var temp4 = new TempUserData();
         (result, host, log) = await Run(temp4, null, new Step { Kind = "twitch.prediction-cancel" });
         await using (host) { Assert.False(result.Success); Assert.Contains("no open or locked prediction", log); }
+    }
+
+    [Fact]
+    public async Task Streamer_bot_scripts_run_polls_and_predictions_by_their_ids()
+    {
+        using var temp = new TempUserData();
+        var (result, host, log) = await Run(temp, null, new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+            using System.Collections.Generic;
+            public class CPHInline
+            {
+                public bool Execute()
+                {
+                    CPH.SetArgument("tooFew", CPH.TwitchPollCreate("Q", new List<string> { "Only one" }, 60));
+                    CPH.SetArgument("made", CPH.TwitchPollCreate("Eat?", new List<string> { "Pizza", "Tacos" }, 60, 50));
+                    try { CPH.TwitchPollTerminate("old-poll"); } catch (System.Exception e) { CPH.SetArgument("wrong", e.Message); }
+                    CPH.TwitchPollTerminate("poll1");
+                    var id = CPH.TwitchPredictionCreate("Win?", "Win", "Lose", 120);
+                    CPH.SetArgument("pred", id);
+                    CPH.TwitchPredictionLock(id);
+                    CPH.TwitchPredictionResolve(id, "o1");      // Twitch's outcome id
+                    return true;
+                }
+            }
+            """ } }, new Step { Kind = "log", Args = { ["message"] = "tooFew=%tooFew% made=%made% pred=%pred% wrong=%wrong%" } });
+        await using (host)
+        {
+            Assert.True(result.Success, log);
+            Assert.Contains("tooFew=false made=true pred=pred1 wrong=twitch.poll-end: End poll: Twitch has no poll old-poll on your channel.", log);
+            Assert.Contains("CPH.TwitchPollCreate: twitch.poll-create: Start poll: give 2 to 5 choices", log);
+            Assert.Equal("TERMINATED", _helix.Poll!["status"]!.GetValue<string>());
+            Assert.Equal(50, JsonNode.Parse(_helix.Bodies[0])!["channel_points_per_vote"]!.GetValue<int>());
+            Assert.Equal(("RESOLVED", "o1"), (_helix.Prediction!["status"]!.GetValue<string>(), _helix.Prediction["winning_outcome_id"]!.GetValue<string>()));
+        }
     }
 }

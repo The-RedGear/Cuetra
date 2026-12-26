@@ -26,6 +26,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         new(key, label, ArgKind.Choice, true, null, def, choices);
     static ArgSpec Number(string key, string label, string def, string help) => new(key, label, ArgKind.Number, true, help, def);
     static readonly ArgSpec User = Text("user", "Viewer", help: "Their Twitch name. %userName% is whoever started this recipe, %targetUser% the name after a command.", def: "%userName%");
+    static ArgSpec PollOrPrediction(string what, string variable) =>
+        Text("id", $"Which {what}", required: false, help: $"Optional. A {what} id, like {variable} from the step that started it. Empty means your latest {what}.");
     static readonly ArgSpec Reason = Text("reason", "Reason", required: false, help: "Shown to your moderators. Optional.");
 
     public static readonly StepInfo[] Definitions =
@@ -68,16 +70,16 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
              Number("seconds", "Seconds", "120", "How long it is open, from 15 to 1800."),
              new("points", "Extra votes for Channel Points", ArgKind.Number, false, "Optional. Viewers can buy extra votes for this many points each, 1 to 1000000.")]),
         new("twitch.poll-end", Cat, "End poll", "End the poll that is open now. Show results keeps them on screen; Hide results removes the poll.",
-            [Choice("show", "Results", "show", "show", "hide")]),
+            [Choice("show", "Results", "show", "show", "hide"), PollOrPrediction("poll", "%pollId%")]),
         new("twitch.poll-get", Cat, "Get poll", "Your latest poll. Sets %pollId%, %pollTitle%, %pollStatus% (active, completed, terminated or archived), %pollVotes%, %pollWinner%, %pollWinnerVotes% and %pollResults% (like Pizza: 12, Tacos: 4).", []),
         new("twitch.prediction-create", Cat, "Start prediction", "Start a Twitch prediction. Viewers bet Channel Points on an outcome. Sets %predictionId%.",
             [Text("title", "Question", help: "Up to 45 characters."),
              Text("outcomes", "Outcomes", help: "2 to 10, separated by commas (or one per line), each up to 25 characters. Like: Win, Lose."),
              Number("seconds", "Seconds to bet", "120", "How long viewers can bet, from 30 to 1800.")]),
-        new("twitch.prediction-lock", Cat, "Lock prediction", "Stop new bets on the open prediction. It waits for you to pick the winner.", []),
+        new("twitch.prediction-lock", Cat, "Lock prediction", "Stop new bets on the open prediction. It waits for you to pick the winner.", [PollOrPrediction("prediction", "%predictionId%")]),
         new("twitch.prediction-resolve", Cat, "Pick prediction winner", "Pay out your latest prediction (open or locked) to the people who bet on the winner.",
-            [Text("winner", "Winning outcome", help: "Its name, like Win, or its number, like 1 for the first outcome. %rawInput% works for a !winner command.")]),
-        new("twitch.prediction-cancel", Cat, "Cancel prediction", "Cancel your latest prediction (open or locked) and give everyone their Channel Points back.", []),
+            [Text("winner", "Winning outcome", help: "Its name, like Win, its number, like 1 for the first outcome, or its Twitch outcome id. %rawInput% works for a !winner command."), PollOrPrediction("prediction", "%predictionId%")]),
+        new("twitch.prediction-cancel", Cat, "Cancel prediction", "Cancel your latest prediction (open or locked) and give everyone their Channel Points back.", [PollOrPrediction("prediction", "%predictionId%")]),
         new("twitch.prediction-get", Cat, "Get prediction", "Your latest prediction. Sets %predictionId%, %predictionTitle%, %predictionStatus% (active, locked, resolved or canceled), %predictionWinner%, %predictionPoints%, %predictionUsers% and %predictionResults% (like Win: 1200 points from 5 people).", []),
         // Look up
         new("twitch.followers", Cat, "Get follower count", "Sets %followerCount% and %latestFollower%.", []),

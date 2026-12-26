@@ -312,6 +312,153 @@ public sealed class CphMethods
         _cuetra.Step(kind, settings);
     }
 
+    // ------------------------------------------------------------------ commands
+
+    /// <summary>Turns a command on. The id is the command's Streamer.bot id (kept when you import) or the command as typed, like !hello.</summary>
+    public void EnableCommand(string id) => CommandState(id, "on");
+    /// <summary>Turns a command off.</summary>
+    public void DisableCommand(string id) => CommandState(id, "off");
+
+    void CommandState(string id, string turn) =>
+        _cuetra.Step("command.state", new Dictionary<string, object?> { ["command"] = id ?? "", ["turn"] = turn });
+
+    /// <summary>How many times a command has been used (its %counter%).</summary>
+    public int CommandGetCounter(string commandId)
+    {
+        var n = (long?)Call("command.counter", new JsonObject { ["command"] = commandId ?? "", ["action"] = "get" }) ?? 0;
+        return (int)Math.Min(int.MaxValue, n);
+    }
+
+    /// <summary>Starts a command's use count over from zero.</summary>
+    public void CommandResetCounter(string commandId) =>
+        Call("command.counter", new JsonObject { ["command"] = commandId ?? "", ["action"] = "reset" });
+
+    /// <summary>Starts every viewer's own count for a command (%userCounter%) over from zero.</summary>
+    public void CommandResetAllUserCounters(string commandId) =>
+        Call("command.counter", new JsonObject { ["command"] = commandId ?? "", ["action"] = "reset-users" });
+
+    // ------------------------------------------------------------------ timers
+
+    /// <summary>Starts a timer, by the name on the Timers page. A schedule is switched on.</summary>
+    public void EnableTimer(string timerName) => Timer("timer.start", timerName);
+    /// <summary>Pauses a timer, by its name. A schedule is switched off. EnableTimer carries on from where it paused.</summary>
+    public void DisableTimer(string timerName) => Timer("timer.pause", timerName);
+    /// <summary>Like EnableTimer, by the timer's id.</summary>
+    public void EnableTimerById(string timerId) => Timer("timer.start", timerId);
+    /// <summary>Like DisableTimer, by the timer's id.</summary>
+    public void DisableTimerById(string timerId) => Timer("timer.pause", timerId);
+
+    void Timer(string kind, string timer) => _cuetra.Step(kind, new Dictionary<string, object?> { ["timer"] = timer ?? "" });
+
+    // ------------------------------------------------------------------ lists
+
+    /// <summary>Every recipe, sorted by name. Id is a Guid made from the recipe's id; RunActionById and EnableActionById take it back.</summary>
+    public List<ActionData> GetActions() =>
+        (Call("recipe.list", new JsonObject()) as JsonArray ?? new()).OfType<JsonObject>().Select(r => new ActionData
+        {
+            Id = Guid.TryParse((string?)r["guid"], out var g) ? g : Guid.Empty,
+            Name = (string?)r["name"] ?? "",
+            Enabled = (bool?)r["enabled"] ?? false,
+            Group = (string?)r["group"] ?? "",
+            Queue = (string?)r["queue"] ?? "",
+        }).ToList();
+
+    /// <summary>Your channel point rewards on Twitch: the ones Cuetra made (IsOurs) and the ones made on Twitch's own page.</summary>
+    public List<TwitchReward> TwitchGetRewards() =>
+        (Call("rewards.list", new JsonObject()) as JsonArray ?? new()).OfType<JsonObject>().Select(r => new TwitchReward
+        {
+            Id = (string?)r["id"] ?? "",
+            Title = (string?)r["title"] ?? "",
+            Group = (string?)r["group"] ?? "",
+            Prompt = (string?)r["prompt"] ?? "",
+            Cost = (int)Math.Min(int.MaxValue, (long?)r["cost"] ?? 0),
+            InputRequired = (bool?)r["inputRequired"] ?? false,
+            BackgroundColor = (string?)r["color"] ?? "",
+            Paused = (bool?)r["paused"] ?? false,
+            Enabled = (bool?)r["enabled"] ?? false,
+            IsOurs = (bool?)r["ours"] ?? false,
+        }).ToList();
+
+    /// <summary>The people in one of your viewer groups (from the Viewer Groups page).</summary>
+    public List<GroupUser> UsersInGroup(string groupName) =>
+        (Call("group.members", new JsonObject { ["name"] = groupName ?? "" }) as JsonArray ?? new()).OfType<JsonObject>().Select(m => new GroupUser
+        {
+            Id = (string?)m["id"] ?? "",
+            Type = (string?)m["type"] ?? "",
+            Login = (string?)m["login"] ?? "",
+            Username = (string?)m["name"] ?? "",
+        }).ToList();
+
+    // ------------------------------------------------------------------ viewer variables
+
+    /// <summary>
+    /// Sets a variable for one Twitch viewer, by their user id, like the Set viewer variable step.
+    /// Cuetra remembers viewer variables after a restart whatever persisted says.
+    /// </summary>
+    public void SetTwitchUserVarById(string userId, string varName, object value, bool persisted = true) =>
+        Call("viewer.set", new JsonObject { ["userId"] = userId ?? "", ["name"] = varName ?? "", ["value"] = Values.ToText(value) });
+
+    // ------------------------------------------------------------------ Twitch
+
+    /// <summary>Makes a viewer a VIP. False when Twitch said no (the reason is in Activity).</summary>
+    public bool TwitchAddVip(string userName) => TryStep(nameof(TwitchAddVip), "twitch.vip", new() { ["user"] = userName ?? "", ["action"] = "add" });
+    /// <summary>Takes VIP away. False when Twitch said no.</summary>
+    public bool TwitchRemoveVip(string userName) => TryStep(nameof(TwitchRemoveVip), "twitch.vip", new() { ["user"] = userName ?? "", ["action"] = "remove" });
+
+    /// <summary>Changes your stream title. False when Twitch said no.</summary>
+    public bool SetChannelTitle(string title) => TryStep(nameof(SetChannelTitle), "twitch.title", new() { ["title"] = title ?? "" });
+
+    /// <summary>Starts a poll, open for duration seconds. channelPointsPerVote above 0 lets viewers buy extra votes. False when it could not.</summary>
+    public bool TwitchPollCreate(string title, List<string> choices, int duration, int channelPointsPerVote = 0)
+    {
+        var settings = new Dictionary<string, object?> { ["title"] = title ?? "", ["choices"] = string.Join("\n", choices ?? new()), ["seconds"] = duration };
+        if (channelPointsPerVote > 0) settings["points"] = channelPointsPerVote;
+        return TryStep(nameof(TwitchPollCreate), "twitch.poll-create", settings);
+    }
+
+    /// <summary>Ends a poll and keeps its results on screen.</summary>
+    public void TwitchPollTerminate(string pollId) => _cuetra.Step("twitch.poll-end", new Dictionary<string, object?> { ["show"] = "show", ["id"] = pollId ?? "" });
+    /// <summary>Ends a poll and removes it from view.</summary>
+    public void TwitchPollArchive(string pollId) => _cuetra.Step("twitch.poll-end", new Dictionary<string, object?> { ["show"] = "hide", ["id"] = pollId ?? "" });
+
+    /// <summary>Starts a prediction with 2 to 10 outcomes, open for bets for duration seconds. Returns its id, or empty when it could not.</summary>
+    public string TwitchPredictionCreate(string title, List<string> options, int duration)
+    {
+        var settings = new Dictionary<string, object?> { ["title"] = title ?? "", ["outcomes"] = string.Join("\n", options ?? new()), ["seconds"] = duration };
+        if (!TryStep(nameof(TwitchPredictionCreate), "twitch.prediction-create", settings)) return "";
+        return _cuetra.Get("predictionId", "");
+    }
+
+    /// <summary>Like TwitchPredictionCreate with two outcomes.</summary>
+    public string TwitchPredictionCreate(string title, string firstOption, string secondOption, int duration) =>
+        TwitchPredictionCreate(title, new List<string> { firstOption, secondOption }, duration);
+
+    /// <summary>Stops new bets on a prediction.</summary>
+    public void TwitchPredictionLock(string predictionId) => _cuetra.Step("twitch.prediction-lock", new Dictionary<string, object?> { ["id"] = predictionId ?? "" });
+    /// <summary>Cancels a prediction and gives everyone their Channel Points back.</summary>
+    public void TwitchPredictionCancel(string predictionId) => _cuetra.Step("twitch.prediction-cancel", new Dictionary<string, object?> { ["id"] = predictionId ?? "" });
+    /// <summary>Pays out a prediction. winningId is the outcome's Twitch id (its name or number works too).</summary>
+    public void TwitchPredictionResolve(string predictionId, string winningId) =>
+        _cuetra.Step("twitch.prediction-resolve", new Dictionary<string, object?> { ["id"] = predictionId ?? "", ["winner"] = winningId ?? "" });
+
+    bool TryStep(string method, string kind, Dictionary<string, object?> settings)
+    {
+        try { _cuetra.Step(kind, settings); return true; }
+        catch (StepFailed e) { Log("warn", $"CPH.{method}: {e.Message}"); return false; }
+    }
+
+    // ------------------------------------------------------------------ Discord
+
+    /// <summary>
+    /// Posts to a Discord webhook address. Pings stay plain text. Returns the message id, or null
+    /// when Discord said no (the reason is in Activity).
+    /// </summary>
+    public string DiscordPostTextToWebhook(string webhookUrl, string content, string username, string avatarUrl, bool textToSpeech = false) =>
+        (string?)Call("discord.webhook", new JsonObject
+        {
+            ["url"] = webhookUrl ?? "", ["content"] = content ?? "", ["username"] = username, ["avatar"] = avatarUrl, ["tts"] = textToSpeech,
+        })!;
+
     // ------------------------------------------------------------------ talking to Cuetra
 
     /// <summary>Asks Cuetra for something that gives an answer back, like a global variable.</summary>
@@ -427,4 +574,42 @@ public class TwitchUserInfoEx : TwitchUserInfo
     public string GameId { get; set; } = "";
     public string ChannelTitle { get; set; } = "";
     public List<string> Tags { get; set; } = new();
+}
+
+/// <summary>A recipe, as CPH.GetActions lists it. Property names follow Streamer.bot's ActionData.</summary>
+public class ActionData
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public bool Enabled { get; set; }
+    public string Group { get; set; } = "";
+    public string Queue { get; set; } = "";
+    /// <summary>Cuetra names its queues instead of giving them ids: always Guid.Empty.</summary>
+    public Guid QueueId { get; set; }
+}
+
+/// <summary>A channel point reward, as CPH.TwitchGetRewards lists it. Property names follow Streamer.bot's TwitchReward.</summary>
+public class TwitchReward
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Group { get; set; } = "";
+    public string Prompt { get; set; } = "";
+    public int Cost { get; set; }
+    public bool InputRequired { get; set; }
+    public string BackgroundColor { get; set; } = "";
+    public bool Paused { get; set; }
+    public bool Enabled { get; set; }
+    /// <summary>True when Cuetra made it, so it can change it.</summary>
+    public bool IsOurs { get; set; }
+}
+
+/// <summary>Someone in a viewer group, as CPH.UsersInGroup lists them. Property names follow Streamer.bot's GroupUser.</summary>
+public class GroupUser
+{
+    public string Id { get; set; } = "";
+    /// <summary>The platform, like twitch.</summary>
+    public string Type { get; set; } = "";
+    public string Login { get; set; } = "";
+    public string Username { get; set; } = "";
 }

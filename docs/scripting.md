@@ -169,6 +169,18 @@ Paste a Streamer.bot script as it is. When the code declares `public class CPHIn
 | `ObsSendRaw(requestType, data)`, `ObsSetGdiText(scene, source, text)`, `ObsSetColorSourceColor(scene, source, hexColor)` or `(scene, source, a, r, g, b)` | The Send raw request, Set text and Set color source color steps. ObsSendRaw returns OBS's answer as JSON |
 | `ObsSetSourceVisibility(scene, source, visible)`, `ObsSetFilterState(scene, [source,] filter, state)` | The OBS steps on your default OBS connection. State 0 shows the filter, 1 hides it, 2 toggles it. Connection numbers other than 0 are refused, because Cuetra names its connections |
 
+| `EnableCommand(id)`, `DisableCommand(id)` | The Turn command on or off step. The id is the command's Streamer.bot id (kept when you import) or the command as typed, like `!hello` |
+| `CommandGetCounter(id)`, `CommandResetCounter(id)`, `CommandResetAllUserCounters(id)` | How many times the command was used (its %counter%), start it over, or start every viewer's %userCounter% over |
+| `EnableTimer(name)`, `DisableTimer(name)`, `EnableTimerById(id)`, `DisableTimerById(id)` | The Start and Pause timer steps, by the name on the Timers page or its id. Disable pauses, so Enable carries on from there. A schedule is switched on or off |
+| `GetActions()` | Every recipe as `ActionData` (Id, Name, Enabled, Group, Queue). Id is a Guid made from the recipe's id, and RunActionById and EnableActionById take it back. QueueId is always empty: Cuetra names its queues |
+| `TwitchGetRewards()` | Your channel point rewards on Twitch as `TwitchReward`. IsOurs is true for the ones Cuetra made, which it can change |
+| `UsersInGroup(name)` | The people in one of your groups from the Viewer Groups page, as `GroupUser`. Moderators, VIPs and subscribers are worked out as viewers chat, so they have no list: Activity says so |
+| `SetTwitchUserVarById(userId, name, value, persisted)` | Sets a viewer variable for that Twitch viewer. Viewer variables are always remembered after a restart |
+| `TwitchAddVip(login)`, `TwitchRemoveVip(login)`, `SetChannelTitle(title)` | The Add or remove VIP and Set stream title steps. False when Twitch said no, with the reason in Activity |
+| `TwitchPollCreate(title, choices, duration, pointsPerVote)`, `TwitchPollTerminate(id)`, `TwitchPollArchive(id)` | The Start poll and End poll steps. Terminate keeps the results on screen, Archive removes the poll |
+| `TwitchPredictionCreate(title, options, duration)` or `(title, first, second, duration)`, `TwitchPredictionLock(id)`, `TwitchPredictionCancel(id)`, `TwitchPredictionResolve(id, winningId)` | The prediction steps. Create returns the prediction's id. The winner can be Twitch's outcome id, its name or its number |
+| `DiscordPostTextToWebhook(url, content, username, avatarUrl, tts)` | Posts to that Discord webhook address and returns the message id. Pings like @everyone stay plain text. The address never shows in Activity. To keep the address out of your script, save it on Connections > Discord and use the Post to Discord step |
+
 Any other CPH method stops the script from compiling with a clear message, like `C# error on line 6: CPH.ObsSetScene is not in Cuetra yet`. The References tab lists the methods above.
 
 Differences to know about:
@@ -183,6 +195,6 @@ Cuetra and the Python runner talk in JSON lines over standard input and output (
 
 1. Cuetra starts the runner (`python -I -X utf8 -u -c <runner>`, or `Cuetra.CSharpWorker run`) and writes one line: `{"v": 1, "code", "vars", "simulated", "recipe"}`, plus `cache` (where compiled code is kept) for C#.
 2. The runner writes messages, one per line: `print` (`stream`, `text`), `log` (`text`), `step` (`id`, `kind`, `args`, `vars` changed so far), `call` (`id`, `fn`, `args`, `vars` changed so far), then exactly one `done` (`vars` changed, `stop`) or `error` (`line`, `message`).
-3. Each `step` gets one reply line: `{"id", "ok", "error", "stop", "vars" changed by the step}`. Each `call` gets `{"id", "ok", "error", "value", "vars"}`. Calls are things with an answer or that must not fill in %variables%: `global.get`, `global.set`, `global.unset`, `log` (with a `level`), `chat.send` and `recipe.run` (`ScriptCalls.cs`). The C# runner uses them for CPH; the Python runner does not need them.
+3. Each `step` gets one reply line: `{"id", "ok", "error", "stop", "vars" changed by the step}`. Each `call` gets `{"id", "ok", "error", "value", "vars"}`. Calls are things with an answer or that must not fill in %variables%: `global.get`, `global.set`, `global.unset`, `log` (with a `level`), `chat.send`, `recipe.run`, `recipe.list`, `rewards.list`, `viewer.set`, `group.members`, `command.counter` and `discord.webhook` (`ScriptCalls.cs`). The C# runner uses them for CPH; the Python runner does not need them.
 
 Steps called from code run inside the same recipe run, through the step engine, so simulation, cooldowns and Activity work exactly as for a step in the recipe. A new language implements the same messages. Changing a message means a new contract version, and the runner says which version it speaks in `cuetra.version`.

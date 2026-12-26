@@ -79,7 +79,8 @@ public sealed class ShowSwitches(ShowHost host)
     }
 
     static bool Matches(Trigger t, string command) => t.Kind == TriggerKind.Command &&
-        (string.Equals(t.Command, command, StringComparison.OrdinalIgnoreCase) || t.Aliases?.Any(a => string.Equals(a, command, StringComparison.OrdinalIgnoreCase)) == true);
+        (string.Equals(t.Command, command, StringComparison.OrdinalIgnoreCase) || t.Aliases?.Any(a => string.Equals(a, command, StringComparison.OrdinalIgnoreCase)) == true
+         || (t.StreamerBotId is { Length: > 0 } sb && string.Equals(sb, command, StringComparison.OrdinalIgnoreCase)));
 
     IEnumerable<Trigger> Commands(Recipe r, Func<Trigger, bool> which) => r.Triggers.Where(t => t.Kind == TriggerKind.Command && which(t));
 

@@ -295,4 +295,32 @@ public class TwitchStepTests
         Assert.Contains(obs, c => c.StartsWith("obs.raw data={} request=GetVersion"));
         Assert.Contains("raw={\"obsVersion\":\"31.0.0\"}", Logged(host));
     }
+
+    [Fact]
+    public async Task Streamer_bot_scripts_add_and_remove_VIPs_and_change_the_title()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        host.Twitch.Execute = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account)).RunAsync;
+        var r = await Run(host, new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+            public class CPHInline
+            {
+                public bool Execute()
+                {
+                    CPH.SetArgument("added", CPH.TwitchAddVip("ava"));
+                    CPH.SetArgument("nobody", CPH.TwitchRemoveVip("nobody"));
+                    CPH.SetArgument("titled", CPH.SetChannelTitle("Painting a castle"));
+                    return true;
+                }
+            }
+            """ } }, new Step { Kind = "log", Args = { ["message"] = "added=%added% nobody=%nobody% titled=%titled%" } });
+        Assert.True(r.Success, r.Error);
+        var log = Logged(host);
+        Assert.Contains("added=true nobody=false titled=true", log);
+        Assert.Contains("CPH.TwitchRemoveVip:", log);
+        Assert.Contains(helix.Calls, c => c.Method == "POST" && c.Path == "channels/vips?broadcaster_id=999&user_id=111");
+        Assert.Contains(helix.Calls, c => c.Method == "PATCH" && c.Path.StartsWith("channels?broadcaster_id=999") && c.Body.Contains("Painting a castle"));
+    }
 }

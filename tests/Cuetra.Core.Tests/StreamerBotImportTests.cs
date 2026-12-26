@@ -77,6 +77,7 @@ public class StreamerBotImportTests
         Assert.Equal(3, death.Triggers.Count);
         var cmd = death.Triggers[0];
         Assert.Equal("!death", cmd.Command);
+        Assert.Equal("c1", cmd.StreamerBotId);   // kept, so a script's CPH.EnableCommand("c1") still finds it
         // Follow and OBS Scene Changed are in Cuetra's trigger list, so they come over as real triggers.
         Assert.Equal(("twitch", "channel.follow"), (death.Triggers[1].Source, death.Triggers[1].Type));
         Assert.Equal(new[] { "!d" }, cmd.Aliases!.ToArray());

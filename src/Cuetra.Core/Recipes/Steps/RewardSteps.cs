@@ -138,6 +138,7 @@ sealed class RewardChangeStep(RewardService? rewards) : IStepHandler
 sealed class RewardInfoStep(RewardService? rewards) : IStepHandler
 {
     public string Kind => "rewards.get";
+    internal RewardService? Service => rewards;
     public string Summary => "Get reward info";
     public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "reward");
 

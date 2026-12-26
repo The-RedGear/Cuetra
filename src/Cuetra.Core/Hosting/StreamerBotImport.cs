@@ -237,6 +237,7 @@ public static class StreamerBotImport
                 Aliases = words.Count > 1 ? words.Skip(1).ToList() : null,
                 IgnoreBots = Bool(c, "ignoreBotAccount", true),
                 Enabled = Bool(t, "enabled", true) && Bool(c, "enabled", true),
+                StreamerBotId = cid,
             };
         }
 

@@ -260,6 +260,12 @@ public sealed class Trigger
     public TriggerKind Kind { get; set; } = TriggerKind.Command;
 
     /// <summary>
+    /// Command triggers brought in from Streamer.bot: that command's id there, so a script's
+    /// CPH.EnableCommand(id) and DisableCommand(id) still find it. Empty for commands made in Cuetra.
+    /// </summary>
+    public string? StreamerBotId { get; set; }
+
+    /// <summary>
     /// For recipes with states: what this trigger does. Empty means the type's usual one: flip for a
     /// switch, next for a cycle, on for hold and momentary. Also on, off, next, previous or a state's name.
     /// </summary>

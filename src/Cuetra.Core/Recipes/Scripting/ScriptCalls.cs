@@ -97,10 +97,132 @@ internal static class ScriptCalls
                 return true;
             }
 
+            case "recipe.list":
+                return new JsonArray(ctx.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(r => (JsonNode)new JsonObject
+                {
+                    ["id"] = r.Id, ["guid"] = ScriptGuid(r.Id).ToString(), ["name"] = r.Name, ["enabled"] = r.Enabled,
+                    ["group"] = r.Group ?? "", ["queue"] = r.Queue,
+                }).ToArray());
+
+            case "rewards.list":
+            {
+                var service = (ctx.Runtime.Steps.Find("rewards.get") as Steps.RewardInfoStep)?.Service
+                    ?? throw new StepException("CPH.TwitchGetRewards needs the Rewards page, which this run does not have.");
+                var list = new JsonArray();
+                var listed = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var r in service.Rewards.Where(r => r.TwitchId is { Length: > 0 }))
+                {
+                    listed.Add(r.TwitchId!);
+                    list.Add(new JsonObject
+                    {
+                        ["id"] = r.TwitchId, ["title"] = r.Name, ["group"] = r.Group ?? "", ["prompt"] = r.Prompt ?? "", ["cost"] = r.TwitchCost ?? 0,
+                        ["inputRequired"] = r.AsksForText, ["color"] = r.Color ?? "", ["paused"] = r.Paused, ["enabled"] = r.Enabled, ["ours"] = true,
+                    });
+                }
+                foreach (var r in service.TwitchOwn.Where(r => listed.Add(r.Id)))
+                    list.Add(new JsonObject
+                    {
+                        ["id"] = r.Id, ["title"] = r.Title, ["group"] = "", ["prompt"] = r.Prompt ?? "", ["cost"] = r.Cost,
+                        ["inputRequired"] = false, ["color"] = r.Color ?? "", ["paused"] = r.Paused, ["enabled"] = r.Enabled, ["ours"] = r.Manageable,
+                    });
+                return list;
+            }
+
+            case "viewer.set":
+            {
+                var store = ctx.Runtime.Variables ?? throw new StepException("Viewer variables are not available here.");
+                var id = Text("userId").Trim();
+                var name = Text("name").Trim();
+                if (id.Length == 0) throw new StepException("CPH.SetTwitchUserVarById: the user id is empty.");
+                if (!Variables.VariableStore.IsValidName(name))
+                    throw new StepException($"CPH.SetTwitchUserVarById: \"{name}\" cannot be a variable name. Use letters, numbers, and _ - . or :");
+                var value = (string?)args["value"] ?? "";
+                if (ctx.Simulated)
+                {
+                    ctx.Activity.Info("variable", $"[simulated] would set {name} = {Preview(value)} for Twitch viewer {id}", ctx.RunId, simulated: true);
+                    return null;
+                }
+                var key = new Points.ViewerKey("twitch", id);
+                store.SetViewer(key, store.GetViewer(key, name)?.Login, name, value, ctx.RunId);
+                return null;
+            }
+
+            case "group.members":
+            {
+                var groups = ctx.Runtime.Groups ?? throw new StepException("Viewer groups are not available here.");
+                var name = Text("name").Trim();
+                var group = groups.Find(name);
+                if (group is null)
+                {
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.UsersInGroup found no viewer group \"{name}\". Make it on the Viewer Groups page.", ctx.RunId, simulated: ctx.Simulated);
+                    return new JsonArray();
+                }
+                if (group.IsAutomatic)
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.UsersInGroup cannot list {group.Name}: Cuetra works that group out as viewers chat, so it has no list. Use your own group from the Viewer Groups page.", ctx.RunId, simulated: ctx.Simulated);
+                return new JsonArray(groups.MembersOf(group.Name).Select(m => (JsonNode)new JsonObject
+                {
+                    ["id"] = m.UserId, ["type"] = m.Platform, ["login"] = m.Login, ["name"] = m.Login,
+                }).ToArray());
+            }
+
+            case "command.counter":
+            {
+                var what = Text("action");
+                var who = what switch { "get" => "CommandGetCounter", "reset" => "CommandResetCounter", _ => "CommandResetAllUserCounters" };
+                var command = Text("command").Trim();
+                var found = ctx.Runtime.Recipes.SelectMany(r => r.Triggers.Where(t => t.Kind == TriggerKind.Command && IsCommand(t, command)).Select(t => (Recipe: r, Trigger: t))).FirstOrDefault();
+                if (found.Trigger is null)
+                    throw new StepException($"CPH.{who}: there is no command {command}. Use its Streamer.bot id (for imported commands) or the command as typed in chat, like !hello.");
+                if (what == "get") return ctx.Runtime.TimesUsed(found.Recipe.Id, found.Trigger);
+                if (ctx.Simulated)
+                {
+                    ctx.Activity.Info("recipe.code", $"[simulated] would reset {(what == "reset" ? "the use count" : "every viewer's use count")} of {found.Trigger.Command}", ctx.RunId, simulated: true);
+                    return null;
+                }
+                if (what == "reset") ctx.Runtime.SetTimesUsed(found.Recipe.Id, found.Trigger, 0);
+                else ctx.Runtime.ResetUserCounts(found.Recipe.Id, found.Trigger);
+                return null;
+            }
+
+            case "discord.webhook":
+            {
+                var hooks = (ctx.Runtime.Steps.Find("discord.send") as Steps.DiscordStep)?.Hooks
+                    ?? throw new StepException("CPH.DiscordPostTextToWebhook: Discord is not available here.");
+                var message = Text("content");
+                if (ctx.Simulated)
+                {
+                    ctx.Activity.Info("recipe.code", $"[simulated] would post to a Discord webhook: {Preview(message)}", ctx.RunId, simulated: true);
+                    return "";
+                }
+                try
+                {
+                    var id = await hooks.SendToAddressAsync(Text("url"), message, (string?)args["username"], (string?)args["avatar"], Flag("tts", false), ctx.CancellationToken).ConfigureAwait(false);
+                    ctx.Activity.Info("recipe.code", $"{ctx.Recipe.Name}: posted to a Discord webhook.", ctx.RunId);
+                    return id;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.DiscordPostTextToWebhook did not post: {ex.Message}", ctx.RunId);
+                    return null;
+                }
+            }
+
             default:
                 throw new StepException($"The code asked Cuetra for \"{fn}\", which Cuetra does not know. This is a bug in Cuetra; please report it.");
         }
     }
+
+    /// <summary>
+    /// A recipe's id as a Guid, for scripts that expect Streamer.bot's ActionData.Id. A recipe id
+    /// that is already a Guid stays as it is; any other gets a fixed one made from it.
+    /// </summary>
+    internal static Guid ScriptGuid(string recipeId) =>
+        Guid.TryParse(recipeId, out var g) ? g : new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("cuetra-recipe:" + recipeId)));
+
+    static bool IsCommand(Trigger t, string command) =>
+        string.Equals(t.StreamerBotId, command, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(t.Command, command, StringComparison.OrdinalIgnoreCase)
+        || t.Aliases?.Any(a => string.Equals(a, command, StringComparison.OrdinalIgnoreCase)) == true;
 
     static Variables.VariableStore Globals(RunContext ctx) =>
         ctx.Runtime.Variables ?? throw new StepException("Global variables are not available here.");
