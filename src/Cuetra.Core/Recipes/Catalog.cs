@@ -865,7 +865,7 @@ public static class Catalog
             new("currency", "Cost currency", ArgKind.Currency),
             new("cost", "Cost", ArgKind.Number, Default: "0", Help: "0: free."),
             new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
-            .. Cuetra.Core.Recipes.Steps.SoundStep.VaryArgs("Off: plays the file as it is. On: plays through Cuetra, where speech plays."),
+            .. Cuetra.Core.Recipes.Steps.SoundStep.VaryArgs("Off: plays the file as it is. On: plays through Cuetra, where speech plays.", "Off: plays the file as it is. On: plays through Cuetra, where speech plays."),
             new("text", "Message", ArgKind.Text, Help: "Empty: the chat message that started the recipe."),
         ], StepChildren.ThenElse),
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),

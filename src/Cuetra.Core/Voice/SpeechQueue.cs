@@ -1104,17 +1104,16 @@ public sealed class SpeechQueue : IAsyncDisposable
         try
         {
             Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}");
-            if (sound.SeparateSpeed) Varispeed.CheckSpeed(sound.SpeedLow, sound.SpeedHigh, $"The sound {sound.Name}");
+            Varispeed.CheckSpeed(sound.SpeedLow, sound.SpeedHigh, $"The sound {sound.Name}");
         }
         catch (InvalidOperationException ex) { return Quiet(ex.Message); }
-        double pitch;
-        double? speed = null;
+        double pitch, speed;
         lock (_random)
         {
             pitch = Varispeed.Pick(sound.PitchLow, sound.PitchHigh, _random);
-            if (sound.SeparateSpeed) speed = Varispeed.Pick(sound.SpeedLow, sound.SpeedHigh, _random, 0);
+            speed = Varispeed.Pick(sound.SpeedLow, sound.SpeedHigh, _random, 0);
         }
-        return new(Scale(Scale(Varispeed.Apply(audio, pitch, speed), chosen.Volume), sound.Volume), path, null, false, pitch, speed ?? Varispeed.TapeSpeed(pitch));
+        return new(Scale(Scale(Varispeed.Apply(audio, pitch, speed), chosen.Volume), sound.Volume), path, null, false, pitch, speed);
     }
 
     static SpeechAudio Scale(SpeechAudio a, int volume)

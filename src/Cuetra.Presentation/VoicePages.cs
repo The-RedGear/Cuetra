@@ -1096,7 +1096,7 @@ public sealed class SoundRow : ObservableObject
         {
             var parts = new List<string>();
             if (Varispeed.Label(Sound.PitchLow, Sound.PitchHigh) is not "off" and var pitch) parts.Add(pitch);
-            if (Sound.SeparateSpeed && !(Sound.SpeedLow == 100 && Sound.SpeedHigh == 100)) parts.Add(Varispeed.SpeedLabel(Sound.SpeedLow, Sound.SpeedHigh));
+            if (!(Sound.SpeedLow == 100 && Sound.SpeedHigh == 100)) parts.Add(Varispeed.SpeedLabel(Sound.SpeedLow, Sound.SpeedHigh));
             return string.Join(", ", parts);
         }
     }
@@ -1240,7 +1240,7 @@ public sealed class SoundEditorDialog : DialogViewModel
     readonly bool _isNew;
     string _name, _words, _pause, _device;
     double _volume, _pitchLow, _pitchHigh, _speedLow, _speedHigh;
-    bool _vary, _separate;
+    bool _varyPitch, _varySpeed;
     int _mode;
     SoundFileRow? _selectedFile;
 
@@ -1255,11 +1255,11 @@ public sealed class SoundEditorDialog : DialogViewModel
         _original = sound?.Copy() ?? new VoiceSound();
         _name = _original.Name;
         _volume = _original.Volume;
-        // Off unless this sound already varies: most sounds play as recorded.
-        _vary = _original.PitchLow != 0 || _original.PitchHigh != 0 || (_original.SeparateSpeed && !(_original.SpeedLow == 100 && _original.SpeedHigh == 100));
-        (_pitchLow, _pitchHigh) = _vary ? (_original.PitchLow, _original.PitchHigh) : (-2, 2);
-        _separate = _vary && _original.SeparateSpeed;
-        (_speedLow, _speedHigh) = _separate ? (_original.SpeedLow, _original.SpeedHigh) : (90, 110);
+        // Each is off unless this sound already varies it: most sounds play as recorded.
+        _varyPitch = _original.PitchLow != 0 || _original.PitchHigh != 0;
+        (_pitchLow, _pitchHigh) = _varyPitch ? (_original.PitchLow, _original.PitchHigh) : (-2, 2);
+        _varySpeed = !(_original.SpeedLow == 100 && _original.SpeedHigh == 100);
+        (_speedLow, _speedHigh) = _varySpeed ? (_original.SpeedLow, _original.SpeedHigh) : (90, 110);
         _mode = (int)_original.Mode;
         _pause = _original.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture);
         _words = string.Join(", ", _original.CensorWords);
@@ -1304,17 +1304,10 @@ public sealed class SoundEditorDialog : DialogViewModel
     public SoundFileRow? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
-    /// <summary>Off by default. On: each play picks a pitch from Lowest to Highest, tape style.</summary>
-    public bool VaryPitch { get => _vary; set { if (Set(ref _vary, value)) Raise(nameof(ShowSpeed)); } }
-    public static IReadOnlyList<string> SpeedStyles { get; } = new[] { "Like a tape", "Separately" };
-    /// <summary>0 like a tape (speed follows the pitch), 1 separately (speed has its own range).</summary>
-    public int SpeedStyle
-    {
-        get => _separate ? 1 : 0;
-        set { if (Set(ref _separate, value == 1)) { Raise(nameof(SpeedStyle)); Raise(nameof(ShowSpeed)); Raise(nameof(PitchHint)); } }
-    }
-    public bool ShowSpeed => _vary && _separate;
-    public string PitchHint => _separate ? "Each play picks a new pitch and speed." : "Semitones. Each play picks a new point. Higher is faster.";
+    /// <summary>Off by default. On: each play picks a pitch from Lowest to Highest, and the length stays.</summary>
+    public bool VaryPitch { get => _varyPitch; set => Set(ref _varyPitch, value); }
+    /// <summary>Off by default. On: each play picks a speed from Slowest to Fastest, and the pitch stays.</summary>
+    public bool VarySpeed { get => _varySpeed; set => Set(ref _varySpeed, value); }
     /// <summary>Percent, 50 to 200, in steps of 5.</summary>
     public double SpeedLow
     {
@@ -1374,9 +1367,8 @@ public sealed class SoundEditorDialog : DialogViewModel
         s.Name = _name.Trim();
         s.Files = Files.Select(f => f.ToFile()).ToList();
         s.Volume = (int)_volume;
-        (s.PitchLow, s.PitchHigh) = _vary ? (_pitchLow, _pitchHigh) : (0, 0);
-        s.SeparateSpeed = _vary && _separate;
-        (s.SpeedLow, s.SpeedHigh) = s.SeparateSpeed ? (_speedLow, _speedHigh) : (100, 100);
+        (s.PitchLow, s.PitchHigh) = _varyPitch ? (_pitchLow, _pitchHigh) : (0, 0);
+        (s.SpeedLow, s.SpeedHigh) = _varySpeed ? (_speedLow, _speedHigh) : (100, 100);
         s.Enabled = Enabled;
         s.Mode = (SoundMode)_mode;
         if (double.TryParse(_pause.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var secs)) s.PauseSeconds = secs;

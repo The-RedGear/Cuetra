@@ -445,11 +445,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound, Voice.Speec
     /// </summary>
     async Task<string> PlayPitchedAsync(Voice.VoiceSound file, RunContext ctx, string title)
     {
-        if (ctx.Simulated)
-        {
-            var range = Voice.Varispeed.Label(file.PitchLow, file.PitchHigh);
-            return range == "off" ? "" : $" at {range} pitch";
-        }
+        if (ctx.Simulated) return SoundStep.Ranges(file);
         var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
         Voice.SpeechQueue.SoundPick pick;
         try { pick = await Task.Run(() => q.LoadSound(file, false), ctx.CancellationToken).ConfigureAwait(false); }
@@ -460,7 +456,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound, Voice.Speec
         var recipe = ctx.Recipe.Name;
         _ = q.PlayPickedNowAsync(file, pick, null, null, CancellationToken.None, speechVolume: false)
             .ContinueWith(t => ctx.Activity.Warn("sound", $"{title} in {recipe}: {(t.Exception?.InnerException ?? t.Exception)?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
-        return Voice.Varispeed.Describe(pick.Pitch, file.SeparateSpeed ? pick.Speed : null) is { } how ? " at " + how : "";
+        return Voice.Varispeed.Describe(pick.Pitch, pick.Speed) is { } how ? " at " + how : "";
     }
 
     static bool HasWord(string text, string word)

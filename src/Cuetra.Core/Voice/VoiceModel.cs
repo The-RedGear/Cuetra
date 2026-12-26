@@ -85,13 +85,12 @@ public sealed class VoiceSound
     /// <summary>Words that play this sound in their place in anything read aloud, without a spam rule.</summary>
     public List<string> CensorWords { get; set; } = new();
     /// <summary>
-    /// Vary pitch and speed, in semitones from -12 to 12: each play picks a random point from low to high,
-    /// tape style (higher is faster). Both 0: plays as recorded.
+    /// Vary pitch, in semitones from -12 to 12: each play picks a random point from low to high, and the
+    /// length stays. Both 0: the pitch as recorded.
     /// </summary>
     public double PitchLow { get; set; }
     public double PitchHigh { get; set; }
-    /// <summary>On: speed has its own range in percent (50 to 200) and the pitch keeps to its semitones. Off: speed follows the pitch, like a tape.</summary>
-    public bool SeparateSpeed { get; set; }
+    /// <summary>Vary speed, in percent from 50 to 200, on its own: the pitch stays. Both 100: the speed as recorded.</summary>
     public double SpeedLow { get; set; } = 100;
     public double SpeedHigh { get; set; } = 100;
 

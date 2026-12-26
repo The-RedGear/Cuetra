@@ -3,18 +3,17 @@ using System.Globalization;
 namespace Cuetra.Core.Voice;
 
 /// <summary>
-/// Pitch and speed for sounds. Like a tape (the default): a sound played faster is higher, slower is
-/// lower. Measured in semitones: +12 is twice as fast and an octave up, -12 half as fast. Separately:
-/// the pitch moves by its semitones and the speed by its own percent, using a time-stretch (WSOLA)
-/// written here in managed code. A range like -3 to 3 picks a new point each time a sound plays, so
-/// repeats do not sound the same.
+/// Pitch and speed for sounds, each on its own. Pitch in semitones (+12 is an octave up) keeps the
+/// length; speed in percent keeps the pitch. Both use a time-stretch (WSOLA) written here in managed
+/// code, after a resample for the pitch. A range like -3 to 3 picks a new point each time a sound
+/// plays, so repeats do not sound the same.
 /// </summary>
 public static class Varispeed
 {
     public const double Limit = 12;
     public const double SlowestSpeed = 50, FastestSpeed = 200;
 
-    /// <summary>How much faster the sound plays: 2 for +12 semitones, 0.5 for -12.</summary>
+    /// <summary>How much higher the sound is: 2 for +12 semitones, 0.5 for -12.</summary>
     public static double Factor(double semitones) => Math.Pow(2, semitones / 12);
 
     /// <summary>A random point in the range, to a tenth (or <paramref name="digits"/>). Low and high the same: that value.</summary>
@@ -25,18 +24,15 @@ public static class Varispeed
         return Math.Round(low + rng.NextDouble() * (high - low), digits);
     }
 
-    /// <summary>The speed in percent a tape-style pitch plays at: 200 for +12.</summary>
-    public static double TapeSpeed(double semitones) => Math.Round(Factor(semitones) * 100);
-
     /// <summary>
     /// What a play did, for Activity: "+2 pitch", "+2 pitch, 90% speed" or "90% speed". Null when it
-    /// played as recorded. Speed null means like a tape.
+    /// played as recorded.
     /// </summary>
-    public static string? Describe(double semitones, double? speed)
+    public static string? Describe(double semitones, double speed)
     {
         var parts = new List<string>();
         if (semitones != 0) parts.Add(Label(semitones) + " pitch");
-        if (speed is { } sp && sp != 100) parts.Add(sp.ToString("0.#", CultureInfo.InvariantCulture) + "% speed");
+        if (speed != 100) parts.Add(speed.ToString("0.#", CultureInfo.InvariantCulture) + "% speed");
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
@@ -49,7 +45,7 @@ public static class Varispeed
     public static string Label(double semitones) =>
         semitones == 0 ? "0" : (semitones > 0 ? "+" : "") + semitones.ToString("0.#", CultureInfo.InvariantCulture);
 
-    /// <summary>A range for display: "off", "+2" or "-3 to +3".</summary>
+    /// <summary>A pitch range for display: "off", "+2" or "-3 to +3".</summary>
     public static string Label(double low, double high) =>
         low == 0 && high == 0 ? "off" : low == high ? Label(low) : $"{Label(low)} to {Label(high)}";
 
@@ -57,7 +53,7 @@ public static class Varispeed
     public static void Check(double low, double high, string what)
     {
         if (!double.IsFinite(low) || !double.IsFinite(high) || Math.Min(low, high) < -Limit || Math.Max(low, high) > Limit)
-            throw new InvalidOperationException($"{what}: pitch and speed go from -12 to +12 semitones. Change it on Voice > Sounds.");
+            throw new InvalidOperationException($"{what}: pitch goes from -12 to +12 semitones. Change it on Voice > Sounds.");
     }
 
     /// <summary>Throws when a saved speed range is outside 50% to 200%, naming the sound.</summary>
@@ -84,15 +80,13 @@ public static class Varispeed
         return (Math.Round(low), Math.Round(high));
     }
 
-    /// <summary>
-    /// The audio at this pitch, and at this speed in percent, or like a tape when speed is null.
-    /// </summary>
-    public static SpeechAudio Apply(SpeechAudio audio, double semitones, double? speed)
+    /// <summary>The audio at this pitch (semitones) and this speed (percent), each without moving the other.</summary>
+    public static SpeechAudio Apply(SpeechAudio audio, double semitones, double speed)
     {
-        if (speed is null) return audio.Varispeed(semitones);
-        var shifted = audio.Varispeed(semitones);
-        // The tape step made it Factor times faster; stretch it back to the speed asked for.
-        return Stretch(shifted.To(shifted.SampleRate, shifted.Channels), Factor(semitones) * 100 / speed.Value);
+        if (semitones == 0 && speed == 100) return audio;
+        // A resample moves pitch and speed together; the stretch then sets the length the speed asks for.
+        var shifted = audio.Varispeed(semitones).To(audio.SampleRate, audio.Channels);
+        return Stretch(shifted, Factor(semitones) * 100 / speed);
     }
 
     /// <summary>
@@ -184,12 +178,12 @@ public static class Varispeed
         var parts = t.Split(" to ", 2, StringSplitOptions.TrimEntries);
         double Number(string s) =>
             double.TryParse(s.Replace("semitones", "").Replace("st", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n)
-                ? n : throw new InvalidOperationException($"{what}: pitch and speed should be semitones like 2 or -3 to 3, not \"{t}\".");
+                ? n : throw new InvalidOperationException($"{what}: pitch should be semitones like 2 or -3 to 3, not \"{t}\".");
         var low = Number(parts[0]);
         var high = parts.Length == 2 ? Number(parts[1]) : low;
         if (high < low) (low, high) = (high, low);
         if (low < -Limit || high > Limit)
-            throw new InvalidOperationException($"{what}: pitch and speed go from -12 to +12 semitones, not \"{t}\".");
+            throw new InvalidOperationException($"{what}: pitch goes from -12 to +12 semitones, not \"{t}\".");
         return (Math.Round(low, 1), Math.Round(high, 1));
     }
 }
