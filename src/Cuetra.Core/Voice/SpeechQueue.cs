@@ -195,6 +195,15 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// </summary>
     public SpeechMessage Speak(SpeechAsk ask)
     {
+        var (text, parts, skippedBy) = Plan(ask);
+        SpeechMessage message;
+        lock (_gate) message = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), skippedBy is null ? text : "(not read aloud)", ask, _time.GetUtcNow(), skippedBy is null ? parts : Array.Empty<SpeechPart>());
+        return Enqueue(message, ask, text, skippedBy, parts);
+    }
+
+    /// <summary>What a message becomes: its text as said, its parts in their voices and sounds, or the spam rule that stops it.</summary>
+    (string Text, List<SpeechPart> Parts, string? SkippedBy) Plan(SpeechAsk ask)
+    {
         var text = Readable(ask.Text);
         if (text.Length == 0) throw new InvalidOperationException("There is nothing to say. Check the text and the variables it uses.");
         if (text.Length > MaxLength) throw new InvalidOperationException($"{text.Length} characters is too long to read aloud; the most is {MaxLength}.");
@@ -219,8 +228,11 @@ public sealed class SpeechQueue : IAsyncDisposable
         if (skippedBy is null && parts.Count == 0) skippedBy = "the spam filter";
         // What shows in captions and the queue is what is said, never the words taken out.
         if (screened) text = string.Join(" ", parts.Select(p => p.Text));
-        SpeechMessage message;
-        lock (_gate) message = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), skippedBy is null ? text : "(not read aloud)", ask, _time.GetUtcNow(), skippedBy is null ? parts : Array.Empty<SpeechPart>());
+        return (text, parts, skippedBy);
+    }
+
+    SpeechMessage Enqueue(SpeechMessage message, SpeechAsk ask, string text, string? skippedBy, List<SpeechPart> parts)
+    {
         if (skippedBy is not null)
         {
             message.Status = SpeechStatus.Skipped;
@@ -285,12 +297,47 @@ public sealed class SpeechQueue : IAsyncDisposable
         SpeechMessage m;
         lock (_gate) m = _all.FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("That message is no longer in the history.");
         if (!m.CanReplay) throw new InvalidOperationException("Its audio is gone: only messages that played recently keep theirs.");
-        var clips = m.Parts.Select(p => p.Recording!).ToList();
-        var first = clips[0];
-        if (clips.Any(c => c.SampleRate != first.SampleRate || c.Channels != first.Channels || c.BitsPerSample != first.BitsPerSample))
-            throw new InvalidOperationException("Its parts use different audio formats, so they cannot go in one file yet.");
-        var all = new SpeechAudio(clips.SelectMany(c => c.Pcm).ToArray(), first.SampleRate, first.Channels, first.BitsPerSample);
-        AtomicFile.WriteAllBytes(path, all.ToWav());
+        AtomicFile.WriteAllBytes(path, SpeechAudio.Join(m.Parts.Select(p => p.Recording!).ToList()).ToWav());
+    }
+
+    /// <summary>A message in the queue or its history, by its id (%speechId%).</summary>
+    public SpeechMessage? Find(string id) { lock (_gate) return _all.FirstOrDefault(m => m.Id == id.Trim()); }
+
+    /// <summary>
+    /// Makes a message's audio without playing it or queuing it, for Save speech to file: voices,
+    /// [sound] tags and the spam filter work as they do when it is read aloud, with each voice's volume.
+    /// </summary>
+    public async Task<SpeechAudio> RenderAsync(SpeechAsk ask, CancellationToken ct = default)
+    {
+        var (_, parts, skippedBy) = Plan(ask);
+        if (skippedBy is not null) throw new InvalidOperationException($"It broke the {skippedBy} rule on the Spam filter page, so it was not made.");
+        var clips = new List<SpeechAudio>();
+        foreach (var part in parts)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (part.Sound is { } sound) clips.Add(LoadSound(sound));
+            else if (part.IsBleep) clips.Add(Bleep());
+            else
+            {
+                var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
+                var audio = await engine.SynthesizeAsync(part.Text, part.Voice, ct).ConfigureAwait(false);
+                clips.Add(audio.To(audio.SampleRate, audio.Channels).WithVolume(part.Voice.Volume));
+            }
+        }
+        return SpeechAudio.Join(clips);
+    }
+
+    /// <summary>The speech volume on Voice > Output, 0 to 100, on top of each voice's own.</summary>
+    public int Volume
+    {
+        get => _voices.Settings.Volume;
+        set
+        {
+            var s = _voices.Settings;
+            s.Volume = Math.Clamp(value, 0, 100);
+            _voices.SaveSettings(s);
+            Raise();
+        }
     }
 
     /// <summary>Plays a voice on the preview device, never on stream and never in the queue.</summary>
@@ -476,6 +523,8 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     /// <summary>What the step editor lists first: your default voice.</summary>
     public const string DefaultVoiceName = "Default voice";
+    /// <summary>In voice lists: a different one of your voices that are on, each time.</summary>
+    public const string RandomVoiceName = "Random voice";
     /// <summary>Between a service and one of its voices, like "ElevenLabs · Rachel".</summary>
     public const string ServiceSeparator = " \u00b7 ";
 
@@ -485,7 +534,7 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// </summary>
     public IReadOnlyList<string> VoiceNames()
     {
-        var names = new List<string> { DefaultVoiceName };
+        var names = new List<string> { DefaultVoiceName, RandomVoiceName };
         names.AddRange(_voices.All.Select(v => v.Name));
         foreach (var engine in Engines.OrderBy(e => e.Id == VoiceAlias.WindowsEngineId ? 0 : 1).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase))
         {
@@ -522,6 +571,8 @@ public sealed class SpeechQueue : IAsyncDisposable
             if (_voices.Default is { } d) return (d, "the default voice");
             return (WindowsVoice(null) ?? throw new InvalidOperationException("There are no voices yet. Add one on Voice > Voices."), "the Windows default voice");
         }
+        if (name.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase) || name.Equals(RandomVoiceName, StringComparison.OrdinalIgnoreCase))
+            return (PickRandom(), "a random voice");
         if (_voices.Find(name) is { } mine) return (mine, "the voice the step or command asked for");
         if (ServiceVoice(name) is { } once) return (once, "the service voice the step asked for");
         if (WindowsVoice(name) is { } win) return (win, "the Windows voice the step asked for");
@@ -760,12 +811,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         VoiceAlias? voice = null;
         if (voiceName?.Trim() is { Length: > 0 } wanted)
         {
-            if (wanted.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase))
-            {
-                var on = _voices.All.Where(v => v.Enabled).ToList();
-                if (on.Count == 0) throw new InvalidOperationException("There are no voices that are on to pick from. Add one on Voice > Voices.");
-                voice = on[_random.Next(on.Count)];
-            }
+            if (wanted.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase) || wanted.Equals(RandomVoiceName, StringComparison.OrdinalIgnoreCase)) voice = PickRandom();
             else voice = _voices.Find(wanted) ?? throw new InvalidOperationException(NoSuchVoice(wanted));
         }
         var before = _voices.SetViewerVoice(viewer, voice?.Id, _time.GetUtcNow());
@@ -776,6 +822,13 @@ public sealed class SpeechQueue : IAsyncDisposable
             ["viewerVoiceUser"] = viewer.Trim().TrimStart('@'), ["viewerVoice"] = voice?.Name ?? "", ["viewerVoiceBefore"] = before?.Name ?? "", ["viewerVoiceBy"] = by,
         });
         return voice;
+    }
+
+    VoiceAlias PickRandom()
+    {
+        var on = _voices.All.Where(v => v.Enabled).ToList();
+        if (on.Count == 0) throw new InvalidOperationException("There are no voices that are on to pick from. Add one on Voice > Voices.");
+        lock (_random) return on[_random.Next(on.Count)];
     }
 
     string NoSuchVoice(string name)

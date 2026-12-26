@@ -350,6 +350,8 @@ public static class Catalog
         ("tts.read-chat", "Voice", null),
         ("tts.viewer-voice", "Voice", null),
         ("tts.voice-for", "Voice", null),
+        ("tts.wait", "Voice", null),
+        ("tts.save", "Voice", null),
         ("tts.control", "Voice", null),
         ("tts.stop", "Voice", null),
         ("tts.voices", "Voice", null),

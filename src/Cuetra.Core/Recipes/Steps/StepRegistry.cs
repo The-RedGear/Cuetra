@@ -24,7 +24,7 @@ public sealed class StepRegistry
         foreach (var info in ObsStep.MeldDefinitions) r.Register(new ObsStep(info, meld));
         foreach (var info in ObsStep.Definitions) r.Register(new ObsStep(info, info.Kind.StartsWith("slobs.") ? streamlabs : obs));
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound));
-        foreach (var info in SpeechStep.Definitions) r.Register(new SpeechStep(info, speech, voices));
+        foreach (var info in SpeechStep.Definitions) r.Register(new SpeechStep(info, speech, voices, paths));
         foreach (var h in UtilitySteps.All) r.Register(h);
         foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
         foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));

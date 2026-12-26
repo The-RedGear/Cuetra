@@ -3,10 +3,11 @@ using Cuetra.Core.Voice;
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>Text to speech through the Voice page's queue: Speak, Stop, Control speech, Get voices and Get speech queue.</summary>
-internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? voices) : IStepHandler
+internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? voices, Storage.UserDataPaths? paths = null) : IStepHandler
 {
     public const int MaxLength = SpeechQueue.MaxLength;
-    public static readonly string[] Controls = ["pause", "resume", "pause after this", "skip", "clear waiting"];
+    public static readonly string[] Controls = ["pause", "resume", "toggle pause", "pause after this", "skip", "clear waiting", "remove", "replay", "replay last", "set volume"];
+    public static readonly string[] WaitFor = ["this message is said", "the queue is empty"];
     public static readonly string[] Priorities = ["wait in line", "go next", "interrupt now"];
     public static readonly string[] ViewerActions = ["set", "clear", "get"];
     public static readonly string[] SwapActions = ["start", "end"];
@@ -37,18 +38,32 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("filter", "Use the spam filter", ArgKind.Bool, Default: "true"),
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Busy chat: not read when the queue already has this many waiting.") { Min = 1, SliderTo = 20 },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false")]),
-        new("tts.viewer-voice", "Sound", "Viewer voice", "Give a viewer their own voice for everything of theirs read aloud, take it away, or look it up. For a !voice command: Set, with %input0% as the voice. Sets %viewerVoice% and %viewerVoiceBefore%.", [
+        new("tts.viewer-voice", "Sound", "Viewer voice", "Give a viewer their own voice for everything of theirs read aloud, take it away, or look it up. For a !voice command: Set, with %input0% as the voice; a name that does not exist sets %viewerVoiceOk% to false and %viewerVoiceProblem%, so the recipe can tell them. Sets %viewerVoice% and %viewerVoiceBefore%.", [
             new("action", "Do", ArgKind.Choice, true, Default: ViewerActions[0], Choices: ViewerActions),
             new("viewer", "Viewer", ArgKind.Text, Help: "Their name in chat. Empty is whoever ran it (%userName%)."),
             new("voice", "Voice", ArgKind.Voice, Help: "One of your voices, or random for any voice that is on. Takes %input0%.") { ShownWhen = "action=set" }]),
-        new("tts.voice-for", "Sound", "Voice for a while", "Everyone, or one viewer, talks in another voice for a while, then goes back. Great for a channel point reward. Fires Voice for a while started and ended.", [
+        new("tts.voice-for", "Sound", "Voice for a while", "Everyone, or one viewer, talks in another voice for a while, then goes back. Great for a channel point reward. Random voice picks one of yours. Sets %swapVoice% and %swapUntil%, and fires Voice for a while started and ended.", [
             new("action", "Do", ArgKind.Choice, true, Default: SwapActions[0], Choices: SwapActions),
             new("who", "Who", ArgKind.Text, Help: "Empty is everyone. %userName% is whoever redeemed it."),
             new("voice", "Voice", ArgKind.Voice, Help: "Any of your voices, or a service voice.") { ShownWhen = "action=start" },
             new("for", "For how long", ArgKind.Text, Default: "5m", Help: "Like 30s, 5m or 1h.") { ShownWhen = "action=start" }]),
+        new("tts.save", "Sound", "Save speech to file", "Make speech into a .wav file without playing it, for a sound alert, a video or a Play sound step. [Voice] tags, [sound] tags and the spam filter work as they do when read aloud. Sets %speechFile% (the full path) and %speechSeconds%.", [
+            new("text", "Text", ArgKind.LongText, true, $"Up to {MaxLength} characters."),
+            new("voice", "Voice", ArgKind.Voice, Help: "Empty uses your default voice. Random voice picks one of yours."),
+            new("path", "Save as", ArgKind.Text, true, "A full path like C:\\Stream\\alert.wav, or a name like alert.wav for UserData\\Files. It is replaced if it is there.", "speech.wav"),
+            new("rate", "Speed change", ArgKind.Number, Default: "0") { Min = -10, Max = 10 },
+            new("pitch", "Pitch change", ArgKind.Number, Default: "0") { Min = -10, Max = 10 },
+            new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            new("filter", "Use the spam filter", ArgKind.Bool, Default: "true")]),
+        new("tts.wait", "Sound", "Wait for speech", "Hold the recipe until a message has been said, or until nothing is left to say, then carry on. Sets %speechStatus% (done, skipped, failed or cleared) and %speechTimedOut%.", [
+            new("until", "Wait until", ArgKind.Choice, true, Default: WaitFor[0], Choices: WaitFor),
+            new("message", "Message", ArgKind.Text, Default: "%speechId%", Help: "%speechId% is the last one this recipe spoke.") { ShownWhen = "until=this message is said" },
+            new("timeout", "Give up after (seconds)", ArgKind.Number, Default: "60", Help: "Then the recipe carries on with %speechTimedOut% true.") { Min = 1, Max = 600, SliderTo = 120 }]),
         new("tts.stop", "Sound", "Stop speaking", "Stop what is being read aloud and drop everything waiting in the speech queue.", []),
-        new("tts.control", "Sound", "Control speech", "Pause or resume the speech queue, pause once the current message ends, skip the current message, or drop what is waiting.", [
-            new("action", "Do", ArgKind.Choice, true, Default: "pause", Choices: Controls)]),
+        new("tts.control", "Sound", "Control speech", "Everything the Queue page does: pause, resume, pause once the current message ends, skip it, drop what is waiting, take one message out, play one again, or change the speech volume. Sets %speechPaused%, and %speechId% after a replay.", [
+            new("action", "Do", ArgKind.Choice, true, Default: "pause", Choices: Controls),
+            new("message", "Message", ArgKind.Text, Default: "%speechId%", Help: "%speechId% is the last one this recipe spoke.") { ShownWhen = "action=remove|replay" },
+            new("level", "Speech volume (%)", ArgKind.Number, Default: "100", Help: "The volume on Voice > Output, on top of each voice's own.") { ShownWhen = "action=set volume", Min = 0, Max = 100 }]),
         new("tts.voices", "Sound", "Get voices", "Sets %voices% to your voices from Voice > Voices, %windowsVoices% to the voices installed in Windows (comma separated) and %voiceCount%.", []),
         new("tts.queue", "Sound", "Get speech queue", "Sets %speechWaiting% (how many wait), %speechSpeaking% (true or false), %speechPaused%, %speechNow% (the text being said) and %speechVoice%.", []),
     ];
@@ -60,7 +75,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public string Summary => info.Description;
     public IEnumerable<string> Validate(Step step) => Kind switch
     {
-        "tts.speak" => BuiltInSteps.Need(step, "text"),
+        "tts.speak" or "tts.save" => BuiltInSteps.Need(step, "text"),
         "tts.control" or "tts.viewer-voice" or "tts.voice-for" => BuiltInSteps.Need(step, "action"),
         _ => [],
     };
@@ -84,14 +99,43 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
                 if (!Controls.Contains(action)) throw new StepException($"Control speech: pick one of {string.Join(", ", Controls)}, not \"{action}\".");
                 if (ctx.Simulated) { ctx.Activity.Info("voice", $"[simulated] would {action} the speech queue", ctx.RunId, simulated: true); return StepOutcome.Continue; }
                 var q = Need("Control speech");
-                switch (action)
+                string MessageId() => ctx.OptionalArg(step, "message")?.Trim() is { Length: > 0 } id ? id
+                    : Var(ctx, "speechId") ?? throw new StepException($"Control speech: say which message to {action}. %speechId% is the one a Speak text step made.");
+                try
                 {
-                    case "pause": q.Pause(); break;
-                    case "resume": q.Resume(); break;
-                    case "pause after this": if (!q.PausesAfterCurrent) q.PauseAfterCurrent(); break;
-                    case "skip": q.Skip(); break;
-                    default: ctx.Vars["speechCleared"] = q.ClearWaiting(); break;
+                    switch (action)
+                    {
+                        case "pause": q.Pause(); break;
+                        case "resume": q.Resume(); break;
+                        case "toggle pause": if (q.IsPaused) q.Resume(); else q.Pause(); break;
+                        case "pause after this": if (!q.PausesAfterCurrent) q.PauseAfterCurrent(); break;
+                        case "skip": q.Skip(); break;
+                        case "remove":
+                        {
+                            var id = MessageId();
+                            if (!q.Remove(id)) ctx.Activity.Info("voice", $"Control speech in {ctx.Recipe.Name}: message {id} was not waiting, so there was nothing to take out.", ctx.RunId);
+                            break;
+                        }
+                        case "replay": ctx.Vars["speechId"] = q.Replay(MessageId()).Id; break;
+                        case "replay last":
+                        {
+                            var last = q.Messages.FirstOrDefault(m => m.CanReplay)
+                                ?? throw new StepException("Control speech: nothing has been said yet that can be played again.");
+                            ctx.Vars["speechId"] = q.Replay(last.Id).Id;
+                            break;
+                        }
+                        case "set volume":
+                        {
+                            var raw = ctx.OptionalArg(step, "level")?.Trim() ?? "";
+                            if (!int.TryParse(raw, out var level) || level < 0 || level > 100) throw new StepException($"Control speech: Speech volume goes from 0 to 100, not \"{raw}\".");
+                            q.Volume = level;
+                            break;
+                        }
+                        default: ctx.Vars["speechCleared"] = q.ClearWaiting(); break;
+                    }
                 }
+                catch (InvalidOperationException ex) { throw new StepException($"Control speech: {ex.Message}"); }
+                ctx.Vars["speechPaused"] = q.IsPaused;
                 return StepOutcome.Continue;
             }
             case "tts.voices":
@@ -109,6 +153,10 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
                 return VoiceFor(step, ctx);
             case "tts.read-chat":
                 return await ReadChatAsync(step, ctx).ConfigureAwait(false);
+            case "tts.save":
+                return await SaveAsync(step, ctx).ConfigureAwait(false);
+            case "tts.wait":
+                return await WaitAsync(step, ctx).ConfigureAwait(false);
             case "tts.queue":
             {
                 var q = Need("Get speech queue");
@@ -128,6 +176,105 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         // Only a name typed in Read as viewer brings in their viewer voice, so alerts stay in your voice.
         var asViewer = ctx.OptionalArg(step, "who")?.Trim() is { Length: > 0 } typed ? typed.TrimStart('@') : null;
         return await SpeakAsync(step, ctx, "Speak text", said, asViewer, asViewer, null, SpeechFrom.Recipe).ConfigureAwait(false);
+    }
+
+    async Task<StepOutcome> SaveAsync(Step step, RunContext ctx)
+    {
+        const string title = "Save speech to file";
+        var text = Readable(ctx.RequireArg(step, "text"));
+        if (text.Length == 0) throw new StepException($"{title}: there is nothing to say. Check the text and the variables it uses.");
+        var full = FilePaths.Resolve(ctx, step, paths, title, writing: true);
+        if (!full.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) full += ".wav";
+        int Number(string key, int def, int min, int max, string what)
+        {
+            var raw = ctx.OptionalArg(step, key);
+            if (string.IsNullOrWhiteSpace(raw)) return def;
+            return int.TryParse(raw.Trim(), out var n) && n >= min && n <= max ? n : throw new StepException($"{title}: {what} goes from {min} to {max}, not \"{raw}\".");
+        }
+        var rate = Number("rate", 0, -10, 10, "speed");
+        var pitch = Number("pitch", 0, -10, 10, "pitch");
+        var volume = Number("volume", 100, 0, 100, "volume");
+        var filterRaw = ctx.OptionalArg(step, "filter")?.Trim();
+        var filter = string.IsNullOrEmpty(filterRaw) || (bool.TryParse(filterRaw, out var f) ? f : throw new StepException($"{title}: Use the spam filter should be true or false, not \"{filterRaw}\"."));
+        var voice = ctx.OptionalArg(step, "voice")?.Trim();
+        ctx.Vars["speechFile"] = full;
+        if (ctx.Simulated)
+        {
+            ctx.Activity.Info("voice", $"[simulated] would save \"{(text.Length > 60 ? text[..60] + "..." : text)}\" to {FilePaths.Shown(full, paths)}", ctx.RunId, simulated: true);
+            ctx.Vars["speechSeconds"] = 0;
+            return StepOutcome.Continue;
+        }
+        SpeechAudio audio;
+        try
+        {
+            audio = await Need(title).RenderAsync(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice, Var(ctx, "user"), Var(ctx, "platform"),
+                $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, UseFilter: filter, From: SpeechFrom.Recipe), ctx.CancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            Storage.AtomicFile.WriteAllBytes(full, audio.ToWav());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new StepException($"{title}: could not write {FilePaths.Shown(full, paths)}: {ex.Message}");
+        }
+        ctx.Vars["speechSeconds"] = Math.Round(audio.Duration.TotalSeconds, 1);
+        ctx.Activity.Info("voice", $"Saved speech to {FilePaths.Shown(full, paths)} ({audio.Duration.TotalSeconds:0.0} s).", ctx.RunId);
+        return StepOutcome.Continue;
+    }
+
+    async Task<StepOutcome> WaitAsync(Step step, RunContext ctx)
+    {
+        const string title = "Wait for speech";
+        var until = (ctx.OptionalArg(step, "until")?.Trim().ToLowerInvariant() is { Length: > 0 } u ? u : WaitFor[0]);
+        if (!WaitFor.Contains(until)) throw new StepException($"{title}: Wait until should be one of {string.Join(", ", WaitFor)}, not \"{until}\".");
+        var timeoutRaw = ctx.OptionalArg(step, "timeout")?.Trim();
+        var timeout = string.IsNullOrEmpty(timeoutRaw) ? 60
+            : int.TryParse(timeoutRaw, out var t) && t >= 1 && t <= 600 ? t : throw new StepException($"{title}: Give up after goes from 1 to 600 seconds, not \"{timeoutRaw}\".");
+        ctx.Vars["speechTimedOut"] = false;
+        if (ctx.Simulated) { ctx.Vars["speechStatus"] = "done"; return StepOutcome.Continue; }
+        var q = Need(title);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(timeout));
+        try
+        {
+            if (until == WaitFor[0])
+            {
+                var id = ctx.OptionalArg(step, "message")?.Trim() is { Length: > 0 } m ? m
+                    : Var(ctx, "speechId") ?? throw new StepException($"{title}: say which message. %speechId% is the one a Speak text step made, and there is none here.");
+                var message = q.Find(id) ?? throw new StepException($"{title}: message {id} is not in the speech queue or its history.");
+                try { await message.Spoken.WaitAsync(limit.Token).ConfigureAwait(false); }
+                catch (InvalidOperationException) { }   // failed: the status says so
+                ctx.Vars["speechStatus"] = message.Status.ToString().ToLowerInvariant();
+            }
+            else
+            {
+                // The queue has no single task for "empty", so look each time it changes, and now and then.
+                var empty = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Check() { if (q.Current is null && q.Waiting == 0) empty.TrySetResult(); }
+                q.Changed += Check;
+                try
+                {
+                    Check();
+                    while (!empty.Task.IsCompleted)
+                    {
+                        await Task.WhenAny(empty.Task, Task.Delay(250, limit.Token)).ConfigureAwait(false);
+                        Check();
+                    }
+                }
+                finally { q.Changed -= Check; }
+                ctx.Vars["speechStatus"] = "done";
+            }
+        }
+        catch (OperationCanceledException) when (!ctx.CancellationToken.IsCancellationRequested)
+        {
+            ctx.Vars["speechTimedOut"] = true;
+            ctx.Vars["speechStatus"] = "timed out";
+            ctx.Activity.Info("voice", $"{title} in {ctx.Recipe.Name}: gave up after {timeout} s and carried on.", ctx.RunId);
+        }
+        return StepOutcome.Continue;
     }
 
     static string? Var(RunContext ctx, string key) => ctx.Vars.TryGetValue(key, out var v) && v is not null && v.ToString() is { Length: > 0 } s ? s : null;
@@ -184,8 +331,20 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             ctx.Vars["viewerVoice"] = wanted ?? "";
             return StepOutcome.Continue;
         }
+        ctx.Vars["viewerVoiceOk"] = true;
+        ctx.Vars["viewerVoiceProblem"] = "";
         try { ctx.Vars["viewerVoice"] = Need(title).SetViewerVoice(viewer, wanted, $"recipe {ctx.Recipe.Name}")?.Name ?? ""; }
-        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        catch (InvalidOperationException ex)
+        {
+            // A voice typed by a viewer (%input0%) that does not exist is their typo, not a broken recipe:
+            // the recipe carries on and can tell them. A voice you typed in the step stops it.
+            var fromChat = step.Args.TryGetValue("voice", out var rawVoice) && rawVoice?.Contains('%') == true;
+            if (!fromChat) throw new StepException($"{title}: {ex.Message}");
+            ctx.Vars["viewerVoiceOk"] = false;
+            ctx.Vars["viewerVoiceProblem"] = ex.Message;
+            ctx.Vars["viewerVoice"] = before;
+            ctx.Activity.Info("voice", $"{title} in {ctx.Recipe.Name}: {viewer} asked for {wanted}. {ex.Message}", ctx.RunId);
+        }
         return StepOutcome.Continue;
     }
 
@@ -206,7 +365,12 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         if (Timers.TimerSnapshot.ParseDuration(forRaw) is not { } seconds || seconds < 1 || seconds > 86400)
             throw new StepException($"{title}: For how long should be like 30s, 5m or 1h (up to 24h), not \"{forRaw}\".");
         if (ctx.Simulated) { ctx.Activity.Info("voice", $"[simulated] {who ?? "everyone"} would talk as {voice} for {forRaw}", ctx.RunId, simulated: true); return StepOutcome.Continue; }
-        try { Need(title).UseVoiceForAWhile(who, voice, TimeSpan.FromSeconds(seconds)); }
+        try
+        {
+            var swap = Need(title).UseVoiceForAWhile(who, voice, TimeSpan.FromSeconds(seconds));
+            ctx.Vars["swapVoice"] = swap.Voice.Name;
+            ctx.Vars["swapUntil"] = swap.Until.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+        }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         return StepOutcome.Continue;
     }

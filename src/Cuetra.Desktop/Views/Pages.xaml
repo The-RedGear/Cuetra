@@ -5589,6 +5589,32 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
+
+                <!-- Ready-made speech recipes, one click each. -->
+                <Border Style="{StaticResource Panel}" Margin="0,16,0,0" Padding="18,14">
+                    <StackPanel>
+                        <TextBlock Text="Ready-made recipes" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding Ready}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}">
+                                                <views:IconView Icon="{Binding Image}" Size="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Button DockPanel.Dock="Right" Command="{Binding Add}" Content="{Binding AddText}" MinWidth="76" MinHeight="30" Padding="12,0" Margin="12,0,0,0"
+                                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding Title, StringFormat=Add {0}}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Blurb}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

@@ -125,7 +125,7 @@ public class SpeechStepTests
         Assert.False(ok, log);
         Assert.Contains("waiting=2 speaking=true paused=true now=one", log);
         Assert.Contains("cleared=2", log);
-        Assert.Contains("Control speech: pick one of pause, resume, pause after this, skip, clear waiting, not \"nap\".", log);
+        Assert.Contains("Control speech: pick one of pause, resume, toggle pause, pause after this, skip, clear waiting, remove, replay, replay last, set volume, not \"nap\".", log);
         Assert.False(host.Speech.IsPaused);
         (ok, log) = await Run(host, false, new Step { Kind = "tts.stop" });
         Assert.True(ok, log);

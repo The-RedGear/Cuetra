@@ -115,6 +115,72 @@ public sealed record SpeechAudio(byte[] Pcm, int SampleRate, int Channels, int B
         w.Flush();
         return ms.ToArray();
     }
+
+    /// <summary>This audio as 16-bit PCM at another rate and channel count, so clips from different voices and sounds can be joined.</summary>
+    public SpeechAudio To(int sampleRate, int channels)
+    {
+        if (SampleRate == sampleRate && Channels == channels && BitsPerSample == 16) return this;
+        if (SampleRate <= 0 || Channels <= 0 || BitsPerSample is not (8 or 16 or 24 or 32))
+            throw new InvalidOperationException($"Audio with {BitsPerSample}-bit samples cannot be joined to other audio.");
+        var bytes = BitsPerSample / 8;
+        var frames = Pcm.Length / (bytes * Channels);
+        float Sample(int frame, int channel)
+        {
+            var i = (frame * Channels + Math.Min(channel, Channels - 1)) * bytes;
+            return BitsPerSample switch
+            {
+                8 => (Pcm[i] - 128) / 128f,
+                16 => BitConverter.ToInt16(Pcm, i) / 32768f,
+                24 => ((Pcm[i] | (Pcm[i + 1] << 8) | ((sbyte)Pcm[i + 2] << 16))) / 8388608f,
+                _ => BitConverter.ToInt32(Pcm, i) / 2147483648f,
+            };
+        }
+        float Mixed(int frame, int channel) => channels == 1 && Channels > 1
+            ? Enumerable.Range(0, Channels).Sum(c => Sample(frame, c)) / Channels
+            : Sample(frame, channel);
+        var outFrames = frames == 0 ? 0 : (int)((long)frames * sampleRate / SampleRate);
+        var pcm = new byte[outFrames * channels * 2];
+        for (var f = 0; f < outFrames; f++)
+        {
+            var at = (double)f * SampleRate / sampleRate;
+            var a = (int)at;
+            var b = Math.Min(a + 1, frames - 1);
+            var t = (float)(at - a);
+            for (var c = 0; c < channels; c++)
+            {
+                var v = Mixed(a, c) * (1 - t) + Mixed(b, c) * t;
+                var s = (short)Math.Clamp(v * 32767f, -32768f, 32767f);
+                var o = (f * channels + c) * 2;
+                pcm[o] = (byte)s; pcm[o + 1] = (byte)(s >> 8);
+            }
+        }
+        return new SpeechAudio(pcm, sampleRate, channels, 16);
+    }
+
+    /// <summary>Clips one after another in one 16-bit clip, in the first clip's rate and channels.</summary>
+    public static SpeechAudio Join(IReadOnlyList<SpeechAudio> clips)
+    {
+        if (clips.Count == 0) throw new InvalidOperationException("There is no audio to join.");
+        var (rate, channels) = (clips[0].SampleRate, clips[0].Channels);
+        var parts = clips.Select(c => c.To(rate, channels)).ToList();
+        var pcm = new byte[parts.Sum(p => p.Pcm.Length)];
+        var at = 0;
+        foreach (var p in parts) { Buffer.BlockCopy(p.Pcm, 0, pcm, at, p.Pcm.Length); at += p.Pcm.Length; }
+        return new SpeechAudio(pcm, rate, channels, 16);
+    }
+
+    /// <summary>Quieter, 0 to 100 percent. Works on 16-bit audio, the rest is left as it is.</summary>
+    public SpeechAudio WithVolume(int volume)
+    {
+        if (volume >= 100 || BitsPerSample != 16) return this;
+        var pcm = (byte[])Pcm.Clone();
+        for (var i = 0; i + 1 < pcm.Length; i += 2)
+        {
+            var s = (short)(BitConverter.ToInt16(pcm, i) * Math.Max(volume, 0) / 100);
+            pcm[i] = (byte)s; pcm[i + 1] = (byte)(s >> 8);
+        }
+        return this with { Pcm = pcm };
+    }
 }
 
 /// <summary>Makes speech audio. The desktop app gives Cuetra the Windows one; tests give a fake.</summary>

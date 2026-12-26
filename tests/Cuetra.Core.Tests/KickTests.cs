@@ -336,8 +336,9 @@ public class KickTests : IAsyncLifetime
         _kick.Chat.LastFeed = new KickFeed("key-old", "us2");
         _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
         await _kick.ConnectAsync();
-        await Until(() => _feed.Refused.Contains("key-old") && _kick.Chat.Status.State == ConnectionState.Failed);
-        Assert.Contains("Kick changed its chat feed", _kick.Chat.Status.Detail);
+        // One read of the status: the next try can start between two reads and say Connecting.
+        await Until(() => _feed.Refused.Contains("key-old")
+            && _kick.Chat.Status is { State: ConnectionState.Failed } failed && failed.Detail.Contains("Kick changed its chat feed"));
         Assert.Contains(_host.Activity.Snapshot(), e => e.Message.Contains("Using the last chat feed key that worked"));
 
         _web.FeedDown = false;   // Kick answers again with the new key

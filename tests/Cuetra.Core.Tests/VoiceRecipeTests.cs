@@ -132,7 +132,8 @@ public class VoiceRecipeTests
         s.Host.Voices.Save(new VoiceAlias { Name = "Plankton", EngineVoice = "zira" });
         var names = s.Host.Speech.VoiceNames();
         Assert.Equal(SpeechQueue.DefaultVoiceName, names[0]);
-        Assert.Equal("Plankton", names[1]);
+        Assert.Equal(SpeechQueue.RandomVoiceName, names[1]);
+        Assert.Equal("Plankton", names[2]);
         Assert.Contains("Windows \u00b7 Microsoft Zira Desktop", names);
         Assert.Contains("FakeCloud \u00b7 Rachel", names);
         Assert.True(names.ToList().IndexOf("Windows \u00b7 Microsoft David Desktop") < names.ToList().IndexOf("FakeCloud \u00b7 Adam"));   // Windows first
