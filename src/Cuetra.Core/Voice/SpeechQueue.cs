@@ -63,6 +63,8 @@ public sealed class SpeechPart
     public string? SoundProblem { get; internal set; }
     /// <summary>For a sound: the pitch and speed it played at this time, in semitones.</summary>
     public double SoundPitch { get; internal set; }
+    /// <summary>For a sound: the speed it played at this time, in percent.</summary>
+    public double SoundSpeed { get; internal set; } = 100;
     public bool IsPause { get; internal set; }
 }
 
@@ -306,7 +308,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             var old = _all.FirstOrDefault(m => m.Id == id) ?? throw new InvalidOperationException("That message is no longer in the history.");
             if (!old.CanReplay) throw new InvalidOperationException("Its audio is gone: only the last messages that played keep theirs. Speak it again instead.");
             var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why, p.IsBleep, p.Sound)
-                { Audio = Task.FromResult(p.Recording!), SoundFile = p.SoundFile, SoundProblem = p.SoundProblem, IsPause = p.IsPause, SoundPitch = p.SoundPitch }).ToList();
+                { Audio = Task.FromResult(p.Recording!), SoundFile = p.SoundFile, SoundProblem = p.SoundProblem, IsPause = p.IsPause, SoundPitch = p.SoundPitch, SoundSpeed = p.SoundSpeed }).ToList();
             again = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), old.Text,
                 new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id };
             _all.Add(again);
@@ -376,7 +378,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ["speechId"] = "", ["speechText"] = "[" + sound.Name + "]", ["speechVoice"] = "", ["speechUser"] = who ?? "", ["speechPlatform"] = "",
             ["speechOrigin"] = "", ["speechWaiting"] = Waiting, ["speechFrom"] = SpeechFrom.Recipe,
             ["soundName"] = sound.Name, ["soundFile"] = pick.File ?? "", ["soundPause"] = pick.Pause, ["soundError"] = pick.Problem ?? "",
-            ["soundPitch"] = pick.Pitch,
+            ["soundPitch"] = pick.Pitch, ["soundSpeed"] = pick.Speed,
         };
         // Already in Activity as a warning: it fires Sound failed and plays nothing, like it does in a message.
         if (pick.Problem is not null) { _ = _publish(SoundFailedType, data); return; }
@@ -736,7 +738,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             if (part.Sound is { } sound)
             {
                 var pick = LoadSound(sound, m.Who is { Length: > 0 });
-                lock (_gate) { part.SoundFile = pick.File; part.SoundProblem = pick.Problem; part.IsPause = pick.Pause; part.SoundPitch = pick.Pitch; }
+                lock (_gate) { part.SoundFile = pick.File; part.SoundProblem = pick.Problem; part.IsPause = pick.Pause; part.SoundPitch = pick.Pitch; part.SoundSpeed = pick.Speed; }
                 return pick.Audio;
             }
             if (part.IsBleep) return Bleep();
@@ -905,6 +907,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         data["soundPause"] = part.IsPause;
         data["soundError"] = part.SoundProblem ?? "";
         data["soundPitch"] = part.SoundPitch;
+        data["soundSpeed"] = part.SoundSpeed;
         return data;
     }
 
@@ -1054,7 +1057,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     /// <summary>One of the sound's files, picked at random, at the sound's volume. A sound with no file to play warns and plays a short silence.</summary>
     /// <summary>What a sound plays this time: a file picked by weight, or a pause. A problem keeps it quiet for a moment instead.</summary>
-    internal readonly record struct SoundPick(SpeechAudio Audio, string? File, string? Problem, bool Pause, double Pitch = 0);
+    internal readonly record struct SoundPick(SpeechAudio Audio, string? File, string? Problem, bool Pause, double Pitch = 0, double Speed = 100);
 
     static SpeechAudio Silence(double seconds) => new(new byte[(int)Math.Round(seconds * 22050) * 2], 22050, 1, 16);
 
@@ -1098,11 +1101,20 @@ public sealed class SpeechQueue : IAsyncDisposable
                 _soundCache[path] = (info.LastWriteTimeUtc, audio);
             }
         if (audio.Duration > VoiceSound.MaxLength) return Quiet($"{info.Name} for the sound {sound.Name} is longer than 5 minutes. Use a shorter file.");
-        try { Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}"); }
+        try
+        {
+            Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}");
+            if (sound.SeparateSpeed) Varispeed.CheckSpeed(sound.SpeedLow, sound.SpeedHigh, $"The sound {sound.Name}");
+        }
         catch (InvalidOperationException ex) { return Quiet(ex.Message); }
         double pitch;
-        lock (_random) pitch = Varispeed.Pick(sound.PitchLow, sound.PitchHigh, _random);
-        return new(Scale(Scale(audio.Varispeed(pitch), chosen.Volume), sound.Volume), path, null, false, pitch);
+        double? speed = null;
+        lock (_random)
+        {
+            pitch = Varispeed.Pick(sound.PitchLow, sound.PitchHigh, _random);
+            if (sound.SeparateSpeed) speed = Varispeed.Pick(sound.SpeedLow, sound.SpeedHigh, _random, 0);
+        }
+        return new(Scale(Scale(Varispeed.Apply(audio, pitch, speed), chosen.Volume), sound.Volume), path, null, false, pitch, speed ?? Varispeed.TapeSpeed(pitch));
     }
 
     static SpeechAudio Scale(SpeechAudio a, int volume)

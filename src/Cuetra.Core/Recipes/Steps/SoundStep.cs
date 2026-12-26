@@ -24,7 +24,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
 
     public static readonly StepInfo[] Definitions =
     [
-        new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. Fires Sound played. Sets %soundName%, %soundFile% (the file name), %soundPath% and %soundPitch%, and %speechId% when it waits in the queue.", [
+        new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. Fires Sound played. Sets %soundName%, %soundFile% (the file name), %soundPath%, %soundPitch% and %soundSpeed%, and %speechId% when it waits in the queue.", [
             new("source", "Play", ArgKind.Choice, Default: YourSound, Choices: Sources) { Segmented = true },
             new("sound", "Sound", ArgKind.Sound, Help: "From Voice > Sounds.") { ShownWhen = "source=" + YourSound },
             new("path", "File", ArgKind.Text, Help: "WAV, MP3, FLAC, OGG, M4A or WMA on this PC.") { ShownWhen = "source=" + AFile, Browse = "file" },
@@ -33,8 +33,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false") { ShownWhen = "source=" + AFolder },
             new("when", "When", ArgKind.Choice, Default: RightNow, Choices: When) { Segmented = true },
             new("volume", "Volume", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
-            new("vary", "Change pitch and speed", ArgKind.Bool, Default: "false", Help: "Off: plays as set on Voice > Sounds, or as recorded."),
-            new("pitch", "Pitch and speed", ArgKind.Text, Help: "Semitones, like 2 or -3 to 3. A range picks a new point each play. Higher is faster.") { ShownWhen = "vary" },
+            .. VaryArgs("Off: plays as set on Voice > Sounds, or as recorded."),
             new("playOn", "Plays on", ArgKind.AudioDevice, Default: SpeechFrom.StreamOutput, Help: "A sound with its own device on Voice > Sounds always plays there."),
             new("wait", "Wait until it ends", ArgKind.Bool, Default: "false")]),
         new("sound.stop", "Sound", "Stop sound", "Stop the sound a recipe is playing right now. Speech and the speech queue go on.", [])
@@ -126,15 +125,55 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             yield return $"{title}: When is right now or after the speech queue.";
         if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= 100))
             yield return $"{title}: choose a whole volume from 0 to 100.";
-        if (step.Arg("vary") is { } vary && bool.TryParse(vary, out var on) && on)
-        {
-            var pitch = step.Arg("pitch")?.Trim() ?? "";
-            if (pitch.Length == 0) yield return $"{title}: type a pitch like 2 or -3 to 3, or turn off Change pitch and speed.";
-            else if (!HasVar(pitch) && Problem(() => Varispeed.Parse(pitch, title)) is { } bad) yield return bad;
-        }
+        foreach (var problem in ValidateVary(step, title)) yield return problem;
         foreach (var name in new[] { "wait", "subfolders", "vary" })
             if (step.Arg(name) is { } flag && !HasVar(flag) && !bool.TryParse(flag, out _))
                 yield return $"{title}: set the switches to true or false.";
+    }
+
+    /// <summary>The Change pitch and speed, Pitch and Speed settings, shared by Play sound and Keyword sounds.</summary>
+    internal static ArgSpec[] VaryArgs(string offHelp) =>
+    [
+        new("vary", "Change pitch and speed", ArgKind.Bool, Default: "false", Help: offHelp),
+        new("pitch", "Pitch", ArgKind.Text, Help: "Semitones, like 2 or -3 to 3. A range picks a new point each play.") { ShownWhen = "vary" },
+        new("speed", "Speed", ArgKind.Text, Help: "Percent, like 120 or 90 to 110. Empty: speed follows the pitch, like a tape.") { ShownWhen = "vary" },
+    ];
+
+    internal static IEnumerable<string> ValidateVary(Step step, string title)
+    {
+        if (!(step.Arg("vary") is { } vary && bool.TryParse(vary, out var on) && on)) yield break;
+        var pitch = step.Arg("pitch")?.Trim() ?? "";
+        var speed = step.Arg("speed")?.Trim() ?? "";
+        if (pitch.Length == 0 && speed.Length == 0) yield return $"{title}: type a pitch like 2 or -3 to 3, or a speed like 120, or turn off Change pitch and speed.";
+        if (pitch.Length > 0 && !HasVar(pitch) && Problem(() => Varispeed.Parse(pitch, title)) is { } bad) yield return bad;
+        if (speed.Length > 0 && !HasVar(speed) && Problem(() => Varispeed.ParseSpeed(speed, title)) is { } slow) yield return slow;
+    }
+
+    /// <summary>
+    /// When Change pitch and speed is on, puts its pitch and speed on the sound for this play (in place
+    /// of the sound's own); otherwise checks the sound's own. True when it was on.
+    /// </summary>
+    internal static bool ApplyVary(RunContext ctx, Step step, VoiceSound sound, string title)
+    {
+        try
+        {
+            if (Flag(ctx, step, "vary", "Change pitch and speed", title))
+            {
+                var pitchText = ctx.OptionalArg(step, "pitch")?.Trim() ?? "";
+                var speedText = ctx.OptionalArg(step, "speed")?.Trim() ?? "";
+                if (pitchText.Length == 0 && speedText.Length == 0)
+                    throw new StepException($"{title}: Change pitch and speed is on but the pitch and speed are empty. Type a pitch like 2 or -3 to 3, or a speed like 120.");
+                (sound.PitchLow, sound.PitchHigh) = Varispeed.Parse(pitchText, title) ?? (0, 0);
+                var speedRange = Varispeed.ParseSpeed(speedText, title);
+                sound.SeparateSpeed = speedRange is not null;
+                (sound.SpeedLow, sound.SpeedHigh) = speedRange ?? (100, 100);
+                return true;
+            }
+            Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}");
+            if (sound.SeparateSpeed) Varispeed.CheckSpeed(sound.SpeedLow, sound.SpeedHigh, $"The sound {sound.Name}");
+            return false;
+        }
+        catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
     }
 
     static string? Problem(Action check)
@@ -156,11 +195,11 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         return full;
     }
 
-    static bool Flag(RunContext ctx, Step step, string name, string label)
+    static bool Flag(RunContext ctx, Step step, string name, string label, string title = "Play sound")
     {
         var raw = ctx.OptionalArg(step, name)?.Trim();
         if (string.IsNullOrEmpty(raw)) return false;
-        return bool.TryParse(raw, out var b) ? b : throw new StepException($"Play sound: {label} should be true or false, not \"{raw}\".");
+        return bool.TryParse(raw, out var b) ? b : throw new StepException($"{title}: {label} should be true or false, not \"{raw}\".");
     }
 
     public async Task<StepOutcome> ExecuteAsync(Step original, RunContext ctx)
@@ -224,22 +263,17 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
                 };
                 break;
         }
-        // Pitch and speed for this play only, on top of nothing: it replaces the sound's own range.
-        var pitchText = Flag(ctx, step, "vary", "Change pitch and speed") ? ctx.OptionalArg(step, "pitch") : null;
-        if (pitchText is { } typed && typed.Trim().Length == 0)
-            throw new StepException($"{title}: Change pitch and speed is on but the pitch is empty. Type one like 2 or -3 to 3.");
-        try
-        {
-            if (Varispeed.Parse(pitchText, title) is { } range) (sound.PitchLow, sound.PitchHigh) = range;
-            else Varispeed.Check(sound.PitchLow, sound.PitchHigh, $"The sound {sound.Name}");
-        }
-        catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
+        // Pitch and speed for this play only: it replaces the sound's own range.
+        ApplyVary(ctx, step, sound, title);
         ctx.Vars["soundName"] = sound.Name;
         ctx.Vars["soundPitch"] = 0;
+        ctx.Vars["soundSpeed"] = 100;
         if (ctx.Simulated)
         {
-            var range = Varispeed.Label(sound.PitchLow, sound.PitchHigh);
-            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}{(range == "off" ? "" : $" at {range} pitch")}", ctx.RunId, simulated: true);
+            var ranges = new List<string>();
+            if (Varispeed.Label(sound.PitchLow, sound.PitchHigh) is not "off" and var pitchRange) ranges.Add(pitchRange + " pitch");
+            if (sound.SeparateSpeed && !(sound.SpeedLow == 100 && sound.SpeedHigh == 100)) ranges.Add(Varispeed.SpeedLabel(sound.SpeedLow, sound.SpeedHigh) + " speed");
+            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}{(ranges.Count == 0 ? "" : " at " + string.Join(", ", ranges))}", ctx.RunId, simulated: true);
             return StepOutcome.Continue;
         }
         var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
@@ -261,6 +295,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
                 await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
                 Picked(message.Parts.FirstOrDefault()?.SoundFile);
                 ctx.Vars["soundPitch"] = message.Parts.FirstOrDefault()?.SoundPitch ?? 0;
+                ctx.Vars["soundSpeed"] = message.Parts.FirstOrDefault()?.SoundSpeed ?? 100;
             }
             return StepOutcome.Continue;
         }
@@ -270,8 +305,9 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         Picked(pick.File);
         ctx.Vars["soundPitch"] = pick.Pitch;
-        if (pick.Pitch != 0 && pick.Problem is null)
-            ctx.Activity.Info("sound", $"Played {sound.Name} at {Varispeed.Label(pick.Pitch)} pitch.", ctx.RunId);
+        ctx.Vars["soundSpeed"] = pick.Speed;
+        if (pick.Problem is null && Varispeed.Describe(pick.Pitch, sound.SeparateSpeed ? pick.Speed : null) is { } how)
+            ctx.Activity.Info("sound", $"Played {sound.Name} at {how}.", ctx.RunId);
         // Your sounds follow the speech volume on Voice > Output, like when chat plays them.
         var play = q.PlayPickedNowAsync(sound, pick, device, who, ctx.CancellationToken, speechVolume: source == YourSound);
         if (!wait)
@@ -294,7 +330,7 @@ public static class PlaySound
     {
         var queued = string.Equals(when?.Trim(), SoundStep.AfterQueue, StringComparison.OrdinalIgnoreCase);
         var folder = string.Equals(source?.Trim(), SoundStep.AFolder, StringComparison.OrdinalIgnoreCase);
-        return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + " %soundPitch%" + (queued ? " %speechId%" : "");
+        return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + " %soundPitch% %soundSpeed%" + (queued ? " %speechId%" : "");
     }
 }
 

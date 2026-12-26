@@ -11,13 +11,13 @@ namespace Cuetra.Core.Recipes.Steps;
 /// </summary>
 static class KitSteps
 {
-    public static IEnumerable<IStepHandler> All(ShowKit? kit, ShowTools? tools, SoundControl? sound, EventBus? bus) => new IStepHandler[]
+    public static IEnumerable<IStepHandler> All(ShowKit? kit, ShowTools? tools, SoundControl? sound, EventBus? bus, Voice.SpeechQueue? speech = null) => new IStepHandler[]
     {
         new PickStep(kit), new DailyRollStep(kit), new OverlaySendStep(kit),
         new VoteOpenStep(kit), new VoteCloseStep(kit), new VoteShowStep(kit),
         new ChatWaitStep(bus),
         new ScoreAddStep(kit), new ScoreGetStep(kit), new ScoreTopStep(kit), new ScoreResetStep(kit),
-        new KeywordSoundStep(tools, sound),
+        new KeywordSoundStep(tools, sound, speech),
     };
 
     internal static ShowKit Need(ShowKit? kit, string title) =>
@@ -409,7 +409,7 @@ sealed class ScoreResetStep(ShowKit? kit) : ScoreStepBase(kit)
 /// sound.keyword: a list of "keyword = C:\Sounds\file.mp3" lines. The first keyword found in the
 /// message (as a whole word or phrase) plays, if its cooldown is ready and the viewer can pay.
 /// </summary>
-sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHandler
+sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound, Voice.SpeechQueue? speech = null) : IStepHandler
 {
     public string Kind => "sound.keyword";
     public string Summary => "Play a sound for a keyword in chat";
@@ -419,6 +419,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
         var raw = step.Arg("keywords") ?? "";
         if (raw.Trim().Length == 0) { yield return "Keyword sounds: add at least one line like bruh = C:\\Sounds\\bruh.mp3."; yield break; }
         foreach (var problem in Parse(raw).Problems) yield return problem;
+        foreach (var problem in SoundStep.ValidateVary(step, "Keyword sounds")) yield return problem;
     }
 
     internal static (List<(string Word, string Path)> Entries, List<string> Problems) Parse(string raw)
@@ -436,6 +437,30 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
             else entries.Add((word, path));
         }
         return (entries, problems);
+    }
+
+    /// <summary>
+    /// Plays the keyword's file through Cuetra's own audio, where speech plays, at its pitch and speed.
+    /// Returns " at +2 pitch" (or empty) for Activity. Does not wait for it to end.
+    /// </summary>
+    async Task<string> PlayPitchedAsync(Voice.VoiceSound file, RunContext ctx, string title)
+    {
+        if (ctx.Simulated)
+        {
+            var range = Voice.Varispeed.Label(file.PitchLow, file.PitchHigh);
+            return range == "off" ? "" : $" at {range} pitch";
+        }
+        var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
+        Voice.SpeechQueue.SoundPick pick;
+        try { pick = await Task.Run(() => q.LoadSound(file, false), ctx.CancellationToken).ConfigureAwait(false); }
+        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        if (pick.Problem is { } problem) throw new StepException($"{title}: {problem}");
+        ctx.Vars["soundPitch"] = pick.Pitch;
+        ctx.Vars["soundSpeed"] = pick.Speed;
+        var recipe = ctx.Recipe.Name;
+        _ = q.PlayPickedNowAsync(file, pick, null, null, CancellationToken.None, speechVolume: false)
+            .ContinueWith(t => ctx.Activity.Warn("sound", $"{title} in {recipe}: {(t.Exception?.InnerException ?? t.Exception)?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
+        return Voice.Varispeed.Describe(pick.Pitch, file.SeparateSpeed ? pick.Speed : null) is { } how ? " at " + how : "";
     }
 
     static bool HasWord(string text, string word)
@@ -461,6 +486,14 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
         ctx.Vars["keyword"] = hit.Word ?? "";
         ctx.Vars["keywordSound"] = hit.Path ?? "";
         ctx.Vars["keywordLeft"] = "";
+        // Pitch and speed: checked before any cooldown or cost, so a bad setting never takes points.
+        Voice.VoiceSound? pitched = null;
+        if (hit.Word is not null)
+        {
+            var file = new Voice.VoiceSound { Name = Path.GetFileNameWithoutExtension(hit.Path), Files = [hit.Path] };
+            if (SoundStep.ApplyVary(ctx, step, file, title)) pitched = file;
+        }
+        string? played = null;
         string? why = null;
         if (hit.Word is null) why = "no keyword";
         else
@@ -486,7 +519,12 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
             {
                 t.TryUse(key, TimeSpan.FromSeconds(seconds), ctx.Now);
                 var volume = (int)Math.Clamp(KitSteps.Decimal(ctx, step, "volume", 100, title), 0, 100);
-                if (!ctx.Simulated)
+                if (pitched is not null)
+                {
+                    pitched.Volume = volume;
+                    played = await PlayPitchedAsync(pitched, ctx, title).ConfigureAwait(false);
+                }
+                else if (!ctx.Simulated)
                 {
                     var play = sound?.Execute ?? throw new StepException("Run sound steps in Cuetra Desktop.");
                     await play(hit.Path, volume, false, ctx.CancellationToken).ConfigureAwait(false);
@@ -495,7 +533,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound) : IStepHand
         }
         ctx.Vars["keywordPlayed"] = why is null;
         ctx.Vars["keywordWhy"] = why ?? "";
-        ToolSteps.Say(ctx, why is null ? $"Played {Path.GetFileName(hit.Path)} for \"{hit.Word}\"." : hit.Word is null ? "No keyword in the message." : $"\"{hit.Word}\": {why}.");
+        ToolSteps.Say(ctx, why is null ? $"Played {Path.GetFileName(hit.Path)}{played} for \"{hit.Word}\"." : hit.Word is null ? "No keyword in the message." : $"\"{hit.Word}\": {why}.");
         return await ToolSteps.Branch(why is null, step, ctx).ConfigureAwait(false);
     }
 }

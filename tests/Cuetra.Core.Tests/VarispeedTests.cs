@@ -95,6 +95,53 @@ public class VarispeedTests
     }
 
     [Fact]
+    public void Separately_the_speed_changes_the_length_and_the_pitch_stays()
+    {
+        var tone = Tone();
+        // Half speed: twice as long, the same pitch (the same waves per second).
+        var slow = Varispeed.Apply(tone, 0, 50);
+        Assert.Equal(2, Seconds(slow), 2);
+        Assert.InRange(Rises(slow) / Seconds(slow), 431, 451);
+        var fast = Varispeed.Apply(tone, 0, 150);
+        Assert.Equal(1 / 1.5, Seconds(fast), 2);
+        Assert.InRange(Rises(fast) / Seconds(fast), 431, 451);
+
+        // An octave up at normal speed: the same length, twice the pitch.
+        var up = Varispeed.Apply(tone, 12, 100);
+        Assert.Equal(1, Seconds(up), 2);
+        Assert.InRange(Rises(up) / Seconds(up), 862, 902);
+        // Both at once.
+        var both = Varispeed.Apply(tone, -12, 200);
+        Assert.Equal(0.5, Seconds(both), 2);
+        Assert.InRange(Rises(both) / Seconds(both), 210, 231);
+
+        // Stereo keeps its channels; nothing asked for leaves the audio alone.
+        var stereo = tone.To(Rate, 2);
+        Assert.Equal(2, Varispeed.Apply(stereo, 3, 80).Channels);
+        Assert.Same(tone, Varispeed.Apply(tone, 0, 100));
+        Assert.Same(tone, Varispeed.Apply(tone, 0, null));
+    }
+
+    [Theory]
+    [InlineData("120", 120, 120)]
+    [InlineData("120%", 120, 120)]
+    [InlineData("90 to 110", 90, 110)]
+    [InlineData("110% to 90%", 90, 110)]
+    public void Speeds_read_as_percent(string text, double low, double high) =>
+        Assert.Equal((low, high), Varispeed.ParseSpeed(text, "Play sound"));
+
+    [Fact]
+    public void A_bad_speed_says_what_to_type()
+    {
+        Assert.Contains("speed should be a percent like 120", Assert.Throws<InvalidOperationException>(() => Varispeed.ParseSpeed("fast", "Play sound")).Message);
+        Assert.Contains("50% to 200%", Assert.Throws<InvalidOperationException>(() => Varispeed.ParseSpeed("300", "Play sound")).Message);
+        Assert.Equal("+2 pitch, 90% speed", Varispeed.Describe(2, 90));
+        Assert.Equal("90% speed", Varispeed.Describe(0, 90));
+        Assert.Equal("+2 pitch", Varispeed.Describe(2, null));
+        Assert.Null(Varispeed.Describe(0, 100));
+    }
+
+    [Fact]
     public void A_range_picks_the_same_points_from_the_same_seed_and_stays_inside()
     {
         var a = new Random(42);
@@ -257,12 +304,124 @@ public class VarispeedTests
         Assert.True(edit.Accepted, edit.Error);
         Assert.Equal((-5.0, 3.0), (s.Host.Voices.FindSound("Boom")!.PitchLow, s.Host.Voices.FindSound("Boom")!.PitchHigh));
 
+        // Separately: a speed range of its own, off until picked.
+        var sep = new Cuetra.Presentation.SoundEditorDialog(s.Host, s.Host.Voices.FindSound("Boom"), ui);
+        Assert.Equal(0, sep.SpeedStyle);
+        Assert.False(sep.ShowSpeed);
+        sep.SpeedStyle = 1;
+        Assert.True(sep.ShowSpeed);
+        sep.SpeedLow = 83;                       // to the nearest 5
+        sep.SpeedHigh = 120;
+        Assert.Equal("85% to 120%", sep.SpeedText);
+        sep.Ok.Execute(null);
+        Assert.True(sep.Accepted, sep.Error);
+        var saved = s.Host.Voices.FindSound("Boom")!;
+        Assert.True(saved.SeparateSpeed);
+        Assert.Equal((85.0, 120.0), (saved.SpeedLow, saved.SpeedHigh));
+        var row = new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom");
+        Assert.Equal("-5 to +3, 85% to 120%", row.PitchText);
+
         // Opening it again shows it on, and turning it off saves plain playback.
         var again = new Cuetra.Presentation.SoundEditorDialog(s.Host, s.Host.Voices.FindSound("Boom"), ui);
         Assert.True(again.VaryPitch);
         again.VaryPitch = false;
         again.Ok.Execute(null);
         Assert.Equal((0, 0), (s.Host.Voices.FindSound("Boom")!.PitchLow, s.Host.Voices.FindSound("Boom")!.PitchHigh));
+        Assert.False(s.Host.Voices.FindSound("Boom")!.SeparateSpeed);
+        Assert.Equal("", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
+    }
+
+    [Fact]
+    public async Task Speed_apart_from_pitch_on_a_sound_and_in_the_step()
+    {
+        await using var s = new Setup();
+        var file = s.Wav("boom.wav");
+        s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Files = [file], PitchLow = 12, PitchHigh = 12, SeparateSpeed = true, SpeedLow = 100, SpeedHigh = 100 });
+
+        // Up an octave, same length.
+        var (ok, log) = await s.Run(new(), ("source", "your sound"), ("sound", "Boom"), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Equal(1, Seconds(s.Output.Audio.Last()), 2);
+        Assert.Contains("Played Boom at +12 pitch.", log);
+
+        // The step: a speed alone keeps the pitch, from a variable.
+        (ok, log) = await s.Run(new() { ["slow"] = "50" }, ("source", "a file"), ("path", file), ("vary", "true"), ("speed", "%slow%"), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Contains("Played boom at 50% speed.", log);
+        Assert.Equal(2, Seconds(s.Output.Audio.Last()), 2);
+
+        // Speed empty: like a tape.
+        (ok, log) = await s.Run(new(), ("source", "a file"), ("path", file), ("vary", "true"), ("pitch", "12"), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Equal(0.5, Seconds(s.Output.Audio.Last()), 2);
+
+        // A [tag] tells the Sound played trigger its speed.
+        var m = s.Host.Speech.Speak(new SpeechAsk("[Boom]"));
+        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(100, m.Parts.Last().SoundSpeed);
+        Assert.Contains("soundSpeed", Catalog.Triggers.First(t => t.Type == SpeechQueue.SoundStartedType).Variables);
+
+        // Bad speeds say so.
+        (ok, log) = await s.Run(new() { ["slow"] = "snail" }, ("source", "a file"), ("path", file), ("vary", "true"), ("speed", "%slow%"));
+        Assert.False(ok);
+        Assert.Contains("Boom alert failed: Play sound: speed should be a percent like 120 or 90 to 110, not \"snail\".", log);
+        Assert.Contains("50% to 200%", Assert.Throws<InvalidOperationException>(() =>
+            s.Host.Voices.SaveSound(new VoiceSound { Name = "Fast", Files = [file], SeparateSpeed = true, SpeedLow = 100, SpeedHigh = 400 })).Message);
+        var handler = s.Host.Steps.Find("sound.play")!;
+        var step = new Step { Kind = "sound.play", Args = { ["source"] = "your sound", ["sound"] = "Boom", ["vary"] = "true", ["speed"] = "120" } };
+        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch") || e.Contains("speed"));
+    }
+
+    [Fact]
+    public async Task Keyword_sounds_can_change_pitch_and_speed_too()
+    {
+        await using var s = new Setup();
+        var file = s.Wav("boom.wav");
+        var windowsMedia = new List<string>();
+        s.Host.Sound.Execute = (path, _, _, _) => { windowsMedia.Add(path ?? ""); return Task.CompletedTask; };
+        async Task<(bool, string)> Keyword(Dictionary<string, object?> vars, params (string K, string V)[] more)
+        {
+            var step = new Step { Kind = "sound.keyword", Args = { ["keywords"] = "boom = " + file } };
+            foreach (var (k, v) in more) step.Args[k] = v;
+            s.Host.Runtime.Load([new Recipe { Id = "k", Name = "Keywords", Steps = { step } }]);
+            vars["message"] = "that was a boom";
+            var r = await s.Host.Runtime.RunAsync("k", vars, simulated: false);
+            return (r.Success, string.Join("\n", s.Host.Activity.Snapshot().Select(e => e.Message)));
+        }
+
+        // Off: Windows Media plays the file as it is, like before.
+        var (ok, log) = await Keyword(new());
+        Assert.True(ok, log);
+        Assert.Single(windowsMedia);
+        Assert.Empty(s.Output.Audio);
+
+        // On: Cuetra plays it, an octave up, from a variable.
+        (ok, log) = await Keyword(new() { ["p"] = "12" }, ("vary", "true"), ("pitch", "%p%"));
+        Assert.True(ok, log);
+        Assert.Contains("Played boom.wav at +12 pitch for \"boom\".", log);
+        await Until(() => !s.Output.Audio.IsEmpty);
+        Assert.Equal(0.5, Seconds(s.Output.Audio.Last()), 2);
+        Assert.Single(windowsMedia);
+
+        // A bad pitch fails before the cooldown starts.
+        var step = new Step { Kind = "sound.keyword", Args = { ["keywords"] = "boom = " + file, ["vary"] = "true", ["pitch"] = "50" } };
+        Assert.Contains(s.Host.Steps.Find("sound.keyword")!.Validate(step), e => e.Contains("-12 to +12"));
+        (ok, log) = await Keyword(new() { ["p"] = "up" }, ("vary", "true"), ("pitch", "%p%"), ("cooldown", "60"));
+        Assert.False(ok);
+        Assert.Contains("Keywords failed: Keyword sounds: pitch and speed should be semitones", log);
+        (ok, log) = await Keyword(new() { ["p"] = "2" }, ("vary", "true"), ("pitch", "%p%"), ("cooldown", "60"));
+        Assert.True(ok, log);
+        Assert.Contains("Played boom.wav at +2 pitch", log);
+    }
+
+    static async Task Until(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long.");
+            await Task.Delay(10);
+        }
     }
 
     [Fact]
@@ -285,7 +444,7 @@ public class VarispeedTests
         step.Args["pitch"] = "%p%";
         Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
         step.Args["pitch"] = "";
-        Assert.Contains(handler.Validate(step), e => e.Contains("type a pitch like 2 or -3 to 3"));
+        Assert.Contains(handler.Validate(step), e => e.Contains("type a pitch like 2 or -3 to 3, or a speed like 120"));
         step.Args["vary"] = "false";
         Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
 

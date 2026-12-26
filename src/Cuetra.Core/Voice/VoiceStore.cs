@@ -200,6 +200,12 @@ public sealed class VoiceStore
         if (!double.IsFinite(s.PitchLow) || !double.IsFinite(s.PitchHigh) || Math.Min(s.PitchLow, s.PitchHigh) < -Varispeed.Limit || Math.Max(s.PitchLow, s.PitchHigh) > Varispeed.Limit)
             return "Pitch and speed go from -12 to +12 semitones.";
         if (s.PitchLow > s.PitchHigh) return "Pitch and speed: put the lower number first, like -3 to 3.";
+        if (s.SeparateSpeed)
+        {
+            if (!double.IsFinite(s.SpeedLow) || !double.IsFinite(s.SpeedHigh) || Math.Min(s.SpeedLow, s.SpeedHigh) < Varispeed.SlowestSpeed || Math.Max(s.SpeedLow, s.SpeedHigh) > Varispeed.FastestSpeed)
+                return "Speed goes from 50% to 200%.";
+            if (s.SpeedLow > s.SpeedHigh) return "Speed: put the slower number first, like 90% to 110%.";
+        }
         if (s.Mode != SoundMode.Pause && s.Files.Count > 0 && !s.Files.Any(f => f.Enabled)) return "Turn on at least one file, or the sound has nothing to play.";
         if (s.CensorWords.Count > 100) return "Use at most 100 words to replace.";
         if (s.CensorWords.FirstOrDefault(w => w.Length > 60 || w.IndexOfAny(new[] { '[', ']' }) >= 0) is { } badWord) return $"\"{badWord}\" cannot be replaced: keep words under 60 characters, without [ or ].";

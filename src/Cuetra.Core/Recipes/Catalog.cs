@@ -857,16 +857,17 @@ public static class Catalog
         {
             new("board", "Scoreboard", ArgKind.Text, Default: "score"),
         }),
-        new("sound.keyword", "Sound", "Keyword sounds", "Plays a sound when a chat message has one of your keywords. The True result runs when one played, the False result otherwise, with %keywordWhy% like on cooldown. Sets %keyword%.", new ArgSpec[]
-        {
+        new("sound.keyword", "Sound", "Keyword sounds", "Plays a sound when a chat message has one of your keywords. The True result runs when one played, the False result otherwise, with %keywordWhy% like on cooldown. Sets %keyword%.",
+        [
             new("keywords", "Keywords", ArgKind.LongText, true, "One per line: keyword = C:\\Sounds\\file.mp3"),
             new("cooldown", "Cooldown (seconds)", ArgKind.Number, Default: "0", Help: "Each keyword has its own."),
             new("perViewer", "Cooldown is per viewer", ArgKind.Bool, Default: "false"),
             new("currency", "Cost currency", ArgKind.Currency),
             new("cost", "Cost", ArgKind.Number, Default: "0", Help: "0: free."),
             new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            .. Cuetra.Core.Recipes.Steps.SoundStep.VaryArgs("Off: plays the file as it is. On: plays through Cuetra, where speech plays."),
             new("text", "Message", ArgKind.Text, Help: "Empty: the chat message that started the recipe."),
-        }, StepChildren.ThenElse),
+        ], StepChildren.ThenElse),
         new("timer.start", "Timers", "Start timer", "Starts or resumes a timer. Turns a schedule on.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.pause", "Timers", "Pause timer", "Pauses a timer. Turns a schedule off.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
         new("timer.reset", "Timers", "Reset timer", "Puts a timer back to the start, stopped.", new ArgSpec[] { new("timer", "Timer", ArgKind.Timer, true) }),
@@ -1041,7 +1042,7 @@ public static class Catalog
         yield return Q(Voice.SpeechQueue.ViewerChangedType, "Viewer voice changed", "A viewer got their own voice, or lost it, from Voice > Viewers or a Viewer voice step.", "viewerVoiceUser", "viewerVoice", "viewerVoiceBefore", "viewerVoiceBy");
         yield return Q(Voice.SpeechQueue.SwapStartedType, "Voice for a while started", "Everyone, or one viewer, started talking in another voice for a while.", "swapVoice", "swapViewer", "swapEveryone", "swapUntil");
         yield return Q(Voice.SpeechQueue.SwapEndedType, "Voice for a while ended", "A voice for a while ran out or was ended, and voices went back.", "swapVoice", "swapViewer", "swapEveryone");
-        string[] sound = { "soundName", "soundFile", "soundPause", "soundError", "soundPitch" };
+        string[] sound = { "soundName", "soundFile", "soundPause", "soundError", "soundPitch", "soundSpeed" };
         TriggerInfo S(string type, string title, string description) => T(type, title, description, sound);
         yield return S(Voice.SpeechQueue.SoundStartedType, "Sound played", "A sound from Voice > Sounds started in something read aloud: a [tag], a word it replaces, or a spam rule. Pick one sound or any. Replays are left out unless you pick Replays.");
         yield return S(Voice.SpeechQueue.SoundFinishedType, "Sound finished", "A sound from Voice > Sounds played to the end.");

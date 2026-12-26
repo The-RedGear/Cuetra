@@ -7510,12 +7510,14 @@
                                     <ColumnDefinition Width="1.4*" />
                                     <ColumnDefinition Width="2.4*" />
                                     <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="1.3*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="ON" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="1" Text="SOUND" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="2" Text="TAG" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="3" Text="FILES" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="4" Text="VOLUME" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="5" Text="PITCH" Style="{StaticResource TableHeader}" />
                             </Grid>
                         </Border>
                         <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Sounds"
@@ -7529,6 +7531,7 @@
                                             <ColumnDefinition Width="1.4*" />
                                             <ColumnDefinition Width="2.4*" />
                                             <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="1.3*" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="On" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -7544,6 +7547,7 @@
                                             <TextBlock Text="{Binding FilesText}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <TextBlock Grid.Column="4" Text="{Binding VolumeText}" FontSize="13" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="5" Text="{Binding PitchText}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -7663,6 +7667,7 @@
                 </Grid>
                 <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding VaryPitch}" Content="Vary pitch and speed" Margin="0,12,0,0" AutomationProperties.Name="Vary pitch and speed" />
                 <StackPanel Visibility="{Binding VaryPitch, Converter={StaticResource BoolToVisible}}">
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding SpeedStyles}" SelectedIndex="{Binding SpeedStyle}" HorizontalAlignment="Left" Margin="90,8,0,0" AutomationProperties.Name="Pitch and speed together or separately" />
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90" />
@@ -7679,7 +7684,23 @@
                         <Slider Grid.Row="1" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding PitchHigh}" SmallChange="0.5" LargeChange="1" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" Margin="0,6,0,0" AutomationProperties.Name="Highest pitch" />
                         <TextBlock Grid.Column="2" Grid.RowSpan="2" Text="{Binding PitchText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" TextWrapping="NoWrap" VerticalAlignment="Center" />
                     </Grid>
-                    <TextBlock Text="Semitones. Each play picks a new point. Higher is faster." Style="{StaticResource FieldHint}" Margin="90,4,0,0" TextWrapping="Wrap" />
+                    <Grid Margin="0,8,0,0" Visibility="{Binding ShowSpeed, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Slowest" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Minimum="50" Maximum="200" Value="{Binding SpeedLow}" SmallChange="5" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Slowest speed" />
+                        <TextBlock Grid.Row="1" Text="Fastest" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,6,0,0" />
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="50" Maximum="200" Value="{Binding SpeedHigh}" SmallChange="5" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" Margin="0,6,0,0" AutomationProperties.Name="Fastest speed" />
+                        <TextBlock Grid.Column="2" Grid.RowSpan="2" Text="{Binding SpeedText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="{Binding PitchHint}" Style="{StaticResource FieldHint}" Margin="90,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>

@@ -40,7 +40,7 @@ public sealed class StepRegistry
         foreach (var h in AiSteps.All(ai)) r.Register(h);
         foreach (var h in GroupSteps.All(groups)) r.Register(h);
         foreach (var h in ToolSteps.All(tools)) r.Register(h);
-        foreach (var h in KitSteps.All(kit, tools, sound, bus)) r.Register(h);
+        foreach (var h in KitSteps.All(kit, tools, sound, bus, speech)) r.Register(h);
         foreach (var h in SubathonSteps.All(subathon)) r.Register(h);
         foreach (var h in WatchTimeSteps.All(watch)) r.Register(h);
         r.Register(new CustomEventStep(bus));

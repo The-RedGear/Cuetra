@@ -90,6 +90,10 @@ public sealed class VoiceSound
     /// </summary>
     public double PitchLow { get; set; }
     public double PitchHigh { get; set; }
+    /// <summary>On: speed has its own range in percent (50 to 200) and the pitch keeps to its semitones. Off: speed follows the pitch, like a tape.</summary>
+    public bool SeparateSpeed { get; set; }
+    public double SpeedLow { get; set; } = 100;
+    public double SpeedHigh { get; set; } = 100;
 
     public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".wma"];
     public const long MaxFileBytes = 64L * 1024 * 1024;

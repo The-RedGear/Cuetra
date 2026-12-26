@@ -216,7 +216,7 @@ public class SoundTests
         Assert.Equal("Edit airhorn", F("sound").EditText);
         F("sound").Edit.Execute(null);
         Assert.Equal(["airhorn"], edited);
-        Assert.Equal("Sets %soundName% %soundFile% %soundPitch%", dlg.SetsText);
+        Assert.Equal("Sets %soundName% %soundFile% %soundPitch% %soundSpeed%", dlg.SetsText);
 
         F("source").SegmentIndex = 2;
         Assert.Equal("a folder", F("source").Value);
@@ -229,7 +229,7 @@ public class SoundTests
         F("subfolders").BoolValue = true;
         Assert.Equal("3 sounds · read again each time it plays", F("folder").HelpText);
         F("when").SegmentIndex = 1;
-        Assert.Equal("Sets %soundFile% %soundPath% %soundPitch% %speechId%", dlg.SetsText);
+        Assert.Equal("Sets %soundFile% %soundPath% %soundPitch% %soundSpeed% %speechId%", dlg.SetsText);
 
         dlg.Ok.Execute(null);
         Assert.True(dlg.Accepted, dlg.Error);
