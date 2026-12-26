@@ -220,6 +220,9 @@ public class VariablesPageTests
             page.AddGlobal.Execute(null);
             await Until(() => page.Globals.Any(g => g.Name == "deaths"));
             Assert.Equal("%global.deaths%", page.Globals.Single().Usage);
+            Assert.Equal("whole number", page.Globals.Single().Type);
+            Assert.Equal("Remembered (1)", page.RememberedTab);
+            Assert.Equal("Until restart (0)", page.TemporaryTab);
             Assert.Equal("Hi Alice! Deaths so far: 4", page.TryResult);
 
             page.TryText = "%usr% died";
@@ -232,6 +235,10 @@ public class VariablesPageTests
 
             page.Globals.Single().BuildMenu().Click("Remember after restart");
             Assert.False(session.Host.Variables.GetGlobal("deaths")!.Remembered);
+            await Until(() => page.Globals.Count == 0); // it moved to the Until restart tab
+            page.Tab = 1;
+            Assert.Equal("Until restart (1)", page.TemporaryTab);
+            Assert.False(page.NewRemembered); // Add on this tab makes one that starts over
 
             page.Globals.Single().BuildMenu().Click("Delete");
             await Until(() => page.Globals.Count == 0);

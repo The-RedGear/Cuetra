@@ -31,6 +31,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>What is being said now, as /voice.json gives it to the captions page. Set by SpeechOutputs.</summary>
     public Func<object>? SpeechState { get; set; }
 
+    /// <summary>The chat settings and lines /chat.json gives the chat page when it opens. Set by ChatOverlay.</summary>
+    public Func<object>? ChatState { get; set; }
+
     /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
     public Func<object>? CreditsState { get; set; }
 
@@ -150,6 +153,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
             case "/timer": return Text("200 OK", "text/html", TimerPage);
             case "/credits": return Text("200 OK", "text/html", CreditsPage);
+            case "/chat": return Text("200 OK", "text/html", ChatPage);
+            case "/chat.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(ChatState?.Invoke() ?? new { lines = Array.Empty<object>() }));
             case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
             case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
@@ -353,6 +358,84 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           }
           Cuetra.on('credits.roll', () => { running = false; setTimeout(start, 50); });
           if (q.get('wait') !== 'true') start();
+        </script>
+        """;
+
+    /// <summary>
+    /// Chat for a browser source: /chat. Follows Chat settings > Chat overlay; the address can override
+    /// max (lines), fade (seconds, 0 never), size (pixels), bg (0 for no box) and align (left or right).
+    /// </summary>
+    const string ChatPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra chat</title>
+        <style>
+          html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+          #list { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px; display: flex; flex-direction: column; gap: 6px;
+                  font: 500 var(--size, 22px)/1.35 var(--font, system-ui, sans-serif); color: #fff; align-items: var(--align, flex-start); }
+          .l { max-width: 100%; padding: .25em .55em; border-radius: .45em; text-shadow: 0 1px 4px rgba(0,0,0,.8);
+               overflow-wrap: anywhere; transition: opacity .6s, transform .35s; animation: in .3s ease-out; }
+          .bg .l { background: rgba(14,16,22,.72); text-shadow: none; }
+          .l.out { opacity: 0; }
+          .ev { border-left: .22em solid var(--ev, #9b7bff); font-weight: 650; }
+          .ev .said { display: block; font-weight: 400; opacity: .85; }
+          .n { font-weight: 700; margin-right: .35em; }
+          .p { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .4em; vertical-align: .08em; }
+          .b, .e { height: 1.15em; vertical-align: -.22em; }
+          .b { margin-right: .2em; }
+          @keyframes in { from { opacity: 0; transform: translateY(.4em); } }
+        </style>
+        <div id="list"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), list = document.getElementById('list');
+          const platformColor = { twitch: '#9146ff', youtube: '#ff3b3b', kick: '#53fc18' };
+          const eventColor = { raid: '#ff8a3d', follow: '#4cc38a', money: '#f5c542', membership: '#ff5fa2', reward: '#3db8ff', sub: '#9b7bff' };
+          let s = { max: 12, fade: 30, size: 22, badges: true, platform: true, background: true };
+          const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          const safeUrl = u => /^https:\/\//i.test(u || '') ? esc(u) : '';
+          function apply(next) {
+            s = Object.assign(s, next || {});
+            if (q.get('max')) s.max = Number(q.get('max')) || s.max;
+            if (q.get('fade')) s.fade = Number(q.get('fade'));
+            if (q.get('size')) s.size = Number(q.get('size')) || s.size;
+            if (q.get('bg')) s.background = q.get('bg') !== '0';
+            document.body.style.setProperty('--size', s.size + 'px');
+            if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
+            if (q.get('align') === 'right') document.body.style.setProperty('--align', 'flex-end');
+            list.classList.toggle('bg', !!s.background);
+            trim();
+          }
+          function trim() { while (list.children.length > s.max) list.firstElementChild.remove(); }
+          function add(l) {
+            if (!l || document.getElementById('m-' + l.Id)) return;
+            const age = (Date.now() - l.At) / 1000;
+            if (s.fade > 0 && age > s.fade) return;
+            const d = document.createElement('div');
+            d.className = 'l' + (l.Kind === 'event' ? ' ev' : '');
+            d.id = 'm-' + l.Id;
+            let html = '';
+            if (l.Kind === 'event') {
+              d.style.setProperty('--ev', eventColor[l.EventKind] || '#9b7bff');
+              for (const p of l.Parts) html += p.Said ? `<span class="said">${esc(p.Text)}</span>` : esc(p.Text);
+            } else {
+              if (s.platform && platformColor[l.Platform]) html += `<span class="p" style="background:${platformColor[l.Platform]}"></span>`;
+              if (s.badges) for (const b of l.Badges || []) if (safeUrl(b)) html += `<img class="b" src="${safeUrl(b)}">`;
+              const color = /^#[0-9a-f]{3,8}$/i.test(l.Color || '') ? l.Color : '#c8b6ff';
+              html += `<span class="n" style="color:${color}">${esc(l.Name)}</span>`;
+              for (const p of l.Parts) html += p.Emote && safeUrl(p.Emote) ? `<img class="e" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}">` : esc(p.Text);
+            }
+            d.innerHTML = html;
+            list.appendChild(d);
+            trim();
+            if (s.fade > 0) setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 700); }, Math.max(0, s.fade - age) * 1000);
+          }
+          function drop(r) { for (const id of (r && r.ids) || []) document.getElementById('m-' + id)?.remove(); }
+          fetch('/chat.json', { cache: 'no-store' }).then(r => r.json()).then(st => { apply(st.settings); (st.lines || []).forEach(add); }).catch(() => apply());
+          Cuetra.on('chat.line', add);
+          Cuetra.on('chat.removed', drop);
+          Cuetra.on('chat.cleared', drop);
+          Cuetra.on('chat.settings', apply);
         </script>
         """;
 

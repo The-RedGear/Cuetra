@@ -51,6 +51,11 @@ public sealed class ChatLookSettings
     public bool FollowEvents { get; set; }
     public bool MembershipEvents { get; set; } = true;
     public bool RewardEvents { get; set; }
+    /// <summary>One event type at a time, by "platform:type": shown in chat, in the Events tab. Wins over the groups above.</summary>
+    public Dictionary<string, EventShow> Events { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The chat browser source for OBS: how many lines, how long they stay, how big.</summary>
+    public ChatOverlaySettings Overlay { get; set; } = new();
 
     // Look
     public int TextSize { get; set; } = 14;
@@ -91,6 +96,9 @@ public sealed class ChatLookSettings
         c.Highlights = Highlights.Select(h => new ChatHighlight { Kind = h.Kind, On = h.On, Color = h.Color }).ToList();
         c.Keywords = Keywords.ToList();
         c.BotNames = BotNames.ToList();
+        c.Overlay = (Overlay ?? new()).Copy();
+        c.Events = new Dictionary<string, EventShow>(Events ?? new(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(p => p.Key, p => new EventShow { Chat = p.Value?.Chat ?? false, Feed = p.Value?.Feed ?? true }, StringComparer.OrdinalIgnoreCase);
         return c;
     }
 
@@ -104,6 +112,7 @@ public sealed class ChatLookSettings
         c.Keywords = (c.Keywords ?? new()).Select(k => k?.Trim() ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         c.BotNames = (c.BotNames ?? new()).Select(k => k?.Trim().TrimStart('@') ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         c.TextSize = Math.Clamp(c.TextSize, 11, 22);
+        c.Overlay = c.Overlay.Normalized();
         if (c.Spacing is not ("compact" or "comfortable" or "roomy")) c.Spacing = "comfortable";
         if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "24h";
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";

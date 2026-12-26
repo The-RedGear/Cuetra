@@ -44,6 +44,7 @@ public sealed class ShowHost : IAsyncDisposable
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
         Overlay.Folder = Paths.Overlays;
+        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
@@ -159,6 +160,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
     public ChatLook Look { get; }
+    /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
+    public ChatOverlay ChatOverlay { get; }
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
 
@@ -437,6 +440,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
+        ChatOverlay.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
         Subathon.Dispose();

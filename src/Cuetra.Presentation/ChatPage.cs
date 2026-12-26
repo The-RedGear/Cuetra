@@ -161,13 +161,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 
     const int Max = 500;
     public const string AllTab = "All";
+    /// <summary>The tab with only events: subs, raids, cheers, follows, redemptions.</summary>
+    public const string EventsTab = "Events";
 
-    static readonly string[] EventTypesShown =
-    {
-        "sub", "resub", "subgift", "subscriptions.", "raid", "cheer", "chat.cheer", "channel.follow", "follow",
-        "chat.super-chat", "chat.super-sticker", "membership.", "general.new-sponsor", "kicks.gifted", "chat.jewels-gifted",
-        Core.Rewards.RewardService.RedeemedType,
-    };
 
     /// <summary>Events that remove messages: crossed out or hidden, as Chat settings say.</summary>
     const string Deleted = "moderation.chat-message-deleted", TimedOut = "moderation.user-timed-out", Banned = "moderation.user-banned", Cleared = "moderation.chat-cleared";
@@ -223,7 +219,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
     public Action? OpenSettings { get; set; }
 
     public ObservableCollection<ChatLine> Messages { get; } = new();
-    public ObservableCollection<string> Tabs { get; } = new() { AllTab };
+    public ObservableCollection<string> Tabs { get; } = new() { AllTab, EventsTab };
     public ObservableCollection<SendTarget> Targets { get; } = new();
     public ObservableCollection<QuickButton> QuickActions { get; } = new();
     public ObservableCollection<SlashCommand> Suggestions { get; } = new();
@@ -278,23 +274,35 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         if (!Visible(line)) return;
         Messages.Add(line);
         while (Messages.Count > Max) Messages.RemoveAt(0);
+        if (_scrolledUp) Unseen++;
     }
+
+    bool _scrolledUp;
+    int _unseen;
+
+    /// <summary>Set by the list when you scroll up to read: chat holds still and counts what comes in.</summary>
+    public bool ScrolledUp
+    {
+        get => _scrolledUp;
+        set { if (Set(ref _scrolledUp, value) && !value) Unseen = 0; }
+    }
+
+    /// <summary>Lines that arrived while you were scrolled up.</summary>
+    public int Unseen { get => _unseen; private set { if (Set(ref _unseen, value)) Raise(nameof(PausedText)); } }
+    public string PausedText => _unseen switch { 0 => "Paused", 1 => "Paused, 1 new message", _ => $"Paused, {_unseen} new messages" };
+
+    /// <summary>The button on the Paused pill: back to the newest line.</summary>
+    public RelayCommand JumpToNewest => _jump ??= new RelayCommand(() => ScrolledUp = false);
+    RelayCommand? _jump;
 
     bool Visible(ChatLine line)
     {
+        if (_tab == EventsTab) return line.IsEvent && InFeed(line);
         if (_tab != AllTab && !string.Equals(line.Platform, _tab, StringComparison.OrdinalIgnoreCase)) return false;
         if (line.IsDeleted && _settings.RemoveDeleted) return false;
         if (line.Message is { } m)
             return !(_settings.HideBots && line.IsBot) && !(_settings.HideCommands && ChatHighlights.IsCommand(m));
-        return line.EventKind switch
-        {
-            "raid" => _settings.RaidEvents,
-            "follow" => _settings.FollowEvents,
-            "money" => _settings.MoneyEvents,
-            "membership" => _settings.MembershipEvents,
-            "reward" => _settings.RewardEvents,
-            _ => _settings.SubEvents,
-        };
+        return line.Event is { } ev && ChatEvents.InChat(_settings, Origin(ev).Source, Origin(ev).Type);
     }
 
     /// <summary>A moderator deleted a message, or timed out or banned its sender, or cleared chat.</summary>
@@ -322,6 +330,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
 
     void Rebuild()
     {
+        ScrolledUp = false;
         Messages.Clear();
         foreach (var line in _all.Where(Visible)) Messages.Add(line);
     }
@@ -404,32 +413,24 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         return line;
     }
 
-    internal static bool ShowsInChat(ShowEvent ev) =>
-        ev.Type != EventTypes.ChatMessage && (ev.Source != "cuetra" || ev.Type == Core.Rewards.RewardService.RedeemedType)
-        && EventTypesShown.Any(t => t.EndsWith('.') ? ev.Type.StartsWith(t, StringComparison.OrdinalIgnoreCase) : string.Equals(ev.Type, t, StringComparison.OrdinalIgnoreCase));
+    /// <summary>An event Chat keeps: it shows in the chat, the Events tab, or both, as Chat settings say.</summary>
+    bool ShowsInChat(ShowEvent ev)
+    {
+        var (source, type) = Origin(ev);
+        return ChatEvents.InChat(_settings, source, type) || ChatEvents.InFeed(_settings, source, type);
+    }
+
+    /// <summary>Rewards bought with Cuetra points count as Cuetra's, whatever chat they were bought in.</summary>
+    static (string Source, string Type) Origin(ShowEvent ev) => (ev.Source, ev.Type);
+
+    bool InFeed(ChatLine line) => line.Event is { } ev && ChatEvents.InFeed(_settings, Origin(ev).Source, Origin(ev).Type);
 
     ChatLine ToLine(ShowEvent ev)
     {
-        var info = Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Source = ev.Source, Type = ev.Type });
-        var title = info?.Title ?? ev.Type;
         var who = ev.Actor?.DisplayName ?? "Someone";
         string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
-        var kind = ev.Type switch
-        {
-            Core.Rewards.RewardService.RedeemedType => "reward",
-            var t when t.StartsWith("membership.") || t == "general.new-sponsor" => "membership",
-            var t when t.Contains("raid") => "raid",
-            var t when t.Contains("follow") => "follow",
-            var t when t.Contains("cheer") || t.Contains("super") || t.Contains("kicks") || t.Contains("jewels") => "money",
-            _ => "sub",
-        };
-        var headline = Data("systemMessage") is { Length: > 0 } sys ? sys : kind switch
-        {
-            "raid" => Data("viewers") is { Length: > 0 } n ? $"{who} raided with {n} viewers" : $"{who} raided",
-            "follow" => $"{who} followed",
-            "reward" => Data("rewardName") is { Length: > 0 } reward ? $"{who} redeemed {reward}" : $"{who} redeemed a reward",
-            _ => $"{title}: {who}",
-        };
+        var kind = ChatEvents.Kind(ev.Type);
+        var headline = ChatEvents.Headline(ev);
         var source = kind == "reward" ? Data("platform") : ev.Source;
         var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
         var detail = string.Join(" · ", new[] { source switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => source }, said }.Where(x => x.Length > 0));
@@ -459,7 +460,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu
         foreach (var p in known.Where(p => !Targets.Any(t => string.Equals(t.Platform, p, StringComparison.OrdinalIgnoreCase))))
             Targets.Add(new SendTarget(p));
         foreach (var t in Targets) t.IsConnected = connected.Contains(t.Platform);
-        foreach (var t in Targets.Where(t => !Tabs.Contains(t.Name))) Tabs.Add(t.Name);
+        foreach (var t in Targets.Where(t => !Tabs.Contains(t.Name))) Tabs.Insert(Tabs.IndexOf(EventsTab), t.Name);
         Raise(nameof(Target));
         Raise(nameof(HasTargets));
         RaisePlatform();
