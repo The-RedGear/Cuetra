@@ -5224,7 +5224,6 @@
                                     <Button Command="{Binding Speak}" Style="{StaticResource PrimaryButton}" Content="Speak" MinHeight="34" Padding="16,0" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="Preview plays only on your preview output and never joins the queue. Speak adds it to the queue like any chat message." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
@@ -5303,26 +5302,25 @@
                     </ItemsControl>
                 </StackPanel>
 
-                <!-- Use it anywhere -->
+                <!-- Show it on stream: one line each, one button each. Details live in docs/overlays.md. -->
                 <StackPanel Grid.Row="1" Grid.Column="2">
                     <Border Style="{StaticResource Panel}" Padding="16,14">
                         <StackPanel>
-                            <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                            <TextBlock Text="Captions browser source" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Shows each message while it is read. Add ?size=48, ?color=ffcc00, ?box=0 or ?name=0." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,6" />
-                            <DockPanel Margin="0,0,0,14">
-                                <Button DockPanel.Dock="Right" Command="{Binding CopyCaptions}" Content="Copy" Margin="8,0,0,0" />
-                                <TextBox IsReadOnly="True" Text="{Binding CaptionsUrl, Mode=OneWay}" AutomationProperties.Name="Captions browser source address" />
+                            <TextBlock Text="Show it on stream" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                            <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right" Command="{Binding CopyCaptions}" Content="Copy link" VerticalAlignment="Center" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="Browser source for OBS" Style="{StaticResource RowText}" />
+                                </StackPanel>
                             </DockPanel>
-                            <TextBlock Text="Text files for OBS" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="now-speaking.txt and speaker.txt in UserData/Overlays/Text. Turn them off on Output." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,6" />
-                            <Button Command="{Binding OpenTextFolder}" Content="Open folder" HorizontalAlignment="Left" Margin="0,0,0,14" />
-                            <TextBlock Text="Your own browser source" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Listen with Cuetra.on('speech', ...) or read the data address when the page opens." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,6" />
-                            <Button Command="{Binding CopyData}" Content="Copy data address" HorizontalAlignment="Left" Margin="0,0,0,14" />
-                            <TextBlock Text="In recipes" Style="{StaticResource RowTitle}" />
-                            <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                       Text="Steps: Speak text, Control speech, Stop speaking, Get speech queue, Get voices. Triggers under Voice: Speech queued, started, finished and failed. Scripts: CPH.TtsSpeak." />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding OpenTextFolder}" Content="Open folder" VerticalAlignment="Center" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Text files" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="For OBS Text sources" Style="{StaticResource RowText}" />
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -5341,12 +5339,12 @@
                             <TextBlock Text="Add voice" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="{Binding WindowsLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding WindowsLine}" Visibility="{Binding WindowsLine, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource WarnBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
                 </DockPanel>
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource AccentTextBrush}" FontSize="13" Margin="0,0,0,8" TextWrapping="Wrap" />
                 <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="No voices yet. Add one: give it a name, pick a Windows voice, and chat can use it with [its name]. Until then, speech uses the first Windows voice." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                    <TextBlock Text="No voices yet. Add one to give chat its own voices." Style="{StaticResource Muted}" TextWrapping="Wrap" />
                 </Border>
                 <Grid Margin="55,0,80,6" Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}">
                     <Grid.ColumnDefinitions>
@@ -5425,9 +5423,10 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Voice" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" DisplayMemberPath="Title" MinHeight="32" Margin="0,0,0,6" AutomationProperties.Name="Service"
+                              Visibility="{Binding HasServices, Converter={StaticResource BoolToVisible}}" />
                     <ComboBox ItemsSource="{Binding EngineVoices}" SelectedItem="{Binding EngineVoice}" DisplayMemberPath="Name" MinHeight="32" AutomationProperties.Name="Voice"
                               IsEnabled="{Binding HasEngineVoices}" />
-                    <TextBlock Text="The voices installed in Windows." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
 
@@ -5448,7 +5447,7 @@
                 <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <TextBlock Grid.Row="1" Text="Pitch" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                 <Slider Grid.Row="1" Grid.Column="1" Minimum="-10" Maximum="10" Value="{Binding Pitch}" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" TickFrequency="1"
-                        Style="{StaticResource PickerSlider}" VerticalAlignment="Center" AutomationProperties.Name="Pitch" />
+                        Style="{StaticResource PickerSlider}" VerticalAlignment="Center" AutomationProperties.Name="Pitch" IsEnabled="{Binding HasPitch}" />
                 <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding PitchText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <TextBlock Grid.Row="2" Text="Volume" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                 <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10"
@@ -5480,7 +5479,7 @@
                         <TextBlock Text="Preview" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <TextBlock Text="{Binding Note, TargetNullValue='Preview plays only on your preview output, never on stream.'}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
+                <TextBlock Text="{Binding Note, TargetNullValue='Plays on your preview output only.'}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="12,0,0,0" />
             </DockPanel>
         </StackPanel>
@@ -5496,7 +5495,7 @@
                                   AutomationProperties.Name="Speech plays on" />
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Speech plays on" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="What the queue plays on stream. A voice can pick its own device when you edit it." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="Your stream hears this one." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -5506,7 +5505,7 @@
                                   AutomationProperties.Name="Previews play on" />
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Previews play on" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Pick your headphones so trying a voice never reaches your stream." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="Pick your headphones." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -5517,7 +5516,7 @@
                                 Style="{StaticResource PickerSlider}" VerticalAlignment="Center" AutomationProperties.Name="Speech volume" />
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Volume" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="For all speech, on top of each voice's own volume." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="For all voices." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -5849,6 +5848,68 @@
             </Border>
 
             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:VoiceServicesPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="980" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Foreground="{DynamicResource AccentTextBrush}" FontSize="13" Margin="0,0,0,8" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,8,8"
+                                    views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="{Binding ButtonText}" VerticalAlignment="Center" MinWidth="70"
+                                            Command="{Binding DataContext.SetUp, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource RowText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ServiceSetupDialog}">
+        <StackPanel>
+            <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
+                            <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="{Binding Label}"
+                                         Visibility="{Binding IsSecret, Converter={StaticResource BoolToVisible}}" />
+                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"
+                                     Visibility="{Binding IsPlain, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="{Binding Hint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
+                                       Visibility="{Binding Hint, Converter={StaticResource NullToCollapsed}}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Style="{StaticResource LinkButton}" Command="{Binding GetKey}" Content="{Binding KeyText}" HorizontalAlignment="Left"
+                    Visibility="{Binding HasKeyUrl, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>
     </DataTemplate>
 

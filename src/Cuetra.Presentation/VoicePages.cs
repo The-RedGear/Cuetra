@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Voice;
+using Cuetra.Core.Voice.Services;
 
 namespace Cuetra.Presentation;
 
@@ -79,7 +80,7 @@ public abstract class VoicePageBase : PageViewModel
     /// <summary>Your voices first, then Windows voices you have not saved.</summary>
     protected List<VoiceChoice> Choices(bool withWindows)
     {
-        var list = Store.All.Select(v => new VoiceChoice(v.Id, v.Name, v.Enabled ? "your voice" : "your voice, off for chat")).ToList();
+        var list = Store.All.Select(v => new VoiceChoice(v.Id, v.Name, v.Enabled ? "" : "off for chat")).ToList();
         if (!withWindows) return list;
         foreach (var w in WindowsVoices())
             if (!Store.All.Any(v => v.EngineVoice == w.Id)) list.Add(new VoiceChoice("windows:" + w.Id, w.Name, "Windows"));
@@ -118,8 +119,8 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
         Replay = new RelayCommand(p => Try(() => { if (p is SpeechRow r) { Queue.Replay(r.Message.Id); Message = "Playing it again from its recording."; } }));
         SaveAudio = new RelayCommand(p => { if (p is SpeechRow r) DoSave(r); });
         Toggle = new RelayCommand(p => { if (p is SpeechRow r) r.Expanded = !r.Expanded; });
-        CopyCaptions = new RelayCommand(() => { ui.CopyText(CaptionsUrl); Message = "Captions address copied. In OBS add a Browser source and paste it as the URL."; });
-        CopyData = new RelayCommand(() => { ui.CopyText(DataUrl); Message = "Data address copied. Your own page can read it, or listen with Cuetra.on('speech', ...)."; });
+        CopyCaptions = new RelayCommand(() => { ui.CopyText(CaptionsUrl); Message = "Link copied. Paste it into a Browser source in OBS."; });
+        CopyData = new RelayCommand(() => { ui.CopyText(DataUrl); Message = "Data link copied."; });
         OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(host.SpeechOutputs.TextFolder); ui.OpenFolder(host.SpeechOutputs.TextFolder); });
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
@@ -128,7 +129,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
     }
 
     public override string Title => "Queue";
-    public override string? Subtitle => "Everything read aloud, one at a time in the order it came in. Chat, recipes and scripts all wait their turn here.";
+    public override string? Subtitle => "Everything read aloud, in order.";
 
     public string Text { get => _text; set => Set(ref _text, value); }
     public IReadOnlyList<VoiceChoice> VoiceChoices { get => _choices; private set => Set(ref _choices, value); }
@@ -161,9 +162,9 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("Copy the captions address", () => CopyCaptions.Execute(null), Glyphs.Copy),
-        MenuEntry.Do("Copy the data address for your own page", () => CopyData.Execute(null), Glyphs.Copy),
-        MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Copy captions link", () => CopyCaptions.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Copy data link", () => CopyData.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Open text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
         MenuEntry.Separator,
         MenuEntry.Do("Clear what is waiting", () => { var n = Queue.ClearWaiting(); Message = n == 0 ? "Nothing was waiting." : $"Dropped {n} waiting."; }, Glyphs.Clear),
         MenuEntry.Do("Stop and clear everything", () => { Queue.StopAll(); Message = "Stopped, and dropped everything waiting."; }, Glyphs.Delete),
@@ -194,7 +195,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
         var text = Text.Trim().Length > 0 ? Text : $"Hi, I am {v.Name}.";
         _preview?.Cancel();
         _preview = new CancellationTokenSource();
-        Message = "Previewing on your preview output. It does not join the queue.";
+        Message = null;
         await Queue.PreviewAsync(v, text, _preview.Token).ConfigureAwait(false);
     }
 
@@ -272,22 +273,26 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
         EditVoice = new RelayCommand(p => { if (p is VoiceRow r) Edit(r.Voice); });
         Play = new AsyncCommand(p => p is VoiceRow r ? PlayAsync(r) : Task.CompletedTask, ex => ui.Post(() => Message = ex.Message));
         Store.Changed += () => ui.Post(Refresh);
+        host.VoiceServices.Changed += () => ui.Post(Refresh);
         Refresh();
     }
 
+    /// <summary>A registry id like ...\TTS_MS_EN-US_DAVID_11.0 reads as DAVID.</summary>
+    static string WindowsName(string id) => id.Split('\\')[^1].Split('_') is { Length: >= 4 } p ? p[^2] : id;
+    /// <summary>Service voice ids like Joanna|neural read as Joanna.</summary>
+    static string ShortId(string id) => id.Split('|')[0];
+
     public override string Title => "Voices";
-    public override string? Subtitle => "Name a voice and chat can use it: [Plankton] Hello! reads Hello! in your Plankton voice.";
+    public override string? Subtitle => "Chat switches voices by name, like [Plankton] Hello!";
 
     public ObservableCollection<VoiceRow> Rows { get; } = new();
     public bool HasNone => Rows.Count == 0;
-    public string WindowsLine
+    public string? WindowsLine
     {
         get
         {
-            var n = WindowsVoices().Count;
-            return n == 0
-                ? "No Windows voices were found. Add some in Windows Settings > Time and language > Speech, then come back."
-                : $"{n} Windows voice{(n == 1 ? " is" : "s are")} installed. More come free in Windows Settings > Time and language > Speech.";
+            // Only worth a line when something is wrong.
+            return WindowsVoices().Count == 0 ? "No Windows voices found. Add them in Windows Settings > Time and language > Speech." : null;
         }
     }
 
@@ -315,7 +320,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
 
     void Edit(VoiceAlias? v)
     {
-        var dialog = new VoiceEditorDialog(_host, v, WindowsVoices(), _ui);
+        var dialog = new VoiceEditorDialog(_host, v, _ui);
         _ui.ShowDialog(dialog);
         if (dialog.Saved is { } saved) Message = $"Saved {saved.Name}. Chat can use it with [{saved.Name}].";
     }
@@ -329,7 +334,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
 
     async Task PlayAsync(VoiceRow r)
     {
-        Message = "Previewing on your preview output. It does not join the queue.";
+        Message = null;
         await Queue.PreviewAsync(r.Voice, $"Hi, I am {r.Name}.").ConfigureAwait(false);
     }
 
@@ -341,15 +346,16 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
 
     void Refresh()
     {
-        var names = WindowsVoices().ToDictionary(w => w.Id, w => w.Name, StringComparer.OrdinalIgnoreCase);
         var def = Store.Default?.Id;
         Rows.Clear();
         foreach (var v in Store.All.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
         {
             var engine = Queue.Engine(v.Engine);
-            Rows.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons),
-                names.TryGetValue(v.EngineVoice, out var n) ? n : v.EngineVoice + (v.Engine == VoiceAlias.WindowsEngineId && names.Count > 0 ? " (not installed)" : ""),
-                engine?.Title ?? v.Engine, v.Id == def));
+            IReadOnlyList<EngineVoice> known;
+            try { known = engine?.Voices() ?? Array.Empty<EngineVoice>(); } catch (InvalidOperationException) { known = Array.Empty<EngineVoice>(); }
+            var name = known.FirstOrDefault(w => string.Equals(w.Id, v.EngineVoice, StringComparison.OrdinalIgnoreCase))?.Name
+                ?? (v.Engine == VoiceAlias.WindowsEngineId && known.Count > 0 ? WindowsName(v.EngineVoice) + " (not installed)" : ShortId(v.EngineVoice));
+            Rows.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons), name, engine?.Title ?? v.Engine, v.Id == def));
         }
         Raise(nameof(HasNone));
         Raise(nameof(WindowsLine));
@@ -364,21 +370,28 @@ public sealed class VoiceEditorDialog : IconColorDialog
     readonly bool _isNew;
     string _name;
     EngineVoice? _engineVoice;
+    EngineChoice? _engine;
+    IReadOnlyList<EngineVoice> _engineVoices = Array.Empty<EngineVoice>();
     double _speed, _pitch, _volume;
     bool _enabled;
     string _output;
     CancellationTokenSource? _preview;
     string? _note;
 
-    public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IReadOnlyList<EngineVoice> windows, IShellServices ui)
+    public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IShellServices ui)
         : base(voice?.Icon ?? "chat", voice?.Color ?? "#3FA36B", host.Icons, host.Iconify, ui)
     {
         _host = host;
         _isNew = voice is null;
         _original = voice?.Copy() ?? new VoiceAlias();
-        EngineVoices = windows;
         _name = _original.Name;
-        _engineVoice = windows.FirstOrDefault(w => string.Equals(w.Id, _original.EngineVoice, StringComparison.OrdinalIgnoreCase)) ?? windows.FirstOrDefault();
+        // Windows, then every service that is set up, plus the voice's own service even if it is not.
+        Engines = host.Speech.Engines
+            .Where(e => e.Id == VoiceAlias.WindowsEngineId || e is VoiceService { IsSetUp: true } || string.Equals(e.Id, _original.Engine, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.Id == VoiceAlias.WindowsEngineId ? 0 : 1).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(e => new EngineChoice(e)).ToList();
+        _engine = Engines.FirstOrDefault(e => string.Equals(e.Id, _original.Engine, StringComparison.OrdinalIgnoreCase)) ?? Engines.FirstOrDefault();
+        LoadEngineVoices(_original.EngineVoice);
         _speed = _original.Speed;
         _pitch = _original.Pitch;
         _volume = _original.Volume;
@@ -405,8 +418,49 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
     public string TagExample => $"Chat types [{(_name.Trim().Length > 0 ? _name.Trim() : "Name")}] before the words to use it.";
-    public IReadOnlyList<EngineVoice> EngineVoices { get; }
+    public IReadOnlyList<EngineChoice> Engines { get; }
+    public bool HasServices => Engines.Count > 1;
+    public EngineChoice? Engine
+    {
+        get => _engine;
+        set { if (Set(ref _engine, value)) { LoadEngineVoices(null); Raise(nameof(HasPitch)); } }
+    }
+    public bool HasPitch => _engine?.Engine is not VoiceService s || s.HasPitch;
+    public IReadOnlyList<EngineVoice> EngineVoices { get => _engineVoices; private set { if (Set(ref _engineVoices, value)) Raise(nameof(HasEngineVoices)); } }
     public bool HasEngineVoices => EngineVoices.Count > 0;
+
+    /// <summary>The chosen service's voices. A service whose list is not loaded yet loads it now.</summary>
+    void LoadEngineVoices(string? keep)
+    {
+        var engine = _engine?.Engine;
+        IReadOnlyList<EngineVoice> list;
+        try { list = engine?.Voices() ?? Array.Empty<EngineVoice>(); } catch (InvalidOperationException) { list = Array.Empty<EngineVoice>(); }
+        EngineVoices = list;
+        EngineVoice = list.FirstOrDefault(w => string.Equals(w.Id, keep, StringComparison.OrdinalIgnoreCase)) ?? list.FirstOrDefault();
+        if (list.Count == 0 && engine is VoiceService service)
+        {
+            Note = $"Loading {service.Title} voices...";
+            _ = LoadServiceAsync(service, keep);
+        }
+    }
+
+    async Task LoadServiceAsync(VoiceService service, string? keep)
+    {
+        string? note = null;
+        try { if (await _host.VoiceServices.RefreshAsync(service.Id).ConfigureAwait(false) == 0) note = $"{service.Title} has no voices yet."; }
+        catch (InvalidOperationException ex) { note = ex.Message; }
+        _ui.Post(() =>
+        {
+            Note = note;
+            if (_engine?.Engine == service) LoadEngineVoicesNoFetch(service, keep);
+        });
+    }
+
+    void LoadEngineVoicesNoFetch(VoiceService service, string? keep)
+    {
+        EngineVoices = service.Voices();
+        EngineVoice = EngineVoices.FirstOrDefault(w => string.Equals(w.Id, keep, StringComparison.OrdinalIgnoreCase)) ?? EngineVoices.FirstOrDefault();
+    }
     public EngineVoice? EngineVoice { get => _engineVoice; set => Set(ref _engineVoice, value); }
     public double Speed { get => _speed; set { if (Set(ref _speed, Math.Round(value))) Raise(nameof(SpeedText)); } }
     public double Pitch { get => _pitch; set { if (Set(ref _pitch, Math.Round(value))) Raise(nameof(PitchText)); } }
@@ -426,7 +480,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
     {
         var v = _original.Copy();
         v.Name = Name.Trim();
-        v.Engine = VoiceAlias.WindowsEngineId;
+        v.Engine = _engine?.Id ?? VoiceAlias.WindowsEngineId;
         v.EngineVoice = EngineVoice?.Id ?? "";
         v.Speed = (int)_speed;
         v.Pitch = (int)_pitch;
@@ -444,7 +498,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
         _preview = new CancellationTokenSource();
         var v = Build(NormalizedColor() is { Length: > 0 } c ? c : "#3FA36B");
         if (v.Name.Length == 0) v.Name = "this voice";
-        _ui.Post(() => Note = "Previewing on your preview output. It never plays on stream.");
+        _ui.Post(() => Note = null);
         await _host.Speech.PreviewAsync(v, $"Hi, I am {v.Name}.", _preview.Token).ConfigureAwait(false);
     }
 
@@ -472,7 +526,7 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
     }
 
     public override string Title => "Output";
-    public override string? Subtitle => "Where speech plays. Send it to its own device to give it its own audio source in OBS.";
+    public override string? Subtitle => "Where speech plays.";
 
     public IReadOnlyList<string> Devices { get => _devices; private set => Set(ref _devices, value); }
     public RelayCommand Refresh { get; }
@@ -507,10 +561,10 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("Look for devices again", () => Refresh.Execute(null), Glyphs.Reload),
-        MenuEntry.Do("Open the text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Open text files folder", () => OpenTextFolder.Execute(null), Glyphs.Folder),
     };
 
-    public string TextFolderText => $"UserData/Overlays/Text: {SpeechOutputs.NowSpeakingFile} (the words being read) and {SpeechOutputs.SpeakerFile} (who sent them). Both are empty while nothing is said.";
+    public string TextFolderText => $"{SpeechOutputs.NowSpeakingFile} and {SpeechOutputs.SpeakerFile}";
 
     void Change(Action<VoiceSettings> edit)
     {
@@ -528,7 +582,7 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
         foreach (var saved in new[] { Store.Settings.OutputDevice, Store.Settings.PreviewDevice })
             if (saved is not null && !list.Contains(saved)) list.Add(saved);
         Devices = list;
-        Message = list.Count == 1 ? "Only the Windows default output was found." : null;
+        Message = null;
         Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice));
     }
 }

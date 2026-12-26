@@ -92,4 +92,47 @@ public class VoicePagesTests
         Assert.Null(host.Voices.Settings.OutputDevice);
         Assert.Equal("62%", page.VolumeText);
     }
+    [Fact]
+    public async Task Set_up_a_service_on_its_page_then_pick_its_voice_in_the_editor()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var fake = new FakeServices { Answer = (_, _) => FakeServices.Json("""{"voices":[{"voice_id":"rachel","name":"Rachel"}]}""") };
+        host.VoiceServices.Redirect(new HttpClient(fake));
+        host.Speech.AddEngine(new FakeVoices());
+        var ui = new FakeShell();
+
+        var page = new VoiceServicesPage(host, ui);
+        var row = page.Rows.Single(r => r.Title == "ElevenLabs");
+        Assert.Equal("Not set up", row.Status);
+        ui.Answers.Enqueue(d =>
+        {
+            var dialog = (ServiceSetupDialog)d;
+            dialog.Ok.Execute(null);
+            Assert.Equal("Add your API key.", dialog.Error);
+            dialog.GetKey.Execute(null);
+            dialog.Fields.Single().Secret = "el-key";
+            dialog.Ok.Execute(null);
+        });
+        page.SetUp.Execute(row);
+        Assert.Contains("elevenlabs.io", ui.Opened.Single());
+        await Until(() => page.Message?.Contains("1 voice") == true);
+        Assert.Equal("1 voice", page.Rows.First().Status);   // set up services come first
+
+        var voices = new VoicesPage(host, ui);
+        ui.Answers.Enqueue(d =>
+        {
+            var e = (VoiceEditorDialog)d;
+            Assert.Equal(new[] { "Windows", "ElevenLabs" }, e.Engines.Select(x => x.Title));
+            e.Engine = e.Engines[1];
+            Assert.False(e.HasPitch);
+            Assert.Equal("Rachel", e.EngineVoice!.Name);
+            e.Name = "Rachel";
+            e.Ok.Execute(null);
+        });
+        voices.Add.Execute(null);
+        var saved = host.Voices.All.Single();
+        Assert.Equal(("elevenlabs", "rachel"), (saved.Engine, saved.EngineVoice));
+        Assert.Equal(("Rachel", "ElevenLabs"), (voices.Rows.Single().EngineName, voices.Rows.Single().Service));
+    }
 }

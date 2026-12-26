@@ -48,7 +48,7 @@ internal sealed class WindowsVoices : ISpeechEngine, IDisposable
         for (var i = 0; i < (int)tokens.Count; i++)
         {
             dynamic t = tokens.Item(i);
-            list.Add(new EngineVoice((string)t.Id, (string)t.GetDescription(), Language(t)));
+            list.Add(new EngineVoice((string)t.Id, Short((string)t.GetDescription()), Language(t)));
         }
         return (IReadOnlyList<EngineVoice>)list;
     }).GetAwaiter().GetResult();
@@ -73,6 +73,15 @@ internal sealed class WindowsVoices : ISpeechEngine, IDisposable
         return new SpeechAudio(pcm, 22050, 1, 16);
     });
 
+    /// <summary>"Microsoft David Desktop - English (United States)" is shown as "David".</summary>
+    internal static string Short(string description)
+    {
+        var name = description.Split(" - ")[0].Trim();
+        if (name.StartsWith("Microsoft ", StringComparison.Ordinal)) name = name["Microsoft ".Length..];
+        if (name.EndsWith(" Desktop", StringComparison.Ordinal)) name = name[..^" Desktop".Length];
+        return name.Length > 0 ? name : description;
+    }
+
     static dynamic NewVoice()
     {
         var type = Type.GetTypeFromProgID("SAPI.SpVoice") ?? throw new InvalidOperationException("Windows speech is not available on this PC.");
@@ -86,8 +95,9 @@ internal sealed class WindowsVoices : ISpeechEngine, IDisposable
         for (var i = 0; i < (int)tokens.Count; i++)
         {
             dynamic t = tokens.Item(i);
-            if (string.Equals((string)t.Id, id, StringComparison.OrdinalIgnoreCase) || string.Equals((string)t.GetDescription(), id, StringComparison.OrdinalIgnoreCase)) return t;
-            names.Add((string)t.GetDescription());
+            var desc = (string)t.GetDescription();
+            if (string.Equals((string)t.Id, id, StringComparison.OrdinalIgnoreCase) || string.Equals(desc, id, StringComparison.OrdinalIgnoreCase) || string.Equals(Short(desc), id, StringComparison.OrdinalIgnoreCase)) return t;
+            names.Add(Short(desc));
         }
         throw new InvalidOperationException($"The Windows voice it uses is not installed on this PC any more. Installed: {string.Join(", ", names)}. Pick one on Voice > Voices, or add voices in Windows Settings > Time and language > Speech.");
     }

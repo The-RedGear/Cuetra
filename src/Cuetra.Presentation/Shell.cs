@@ -368,8 +368,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var triggersPlace = new NavNode("Triggers", Glyphs.Triggers, commandsNode.Page, commandsNode, timersNode, queuesNode);
         var voiceQueueNode = new NavNode("Queue", Glyphs.Queue, new VoiceQueuePage(session.Host, ui));
         var voicesNode = new NavNode("Voices", Glyphs.Voice, new VoicesPage(session.Host, ui));
+        var voiceServicesNode = new NavNode("Services", Glyphs.Services, new VoiceServicesPage(session.Host, ui));
         var voiceOutputNode = new NavNode("Output", Glyphs.Settings, new VoiceOutputPage(session.Host, ui));
-        var voicePlace = new NavNode("Voice", Glyphs.Voice, voiceQueueNode.Page, voiceQueueNode, voicesNode, voiceOutputNode);
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, voiceQueueNode.Page, voiceQueueNode, voicesNode, voiceServicesNode, voiceOutputNode);
         Player = new SpeechPlayer(session.Host, ui, () => Go(voiceQueueNode));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, rewardsNode, quotesNode, creditsNode, firstWordsNode, spamNode);
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, overlayNode, aiNode, discordNode, webhooksNode, webSocketNode);

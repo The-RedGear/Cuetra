@@ -332,7 +332,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     string NoEngine(string id) => id == VoiceAlias.WindowsEngineId
         ? "Windows voices can only be used in the desktop app on Windows."
-        : $"This voice uses {id}, which Cuetra cannot use yet. Pick a Windows voice on Voice > Voices.";
+        : $"This voice uses {id}, which is not in Cuetra. Pick another voice on Voice > Voices.";
 
     async Task<SpeechAudio> MakeAsync(SpeechMessage m, SpeechPart part)
     {

@@ -49,6 +49,8 @@ public sealed class ShowHost : IAsyncDisposable
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
+        VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
+        foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices);
         Steps.Register(Overlay);
@@ -181,6 +183,8 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>Speak text. The desktop app sets the Windows voices.</summary>
     /// <summary>The speech queue on the Voice page. The desktop app gives it the Windows voices and audio output.</summary>
     public Voice.SpeechQueue Speech { get; }
+    /// <summary>Online voice services (ElevenLabs, Azure, Polly and the rest), keys in SecretStore.</summary>
+    public Voice.Services.VoiceServices VoiceServices { get; }
     /// <summary>Your voices and the Output tab.</summary>
     public Voice.VoiceStore Voices { get; }
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
