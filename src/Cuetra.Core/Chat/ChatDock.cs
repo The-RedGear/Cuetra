@@ -42,7 +42,9 @@ public sealed class ChatDock : IDisposable
     {
         _host = host;
         _overlay = host.Overlay;
+        Restore();
         host.Chat.MessageReceived += OnMessage;
+        host.Chat.HistoryCleared += Wipe;
         host.Chat.ConnectionChanged += _ => Push(new { t = "state" });
         host.Runtime.RecipesLoaded += () => Push(new { t = "state" });
         host.Look.Changed += OnLook;
@@ -100,6 +102,29 @@ public sealed class ChatDock : IDisposable
         public bool Deleted { get; init; }
     }
 
+    /// <summary>The saved history, so a dock opened after a restart shows the chat from before.</summary>
+    void Restore()
+    {
+        var s = _host.Look.Settings;
+        foreach (var e in _host.Chat.Lines.TakeLast(KeptLines))
+        {
+            if (e.Message is { } m)
+            {
+                if (s.HideBots && ChatHighlights.IsBot(s, m)) continue;
+                if (s.HideCommands && ChatHighlights.IsCommand(m)) continue;
+                Keep(LineFor(m, s) with { Deleted = e.Deleted }, m, null);
+            }
+            else if (e.Event is { } ev && EventLine(ev, s) is { } line) Keep(line, null, ev);
+        }
+    }
+
+    /// <summary>/clear wiped the history: open docks empty too.</summary>
+    void Wipe()
+    {
+        lock (_gate) { _lines.Clear(); _messages.Clear(); _cards.Clear(); }
+        Push(new { t = "wipe" });
+    }
+
     void OnMessage(ChatMessage m)
     {
         var s = _host.Look.Settings;
@@ -133,18 +158,29 @@ public sealed class ChatDock : IDisposable
                 Push(new { t = "cleared", platform = ev.Source });
                 return;
         }
-        var s = _host.Look.Settings;
-        if (!ChatEvents.InChat(s, ev.Source, ev.Type)) return;
+        if (EventLine(ev, _host.Look.Settings) is { } line) Add(line, null, ev);
+    }
+
+    static DockLine? EventLine(ShowEvent ev, ChatLookSettings s)
+    {
+        string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        if (!ChatEvents.InChat(s, ev.Source, ev.Type)) return null;
         var kind = ChatEvents.Kind(ev.Type);
         var source = kind == "reward" ? Data("platform") : ev.Source;
         var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
         var parts = new List<DockPart> { new(ChatEvents.Headline(ev)) };
         if (said.Length > 0) parts.Add(new(said, Said: true));
-        Add(new DockLine("ev-" + Guid.NewGuid().ToString("N")[..12], "event", source, ev.Actor?.DisplayName ?? "", ev.Actor?.Login ?? "", null, parts,
-            Array.Empty<DockBadge>(), ev.At.ToUnixTimeMilliseconds(), false, ev.Simulated, null, null, kind), null, ev);
+        return new DockLine("ev-" + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", ev.Actor?.Login ?? "", null, parts,
+            Array.Empty<DockBadge>(), ev.At.ToUnixTimeMilliseconds(), false, ev.Simulated, null, null, kind);
     }
 
     void Add(DockLine line, ChatMessage? m, ShowEvent? ev)
+    {
+        Keep(line, m, ev);
+        Push(new { t = "line", line });
+    }
+
+    void Keep(DockLine line, ChatMessage? m, ShowEvent? ev)
     {
         lock (_gate)
         {
@@ -159,7 +195,6 @@ public sealed class ChatDock : IDisposable
                 _cards.Remove(old.Id);
             }
         }
-        Push(new { t = "line", line });
     }
 
     void Gone(Func<DockLine, bool> match)

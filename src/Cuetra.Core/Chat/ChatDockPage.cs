@@ -322,6 +322,7 @@ async function poll() {
         if (it.t === 'line') addLine(it.line);
         else if (it.t === 'gone') gone(it.ids, it.remove);
         else if (it.t === 'cleared') { S.lines = S.lines.filter(l => l.platform !== it.platform); drawAll(); }
+        else if (it.t === 'wipe') { S.lines = []; drawAll(); }
         else if (it.t === 'state') stateSoon();
       }
       S.seq = f.seq;
@@ -354,7 +355,7 @@ function drawTabs() {
 }
 
 // ---------- lines ----------
-function shown(l) { return S.tab === 'all' ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
+function shown(l) { if (l.deleted && S.state && S.state.look.removeDeleted) return false; return S.tab === 'all' ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
 function lineEl(l, fresh) {
   const d = el('div', 'm' + (fresh ? ' fresh' : '') + (l.self ? ' self' : '') + (l.deleted ? ' del' : ''));
   d.dataset.id = l.id;

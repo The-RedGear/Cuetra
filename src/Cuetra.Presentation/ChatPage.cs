@@ -190,7 +190,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     /// <summary>The speech player, shown under the message box when the Player switch is on. Set by the shell.</summary>
     public SpeechPlayer? Player { get => _player; set { if (Set(ref _player, value)) Raise(nameof(PlayerVisible)); } }
 
-    const int Max = 500;
+    const int Max = ChatHub.KeptLines;
     public const string AllTab = "All";
     /// <summary>The tab with only events: subs, raids, cheers, follows, redemptions.</summary>
     public const string EventsTab = "Events";
@@ -220,9 +220,16 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         _settings = s.Host.Look.Settings;
         _asBot = _settings.SendAsBot;
         Look.Apply(_settings, false);
-        foreach (var m in s.Host.Chat.History) _all.Add(ToLine(m));
+        // The saved history: chat from before a restart is back, crossed out where a moderator removed it.
+        foreach (var e in s.Host.Chat.Lines)
+        {
+            var line = e.Message is { } m ? ToLine(m) : ToLine(e.Event!);
+            line.IsDeleted = e.Deleted;
+            _all.Add(line);
+        }
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
+        s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; });
         s.Host.Chat.ConnectionChanged += _ => ui.Post(RefreshTargets);
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);

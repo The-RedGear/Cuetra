@@ -20,6 +20,7 @@ namespace Cuetra.Core.Hosting;
 public sealed class ShowHost : IAsyncDisposable
 {
     readonly IDisposable _runtimeSubscription;
+    readonly IDisposable _historySubscription;
 
     public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true)
     {
@@ -27,7 +28,7 @@ public sealed class ShowHost : IAsyncDisposable
         Time = time ?? TimeProvider.System;
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
         Bus = new EventBus(Activity);
-        Chat = new ChatHub(Bus, Activity);
+        Chat = new ChatHub(Bus, Activity, store: new ChatHistoryStore(Path.Combine(Paths.Chat, "history.jsonl"), Activity));
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
@@ -43,6 +44,8 @@ public sealed class ShowHost : IAsyncDisposable
         Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
+        Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
+        _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
@@ -432,6 +435,7 @@ public sealed class ShowHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        _historySubscription.Dispose();
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();

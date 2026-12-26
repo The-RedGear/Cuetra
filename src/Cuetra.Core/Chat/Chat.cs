@@ -67,28 +67,45 @@ public interface IChatConnection
 }
 
 /// <summary>
-/// The chat desk's backbone. Adapters push messages in, the hub keeps a short history for the
-/// UI, publishes chat.message ShowEvents for recipes, and routes outbound sends to the right
-/// platform connection. Self messages are shown but never published, so a recipe cannot
-/// trigger itself in a loop.
+/// The chat desk's backbone. Adapters push messages in, the hub keeps the history for the Chat
+/// window and the OBS dock, publishes chat.message ShowEvents for recipes, and routes outbound
+/// sends to the right platform connection. Self messages are shown but never published, so a
+/// recipe cannot trigger itself in a loop.
+///
+/// With a history store, the history (messages, events that show in chat, and what moderators
+/// removed) is saved as it comes in and is back after a restart. Only ClearHistory (the Chat
+/// window's /clear) wipes it. Simulated lines are shown but never saved.
 /// </summary>
 public sealed class ChatHub
 {
     readonly EventBus _bus;
     readonly ActivityLog _activity;
     readonly object _gate = new();
-    readonly Queue<ChatMessage> _history = new();
+    readonly LinkedList<ChatHistoryEntry> _history = new();
     readonly Dictionary<string, IChatConnection> _connections = new(StringComparer.OrdinalIgnoreCase);
     readonly int _capacity;
+    readonly ChatHistoryStore? _store;
+    int _appended;
 
-    public ChatHub(EventBus bus, ActivityLog activity, int capacity = 1000)
+    /// <summary>How many lines of history are kept, in memory and in UserData/Chat/history.jsonl.</summary>
+    public const int KeptLines = 2000;
+
+    public ChatHub(EventBus bus, ActivityLog activity, int capacity = KeptLines, ChatHistoryStore? store = null)
     {
         _bus = bus;
         _activity = activity;
         _capacity = capacity;
+        _store = store;
+        if (store is not null)
+            foreach (var e in store.Load(capacity)) _history.AddLast(e);
     }
 
     public event Action<ChatMessage>? MessageReceived;
+    /// <summary>The history was wiped with /clear: the Chat window and the dock empty too.</summary>
+    public event Action? HistoryCleared;
+
+    /// <summary>Decides which events are history lines (the ones Chat settings show in chat or on the Events tab).</summary>
+    public Func<ShowEvent, bool>? KeepEvent { get; set; }
     public event Action<ConnectionStatus>? ConnectionChanged;
 
     /// <summary>Logins whose messages recipes ignore by default (your bot account, StreamElements, and so on).</summary>
@@ -157,9 +174,66 @@ public sealed class ChatHub
         return results;
     }
 
+    /// <summary>The chat messages in the history, oldest first.</summary>
     public IReadOnlyList<ChatMessage> History
     {
+        get { lock (_gate) return _history.Where(e => e.Message is not null).Select(e => e.Message!).ToArray(); }
+    }
+
+    /// <summary>Every history line, messages and events, oldest first: what the Chat window and the dock draw when they open.</summary>
+    public IReadOnlyList<ChatHistoryEntry> Lines
+    {
         get { lock (_gate) return _history.ToArray(); }
+    }
+
+    /// <summary>Wipes the history, on screen and on disk. Nothing is sent to any chat.</summary>
+    public void ClearHistory()
+    {
+        lock (_gate)
+        {
+            _history.Clear();
+            _appended = 0;
+            _store?.Rewrite(Array.Empty<ChatHistoryEntry>());
+        }
+        _activity.Info("chat", "Cleared the chat history in the Chat window and the OBS dock.");
+        try { HistoryCleared?.Invoke(); } catch { }
+    }
+
+    const string Deleted = "moderation.chat-message-deleted", TimedOut = "moderation.user-timed-out", Banned = "moderation.user-banned", Cleared = "moderation.chat-cleared";
+
+    /// <summary>
+    /// Every ShowEvent goes through here (ShowHost subscribes it to the bus). Events that show in chat
+    /// become history lines; deletions, timeouts, bans and chat clears mark the lines they hit.
+    /// </summary>
+    public void Note(ShowEvent ev)
+    {
+        if (ev.Type is Deleted or TimedOut or Banned or Cleared) { MarkGone(ev); return; }
+        if (ev.Type == EventTypes.ChatMessage || KeepEvent is not { } keep || !keep(ev)) return;
+        Keep(new ChatHistoryEntry(ev));
+    }
+
+    void MarkGone(ShowEvent ev)
+    {
+        var target = ev.Data.TryGetValue("targetMessageId", out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        var user = ev.Actor;
+        var ids = new List<string>();
+        lock (_gate)
+        {
+            foreach (var e in _history)
+            {
+                if (e.Message is not { } m || e.Deleted || !string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase)) continue;
+                var match = ev.Type switch
+                {
+                    Deleted => target.Length > 0 && m.Id == target,
+                    Cleared => true,
+                    _ => user is not null && (m.Author.UserId == user.UserId || string.Equals(m.Author.Login, user.Login, StringComparison.OrdinalIgnoreCase)),
+                };
+                if (!match) continue;
+                e.Deleted = true;
+                if (!e.Simulated) ids.Add(e.Id);
+            }
+            _store?.AppendGone(ids);
+        }
     }
 
     /// <summary>Checked before a message reaches recipes (the spam filter). True means it was caught: recipes never see it.</summary>
@@ -221,11 +295,20 @@ public sealed class ChatHub
 
     void Remember(ChatMessage message)
     {
+        Keep(new ChatHistoryEntry(message));
+        try { MessageReceived?.Invoke(message); } catch { }
+    }
+
+    void Keep(ChatHistoryEntry entry)
+    {
         lock (_gate)
         {
-            _history.Enqueue(message);
-            while (_history.Count > _capacity) _history.Dequeue();
+            _history.AddLast(entry);
+            while (_history.Count > _capacity) _history.RemoveFirst();
+            if (_store is null || entry.Simulated) return;
+            _store.Append(entry);
+            // The file only grows; past twice the cap it is written again with just the kept lines.
+            if (++_appended > _capacity) { _store.Rewrite(_history); _appended = 0; }
         }
-        try { MessageReceived?.Invoke(message); } catch { }
     }
 }

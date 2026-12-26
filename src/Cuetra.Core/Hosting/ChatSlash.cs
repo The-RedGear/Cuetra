@@ -57,7 +57,7 @@ public sealed class ChatSlash(ShowHost host)
         new("unvip", "/unvip <viewer>", "Take VIP away", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "remove"))))),
         new("mod", "/mod <viewer>", "Make a viewer a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "add"))))),
         new("unmod", "/unmod <viewer>", "Stop a viewer being a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "remove"))))),
-        new("clear", "/clear", "Remove every message in Twitch chat", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
+        new("clear", "/clear", "Wipe Cuetra's chat history and clear Twitch chat for everyone", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
         new("slow", "/slow [seconds]", "Slow mode on (30 seconds unless you say)", 0, (a, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "on"), ("value", Seconds(a, 0, "30")))))),
         new("slowoff", "/slowoff", "Slow mode off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "off"))))),
         new("emoteonly", "/emoteonly", "Emote-only chat on", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "emote-only"), ("state", "on"))))),
@@ -113,7 +113,25 @@ public sealed class ChatSlash(ShowHost host)
         var cmd = Commands.FirstOrDefault(c => c.Name == name);
         if (cmd is null) return new(true, false, $"/{name} is not a command. Type / to see them all, or // to send a line that starts with /.");
         if (args.Length < cmd.MinArgs) return new(true, false, $"Use it like this: {cmd.Usage}");
+        if (name == "clear") return await ClearAsync(cmd, args, all, platforms).ConfigureAwait(false);
+        return await RunBuiltAsync(cmd, name, args, all, platforms).ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// /clear wipes Cuetra's chat history (the Chat window and the OBS dock) and clears Twitch chat.
+    /// The history is wiped even when the Twitch part cannot happen, and Activity says why it did not.
+    /// </summary>
+    async Task<SlashResult> ClearAsync(Built cmd, string[] args, string all, IReadOnlyCollection<string> platforms)
+    {
+        host.Chat.ClearHistory();
+        var twitch = await RunBuiltAsync(cmd, "clear", args, all, platforms).ConfigureAwait(false);
+        if (twitch.Ok) return new(true, true, "Cleared the chat history and Twitch chat.");
+        host.Activity.Warn("chat", $"/clear wiped Cuetra's chat history, but Twitch chat was not cleared. {twitch.Message}");
+        return new(true, false, $"Chat history cleared, but Twitch chat was not. {twitch.Message}");
+    }
+
+    async Task<SlashResult> RunBuiltAsync(Built cmd, string name, string[] args, string all, IReadOnlyCollection<string> platforms)
+    {
         var byPlatform = cmd.Steps(args, all);
         var chosen = byPlatform.Where(kv => platforms.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)).ToList();
         if (chosen.Count == 0)
