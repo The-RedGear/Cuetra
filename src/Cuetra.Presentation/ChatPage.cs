@@ -96,7 +96,7 @@ public sealed class ChatLine : ObservableObject
     public string Platform { get; init; } = "";
     /// <summary>One letter on a platform-colored tile, shown on the All tab.</summary>
     public string PlatformLetter => Platform.ToLowerInvariant() switch { "twitch" => "T", "youtube" => "Y", "kick" => "K", "" => "", _ => Platform[..1].ToUpperInvariant() };
-    public string PlatformColor => Platform.ToLowerInvariant() switch { "twitch" => "#9146FF", "youtube" => "#E62117", "kick" => "#287A10", _ => "#5C5C66" };
+    public string PlatformColor => Platform.ToLowerInvariant() switch { "twitch" => "#9146FF", "youtube" => "#E62117", "kick" => "#0B0E0F", _ => "#5C5C66" };   // Kick's green K sits on black, as its brand kit shows it
 
     public ChatMessage? Message { get; init; }
     public ShowEvent? Event { get; init; }

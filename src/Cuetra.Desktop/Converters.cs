@@ -149,3 +149,54 @@ public sealed class SearchWidthConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The official logo for a platform, from its letter (T, K) or name (twitch, kick), drawn from the
+/// brand kit's own shapes: Twitch's flat white glitch on Twitch purple, Kick's green K on black.
+/// Parameter "logo" gives the picture or null; "letter" gives Visible only when there is no logo,
+/// so the letter tile shows for platforms without one.
+/// </summary>
+public sealed class PlatformLogoConverter : IValueConverter
+{
+    static readonly Lazy<ImageSource> Twitch = new(() => Make(new Rect(0, 0, 2400, 2800), Brushes.White,
+        "M500,0L0,500v1800h600v500l500-500h400l900-900V0H500z M2200,1300l-400,400h-400l-350,350v-350H600V200h1600V1300z M1700,550h200v600h-200z M1150,550h200v600h-200z"));
+
+    static readonly Lazy<ImageSource> Kick = new(() => Make(new Rect(0, 0, 26, 26), Frozen(Color.FromRgb(0x53, 0xFC, 0x18)),
+        "M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"));
+
+    static readonly Brush TwitchPurple = Frozen(Color.FromRgb(0x91, 0x46, 0xFF));
+    static readonly Brush KickBlack = Frozen(Color.FromRgb(0x0B, 0x0E, 0x0F));
+
+    static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+    static ImageSource Make(Rect box, Brush fill, string path)
+    {
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(box)));   // keeps the brand kit's own margins
+        group.Children.Add(new GeometryDrawing(fill, null, Geometry.Parse(path)));
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
+    }
+
+    public static ImageSource? For(string? platform) => platform?.Trim().ToLowerInvariant() switch
+    {
+        "t" or "twitch" => Twitch.Value,
+        "k" or "kick" => Kick.Value,
+        _ => null,
+    };
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var logo = For(value as string);
+        return parameter as string switch
+        {
+            "letter" => logo is null ? Visibility.Visible : Visibility.Collapsed,
+            "shown" => logo is null ? Visibility.Collapsed : Visibility.Visible,
+            "tile" => (value as string)?.Trim().ToLowerInvariant() switch { "t" or "twitch" => TwitchPurple, "k" or "kick" => KickBlack, _ => null },
+            _ => logo,
+        };
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

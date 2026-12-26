@@ -42,6 +42,16 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         RemoveOpenAiKey = new RelayCommand(() => { host.Replies.SetOpenAiKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the OpenAI API key. AI steps that use ChatGPT stop until a new one is pasted."); }, () => host.Replies.HasOpenAiKey);
         LoadModels = new AsyncCommand(_ => LoadModelsAsync(), ex => ModelsNote = "Could not load the models: " + ex.Message, _ => host.Replies.HasOpenAiKey && !_loadingModels);
         _openAiModels = host.Replies.Settings.OpenAiModel is { Length: > 0 } m ? new[] { m } : Array.Empty<string>();
+        _openRouterModels = host.Replies.Settings.OpenRouterModel is { Length: > 0 } om ? new[] { new ChoiceItem(om, om) } : Array.Empty<ChoiceItem>();
+        SignInOpenRouter = new AsyncCommand(_ => SignInOpenRouterAsync(), ex => OpenRouterNote = ex.Message, _ => !_signingIn);
+        CancelOpenRouter = new RelayCommand(() => _signInStop?.Cancel(), () => _signingIn);
+        SignOutOpenRouter = new RelayCommand(() =>
+        {
+            host.Replies.SetOpenRouterKey("");
+            RaiseReplies();
+            host.Activity.Info("ai", "Signed out of OpenRouter. AI steps that use OpenRouter stop until you sign in again.");
+        }, () => host.Replies.HasOpenRouterKey);
+        LoadOpenRouterModels = new AsyncCommand(_ => LoadOpenRouterModelsAsync(), ex => OpenRouterNote = "Could not load the models: " + ex.Message, _ => !_loadingOpenRouter);
         NewPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
         Models = AiReplySettings.Models.Select(m => new ChoiceItem(m.Id, m.Label)).ToList();
         _longest = host.Replies.Settings.Longest.ToString();
@@ -62,10 +72,15 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     public AsyncCommand LoadModels { get; }
 
     bool UsesChatGpt => _host.Replies.Settings.Service == AiService.ChatGpt;
-    public bool IsClaude { get => !UsesChatGpt; set { if (value) SetService(AiService.Claude); } }
+    bool UsesOpenRouter => _host.Replies.Settings.Service == AiService.OpenRouter;
+    bool UsesClaude => !UsesChatGpt && !UsesOpenRouter;
+    public bool IsClaude { get => UsesClaude; set { if (value) SetService(AiService.Claude); } }
     public bool IsChatGpt { get => UsesChatGpt; set { if (value) SetService(AiService.ChatGpt); } }
-    public string ClaudeTag => UsesChatGpt ? "" : "In use";
+    public bool IsOpenRouter { get => UsesOpenRouter; set { if (value) SetService(AiService.OpenRouter); } }
+    public string ClaudeTag => UsesClaude ? "In use" : "";
     public string ChatGptTag => UsesChatGpt ? "In use" : "";
+    public string OpenRouterTag => UsesOpenRouter ? "In use" : "";
+    public string OpenRouterMissing => _host.Replies.HasOpenRouterKey && _host.Replies.Settings.OpenRouterModel.Length > 0 ? "" : "Not set up";
     /// <summary>Beside the service's name when it can't answer yet, in muted text rather than a tag.</summary>
     public string ClaudeMissing => _host.Replies.HasKey ? "" : "Not set up";
     public string ChatGptMissing => _host.Replies.HasOpenAiKey && _host.Replies.Settings.OpenAiModel.Length > 0 ? "" : "Not set up";
@@ -77,10 +92,118 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         s.Service = service;
         _host.Replies.Save(s);
         var label = AiService.Label(service);
-        var ready = _host.Replies.HasKeyFor(service) && (service == AiService.Claude || s.OpenAiModel.Length > 0);
+        var ready = _host.Replies.HasKeyFor(service) && service switch
+        {
+            AiService.ChatGpt => s.OpenAiModel.Length > 0,
+            AiService.OpenRouter => s.OpenRouterModel.Length > 0,
+            _ => true,
+        };
+        var todo = service switch
+        {
+            AiService.ChatGpt => "Paste an OpenAI key and pick a model",
+            AiService.OpenRouter => "Sign in with OpenRouter and pick a model",
+            _ => "Paste a Claude key",
+        };
         _host.Activity.Info("ai", ready
-            ? $"AI steps now ask {label}, unless a step picks the other one."
-            : $"AI steps now ask {label}, unless a step picks the other one. Paste a {label} key{(service == AiService.ChatGpt ? " and pick a model" : "")} first, or they stop with a message.");
+            ? $"AI steps now ask {label}, unless a step picks another one."
+            : $"AI steps now ask {label}, unless a step picks another one. {todo} first, or they stop with a message.");
+    }
+
+    // ---- OpenRouter: one sign-in, no key to copy, hundreds of models paid from the streamer's own credits
+
+    public AsyncCommand SignInOpenRouter { get; }
+    public RelayCommand CancelOpenRouter { get; }
+    public RelayCommand SignOutOpenRouter { get; }
+    public AsyncCommand LoadOpenRouterModels { get; }
+
+    bool _signingIn, _loadingOpenRouter;
+    CancellationTokenSource? _signInStop;
+    string _openRouterNote = "";
+    IReadOnlyList<ChoiceItem> _openRouterModels;
+
+    public bool IsSigningIn => _signingIn;
+    public bool HasOpenRouter => _host.Replies.HasOpenRouterKey;
+    public string OpenRouterStatus => _signingIn
+        ? "Waiting for you to finish on OpenRouter's page in your browser..."
+        : _host.Replies.HasOpenRouterKey ? "Signed in. The key is saved, encrypted on this PC." : "Not signed in. Free to make an account; you add credits there and pay only for what you use.";
+    public string OpenRouterNote { get => _openRouterNote; private set => Set(ref _openRouterNote, value); }
+    public IReadOnlyList<ChoiceItem> OpenRouterModels { get => _openRouterModels; private set => Set(ref _openRouterModels, value); }
+    public bool CanPickOpenRouterModel => _host.Replies.HasOpenRouterKey && _openRouterModels.Count > 0;
+
+    public ChoiceItem? OpenRouterModel
+    {
+        get => _openRouterModels.FirstOrDefault(m => m.Id == _host.Replies.Settings.OpenRouterModel);
+        set
+        {
+            if (value is null || value.Id == _host.Replies.Settings.OpenRouterModel) return;
+            var s = _host.Replies.Settings.Copy();
+            s.OpenRouterModel = value.Id;
+            _host.Replies.Save(s);
+            Raise();
+        }
+    }
+
+    /// <summary>A sensible first pick when nothing is chosen yet: a Claude Sonnet if OpenRouter lists one, else the first.</summary>
+    internal static ChoiceItem FirstPick(IReadOnlyList<ChoiceItem> models) =>
+        models.Where(m => m.Id.StartsWith("anthropic/claude-sonnet", StringComparison.Ordinal)).OrderByDescending(m => m.Id, StringComparer.Ordinal).FirstOrDefault() ?? models[0];
+
+    internal async Task SignInOpenRouterAsync()
+    {
+        OpenRouterNote = "";
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        _signInStop = stop;
+        SetSigningIn(true);
+        try
+        {
+            var signIn = _host.Replies.BeginOpenRouterSignIn();
+            _ui?.OpenUrl(signIn.Url);
+            await _host.Replies.CompleteOpenRouterSignInAsync(signIn, stop.Token);
+            _host.Activity.Info("ai", "Signed in to OpenRouter. AI steps can use any model it offers, paid from your OpenRouter credits.");
+            if (!UsesOpenRouter && !_host.Replies.HasKey && !_host.Replies.HasOpenAiKey) SetService(AiService.OpenRouter);
+            await LoadOpenRouterModelsAsync();
+        }
+        catch (OperationCanceledException) { OpenRouterNote = "Sign-in stopped. Press Sign in with OpenRouter to try again."; }
+        catch (AiReplyException ex) { OpenRouterNote = ex.Message; }
+        finally
+        {
+            _signInStop = null;
+            SetSigningIn(false);
+            RaiseReplies();
+        }
+    }
+
+    void SetSigningIn(bool on)
+    {
+        _signingIn = on;
+        Raise(nameof(IsSigningIn));
+        Raise(nameof(OpenRouterStatus));
+        SignInOpenRouter.NotifyCanExecuteChanged();
+        CancelOpenRouter.NotifyCanExecuteChanged();
+    }
+
+    internal async Task LoadOpenRouterModelsAsync()
+    {
+        _loadingOpenRouter = true;
+        LoadOpenRouterModels.NotifyCanExecuteChanged();
+        OpenRouterNote = "Loading OpenRouter's models...";
+        try
+        {
+            var models = (await _host.Replies.OpenRouterModelsAsync()).Select(m => new ChoiceItem(m.Id, m.Name)).ToList();
+            OpenRouterModels = models;
+            if (models.Count == 0) { OpenRouterNote = "OpenRouter listed no models right now. Try again in a moment."; return; }
+            if (OpenRouterModel is null && _host.Replies.Settings.OpenRouterModel.Length == 0) OpenRouterModel = FirstPick(models);
+            var saved = _host.Replies.Settings.OpenRouterModel;
+            OpenRouterNote = saved.Length > 0 && models.All(m => m.Id != saved) ? $"{saved} is not offered any more. Pick another." : "";
+        }
+        catch (AiReplyException ex) { OpenRouterNote = ex.Message; }
+        finally
+        {
+            _loadingOpenRouter = false;
+            LoadOpenRouterModels.NotifyCanExecuteChanged();
+            Raise(nameof(CanPickOpenRouterModel));
+            Raise(nameof(OpenRouterModel));
+            Raise(nameof(OpenRouterMissing));
+        }
     }
 
     public string OpenAiKeyStatus => _host.Replies.HasOpenAiKey ? "Saved, encrypted on this PC." : "Not set. Make one at platform.openai.com.";
@@ -214,7 +337,9 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     void RaiseReplies()
     {
         foreach (var n in new[] { nameof(KeyStatus), nameof(Personalities), nameof(Model), nameof(OpenAiKeyStatus), nameof(IsClaude), nameof(IsChatGpt),
-                                  nameof(ClaudeTag), nameof(ChatGptTag), nameof(ClaudeMissing), nameof(ChatGptMissing), nameof(CanPickOpenAiModel), nameof(OpenAiModel) }) Raise(n);
+                                  nameof(ClaudeTag), nameof(ChatGptTag), nameof(ClaudeMissing), nameof(ChatGptMissing), nameof(CanPickOpenAiModel), nameof(OpenAiModel),
+                                  nameof(IsOpenRouter), nameof(OpenRouterTag), nameof(OpenRouterMissing), nameof(OpenRouterStatus), nameof(HasOpenRouter), nameof(CanPickOpenRouterModel), nameof(OpenRouterModel) }) Raise(n);
+        SignOutOpenRouter.NotifyCanExecuteChanged();
         RemoveClaudeKey.NotifyCanExecuteChanged();
         RemoveOpenAiKey.NotifyCanExecuteChanged();
         LoadModels.NotifyCanExecuteChanged();

@@ -491,7 +491,7 @@ Converted the same way: command triggers (with aliases and cooldowns), chat mess
 
 Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. Streamer.bot triggers come over as the same trigger in Cuetra (see docs/streamerbot-triggers.md). Ones Cuetra does not receive live yet, like follows, cheers and channel point rewards, are listed in the import notes; they run from Simulate until that connection is built. A trigger Cuetra has no entry for (Spotify, TikTok and a few others) becomes the same kind of turned-off note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.
 
-Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `service`: `Default` (or empty), `Claude` or `ChatGPT`, or a %variable% with one. Default is the AI service picked on Connections > AI assistants.
+Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `service`: `Default` (or empty), `Claude`, `ChatGPT` or `OpenRouter`, or a %variable% with one. Default is the AI service picked on Connections > AI assistants.
 
 ### Saved personalities
 

@@ -112,7 +112,7 @@ public class AiServiceTests
         Assert.Equal("/v1/chat/completions", fake.Calls.Last().Path);
 
         var bad = await host.Runtime.RunAsync("bad");
-        Assert.Equal("Summarize chat: AI service is \"Gemini\". Use Claude or ChatGPT, or leave it empty for your default.", bad.Error);
+        Assert.Equal("Summarize chat: AI service is \"Gemini\". Use Claude, ChatGPT or OpenRouter, or leave it empty for your default.", bad.Error);
 
         fake.Content = "OK";
         Assert.True((await host.Runtime.RunAsync("mod")).Success);
@@ -197,7 +197,7 @@ public class AiServiceTests
         page.IsChatGpt = true;
         Assert.Equal(AiService.ChatGpt, AiReplySettings.Load(d.Paths).Service);
         Assert.Equal(("In use", ""), (page.ChatGptTag, page.ClaudeTag));
-        Assert.True(Make.HasActivity(host.Activity, "AI steps now ask ChatGPT, unless a step picks the other one."));
+        Assert.True(Make.HasActivity(host.Activity, "AI steps now ask ChatGPT, unless a step picks another one."));
 
         fake.Status = HttpStatusCode.Unauthorized;
         await page.LoadModelsAsync();

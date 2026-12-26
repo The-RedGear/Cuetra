@@ -43,6 +43,12 @@ public sealed class AiReplySettings
 
     /// <summary>The OpenAI API key lives in SecretStore under this name, never in this file.</summary>
     public const string OpenAiKeyName = "openai-api-key";
+
+    /// <summary>The OpenRouter model, like anthropic/claude-sonnet-5.5. Picked from OpenRouter's list after signing in.</summary>
+    public string OpenRouterModel { get; set; } = "";
+
+    /// <summary>The key OpenRouter's sign-in gives back lives in SecretStore under this name, never in this file.</summary>
+    public const string OpenRouterKeyName = "openrouter-api-key";
     public int Longest { get; set; } = DefaultLongest;
 
     /// <summary>The name the first personality gets: the one every new show starts with.</summary>
@@ -78,7 +84,7 @@ public sealed class AiReplySettings
         if (Personalities.Count == 0)
             Personalities.Add(new AiPersonality { Name = FirstName, Text = string.IsNullOrWhiteSpace(Personality) ? DefaultPersonalityText : Personality.Trim() });
         Personality = null;
-        if (Service != AiService.ChatGpt) Service = AiService.Claude;
+        if (Service != AiService.ChatGpt && Service != AiService.OpenRouter) Service = AiService.Claude;
         if (Find(Default) is not { } d) Default = Personalities[0].Name;
         else Default = d.Name;
         return this;
@@ -101,7 +107,7 @@ public sealed class AiReplySettings
     /// <summary>A copy, so a change can be made and saved without touching the settings in use.</summary>
     public AiReplySettings Copy() => new()
     {
-        Model = Model, Longest = Longest, Default = Default, Service = Service, OpenAiModel = OpenAiModel,
+        Model = Model, Longest = Longest, Default = Default, Service = Service, OpenAiModel = OpenAiModel, OpenRouterModel = OpenRouterModel,
         Personalities = Personalities.Select(p => new AiPersonality { Name = p.Name, Text = p.Text }).ToList(),
     };
 }
@@ -120,8 +126,9 @@ public static class AiService
 {
     public const string Claude = "claude";
     public const string ChatGpt = "chatgpt";
+    public const string OpenRouter = "openrouter";
 
-    public static string Label(string service) => service == ChatGpt ? "ChatGPT" : "Claude";
+    public static string Label(string service) => service switch { ChatGpt => "ChatGPT", OpenRouter => "OpenRouter", _ => "Claude" };
 
     /// <summary>
     /// A service as a step names it: Claude, ChatGPT (or OpenAI). Empty or Default is <paramref name="fallback"/>.
@@ -133,7 +140,8 @@ public static class AiService
         if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase) || t.StartsWith("default ", StringComparison.OrdinalIgnoreCase)) return fallback;
         if (t.Equals("claude", StringComparison.OrdinalIgnoreCase)) return Claude;
         if (t.Equals("chatgpt", StringComparison.OrdinalIgnoreCase) || t.Equals("openai", StringComparison.OrdinalIgnoreCase) || t.Equals("gpt", StringComparison.OrdinalIgnoreCase)) return ChatGpt;
-        throw new AiReplyException($"AI service is \"{t}\". Use Claude or ChatGPT, or leave it empty for your default.");
+        if (t.Equals("openrouter", StringComparison.OrdinalIgnoreCase)) return OpenRouter;
+        throw new AiReplyException($"AI service is \"{t}\". Use Claude, ChatGPT or OpenRouter, or leave it empty for your default.");
     }
 }
 
@@ -159,6 +167,12 @@ public sealed class AiReplies
 
     /// <summary>Tests point this at a fake OpenAI. <paramref name="baseUrl"/> is the part before /chat/completions.</summary>
     internal void RedirectOpenAi(HttpClient http, string baseUrl) { _http = http; _openAiBase = baseUrl.TrimEnd('/'); }
+
+    public const string DefaultOpenRouterBase = "https://openrouter.ai/api/v1";
+    string _openRouterBase = DefaultOpenRouterBase;
+
+    /// <summary>Tests point this at a fake OpenRouter: chat, models and the sign-in's key exchange.</summary>
+    internal void RedirectOpenRouter(HttpClient http, string baseUrl) { _http = http; _openRouterBase = baseUrl.TrimEnd('/'); }
 
     public AiReplies(UserDataPaths paths, SecretStore secrets, HttpClient? http = null, string? endpoint = null)
     {
@@ -236,7 +250,58 @@ public sealed class AiReplies
     public bool HasKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.KeyName));
     public bool HasOpenAiKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.OpenAiKeyName));
     public void SetOpenAiKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.OpenAiKeyName); else _secrets.Save(AiReplySettings.OpenAiKeyName, key.Trim()); }
-    public bool HasKeyFor(string service) => service == AiService.ChatGpt ? HasOpenAiKey : HasKey;
+    public bool HasOpenRouterKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.OpenRouterKeyName));
+    public void SetOpenRouterKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.OpenRouterKeyName); else _secrets.Save(AiReplySettings.OpenRouterKeyName, key.Trim()); }
+    public bool HasKeyFor(string service) => service switch { AiService.ChatGpt => HasOpenAiKey, AiService.OpenRouter => HasOpenRouterKey, _ => HasKey };
+
+    /// <summary>
+    /// Starts "Sign in with OpenRouter": listens on this PC for OpenRouter to come back, and gives the
+    /// address to open in the browser. No app to register and nothing to copy: the streamer signs in
+    /// (or makes an account) on OpenRouter's page and Cuetra receives a key paid from their own credits.
+    /// </summary>
+    public OpenRouterSignIn BeginOpenRouterSignIn(string authorizeUrl = "https://openrouter.ai/auth")
+    {
+        var loop = Net.OAuthLoopback.Start("OpenRouter", why => new AiReplyException(why));
+        var url = $"{authorizeUrl}?callback_url={Uri.EscapeDataString(loop.RedirectUri)}&code_challenge={loop.Challenge}&code_challenge_method=S256"
+                  + $"&state={loop.State}&key_label={Uri.EscapeDataString("Cuetra")}";
+        return new OpenRouterSignIn(loop, url);
+    }
+
+    /// <summary>Waits for the browser to come back, swaps the code for a key and saves it encrypted. The key is never shown or logged.</summary>
+    public async Task CompleteOpenRouterSignInAsync(OpenRouterSignIn signIn, CancellationToken ct)
+    {
+        using (signIn)
+        {
+            var code = await signIn.Loop.WaitForCodeAsync(ct).ConfigureAwait(false);
+            var body = new JsonObject { ["code"] = code, ["code_verifier"] = signIn.Loop.Verifier, ["code_challenge_method"] = "S256" };
+            using var request = new HttpRequestMessage(HttpMethod.Post, _openRouterBase + "/auth/keys") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+            var json = await SendOpenRouterAsync(request, ct).ConfigureAwait(false);
+            var key = json["key"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(key)) throw new AiReplyException("OpenRouter signed you in but sent no key back. Press Sign in with OpenRouter again.");
+            SetOpenRouterKey(key);
+        }
+    }
+
+    /// <summary>
+    /// The models OpenRouter offers, by id (like anthropic/claude-sonnet-5.5), with the name to show.
+    /// Only ones that take text and answer in text.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Id, string Name)>> OpenRouterModelsAsync(CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _openRouterBase + "/models");
+        if (_secrets.Load(AiReplySettings.OpenRouterKeyName) is { Length: > 0 } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        var json = await SendOpenRouterAsync(request, ct).ConfigureAwait(false);
+        var list = new List<(string, string)>();
+        foreach (var m in json["data"] as JsonArray ?? new JsonArray())
+        {
+            if (m?["id"]?.GetValue<string>() is not { Length: > 0 } id) continue;
+            var outputs = m["architecture"]?["output_modalities"] as JsonArray;
+            if (outputs is not null && !outputs.Any(o => o?.GetValue<string>() == "text")) continue;
+            var name = m["name"]?.GetValue<string>() ?? m["display_name"]?.GetValue<string>() ?? id;
+            list.Add((id, name));
+        }
+        return list.OrderBy(m => m.Item2, StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>
     /// The chat models this OpenAI key can use, newest first. Speech, image, embedding and other
@@ -298,7 +363,73 @@ public sealed class AiReplies
 
     /// <summary>One call to the service the step picked (empty: the default). Returns the text, the token counts and who answered.</summary>
     Task<(string Text, int In, int Out, string Model)> CallAsync(string system, string user, string? model, string? service, CancellationToken ct) =>
-        (service ?? Settings.Service) == AiService.ChatGpt ? CallOpenAiAsync(system, user, ct) : CallClaudeAsync(system, user, model, ct);
+        (service ?? Settings.Service) switch
+        {
+            AiService.ChatGpt => CallOpenAiAsync(system, user, ct),
+            AiService.OpenRouter => CallOpenRouterAsync(system, user, ct),
+            _ => CallClaudeAsync(system, user, model, ct),
+        };
+
+    /// <summary>One chat call through OpenRouter (it speaks OpenAI's format). Shown as "OpenRouter (model)".</summary>
+    async Task<(string Text, int In, int Out, string Model)> CallOpenRouterAsync(string system, string user, CancellationToken ct)
+    {
+        var key = _secrets.Load(AiReplySettings.OpenRouterKeyName);
+        if (string.IsNullOrEmpty(key))
+            throw new AiReplyException("This AI step uses OpenRouter, which is not signed in. Press Sign in with OpenRouter on Connections > AI assistants.");
+        var model = Settings.OpenRouterModel;
+        if (string.IsNullOrWhiteSpace(model))
+            throw new AiReplyException("Pick an OpenRouter model on Connections > AI assistants.");
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["max_tokens"] = 2000,
+            ["messages"] = new JsonArray(
+                new JsonObject { ["role"] = "system", ["content"] = system },
+                new JsonObject { ["role"] = "user", ["content"] = user }),
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, _openRouterBase + "/chat/completions") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        request.Headers.TryAddWithoutValidation("X-Title", "Cuetra");
+        var json = await SendOpenRouterAsync(request, ct).ConfigureAwait(false);
+        var choice = (json["choices"] as JsonArray)?.FirstOrDefault();
+        var finish = choice?["finish_reason"]?.GetValue<string>();
+        if (finish == "content_filter") throw new AiReplyException("The model's filter stopped this answer. Nothing was sent.");
+        var reply = (choice?["message"]?["content"]?.GetValue<string>() ?? "").Trim();
+        if (reply.Length == 0)
+            throw new AiReplyException(finish == "length" ? "The model ran out of room before it answered. Try a shorter question, or another model." : "OpenRouter's model answered with nothing to say.");
+        var usage = json["usage"];
+        return (reply, usage?["prompt_tokens"]?.GetValue<int>() ?? 0, usage?["completion_tokens"]?.GetValue<int>() ?? 0,
+            $"OpenRouter ({json["model"]?.GetValue<string>() ?? model})");
+    }
+
+    async Task<JsonNode> SendOpenRouterAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        HttpResponseMessage response;
+        try { response = await _http.SendAsync(request, ct).ConfigureAwait(false); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiReplyException("OpenRouter took longer than a minute to answer. Try again."); }
+        catch (HttpRequestException ex) { throw new AiReplyException($"Could not reach OpenRouter ({ex.Message}). Check the internet connection."); }
+        using (response)
+        {
+            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            JsonNode? json = null;
+            try { json = JsonNode.Parse(text); } catch (JsonException) { }
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = json?["error"]?["message"]?.GetValue<string>();
+                throw new AiReplyException((int)response.StatusCode switch
+                {
+                    401 => "OpenRouter did not accept the sign-in. Press Sign in with OpenRouter again on Connections > AI assistants.",
+                    402 => "Your OpenRouter account is out of credits. Add some at openrouter.ai under Credits.",
+                    403 when request.RequestUri!.AbsolutePath.EndsWith("/auth/keys") => "OpenRouter's sign-in code ran out or was already used. Press Sign in with OpenRouter again.",
+                    429 => "OpenRouter says too many requests right now. Wait a minute and try again.",
+                    >= 500 => "OpenRouter had a problem on its side. Try again in a moment.",
+                    _ => $"OpenRouter turned the request down: {message ?? response.StatusCode.ToString()}",
+                });
+            }
+            return json ?? throw new AiReplyException("OpenRouter sent back something Cuetra could not read.");
+        }
+    }
 
     /// <summary>One Chat Completions call to OpenAI. The model that answered is shown as "ChatGPT (model)".</summary>
     async Task<(string Text, int In, int Out, string Model)> CallOpenAiAsync(string system, string user, CancellationToken ct)
@@ -450,4 +581,12 @@ public sealed class AiReplies
         var space = head[..(limit - 3)].LastIndexOf(' ');
         return (space > 0 ? head[..space] : head[..(limit - 3)]).TrimEnd(',', ';', ':', ' ') + "...";
     }
+}
+
+/// <summary>An OpenRouter sign-in in progress: open <see cref="Url"/> in the browser, then complete it.</summary>
+public sealed class OpenRouterSignIn(Net.OAuthLoopback loop, string url) : IDisposable
+{
+    public Net.OAuthLoopback Loop { get; } = loop;
+    public string Url { get; } = url;
+    public void Dispose() => Loop.Dispose();
 }

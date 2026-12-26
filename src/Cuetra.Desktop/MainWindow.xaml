@@ -178,8 +178,10 @@
                                                                 </Style>
                                                             </Border.Style>
                                                             <Grid>
+                                                                <Image Source="{Binding Letter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="6" Stretch="Uniform"
+                                                                       Visibility="{Binding HasLetter, Converter={StaticResource BoolToVisible}}" />
                                                                 <TextBlock Text="{Binding Letter}" Foreground="White" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                           Visibility="{Binding HasLetter, Converter={StaticResource BoolToVisible}}" />
+                                                                           Visibility="{Binding Letter, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
                                                                 <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" HorizontalAlignment="Center"
                                                                            Visibility="{Binding HasLetter, Converter={StaticResource InverseBoolToVisible}}" />
                                                             </Grid>

@@ -42,10 +42,11 @@ The server speaks MCP over Streamable HTTP with JSON replies (protocol versions 
 
 The same page has an AI replies section for the steps under Add > AI (AI reply, Ask AI, Summarize chat and If AI flags a message). Those steps are the other way round from the assistants above: Cuetra asks Claude or ChatGPT, and it only answers when a recipe reaches the step, like on a `!ask` command. Plain chat messages never reach either, so they cost nothing.
 
-- **AI service:** Claude or ChatGPT answers AI steps that do not pick one. Every AI step has an AI service setting (Default, Claude or ChatGPT, or a `%variable%`), so one recipe can use ChatGPT while another stays on Claude.
+- **AI service:** Claude, ChatGPT or OpenRouter answers AI steps that do not pick one. Every AI step has an AI service setting (Default, Claude, ChatGPT or OpenRouter, or a `%variable%`), so one recipe can use ChatGPT while another stays on Claude.
+- **OpenRouter (easiest):** press Sign in with OpenRouter. Your browser opens OpenRouter's page; sign in or make a free account and press Authorize. That's it: there is no key to copy. OpenRouter sends a key straight back to Cuetra on this PC (PKCE, so nothing else can catch it), and the Model list loads with a Claude Sonnet picked. Answers are paid from the credits on your OpenRouter account, so add some at openrouter.ai first. If nothing else is set up, OpenRouter becomes the AI service. Sign out deletes the key from this PC; you can also remove it at openrouter.ai under Keys, where it is named Cuetra.
 - **Claude:** press Paste key and paste a key from console.anthropic.com (API keys). Model: Claude Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost less per reply.
 - **ChatGPT:** press Paste key and paste a key from platform.openai.com (API keys). Answers are billed to that OpenAI API account; a ChatGPT Plus plan does not cover them. Once a key is saved, the Model list loads the chat models that key may use, newest first (the refresh button loads it again), and starts on the newest. Cuetra asks OpenAI's Chat Completions API.
-- Both keys are saved in SecretStore, encrypted on this PC, never in a file under Connections.
+- All three keys are saved in SecretStore, encrypted on this PC, never in a file under Connections.
 - **Personalities:** saved personalities, one of them the default. New personality or Edit opens a big window to name it and write who the AI is and how it talks. Click a variable on the right to put it where the cursor is: `%user%`, `%game%`, your global variables and the rest are filled in each time it answers. Try it asks Claude once, with Tester as `%user%`. Right-click one to duplicate or delete it.
 - **Longest reply:** 50 to 500 characters.
 

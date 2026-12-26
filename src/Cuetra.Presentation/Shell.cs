@@ -433,7 +433,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(PlatformsTitle, Glyphs.Twitch, "T", "#9146FF", TwitchStatus, twitchNode,
                 () => TwitchStatus.IsOn || session.Twitch.Streamer is not null || session.Twitch.Bot is not null),
             new ConnectionItem(PlatformsTitle, Glyphs.Live, "Y", "#E62117", YouTube.Status, youTubeNode, () => YouTube.Status.IsOn),
-            new ConnectionItem(PlatformsTitle, Glyphs.Chat, "K", "#287A10", Kick.Status, kickNode, () => Kick.Status.IsOn),
+            new ConnectionItem(PlatformsTitle, Glyphs.Chat, "K", "#0B0E0F", Kick.Status, kickNode, () => Kick.Status.IsOn),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
