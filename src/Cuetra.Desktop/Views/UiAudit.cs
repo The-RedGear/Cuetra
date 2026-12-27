@@ -452,6 +452,7 @@ static class UiAudit
                 ("Picker no look", () => new LookDialog("Icon and color: Hydrate", "Hydrate", null, null, "", host.Icons, host.Iconify, ui)),
                 ("Picker star blue", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "star", "#3BA7FF", "", host.Icons, host.Iconify, ui)),
                 ("Picker search", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "trophy", "#F2C14E", "", host.Icons, host.Iconify, ui) { IconSearch = "tro" }),
+                ("Picker import", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "heart", "#FF5FA2", "", host.Icons, host.Iconify, ui) { ShowImport = true }),
                 ("Picker category", () => new LookDialog("Icon and color: Points", "Points", null, "#4CC38A", Glyphs.Category, host.Icons, host.Iconify, ui)),
             };
             foreach (var (name, make) in cases)

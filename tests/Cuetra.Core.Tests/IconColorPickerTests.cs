@@ -101,6 +101,26 @@ public class IconColorPickerTests
     }
 
     [Fact]
+    public async Task Import_takes_over_the_search_row_and_closing_it_drops_what_was_typed()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var look = new LookDialog("Icon and color: Hydrate", "Hydrate", null, null, "", session.Host.Icons, session.Host.Iconify, ui);
+            look.IconSearch = "tro";
+            look.ToggleImport.Execute(null);
+            Assert.True(look.ShowImport);
+            look.ImportInput = "not a code";
+            await look.ImportIcon.ExecuteAsync(null);
+            Assert.NotNull(look.ImportError);
+            look.ToggleImport.Execute(null);
+            Assert.False(look.ShowImport);
+            Assert.Equal(("", (string?)null), (look.ImportInput, look.ImportError));
+            Assert.Equal("tro", look.IconSearch);                               // the search comes back as it was
+        }
+    }
+
+    [Fact]
     public async Task A_recipe_gets_and_loses_its_icon_and_color_from_its_one_menu_line()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

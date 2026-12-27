@@ -96,17 +96,43 @@ public static class Appearance
         return onBlack >= onWhite ? "#111111" : "#FFFFFF";
     }
 
+    /// <summary>The row colors icon tiles sit on, per theme: they are checked against all of them.</summary>
+    public static readonly IReadOnlyList<string> DarkTileBackgrounds = new[] { "#1F1F22", "#2A2A2E", "#34343A" };
+    public static readonly IReadOnlyList<string> LightTileBackgrounds = new[] { "#F8F6F7", "#FFFFFF", "#EEE9EC" };
+
+    /// <summary>What a line icon and its border need against the row and the fill: 3:1, the WCAG bar for graphics.</summary>
+    public const double TileContrast = 3.0;
+
+    /// <summary>How strong the soft fill is: the item color at this opacity over the row.</summary>
+    public const double TileFillDark = 0.20, TileFillLight = 0.14;
+
     /// <summary>
-    /// An icon tile's fill and icon color, or null with no color. Light theme: the icon is always
-    /// white and the fill is deepened only as far as white needs to read at 3:1 (what an icon
-    /// needs). Dark theme: the color as picked, with a black or white icon.
+    /// An icon tile in the item's own color, the Yaploq way: a thin border and a line icon in the
+    /// color, on a soft fill of the same color. The color is lightened (dark theme) or deepened
+    /// (light theme) only as far as it needs to read at 3:1 on the rows and on its own fill, so
+    /// yellow, white, navy or black all stay visible in both themes. Null with no color: the tile
+    /// then uses the theme's neutral line and text colors.
+    /// Fill is #AARRGGBB, so it tints whatever row it sits on, hovered or selected.
     /// </summary>
-    public static (string Fill, string Icon)? Tile(string? color, bool dark)
+    public static TileColors? Tile(string? color, bool dark)
     {
         if (NormalizeHex(color) is not { } hex) return null;
-        if (dark) return (hex, ContrastText(hex));
-        return (Readable(hex, 3.0, "#FFFFFF"), "#FFFFFF");
+        var rows = dark ? DarkTileBackgrounds : LightTileBackgrounds;
+        var amount = dark ? TileFillDark : TileFillLight;
+        var toward = dark ? "#FFFFFF" : "#000000";
+        var ink = toward;
+        for (var step = 0; step <= 20; step++)
+        {
+            var c = Mix(hex, toward, step * 0.05);
+            if (rows.All(r => Contrast(c, r) >= TileContrast && Contrast(c, Mix(r, c, amount)) >= TileContrast)) { ink = c; break; }
+        }
+        var alpha = (int)Math.Round(amount * 255);
+        return new TileColors($"#{alpha:X2}{ink[1..]}", ink, ink);
     }
+
+    /// <summary>The color itself, as a solid dot or swatch, with a mark (black or white) that reads on it.</summary>
+    public static (string Fill, string Mark)? Solid(string? color) =>
+        NormalizeHex(color) is { } hex ? (hex, ContrastText(hex)) : null;
 
     /// <summary>WCAG contrast ratio between two colors, 1 to 21.</summary>
     public static double Contrast(string a, string b)
@@ -162,3 +188,6 @@ public static class Appearance
             SwitchOn: Readable(chosen, 3.0, SwitchKnob));
     }
 }
+
+/// <summary>An icon tile's soft fill (#AARRGGBB), its thin border and its icon color.</summary>
+public sealed record TileColors(string Fill, string Border, string Icon);

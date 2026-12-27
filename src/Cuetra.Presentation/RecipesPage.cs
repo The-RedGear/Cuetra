@@ -1098,7 +1098,17 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     }
     // ------------------------------------------------------------------ importing icons
 
-    public bool ShowImport { get => _showImport; set => Set(ref _showImport, value); }
+    /// <summary>The icon row shows the icon code box instead of the search. Closing it drops what was typed and any error.</summary>
+    public bool ShowImport
+    {
+        get => _showImport;
+        set
+        {
+            if (!Set(ref _showImport, value) || value) return;
+            ImportInput = "";
+            ImportError = null;
+        }
+    }
 
     /// <summary>One box: an icon code from icones.js.org (mdi:cog), a link from there, or pasted SVG code.</summary>
     public string ImportInput { get => _importInput; set => Set(ref _importInput, value); }

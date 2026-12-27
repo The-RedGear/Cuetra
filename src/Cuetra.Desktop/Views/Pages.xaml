@@ -395,21 +395,17 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- A category's or folder's own color for its icon. With no color picked, the theme's color, which
-         follows a switch between dark and light (a converter fallback would keep the old theme's color). -->
+    <!-- A category's or folder's own color for its icon, in the shade that reads in this theme (Tile.Ink).
+         With no color picked, the theme's muted or folder color. Both follow a switch between dark and light. -->
     <Style x:Key="TagColor" TargetType="FrameworkElement">
-        <Setter Property="TextElement.Foreground" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding Color}" Value="{x:Null}"><Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Color}" Value=""><Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
-        </Style.Triggers>
+        <Setter Property="views:Tile.Empty" Value="MutedBrush" />
+        <Setter Property="views:Tile.Ink" Value="True" />
+        <Setter Property="views:Tile.Color" Value="{Binding Color}" />
     </Style>
     <Style x:Key="FolderColor" TargetType="FrameworkElement">
-        <Setter Property="TextElement.Foreground" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding Color}" Value="{x:Null}"><Setter Property="TextElement.Foreground" Value="{DynamicResource FolderBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Color}" Value=""><Setter Property="TextElement.Foreground" Value="{DynamicResource FolderBrush}" /></DataTrigger>
-        </Style.Triggers>
+        <Setter Property="views:Tile.Empty" Value="FolderBrush" />
+        <Setter Property="views:Tile.Ink" Value="True" />
+        <Setter Property="views:Tile.Color" Value="{Binding Color}" />
     </Style>
 
     <!-- ===================== Recipes ===================== -->
@@ -1997,14 +1993,11 @@
     </DataTemplate>
 
     <!-- ===================== Chat lines ===================== -->
-    <!-- A quick-action icon: the recipe's own color when it has one, else the button's text color, which follows the theme. -->
+    <!-- A quick-action icon: the recipe's own color in the shade that reads in this theme, else the theme's text color. -->
     <Style x:Key="QuickIcon" TargetType="views:IconView">
-        <Setter Property="TextElement.Foreground" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
-                <Setter Property="TextElement.Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-            </DataTrigger>
-        </Style.Triggers>
+        <Setter Property="views:Tile.Empty" Value="TextBrush" />
+        <Setter Property="views:Tile.Ink" Value="True" />
+        <Setter Property="views:Tile.Color" Value="{Binding Color}" />
     </Style>
 
     <!-- One chat line, message or event card. Shared by the Chat window and the Chat settings preview. -->
@@ -2409,19 +2402,15 @@
                                                     <Button.Template>
                                                         <ControlTemplate TargetType="Button">
                                                             <Border x:Name="Ring" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Padding="1">
-                                                                <Border x:Name="Bd" CornerRadius="7" Background="{Binding Color, Converter={StaticResource HexToBrush}}">
+                                                                <Border x:Name="Bd" CornerRadius="7" views:Tile.Color="{Binding Color}" views:Tile.Empty="RaisedBrush">
                                                                     <Grid>
                                                                         <Border CornerRadius="7" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                                                                 views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
-                                                                        <views:IconView x:Name="Ic" Icon="{Binding IconImage}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                                                        <views:IconView x:Name="Ic" Icon="{Binding IconImage}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                                     </Grid>
                                                                 </Border>
                                                             </Border>
                                                             <ControlTemplate.Triggers>
-                                                                <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
-                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBrush}" />
-                                                                    <Setter TargetName="Ic" Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
-                                                                </DataTrigger>
                                                                 <DataTrigger Binding="{Binding Collapse}" Value="True">
                                                                     <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
                                                                 </DataTrigger>
@@ -2471,19 +2460,8 @@
                                                     <TextBlock Text="Icon and color" Style="{StaticResource CsName}" Margin="0,0,0,5" />
                                                     <Button Command="{Binding ChangeLook}" HorizontalAlignment="Left" FontSize="12.5" AutomationProperties.Name="Change icon and color">
                                                         <StackPanel Orientation="Horizontal">
-                                                            <Border Width="22" Height="22" CornerRadius="6" Margin="0,0,8,0" DataContext="{Binding Selected}">
-                                                                <Border.Style>
-                                                                    <Style TargetType="Border">
-                                                                        <Setter Property="Background" Value="{Binding Color, Converter={StaticResource HexToBrush}}" />
-                                                                        <Setter Property="TextElement.Foreground" Value="White" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
-                                                                                <Setter Property="Background" Value="{DynamicResource ContentBrush}" />
-                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Border.Style>
+                                                            <Border Width="22" Height="22" CornerRadius="6" Margin="0,0,8,0" DataContext="{Binding Selected}"
+                                                                    views:Tile.Color="{Binding Color}" views:Tile.Empty="ContentBrush">
                                                                 <views:IconView Icon="{Binding IconImage}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                             </Border>
                                                             <TextBlock Text="Change" VerticalAlignment="Center" />
@@ -3255,25 +3233,19 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <!-- A colored square with a white icon; the recipe's color, or the theme's button color. -->
+                                            <!-- An icon tile in the recipe's color (soft fill, thin border, icon in the color), or the neutral one. -->
                                             <Button Command="{Binding Run}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" Margin="0,0,6,0" Width="28" Height="28" Cursor="Hand"
                                                     FocusVisualStyle="{StaticResource FocusRing}">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="Bd" CornerRadius="7" Background="{Binding Color, Converter={StaticResource HexToBrush}}"
+                                                        <Border x:Name="Bd" CornerRadius="7" views:Tile.Color="{Binding Color}" views:Tile.Empty="RaisedBrush"
                                                                 views:Motion.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                                                             <Grid>
                                                                 <Border CornerRadius="7" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                                                         views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
-                                                                <views:IconView x:Name="Ic" Icon="{Binding Icon}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                                                <views:IconView x:Name="Ic" Icon="{Binding Icon}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                             </Grid>
                                                         </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
-                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBrush}" />
-                                                                <Setter TargetName="Ic" Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
-                                                            </DataTrigger>
-                                                        </ControlTemplate.Triggers>
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>
@@ -4320,7 +4292,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <!-- Tile colors it the way rows show it in this theme, white marks on color in light -->
-                            <Button Style="{StaticResource ColorDot}" views:Tile.Color="{Binding Hex}"
+                            <Button Style="{StaticResource ColorDot}" views:Tile.Color="{Binding Hex}" views:Tile.Solid="True"
                                     ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
                                     Command="{Binding DataContext.PickColor, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Hex}">
                                 <Grid>
@@ -4337,7 +4309,7 @@
                 </ItemsControl>
                 <Border Width="1" Height="22" Background="{DynamicResource LineBrush}" Margin="2,0,10,0" VerticalAlignment="Center" />
                 <Button Command="{Binding TogglePicker}" Width="34" Height="34" Padding="0" MinHeight="0" ToolTip="Pick any color" VerticalAlignment="Center"
-                        AutomationProperties.Name="Pick any color" views:Tile.Color="{Binding Color}" views:Tile.Empty="InputBrush">
+                        AutomationProperties.Name="Pick any color" views:Tile.Color="{Binding Color}" views:Tile.Solid="True" views:Tile.Empty="InputBrush">
                     <TextBlock Text="&#xE790;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </Button>
                 <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
@@ -4404,19 +4376,55 @@
                             Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}" />
                 </Grid>
             </Border>
-            <!-- Icon: search, then one library of built-in icons plus the ones you import -->
+            <!-- Icon: one row that is either the search, or (after Import icon) the icon code box with Add, Browse and close -->
             <DockPanel Margin="0,4,0,6">
                 <TextBlock DockPanel.Dock="Left" Text="Icon" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <Button DockPanel.Dock="Right" Command="{Binding ToggleImport}" Padding="10,2" MinHeight="30" FontSize="12" Margin="8,0,0,0"
-                        ToolTip="Add an icon from icones.js.org or from an .svg file on this PC">
+                        ToolTip="Add an icon from icones.js.org or from an .svg file on this PC"
+                        Visibility="{Binding ShowImport, Converter={StaticResource InverseBoolToVisible}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
                         <TextBlock Text="Import icon" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <TextBox Text="{Binding IconSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search icons" Style="{StaticResource SearchBox}" MinHeight="30"
-                         AutomationProperties.Name="Search icons" />
+                <Button DockPanel.Dock="Right" Command="{Binding ToggleImport}" Width="30" Height="30" MinHeight="0" Padding="0" Margin="6,0,0,0"
+                        ToolTip="Back to search" AutomationProperties.Name="Close import"
+                        Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="11" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding BrowseIcon}" MinHeight="30" Padding="10,2" FontSize="12" Margin="6,0,0,0" ToolTip="Pick an .svg file on this PC"
+                        Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" />
+                        <TextBlock Text="Browse" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding ImportIcon}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="30" Padding="14,2" FontSize="12" Margin="8,0,0,0"
+                        Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}" />
+                <Grid>
+                    <TextBox Text="{Binding IconSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search icons" Style="{StaticResource SearchBox}" MinHeight="30"
+                             AutomationProperties.Name="Search icons" Visibility="{Binding ShowImport, Converter={StaticResource InverseBoolToVisible}}" />
+                    <TextBox Text="{Binding ImportInput, UpdateSourceTrigger=PropertyChanged}" Tag="Icon code, like mdi:cog" MinHeight="30" Padding="10,0" VerticalContentAlignment="Center"
+                             AutomationProperties.Name="Icon code" views:FocusOnLoad.WhenShown="True"
+                             Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding ImportIcon}" />
+                            <KeyBinding Key="Escape" Command="{Binding ToggleImport}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                </Grid>
             </DockPanel>
+            <!-- While importing: where to find codes, and how it went, in one short line under the row -->
+            <StackPanel Margin="2,0,0,8" Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Style="{StaticResource OptionText}">
+                    <Run Text="Find one at" />
+                    <Hyperlink Command="{Binding FindIcons}" Foreground="{DynamicResource AccentTextBrush}">icones.js.org</Hyperlink><Run Text=" and copy the name under it." />
+                </TextBlock>
+                <TextBlock Text="Getting the icon..." Style="{StaticResource OptionText}" Margin="0,4,0,0"
+                           Visibility="{Binding ImportBusy, Converter={StaticResource BoolToVisible}}" />
+                <TextBlock Text="{Binding ImportError}" Visibility="{Binding ImportError, Converter={StaticResource NullToCollapsed}}"
+                           Foreground="{DynamicResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
             <TextBlock Text="No icons match. Try another word, or import one." Style="{StaticResource OptionText}" Margin="2,4,0,8"
                        Visibility="{Binding NoIconsMatch, Converter={StaticResource BoolToVisible}}" />
             <ListBox Style="{StaticResource IconGrid}" ItemsSource="{Binding ShownIcons}" SelectedItem="{Binding SelectedIcon}" Height="152" Margin="0,0,0,8"
@@ -4432,34 +4440,6 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <!-- Import: type a code from icones.js.org, or browse for an .svg -->
-            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,0,0,10"
-                    Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisible}}">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,8">
-                        <Button DockPanel.Dock="Right" Command="{Binding BrowseIcon}" MinHeight="34" Margin="8,0,0,0" ToolTip="Pick an .svg file on this PC">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,7,0" />
-                                <TextBlock Text="Browse" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button DockPanel.Dock="Right" Command="{Binding ImportIcon}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="34" Margin="8,0,0,0" />
-                        <TextBox Text="{Binding ImportInput, UpdateSourceTrigger=PropertyChanged}" Tag="Icon code, like mdi:cog" Style="{StaticResource SearchBox}" MinHeight="34">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding ImportIcon}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource OptionText}">
-                        <Run Text="Find one at" />
-                        <Hyperlink Command="{Binding FindIcons}" Foreground="{DynamicResource AccentTextBrush}">icones.js.org</Hyperlink><Run Text=", click it and copy the name under it (or the page link). Icons are drawn in one color." />
-                    </TextBlock>
-                    <TextBlock Text="Getting the icon..." Style="{StaticResource OptionText}" Margin="0,6,0,0"
-                               Visibility="{Binding ImportBusy, Converter={StaticResource BoolToVisible}}" />
-                    <TextBlock Text="{Binding ImportError}" Visibility="{Binding ImportError, Converter={StaticResource NullToCollapsed}}"
-                               Foreground="{DynamicResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
-                </StackPanel>
-            </Border>
             <TextBlock Text="{Binding ImportMessage}" Visibility="{Binding ImportMessage, Converter={StaticResource NullToCollapsed}}"
                        Foreground="{DynamicResource OkBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,-2,0,10" />
 
@@ -6842,7 +6822,7 @@
                                             Style="{StaticResource ChipButton}" Margin="0,0,6,6" Padding="8,2" MinHeight="26"
                                             ToolTip="{Binding Kind, StringFormat={}{0}: click to add it to the message}" AutomationProperties.Name="{Binding Tag}">
                                         <StackPanel Orientation="Horizontal">
-                                            <Border Width="8" Height="8" CornerRadius="4" Margin="0,0,6,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}" Visibility="{Binding IsSound, Converter={StaticResource InverseBoolToVisible}}" />
+                                            <Border Width="8" Height="8" CornerRadius="4" Margin="0,0,6,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}" views:Tile.Solid="True" Visibility="{Binding IsSound, Converter={StaticResource InverseBoolToVisible}}" />
                                             <TextBlock Text="&#xE767;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsSound, Converter={StaticResource BoolToVisible}}" />
                                             <TextBlock Text="{Binding Tag}" FontFamily="Consolas" FontSize="12.5" VerticalAlignment="Center" />
                                         </StackPanel>
@@ -7457,7 +7437,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Viewer}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border Width="10" Height="10" CornerRadius="5" Margin="0,0,8,0" views:Tile.Color="{Binding Color}" />
+                                            <Border Width="10" Height="10" CornerRadius="5" Margin="0,0,8,0" views:Tile.Color="{Binding Color}" views:Tile.Solid="True" />
                                             <TextBlock Text="{Binding VoiceName}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding SetText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
