@@ -14,12 +14,12 @@ public class PresentationTests
         using (d) await using (session)
         {
             shell.OpenConnections.Execute(null);
-            var hub = Assert.IsType<HubViewModel>(shell.Current);
-            var meld = hub.Items.Single(i => i.Title == "Meld Studio").Target;
+            var hub = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
+            var meld = hub.Card("Meld Studio").Target;
             Assert.Contains(meld, shell.Nav.Single(n => n.Title == "Connections").Children);
             shell.Go(meld);
             Assert.Same(session.Meld, shell.Current);
-            var obs = hub.Items.Single(i => i.Title == "OBS Studio").Target;
+            var obs = hub.Card("OBS Studio").Target;
             Assert.Contains(obs, shell.Nav.Single(n => n.Title == "Connections").Children);
             shell.Go(obs);
             Assert.Same(session.Obs, shell.Current);
@@ -156,17 +156,14 @@ public class PresentationTests
             Assert.Equal(new[] { "Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Browser alerts", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "AI assistants", "Discord", "Webhooks", "WebSocket server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Discord", "AI assistants", "Webhooks", "WebSocket server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
-            // Connections come in two kinds, labelled the same in the tabs and on the overview.
-            Assert.Equal(new[] { null, "Platforms", null, null, "Services", null, null, null, null, null, null }, shell.ConnectionsPlace.Children.Select(c => c.SectionBefore));
+            // Connections come in groups, labelled the same in the tabs and on the overview (grouping is tested in NavigationTests).
             shell.OpenConnections.Execute(null);
-            var overview = Assert.IsType<HubViewModel>(shell.Current);
-            Assert.Equal("Platforms", overview.Items.Single(i => i.Title == "Twitch").SectionBefore);
-            Assert.Equal("Services", overview.Items.Single(i => i.Title == "OBS Studio").SectionBefore);
-            Assert.Contains("Where you stream", overview.Items.Single(i => i.Title == "Twitch").SectionText);
+            var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
+            Assert.Contains("Where you stream", overview.Groups[0].Text);
             shell.Navigate.Execute(shell.LiveNode);
 
             // Live is one page: no list next to the rail.

@@ -96,7 +96,7 @@
                             <TextBlock x:Name="ChevGlyph" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
                         </Button>
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding Children}" ItemTemplate="{StaticResource MenuPage}" Focusable="False" Margin="0,0,0,4"
+                    <ItemsControl ItemsSource="{Binding Tabs}" ItemTemplate="{StaticResource MenuPage}" Focusable="False" Margin="0,0,0,4"
                                   Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisible}}" />
                 </StackPanel>
                 <DataTemplate.Triggers>
@@ -136,7 +136,7 @@
                         </Border.Effect>
                         <StackPanel>
                             <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="8,4,8,4" />
-                            <ItemsControl ItemsSource="{Binding Children}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button x:Name="B" Style="{StaticResource MenuLine}" Height="30" Padding="8,0">
@@ -454,7 +454,7 @@
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,10" />
                 <!-- Scrolls only when the window is too short for every place -->
                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,0" Focusable="False" />
+                    <ItemsControl ItemsSource="{Binding ShownNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,0" Focusable="False" />
                 </ScrollViewer>
             </DockPanel>
             <!-- Open: names, captions, and each place's pages under it. -->
@@ -466,7 +466,7 @@
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource MenuItem}" Margin="8,6,8,10" Focusable="False" />
                 <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource LineBrush}" Margin="14,0" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <ItemsControl ItemsSource="{Binding Nav}" ItemTemplate="{StaticResource MenuItem}" Margin="8,0,8,8" Focusable="False" />
+                    <ItemsControl ItemsSource="{Binding ShownNav}" ItemTemplate="{StaticResource MenuItem}" Margin="8,0,8,8" Focusable="False" />
                 </ScrollViewer>
             </DockPanel>
 
@@ -483,7 +483,7 @@
                 <!-- The pages inside this place, as tabs. Small headings (Platforms, Services) group them. -->
                 <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0,16,0"
                         Visibility="{Binding HasPlacePages, Converter={StaticResource BoolToVisible}}">
-                    <ItemsControl ItemsSource="{Binding Place.Children}">
+                    <ItemsControl ItemsSource="{Binding Place.Tabs}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
