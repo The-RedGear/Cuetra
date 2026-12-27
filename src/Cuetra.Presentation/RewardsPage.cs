@@ -20,9 +20,13 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
     List<RewardRow> _all = new();
     readonly HashSet<string> _folded = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public RewardsPage(ShowHost host, IShellServices? ui = null)
     {
         _host = host;
+        Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Rewards);
         _ui = ui;
         _command = host.Rewards.Command;
         _listCommand = host.Rewards.ListCommand;

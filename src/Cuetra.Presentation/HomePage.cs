@@ -105,6 +105,9 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
     public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }
 
+    /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
+    public bool ShowStarters { get => _s.Starters.Show; set { _s.Starters.Show = value; Raise(); } }
+
     string _accentText;
 
     public string Accent => _shell.Accent;
