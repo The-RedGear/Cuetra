@@ -18,7 +18,7 @@ Cuetra writes `example.html` the first time it makes the folder. It shows every 
 
 ## Test pages in the workspace
 
-Overlays > Workspace lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. Reload on save reloads it when a file in its folder changes.
+Overlays > Workspace lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. The address under the page name is the one to paste into an OBS Browser Source: Copy address puts it on the clipboard. Pop out opens that HTML page in its own window, so you can put it on another screen; tests and the console stay on the Workspace page, and closing the window brings the preview back. Reload on save reloads it when a file in its folder changes.
 
 - Test buttons send a follow, sub, resub, gift bomb, cheer, raid, chat or redeem, with the user, amount and message you type. Nothing reaches chat, OBS or real overlays.
 - Also run my recipes runs the recipes that react to the test, simulated. What they send with Send to overlay or WebSocket broadcast reaches the preview only.

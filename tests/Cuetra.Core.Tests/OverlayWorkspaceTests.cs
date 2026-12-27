@@ -443,6 +443,42 @@ public class OverlayWorkspaceTests
         Assert.Equal(1, opened);
         ws.CopyAddress.Execute(null);
         Assert.EndsWith("/o/spin-wheel.html", ui.Clipboard);
+        Assert.Contains("served by Cuetra", ws.Items.Single(i => i.Name == "Spin Wheel").Detail);
+        Assert.Equal(ws.PreviewAddress, ws.AddressText);
+        Assert.Contains("OBS Browser Source", ws.AddressHint);
+    }
+
+    [Fact]
+    public async Task Pop_out_opens_the_html_preview_in_its_own_window_and_brings_it_back_when_closed()
+    {
+        using var d = new TempUserData();
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        var ui = new PresentationTests.FakeShell();
+        using var ws = new OverlaysWorkspace(session, ui);
+
+        ws.PopOut.Execute(null);
+        Assert.Empty(ui.Windows);
+        Assert.Contains("Open a page first", ws.Message);
+        Assert.False(ws.PreviewPoppedOut);
+
+        var page = ws.Items.Single(i => i.Name == "example");
+        ws.MenuFor(page)!.Single(m => m.Header == "Open in a window").Command!.Execute(null);
+        Assert.True(ws.HasPage);
+        Assert.True(ws.PreviewPoppedOut);
+        Assert.Equal(new[] { OverlayPreviewWindow.WindowTitle }, ui.Windows);
+        Assert.Contains(ws.PageMenu(), m => m.Header == "Pop out the preview");
+
+        // Opening it again keeps the same window title, so the shell brings that window to the front.
+        ws.PopOut.Execute(null);
+        Assert.Equal(2, ui.Windows.Count);
+        Assert.All(ui.Windows, t => Assert.Equal(OverlayPreviewWindow.WindowTitle, t));
+
+        var window = new OverlayPreviewWindow(ws);
+        Assert.Equal("example", window.PageTitle);
+        Assert.Equal(ws.PreviewAddress, window.PreviewAddress);
+        window.Closed();
+        Assert.False(ws.PreviewPoppedOut);
+        Assert.True(ws.HasPage);
     }
 
     [Fact]
@@ -468,6 +504,8 @@ public class OverlayWorkspaceTests
         Assert.Same(timer, ws.SelectedRow);
         Assert.True(timer.IsOpen);
         Assert.StartsWith("file:///", ws.PreviewAddress);
+        Assert.Contains("file on this PC", timer.Detail);
+        Assert.Contains("file on this PC", ws.AddressHint);
         // A page outside UserData/Overlays that loads /cuetra.js gets a warning: OBS would not find it.
         Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("/cuetra.js"));
     }
