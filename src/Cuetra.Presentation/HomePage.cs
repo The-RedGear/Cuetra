@@ -51,6 +51,9 @@ public sealed record AccentChoice(string Name, string Hex);
 public sealed class SettingsViewModel : PageViewModel, IPageMenu
 {
     public ObsSettings Obs => _s.Obs;
+    /// <summary>The keyboard shortcuts list, and what the ? beside it says.</summary>
+    public IReadOnlyList<ShortcutLine> Shortcuts => Presentation.Shortcuts.All;
+    public string ShortcutHelp => Presentation.Shortcuts.Help;
     readonly AppSession _s;
     readonly ShellViewModel _shell;
     string? _message;

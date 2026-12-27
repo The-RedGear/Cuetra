@@ -2530,7 +2530,7 @@
                                     <TextBlock Text="No buttons here yet." Style="{StaticResource CsNote}" Margin="40,6,0,0"
                                                Visibility="{Binding HasButtons, Converter={StaticResource InverseBoolToVisible}}" />
                                     <!-- The buttons as they look in chat. Click one to change it. -->
-                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,8,0,0" Focusable="False">
+                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,8,0,0" Focusable="False" views:RowMenu.List="quickactions">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
@@ -8041,7 +8041,7 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="No voices match." Style="{StaticResource Muted}" Margin="16,12" Visibility="{Binding NoMatches, Converter={StaticResource BoolToVisible}}" />
-                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Voices"
+                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Voices" views:RowMenu.List="voices"
                                  views:DoubleClick.Command="{Binding EditVoice}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -8344,7 +8344,7 @@
                                 <TextBlock Grid.Column="5" Text="PITCH" Style="{StaticResource TableHeader}" />
                             </Grid>
                         </Border>
-                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Sounds"
+                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Sounds" views:RowMenu.List="sounds"
                                  views:DoubleClick.Command="{Binding EditSound}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -8688,7 +8688,7 @@
                         <TextBlock Grid.Column="4" Text="On" Style="{StaticResource ColumnLabel}" />
                         <TextBlock Grid.Column="5" Text="Paused" Style="{StaticResource ColumnLabel}" />
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" views:RowMenu.List="rewards">
                         <ItemsControl.Resources>
                             <DataTemplate DataType="{x:Type vm:RewardGroupRow}">
                                 <Button Command="{Binding Toggle}" Style="{StaticResource FlatButton}" Background="{DynamicResource GroupHeaderBrush}" Height="36" Padding="10,0"
@@ -10136,6 +10136,23 @@
                             <TextBlock Text="Buttons, switches, selection and highlights all follow it. Text on buttons turns black or white to stay readable." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Keyboard shortcuts" Style="{StaticResource SectionTitle}" />
+                    <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding ShortcutHelp}" Margin="8,2,0,8" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Style="{StaticResource SettingRow}">
+                    <ItemsControl ItemsSource="{Binding Shortcuts}" Focusable="False" AutomationProperties.Name="Keyboard shortcuts">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,3">
+                                    <TextBlock Text="{Binding Keys}" Width="190" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding What}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </Border>
 
                 <TextBlock Text="Platforms" Style="{StaticResource SectionTitle}" />

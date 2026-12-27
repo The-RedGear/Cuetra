@@ -1,3 +1,4 @@
+using Cuetra.Core.Chat;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 using Cuetra.Presentation;
@@ -349,5 +350,112 @@ public class EditingTests
             Edits.Run(commands.EditsFor("commands")!, EditKey.Undo, Array.Empty<object>(), ui);
             Assert.Single(session.Host.Runtime.Find("hug")!.Triggers);
         }
+    }
+
+    [Fact]
+    public async Task Voices_and_sounds_copy_paste_delete_and_undo()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var host = session.Host;
+            host.Voices.Save(new Cuetra.Core.Voice.VoiceAlias { Name = "Robo", EngineVoice = "Microsoft David Desktop", Speed = 3 });
+            var voices = new VoicesPage(host, ui);
+            await PresentationTests.Until(() => voices.Rows.Any(r => r.Name == "Robo"));
+            var robo = voices.Rows.Single(r => r.Name == "Robo");
+            Edits.Run(voices.EditsFor("voices")!, EditKey.Copy, new object[] { robo }, ui);
+            Assert.True(Edits.Run(voices.EditsFor("voices")!, EditKey.Paste, new object[] { robo }, ui));
+            var copy = host.Voices.All.Single(v => v.Name == "Robo (copy)");
+            Assert.Equal(3, copy.Speed);
+            Assert.NotEqual(robo.Voice.Id, copy.Id);
+            Edits.Run(voices.EditsFor("")!, EditKey.Undo, Array.Empty<object>(), ui);
+            Assert.DoesNotContain(host.Voices.All, v => v.Name == "Robo (copy)");
+
+            host.Voices.SaveSound(new Cuetra.Core.Voice.VoiceSound { Name = "boom", Volume = 40 });
+            var sounds = new VoiceSoundsPage(host, ui);
+            await PresentationTests.Until(() => sounds.Rows.Any(r => r.Name == "boom"));
+            var boom = sounds.Rows.Single(r => r.Name == "boom");
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            Assert.True(Edits.Run(sounds.EditsFor("sounds")!, EditKey.Delete, new object[] { boom }, ui));
+            Assert.DoesNotContain(host.Voices.Sounds, x => x.Name == "boom");
+            Edits.Run(sounds.EditsFor("")!, EditKey.Undo, Array.Empty<object>(), ui);
+            Assert.Equal(40, host.Voices.Sounds.Single(x => x.Name == "boom").Volume);
+            Edits.Run(sounds.EditsFor("")!, EditKey.Redo, Array.Empty<object>(), ui);
+            Assert.DoesNotContain(host.Voices.Sounds, x => x.Name == "boom");
+
+            // A sound named like a voice would make [Robo] mean two things, so the copy's name skips it.
+            Assert.Equal("Robo (copy)", Edits.CopyName("Robo", n => host.Voices.All.Any(v => v.Name == n)));
+        }
+    }
+
+    [Fact]
+    public async Task Rewards_paste_as_new_rewards_and_undo_brings_a_deleted_one_back()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var host = session.Host;
+            host.Rewards.Save(new Cuetra.Core.Rewards.Reward { Name = "Hydrate", TwitchCost = 100, CooldownSeconds = 30, Group = "Fun" });
+            var page = shell.Rewards;
+            await PresentationTests.Until(() => page.Rewards.Any(r => r.Name == "Hydrate"));
+            var row = page.Rewards.Single(r => r.Name == "Hydrate");
+            Assert.Contains(row.BuildMenu(), m => m.Header == "Duplicate" && m.Shortcut == "Ctrl+D");
+
+            Edits.Run(page.EditsFor("rewards")!, EditKey.Duplicate, new object[] { row }, ui);
+            var copy = host.Rewards.Rewards.Single(r => r.Name == "Hydrate (copy)");
+            Assert.NotEqual(row.Reward.Id, copy.Id);
+            Assert.Null(copy.TwitchId);
+            Assert.Equal(("Fun", 30), (copy.Group, copy.CooldownSeconds));
+
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            await PresentationTests.Until(() => page.Rewards.Any(r => r.Name == "Hydrate (copy)"));
+            Edits.Run(page.EditsFor("rewards")!, EditKey.Delete, new object[] { page.Rewards.Single(r => r.Name == "Hydrate") }, ui);
+            await PresentationTests.Until(() => host.Rewards.Find("Hydrate") is null);
+            Edits.Run(page.EditsFor("")!, EditKey.Undo, Array.Empty<object>(), ui);
+            await PresentationTests.Until(() => host.Rewards.Find("Hydrate") is not null);
+            Assert.Equal(row.Reward.Id, host.Rewards.Find("Hydrate")!.Id);
+        }
+    }
+
+    [Fact]
+    public async Task Quick_action_buttons_copy_paste_and_undo()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var host = session.Host;
+            var r = NewRecipe("wave", Log("wave"));
+            r.Triggers.Add(new Trigger { Kind = TriggerKind.Event, Source = QuickActions.Source, Type = QuickActions.Global, Name = "Wave", Color = "#3FA36B" });
+            host.Store.Save(r);
+            host.ReloadRecipes();
+            var page = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            var place = page.QuickPlaces.Single(p => p.Where == QuickActions.Global);
+            await PresentationTests.Until(() => place.Buttons.Any(b => b.Label == "Wave"));
+            var wave = place.Buttons.Single(b => b.Label == "Wave");
+            Assert.Contains(wave.BuildMenu(), m => m.Header == "Copy" && m.Shortcut == "Ctrl+C");
+
+            Edits.Run(page.EditsFor("quickactions")!, EditKey.Copy, new object[] { wave }, ui);
+            Edits.Run(page.EditsFor("quickactions")!, EditKey.Paste, new object[] { wave }, ui);
+            var pasted = host.Runtime.Find("wave")!.Triggers.Where(t => t.Type == QuickActions.Global).ToList();
+            Assert.Equal(new[] { "Wave", "Wave (copy)" }, pasted.Select(t => t.Name));
+            Assert.Equal("#3FA36B", pasted[1].Color);
+
+            Edits.Run(page.EditsFor("")!, EditKey.Undo, Array.Empty<object>(), ui);
+            Assert.Single(host.Runtime.Find("wave")!.Triggers, t => t.Type == QuickActions.Global);
+
+            Edits.Run(page.EditsFor("quickactions")!, EditKey.Delete, new object[] { place.Buttons.Single(b => b.Label == "Wave") }, ui);
+            Assert.DoesNotContain(host.Runtime.Find("wave")!.Triggers, t => t.Type == QuickActions.Global);
+            Edits.Run(page.EditsFor("")!, EditKey.Undo, Array.Empty<object>(), ui);
+            Assert.Single(host.Runtime.Find("wave")!.Triggers, t => t.Type == QuickActions.Global);
+        }
+    }
+
+    [Fact]
+    public void Settings_lists_every_edit_shortcut()
+    {
+        foreach (var key in Enum.GetValues<EditKey>().Where(k => k != EditKey.Redo))
+            Assert.Contains(Shortcuts.All, line => line.Keys == Shortcuts.Keys(key));
+        Assert.Contains(Shortcuts.All, line => line.Keys.Contains("Ctrl+Shift+Z"));
+        Assert.DoesNotContain(Shortcuts.All.Select(l => l.What).Append(Shortcuts.Help), t => t.Contains('\u2014') || t.Contains('\u2013'));
     }
 }

@@ -396,7 +396,7 @@ public sealed class VoiceRow : ObservableObject
 }
 
 /// <summary>Voice > Voices, like Yaploq's: a toolbar, search and a service filter over a table. Each name is the [tag] chat types to switch to it.</summary>
-public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
+public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IEditKeys
 {
     const string AllServices = "All services";
     readonly List<VoiceRow> _all = new();
@@ -444,17 +444,59 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public AsyncCommand Play { get; }
     public RelayCommand MakeDefault { get; }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a voice", () => Add.Execute(null), Glyphs.Add) };
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Keyed("Add a voice", () => Add.Execute(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)) }
+        .Concat(Edits.ListLines(EditsFor("")!, _ui)).ToList();
+
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+
+    /// <summary>Undo for voices only: a viewer's chosen voice and the settings are left as they are.</summary>
+    public EditHistory History => EditHistory.For(_host, "voices", () => EditHistory.ForItems(() => Store.All, v => v.Id, v => Store.Save(v), v => Store.Delete(v.Id)));
+
+    public EditList? EditsFor(string list) => list is "voices" or "" ? _edits ??= new EditList("voice", "voices")
+    {
+        History = History,
+        Say = m => Note.Ok(m),
+        Accepts = new[] { "voice" },
+        CopyOf = row => row is VoiceRow r ? ("voice", r.Voice) : null,
+        PasteAt = (clip, _) =>
+        {
+            var made = new List<string>();
+            foreach (var v in clip.As<VoiceAlias>())
+            {
+                v.Id = Guid.NewGuid().ToString("N")[..12];
+                v.Name = Edits.CopyName(v.Name, NameTaken);
+                made.Add(Store.Save(v).Name);
+            }
+            return $"Pasted {string.Join(", ", made)}. Chat can use it with [{made[0]}].";
+        },
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<VoiceRow>().ToList();
+            if (doomed.Count == 0) return null;
+            var names = string.Join(", ", doomed.Select(r => r.Name));
+            var confirm = new ConfirmDialog("Delete voice", $"Delete {names}? Chat messages with [{doomed[0].Name}] will be read in the default voice instead.", "Delete");
+            _ui.ShowDialog(confirm);
+            if (!confirm.Accepted) return null;
+            foreach (var r in doomed) Store.Delete(r.Voice.Id);
+            return $"Deleted {names}.";
+        },
+        Open = row => { if (row is VoiceRow r) Edit(r.Voice); },
+        New = () => Edit(null),
+    } : null;
+
+    /// <summary>A [tag] means one thing, so a copy's name is free among voices and sounds.</summary>
+    bool NameTaken(string n) => Store.All.Any(v => string.Equals(v.Name, n, StringComparison.OrdinalIgnoreCase)) || Store.Sounds.Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase));
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not VoiceRow r ? null : new[]
     {
-        MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
+        MenuEntry.Keyed("Edit...", () => Edit(r.Voice), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
         MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
         MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
         MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
         MenuEntry.Separator,
-        MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
-    };
+    }.Concat(Edits.Lines(EditsFor("voices")!, r, _ui, delete: "Delete...")).ToList();
 
     /// <summary>Icon and color for one voice, from its right-click menu.</summary>
     internal void EditLook(VoiceRow row)
@@ -1116,7 +1158,7 @@ public sealed class SoundRow : ObservableObject
 /// Voice > Sounds, Yaploq's Audio Stims: a sound effect by name. [boom] in anything read aloud plays
 /// it right there, and spam rules can play one instead of the bleep tone.
 /// </summary>
-public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
+public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IEditKeys
 {
     SoundRow? _selected;
     CancellationTokenSource? _preview;
@@ -1151,16 +1193,55 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand RemoveSound { get; }
     public AsyncCommand Play { get; }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a sound", () => Add.Execute(null), Glyphs.Add) };
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Keyed("Add a sound", () => Add.Execute(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)) }
+        .Concat(Edits.ListLines(EditsFor("")!, _ui)).ToList();
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SoundRow r ? null : new[]
     {
-        MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
+        MenuEntry.Keyed("Edit...", () => Edit(r.Sound), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
         MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
         MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
         MenuEntry.Separator,
-        MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
-    };
+    }.Concat(Edits.Lines(EditsFor("sounds")!, r, _ui, delete: "Delete...")).ToList();
+
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+
+    /// <summary>Undo for sounds only: voices and settings are left as they are.</summary>
+    public EditHistory History => EditHistory.For(_host, "sounds", () => EditHistory.ForItems(() => Store.Sounds, x => x.Id, x => Store.SaveSound(x), x => Store.DeleteSound(x.Id)));
+
+    public EditList? EditsFor(string list) => list is "sounds" or "" ? _edits ??= new EditList("sound", "sounds")
+    {
+        History = History,
+        Say = m => Note.Ok(m),
+        Accepts = new[] { "sound" },
+        CopyOf = row => row is SoundRow r ? ("sound", r.Sound) : null,
+        PasteAt = (clip, _) =>
+        {
+            var made = new List<string>();
+            foreach (var x in clip.As<VoiceSound>())
+            {
+                x.Id = Guid.NewGuid().ToString("N")[..12];
+                x.Name = Edits.CopyName(x.Name, n => Store.All.Any(v => string.Equals(v.Name, n, StringComparison.OrdinalIgnoreCase)) || Store.Sounds.Any(o => string.Equals(o.Name, n, StringComparison.OrdinalIgnoreCase)));
+                made.Add(Store.SaveSound(x).Name);
+            }
+            return $"Pasted {string.Join(", ", made)}. [{made[0]}] in any message plays it.";
+        },
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<SoundRow>().ToList();
+            if (doomed.Count == 0) return null;
+            var names = string.Join(", ", doomed.Select(r => r.Name));
+            var confirm = new ConfirmDialog("Delete sound", $"Delete {names}? [{doomed[0].Name}] in messages will be read as text instead. Your sound files stay where they are.", "Delete");
+            _ui.ShowDialog(confirm);
+            if (!confirm.Accepted) return null;
+            foreach (var r in doomed) Store.DeleteSound(r.Sound.Id);
+            return $"Deleted {names}.";
+        },
+        Open = row => { if (row is SoundRow r) Edit(r.Sound); },
+        New = () => Edit(null),
+    } : null;
 
     /// <summary>Icon and color for one sound, from its right-click menu.</summary>
     internal void EditLook(SoundRow row)
