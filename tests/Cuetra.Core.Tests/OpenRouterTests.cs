@@ -121,7 +121,7 @@ public class OpenRouterTests
         var noModel = new Recipe { Id = "ask", Name = "ask" };
         noModel.Steps.Add(Make.Step("ai.ask", ("prompt", "hi"), ("service", "OpenRouter")));
         host.Runtime.Load([noModel]);
-        Assert.Equal("Ask AI: Pick an OpenRouter model on Connections > AI assistants.", (await host.Runtime.RunAsync("ask")).Error);
+        Assert.Equal("Ask AI: Pick an OpenRouter model on Connections > AI services.", (await host.Runtime.RunAsync("ask")).Error);
 
         var s = host.Replies.Settings.Copy();
         s.Service = AiService.OpenRouter;
@@ -181,16 +181,15 @@ public class OpenRouterTests
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var fake = Wire(host);
-        await using var page = new AiAssistantsPage(host);
+        await using var page = new AiServicesPage(host);
         var ui = new PresentationTests.FakeShell();
         page.AttachUi(ui);
-        Assert.Equal("Not set up", page.OpenRouterMissing);
-        Assert.False(page.HasOpenRouter);
-        Assert.True(page.IsClaude);
+        Assert.True(page.NoServices);
+        Assert.Equal(AiService.Claude, host.Replies.Settings.Service);
 
+        page.StartAdding.Execute(null);
         var signingIn = page.SignInOpenRouterAsync();
         Assert.True(page.IsSigningIn);
-        Assert.Contains("Waiting for you", page.OpenRouterStatus);
         var url = Assert.Single(ui.Opened);
         var q = QueryOf(url);
         Assert.StartsWith("https://openrouter.ai/auth?", url);
@@ -199,16 +198,20 @@ public class OpenRouterTests
         await signingIn;
 
         Assert.False(page.IsSigningIn);
-        Assert.True(page.HasOpenRouter);
-        Assert.True(page.IsOpenRouter);
-        Assert.Equal("In use", page.OpenRouterTag);
-        Assert.Equal("anthropic/claude-sonnet-5.5", page.OpenRouterModel?.Id);
-        Assert.Equal("", page.OpenRouterMissing);
-        Assert.Equal("", page.OpenRouterNote);
+        Assert.False(page.IsAdding);
+        var row = Assert.Single(page.Services);
+        Assert.Equal("OpenRouter", row.Label);
+        Assert.True(row.IsDefault);
+        Assert.Equal(AiService.OpenRouter, host.Replies.Settings.Service);
+        Assert.Equal("anthropic/claude-sonnet-5.5", row.Model?.Id);
+        Assert.Equal("AI steps use this", row.Status);
+        Assert.Equal("Added. AI steps use it.", row.Note);
+        Assert.Equal("", page.AddNote);
         Assert.True(Make.HasActivity(host.Activity, "Signed in to OpenRouter."));
 
-        page.SignOutOpenRouter.Execute(null);
-        Assert.False(page.HasOpenRouter);
+        ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));               // yes, remove it
+        row.Remove.Execute(null);
+        Assert.True(page.NoServices);
         Assert.False(host.Replies.HasOpenRouterKey);
     }
 
@@ -218,7 +221,7 @@ public class OpenRouterTests
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         Wire(host);
-        await using var page = new AiAssistantsPage(host);
+        await using var page = new AiServicesPage(host);
         page.AttachUi(new PresentationTests.FakeShell());
 
         var signingIn = page.SignInOpenRouterAsync();
@@ -226,7 +229,7 @@ public class OpenRouterTests
         page.CancelOpenRouter.Execute(null);
         await signingIn;
         Assert.False(page.IsSigningIn);
-        Assert.Equal("Sign-in stopped. Press Sign in with OpenRouter to try again.", page.OpenRouterNote);
+        Assert.Equal("Sign-in stopped. Press Sign in with OpenRouter to try again.", page.AddNote);
         Assert.False(host.Replies.HasOpenRouterKey);
     }
 }

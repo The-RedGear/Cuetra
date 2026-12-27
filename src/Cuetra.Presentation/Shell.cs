@@ -21,6 +21,7 @@ public sealed class AppSession : IAsyncDisposable
         Kick = kick ?? new KickIntegration(host);
         Commands = new ConsoleCommands(host);
         Ai = new AiAssistantsPage(host);
+        AiServices = new AiServicesPage(host);
     }
 
     public ShowHost Host { get; }
@@ -32,6 +33,7 @@ public sealed class AppSession : IAsyncDisposable
     public StreamlabsSettings Streamlabs { get; }
     public ConsoleCommands Commands { get; }
     public AiAssistantsPage Ai { get; }
+    public AiServicesPage AiServices { get; }
     public VisiblePlatforms Platforms { get; } = new();
 
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
@@ -71,6 +73,7 @@ public sealed class AppSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Ai.DisposeAsync().ConfigureAwait(false);
+        await AiServices.DisposeAsync().ConfigureAwait(false);
         await Streamlabs.DisposeAsync().ConfigureAwait(false);
         await Meld.DisposeAsync().ConfigureAwait(false);
         await Obs.DisposeAsync().ConfigureAwait(false);
@@ -228,6 +231,7 @@ public static class Glyphs
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
     public const string Ai = "\uE99A";        // robot
+    public const string AiApps = "\uE703";    // two plugs joining: AI apps connected to Cuetra
     public const string Voice = "\uE8BD";
     public const string Sound = "\uE767";
     // Pages in the menu: each its own picture, so a list of pages reads at a glance.
@@ -332,7 +336,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
         var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { SectionBefore = ServicesTitle };
         var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld);
-        var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
+        var aiServicesNode = new NavNode("AI services", Glyphs.Ai, session.AiServices);
+        var aiNode = new NavNode("AI apps", Glyphs.AiApps, session.Ai);
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui));
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui));
@@ -356,7 +361,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 { SectionBefore = ServicesTitle, SectionText = ServicesText },
             new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
             new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
-            new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
+            new HubItem(Glyphs.Ai, "AI services", "Claude, ChatGPT or OpenRouter: the AI that answers your AI steps.", aiServicesNode, session.AiServices.Summary),
+            new HubItem(Glyphs.AiApps, "AI apps", "Let Claude, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
             new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
             new HubItem(Glyphs.Link, "Webhooks", "Let Stream Deck, scripts, Ko-fi, Patreon, IFTTT or Zapier start your recipes.", webhooksNode),
             new HubItem(Glyphs.Link, "WebSocket server", "A live link for Stream Deck, Touch Portal, scripts and bots: run recipes, hear events.", webSocketNode),
@@ -397,7 +403,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
         connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiServicesNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
@@ -452,6 +458,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
         foreach (var page in new ConnectionsPage[] { session.Obs, session.Streamlabs, session.Meld }) page.AttachUi(ui);
         session.Ai.AttachUi(ui);
+        session.AiServices.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         _apps = new (ConnectionsPage, NavNode)[] { (session.Obs, obsNode), (session.Streamlabs, slobsNode), (session.Meld, meldNode) };
@@ -480,7 +487,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
-            new ConnectionItem(ServicesTitle, Glyphs.Ai, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
+            new ConnectionItem(ServicesTitle, Glyphs.Ai, null, "", session.AiServices.Summary, aiServicesNode, () => session.AiServices.HasServices),
+            new ConnectionItem(ServicesTitle, Glyphs.AiApps, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
             new ConnectionItem(ServicesTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
             new ConnectionItem(ServicesTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
             new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
@@ -492,6 +500,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Host.WebSocket.Changed += () => ui.Post(CheckServices);
         session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
+        session.AiServices.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         CheckServices();
     }
 
@@ -597,7 +606,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             foreach (var link in page.Links.ToList())
                 if (link.Connection.IsOn || link.Profile.AutoConnect)
                     await Try(link.Name, link.Connection, () => link.RestartAsync());
-        if (_s.Ai.IsOn) await Try("AI assistants", _s.Ai.Summary, () => _s.Ai.RestartAsync());
+        if (_s.Ai.IsOn) await Try("AI apps", _s.Ai.Summary, () => _s.Ai.RestartAsync());
         _s.Host.Activity.Info("connections", done.Count == 0 ? "Refresh: nothing is switched on." : "Refreshed " + string.Join(", ", done) + ".");
         return done;
     }

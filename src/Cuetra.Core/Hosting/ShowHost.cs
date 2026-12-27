@@ -32,6 +32,7 @@ public sealed class ShowHost : IAsyncDisposable
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
+        foreach (var (warn, text) in Replies.MoveOldKeys()) { if (warn) Activity.Warn("ai", text); else Activity.Info("ai", text); }
         Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
         Webhooks = new Tools.WebhookInbox(Paths, Secrets, Bus, Activity, time);
         // Tests (no log files) take any free port, so many hosts can run at once.
@@ -377,7 +378,7 @@ public sealed class ShowHost : IAsyncDisposable
             foreach (var r in changed) Store.Save(r);
             var names = string.Join(", ", made.Select(p => p.Name));
             Activity.Info("ai", made.Count > 0
-                ? $"Saved the personality written inside {changed.Count} recipe(s) as: {names}. Find it in Connections > AI assistants. The AI reply step now picks it by name, and works the same."
+                ? $"Saved the personality written inside {changed.Count} recipe(s) as: {names}. Find it in Connections > AI services. The AI reply step now picks it by name, and works the same."
                 : $"{changed.Count} recipe(s) had a personality written inside their AI reply step that matches a saved one. The step now picks it by name, and works the same.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
