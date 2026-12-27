@@ -151,6 +151,9 @@ public sealed class SpeechQueue : IAsyncDisposable
     SpeechPart? _currentPart;
     IPlayback? _playing;
     bool _paused, _pauseAfter;
+    // A Play sound that waits holds the next voice until the sound ends. The voice is still made meanwhile.
+    int _speechHolds;
+    TaskCompletionSource _speechHold = NewGate(open: true);
     // Something was queued since the queue last emptied, for Queue emptied.
     bool _busy;
     // When the current clip started, and how long it has been paused since, for Position.
@@ -413,6 +416,38 @@ public sealed class SpeechQueue : IAsyncDisposable
     }
 
     IPlayback? _now;
+
+    /// <summary>Keeps the next queued voice from playing until the sound a recipe is waiting on ends.</summary>
+    public void HoldSpeechPlayback()
+    {
+        lock (_gate)
+        {
+            if (_speechHolds++ == 0) _speechHold = NewGate(open: false);
+        }
+    }
+
+    /// <summary>Lets a held voice play. The sound it waited for has ended.</summary>
+    public void ReleaseSpeechPlayback()
+    {
+        TaskCompletionSource? open = null;
+        lock (_gate)
+        {
+            if (_speechHolds == 0) return;
+            if (--_speechHolds == 0) open = _speechHold;
+        }
+        open?.TrySetResult();
+    }
+
+    async Task WaitForSpeechPlaybackAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            Task gate;
+            lock (_gate) gate = _speechHolds == 0 ? Task.CompletedTask : _speechHold.Task;
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            lock (_gate) if (_speechHolds == 0) return;
+        }
+    }
 
     /// <summary>Stops the sound a recipe is playing right now. Speech and the queue go on.</summary>
     public void StopSoundNow()
@@ -807,8 +842,15 @@ public sealed class SpeechQueue : IAsyncDisposable
     {
         var pausedNow = false;
         SpeechPart? soundNow = null;
-        lock (_gate) { _current = m; _busy = true; }
         var ct = m.Cancel.Token;
+        try { await WaitForSpeechPlaybackAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            lock (_gate) if (m.Status is not (SpeechStatus.Skipped or SpeechStatus.Cleared)) m.Status = SpeechStatus.Skipped;
+            m.Done.TrySetResult();
+            return;
+        }
+        lock (_gate) { _current = m; _busy = true; }
         try
         {
             var first = true;
