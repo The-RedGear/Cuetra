@@ -1594,12 +1594,15 @@
                     <ComboBox ItemsSource="{Binding SortChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Sort}"
                               Width="170" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Sort by" />
                     <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Order}"
-                              Width="140" MinHeight="32" Margin="0,0,0,6" AutomationProperties.Name="Order" />
+                              Width="140" MinHeight="32" Margin="0,0,10,6" AutomationProperties.Name="Order" />
+                    <Button Content="Export" Command="{Binding ExportList}" MinHeight="32" Margin="0,0,0,6" ToolTip="Save the viewers shown, with every stat, as a spreadsheet (CSV)" />
                 </WrapPanel>
                 <!-- Filters -->
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,6" />
                     <WrapPanel>
+                        <ComboBox ItemsSource="{Binding PeriodChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Period}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Counting" ToolTip="Count everything, or only this stream, today, this week, this month or this year" />
                         <ComboBox ItemsSource="{Binding PlatformChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Platform}"
                                   Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Platform" />
                         <ComboBox ItemsSource="{Binding GroupChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Group}"
@@ -1763,6 +1766,7 @@
                                   Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="When" />
                         <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Order}"
                                   Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Order" />
+                        <Button Content="Export" Command="{Binding ExportHistory}" MinHeight="32" Margin="0,0,0,6" ToolTip="Save the lines shown as a spreadsheet (CSV)" />
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding HistorySummary}" Style="{StaticResource Muted}" Margin="2,8,0,0" TextWrapping="Wrap" />
                     <Border Style="{StaticResource Panel}" Padding="0">

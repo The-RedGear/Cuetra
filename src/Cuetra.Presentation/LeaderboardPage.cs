@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Cuetra.Core.Points;
+using Cuetra.Core.Storage;
 using Cuetra.Core.Viewers;
 
 namespace Cuetra.Presentation;
@@ -94,6 +95,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         _ui = ui;
         OpenProfile = new RelayCommand(p => { if (p is LeaderRow r) Show(r.Board.Key); });
         SortBy = new RelayCommand(p => { if (p is string key) HeaderClicked(key); });
+        ExportList = new RelayCommand(Export);
         Back = new RelayCommand(() => Profile = null);
         s.Host.ViewerHistory.Changed += Later;
         s.Host.Points.Changed += Later;
@@ -116,6 +118,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     public RelayCommand OpenProfile { get; }
     public RelayCommand SortBy { get; }
     public RelayCommand Back { get; }
+    public RelayCommand ExportList { get; }
 
     /// <summary>The open profile, or null for the table.</summary>
     public ViewerProfilePage? Profile
@@ -170,6 +173,12 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     };
     public string Seen { get => _seen; set { if (!_syncing && value is not null && Set(ref _seen, value)) Refresh(); } }
 
+    /// <summary>Which stretch of time the counts cover: all time, this stream, this week...</summary>
+    public IReadOnlyList<Choice> PeriodChoices { get; } = BoardPeriod.Choices.Select(c => new Choice(c.Title, c.Kind)).ToArray();
+    public string Period { get => _period; set { if (!_syncing && value is not null && Set(ref _period, value)) Refresh(); } }
+    string _period = BoardPeriod.All;
+    IReadOnlyList<BoardRow> _shown = Array.Empty<BoardRow>();
+
     /// <summary>Only viewers whose chosen stat is between Min and Max.</summary>
     public ObservableCollection<Choice> StatFilterChoices { get; } = new();
     public string StatFilter { get => _statFilter; set { if (!_syncing && Set(ref _statFilter, value ?? "")) { Raise(nameof(HasStatFilter)); Raise(nameof(MinHint)); Raise(nameof(MaxHint)); Refresh(); } } }
@@ -182,13 +191,13 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     public string Currency { get => _currency ?? ""; set { if (!_syncing && !string.IsNullOrEmpty(value) && _currency != value) { _currency = value; Raise(); Raise(nameof(BalanceTitle)); Refresh(); } } }
     public string BalanceTitle => CurrencyChoices.FirstOrDefault(c => c.Value == _currency)?.Title ?? "Balance";
 
-    public bool HasFilters => _query.Search.Length > 0 || _query.PresentOnly || _query.Platform is not null || _query.Group is not null || _seen != "any" || _statFilter.Length > 0;
+    public bool HasFilters => _query.Search.Length > 0 || _query.PresentOnly || _query.Platform is not null || _query.Group is not null || _seen != "any" || _statFilter.Length > 0 || _period != BoardPeriod.All;
 
     public void ClearFilters()
     {
         _query.Search = ""; _query.PresentOnly = false; _query.Platform = null; _query.Group = null;
-        _seen = "any"; _statFilter = ""; _min = ""; _max = "";
-        foreach (var p in new[] { nameof(Search), nameof(HideNotPresent), nameof(Platform), nameof(Group), nameof(Seen), nameof(StatFilter), nameof(HasStatFilter), nameof(Min), nameof(Max) }) Raise(p);
+        _seen = "any"; _statFilter = ""; _min = ""; _max = ""; _period = BoardPeriod.All;
+        foreach (var p in new[] { nameof(Period), nameof(Search), nameof(HideNotPresent), nameof(Platform), nameof(Group), nameof(Seen), nameof(StatFilter), nameof(HasStatFilter), nameof(Min), nameof(Max) }) Raise(p);
         Refresh();
     }
 
@@ -219,7 +228,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         Sync(SortChoices, _stats.Select(s => new Choice(s.Title, s.Key)).Prepend(new Choice("Name", ViewerBoard.Name)));
         Sync(StatFilterChoices, _stats.Where(s => !s.IsDate).Select(s => new Choice(s.Title, s.Key)).Prepend(new Choice("No stat filter", "")));
 
-        var rows = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now);
+        var rows = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now, new BoardPeriod(_period));
         Sync(PlatformChoices, rows.Select(r => r.Key.Platform).Distinct().OrderBy(p => p).Select(p => new Choice(Format.Platform(p), p)).Prepend(new Choice("All platforms", "")));
         Sync(GroupChoices, host.Groups.All.Select(g => new Choice(g.Name, g.Name)).Prepend(new Choice("Any group", "")));
 
@@ -237,12 +246,16 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         _query.Max = Number(_max, _statFilter);
 
         var shown = ViewerBoard.Apply(rows, _query, _stats);
+        _shown = shown;
         Items.Clear();
         var rank = 0;
         foreach (var r in shown) Items.Add(new LeaderRow(++rank, r, _currency, now));
         var here = rows.Count(r => r.Present);
+        var periodTitle = PeriodChoices.FirstOrDefault(c => c.Value == _period)?.Title.ToLowerInvariant();
         Summary = (shown.Count == rows.Count ? (rows.Count == 1 ? "1 viewer" : $"{rows.Count:N0} viewers") : $"{shown.Count:N0} of {rows.Count:N0} viewers")
-            + (here > 0 ? $", {here:N0} in chat now" : "");
+            + (_period != BoardPeriod.All ? $" active {periodTitle}" : "")
+            + (here > 0 ? $", {here:N0} in chat now" : "")
+            + (_period is not (BoardPeriod.All or BoardPeriod.ThisStream) ? ". Watch time is all time" : "");
         Raise(nameof(Summary)); Raise(nameof(IsEmpty)); Raise(nameof(EmptyText)); Raise(nameof(HasFilters)); Raise(nameof(BalanceTitle));
         Raise(nameof(Sort)); Raise(nameof(Currency)); Raise(nameof(Platform)); Raise(nameof(Group)); Raise(nameof(StatFilter));
     }
@@ -279,9 +292,26 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("Clear the search and filters", ClearFilters, Glyphs.Filter, HasFilters),
+        MenuEntry.Do("Export to a spreadsheet (CSV)", Export, Glyphs.Save, Items.Count > 0),
         MenuEntry.Do("Open the history folder", () => _ui.OpenFolder(Path.Combine(_s.Host.Paths.Root, ViewerHistory.FolderName)), Glyphs.Folder),
         MenuEntry.Do("Refresh", Refresh, Glyphs.Reload),
     };
+
+    /// <summary>The viewers shown, in the order shown, with every stat, to a CSV file for Excel or Google Sheets.</summary>
+    public void Export()
+    {
+        var path = _ui.PickSaveFile("Export the Leaderboard", "Spreadsheet (*.csv)|*.csv", $"Leaderboard {_s.Host.Time.GetLocalNow():yyyy-MM-dd}.csv");
+        if (path is null) return;
+        try
+        {
+            AtomicFile.WriteAllText(path, ViewerBoard.ToCsv(_shown, _stats, _s.Host.ViewerHistory.Zone));
+            _s.Host.Activity.Info("viewers", $"Exported {_shown.Count:N0} viewer(s) to {path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _s.Host.Activity.Error("viewers", $"Could not export the Leaderboard to {path}: {ex.Message}. Pick another folder, or close the file if a spreadsheet has it open.");
+        }
+    }
 
     /// <summary>The profile of the viewer with the most history, on each of its tabs.</summary>
     public IEnumerable<(string Name, Action Show)> AuditViews()
@@ -361,6 +391,7 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         OpenWindow = new RelayCommand(() => _ui.ShowWindow(new ViewerProfilePage(_s, _ui, _key), $"Cuetra: {Name}", 980, 760));
         EditNotes = new RelayCommand(() => _ui.ShowDialog(new ViewerProfileDialog(_s, new ViewerRow(0, Login, _key.Platform, _key.UserId, 0))));
         Reload = new RelayCommand(Load);
+        ExportHistory = new RelayCommand(DoExportHistory);
         Load();
     }
 
@@ -380,6 +411,25 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
     public RelayCommand OpenWindow { get; }
     public RelayCommand EditNotes { get; }
     public RelayCommand Reload { get; }
+    /// <summary>The history lines shown (with the History tab's filters) to a CSV file.</summary>
+    public RelayCommand ExportHistory { get; }
+    IReadOnlyList<ViewerHistoryEntry> _shownHistory = Array.Empty<ViewerHistoryEntry>();
+
+    void DoExportHistory()
+    {
+        var safe = string.Concat((Login.Length > 0 ? Login : "viewer").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var path = _ui.PickSaveFile("Export their history", "Spreadsheet (*.csv)|*.csv", $"{safe} history {_s.Host.Time.GetLocalNow():yyyy-MM-dd}.csv");
+        if (path is null) return;
+        try
+        {
+            AtomicFile.WriteAllText(path, ViewerBoard.HistoryCsv(_shownHistory, _s.Host.ViewerHistory.Zone));
+            _s.Host.Activity.Info("viewers", $"Exported {_shownHistory.Count:N0} history line(s) for {Name} to {path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _s.Host.Activity.Error("viewers", $"Could not export {Name}'s history to {path}: {ex.Message}. Pick another folder, or close the file if a spreadsheet has it open.");
+        }
+    }
 
     public IReadOnlyList<string> Tabs { get; } = new[] { "Stats", "History", "Variables" };
     public string Tab { get => _tab; set { if (value is not null && Set(ref _tab, value)) { Raise(nameof(OnStats)); Raise(nameof(OnHistory)); Raise(nameof(OnVariables)); } } }
@@ -485,6 +535,7 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         };
         _query.To = null;
         var shown = ViewerBoard.Filter(_all, _query);
+        _shownHistory = shown;
         History.Clear();
         foreach (var e in shown) History.Add(new HistoryRow(e));
         HistorySummary = (shown.Count == _all.Count ? $"{_all.Count:N0} lines" : $"{shown.Count:N0} of {_all.Count:N0} lines")

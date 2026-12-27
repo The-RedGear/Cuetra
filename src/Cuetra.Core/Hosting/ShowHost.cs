@@ -94,6 +94,12 @@ public sealed class ShowHost : IAsyncDisposable
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
         Runtime.RecipeMatched += ViewerHistory.OnRecipe;
+        // Once: what Cuetra kept from before viewer history existed (saved chat, the points ledger).
+        ViewerHistory.FillIn(Chat.Lines.Select(l => l.Event ?? (l.Message is { IsSelf: false } m ? new ShowEvent
+        {
+            Id = m.Id, Source = m.Platform, Type = EventTypes.ChatMessage, At = m.At, Actor = m.Author,
+            Channel = m.Channel, Text = m.Text, Simulated = m.Simulated,
+        } : null)).OfType<ShowEvent>().ToList(), Points.LedgerPath);
         Points.Recorded += ViewerHistory.OnPoints;
         Variables.VariableChanged += ViewerHistory.OnVariable;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);

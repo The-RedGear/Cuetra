@@ -33,6 +33,7 @@ public static class ViewerStatsSteps
         {
             new("user", "Viewer", ArgKind.Text, Help: UserHelp),
             new("name", "Count uses of", ArgKind.Text, Help: "Optional: a command, reward or recipe, like !hydrate. %statsCount% is how many times this viewer used it."),
+            new("period", "Counting", ArgKind.Choice, Default: "All time", Choices: BoardPeriod.Choices.Select(c => c.Title).ToArray(), Help: "This stream, today, this week (from Monday), this month or this year count only what happened then. Watch time counts this stream or all time."),
         }),
         new("viewer.top", Area, "Top viewers by a stat", "Ranks viewers by any stat the Leaderboard has. Sets %top% (like 1. alice (120), 2. bob (90)), %topCount%, and %top1User%, %top1Value%, %top2User%... for each place.", new ArgSpec[]
         {
@@ -40,6 +41,7 @@ public static class ViewerStatsSteps
             new("name", "Command, reward or recipe", ArgKind.Text, Help: "For Uses of one command, reward or recipe: its name, like !hydrate or Hydrate."),
             new("count", "How many", ArgKind.Number, Default: "5") { Min = 1, Max = 25 },
             new("present", "Only who is in chat now", ArgKind.Bool, Default: "false"),
+            new("period", "Counting", ArgKind.Choice, Default: "All time", Choices: BoardPeriod.Choices.Select(c => c.Title).ToArray(), Help: "This stream, today, this week (from Monday), this month or this year count only what happened then. Watch time counts this stream or all time."),
             new("into", "Save as", ArgKind.Text, Default: "top", Help: "The variable for the list. The places use the same name, like %top1User%."),
         }),
     };
@@ -77,7 +79,7 @@ public static class ViewerStatsSteps
             var who = GroupSteps.Who(step, ctx, info.Title);
             var key = who.UserId is { Length: > 0 } id ? new ViewerKey(who.Platform, id) : null;
             var now = h.Now;
-            var row = ViewerBoard.Build(h, ctx.Points, watch, groups, now)
+            var row = ViewerBoard.Build(h, ctx.Points, watch, groups, now, Period(step, ctx))
                 .FirstOrDefault(r => key is not null ? r.Key == key : r.Key.Platform == who.Platform && string.Equals(r.Login, who.Login, StringComparison.OrdinalIgnoreCase));
             var s = row?.Stats ?? new ViewerStats();
             var v = ctx.Vars;
@@ -108,7 +110,7 @@ public static class ViewerStatsSteps
             var present = bool.TryParse(ctx.OptionalArg(step, "present"), out var p) && p;
             var into = ctx.OptionalArg(step, "into") is { Length: > 0 } i ? i.Trim().Trim('%') : "top";
 
-            var rows = ViewerBoard.Build(h, ctx.Points, watch, groups, h.Now).Where(r => !present || r.Present);
+            var rows = ViewerBoard.Build(h, ctx.Points, watch, groups, h.Now, Period(step, ctx)).Where(r => !present || r.Present);
             var stats = ViewerBoard.Stats(ctx.Points.Currencies);
             Func<BoardRow, long> value = rank.Key == "uses"
                 ? r => Uses(r.Stats, name)
@@ -124,6 +126,12 @@ public static class ViewerStatsSteps
                 ctx.Vars[$"{into}{n + 1}User"] = top[n].Row.Name;
                 ctx.Vars[$"{into}{n + 1}Value"] = Show(top[n].Value);
             }
+        }
+
+        BoardPeriod Period(Step step, RunContext ctx)
+        {
+            var text = ctx.OptionalArg(step, "period");
+            return BoardPeriod.Parse(text) ?? throw new StepException($"{info.Title}: \"{text}\" is not a time to count. Pick All time, This stream, Today, This week, This month or This year.");
         }
 
         static string Best(Dictionary<string, long> counts) =>

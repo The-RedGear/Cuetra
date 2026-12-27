@@ -23,6 +23,44 @@ public sealed record BoardRow(
 public sealed record BoardStat(string Key, string Title, bool IsDate, Func<BoardRow, long?> Value);
 
 /// <summary>What the Leaderboard shows: search, filters, the stat to sort by and which way.</summary>
+/// <summary>Which stretch of time the Leaderboard and Top viewers count.</summary>
+public readonly record struct BoardPeriod(string Kind)
+{
+    public const string All = "all", ThisStream = "stream", Today = "today", ThisWeek = "week", ThisMonth = "month", ThisYear = "year";
+    public static BoardPeriod AllTime => new(All);
+
+    public static readonly (string Title, string Kind)[] Choices =
+    {
+        ("All time", All), ("This stream", ThisStream), ("Today", Today), ("This week", ThisWeek), ("This month", ThisMonth), ("This year", ThisYear),
+    };
+
+    /// <summary>"This month", "month" or "month" in any case; null when it names none.</summary>
+    public static BoardPeriod? Parse(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return AllTime;
+        foreach (var (title, kind) in Choices)
+            if (t.Equals(title, StringComparison.OrdinalIgnoreCase) || t.Equals(kind, StringComparison.OrdinalIgnoreCase)) return new(kind);
+        return null;
+    }
+
+    /// <summary>The start, in local time for days, weeks (from Monday), months and years. Null for all time.</summary>
+    public DateTimeOffset? Since(DateTimeOffset now, WatchTimeService? watch, TimeZoneInfo? zone = null)
+    {
+        var local = TimeZoneInfo.ConvertTime(now, zone ?? TimeZoneInfo.Local);
+        var day = new DateTimeOffset(local.Date, local.Offset);
+        return Kind switch
+        {
+            ThisStream => watch?.StreamStartedAt ?? day,   // no stream yet: today
+            Today => day,
+            ThisWeek => day.AddDays(-(((int)local.DayOfWeek + 6) % 7)),
+            ThisMonth => day.AddDays(1 - local.Day),
+            ThisYear => day.AddDays(1 - local.DayOfYear),
+            _ => null,
+        };
+    }
+}
+
 public sealed class BoardQuery
 {
     public string Search { get; set; } = "";
@@ -98,8 +136,26 @@ public static class ViewerBoard
 
     /// <summary>Everyone Cuetra knows: anyone with history, watch time or a balance.</summary>
     public static IReadOnlyList<BoardRow> Build(ViewerHistory history, PointsLedger points, WatchTimeService? watch, ViewerGroups? groups, DateTimeOffset now)
+        => Build(history, points, watch, groups, now, BoardPeriod.AllTime);
+
+    /// <summary>
+    /// The same, counting only <paramref name="period"/>: who did something in it, with their counts for it.
+    /// Balances stay current, first and last seen stay all time, and watch time is this stream's for
+    /// This stream and all time otherwise (Cuetra does not keep watch time per week or month).
+    /// </summary>
+    public static IReadOnlyList<BoardRow> Build(ViewerHistory history, PointsLedger points, WatchTimeService? watch, ViewerGroups? groups, DateTimeOffset now, BoardPeriod period)
     {
-        var stats = history.All().ToDictionary(s => s.Key);
+        var all = history.All().ToDictionary(s => s.Key);
+        var since = period.Since(now, watch, history.Zone);
+        var stats = all;
+        if (since is { } from)
+        {
+            stats = history.Since(from).ToDictionary(s => s.Key);
+            foreach (var p in stats.Values)
+                if (all.TryGetValue(p.Key, out var a))
+                    (p.Login, p.Name, p.Roles, p.FirstSeen, p.LastSeen, p.LastChat, p.FollowedAt, p.SubTier) = (a.Login, a.Name, a.Roles, a.FirstSeen, a.LastSeen, a.LastChat, a.FollowedAt, a.SubTier);
+        }
+        var streamWatch = period.Kind == BoardPeriod.ThisStream;
         var logins = new Dictionary<ViewerKey, string>();
         var watched = new Dictionary<ViewerKey, WatchViewer>();
         foreach (var w in watch?.All() ?? Array.Empty<WatchViewer>())
@@ -121,7 +177,9 @@ public static class ViewerBoard
             }
 
         var present = new HashSet<(string, string)>((watch?.PresentList() ?? Array.Empty<(string, string, string)>()).Select(p => (p.Platform, p.Login.ToLowerInvariant())));
-        var keys = stats.Keys.Concat(watched.Keys).Concat(balances.Keys).Distinct();
+        var keys = since is null ? stats.Keys.Concat(watched.Keys).Concat(balances.Keys).Distinct()
+            // A period lists who did something in it, plus anyone in chat now or watching this stream.
+            : stats.Keys.Concat(watched.Where(w => streamWatch && w.Value.StreamSeconds > 0).Select(w => w.Key)).Distinct();
         var rows = new List<BoardRow>();
         foreach (var key in keys)
         {
@@ -133,10 +191,53 @@ public static class ViewerBoard
             if (w?.LastSeen is { } wl && (last is null || wl > last)) last = wl;
             var here = present.Contains((key.Platform, login.ToLowerInvariant())) || s.LastChat is { } lc && now - lc <= PresentAfterChat;
             var actor = new Actor(key.Platform, key.UserId, login, name, s.Roles);
-            rows.Add(new BoardRow(key, login, name, s, balances.GetValueOrDefault(key) ?? new Dictionary<string, long>(), w?.TotalSeconds ?? 0, last, here,
+            rows.Add(new BoardRow(key, login, name, s, balances.GetValueOrDefault(key) ?? new Dictionary<string, long>(), (streamWatch ? w?.StreamSeconds : w?.TotalSeconds) ?? 0, last, here,
                 groups?.GroupsOf(actor) ?? Array.Empty<string>()));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// The rows as a spreadsheet (CSV, opens in Excel or Google Sheets): name, login, platform, every stat,
+    /// then groups. Dates are written as yyyy-MM-dd HH:mm in the streamer's time zone, watch time in hours.
+    /// </summary>
+    public static string ToCsv(IEnumerable<BoardRow> rows, IReadOnlyList<BoardStat> stats, TimeZoneInfo zone)
+    {
+        var sb = new System.Text.StringBuilder();
+        Line(sb, new[] { "Name", "Login", "Platform", "User id", "In chat now" }.Concat(stats.Select(s => s.Key == "watch" ? "Watch time (hours)" : s.Title)).Append("Groups"));
+        foreach (var r in rows)
+            Line(sb, new[] { r.Name, r.Login, r.Key.Platform, r.Key.UserId, r.Present ? "yes" : "no" }
+                .Concat(stats.Select(s => Cell(s, s.Value(r), zone))).Append(string.Join("; ", r.Groups)));
+        return sb.ToString();
+    }
+
+    /// <summary>One viewer's history as a spreadsheet: when, what, details, amount, platform.</summary>
+    public static string HistoryCsv(IEnumerable<ViewerHistoryEntry> entries, TimeZoneInfo zone)
+    {
+        var sb = new System.Text.StringBuilder();
+        Line(sb, new[] { "When", "What", "Text", "Amount", "Detail", "Platform", "Simulated" });
+        foreach (var e in entries)
+            Line(sb, new[] { When(e.At, zone), HistoryKinds.Title(e.Kind), e.Text, e.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                e.Detail ?? "", e.Platform, e.Simulated ? "yes" : "" });
+        return sb.ToString();
+    }
+
+    static string Cell(BoardStat s, long? v, TimeZoneInfo zone) => v is not { } n ? ""
+        : s.IsDate ? When(new DateTimeOffset(n, TimeSpan.Zero), zone)
+        : s.Key == "watch" ? (n / 3600.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+        : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    static string When(DateTimeOffset at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(at, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    static void Line(System.Text.StringBuilder sb, IEnumerable<string> cells)
+    {
+        // Quote every cell, and keep a leading = + - @ from being read as a formula by a spreadsheet.
+        sb.AppendLine(string.Join(",", cells.Select(c =>
+        {
+            var t = c ?? "";
+            if (t.Length > 0 && "=+-@".Contains(t[0]) && !double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)) t = "'" + t;
+            return "\"" + t.Replace("\"", "\"\"") + "\"";
+        })));
     }
 
     /// <summary>Search, filter and sort. Ties sort by name. Viewers with no value for a date sort last either way.</summary>

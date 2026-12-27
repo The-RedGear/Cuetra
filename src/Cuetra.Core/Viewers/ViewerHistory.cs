@@ -121,6 +121,8 @@ public sealed class ViewerHistory : IDisposable
     {
         public int Version { get; set; } = 1;
         public long ThroughSeq { get; set; }
+        /// <summary>The one-time fill-in from the points ledger and saved chat has run.</summary>
+        public bool Filled { get; set; }
         public List<ViewerStats> Viewers { get; set; } = new();
     }
 
@@ -140,6 +142,9 @@ public sealed class ViewerHistory : IDisposable
     int _unsaved;
     DateTimeOffset _savedAt;
     bool _disposed;
+    bool _filled;
+    /// <summary>Filling in: write and save once at the end, not per line.</summary>
+    bool _bulk;
 
     public ViewerHistory(string userDataRoot, EventBus? bus, ActivityLog activity, TimeProvider? time = null,
         int maxPerViewer = DefaultMaxPerViewer, int maxLines = DefaultMaxLines)
@@ -192,6 +197,9 @@ public sealed class ViewerHistory : IDisposable
         lock (_gate) return _entries.TryGetValue(key, out var list) ? list.ToList() : Array.Empty<ViewerHistoryEntry>();
     }
 
+    /// <summary>The streamer's time zone, for today, this week and this month.</summary>
+    public TimeZoneInfo Zone => _time.LocalTimeZone;
+
     /// <summary>Lines in history.jsonl right now.</summary>
     public long FileLines { get { lock (_gate) return _lines; } }
 
@@ -214,7 +222,7 @@ public sealed class ViewerHistory : IDisposable
             try
             {
                 _writer.WriteLine(JsonSerializer.Serialize(entry, Json.Compact));
-                _writer.Flush();
+                if (!_bulk) _writer.Flush();
                 _lines++;
             }
             catch (Exception ex)
@@ -227,7 +235,7 @@ public sealed class ViewerHistory : IDisposable
             if (kind == HistoryKinds.Chat && roles is not null) _stats[entry.Viewer].Roles = roles.ToList();
             Keep(entry);
             _unsaved++;
-            if (_unsaved >= SaveEvery || _time.GetUtcNow() - _savedAt >= SaveAfter) SaveLocked();
+            if (!_bulk && (_unsaved >= SaveEvery || _time.GetUtcNow() - _savedAt >= SaveAfter)) SaveLocked();
             if (_lines > _maxLines) CompactLocked();
         }
         try { Changed?.Invoke(); } catch { }
@@ -313,12 +321,94 @@ public sealed class ViewerHistory : IDisposable
         Record(v.Platform, v.UserId, v.Login ?? "", null, HistoryKinds.Variable, text, 0, c.Name);
     }
 
+    /// <summary>
+    /// Once, the first time viewer history runs: adds what Cuetra already kept from before, the saved chat
+    /// (messages and events) and every points change in the ledger. Only what is older than the first line
+    /// recorded live is added, so nothing counts twice. Returns how many lines were added.
+    /// </summary>
+    public int FillIn(IEnumerable<ShowEvent> savedChat, string? ledgerPath)
+    {
+        DateTimeOffset? before;
+        lock (_gate)
+        {
+            if (_filled || _disposed) return 0;
+            before = _entries.Values.SelectMany(l => l).Select(e => (DateTimeOffset?)e.At).Min();
+        }
+        var items = new List<(DateTimeOffset At, Action Add)>();
+        foreach (var ev in savedChat.Where(e => !e.Simulated && e.Actor is not null))
+            items.Add((ev.At, () => OnEventAsync(ev, CancellationToken.None)));
+        var badLines = 0;
+        if (ledgerPath is not null && File.Exists(ledgerPath))
+        {
+            try
+            {
+                // The ledger stays open for writing while Cuetra runs, so share it.
+                using var fs = new FileStream(ledgerPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs);
+                while (sr.ReadLine() is { } line)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    LedgerEntry? e;
+                    try { e = JsonSerializer.Deserialize<LedgerEntry>(line, Json.Compact); }
+                    catch (JsonException) { badLines++; continue; }
+                    if (e is null || string.IsNullOrEmpty(e.UserId)) continue;
+                    items.Add((e.At, () => OnPoints(e)));
+                }
+            }
+            catch (IOException ex)
+            {
+                _activity.Warn("viewers", $"Could not read the points ledger ({ledgerPath}) to fill in viewer history: {ex.Message}. Points from before are left out.");
+            }
+        }
+        var start = FileLines;
+        lock (_gate) _bulk = true;
+        try
+        {
+            foreach (var (at, add) in items.Where(i => before is null || i.At < before).OrderBy(i => i.At))
+                add();
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _bulk = false;
+                try { _writer.Flush(); } catch (IOException ex) { _activity.Error("viewers", $"Could not finish filling in viewer history ({_historyPath}): {ex.Message}."); }
+                _filled = true;
+                SaveLocked();
+            }
+        }
+        var added = (int)(FileLines - start);
+        if (added > 0)
+            _activity.Info("viewers", $"Filled in viewer history with {added} line(s) from your saved chat and points ledger. Recipe runs and commands from before were not kept, so they start counting now.");
+        if (badLines > 0)
+            _activity.Warn("viewers", $"Skipped {badLines} unreadable line(s) in {ledgerPath} while filling in viewer history.");
+        return added;
+    }
+
     // ------------------------------------------------------------------ totals
 
-    void Apply(ViewerHistoryEntry e, string? name)
+    /// <summary>
+    /// Totals counted only from <paramref name="from"/> on (this stream, this week): rebuilt from the
+    /// lines kept in memory, the newest <see cref="MaxPerViewer"/> per viewer. Names come from the all-time totals.
+    /// </summary>
+    public IReadOnlyList<ViewerStats> Since(DateTimeOffset from)
     {
-        if (!_stats.TryGetValue(e.Viewer, out var s))
-            _stats[e.Viewer] = s = new ViewerStats { Platform = e.Platform, UserId = e.UserId };
+        lock (_gate)
+        {
+            var into = new Dictionary<ViewerKey, ViewerStats>();
+            foreach (var (key, list) in _entries)
+                foreach (var e in list)
+                    if (e.At >= from) Apply(e, _stats.TryGetValue(key, out var all) ? all.Name : null, into);
+            return into.Values.Select(v => v.Copy()).ToList();
+        }
+    }
+
+    void Apply(ViewerHistoryEntry e, string? name) => Apply(e, name, _stats);
+
+    void Apply(ViewerHistoryEntry e, string? name, Dictionary<ViewerKey, ViewerStats> into)
+    {
+        if (!into.TryGetValue(e.Viewer, out var s))
+            into[e.Viewer] = s = new ViewerStats { Platform = e.Platform, UserId = e.UserId };
         if (e.Login.Length > 0) s.Login = e.Login;
         if (!string.IsNullOrWhiteSpace(name)) s.Name = name;
         else if (s.Name.Length == 0) s.Name = s.Login;
@@ -406,6 +496,7 @@ public sealed class ViewerHistory : IDisposable
                     _stats[s.Key] = s;
                 }
                 through = shape.ThroughSeq;
+                _filled = shape.Filled;
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException)
             {
@@ -448,7 +539,7 @@ public sealed class ViewerHistory : IDisposable
     {
         try
         {
-            AtomicFile.WriteJson(_statsPath, new FileShape { ThroughSeq = _seq, Viewers = _stats.Values.OrderBy(s => s.Platform).ThenBy(s => s.UserId, StringComparer.Ordinal).ToList() });
+            AtomicFile.WriteJson(_statsPath, new FileShape { ThroughSeq = _seq, Filled = _filled, Viewers = _stats.Values.OrderBy(s => s.Platform).ThenBy(s => s.UserId, StringComparer.Ordinal).ToList() });
             _unsaved = 0;
             _savedAt = _time.GetUtcNow();
         }

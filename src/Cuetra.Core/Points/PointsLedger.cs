@@ -46,6 +46,8 @@ public sealed class PointsLedger : IDisposable
     readonly Dictionary<string, Currency> _currencies = new(StringComparer.OrdinalIgnoreCase);
     readonly string _currenciesPath;
     readonly string _ledgerPath;
+    /// <summary>Currencies/ledger.jsonl: every points change, oldest first.</summary>
+    public string LedgerPath => _ledgerPath;
     readonly FileStream _ledgerStream;
     readonly StreamWriter _ledgerWriter;
     readonly ActivityLog _activity;

@@ -333,4 +333,105 @@ public class ViewerHistoryTests
         await Until(() => Sent().Count >= 4, host);
         Assert.Equal("nobody: 0 messages, 0 bits, hydrated 0, top , found false", Sent()[3]);
     }
+
+    [Fact]
+    public async Task Upgrading_fills_in_history_once_from_saved_chat_and_the_points_ledger()
+    {
+        using var d = new TempUserData();
+        await using (var before = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            await before.Chat.IngestAsync(Make.Chat("ava", "hello from last week"));
+            await before.Chat.IngestAsync(Make.Chat("ava", "second line"));
+            before.Points.Add(new ViewerKey("twitch", "id-bo"), "cogCoins", 40, "test", "bo");
+        }
+        // As if this were the version before viewer history: only chat and the ledger are on disk.
+        Directory.Delete(Path.Combine(d.Paths.Root, ViewerHistory.FolderName), recursive: true);
+
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            var ava = host.ViewerHistory.Find(new ViewerKey("twitch", "id-ava"));
+            Assert.Equal(2, ava?.Messages);
+            Assert.Equal(40, host.ViewerHistory.Find(new ViewerKey("twitch", "id-bo"))?.PointsEarned.GetValueOrDefault("cogCoins"));
+            Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Filled in viewer history with"));
+        }
+        // Never twice: the next start adds nothing.
+        await using (var again = new ShowHost(d.Paths, writeLogFiles: false))
+            Assert.Equal(2, again.ViewerHistory.Find(new ViewerKey("twitch", "id-ava"))?.Messages);
+    }
+
+    [Fact]
+    public void This_week_and_this_month_count_only_what_happened_then()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        var time = new ManualTime();   // 1 Jan 2026, a Thursday
+        using var points = new PointsLedger(d.Paths.Currencies, log);
+        using var h = new ViewerHistory(d.Paths.Root, null, log, time);
+        h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "old", 1, at: time.GetUtcNow().AddDays(-40));
+        h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "this week", 2);
+        h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Chat, "last month", 1, at: time.GetUtcNow().AddDays(-20));
+        var utc = TimeZoneInfo.Utc;
+
+        var all = ViewerBoard.Build(h, points, null, null, time.GetUtcNow(), BoardPeriod.AllTime);
+        Assert.Equal(2, all.Single(r => r.Login == "ava").Stats.Messages);
+        Assert.Equal(2, all.Count);
+
+        var week = ViewerBoard.Build(h, points, null, null, time.GetUtcNow(), new BoardPeriod(BoardPeriod.ThisWeek));
+        var only = Assert.Single(week);
+        Assert.Equal("ava", only.Login);
+        Assert.Equal(1, only.Stats.Messages);
+        Assert.Equal(time.GetUtcNow().AddDays(-40), only.Stats.FirstSeen);   // first seen stays all time
+
+        Assert.Equal(new DateTimeOffset(2025, 12, 29, 0, 0, 0, TimeSpan.Zero), new BoardPeriod(BoardPeriod.ThisWeek).Since(time.GetUtcNow(), null, utc));
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new BoardPeriod(BoardPeriod.ThisMonth).Since(time.GetUtcNow(), null, utc));
+        Assert.Null(BoardPeriod.Parse("next century"));
+        Assert.Equal(BoardPeriod.ThisMonth, BoardPeriod.Parse("this MONTH")?.Kind);
+    }
+
+    [Fact]
+    public void Exports_the_leaderboard_and_a_history_as_spreadsheets()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        var time = new ManualTime();
+        using var points = new PointsLedger(d.Paths.Currencies, log);
+        using var h = new ViewerHistory(d.Paths.Root, null, log, time);
+        h.Record("twitch", "id-ava", "ava", "Ava \"the great\"", HistoryKinds.Chat, "=SUM(A1) hi, there", 3);
+        var stats = ViewerBoard.Stats(points.Currencies);
+        var rows = ViewerBoard.Build(h, points, null, null, time.GetUtcNow());
+
+        var csv = ViewerBoard.ToCsv(rows, stats, TimeZoneInfo.Utc).Split(Environment.NewLine);
+        Assert.StartsWith("\"Name\",\"Login\",\"Platform\"", csv[0]);
+        Assert.Contains("\"Watch time (hours)\"", csv[0]);
+        Assert.StartsWith("\"Ava \"\"the great\"\"\",\"ava\",\"twitch\",\"id-ava\",\"yes\"", csv[1]);
+        Assert.Contains("\"2026-01-01 00:00\"", csv[1]);
+
+        var hist = ViewerBoard.HistoryCsv(h.Entries(new ViewerKey("twitch", "id-ava")), TimeZoneInfo.Utc).Split(Environment.NewLine);
+        Assert.Equal("\"When\",\"What\",\"Text\",\"Amount\",\"Detail\",\"Platform\",\"Simulated\"", hist[0]);
+        // A line that starts like a formula is kept as text, so a spreadsheet never runs it.
+        Assert.Equal("\"2026-01-01 00:00\",\"Chat\",\"'=SUM(A1) hi, there\",\"3\",\"\",\"twitch\",\"\"", hist[1]);
+    }
+
+    [Fact]
+    public async Task Top_viewers_can_count_only_this_stream()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var twitch = new FakeConnection();
+        host.Chat.Register(twitch);
+        host.Store.Save(Make.Command("streamtop", "!streamtop",
+            Make.Step("viewer.top", ("stat", "Messages"), ("period", "Today")),
+            Make.Step("chat.send", ("text", "%top%"))));
+        host.Store.Save(Make.Command("badtop", "!badtop", Make.Step("viewer.top", ("stat", "Messages"), ("period", "Next week"))));
+        host.ReloadRecipes();
+        host.ViewerHistory.Record("twitch", "id-old", "old", "Old", HistoryKinds.Chat, "long ago", 1, at: DateTimeOffset.UtcNow.AddDays(-3));
+        host.ViewerHistory.Record("twitch", "id-new", "new", "New", HistoryKinds.Chat, "today", 1);
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!streamtop"));
+        await Until(() => { lock (twitch.Sent) return twitch.Sent.Count >= 1; }, host);
+        lock (twitch.Sent) Assert.Equal("1. Cy (1), 2. New (1)", twitch.Sent[0].Text);
+
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!badtop"));
+        await Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("is not a time to count")), host);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("\"Next week\" is not a time to count"));
+    }
 }
