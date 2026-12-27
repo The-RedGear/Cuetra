@@ -8,7 +8,7 @@ namespace Cuetra.Desktop.Views;
 /// Walking up from what a click landed on. A click on text inside a TextBlock lands on a Run, which is
 /// not a Visual: VisualTreeHelper throws on it, so text goes up through its logical parent instead.
 /// </summary>
-static class Tree
+static class UiTree
 {
     public static DependencyObject? Parent(DependencyObject d) =>
         d is Visual or Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
