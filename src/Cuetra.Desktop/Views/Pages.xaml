@@ -5808,7 +5808,7 @@
                         Visibility="{Binding IsSigningIn, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
                         <TextBlock Text="Finish signing in on Google's page in your browser" Style="{StaticResource RowTitle}" FontSize="15" />
-                        <TextBlock Text="Pick the account your channel is on and allow Cuetra. The browser comes back here by itself. If Google warns the app is unverified, that is your own app: press Continue." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                        <TextBlock Text="{Binding SignInHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Open in browser again" Command="{Binding OpenLink}" Margin="0,0,8,0" />
                             <Button Content="Copy link" Command="{Binding CopyLink}" Margin="0,0,8,0" />
@@ -5853,40 +5853,6 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Your Google app -->
-                <TextBlock Text="Your Google app" Style="{StaticResource SectionTitle}" />
-                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                           Text="YouTube gives every Google app its own daily limit, so Cuetra uses yours. Set it up once, free: in the Google Cloud Console make a project, turn on YouTube Data API v3, set up the OAuth consent screen (External, add yourself as a test user), then Credentials > Create credentials > OAuth client ID > Desktop app. Paste its Client ID and client secret here." />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Open Google Cloud Console" Command="{Binding OpenConsole}" VerticalAlignment="Center" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Google Cloud Console" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Opens the YouTube Data API v3 page, where you turn it on for your project." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="320" Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}"
-                                 VerticalAlignment="Center" AutomationProperties.Name="Client ID" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Client ID" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Ends in .apps.googleusercontent.com. Not a secret." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <PasswordBox DockPanel.Dock="Right" Width="320" views:SecretInput.Enabled="True" VerticalAlignment="Center" AutomationProperties.Name="Client secret" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Client secret" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding SecretHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Button Content="Save Google app" Command="{Binding SaveApp}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-
                 <!-- Settings -->
                 <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource SettingRow}">
@@ -5915,6 +5881,44 @@
                     <Button Content="Google account permissions" Command="{Binding OpenPermissions}" Style="{StaticResource FlatButton}"
                             ToolTip="Where to take away Cuetra's access to your Google account completely" />
                 </StackPanel>
+                <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleAdvanced}" HorizontalAlignment="Left" Height="34" Margin="-8,10,0,6">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,8,0" />
+                        <TextBlock Text="Advanced" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Visibility="{Binding ShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Open Google Cloud Console" Command="{Binding OpenConsole}" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Use your own Google app" Style="{StaticResource RowTitle}" />
+                                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                                           Text="Leave empty to use Cuetra's app. Your own app gets its own daily limit from Google. Make one in the Google Cloud Console: turn on YouTube Data API v3, set up the consent screen, then make an OAuth client ID of type Desktop app." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <TextBox DockPanel.Dock="Right" Width="320" Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}"
+                                     VerticalAlignment="Center" AutomationProperties.Name="Client ID" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Client ID" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Ends in .apps.googleusercontent.com." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <PasswordBox DockPanel.Dock="Right" Width="320" views:SecretInput.Enabled="True" VerticalAlignment="Center" AutomationProperties.Name="Client secret" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Client secret" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding SecretHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Button Content="Save Google app" Command="{Binding SaveApp}" HorizontalAlignment="Right" Margin="0,4,0,0" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -5929,7 +5933,7 @@
                         Visibility="{Binding IsSigningIn, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
                         <TextBlock Text="Finish signing in on Kick's page in your browser" Style="{StaticResource RowTitle}" FontSize="15" />
-                        <TextBlock Text="Sign in to Kick if it asks and allow your app. The browser comes back here by itself." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                        <TextBlock Text="{Binding SignInHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,12" />
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Open in browser again" Command="{Binding OpenLink}" Margin="0,0,8,0" />
                             <Button Content="Copy link" Command="{Binding CopyLink}" Margin="0,0,8,0" />
@@ -5989,51 +5993,6 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,8"
-                           Text="Kick lets programs send chat only through an app you make yourself, free: in Kick's developer settings press Create app, give it any name, paste the redirect URL below, and tick every permission for user and channel information, chat and moderation. Then paste its Client ID and client secret here." />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Open Kick developer settings" Command="{Binding OpenDeveloper}" VerticalAlignment="Center" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Kick developer settings" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Opens kick.com, Settings, Developer, where you make the app." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox Width="250" Text="{Binding RedirectUri, Mode=OneWay}" IsReadOnly="True" VerticalAlignment="Center" Margin="0,0,8,0"
-                                     AutomationProperties.Name="Redirect URL" />
-                            <Button Content="Copy" Command="{Binding CopyRedirect}" />
-                        </StackPanel>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Redirect URL" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Paste this into your Kick app exactly as it is." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="320" Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}"
-                                 VerticalAlignment="Center" AutomationProperties.Name="Client ID" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Client ID" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="From your Kick app. Not a secret." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <PasswordBox DockPanel.Dock="Right" Width="320" views:SecretInput.Enabled="True" VerticalAlignment="Center" AutomationProperties.Name="Client secret" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Client secret" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding SecretHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Button Content="Save Kick app" Command="{Binding SaveApp}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-
                 <!-- Settings -->
                 <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource SettingRow}">
@@ -6058,6 +6017,57 @@
                 <Button Content="Save settings" Command="{Binding SaveSettings}" HorizontalAlignment="Left" Margin="0,4,0,0" />
                 <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,14,0,0"
                            Text="Cuetra reads Kick chat the same way kick.com's own page does. Kick does not document that part and can change it. If it does, the status above says so, and Cuetra keeps trying." />
+                <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleAdvanced}" HorizontalAlignment="Left" Height="34" Margin="-8,10,0,6">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,8,0" />
+                        <TextBlock Text="Advanced" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Visibility="{Binding ShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Open Kick developer settings" Command="{Binding OpenDeveloper}" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Use your own Kick app" Style="{StaticResource RowTitle}" />
+                                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                                           Text="Leave empty to use Cuetra's app. To use yours, press Create app in Kick's developer settings, paste the redirect URL below, and tick the user, channel, chat and moderation permissions." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox Width="250" Text="{Binding RedirectUri, Mode=OneWay}" IsReadOnly="True" VerticalAlignment="Center" Margin="0,0,8,0"
+                                         AutomationProperties.Name="Redirect URL" />
+                                <Button Content="Copy" Command="{Binding CopyRedirect}" />
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Redirect URL" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Paste this into your Kick app exactly as it is." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <TextBox DockPanel.Dock="Right" Width="320" Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}"
+                                     VerticalAlignment="Center" AutomationProperties.Name="Client ID" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Client ID" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="From your Kick app." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <PasswordBox DockPanel.Dock="Right" Width="320" views:SecretInput.Enabled="True" VerticalAlignment="Center" AutomationProperties.Name="Client secret" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Client secret" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding SecretHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Button Content="Save Kick app" Command="{Binding SaveApp}" HorizontalAlignment="Right" Margin="0,4,0,0" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

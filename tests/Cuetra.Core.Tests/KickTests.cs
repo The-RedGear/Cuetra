@@ -1,3 +1,4 @@
+using Cuetra.Core.Net;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -27,6 +28,8 @@ public class KickTests : IAsyncLifetime
         public string ValidToken = "token-1";
         public int Renewals, FeedAsks;
         public Dictionary<string, string>? LastTokenForm;
+        /// <summary>The client secret the app on file has: Kick refuses any other.</summary>
+        public string Secret = "shh";
         public readonly ConcurrentQueue<JsonNode> Sent = new();
         public readonly ConcurrentQueue<string> Calls = new();
         public Func<string, string>? OnSend;   // text -> message id, and the feed echoes it
@@ -57,7 +60,7 @@ public class KickTests : IAsyncLifetime
                 {
                     var form = body.Split('&').Select(p => p.Split('=')).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
                     LastTokenForm = form;
-                    if (form["grant_type"] == "authorization_code" && form["code"] == "good-code" && form["client_secret"] == "shh")
+                    if (form["grant_type"] == "authorization_code" && form["code"] == "good-code" && form["client_secret"] == Secret)
                         return Json(200, new { access_token = ValidToken, refresh_token = "refresh-1", expires_in = 3600 });
                     if (form["grant_type"] == "refresh_token" && form["refresh_token"] == "refresh-1")
                     {
@@ -214,6 +217,7 @@ public class KickTests : IAsyncLifetime
         kick.Chat.FeedAddress = f => new Uri($"ws://127.0.0.1:{_feed.Port}/app/{f.Key}?protocol=7");
         kick.Chat.Backoff = _ => TimeSpan.FromMilliseconds(30);
         kick.Auth.Port = 0;
+        kick.BuiltInApp = null;   // each test picks the app it signs in with
         return kick;
     }
 
@@ -415,5 +419,84 @@ public class KickTests : IAsyncLifetime
         _kick.SignOut();
         await Until(() => _kick.Chat.Status.State == ConnectionState.ReadOnly);
         Assert.Null(_kick.Auth.LoadAccount());   // signed out: nothing left in SecretStore
+    }
+
+    async Task<KickSignIn> BrowserSignInAsync()
+    {
+        var signIn = _kick.BeginSignIn();
+        var state = Uri.UnescapeDataString(signIn.Url.Split("state=")[1].Split('&')[0]);
+        var done = _kick.CompleteSignInAsync(signIn);
+        using (var browser = new HttpClient()) await browser.GetStringAsync($"{signIn.RedirectUri}?code=good-code&state={state}");
+        await done;
+        return signIn;
+    }
+
+    [Fact]
+    public async Task Sign_in_needs_no_app_of_your_own_when_Cuetra_has_one_built_in()
+    {
+        // No built-in app and none of your own: says so plainly instead of pretending.
+        Assert.Contains("not set up in this build", Assert.Throws<KickException>(() => _kick.BeginSignIn()).Message);
+        Assert.False(_kick.HasApp);
+
+        _kick.BuiltInApp = new OAuthApp("cuetra-kick", "built-in-secret", true);
+        _web.Secret = "built-in-secret";
+        Assert.True(_kick.HasApp);
+        var signIn = await BrowserSignInAsync();
+        Assert.StartsWith("https://id.test/oauth/authorize?client_id=cuetra-kick&", signIn.Url);
+        Assert.Contains("code_challenge_method=S256", signIn.Url);
+        Assert.Equal(("cuetra-kick", "built-in-secret"), (_web.LastTokenForm!["client_id"], _web.LastTokenForm["client_secret"]));
+        Assert.Equal("GearStream", _kick.Account!.Name);
+        Assert.Equal("cuetra-kick", _kick.Account.ClientId);
+        Assert.DoesNotContain("built-in-secret", File.Exists(Path.Combine(_host.Paths.Connections, "kick.json")) ? File.ReadAllText(Path.Combine(_host.Paths.Connections, "kick.json")) : "");
+
+        // A renewal goes through the same built-in app, also after a restart.
+        var account = _kick.Auth.LoadAccount()!;
+        account.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        _kick.Auth.SaveAccount(account);
+        await using var again = Make();
+        again.BuiltInApp = _kick.BuiltInApp;
+        var (ok, log) = await RunWith(again, "kick.title", new() { ["title"] = "New title" });
+        Assert.True(ok, log);
+        Assert.Equal(("refresh_token", "cuetra-kick", "built-in-secret"), (_web.LastTokenForm!["grant_type"], _web.LastTokenForm["client_id"], _web.LastTokenForm["client_secret"]));
+    }
+
+    async Task<(bool Ok, string Log)> RunWith(KickIntegration kick, string kind, Dictionary<string, string> args)
+    {
+        var step = new Step { Kind = kind };
+        foreach (var (k, v) in args) step.Args[k] = v;
+        _host.Runtime.Load([new Recipe { Id = "kick-step", Name = "Kick step", Steps = [step] }]);
+        var result = await _host.Runtime.RunAsync("kick-step");
+        return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    [Fact]
+    public async Task Your_own_app_under_Advanced_wins_and_a_sign_in_from_another_app_asks_to_sign_in_again()
+    {
+        _kick.BuiltInApp = new OAuthApp("cuetra-kick", "built-in-secret", true);
+        _web.Secret = "built-in-secret";
+        await BrowserSignInAsync();
+
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream", ClientId = "my-kick-app" });
+        Assert.Contains("client secret under Advanced", Assert.Throws<KickException>(() => _kick.BeginSignIn()).Message);   // Kick needs the secret too
+        _kick.Auth.ClientSecret = "mine";
+        Assert.StartsWith("https://id.test/oauth/authorize?client_id=my-kick-app&", _kick.BeginSignIn().Url);
+
+        // The saved sign-in came from Cuetra's app, which is no longer the one set: renewing says to sign in again.
+        var account = _kick.Auth.LoadAccount()!;
+        account.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        _kick.Auth.SaveAccount(account);
+        await using var again = Make();
+        again.BuiltInApp = null;
+        var (ok, log) = await RunWith(again, "kick.title", new() { ["title"] = "New title" });
+        Assert.False(ok);
+        Assert.Contains("different app than the one set now", log);
+    }
+
+    [Fact]
+    public void The_built_in_Kick_app_is_complete_when_it_is_set()
+    {
+        if (KickApp.ClientId.Length == 0) { Assert.Null(KickApp.BuiltIn); return; }
+        Assert.NotEmpty(KickApp.ClientSecret);   // Kick signs in only with both
+        Assert.True(KickApp.BuiltIn!.BuiltIn);
     }
 }
