@@ -44,11 +44,13 @@ public sealed record SpeechScreen(string? SkipRule, IReadOnlyList<SpeechPiece> P
 /// <summary>One voice's stretch of a message.</summary>
 public sealed class SpeechPart
 {
-    internal SpeechPart(VoiceAlias voice, string text, string why, bool bleep = false, VoiceSound? sound = null) { Voice = voice; Text = text; Why = why; IsBleep = bleep; Sound = sound; }
+    internal SpeechPart(VoiceAlias voice, string text, string why, bool bleep = false, VoiceSound? sound = null) { Voice = voice; Text = text; Said = text; Why = why; IsBleep = bleep; Sound = sound; }
     public VoiceAlias Voice { get; }
     /// <summary>A sound effect that plays here: from a [sound] tag, or in place of words the spam filter took out.</summary>
     public VoiceSound? Sound { get; }
     public string Text { get; }
+    /// <summary>What the voice is given to say: Text with the rules on Voice > Pronunciation applied.</summary>
+    public string Said { get; internal set; }
     /// <summary>A bleep tone in place of words the spam filter took out.</summary>
     public bool IsBleep { get; }
     /// <summary>Why this voice, like "the [Plankton] tag" or "the default voice".</summary>
@@ -241,6 +243,9 @@ public sealed class SpeechQueue : IAsyncDisposable
                 parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep, piece.Bleep && piece.Sound is { } censor ? _voices.FindSound(censor) : null));
         }
         if (skippedBy is null && parts.Count == 0) skippedBy = "the spam filter";
+        var rules = _voices.Pronunciations;
+        if (rules.Count > 0)
+            foreach (var p in parts.Where(p => p.Sound is null && !p.IsBleep)) p.Said = Pronouncer.Apply(p.Text, p.Voice, rules, _random);
         // What shows in captions and the queue is what is said, never the words taken out.
         if (screened) text = string.Join(" ", parts.Select(p => p.Text));
         return (text, parts, skippedBy);
@@ -349,8 +354,8 @@ public sealed class SpeechQueue : IAsyncDisposable
             else
             {
                 var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
-                var audio = await engine.SynthesizeAsync(part.Text, part.Voice, ct).ConfigureAwait(false);
-                clips.Add(audio.To(audio.SampleRate, audio.Channels).WithVolume(part.Voice.Volume));
+                var audio = await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false);
+                clips.Add(Ready(audio, part.Voice).WithVolume(part.Voice.Volume));
             }
         }
         return SpeechAudio.Join(clips);
@@ -447,9 +452,10 @@ public sealed class SpeechQueue : IAsyncDisposable
     {
         var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
         var engine = Engine(voice.Engine) ?? throw new InvalidOperationException(NoEngine(voice.Engine));
-        var audio = await engine.SynthesizeAsync(Readable(text), voice, ct).ConfigureAwait(false);
+        var said = Pronouncer.Apply(Readable(text), voice, _voices.Pronunciations, _random);
+        var audio = Ready(await engine.SynthesizeAsync(said, voice, ct).ConfigureAwait(false), voice);
         var settings = _voices.Settings;
-        using var playback = output.Play(audio, settings.PreviewDevice, Math.Clamp(voice.Volume * settings.Volume / 100, 0, 100));
+        using var playback = output.Play(audio, settings.PreviewDevice, PlayVolume(voice, settings));
         using var reg = ct.Register(playback.Stop);
         await playback.Finished.ConfigureAwait(false);
     }
@@ -638,7 +644,9 @@ public sealed class SpeechQueue : IAsyncDisposable
     public IReadOnlyList<string> VoiceNames()
     {
         var names = new List<string> { DefaultVoiceName, RandomVoiceName };
-        names.AddRange(_voices.All.Select(v => v.Name));
+        var mine = _voices.All;
+        names.AddRange(VoiceGroups.Names(mine));
+        names.AddRange(mine.Select(v => v.Name));
         foreach (var engine in Engines.OrderBy(e => e.Id == VoiceAlias.WindowsEngineId ? 0 : 1).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase))
         {
             IReadOnlyList<EngineVoice> list;
@@ -676,6 +684,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         }
         if (name.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase) || name.Equals(RandomVoiceName, StringComparison.OrdinalIgnoreCase))
             return (PickRandom(), "a random voice");
+        if (VoiceGroups.IsRandomFrom(name)) return (PickRandom(name), $"a random voice from {name.Trim()[VoiceGroups.RandomFrom.Length..].Trim()}");
         if (_voices.Find(name) is { } mine) return (mine, "the voice the step or command asked for");
         if (ServiceVoice(name) is { } once) return (once, "the service voice the step asked for");
         if (WindowsVoice(name) is { } win) return (win, "the Windows voice the step asked for");
@@ -720,7 +729,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         var c = v.Copy();
         c.Speed = Math.Clamp(c.Speed + ask.SpeedChange, -10, 10);
         c.Pitch = Math.Clamp(c.Pitch + ask.PitchChange, -10, 10);
-        c.Volume = Math.Clamp(c.Volume * ask.VolumePercent / 100, 0, 100);
+        c.Volume = Math.Clamp(c.Volume * ask.VolumePercent / 100, 0, VoiceAlias.MaxVolume);
         return c;
     }
 
@@ -745,7 +754,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
             Raise();
-            var audio = await engine.SynthesizeAsync(part.Text, part.Voice, ct).ConfigureAwait(false);
+            var audio = Ready(await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false), part.Voice);
             lock (_gate)
             {
                 if (part.Status == SpeechStatus.Making) part.Status = SpeechStatus.Waiting;
@@ -756,6 +765,19 @@ public sealed class SpeechQueue : IAsyncDisposable
         }
         finally { _makers.Release(); }
     }
+
+    /// <summary>How much silence a voice clip keeps at each end: enough not to clip a breath, short enough that voices hand over quickly.</summary>
+    public static readonly TimeSpan EdgeSilence = TimeSpan.FromMilliseconds(40);
+
+    /// <summary>
+    /// A voice's clip as it plays: the engine's silence at each end trimmed, then evened out
+    /// (Normalize) and boosted for a volume over 100%, with a limiter. Volume under 100% is the player's.
+    /// </summary>
+    internal static SpeechAudio Ready(SpeechAudio audio, VoiceAlias voice) =>
+        AudioLevel.Level(AudioLevel.TrimSilence(audio, EdgeSilence), voice.Volume, voice.Normalize);
+
+    /// <summary>The player's volume for a voice, 0 to 100: a boost over 100% is already in the audio.</summary>
+    static int PlayVolume(VoiceAlias voice, VoiceSettings settings) => Math.Clamp(Math.Min(voice.Volume, 100) * settings.Volume / 100, 0, 100);
 
     static Task<SpeechAudio> Observe(Task<SpeechAudio> t)
     {
@@ -807,7 +829,7 @@ public sealed class SpeechQueue : IAsyncDisposable
                 lock (_gate)
                 {
                     ct.ThrowIfCancellationRequested();
-                    playback = output.Play(audio, device, Math.Clamp(part.Voice.Volume * settings.Volume / 100, 0, 100));
+                    playback = output.Play(audio, device, PlayVolume(part.Voice, settings));
                     _playing = playback;
                     _currentPart = part;
                     _clipStart = _time.GetUtcNow();
@@ -945,6 +967,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         if (voiceName?.Trim() is { Length: > 0 } wanted)
         {
             if (wanted.Equals(RandomVoice, StringComparison.OrdinalIgnoreCase) || wanted.Equals(RandomVoiceName, StringComparison.OrdinalIgnoreCase)) voice = PickRandom();
+            else if (VoiceGroups.IsRandomFrom(wanted)) voice = PickRandom(wanted);
             else voice = _voices.Find(wanted) ?? throw new InvalidOperationException(NoSuchVoice(wanted));
         }
         var before = _voices.SetViewerVoice(viewer, voice?.Id, _time.GetUtcNow());
@@ -957,9 +980,9 @@ public sealed class SpeechQueue : IAsyncDisposable
         return voice;
     }
 
-    VoiceAlias PickRandom()
+    VoiceAlias PickRandom(string? from = null)
     {
-        var on = _voices.All.Where(v => v.Enabled).ToList();
+        var on = from is null ? _voices.All.Where(v => v.Enabled).ToList() : VoiceGroups.In(_voices.All, from);
         if (on.Count == 0) throw new InvalidOperationException("There are no voices that are on to pick from. Add one on Voice > Voices.");
         lock (_random) return on[_random.Next(on.Count)];
     }

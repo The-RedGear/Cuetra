@@ -172,7 +172,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
             if (dialog.Saved is { } saved) { LoadChoices(); Voice = VoiceChoices.FirstOrDefault(c => c.Key == saved.Id) ?? Voice; Note.Ok($"Added {saved.Name}."); }
         });
         ToggleOptions = new RelayCommand(() => ShowOptions = !ShowOptions);
-        InsertTag = new RelayCommand(p => { if (p is TagChip c) Text = (_text.Length == 0 || _text.EndsWith(' ') ? _text : _text + " ") + c.Tag + " "; });
+        InsertTag = new RelayCommand(p => { if (p is TagChip { IsHeader: false } c) Text = (_text.Length == 0 || _text.EndsWith(' ') ? _text : _text + " ") + c.Tag + " "; });
         OpenServices = new RelayCommand(() => GoServices?.Invoke());
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
@@ -227,10 +227,29 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public RelayCommand ToggleOptions { get; }
     /// <summary>Puts a voice or sound [tag] at the end of the text.</summary>
     public RelayCommand InsertTag { get; }
-    /// <summary>Your voices that are on, then your sounds: click one to add its [tag].</summary>
-    public IReadOnlyList<TagChip> Tags { get => _tags; private set { Set(ref _tags, value); Raise(nameof(HasTags)); } }
-    IReadOnlyList<TagChip> _tags = Array.Empty<TagChip>();
-    public bool HasTags => _tags.Count > 0;
+    /// <summary>Your voices that are on, by category: pick one to add its [tag], to switch to it from there.</summary>
+    public IReadOnlyList<TagChip> VoiceTags { get => _voiceTags; private set { Set(ref _voiceTags, value); Raise(nameof(HasVoiceTags)); } }
+    IReadOnlyList<TagChip> _voiceTags = Array.Empty<TagChip>();
+    public bool HasVoiceTags => _voiceTags.Count > 0;
+    /// <summary>Your sounds that are on, by category: pick one to add its [tag], to play it there.</summary>
+    public IReadOnlyList<TagChip> SoundTags { get => _soundTags; private set { Set(ref _soundTags, value); Raise(nameof(HasSoundTags)); } }
+    IReadOnlyList<TagChip> _soundTags = Array.Empty<TagChip>();
+    public bool HasSoundTags => _soundTags.Count > 0;
+    /// <summary>Long lists get a search box at the top.</summary>
+    public bool ManyVoiceTags => _voiceTags.Count > 8;
+    public bool ManySoundTags => _soundTags.Count > 8;
+
+    /// <summary>The dropdowns' pick: adds the tag, then the dropdown goes back to its title.</summary>
+    public TagChip? PickedTag
+    {
+        get => null;
+        set
+        {
+            if (value is not { IsHeader: false }) return;
+            InsertTag.Execute(value);
+            _ui.Post(() => Raise(nameof(PickedTag)));
+        }
+    }
     public RelayCommand OpenServices { get; }
     public RelayCommand OpenQueue { get; }
 
@@ -245,8 +264,9 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     {
         var keep = _voice?.Key;
         VoiceChoices = Choices(withWindows: true);
-        Tags = Store.All.Where(v => v.Enabled).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Select(v => new TagChip("[" + v.Name + "]", v.Color, false))
-            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color ?? VoiceSound.OldDefaultColor, true))).ToList();
+        VoiceTags = TagChip.List(Store.All.Where(v => v.Enabled).ToList(), v => v.Name, v => v.Color, v => v.Group, v => v.Folder, sound: false);
+        SoundTags = TagChip.List(Store.Sounds.Where(s => s.Enabled).ToList(), s => s.Name, s => s.Color, s => s.Group, s => s.Folder, sound: true);
+        Raise(nameof(ManyVoiceTags)); Raise(nameof(ManySoundTags));
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));
     }
@@ -386,7 +406,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
 }
 
 /// <summary>One row on Voice > Voices.</summary>
-public sealed class VoiceRow : ObservableObject
+public sealed class VoiceRow : ObservableObject, IGroupedItem
 {
     readonly VoicesPage _page;
     bool _enabled;
@@ -411,6 +431,15 @@ public sealed class VoiceRow : ObservableObject
     public string Tag => "[" + Voice.Name + "]";
     public string Color => Voice.Color;
     public IconImage Image { get; }
+    public ListLook Look => ListLook.Of(Voice.Group, Voice.Icon, Voice.Color, Voice.Folder);
+    public string Group => Look.Group ?? "";
+    public string Folder => Look.Folder ?? "";
+    public double Indent { get; set; }
+    /// <summary>Double-click: Edit.</summary>
+    public RelayCommand EditCommand => _page.EditVoice;
+    /// <summary>Empty at 100%, so the column stays quiet; says when it is evened out.</summary>
+    public string VolumeText => (Voice.Volume == 100 ? "" : Voice.Volume.ToString(CultureInfo.CurrentCulture) + "%")
+        + (Voice.Normalize ? (Voice.Volume == 100 ? "" : ", ") + "even" : "");
     public string EngineName { get; }
     public string Service { get; }
     /// <summary>Like Windows - David or ElevenLabs - Rachel.</summary>
@@ -428,8 +457,10 @@ public sealed class VoiceRow : ObservableObject
 }
 
 /// <summary>Voice > Voices, like Yaploq's: a toolbar, search and a service filter over a table. Each name is the [tag] chat types to switch to it.</summary>
-public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
+public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows
 {
+    /// <summary>The categories and folders file, beside voices.json.</summary>
+    public const string GroupsFile = "_voice-groups.json";
     const string AllServices = "All services";
     readonly List<VoiceRow> _all = new();
     string _search = "";
@@ -444,6 +475,14 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
         RemoveVoice = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);
         Play = new AsyncCommand(p => (p as VoiceRow ?? Selected) is { } r ? PlayAsync(r) : Task.CompletedTask, ex => ui.Post(() => Note.Error(ex.Message)), p => (p as VoiceRow ?? Selected) is not null);
         MakeDefault = new RelayCommand(() => { if (Selected is { } r) Try(() => Store.SetDefault(r.Voice.Id)); }, () => Selected is { IsDefault: false });
+        RefreshVoices = new AsyncCommand(_ => RefreshVoicesAsync(), ex => ui.Post(() => Note.Error(ex.Message)));
+        List = new GroupedList<VoiceRow>(new ListGroups(Path.Combine(host.Paths.Voice, GroupsFile), host.Activity), "voice", "voices", host, ui,
+            (row, group, folder) => { var v = row.Voice.Copy(); (v.Group, v.Folder) = (group, folder); Store.Save(v); },
+            m => { if (m is null) Note.Clear(); else Note.Error(m); }, Refresh)
+        {
+            AddHere = (group, folder) => new[] { MenuEntry.Do("Add a voice here", () => Edit(null, group, folder), Glyphs.Add) },
+            Reorder = (row, other, after) => Store.MoveVoice(row.Voice.Id, other.Voice.Id, after),
+        };
         Store.Changed += () => ui.Post(Refresh);
         host.VoiceServices.Changed += () => ui.Post(Refresh);
         Refresh();
@@ -458,6 +497,13 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public override string? Subtitle => "Chat switches voices by name, like [Plankton] Hello!";
 
     public ObservableCollection<VoiceRow> Rows { get; } = new();
+    /// <summary>The list as shown: category bars, folders and voices, like Sounds and Recipes.</summary>
+    public GroupedList<VoiceRow> List { get; }
+    public bool CanDrag(object row) => List.CanDrag(row);
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
+    public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
+    /// <summary>What the list has picked. Category and folder lines pick nothing.</summary>
+    public object? SelectedRow { get => _selected; set => Selected = value as VoiceRow; }
     public bool HasNone => _all.Count == 0;
     public bool NoMatches => _all.Count > 0 && Rows.Count == 0;
     public string Search { get => _search; set { if (Set(ref _search, value)) Filter(); } }
@@ -466,7 +512,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public VoiceRow? Selected
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) { foreach (var c in new[] { EditVoice, RemoveVoice, MakeDefault }) c.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
+        set { if (Set(ref _selected, value)) { Raise(nameof(SelectedRow)); foreach (var c in new[] { EditVoice, RemoveVoice, MakeDefault }) c.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
     }
     public string? WindowsLine => WindowsVoices().Count == 0 ? "No Windows voices found. Add them in Windows Settings > Time and language > Speech." : null;
 
@@ -475,17 +521,37 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand RemoveVoice { get; }
     public AsyncCommand Play { get; }
     public RelayCommand MakeDefault { get; }
+    /// <summary>Looks for voices again: new ones in Windows, VoiceStudio and every service that is set up.</summary>
+    public AsyncCommand RefreshVoices { get; }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a voice", () => Add.Execute(null), Glyphs.Add) };
-
-    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not VoiceRow r ? null : new[]
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
-        MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
-        MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
+        MenuEntry.Do("Add a voice", () => Add.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Refresh voices", () => RefreshVoices.Execute(null), Glyphs.Reload),
         MenuEntry.Separator,
-        MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
-    };
+    }.Concat(List.ListEntries()).ToList();
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row)
+    {
+        if (row is not VoiceRow r) return null;
+        var lines = new List<MenuEntry>
+        {
+            MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
+            MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
+            MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
+            MenuEntry.Separator,
+            MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
+        };
+        lines.AddRange(List.ItemEntries(r));
+        return lines;
+    }
+
+    async Task RefreshVoicesAsync()
+    {
+        _ui.Post(() => Note.Info("Looking for voices..."));
+        var line = await _host.RefreshVoicesAsync().ConfigureAwait(false);
+        _ui.Post(() => { Refresh(); Note.Ok(line); });
+    }
 
     internal void SetEnabled(VoiceRow row, bool on)
     {
@@ -495,9 +561,9 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     }
 
     /// <summary>Opens the voice editor; Services sends Add a voice here.</summary>
-    public void Edit(VoiceAlias? v)
+    public void Edit(VoiceAlias? v, string? group = null, string? folder = null)
     {
-        var dialog = new VoiceEditorDialog(_host, v, _ui);
+        var dialog = new VoiceEditorDialog(_host, v, _ui, group, folder);
         _ui.ShowDialog(dialog);
         if (dialog.Saved is { } saved) Note.Ok($"Saved {saved.Name}. Chat can use it with [{saved.Name}].");
     }
@@ -519,7 +585,8 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     {
         var def = Store.Default?.Id;
         _all.Clear();
-        foreach (var v in Store.All.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
+        // In their saved order: drag a voice to move it.
+        foreach (var v in Store.All)
         {
             var engine = Queue.Engine(v.Engine);
             IReadOnlyList<EngineVoice> known;
@@ -549,6 +616,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
             if (q.Length > 0 && !(r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || r.ServiceLine.Contains(q, StringComparison.OrdinalIgnoreCase))) continue;
             Rows.Add(r);
         }
+        List.Build(Rows.ToList(), filtering: q.Length > 0 || _service != AllServices);
         Selected = Rows.FirstOrDefault(r => r.Voice.Id == keep);
         Raise(nameof(NoMatches));
     }
@@ -565,17 +633,17 @@ public sealed class VoiceEditorDialog : IconColorDialog
     EngineChoice? _engine;
     IReadOnlyList<EngineVoice> _engineVoices = Array.Empty<EngineVoice>();
     double _speed, _pitch, _volume;
-    bool _enabled;
+    bool _enabled, _normalize;
     string _output;
     CancellationTokenSource? _preview;
     string? _note;
 
-    public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IShellServices ui)
+    public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IShellServices ui, string? group = null, string? folder = null)
         : base(voice?.Icon ?? "chat", voice?.Color ?? "#3FA36B", host.Icons, host.Iconify, ui)
     {
         _host = host;
         _isNew = voice is null;
-        _original = voice?.Copy() ?? new VoiceAlias();
+        _original = voice?.Copy() ?? new VoiceAlias { Group = group, Folder = folder };
         _name = _original.Name;
         // Windows, then every service that is set up, plus the voice's own service even if it is not.
         Engines = host.Speech.Engines
@@ -587,6 +655,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
         _speed = _original.Speed;
         _pitch = _original.Pitch;
         _volume = _original.Volume;
+        _normalize = _original.Normalize;
         _enabled = _original.Enabled;
         Outputs = new[] { SameAsOutput }.Concat(SafeDevices(host)).ToList();
         _output = _original.Output is { } o && Outputs.Contains(o) ? o : SameAsOutput;
@@ -658,7 +727,12 @@ public sealed class VoiceEditorDialog : IconColorDialog
     public EngineVoice? EngineVoice { get => _engineVoice; set => Set(ref _engineVoice, value); }
     public double Speed { get => _speed; set { if (Set(ref _speed, Math.Round(value))) Raise(nameof(SpeedText)); } }
     public double Pitch { get => _pitch; set { if (Set(ref _pitch, Math.Round(value))) Raise(nameof(PitchText)); } }
-    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(Math.Clamp(value, 0, VoiceAlias.MaxVolume)))) { Raise(nameof(VolumeText)); Raise(nameof(Boosted)); } } }
+    public double MaxVolume => VoiceAlias.MaxVolume;
+    /// <summary>Over 100%: louder than the voice comes out, held under clipping.</summary>
+    public bool Boosted => _volume > 100;
+    /// <summary>Evens out loudness, so this voice is as loud as the rest.</summary>
+    public bool Normalize { get => _normalize; set => Set(ref _normalize, value); }
     public string SpeedText => Signed(_speed);
     public string PitchText => Signed(_pitch);
     public string VolumeText => _volume.ToString("0", CultureInfo.CurrentCulture) + "%";
@@ -679,6 +753,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
         v.Speed = (int)_speed;
         v.Pitch = (int)_pitch;
         v.Volume = (int)_volume;
+        v.Normalize = _normalize;
         v.Enabled = Enabled;
         v.Output = Output == SameAsOutput ? null : Output;
         v.Icon = Icon;
@@ -898,10 +973,38 @@ public sealed class SpeechPlayerWindow(SpeechPlayer player) : PageViewModel
 }
 
 
-/// <summary>A [tag] on Speak: a voice to switch to, or a sound to play.</summary>
-public sealed record TagChip(string Tag, string Color, bool IsSound)
+/// <summary>
+/// A [tag] in the Voices or Sounds list on Speak: a voice to switch to, or a sound to play. A line
+/// with Header set is a category or folder title, not something to pick.
+/// </summary>
+public sealed record TagChip(string Tag, string? Color, bool IsSound, string? Header = null, string Where = "")
 {
     public string Kind => IsSound ? "Sound" : "Voice";
+    public bool IsHeader => Header is not null;
+
+    /// <summary>
+    /// The picks for one list: those in no category first, then each category with its title, its
+    /// own ones, then each folder with its title. In the order of their page.
+    /// </summary>
+    internal static IReadOnlyList<TagChip> List<T>(IReadOnlyList<T> items, Func<T, string> name, Func<T, string?> color, Func<T, string?> group, Func<T, string?> folder, bool sound)
+    {
+        var list = new List<TagChip>();
+        TagChip Pick(T i, string where) => new("[" + name(i) + "]", color(i), sound, null, where);
+        list.AddRange(items.Where(i => group(i) is null).Select(i => Pick(i, "")));
+        foreach (var g in items.Select(group).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var inGroup = items.Where(i => string.Equals(group(i), g, StringComparison.OrdinalIgnoreCase)).ToList();
+            list.Add(new TagChip("", null, sound, g));
+            list.AddRange(inGroup.Where(i => folder(i) is null).Select(i => Pick(i, g)));
+            foreach (var f in inGroup.Select(folder).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var path = g + VoiceGroups.FolderSeparator + f;
+                list.Add(new TagChip("", null, sound, path));
+                list.AddRange(inGroup.Where(i => string.Equals(folder(i), f, StringComparison.OrdinalIgnoreCase)).Select(i => Pick(i, path)));
+            }
+        }
+        return list;
+    }
 }
 
 // ---- Voice > Viewers
@@ -989,7 +1092,7 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
     void Edit(ViewerVoiceRow? row)
     {
         if (!HasVoices) { Note.Warn("Add a voice on Voice > Voices first."); return; }
-        var dialog = new ViewerVoiceDialog(Store.All.Select(v => v.Name).ToList(), row?.Viewer, row?.VoiceName);
+        var dialog = new ViewerVoiceDialog(Store.All.Select(v => v.Name).ToList(), row?.Viewer, row?.VoiceName, VoiceGroups.Names(Store.All));
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         Try(() =>
@@ -1047,10 +1150,11 @@ public sealed class ViewerVoiceDialog : DialogViewModel
 {
     const string Random = "Random (any voice that is on)";
     readonly bool _isNew;
-    public ViewerVoiceDialog(IReadOnlyList<string> voices, string? viewer, string? voice)
+    /// <param name="randomFrom">"Random from Halo" and the rest: one of that category's voices is picked once, and kept.</param>
+    public ViewerVoiceDialog(IReadOnlyList<string> voices, string? viewer, string? voice, IReadOnlyList<string>? randomFrom = null)
     {
         _isNew = viewer is null;
-        Voices = voices.Append(Random).ToList();
+        Voices = voices.Append(Random).Concat(randomFrom ?? Array.Empty<string>()).ToList();
         Viewer = viewer ?? "";
         Voice = voice is not null && voices.Contains(voice) ? voice : voices.FirstOrDefault() ?? Random;
     }

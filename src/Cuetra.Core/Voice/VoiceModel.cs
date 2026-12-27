@@ -20,8 +20,15 @@ public sealed class VoiceAlias
     public int Speed { get; set; }
     /// <summary>-10 (low) to 10 (high).</summary>
     public int Pitch { get; set; }
-    /// <summary>0 to 100.</summary>
+    /// <summary>0 to 200. Over 100 boosts a quiet voice, with a limiter so it never clips.</summary>
     public int Volume { get; set; } = 100;
+    public const int MaxVolume = 200;
+    /// <summary>Evens out loudness: each clip is brought to the same level before Volume, so a quiet voice matches the rest.</summary>
+    public bool Normalize { get; set; }
+    /// <summary>The category on Voice > Voices, or none. "Random from Halo" picks one of its voices.</summary>
+    public string? Group { get; set; }
+    /// <summary>The folder inside the category, or none.</summary>
+    public string? Folder { get; set; }
     /// <summary>On: chat can pick it with a [tag]. Off: only recipes and the Voice page can use it.</summary>
     public bool Enabled { get; set; } = true;
     /// <summary>An output device name, or empty to play where the Output tab says.</summary>
@@ -57,6 +64,30 @@ public sealed class VoiceFile
     public List<VoiceSound> Sounds { get; set; } = new();
     /// <summary>Voices by role (broadcaster, moderator, vip, subscriber) for viewers without their own.</summary>
     public Dictionary<string, string> RoleVoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Words said another way, on Voice > Pronunciation.</summary>
+    public List<Pronunciation> Pronunciations { get; set; } = new();
+}
+
+/// <summary>
+/// A word said another way, like Yaploq's pronunciation list: "RG" is said "Red Gear". Spoken can
+/// list choices with commas, and one is picked at random each time. Only the audio changes:
+/// captions and the queue keep what was written.
+/// </summary>
+public sealed class Pronunciation
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    /// <summary>The word or phrase as written. Matched as a whole word, in any case.</summary>
+    public string Written { get; set; } = "";
+    /// <summary>How to say it. "Red Gear, R G" picks one each time.</summary>
+    public string Spoken { get; set; } = "";
+    /// <summary>One voice's id, or null for every voice.</summary>
+    public string? VoiceId { get; set; }
+    /// <summary>Shows the written word as dots on the Pronunciation page, for words you do not want on screen.</summary>
+    public bool Hidden { get; set; }
+    public bool Enabled { get; set; } = true;
+    public Pronunciation Copy() => (Pronunciation)MemberwiseClone();
+    /// <summary>The choices in Spoken.</summary>
+    public IReadOnlyList<string> Choices => Spoken.Split(',').Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
 }
 
 /// <summary>
@@ -291,6 +322,8 @@ public interface ISpeechEngine
     IReadOnlyList<EngineVoice> Voices();
     /// <summary>The whole clip. Throws with a message a streamer can act on when it cannot.</summary>
     Task<SpeechAudio> SynthesizeAsync(string text, VoiceAlias voice, CancellationToken ct);
+    /// <summary>Forgets the voice list it keeps, so the next Voices() looks again. Refresh voices calls it.</summary>
+    void ReloadVoices() { }
 }
 
 /// <summary>Plays audio on a chosen device. The desktop app gives Cuetra the Windows one.</summary>

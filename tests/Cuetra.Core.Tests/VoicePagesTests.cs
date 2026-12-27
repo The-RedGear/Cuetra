@@ -216,7 +216,7 @@ public class VoicePagesTests
             Assert.Contains("VoiceStudio", hub!.Items.Single(i => i.Title == "Voice services").Status!.Detail);
 
             var voice = shell.Nav.Single(n => n.Title == "Voice");
-            Assert.Equal(new[] { "Speak", "Voices", "Viewers", "Sounds", "Queue", "Services", "Output" }, voice.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Speak", "Voices", "Viewers", "Sounds", "Pronunciation", "Queue", "Services", "Output" }, voice.Children.Select(c => c.Title));
             shell.Go(voice.Children[0]);
             Assert.True(shell.Player.Visible);
             shell.Go(shell.Nav.Single(n => n.Title == "Recipes"));

@@ -40,6 +40,8 @@ internal sealed class WindowsVoices : ISpeechEngine, IDisposable
         return _cache;
     }
 
+    public void ReloadVoices() => _cache = null;
+
     IReadOnlyList<EngineVoice> Load() => Run(() =>
     {
         dynamic voice = NewVoice();

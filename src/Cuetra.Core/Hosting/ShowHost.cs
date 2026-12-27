@@ -79,6 +79,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
+        Runtime.HostValues = name => Voice.VoiceVariables.Get(Voices, name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
@@ -199,6 +200,32 @@ public sealed class ShowHost : IAsyncDisposable
     public Voice.Services.VoiceServices VoiceServices { get; }
     /// <summary>Your voices and the Output tab.</summary>
     public Voice.VoiceStore Voices { get; }
+
+    /// <summary>
+    /// Refresh voices on Voice > Voices: looks for the voices installed in Windows again and reloads
+    /// every voice service that is set up, so voices added in VoiceStudio or Windows show without a
+    /// restart. Writes what it found to Activity and returns it.
+    /// </summary>
+    public async Task<string> RefreshVoicesAsync(CancellationToken ct = default)
+    {
+        foreach (var engine in Speech.Engines) engine.ReloadVoices();
+        var found = new List<string>();
+        if (Speech.Engine(Voice.VoiceAlias.WindowsEngineId) is { } windows)
+        {
+            try { found.Add($"{windows.Voices().Count} in Windows"); }
+            catch (InvalidOperationException ex) { found.Add($"none in Windows ({ex.Message})"); }
+        }
+        var failed = new List<string>();
+        foreach (var service in VoiceServices.SetUp)
+        {
+            try { found.Add($"{await VoiceServices.RefreshAsync(service.Id, ct).ConfigureAwait(false)} in {service.Title}"); }
+            catch (InvalidOperationException) { failed.Add(service.Title); }   // its reason is already in Activity
+        }
+        var line = found.Count == 0 ? "No voice services are set up." : "Voices found: " + string.Join(", ", found) + ".";
+        if (failed.Count > 0) line += $" {string.Join(" and ", failed)} could not load, see Activity.";
+        Activity.Info("voice", line);
+        return line;
+    }
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
     public Voice.SpeechOutputs SpeechOutputs { get; }
     /// <summary>Press keys. The desktop app sets how keys are sent.</summary>

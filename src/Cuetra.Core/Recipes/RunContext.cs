@@ -76,6 +76,7 @@ public sealed class RunContext
     {
         if (Vars.TryGetValue(name, out var v)) return (true, v);
         if (name.StartsWith("counter.", StringComparison.OrdinalIgnoreCase) && Runtime.CounterByName(name) is { } used) return (true, used);
+        if (Runtime.HostValues?.Invoke(name) is { } kept) return (true, kept);
         var store = Runtime.Variables;
         if (store is null) return (false, null);
         // A global or viewer variable that was never set is empty, like a fresh counter. Not an error.

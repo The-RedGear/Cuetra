@@ -98,6 +98,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>Global and viewer variables. Null in some tests.</summary>
     public Variables.VariableStore? Variables { get; }
 
+    /// <summary>
+    /// Values every run can read that the host keeps, like %voices% and %sounds%. Asked after the
+    /// run's own variables, so a step that sets one of the same name wins. Null in some tests.
+    /// </summary>
+    public Func<string, object?>? HostValues { get; set; }
+
     /// <summary>Null when the host has no timer service (some tests).</summary>
     public Timers.TimerService? Timers { get; }
 

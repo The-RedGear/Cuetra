@@ -298,9 +298,10 @@ public class ViewerVoiceTests
         Assert.Equal(60, s.Host.Voices.Sounds.Single().Volume);
 
         var speak = new VoiceSpeakPage(s.Host, ui);
-        Assert.Equal(["[Plankton]", "[Squidward]", "[boom]"], speak.Tags.Select(t => t.Tag).ToArray());
+        Assert.Equal(["[Plankton]", "[Squidward]"], speak.VoiceTags.Select(t => t.Tag).OrderBy(t => t).ToArray());
+        Assert.Equal(["[boom]"], speak.SoundTags.Select(t => t.Tag).ToArray());
         speak.Text = "hi";
-        speak.InsertTag.Execute(speak.Tags[2]);
+        speak.PickedTag = speak.SoundTags[0];
         Assert.Equal("hi [boom] ", speak.Text);
 
         var viewers = new VoiceViewersPage(s.Host, ui);
