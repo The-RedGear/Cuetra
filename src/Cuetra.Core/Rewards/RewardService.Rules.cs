@@ -13,12 +13,12 @@ public sealed partial class RewardService
         lock (_gate) return RewardRules.HoldReason(reward, _file.Rewards, _rules);
     }
 
-    /// <summary>Every tag in use, plus the built-in Gizmos tags, for the switches on the Rewards page.</summary>
+    /// <summary>Every tag the streamer can switch: the ones they keep, plus any a reward still uses.</summary>
     public IReadOnlyList<string> TagsInUse()
     {
         lock (_gate)
         {
-            return RewardRules.BuiltInTags
+            return (_rules.KnownTags ?? RewardRules.BuiltInTags.ToList())
                 .Concat(_file.Rewards.SelectMany(r => r.Tags.Concat(r.TagsOff)))
                 .Concat(_rules.Tags.Keys)
                 .Where(t => t.Trim().Length > 0)
@@ -27,6 +27,98 @@ public sealed partial class RewardService
                 .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
+    }
+
+    /// <summary>Adds a tag the streamer named. The starting tags are only a first set.</summary>
+    public void AddTag(string tag)
+    {
+        tag = CleanTag(tag);
+        lock (_gate)
+        {
+            _rules.KnownTags ??= new();
+            if (TagsInUseUnlocked().Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+                throw new RewardException($"There is already a tag called {tag}.");
+            _rules.KnownTags.Add(tag);
+            SaveRules();
+        }
+        _activity.Info("rewards", $"Added the tag {tag}. Put it on a reward, then use its switch or a Change reward tag step.");
+        Raise();
+    }
+
+    /// <summary>Renames a tag on every reward and on its switch.</summary>
+    public async Task RenameTagAsync(string from, string to, CancellationToken ct = default)
+    {
+        from = CleanTag(from);
+        to = CleanTag(to);
+        if (from.Equals(to, StringComparison.Ordinal)) return;
+        lock (_gate)
+        {
+            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && TagsInUseUnlocked().Any(t => t.Equals(to, StringComparison.OrdinalIgnoreCase)))
+                throw new RewardException($"There is already a tag called {to}.");
+            foreach (var reward in _file.Rewards)
+            {
+                ReplaceTag(reward.Tags, from, to);
+                ReplaceTag(reward.TagsOff, from, to);
+            }
+            _rules.KnownTags ??= new();
+            var at = _rules.KnownTags.FindIndex(t => t.Equals(from, StringComparison.OrdinalIgnoreCase));
+            if (at >= 0) _rules.KnownTags[at] = to;
+            else _rules.KnownTags.Add(to);
+            var key = _rules.Tags.Keys.FirstOrDefault(k => k.Equals(from, StringComparison.OrdinalIgnoreCase));
+            if (key is not null)
+            {
+                var state = _rules.Tags[key];
+                _rules.Tags.Remove(key);
+                _rules.Tags[to] = state;
+            }
+            SaveRewards();
+            SaveRules();
+        }
+        _activity.Info("rewards", $"Renamed the tag {from} to {to}.");
+        await ApplyHoldsAsync(ct).ConfigureAwait(false);
+        Raise();
+    }
+
+    /// <summary>Takes a tag off the Rewards page. Rewards that still use it have to be changed first.</summary>
+    public void RemoveTag(string tag)
+    {
+        tag = CleanTag(tag);
+        lock (_gate)
+        {
+            var used = _file.Rewards.Where(r => r.Tags.Concat(r.TagsOff).Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).Select(r => r.Name).ToList();
+            if (used.Count > 0)
+                throw new RewardException($"{tag} is still on {string.Join(", ", used)}. Take it off those rewards first.");
+            _rules.KnownTags ??= new();
+            _rules.KnownTags.RemoveAll(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
+            var key = _rules.Tags.Keys.FirstOrDefault(k => k.Equals(tag, StringComparison.OrdinalIgnoreCase));
+            if (key is not null) _rules.Tags.Remove(key);
+            SaveRules();
+        }
+        _activity.Info("rewards", $"Removed the tag {tag}.");
+        Raise();
+    }
+
+    List<string> TagsInUseUnlocked() =>
+        (_rules.KnownTags ?? new List<string>())
+            .Concat(_file.Rewards.SelectMany(r => r.Tags.Concat(r.TagsOff)))
+            .Concat(_rules.Tags.Keys)
+            .Where(t => t.Trim().Length > 0)
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    static string CleanTag(string tag)
+    {
+        tag = tag.Trim();
+        if (tag.Length == 0) throw new RewardException("Give the tag a name.");
+        if (tag.Length > 40) throw new RewardException("A tag name can be 40 characters.");
+        return tag;
+    }
+
+    static void ReplaceTag(List<string> tags, string from, string to)
+    {
+        for (var i = 0; i < tags.Count; i++)
+            if (tags[i].Equals(from, StringComparison.OrdinalIgnoreCase)) tags[i] = to;
     }
 
     public string TagState(string tag)
@@ -124,5 +216,6 @@ public sealed partial class RewardService
         Game = rules.Game,
         Scene = rules.Scene,
         Tags = new Dictionary<string, string>(rules.Tags, StringComparer.OrdinalIgnoreCase),
+        KnownTags = rules.KnownTags?.ToList(),
     };
 }

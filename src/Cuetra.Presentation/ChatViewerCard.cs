@@ -23,7 +23,10 @@ public sealed record CardTimeout(string Label, string Tip, int Seconds, AsyncCom
 /// One message on the card. InChat ones are the chat's own lines, so badges, emotes and being crossed
 /// out all follow the chat; older ones come from the viewer's history as plain words.
 /// </summary>
-public sealed record CardMessage(ChatLine Line, string When, bool InChat);
+public sealed record CardMessage(ChatLine Line, string When, string WhenTip, string Day, double TimeWidth, bool InChat)
+{
+    public bool HasDay => Day.Length > 0;
+}
 
 /// <summary>What a lookup came back with: the values, or why it failed in words.</summary>
 sealed record LookupAnswer(IReadOnlyDictionary<string, string>? Values, string? Error)
@@ -393,7 +396,45 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
     public ResettableCollection<CardMessage> Messages { get; } = new();
     public bool NoMessages => Messages.Count == 0;
 
-    CardMessage Row(ChatLine line, bool inChat) => new(line, EventFeedViewModel.TimeText(line.At, _s.Host.Look.Settings, _s.Host.Time.GetUtcNow()), inChat);
+    CardMessage Row(ChatLine line, bool inChat)
+    {
+        var look = _s.Host.Look.Settings;
+        return new(line, Clock(line.At, look), WhenTip(line.At, look), "", TimeWidth(look), inChat);
+    }
+
+    /// <summary>Clock width for the time column: 12-hour stamps need more room than 24-hour ones.</summary>
+    internal static double TimeWidth(ChatLookSettings settings) => settings.TimeStamps == "12h" ? 60 : 40;
+
+    /// <summary>The clock only. Chat settings pick 12-hour or 24-hour; the date sits on the day line, not on every message.</summary>
+    internal static string Clock(DateTimeOffset at, ChatLookSettings settings) =>
+        at.ToLocalTime().ToString(settings.TimeStamps == "12h" ? "h:mm tt" : "HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>The full date and time, for hover. The list itself only shows the clock.</summary>
+    internal static string WhenTip(DateTimeOffset at, ChatLookSettings settings)
+    {
+        var local = at.ToLocalTime();
+        return local.ToString("MMM d yyyy", CultureInfo.InvariantCulture) + " " + Clock(at, settings);
+    }
+
+    internal static string DayLabel(DateTime day, DateTime today) =>
+        day == today ? "Today"
+        : day == today.AddDays(-1) ? "Yesterday"
+        : day.Year == today.Year ? day.ToString("MMM d", CultureInfo.InvariantCulture)
+        : day.ToString("MMM d yyyy", CultureInfo.InvariantCulture);
+
+    void StampDays()
+    {
+        var today = _s.Host.Time.GetUtcNow().ToLocalTime().Date;
+        DateTime? previous = null;
+        for (var i = 0; i < Messages.Count; i++)
+        {
+            var row = Messages[i];
+            var day = row.Line.At.ToLocalTime().Date;
+            var label = previous == day ? "" : DayLabel(day, today);
+            if (row.Day != label) Messages[i] = row with { Day = label };
+            previous = day;
+        }
+    }
 
     /// <summary>The chat's own lines, then what history has that chat does not. A message in both shows once.</summary>
     internal void LoadMessages()
@@ -410,6 +451,7 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
             }, false));
         }
         Messages.Reset(rows.OrderBy(r => r.Line.At).Reverse());
+        StampDays();
         Raise(nameof(NoMessages));
     }
 
@@ -423,9 +465,11 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
             if (Messages[i].Line is var had && (had.Message?.Id == m.Id || !Messages[i].InChat && had.At == line.At && had.Text == line.Text))
             {
                 Messages[i] = row;
+                StampDays();
                 return;
             }
         Messages.Insert(0, row);
+        StampDays();
         Raise(nameof(NoMessages));
         RefreshWho();
     }

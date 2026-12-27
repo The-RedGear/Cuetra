@@ -3432,7 +3432,8 @@
                 Focusable="True" FocusVisualStyle="{x:Null}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="{Binding Name, StringFormat=Viewer card: {0}}">
             <DockPanel Margin="14,14,14,12">
                 <!-- Who -->
-                <DockPanel DockPanel.Dock="Top">
+                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,0,10">
+                <DockPanel>
                     <Grid DockPanel.Dock="Left" Width="54" Height="52" Margin="0,0,12,0" VerticalAlignment="Top">
                         <Grid Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top">
                             <Ellipse Fill="{DynamicResource AccentSoftBrush}" />
@@ -3475,14 +3476,17 @@
                         </ItemsControl>
                     </StackPanel>
                 </DockPanel>
-                <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,0">
-                    <Button Style="{StaticResource LinkButton}" Content="Full profile" Command="{Binding OpenProfile}" Margin="0,0,16,4" ToolTip="Stats, history and groups, in a window of its own" />
-                    <Button Style="{StaticResource LinkButton}" Content="Notes" Command="{Binding Notes}" Margin="0,0,16,4" ToolTip="Your own notes and fields for this viewer" />
-                    <Button Style="{StaticResource LinkButton}" Content="Channel" Command="{Binding OpenChannel}" Margin="0,0,16,4" ToolTip="Open their channel in the browser"
-                            Visibility="{Binding CanOpenChannel, Converter={StaticResource BoolToVisible}}" />
-                    <Button Style="{StaticResource LinkButton}" Content="Twitch card" Command="{Binding OpenTwitchCard}" Margin="0,0,0,4" ToolTip="Twitch's own viewer card, in the browser"
-                            Visibility="{Binding CanOpenTwitchCard, Converter={StaticResource BoolToVisible}}" />
-                </WrapPanel>
+                </Border>
+                <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,6,4,2" Margin="0,0,0,2">
+                    <WrapPanel>
+                        <Button Style="{StaticResource CardButton}" Content="Full profile" Command="{Binding OpenProfile}" ToolTip="Stats, history and groups, in a window of its own" />
+                        <Button Style="{StaticResource CardButton}" Content="Notes" Command="{Binding Notes}" ToolTip="Your own notes and fields for this viewer" />
+                        <Button Style="{StaticResource CardButton}" Content="Channel" Command="{Binding OpenChannel}" ToolTip="Open their channel in the browser"
+                                Visibility="{Binding CanOpenChannel, Converter={StaticResource BoolToVisible}}" />
+                        <Button Style="{StaticResource CardButton}" Content="Twitch card" Command="{Binding OpenTwitchCard}" ToolTip="Twitch's own viewer card, in the browser"
+                                Visibility="{Binding CanOpenTwitchCard, Converter={StaticResource BoolToVisible}}" />
+                    </WrapPanel>
+                </Border>
 
                 <!-- Your quick actions for viewers -->
                 <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0" Visibility="{Binding HasQuickActions, Converter={StaticResource BoolToVisible}}">
@@ -3552,12 +3556,16 @@
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" AutomationProperties.LiveSetting="Assertive" />
 
-                <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" Margin="0,8,0,8" HorizontalAlignment="Left" FontSize="12.5"
-                         AutomationProperties.Name="Viewer card tabs" />
+                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,1" Padding="0,8,0,6" Margin="0,8,0,8">
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" HorizontalAlignment="Left" FontSize="12.5"
+                             AutomationProperties.Name="Viewer card tabs" />
+                </Border>
 
                 <Grid>
-                    <!-- Messages, newest first -->
-                    <Grid Visibility="{Binding OnMessages, Converter={StaticResource BoolToVisible}}">
+                    <!-- Messages, newest first. The date sits on its own line, and the clock stays in a quiet column. -->
+                    <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="4,4"
+                            Visibility="{Binding OnMessages, Converter={StaticResource BoolToVisible}}">
+                    <Grid>
                         <ListBox ItemsSource="{Binding Messages}" Style="{StaticResource PlainList}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AlternationCount="2"
                                  views:AutoScroll.Enabled="True" views:AutoScroll.NewestOnTop="True" AutomationProperties.Name="Their messages">
                             <ListBox.ItemContainerStyle>
@@ -3567,7 +3575,7 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="6,4"><ContentPresenter /></Border>
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="6,3"><ContentPresenter /></Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="ItemsControl.AlternationIndex" Value="1">
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AltRowBrush}" />
@@ -3580,8 +3588,17 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock x:Name="Words" views:ChatInlines.When="{Binding When}" views:ChatInlines.Line="{Binding Line}" TextWrapping="Wrap" FontSize="{Binding Line.Look.TextSize}"
-                                               LineHeight="{Binding Line.Look.LineHeight}" Foreground="{DynamicResource TextBrush}" FontFamily="{Binding Line.Look.Font, TargetNullValue={StaticResource UiFont}}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Day}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,2"
+                                                   Visibility="{Binding HasDay, Converter={StaticResource BoolToVisible}}" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding When}" Width="{Binding TimeWidth}"
+                                                       FontSize="11" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding WhenTip}" VerticalAlignment="Top" Margin="0,2,8,0"
+                                                       AutomationProperties.Name="{Binding WhenTip, StringFormat=Said at {0}}" />
+                                            <TextBlock x:Name="Words" views:ChatInlines.When="" views:ChatInlines.Line="{Binding Line}" TextWrapping="Wrap" FontSize="{Binding Line.Look.TextSize}"
+                                                       LineHeight="{Binding Line.Look.LineHeight}" Foreground="{DynamicResource TextBrush}" FontFamily="{Binding Line.Look.Font, TargetNullValue={StaticResource UiFont}}" />
+                                        </DockPanel>
+                                    </StackPanel>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding Line.IsDeleted}" Value="True"><Setter TargetName="Words" Property="Opacity" Value="0.55" /></DataTrigger>
                                     </DataTemplate.Triggers>
@@ -3591,9 +3608,12 @@
                         <TextBlock Text="No messages from them yet." Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Visibility="{Binding NoMessages, Converter={StaticResource BoolToVisible}}" />
                     </Grid>
+                    </Border>
 
                     <!-- Stats: the Leaderboard's numbers -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                    <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,8"
+                            Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel>
                             <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
@@ -3644,9 +3664,12 @@
                             </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
+                    </Border>
 
                     <!-- Account details -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding OnDetails, Converter={StaticResource BoolToVisible}}">
+                    <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,8"
+                            Visibility="{Binding OnDetails, Converter={StaticResource BoolToVisible}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel Margin="2,0,8,0">
                             <TextBlock Text="Asking Twitch..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLooking, Converter={StaticResource BoolToVisible}}" />
                             <DockPanel Margin="0,0,0,8" Visibility="{Binding LookupError, Converter={StaticResource NullToCollapsed}}">
@@ -3673,6 +3696,7 @@
                             <TextBlock Text="{Binding DetailsNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding DetailsNote, Converter={StaticResource NullToCollapsed}}" />
                         </StackPanel>
                     </ScrollViewer>
+                    </Border>
                 </Grid>
             </DockPanel>
         </Border>
@@ -5040,10 +5064,9 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- The one icon and color picker (IconColorDialog in the view models): every Icon and color menu
-         line opens it, and Edit recipe, rewards and voices show it inside their editors. Colors first,
-         then a searchable icon grid. -->
-    <DataTemplate x:Key="IconColorPicker">
+    <!-- The color half of IconColorDialog: named colors, any color, and the hue picker. Power Up rewards
+         use this without the icon grid, because Twitch gives a Custom Power-up a color and no icon. -->
+    <DataTemplate x:Key="ColorPicker">
         <StackPanel>
             <!-- Color: No color, the named colors as big dots with a ring on the current one, then any color -->
             <TextBlock Text="Color" Style="{StaticResource Muted}" Margin="0,0,0,6" />
@@ -5139,6 +5162,15 @@
                             Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}" />
                 </Grid>
             </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- The one icon and color picker (IconColorDialog in the view models): every Icon and color menu
+         line opens it, and Edit recipe, rewards and voices show it inside their editors. Colors first,
+         then a searchable icon grid. -->
+    <DataTemplate x:Key="IconColorPicker">
+        <StackPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ColorPicker}" />
             <!-- Icon: one row that is either the search, or (after Import icon) the icon code box with Add, Browse and close -->
             <DockPanel Margin="0,4,0,6">
                 <TextBlock DockPanel.Dock="Left" Text="Icon" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" />
@@ -9688,7 +9720,9 @@
                 <DockPanel Margin="0,0,0,6">
                     <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" Width="160" Margin="0,0,8,0"
                               AutomationProperties.Name="Stream mode" />
-                    <ItemsControl ItemsSource="{Binding TagRows}" Visibility="{Binding HasTags, Converter={StaticResource BoolToVisible}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewTag}" Padding="10,3" MinHeight="28" FontSize="13" Margin="8,0,0,6"
+                            Content="New tag" ToolTip="Add a tag of your own. The starting tags are only a first set." />
+                    <ItemsControl ItemsSource="{Binding TagRows}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -9697,7 +9731,8 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button Content="{Binding Label}" Command="{Binding Toggle}" Margin="0,0,6,6" Padding="10,3" MinHeight="28"
-                                        ToolTip="Click to turn this tag off, on, or back to auto. Off turns every like-reward with this tag off. On lets those rewards ignore game, scene and mode." />
+                                        views:RowMenu.Enabled="True"
+                                        ToolTip="Click to turn this tag off, on, or back to auto. Right-click to rename or remove it. Off holds every reward with this tag. On lets those rewards ignore game, scene and mode." />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -10025,8 +10060,7 @@
             <TextBox Text="{Binding Bits, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bits" Margin="0,4,0,10" />
             <TextBlock Text="Description, optional" Style="{StaticResource Muted}" />
             <TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up description" Margin="0,4,0,10" />
-            <TextBlock Text="Color, optional, like #9147FF" Style="{StaticResource Muted}" />
-            <TextBox Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up color" Margin="0,4,0,10" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ColorPicker}" Margin="0,0,0,4" />
             <CheckBox IsChecked="{Binding Enabled}" Content="Turned on" Margin="0,0,0,6" />
             <CheckBox IsChecked="{Binding AsksForText}" Content="Viewer types a message" />
         </StackPanel>

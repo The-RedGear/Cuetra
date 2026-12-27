@@ -64,6 +64,7 @@ public sealed partial class RewardService : IDisposable
         _redemptions = Load<List<Redemption>>(_redemptionsPath, "the redemption queue") ?? new List<Redemption>();
         _rules = Load<RewardRulesFile>(_rulesPath, "the reward rules") ?? new RewardRulesFile();
         _rules.Tags ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (_rules.KnownTags is null) _rules.KnownTags = RewardRules.BuiltInTags.ToList();
         foreach (var reward in _file.Rewards) Normalize(reward);
         _subscription = bus.Subscribe("rewards", OnEventAsync);
     }
@@ -182,10 +183,24 @@ public sealed partial class RewardService : IDisposable
             before = at >= 0 ? _file.Rewards[at] : null;
             r.TwitchId = before?.TwitchId ?? r.TwitchId;
             if (at >= 0) _file.Rewards[at] = r; else _file.Rewards.Add(r);
+            RememberTags(r.Tags.Concat(r.TagsOff));
             SaveRewards();
         }
         Raise();
         return r.Copy();
+    }
+
+    void RememberTags(IEnumerable<string> tags)
+    {
+        _rules.KnownTags ??= new();
+        var added = false;
+        foreach (var tag in tags)
+        {
+            if (_rules.KnownTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))) continue;
+            _rules.KnownTags.Add(tag);
+            added = true;
+        }
+        if (added) SaveRules();
     }
 
     /// <summary>Deletes a reward, and its Twitch copy when Twitch is connected.</summary>

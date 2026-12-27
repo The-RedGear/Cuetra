@@ -217,4 +217,41 @@ public class TwitchPowerUpTests
         var page = new Cuetra.Presentation.PowerUpRewardsPage(host);
         Assert.Contains(page.PowerUps, p => p.Name == "Hydrate");
     }
+
+    [Fact]
+    public async Task Power_up_editor_picks_a_color_with_the_same_picker_as_the_rest_of_Cuetra()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakePowerUps();
+        var account = Streamer();
+        var api = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account));
+        host.PowerUps.Twitch.Api = api;
+        await host.PowerUps.RefreshAsync();
+        var made = await host.PowerUps.CreateAsync("Flip color", 100, null, true, false, "#F46B25");
+
+        var ui = new PresentationTests.FakeShell();
+        var dialog = new Cuetra.Presentation.PowerUpEditorDialog(host, made, ui);
+        Assert.Equal("#F46B25", dialog.Color);
+        Assert.Contains(dialog.ColorChoices, c => c.Name == "Orange");
+        dialog.PickColor.Execute("#9147FF");
+        dialog.Name = "Flip color";
+        dialog.Bits = "100";
+        dialog.Ok.Execute(null);
+        Assert.True(dialog.Accepted);
+        Assert.Equal("#9147FF", dialog.PickedColor);
+
+        ui.Answers.Enqueue(d =>
+        {
+            var editor = Assert.IsType<Cuetra.Presentation.PowerUpEditorDialog>(d);
+            editor.Name = "Hydrate";
+            editor.Bits = "50";
+            editor.PickColor.Execute("#F46B25");
+            editor.Ok.Execute(null);
+        });
+        var page = new Cuetra.Presentation.PowerUpRewardsPage(host, ui);
+        page.NewPowerUp.Execute(null);
+        for (var i = 0; i < 50 && host.PowerUps.Listed.All(p => p.Title != "Hydrate"); i++) await Task.Delay(20);
+        Assert.Equal("#F46B25", host.PowerUps.Listed.Single(p => p.Title == "Hydrate").Color);
+    }
 }

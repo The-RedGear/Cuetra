@@ -63,7 +63,7 @@ public sealed class PowerUpRewardsPage : PageViewModel, IPageMenu
     internal void Edit(TwitchPowerUpInfo? power)
     {
         if (_ui is null) return;
-        var dialog = new PowerUpEditorDialog(power);
+        var dialog = new PowerUpEditorDialog(_host, power, _ui);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         _ = SaveAsync(power, dialog);
@@ -73,10 +73,11 @@ public sealed class PowerUpRewardsPage : PageViewModel, IPageMenu
     {
         try
         {
+            var color = dialog.PickedColor.Length == 0 ? null : dialog.PickedColor;
             if (before is null)
-                await _host.PowerUps.CreateAsync(dialog.Name, dialog.BitsValue, dialog.Prompt, dialog.Enabled, dialog.AsksForText, dialog.Color).ConfigureAwait(true);
+                await _host.PowerUps.CreateAsync(dialog.Name, dialog.BitsValue, dialog.Prompt, dialog.Enabled, dialog.AsksForText, color).ConfigureAwait(true);
             else
-                await _host.PowerUps.UpdateAsync(before.Id, dialog.Name, dialog.BitsValue, dialog.Prompt, dialog.AsksForText, dialog.Color).ConfigureAwait(true);
+                await _host.PowerUps.UpdateAsync(before.Id, dialog.Name, dialog.BitsValue, dialog.Prompt, dialog.AsksForText, color).ConfigureAwait(true);
             Note = $"Saved {dialog.Name.Trim()}.";
         }
         catch (RewardException ex) { Note = ex.Message; }
@@ -150,41 +151,44 @@ public sealed class PowerUpRedemptionRow
     public string Detail => string.Join(" · ", new[] { Redemption.Input is { Length: > 0 } i ? $"\"{i}\"" : null, $"{Redemption.Bits:N0} Bits", Redemption.Status }.OfType<string>());
 }
 
-public sealed class PowerUpEditorDialog : DialogViewModel
+public sealed class PowerUpEditorDialog : IconColorDialog
 {
     readonly bool _isNew;
-    string _name, _prompt, _bits, _color;
+    string _name, _prompt, _bits;
     bool _enabled, _asksForText;
 
-    public PowerUpEditorDialog(TwitchPowerUpInfo? power)
+    public PowerUpEditorDialog(ShowHost host, TwitchPowerUpInfo? power, IShellServices ui)
+        : base("", power?.Color, host.Icons, host.Iconify, ui)
     {
         _isNew = power is null;
         _name = power?.Title ?? "";
         _prompt = power?.Prompt ?? "";
         _bits = (power?.Bits ?? 50).ToString();
-        _color = power?.Color ?? "";
         _enabled = power?.Enabled ?? true;
         _asksForText = power?.AsksForText ?? false;
     }
 
     public override string Title => _isNew ? "New Power Up reward" : "Edit Power Up reward";
     public override string OkText => _isNew ? "Add Power Up" : "Save";
+    public override double Width => 580;
 
     public string Name { get => _name; set => Set(ref _name, value); }
     public string Prompt { get => _prompt; set => Set(ref _prompt, value); }
     public string Bits { get => _bits; set => Set(ref _bits, value); }
-    public string Color { get => _color; set => Set(ref _color, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public bool AsksForText { get => _asksForText; set => Set(ref _asksForText, value); }
     public long BitsValue { get; private set; }
+    /// <summary>The color as #RRGGBB, or empty for none.</summary>
+    public string PickedColor { get; private set; } = "";
 
     protected override bool TryAccept()
     {
         if (Name.Trim().Length is < 1 or > 45) { Error = "A Custom Power-up name is 1 to 45 characters."; return false; }
         if (!long.TryParse(Bits.Trim().Replace(",", ""), out var bits) || bits is < 10 or > 10000) { Error = "Bits must be from 10 to 10000."; return false; }
         if (AsksForText && string.IsNullOrWhiteSpace(Prompt)) { Error = "Viewer types a message is on, so the description needs the words the viewer sees."; return false; }
-        if (Color.Trim().Length > 0 && (Color.Trim().Length != 7 || Color.Trim()[0] != '#')) { Error = "The color has to look like #9147FF."; return false; }
+        if (NormalizedColor() is not { } color) { Error = "Pick a color, or leave it empty for Twitch's usual one."; return false; }
         BitsValue = bits;
+        PickedColor = color;
         return true;
     }
 }

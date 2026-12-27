@@ -23,8 +23,8 @@ public static class ChatInlines
     public static void SetLine(DependencyObject d, ChatLine? value) => d.SetValue(LineProperty, value);
 
     /// <summary>
-    /// On the viewer card, when the message was said: views:ChatInlines.When="{Binding When}". Every line there
-    /// is one person's, so it takes the place of the time, the platform and the name.
+    /// On the viewer card: views:ChatInlines.When="". Every line there is one person's, so the name, the platform
+    /// and the time stay off the words. The card draws the time in its own column.
     /// </summary>
     public static readonly DependencyProperty WhenProperty = DependencyProperty.RegisterAttached(
         "When", typeof(string), typeof(ChatInlines), new PropertyMetadata(null, (d, _) => { if (d is TextBlock block && GetLine(block) is { } line) Build(block, line); }));
@@ -158,14 +158,14 @@ public static class ChatInlines
         AnimatedImage.Enabled = line.Look.AnimateEmotes;
         block.Inlines.Clear();
         var card = GetWhen(block);
-        if (card is not null)
+        if (card is { Length: > 0 })
         {
             var when = new Run(card + "  ") { FontSize = Math.Max(10, line.Look.TextSize - 2.5) };
             when.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
             block.Inlines.Add(when);
         }
         // The time and the platform logo sit in the line, not in columns of their own, so wrapped words use the whole width.
-        else if (line.Look.ShowTime && line.Time.Length > 0)
+        else if (card is null && line.Look.ShowTime && line.Time.Length > 0)
         {
             var time = new Run(line.Time + "  ") { FontSize = Math.Max(10, line.Look.TextSize - 2.5) };
             time.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");

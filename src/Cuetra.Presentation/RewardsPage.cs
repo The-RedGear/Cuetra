@@ -39,6 +39,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         ResetCounts = new RelayCommand(() => { host.Rewards.ResetStream(); Note = "Counts start over: per-stream limits count from now."; });
         SaveCommands = new RelayCommand(SaveChatCommands);
         NewCategory = new RelayCommand(() => AddCategory());
+        NewTag = new RelayCommand(AddTag);
         ApplyMode = new RelayCommand(() => _ = SetModeAsync());
         host.Rewards.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         Refresh();
@@ -56,6 +57,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RelayCommand ResetCounts { get; }
     public RelayCommand SaveCommands { get; }
     public RelayCommand NewCategory { get; }
+    public RelayCommand NewTag { get; }
     public RelayCommand ApplyMode { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
@@ -145,7 +147,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             var rules = _host.Rewards.Rules;
             var game = rules.Game.Length > 0 ? rules.Game : "game not known yet";
             var scene = rules.Scene.Length > 0 ? rules.Scene : "scene not known yet";
-            return $"Mode {rules.Mode}. Game {game}. Scene {scene}. Tag switches turn every like-reward on or off. A reward held by its game, scene, mode or an overlapping reward stays listed and paused on Twitch.";
+            return $"Mode {rules.Mode}. Game {game}. Scene {scene}. Tag switches turn every reward with that tag on or off. Press New tag to add your own, and right-click a tag to rename or remove it. A reward held by its game, scene, mode or an overlapping reward stays listed and paused on Twitch.";
         }
     }
 
@@ -180,6 +182,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         MenuEntry.Keyed("New reward...", () => Edit(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
         MenuEntry.Do("New category...", () => NewCategory.Execute(null), Glyphs.Category),
+        MenuEntry.Do("New tag...", () => NewTag.Execute(null), Glyphs.Add),
         MenuEntry.Do("Sync with Twitch", () => Sync.Execute(null), Glyphs.Twitch),
         MenuEntry.Do("Start this stream's counts over", () => ResetCounts.Execute(null), null),
     }.Concat(_ui is null ? Array.Empty<MenuEntry>() : Edits.ListLines(EditsFor("")!, _ui)).ToList();
@@ -305,6 +308,44 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         try { await _host.Rewards.SetTagAsync(tag, state).ConfigureAwait(true); Note = $"{tag}: {state}."; }
         catch (RewardException ex) { Note = ex.Message; }
+    }
+
+    void AddTag()
+    {
+        if (_ui is null) return;
+        var dialog = new PromptDialog("New tag", "Tag name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the tag a name." : t.Trim().Length > 40 ? "A tag name can be 40 characters." : null);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
+        try { _host.Rewards.AddTag(dialog.Text); Note = $"Added the tag {dialog.Text.Trim()}."; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    internal void RenameTag(RewardTagRow tag)
+    {
+        if (_ui is null) return;
+        var dialog = new PromptDialog($"Rename {tag.Name}", "Tag name", tag.Name, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the tag a name." : t.Trim().Length > 40 ? "A tag name can be 40 characters." : null);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
+        _ = RenameTagAsync(tag.Name, dialog.Text);
+    }
+
+    async Task RenameTagAsync(string from, string to)
+    {
+        try { await _host.Rewards.RenameTagAsync(from, to).ConfigureAwait(true); Note = $"Renamed {from} to {to.Trim()}."; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    internal void RemoveTag(RewardTagRow tag)
+    {
+        if (_ui is null) return;
+        var c = new ConfirmDialog("Remove tag", $"Remove the tag {tag.Name}? Rewards that still use it have to be changed first.", "Remove");
+        _ui.ShowDialog(c);
+        if (!c.Accepted) return;
+        try { _host.Rewards.RemoveTag(tag.Name); Note = $"Removed the tag {tag.Name}."; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
     }
 
     async Task SetModeAsync(string? mode = null)
@@ -627,8 +668,8 @@ public sealed class RewardFolderRow : IHasMenu
     };
 }
 
-/// <summary>One tag switch: auto, off, then on.</summary>
-public sealed class RewardTagRow
+/// <summary>One tag switch: auto, off, then on. Right-click to rename or remove it.</summary>
+public sealed class RewardTagRow : IHasMenu
 {
     readonly RewardsPage _page;
 
@@ -644,6 +685,12 @@ public sealed class RewardTagRow
     public string State { get; }
     public string Label => State switch { "on" => $"{Name}: on", "off" => $"{Name}: off", _ => $"{Name}: auto" };
     public RelayCommand Toggle { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("Rename...", () => _page.RenameTag(this), Glyphs.Edit),
+        MenuEntry.Do("Remove", () => _page.RemoveTag(this), Glyphs.Delete),
+    };
 }
 
 /// <summary>Rewards > Redemptions: the queue waiting to be done or refunded, then what happened lately.</summary>

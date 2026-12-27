@@ -544,7 +544,7 @@ public class RewardTests : IAsyncLifetime
     [Fact]
     public void Every_reward_step_is_in_the_catalog()
     {
-        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.reset-counts" })
+        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.tag", "rewards.reset-counts" })
         {
             Assert.NotNull(_host.Steps.Find(kind));
             Assert.Contains(Catalog.Steps, s => s.Kind == kind);
@@ -825,5 +825,87 @@ public class RewardTests : IAsyncLifetime
         Assert.Equal("Spin", Assert.IsType<RewardRow>(rows[1]).Name);
         Assert.Equal("Hats", Assert.IsType<RewardFolderRow>(rows[2]).Name);
         Assert.Equal("Hat", Assert.IsType<RewardRow>(rows[3]).Name);
+    }
+
+    [Fact]
+    public async Task Tags_can_be_added_renamed_and_removed_and_the_starting_set_is_only_a_start()
+    {
+        Assert.Contains("Activity", Rewards.TagsInUse());
+        Assert.Contains("Combat", Rewards.TagsInUse());
+
+        Rewards.AddTag("Hydrate call");
+        Assert.Contains("Hydrate call", Rewards.TagsInUse());
+        var taken = Assert.Throws<RewardException>(() => Rewards.AddTag("hydrate call"));
+        Assert.Contains("already a tag", taken.Message);
+
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Hydrate call" } });
+        await Rewards.RenameTagAsync("Hydrate call", "Drink");
+        Assert.Contains("Drink", Rewards.Find(hydrate.Id)!.Tags);
+        Assert.DoesNotContain("Hydrate call", Rewards.TagsInUse());
+        Assert.Contains("Drink", Rewards.TagsInUse());
+
+        await Rewards.SetTagAsync("Drink", "off");
+        Assert.Contains("Drink", Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        var used = Assert.Throws<RewardException>(() => Rewards.RemoveTag("Drink"));
+        Assert.Contains("still on Hydrate", used.Message);
+
+        Rewards.RemoveTag("Combat");
+        Assert.DoesNotContain("Combat", Rewards.TagsInUse());
+
+        var ui = new PresentationTests.FakeShell();
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "Crowd";
+            dialog.Ok.Execute(null);
+        });
+        var page = new RewardsPage(_host, ui);
+        page.NewTag.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Crowd"));
+        Assert.DoesNotContain(page.TagRows, t => t.Name == "Combat");
+
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "Activity hour";
+            dialog.Ok.Execute(null);
+        });
+        page.TagRows.Single(t => t.Name == "Activity").BuildMenu().Single(m => m.Header == "Rename...").Command!.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Activity hour"));
+
+        await _host.DisposeAsync();
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        Assert.Contains("Crowd", Rewards.TagsInUse());
+        Assert.Contains("Drink", Rewards.TagsInUse());
+        Assert.Contains("Activity hour", Rewards.TagsInUse());
+        Assert.DoesNotContain("Combat", Rewards.TagsInUse());
+        Assert.DoesNotContain("Activity", Rewards.TagsInUse());
+    }
+
+    [Fact]
+    public async Task A_recipe_turns_rewards_with_a_tag_on_or_off_and_sets_the_tag_switch()
+    {
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Crowd" } });
+        await Saved(new Reward { Name = "Stretch", PointsCost = 5, Currency = "gears", Tags = { "Other" } });
+        _host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "tag", Name = "tag", Steps =
+            {
+                Make.Step("rewards.tag", ("tag", "crowd"), ("change", "turn off")),
+                Make.Step("rewards.tag", ("tag", "Crowd"), ("change", "tag off")),
+                Make.Step("log", ("message", "INFO %rewardCount%")),
+            } },
+            new Recipe { Id = "missing", Name = "missing", Steps = { Make.Step("rewards.tag", ("tag", "Nope"), ("change", "pause")) } },
+        });
+
+        var result = await _host.Runtime.RunAsync("tag");
+        Assert.True(result.Success, result.Error);
+        Assert.False(Rewards.Find(hydrate.Id)!.Enabled);
+        Assert.True(Rewards.Find("Stretch")!.Enabled);
+        Assert.Equal("off", Rewards.TagState("Crowd"));
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message == "INFO 1");
+
+        var missing = await _host.Runtime.RunAsync("missing");
+        Assert.False(missing.Success);
+        Assert.Contains("no rewards have the tag", missing.Error);
     }
 }

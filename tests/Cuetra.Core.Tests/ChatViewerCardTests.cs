@@ -127,7 +127,33 @@ public class ChatViewerCardTests
             Assert.Equal("Copy message", Assert.Single(menu).Header);
             menu.Click("Copy message");
             Assert.Equal("from last week", ui.Clipboard);
+
+            // Each row keeps the clock. The date is named once, on the first message of that day.
+            Assert.All(card.Messages, m => Assert.DoesNotContain("Dec", m.When));
+            Assert.All(card.Messages, m => Assert.Matches(@"^\d{2}:\d{2}$", m.When));
+            Assert.Equal("Today", card.Messages[0].Day);
+            Assert.Equal("", card.Messages[1].Day);
+            Assert.True(card.Messages[2].HasDay);
+            Assert.NotEqual("Today", card.Messages[2].Day);
+            Assert.Equal(old.ToLocalTime().ToString("MMM d yyyy", System.Globalization.CultureInfo.InvariantCulture) + " " + card.Messages[2].When, card.Messages[2].WhenTip);
         }
+    }
+
+    [Fact]
+    public void Card_times_stay_a_clock_and_the_day_is_named_once()
+    {
+        var at = new DateTimeOffset(new DateTime(2026, 12, 26, 20, 53, 0, DateTimeKind.Local));
+        var today = new DateTime(2026, 12, 27);
+        Assert.Equal("20:53", ViewerCard.Clock(at, new ChatLookSettings { TimeStamps = "off" }));
+        Assert.Equal("20:53", ViewerCard.Clock(at, new ChatLookSettings { TimeStamps = "24h" }));
+        Assert.Equal("8:53 PM", ViewerCard.Clock(at, new ChatLookSettings { TimeStamps = "12h" }));
+        Assert.Equal("Dec 26 2026 20:53", ViewerCard.WhenTip(at, new ChatLookSettings { TimeStamps = "24h" }));
+        Assert.Equal("Today", ViewerCard.DayLabel(today, today));
+        Assert.Equal("Yesterday", ViewerCard.DayLabel(today.AddDays(-1), today));
+        Assert.Equal("Dec 24", ViewerCard.DayLabel(new DateTime(2026, 12, 24), today));
+        Assert.Equal("Dec 24 2025", ViewerCard.DayLabel(new DateTime(2025, 12, 24), today));
+        Assert.Equal(40, ViewerCard.TimeWidth(new ChatLookSettings { TimeStamps = "24h" }));
+        Assert.Equal(60, ViewerCard.TimeWidth(new ChatLookSettings { TimeStamps = "12h" }));
     }
 
     [Fact]

@@ -237,6 +237,7 @@ public static class Catalog
         ("rewards.change", "Points and timers", "Rewards"),
         ("rewards.get", "Points and timers", "Rewards"),
         ("rewards.group", "Points and timers", "Rewards"),
+        ("rewards.tag", "Points and timers", "Rewards"),
         ("rewards.reset-counts", "Points and timers", "Rewards"),
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
@@ -637,6 +638,11 @@ public static class Catalog
         {
             new("group", "Group", ArgKind.Text, true, "The group set on the rewards."),
             new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Switches),
+        }),
+        new("rewards.tag", "Rewards", "Change reward tag", "Turns on, turns off, pauses or resumes every reward with a tag, or sets that tag's switch to on, off or auto. Use your own tag names. Sets %rewardCount%.", new ArgSpec[]
+        {
+            new("tag", "Tag", ArgKind.Text, true, "The tag on the rewards, like Sound Effect or a name you made."),
+            new("change", "Change", ArgKind.Choice, true, Default: "tag off", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.TagChanges),
         }),
         new("rewards.reset-counts", "Rewards", "Start reward counts over", "Every reward's per-stream count starts over, as if you just went live, so max per stream and max per viewer count from now. Counts a reward keeps between streams stay. Name one reward to start all of its counts over, kept ones too.", new ArgSpec[]
         {

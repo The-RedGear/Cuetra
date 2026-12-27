@@ -11,6 +11,8 @@ public sealed class RewardRulesFile
     public string Scene { get; set; } = "";
     /// <summary>Tag overrides: on or off. A tag that is not listed follows the reward rules.</summary>
     public Dictionary<string, string> Tags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Tags shown on the Rewards page. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
+    public List<string>? KnownTags { get; set; }
 }
 
 /// <summary>

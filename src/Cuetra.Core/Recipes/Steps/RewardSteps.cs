@@ -11,11 +11,12 @@ static class RewardSteps
     internal static IEnumerable<IStepHandler> All(RewardService? rewards) => new IStepHandler[]
     {
         new RedemptionStep(rewards, done: true), new RedemptionStep(rewards, done: false), new RewardChangeStep(rewards),
-        new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardCountsStep(rewards),
+        new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardTagStep(rewards), new RewardCountsStep(rewards),
     };
 
     internal static readonly string[] Changes = { "turn on", "turn off", "pause", "resume", "Twitch price", "points price", "rename", "description", "color", "cooldown", "max per stream", "max per viewer" };
     internal static readonly string[] Switches = { "turn on", "turn off", "pause", "resume" };
+    internal static readonly string[] TagChanges = { "turn on", "turn off", "pause", "resume", "tag on", "tag off", "tag auto" };
 
     /// <summary>The reward named in the step, or a clear error.</summary>
     internal static Reward Find(RewardService service, Step step, RunContext ctx, string title)
@@ -197,6 +198,56 @@ sealed class RewardGroupStep(RewardService? rewards) : IStepHandler
             catch (RewardException ex) { problems.Add($"{reward.Name}: {ex.Message}"); }
         }
         ToolSteps.Say(ctx, $"{title}: {change} for the {list.Count} reward(s) in {group}.");
+        if (problems.Count > 0) throw new StepException($"{title}: {string.Join(" ", problems)}");
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>rewards.tag: turn on, off, pause or resume every reward with a tag, or set the tag switch itself.</summary>
+sealed class RewardTagStep(RewardService? rewards) : IStepHandler
+{
+    public string Kind => "rewards.tag";
+    public string Summary => "Change reward tag";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "tag", "change");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Change reward tag";
+        var service = RewardSteps.Need(rewards, title);
+        var tag = ctx.RequireArg(step, "tag").Trim();
+        var change = ctx.RequireArg(step, "change").Trim().ToLowerInvariant();
+        if (!RewardSteps.TagChanges.Contains(change))
+            throw new StepException($"{title}: \"{change}\" is not something it can do. Pick one of: {string.Join(", ", RewardSteps.TagChanges)}.");
+        if (change is "tag on" or "tag off" or "tag auto")
+        {
+            var state = change["tag ".Length..];
+            if (ctx.Simulated)
+            {
+                ToolSteps.Say(ctx, $"Would set the {tag} tag to {state} (simulated: nothing changed).");
+                return StepOutcome.Continue;
+            }
+            try { await service.SetTagAsync(tag, state, ctx.CancellationToken).ConfigureAwait(false); }
+            catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
+            ctx.Vars["rewardCount"] = service.Rewards.Count(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)));
+            ToolSteps.Say(ctx, $"{title}: the {tag} tag is {state}.");
+            return StepOutcome.Continue;
+        }
+        var list = service.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (list.Count == 0) throw new StepException($"{title}: no rewards have the tag \"{tag}\". Put that tag on a reward on the Rewards page.");
+        ctx.Vars["rewardCount"] = list.Count;
+        if (ctx.Simulated)
+        {
+            ToolSteps.Say(ctx, $"Would change the {list.Count} reward(s) with the {tag} tag: {change} (simulated: nothing changed).");
+            return StepOutcome.Continue;
+        }
+        var problems = new List<string>();
+        foreach (var reward in list)
+        {
+            RewardSteps.Switch(reward, change);
+            try { if (await service.SaveAsync(reward, ctx.CancellationToken).ConfigureAwait(false) is { } p) problems.Add(p); }
+            catch (RewardException ex) { problems.Add($"{reward.Name}: {ex.Message}"); }
+        }
+        ToolSteps.Say(ctx, $"{title}: {change} for the {list.Count} reward(s) with the {tag} tag.");
         if (problems.Count > 0) throw new StepException($"{title}: {string.Join(" ", problems)}");
         return StepOutcome.Continue;
     }
