@@ -993,7 +993,7 @@
     <!-- ===================== Queues ===================== -->
 
     <DataTemplate DataType="{x:Type vm:QueuesViewModel}">
-        <!-- Scrolls when the window is short, so the toolbar and form are never cut off. -->
+        <!-- Scrolls when the window is short, so the toolbar is never cut off. -->
         <ScrollViewer VerticalScrollBarVisibility="Auto">
         <DockPanel Margin="24,18,24,18" MinHeight="480">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
@@ -1004,19 +1004,7 @@
                 <Button Content="Pause all queues" Command="{Binding PauseAll}" Margin="0,0,8,4" />
                 <Button Content="Resume all queues" Command="{Binding ResumeAll}" Margin="0,0,0,4" />
             </WrapPanel>
-            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                <TextBlock Text="Queue name" VerticalAlignment="Center" />
-                <TextBox Width="150" Margin="8,0" Text="{Binding QueueName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Queue name" />
-                <CheckBox Content="Blocking" IsChecked="{Binding Blocking}" VerticalAlignment="Center" />
-                <TextBlock Text="At once" VerticalAlignment="Center" Margin="12,0,0,0" IsEnabled="{Binding CanSetRunning}" />
-                <TextBox Width="56" Margin="8,0" Text="{Binding MaxRunning, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSetRunning}"
-                         Tag="25" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs at once" />
-                <TextBlock Text="Most waiting" VerticalAlignment="Center" Margin="4,0,0,0" />
-                <TextBox Width="64" Margin="8,0" Text="{Binding MaxWaiting, UpdateSourceTrigger=PropertyChanged}"
-                         Tag="500" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs waiting at most" />
-                <Button Content="Save queue" Command="{Binding SaveQueue}" Margin="8,0,0,0" />
-            </WrapPanel>
-            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"><Run Text="Right-click a queue to edit. " /><Run Text="{Binding Message, Mode=OneWay}" /></TextBlock>
+            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"><Run Text="Double-click or right-click a queue to edit it. " /><Run Text="{Binding Message, Mode=OneWay}" /></TextBlock>
             <Border Style="{StaticResource Panel}" Padding="0">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0">
@@ -4204,6 +4192,23 @@
                 </DockPanel>
             </Border>
             <TextBlock Text="The first works in this command's recipe. The second works in any recipe." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:QueueEditorDialog}">
+        <StackPanel>
+            <TextBlock Text="Queue name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding QueueName, UpdateSourceTrigger=PropertyChanged}" Tag="Like alerts" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Queue name" />
+            <CheckBox Content="Blocking: one run at a time, in order" IsChecked="{Binding Blocking}" Margin="0,14,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                <TextBlock Text="At once" VerticalAlignment="Center" IsEnabled="{Binding CanSetRunning}" />
+                <TextBox Width="64" Margin="8,0,16,0" Text="{Binding MaxRunning, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSetRunning}"
+                         Tag="25" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs at once" />
+                <TextBlock Text="Most waiting" VerticalAlignment="Center" />
+                <TextBox Width="72" Margin="8,0,0,0" Text="{Binding MaxWaiting, UpdateSourceTrigger=PropertyChanged}"
+                         Tag="500" ToolTip="{Binding LimitsHint}" AutomationProperties.Name="Runs waiting at most" />
+            </StackPanel>
+            <TextBlock Text="{Binding LimitsHint}" Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
     </DataTemplate>
 

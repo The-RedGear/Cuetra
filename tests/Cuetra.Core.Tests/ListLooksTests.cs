@@ -80,9 +80,8 @@ public class ListLooksTests
             Click(page.MenuFor(page.Items.Single(q => q.Name == "alerts")), "Color", NamedColor.Presets[1].Name);
             await PresentationTests.Until(() => page.Items.Single(q => q.Name == "alerts").Color == NamedColor.Presets[1].Hex);
 
+            ui.Answers.Enqueue(dlg => { ((QueueEditorDialog)dlg).Blocking = false; dlg.Ok.Execute(null); });
             page.Edit(page.Items.Single(q => q.Name == "alerts"));
-            page.Blocking = false;
-            page.SaveQueue.Execute(null);
             var q = session.Host.Store.LoadAll().Queues.Single(x => x.Name == "alerts");
             Assert.Equal((false, (int?)3, NamedColor.Presets[1].Hex), (q.Blocking, q.MaxRunning, q.Color));
 

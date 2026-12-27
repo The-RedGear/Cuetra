@@ -25,7 +25,6 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         _s = s;
         _ui = ui;
         PauseAll = new RelayCommand(_ => PauseQueues());
-        SaveQueue = new RelayCommand(_ => Save());
         NewQueue = new RelayCommand(_ => Edit(null));
         ResumeAll = new RelayCommand(_ => ResumeQueues());
         EditRow = new RelayCommand(p => { if (p is QueueRow q) Edit(q); });
@@ -56,7 +55,6 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
     public ObservableCollection<QueueRow> Items { get; } = new();
     public RelayCommand PauseAll { get; }
     public RelayCommand ResumeAll { get; }
-    public RelayCommand SaveQueue { get; }
     public RelayCommand NewQueue { get; }
     public RelayCommand EditRow { get; }
     public RelayCommand NewCategoryCommand { get; }
@@ -68,45 +66,36 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
     public bool CanDrag(object row) => List.CanDrag(row);
     public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
     public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
-    string? _original;
-    string _name = "", _message = "";
-    bool _blocking;
-    public string QueueName { get => _name; set => Set(ref _name, value); }
-    public bool Blocking { get => _blocking; set { if (Set(ref _blocking, value)) Raise(nameof(CanSetRunning)); } }
-
-    /// <summary>How many runs go at once. Empty uses the default; a blocking queue always runs one.</summary>
-    public string MaxRunning { get => _maxRunning; set => Set(ref _maxRunning, value); }
-    public bool CanSetRunning => !Blocking;
-    /// <summary>How many runs may wait. Empty uses the default; past it new runs are turned away.</summary>
-    public string MaxWaiting { get => _maxWaiting; set => Set(ref _maxWaiting, value); }
-    string _maxRunning = "", _maxWaiting = "";
-    public string LimitsHint => $"Empty: {QueueDefinition.DefaultMaxRunning} at once, {QueueDefinition.DefaultMaxWaiting} waiting.";
+    string _message = "";
     public string Message { get => _message; private set => Set(ref _message, value); }
 
+    /// <summary>
+    /// Opens the queue window: empty for a new queue, filled in for an existing one. A new queue is
+    /// always added, never a rename of the queue edited last.
+    /// </summary>
     public void Edit(QueueRow? row)
     {
-        _original = row?.Name;
-        QueueName = _original ?? "";
-        Blocking = row?.Mode == "Blocking";
         var def = row is null ? null : _s.Host.Runtime.QueueDefinitions.FirstOrDefault(q => StringComparer.OrdinalIgnoreCase.Equals(q.Name, row.Name));
-        MaxRunning = def?.MaxRunning?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        MaxWaiting = def?.MaxWaiting?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        Message = row == null ? "" : $"Editing {row.Name}";
+        var dialog = new QueueEditorDialog(row?.Name, row?.Mode == "Blocking", def?.MaxRunning, def?.MaxWaiting, Save);
+        _ui.ShowDialog(dialog);
+        if (dialog.Accepted) Message = $"Saved {dialog.QueueName.Trim()}.";
     }
 
-    void Save()
+    /// <summary>Checks and saves the queue window. Returns what is wrong, or null once it is saved.</summary>
+    string? Save(QueueEditorDialog form)
     {
-        var name = QueueName.Trim();
-        if (name.Length == 0 || name.Any(char.IsControl)) { Message = "Enter a queue name without control characters."; return; }
+        var original = form.Original;
+        var name = form.QueueName.Trim();
+        if (name.Length == 0 || name.Any(char.IsControl)) return "Type a queue name, like alerts.";
         int? running = null, waiting = null;
-        if (!Blocking && MaxRunning.Trim().Length > 0)
+        if (!form.Blocking && form.MaxRunning.Trim().Length > 0)
         {
-            if (!int.TryParse(MaxRunning.Trim(), out var r) || r < 1 || r > 1000) { Message = "At once: a whole number from 1 to 1000, or empty for the default."; return; }
+            if (!int.TryParse(form.MaxRunning.Trim(), out var r) || r < 1 || r > 1000) return "At once: a whole number from 1 to 1000, or empty for the default.";
             running = r;
         }
-        if (MaxWaiting.Trim().Length > 0)
+        if (form.MaxWaiting.Trim().Length > 0)
         {
-            if (!int.TryParse(MaxWaiting.Trim(), out var w) || w < 0 || w > 100000) { Message = "Most waiting: a whole number from 0 to 100000, or empty for the default."; return; }
+            if (!int.TryParse(form.MaxWaiting.Trim(), out var w) || w < 0 || w > 100000) return "Most waiting: a whole number from 0 to 100000, or empty for the default.";
             waiting = w;
         }
         var host = _s.Host;
@@ -114,28 +103,33 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         try
         {
             var data = host.Store.LoadAll();
-            if (data.Problems.Any(p => p.File == RecipeStore.QueuesFile)) { Message = "Fix _queues.json before saving queues."; return; }
+            if (data.Problems.Any(p => p.File == RecipeStore.QueuesFile)) return "_queues.json has a problem. Fix it first (see Activity).";
             var queues = data.Queues.ToList();
-            var index = queues.FindIndex(q => comparer.Equals(q.Name, _original));
-            if (!comparer.Equals(name, _original))
+            var index = original is null ? -1 : queues.FindIndex(q => comparer.Equals(q.Name, original));
+            if (!comparer.Equals(name, original))
             {
-                if (queues.Any(q => comparer.Equals(q.Name, name))) { Message = "That queue already exists. Right-click it to edit."; return; }
-                if (_original != null && (index < 0 || comparer.Equals(_original, "default") || host.Runtime.IsPaused(_original) || data.Recipes.Any(r => comparer.Equals(r.Queue, _original))))
-                { Message = "Only unused, unpaused custom queues can be renamed."; return; }
+                if (queues.Any(q => comparer.Equals(q.Name, name)) || comparer.Equals(name, "default"))
+                    return original is null ? $"There is already a queue called {name}. Pick another name." : $"There is already a queue called {name}.";
+                if (original is not null)
+                {
+                    var users = data.Recipes.Count(r => comparer.Equals(r.Queue, original));
+                    if (comparer.Equals(original, "default")) return "The default queue keeps its name. To add another queue, press New queue.";
+                    if (users > 0) return $"{users} recipe{(users == 1 ? " uses" : "s use")} {original}, so its name stays. To add another queue, press New queue.";
+                    if (host.Runtime.IsPaused(original)) return $"Resume {original} before renaming it.";
+                }
             }
-            // Keep what this form does not edit (group, icon, color) when changing a queue.
+            // Keep what this window does not edit (group, icon, color) when changing a queue.
             var definition = index >= 0 ? queues[index] : new QueueDefinition();
             definition.Name = name;
-            definition.Blocking = Blocking;
-            if (!Blocking) definition.MaxRunning = running;
+            definition.Blocking = form.Blocking;
+            if (!form.Blocking) definition.MaxRunning = running;
             definition.MaxWaiting = waiting;
             if (index < 0) queues.Add(definition);
             host.Store.SaveQueues(queues);
             host.ReloadRecipes();
-            Edit(null);
-            Message = $"Saved {name}.";
+            return null;
         }
-        catch (Exception ex) { Message = $"Could not update queues: {ex.Message}"; }
+        catch (Exception ex) { return $"Could not save the queue: {ex.Message}"; }
     }
 
     void PauseQueues()
@@ -196,6 +190,45 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         }.Concat(List.ItemEntries(q))
          .Concat(ListLooks.Entries(q.Name, q.Look, Items.Select(i => i.Look.Group), Glyphs.Queue, _s, _ui, look => SaveLook(q, look), m => Message = $"Not saved: {m}", groupMenus: false).Skip(1)).ToArray()
         : null;
+}
+
+/// <summary>The New queue and Edit queue window.</summary>
+public sealed class QueueEditorDialog : DialogViewModel
+{
+    readonly Func<QueueEditorDialog, string?> _save;
+    string _name, _maxRunning, _maxWaiting;
+    bool _blocking;
+
+    public QueueEditorDialog(string? original, bool blocking, int? maxRunning, int? maxWaiting, Func<QueueEditorDialog, string?> save)
+    {
+        Original = original;
+        _name = original ?? "";
+        _blocking = blocking;
+        _maxRunning = maxRunning?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        _maxWaiting = maxWaiting?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        _save = save;
+    }
+
+    /// <summary>The queue being edited, or null for a new one.</summary>
+    public string? Original { get; }
+    public override string Title => Original is null ? "New queue" : $"Edit queue: {Original}";
+    public override string OkText => Original is null ? "Add queue" : "Save";
+    public string QueueName { get => _name; set => Set(ref _name, value ?? ""); }
+    public bool Blocking { get => _blocking; set { if (Set(ref _blocking, value)) Raise(nameof(CanSetRunning)); } }
+
+    /// <summary>How many runs go at once. Empty uses the default; a blocking queue always runs one.</summary>
+    public string MaxRunning { get => _maxRunning; set => Set(ref _maxRunning, value ?? ""); }
+    public bool CanSetRunning => !Blocking;
+
+    /// <summary>How many runs may wait. Empty uses the default; past it new runs are turned away.</summary>
+    public string MaxWaiting { get => _maxWaiting; set => Set(ref _maxWaiting, value ?? ""); }
+    public string LimitsHint => $"Empty: {QueueDefinition.DefaultMaxRunning} at once, {QueueDefinition.DefaultMaxWaiting} waiting.";
+
+    protected override bool TryAccept()
+    {
+        Error = _save(this);
+        return Error is null;
+    }
 }
 
 public sealed record RunRow(string RunId, string Name, string State, string Level, int Steps, string Duration, string Queue, string User, string QueuedAt, string StartedAt, string CompletedAt, string Error, bool Simulated, int Variables = 0);
