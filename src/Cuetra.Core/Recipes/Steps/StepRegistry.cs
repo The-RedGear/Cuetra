@@ -34,6 +34,7 @@ public sealed class StepRegistry
         foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));
         foreach (var info in YouTubeSteps.Definitions) r.Register(new TwitchStep(info, youtube));
         foreach (var info in PlatformSteps.Kick) r.Register(new TwitchStep(info, kick));
+        foreach (var info in KickStep.Definitions) r.Register(new KickStep(info, kick));
         r.Register(new Scripting.PythonStep());
         var csharp = new Scripting.CSharpStep();
         r.Register(csharp);

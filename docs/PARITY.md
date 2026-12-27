@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 218 | 5 | 211 |
+| Sub-actions (steps) | 434 | 225 | 5 | 204 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -230,10 +230,32 @@ No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical S
 Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`), Set Title (`youtube.title`), Set Description (`youtube.description`), Ban User (`youtube.ban`), Timeout User (`youtube.timeout`). Also `youtube.delete-message`. Viewers are found by channel id or by the name they last showed in chat. Create Poll (`youtube.poll-create`: question up to 100 characters, 2 to 4 choices up to 35, one open poll at a time, 20 quota units; YouTube's public API has no poll timer, so End poll closes it), End Poll (`youtube.poll-end`, 20 quota units), Add Broadcaster Information (`youtube.broadcaster`: channel id, title, handle, description and picture). User Groups: Add User To Group (`group.add`), Remove User From Group (`group.remove`), User In Group (`group.if`): a YouTube viewer on the run, or a channel id that starts with UC. Tests in `YouTubeTests`, against a fake YouTube. Polls are fake-tested only; a live poll needs quota on the Google app, which the owner may not have yet.
 No: Set Title and Description (use the two steps one after the other).
 
-### Kick (27): Yes 7, No 20
+### Kick (27): Yes 14, No 13
 
-Yes: Send Message (`chat.send` answers in Kick chat when Kick started the recipe, or with platform `kick`; needs the sign-in on Connections > Kick), Set Title (`kick.title`), Set Category (`kick.category`, by name), Ban (`kick.ban`), Timeout (`kick.timeout`, in minutes), Unban and Untimeout (`kick.unban` lifts either). Also `kick.delete-message`. Tests in `KickTests`, against a fake Kick.
-No: Chat (Reply), Rewards (13: Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update), User (Add Broadcaster Information, Add Random Users, Get User Info for Target), User Groups (Add, Remove, User In Group).
+**Yes** (tests in `KickTests`, against a fake Kick):
+
+| Group | Sub-action | Cuetra |
+|---|---|---|
+| Chat | Send Message | `chat.send` answers in Kick chat when Kick started the recipe, or with platform `kick`; needs the sign-in on Connections > Kick |
+| | Reply | `chat.send` with Reply to the viewer |
+| Channel | Set Title | `kick.title` |
+| | Set Category | `kick.category`, by name |
+| Moderation | Ban | `kick.ban` |
+| | Timeout | `kick.timeout`, in minutes |
+| | Unban and Untimeout | `kick.unban` lifts either |
+| | Delete message | `kick.delete-message` |
+| User | Add Broadcaster Information | `kick.broadcaster` |
+| | Add Random Users | `kick.random-viewers` from people who have chatted since Cuetra connected, never you. Kick's official API has no chatters list |
+| | Get User Info for Target | `kick.user-info`. Kick does not return following, moderator, VIP or subscription |
+| User Groups | Add User To Group | `group.add` (the Kick viewer who ran the recipe or any name) |
+| | Remove User From Group | `group.remove` |
+| | User In Group | `group.if` |
+
+Not yet tried against the real Kick, only the fake.
+
+**No:**
+
+- **Rewards (13):** Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update. Kick's public API can create, update, delete and list channel rewards (`/public/v1/channels/rewards`) and accept or reject redemptions, but that needs `channel:rewards:read` and `channel:rewards:write`, which are not in Cuetra's current Kick sign-in (`user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage`). Reward events still need webhooks (session 16). No rewards UI that does nothing.
 
 ### Elgato (46): No 46
 
