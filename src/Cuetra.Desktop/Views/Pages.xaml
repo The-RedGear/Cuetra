@@ -9667,6 +9667,7 @@
                                 <TextBlock Text="Sync with Twitch" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding NewCategory}" Padding="10,3" MinHeight="32" FontSize="13" Margin="0,0,8,0" Content="New category" />
                         <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewReward}" Padding="12,3" MinHeight="32" FontSize="13">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -9683,6 +9684,24 @@
                 </DockPanel>
                 <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4"
                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                <TextBlock Text="{Binding ShowLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                <DockPanel Margin="0,0,0,6">
+                    <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" Width="160" Margin="0,0,8,0"
+                              AutomationProperties.Name="Stream mode" />
+                    <ItemsControl ItemsSource="{Binding TagRows}" Visibility="{Binding HasTags, Converter={StaticResource BoolToVisible}}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Label}" Command="{Binding Toggle}" Margin="0,0,6,6" Padding="10,3" MinHeight="28"
+                                        ToolTip="Click to turn this tag off, on, or back to auto. Off turns every like-reward with this tag off. On lets those rewards ignore game, scene and mode." />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
 
                 <Border Style="{StaticResource SettingRow}" Margin="0,12,0,0" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
@@ -9733,6 +9752,21 @@
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:RewardFolderRow}">
+                                <Button Command="{Binding Toggle}" Style="{StaticResource FlatButton}" Height="32" Padding="22,0" Margin="0,0,0,4"
+                                        HorizontalContentAlignment="Stretch" views:RowMenu.Enabled="True" AutomationProperties.Name="{Binding Name}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="FolderChevron" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsFolded}" Value="True">
+                                        <Setter TargetName="FolderChevron" Property="Text" Value="&#xE76C;" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:RewardRow}">
                                 <Border x:Name="Row" CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
                                         views:RowMenu.Enabled="True" views:DoubleClick.Command="{Binding Edit}">
@@ -9764,6 +9798,8 @@
                                                 <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                                 <TextBlock Text="{Binding Prompt}" Style="{StaticResource RowText}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prompt}"
                                                            Visibility="{Binding HasPrompt, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBlock Text="{Binding Hold}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource WarnBrush}"
+                                                           Visibility="{Binding HasHold, Converter={StaticResource BoolToVisible}}" />
                                                 <TextBlock Text="{Binding Problem}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
                                                            Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
                                                     <TextBlock.Style>
@@ -9923,6 +9959,79 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- Rewards > Power Up Rewards: Twitch Custom Power-ups paid with Bits -->
+    <DataTemplate DataType="{x:Type vm:PowerUpRewardsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <DockPanel Margin="0,8,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Refresh" Command="{Binding RefreshList}" Style="{StaticResource FlatButton}" Margin="0,0,8,0" Padding="10,3" MinHeight="32" />
+                        <Button Content="New Power Up reward" Command="{Binding NewPowerUp}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="32" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding TwitchLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No Custom Power-ups listed yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Press Refresh after you sign in to Twitch, or press New Power Up reward to make one Cuetra can change." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding PowerUps}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" Margin="0,0,0,6" views:RowMenu.Enabled="True" views:DoubleClick.Command="{Binding Edit}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox IsChecked="{Binding IsOn, Mode=TwoWay}" Content="On" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                        <CheckBox IsChecked="{Binding IsPaused, Mode=TwoWay}" Content="Paused" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                        <Button Content="Edit" Command="{Binding Edit}" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Price}" Style="{StaticResource RowText}" />
+                                        <TextBlock Text="{Binding Prompt}" Style="{StaticResource RowText}" Visibility="{Binding HasPrompt, Converter={StaticResource BoolToVisible}}" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource RowText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Recent Power Up redemptions" Style="{StaticResource SectionTitle}" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisible}}" />
+                <ItemsControl ItemsSource="{Binding Recent}" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisible}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" Margin="0,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource RowText}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PowerUpEditorDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource Muted}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up name" Margin="0,4,0,10" />
+            <TextBlock Text="Bits" Style="{StaticResource Muted}" />
+            <TextBox Text="{Binding Bits, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bits" Margin="0,4,0,10" />
+            <TextBlock Text="Description, optional" Style="{StaticResource Muted}" />
+            <TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up description" Margin="0,4,0,10" />
+            <TextBlock Text="Color, optional, like #9147FF" Style="{StaticResource Muted}" />
+            <TextBox Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up color" Margin="0,4,0,10" />
+            <CheckBox IsChecked="{Binding Enabled}" Content="Turned on" Margin="0,0,0,6" />
+            <CheckBox IsChecked="{Binding AsksForText}" Content="Viewer types a message" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- Rewards > Redeem in chat: the two commands, and starting counts over -->
     <DataTemplate DataType="{x:Type vm:RewardChatPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -10071,6 +10180,24 @@
                     </DockPanel>
                     <Border Style="{StaticResource EditorLine}" />
                     <DockPanel Style="{StaticResource EditorRow}">
+                        <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding Categories}" Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Category" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Category" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="The bar this reward sits under on the Rewards page." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
+                        <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding Folders}" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Folder" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Folder" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="A folder inside the category. Leave it empty to sit on the category itself." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Style="{StaticResource EditorLine}" />
+                    <DockPanel Style="{StaticResource EditorRow}">
                         <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" Width="200"
                                   VerticalAlignment="Center" AutomationProperties.Name="Group" />
                         <StackPanel Margin="0,0,12,0">
@@ -10078,6 +10205,30 @@
                             <TextBlock Text="Pick one or type a new name. A recipe can turn a whole group on or off." Style="{StaticResource OptionText}" />
                         </StackPanel>
                     </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="When it can be redeemed" Style="{StaticResource EditorSection}" Margin="0,18,0,6" />
+            <Border Style="{StaticResource EditorCard}">
+                <StackPanel>
+                    <TextBlock Text="Tags, commas between them. Like-rewards share a tag so one switch turns them all on or off." Style="{StaticResource OptionText}" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding Tags, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tags" Margin="0,0,0,8" />
+                    <TextBlock Text="Off while these tags are on" Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding TagsOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tags off" Margin="0,4,0,8" />
+                    <TextBlock Text="Games this reward is for. Empty means every game." Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding Games, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Games" Margin="0,4,0,8" />
+                    <TextBlock Text="Games this reward stays off for" Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding GamesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Games off" Margin="0,4,0,8" />
+                    <TextBlock Text="Scenes this reward is for. Empty means every scene." Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding Scenes, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Scenes" Margin="0,4,0,8" />
+                    <TextBlock Text="Scenes this reward stays off for" Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding ScenesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Scenes off" Margin="0,4,0,8" />
+                    <TextBlock Text="Modes this reward is for. Empty means every mode." Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding Modes, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modes" Margin="0,4,0,8" />
+                    <TextBlock Text="Modes this reward stays off for" Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding ModesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modes off" Margin="0,4,0,8" />
+                    <TextBlock Text="Rewards that stay off while this one is available, because they overlap" Style="{StaticResource Muted}" />
+                    <TextBox Text="{Binding Blocks, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Blocks" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 

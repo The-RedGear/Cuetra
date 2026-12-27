@@ -22,7 +22,7 @@ public sealed class UserDataPaths
     public string Overlays => Path.Combine(Root, "Overlays");
     /// <summary>The Chat window's history: history.jsonl, the last lines of chat, kept across restarts.</summary>
     public string Chat => Path.Combine(Root, "Chat");
-    /// <summary>The Rewards page: rewards.json and the redemption queue in redemptions.json.</summary>
+    /// <summary>The Rewards page: rewards.json, the redemption queue, categories, tag rules and Custom Power-ups.</summary>
     public string Rewards => Path.Combine(Root, "Rewards");
     /// <summary>Where the file steps read and write a path that is not a full path.</summary>
     public string Files => Path.Combine(Root, "Files");

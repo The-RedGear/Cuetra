@@ -1,6 +1,7 @@
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Rewards;
+using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
@@ -19,6 +20,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     string? _commandError;
     List<RewardRow> _all = new();
     readonly HashSet<string> _folded = new(StringComparer.OrdinalIgnoreCase);
+    readonly ListGroups _groups;
 
     /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
     public StarterPanel Starters { get; }
@@ -26,6 +28,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RewardsPage(ShowHost host, IShellServices? ui = null)
     {
         _host = host;
+        _groups = new ListGroups(Path.Combine(host.Paths.Rewards, "_groups.json"), host.Activity);
         Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Rewards);
         _ui = ui;
         _command = host.Rewards.Command;
@@ -35,6 +38,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         DoneAll = new AsyncCommand(_ => DoneAllAsync(), ex => Note = ex.Message);
         ResetCounts = new RelayCommand(() => { host.Rewards.ResetStream(); Note = "Counts start over: per-stream limits count from now."; });
         SaveCommands = new RelayCommand(SaveChatCommands);
+        NewCategory = new RelayCommand(() => AddCategory());
+        ApplyMode = new RelayCommand(() => _ = SetModeAsync());
         host.Rewards.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         Refresh();
     }
@@ -50,6 +55,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public AsyncCommand DoneAll { get; }
     public RelayCommand ResetCounts { get; }
     public RelayCommand SaveCommands { get; }
+    public RelayCommand NewCategory { get; }
+    public RelayCommand ApplyMode { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
     public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(Rewards)); Raise(nameof(Rows)); } } }
@@ -63,22 +70,45 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     };
 
     /// <summary>
-    /// The list as shown: each group's bar, then its rewards unless it is folded. With no groups
-    /// at all there are no bars. Rewards with no group come last, under No group.
+    /// The list as shown: each category bar, folders inside it, then its rewards. With no category,
+    /// folder or group at all there are no bars. Rewards with none of those come last, under No category.
     /// </summary>
     public IReadOnlyList<object> Rows
     {
         get
         {
             var shown = Rewards;
-            if (!_all.Any(r => !string.IsNullOrWhiteSpace(r.Reward.Group))) return shown.Cast<object>().ToList();
+            var named = _groups.All.Select(g => g.Name)
+                .Concat(_all.Select(r => r.Reward.ListCategory))
+                .Where(n => n.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (named.Count == 0 && !_all.Any(r => !string.IsNullOrWhiteSpace(r.Reward.Folder))) return shown.Cast<object>().ToList();
+            var order = _groups.All.Select(g => g.Name).Where(n => named.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+            foreach (var name in named.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                if (!order.Contains(name, StringComparer.OrdinalIgnoreCase)) order.Add(name);
             var rows = new List<object>();
-            foreach (var g in shown.GroupBy(r => r.Reward.Group?.Trim() ?? "", StringComparer.OrdinalIgnoreCase)
-                         .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var key in order.Concat(shown.Any(r => r.Reward.ListCategory.Length == 0) || _groups.NoCategoryCollapsed ? new[] { "" } : Array.Empty<string>()))
             {
-                var folded = _folded.Contains(g.Key);
-                rows.Add(new RewardGroupRow(this, g.Key, g.Count(), g.Count(r => r.Reward.Enabled && !r.Reward.Paused), folded));
-                if (!folded) rows.AddRange(g);
+                var inCategory = shown.Where(r => string.Equals(r.Reward.ListCategory, key, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (key.Length > 0 && inCategory.Count == 0 && _groups.Find(key) is null) continue;
+                if (key.Length == 0 && inCategory.Count == 0) continue;
+                var folded = key.Length == 0 ? _groups.NoCategoryCollapsed : _groups.Find(key)?.Collapsed == true || _folded.Contains(key);
+                rows.Add(new RewardGroupRow(this, key, inCategory.Count, inCategory.Count(r => r.Reward.Enabled && !r.Reward.Paused && r.Hold is null), folded));
+                if (folded) continue;
+                var folders = (_groups.Find(key)?.Folders?.Select(f => f.Name) ?? Enumerable.Empty<string>())
+                    .Concat(inCategory.Select(r => r.Reward.Folder?.Trim() ?? "").Where(f => f.Length > 0))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (var reward in inCategory.Where(r => string.IsNullOrWhiteSpace(r.Reward.Folder)))
+                    rows.Add(reward);
+                foreach (var folder in folders)
+                {
+                    var inside = inCategory.Where(r => string.Equals(r.Reward.Folder?.Trim(), folder, StringComparison.OrdinalIgnoreCase)).ToList();
+                    var folderFolded = _folded.Contains(key + "/" + folder);
+                    rows.Add(new RewardFolderRow(this, key, folder, inside.Count, folderFolded));
+                    if (!folderFolded) rows.AddRange(inside);
+                }
             }
             return rows;
         }
@@ -87,6 +117,37 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     /// <summary>Every group name in use, for the editor's Group list.</summary>
     public IReadOnlyList<string> Groups => _all.Select(r => r.Reward.Group?.Trim() ?? "").Where(g => g.Length > 0)
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public IReadOnlyList<string> Categories => _groups.All.Select(g => g.Name)
+        .Concat(_all.Select(r => r.Reward.ListCategory).Where(g => g.Length > 0))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public IReadOnlyList<string> Folders => _all.Select(r => r.Reward.Folder?.Trim() ?? "").Where(g => g.Length > 0)
+        .Concat(_groups.All.SelectMany(g => g.Folders?.Select(f => f.Name) ?? Enumerable.Empty<string>()))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public IReadOnlyList<RewardTagRow> TagRows { get; private set; } = Array.Empty<RewardTagRow>();
+    public bool HasTags => TagRows.Count > 0;
+    public string Mode
+    {
+        get => _host.Rewards.Rules.Mode;
+        set { if (!string.Equals(value, _host.Rewards.Rules.Mode, StringComparison.Ordinal)) _ = SetModeAsync(value); }
+    }
+    public IReadOnlyList<string> Modes => RewardRules.BuiltInModes
+        .Append(_host.Rewards.Rules.Mode)
+        .Where(m => m.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    public string ShowLine
+    {
+        get
+        {
+            var rules = _host.Rewards.Rules;
+            var game = rules.Game.Length > 0 ? rules.Game : "game not known yet";
+            var scene = rules.Scene.Length > 0 ? rules.Scene : "scene not known yet";
+            return $"Mode {rules.Mode}. Game {game}. Scene {scene}. Tag switches turn every like-reward on or off. A reward held by its game, scene, mode or an overlapping reward stays listed and paused on Twitch.";
+        }
+    }
 
     public bool HasNone => _all.Count == 0;
     public bool HasRewards => _all.Count > 0;
@@ -118,6 +179,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Keyed("New reward...", () => Edit(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+        MenuEntry.Do("New category...", () => NewCategory.Execute(null), Glyphs.Category),
         MenuEntry.Do("Sync with Twitch", () => Sync.Execute(null), Glyphs.Twitch),
         MenuEntry.Do("Start this stream's counts over", () => ResetCounts.Execute(null), null),
     }.Concat(_ui is null ? Array.Empty<MenuEntry>() : Edits.ListLines(EditsFor("")!, _ui)).ToList();
@@ -194,8 +256,10 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         var service = _host.Rewards;
         var since = service.StreamStarted;
+        _groups.ReloadIfChanged();
         _all = service.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(r => new RewardRow(this, r, service.CountThisStream(r.Id), service.TwitchProblem(r.Id), service.Price(r.PointsCost ?? 0, r.Currency), _host)).ToList();
+            .Select(r => new RewardRow(this, r, service.CountThisStream(r.Id), service.TwitchProblem(r.Id), service.Price(r.PointsCost ?? 0, r.Currency), _host, service.HoldReason(r))).ToList();
+        TagRows = service.TagsInUse().Select(t => new RewardTagRow(this, t, service.TagState(t))).ToList();
         Filters = new[]
         {
             $"All {_all.Count}", $"Twitch {_all.Count(r => r.Reward.OnTwitch)}", $"Cuetra points {_all.Count(r => r.Reward.WithPoints)}",
@@ -206,15 +270,72 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Recent = service.Recent.Where(r => r.Status != RedemptionStatus.Waiting).Take(50)
             .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
-        foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
-                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine) })
+        foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(Categories), nameof(Folders), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
+                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(ShowLine) })
             Raise(name);
     }
 
     internal void Fold(RewardGroupRow group)
     {
-        if (!_folded.Remove(group.Key)) _folded.Add(group.Key);
+        if (group.Key.Length == 0) _groups.NoCategoryCollapsed = !_groups.NoCategoryCollapsed;
+        else
+        {
+            var stored = _groups.Ensure(group.Key);
+            stored.Collapsed = !stored.Collapsed;
+            if (stored.Collapsed) _folded.Add(group.Key); else _folded.Remove(group.Key);
+        }
+        try { _groups.Save(); } catch (Exception ex) { Note = ex.Message; }
         Raise(nameof(Rows));
+    }
+
+    internal void Fold(RewardFolderRow folder)
+    {
+        var key = folder.Group + "/" + folder.Name;
+        if (!_folded.Remove(key)) _folded.Add(key);
+        Raise(nameof(Rows));
+    }
+
+    internal void SetTag(RewardTagRow tag)
+    {
+        var next = tag.State switch { "auto" => "off", "off" => "on", _ => "auto" };
+        _ = SetTagAsync(tag.Name, next);
+    }
+
+    async Task SetTagAsync(string tag, string state)
+    {
+        try { await _host.Rewards.SetTagAsync(tag, state).ConfigureAwait(true); Note = $"{tag}: {state}."; }
+        catch (RewardException ex) { Note = ex.Message; }
+    }
+
+    async Task SetModeAsync(string? mode = null)
+    {
+        try { await _host.Rewards.SetModeAsync(mode ?? Mode).ConfigureAwait(true); }
+        catch (RewardException ex) { Note = ex.Message; }
+    }
+
+    void AddCategory()
+    {
+        if (_ui is null) return;
+        var dialog = new PromptDialog("New category", "Category name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the category a name." : null);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
+        _groups.Ensure(dialog.Text.Trim());
+        try { _groups.Save(); Note = $"Added the category {dialog.Text.Trim()}."; }
+        catch (Exception ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    internal void AddFolder(string category)
+    {
+        if (_ui is null) return;
+        var dialog = new PromptDialog("New folder", "Folder name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the folder a name." : null);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
+        if (category.Length == 0) category = "No category";
+        _groups.EnsureFolder(category == "No category" ? "" : category, dialog.Text.Trim());
+        try { _groups.Save(); Note = $"Added the folder {dialog.Text.Trim()}."; }
+        catch (Exception ex) { Note = ex.Message; }
+        Refresh();
     }
 
     /// <summary>Turns on, turns off, pauses or resumes every reward in a group, like the Change reward group step.</summary>
@@ -222,7 +343,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         var problems = new List<string>();
         var changed = 0;
-        foreach (var r in _host.Rewards.Rewards.Where(r => string.Equals(r.Group?.Trim() ?? "", group, StringComparison.OrdinalIgnoreCase)))
+        foreach (var r in _host.Rewards.Rewards.Where(r => string.Equals(r.ListCategory, group, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Group?.Trim() ?? "", group, StringComparison.OrdinalIgnoreCase)))
         {
             var copy = r.Copy();
             Switch(copy, change);
@@ -230,7 +351,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             try { _ = PushQuietAsync(_host.Rewards.Save(copy)); changed++; }
             catch (RewardException ex) { problems.Add($"{r.Name}: {ex.Message}"); }
         }
-        var name = group.Length == 0 ? "No group" : group;
+        var name = group.Length == 0 ? "No category" : group;
         Note = problems.Count > 0 ? string.Join(" ", problems) : changed == 0 ? $"Nothing in {name} needed that." : $"{name}: {changed} reward{(changed == 1 ? "" : "s")} {Switch(new Reward(), change)}.";
     }
 
@@ -254,7 +375,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     internal void Edit(Reward? reward, string? group = null)
     {
         if (_ui is null) return;
-        var dialog = new RewardEditorDialog(_host, reward, _ui, Groups) { Group = reward?.Group ?? group ?? "" };
+        var dialog = new RewardEditorDialog(_host, reward, _ui, Groups, Categories, Folders) { Group = reward?.Group ?? group ?? "", Category = reward?.Category ?? reward?.Group ?? group ?? "" };
         _ui.ShowDialog(dialog);
         if (dialog.Saved is not { } saved) return;
         _ = PushAsync(saved);
@@ -369,12 +490,13 @@ public sealed class RewardRow : ObservableObject, IHasMenu
 {
     readonly RewardsPage _page;
 
-    internal RewardRow(RewardsPage page, Reward reward, int count, string? problem, string pointsPrice, ShowHost host)
+    internal RewardRow(RewardsPage page, Reward reward, int count, string? problem, string pointsPrice, ShowHost host, string? hold = null)
     {
         _page = page;
         Reward = reward;
         Count = count;
         Problem = problem;
+        Hold = hold;
         PointsText = reward.WithPoints ? pointsPrice : null;
         IconImage = IconImage.Resolve(reward.Icon ?? "star", host.Icons);
         Edit = new RelayCommand(() => _page.Edit(Reward));
@@ -423,6 +545,8 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     public bool HasState => State is not null;
     public string? Problem { get; }
     public bool HasProblem => !string.IsNullOrEmpty(Problem);
+    public string? Hold { get; }
+    public bool HasHold => !string.IsNullOrEmpty(Hold);
     /// <summary>Taken over from Twitch and waiting for the old one to be deleted there: a next step, not an error.</summary>
     public bool WaitingOnTwitch => Reward.ReplacesTwitchId is not null;
     public string? Prompt => Reward.Prompt;
@@ -441,7 +565,7 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     }.Concat(_page.Ui is { } ui ? Edits.Lines(_page.EditsFor("rewards")!, this, ui) : new[] { MenuEntry.Do("Delete", () => _page.Delete(this), Glyphs.Delete) }).ToList();
 }
 
-/// <summary>A group's bar in the rewards list: click to fold, switches for the whole group in its menu.</summary>
+    /// <summary>A category bar in the rewards list: click to fold, switches for every reward in it.</summary>
 public sealed class RewardGroupRow : IHasMenu
 {
     readonly RewardsPage _page;
@@ -458,7 +582,7 @@ public sealed class RewardGroupRow : IHasMenu
 
     /// <summary>The group name, or empty for No group.</summary>
     public string Key { get; }
-    public string Name => Key.Length == 0 ? "No group" : Key;
+    public string Name => Key.Length == 0 ? "No category" : Key;
     public bool IsFolded { get; }
     public string CountText { get; }
     public string LiveText { get; }
@@ -466,13 +590,60 @@ public sealed class RewardGroupRow : IHasMenu
 
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
-        MenuEntry.Do("New reward in this group...", () => _page.Edit(null, Key), Glyphs.Add),
+        MenuEntry.Do("New reward in this category...", () => _page.Edit(null, Key), Glyphs.Add),
+        MenuEntry.Do("New folder here...", () => _page.AddFolder(Key), Glyphs.Folder),
         MenuEntry.Separator,
         MenuEntry.Do("Turn all on", () => _page.SetGroup(Key, "turn on"), null),
         MenuEntry.Do("Turn all off", () => _page.SetGroup(Key, "turn off"), null),
         MenuEntry.Do("Pause all", () => _page.SetGroup(Key, "pause"), null),
         MenuEntry.Do("Resume all", () => _page.SetGroup(Key, "resume"), null),
     };
+}
+
+/// <summary>A folder line inside a reward category.</summary>
+public sealed class RewardFolderRow : IHasMenu
+{
+    readonly RewardsPage _page;
+
+    internal RewardFolderRow(RewardsPage page, string group, string name, int count, bool folded)
+    {
+        _page = page;
+        Group = group;
+        Name = name;
+        IsFolded = folded;
+        CountText = count == 1 ? "1 reward" : $"{count} rewards";
+        Toggle = new RelayCommand(() => _page.Fold(this));
+    }
+
+    public string Group { get; }
+    public string Name { get; }
+    public bool IsFolded { get; }
+    public string CountText { get; }
+    public RelayCommand Toggle { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("New reward in this folder...", () => _page.Edit(null, Group), Glyphs.Add),
+    };
+}
+
+/// <summary>One tag switch: auto, off, then on.</summary>
+public sealed class RewardTagRow
+{
+    readonly RewardsPage _page;
+
+    internal RewardTagRow(RewardsPage page, string name, string state)
+    {
+        _page = page;
+        Name = name;
+        State = state;
+        Toggle = new RelayCommand(() => _page.SetTag(this));
+    }
+
+    public string Name { get; }
+    public string State { get; }
+    public string Label => State switch { "on" => $"{Name}: on", "off" => $"{Name}: off", _ => $"{Name}: auto" };
+    public RelayCommand Toggle { get; }
 }
 
 /// <summary>Rewards > Redemptions: the queue waiting to be done or refunded, then what happened lately.</summary>
@@ -586,15 +757,18 @@ public sealed class RewardEditorDialog : IconColorDialog
     readonly ShowHost _host;
     readonly Reward _original;
     readonly bool _isNew;
-    string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "";
+    string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "", _category = "", _folder = "";
+    string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _modes = "", _modesOff = "", _blocks = "";
     bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts, _showLook;
     int _currency;
 
-    public RewardEditorDialog(ShowHost host, Reward? reward, IShellServices ui, IReadOnlyList<string>? groups = null)
+    public RewardEditorDialog(ShowHost host, Reward? reward, IShellServices ui, IReadOnlyList<string>? groups = null, IReadOnlyList<string>? categories = null, IReadOnlyList<string>? folders = null)
         : base(reward?.Icon ?? "star", reward?.Color, host.Icons, host.Iconify, ui)
     {
         Groups = groups ?? host.Rewards.Rewards.Select(r => r.Group?.Trim() ?? "").Where(g => g.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+        Categories = categories ?? Groups;
+        Folders = folders ?? Array.Empty<string>();
         _host = host;
         _isNew = reward is null;
         _original = reward?.Copy() ?? new Reward();
@@ -604,6 +778,17 @@ public sealed class RewardEditorDialog : IconColorDialog
         _enabled = r.Enabled;
         _paused = r.Paused;
         _group = r.Group ?? "";
+        _category = r.Category ?? "";
+        _folder = r.Folder ?? "";
+        _tags = string.Join(", ", r.Tags);
+        _tagsOff = string.Join(", ", r.TagsOff);
+        _games = string.Join(", ", r.Games);
+        _gamesOff = string.Join(", ", r.GamesOff);
+        _scenes = string.Join(", ", r.Scenes);
+        _scenesOff = string.Join(", ", r.ScenesOff);
+        _modes = string.Join(", ", r.Modes);
+        _modesOff = string.Join(", ", r.ModesOff);
+        _blocks = string.Join(", ", r.Blocks);
         _keepCount = r.KeepCount;
         _keepViewerCounts = r.KeepViewerCounts;
         _showLook = _isNew;
@@ -645,6 +830,19 @@ public sealed class RewardEditorDialog : IconColorDialog
     /// <summary>The group it sits in on the Rewards page. Type a new name to start a group.</summary>
     public string Group { get => _group; set => Set(ref _group, value ?? ""); }
     public IReadOnlyList<string> Groups { get; }
+    public string Category { get => _category; set => Set(ref _category, value ?? ""); }
+    public IReadOnlyList<string> Categories { get; }
+    public string Folder { get => _folder; set => Set(ref _folder, value ?? ""); }
+    public IReadOnlyList<string> Folders { get; }
+    public string Tags { get => _tags; set => Set(ref _tags, value ?? ""); }
+    public string TagsOff { get => _tagsOff; set => Set(ref _tagsOff, value ?? ""); }
+    public string Games { get => _games; set => Set(ref _games, value ?? ""); }
+    public string GamesOff { get => _gamesOff; set => Set(ref _gamesOff, value ?? ""); }
+    public string Scenes { get => _scenes; set => Set(ref _scenes, value ?? ""); }
+    public string ScenesOff { get => _scenesOff; set => Set(ref _scenesOff, value ?? ""); }
+    public string Modes { get => _modes; set => Set(ref _modes, value ?? ""); }
+    public string ModesOff { get => _modesOff; set => Set(ref _modesOff, value ?? ""); }
+    public string Blocks { get => _blocks; set => Set(ref _blocks, value ?? ""); }
     public bool KeepCount { get => _keepCount; set => Set(ref _keepCount, value); }
     public bool KeepViewerCounts { get => _keepViewerCounts; set => Set(ref _keepViewerCounts, value); }
     /// <summary>The Icon and color section is open. New rewards start with it open.</summary>
@@ -711,6 +909,17 @@ public sealed class RewardEditorDialog : IconColorDialog
             r.Enabled = Enabled;
             r.Paused = Paused;
             r.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
+            r.Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim();
+            r.Folder = string.IsNullOrWhiteSpace(Folder) ? null : Folder.Trim();
+            r.Tags = Split(Tags);
+            r.TagsOff = Split(TagsOff);
+            r.Games = Split(Games);
+            r.GamesOff = Split(GamesOff);
+            r.Scenes = Split(Scenes);
+            r.ScenesOff = Split(ScenesOff);
+            r.Modes = Split(Modes);
+            r.ModesOff = Split(ModesOff);
+            r.Blocks = Split(Blocks);
             r.KeepCount = KeepCount;
             r.KeepViewerCounts = KeepViewerCounts;
             r.TwitchCost = twitch;
@@ -733,4 +942,7 @@ public sealed class RewardEditorDialog : IconColorDialog
         Error = error;
         return false;
     }
+
+    static List<string> Split(string text) =>
+        text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 }

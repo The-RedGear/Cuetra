@@ -27,7 +27,7 @@ public sealed class RewardsFile
 /// Rewards are saved in Rewards/rewards.json; the queue and recent redemptions in
 /// Rewards/redemptions.json, so a restart in the middle of a stream keeps them.
 /// </summary>
-public sealed class RewardService : IDisposable
+public sealed partial class RewardService : IDisposable
 {
     public const string RedeemedType = "rewards.redeemed";
     public const string Source = "cuetra";
@@ -35,6 +35,7 @@ public sealed class RewardService : IDisposable
 
     readonly string _rewardsPath;
     readonly string _redemptionsPath;
+    readonly string _rulesPath;
     readonly PointsLedger _points;
     readonly ChatHub _chat;
     readonly EventBus _bus;
@@ -43,6 +44,7 @@ public sealed class RewardService : IDisposable
     readonly object _gate = new();
     readonly IDisposable _subscription;
     RewardsFile _file;
+    RewardRulesFile _rules;
     readonly List<Redemption> _redemptions;
     readonly Dictionary<string, string> _twitchProblems = new(StringComparer.Ordinal);
     IReadOnlyList<TwitchRewardInfo> _twitchOwn = Array.Empty<TwitchRewardInfo>();
@@ -57,8 +59,12 @@ public sealed class RewardService : IDisposable
         _bus = bus;
         _activity = activity;
         _time = time ?? TimeProvider.System;
+        _rulesPath = Path.Combine(folder, "rules.json");
         _file = Load<RewardsFile>(_rewardsPath, "your rewards") ?? new RewardsFile();
         _redemptions = Load<List<Redemption>>(_redemptionsPath, "the redemption queue") ?? new List<Redemption>();
+        _rules = Load<RewardRulesFile>(_rulesPath, "the reward rules") ?? new RewardRulesFile();
+        _rules.Tags ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reward in _file.Rewards) Normalize(reward);
         _subscription = bus.Subscribe("rewards", OnEventAsync);
     }
 
@@ -155,6 +161,18 @@ public sealed class RewardService : IDisposable
         var r = reward.Copy();
         r.Name = r.Name.Trim();
         r.Prompt = string.IsNullOrWhiteSpace(r.Prompt) ? null : r.Prompt.Trim();
+        r.Group = BlankToNull(r.Group);
+        r.Category = BlankToNull(r.Category);
+        r.Folder = BlankToNull(r.Folder);
+        r.Tags = CleanList(r.Tags);
+        r.TagsOff = CleanList(r.TagsOff);
+        r.Games = CleanList(r.Games);
+        r.GamesOff = CleanList(r.GamesOff);
+        r.Scenes = CleanList(r.Scenes);
+        r.ScenesOff = CleanList(r.ScenesOff);
+        r.Modes = CleanList(r.Modes);
+        r.ModesOff = CleanList(r.ModesOff);
+        r.Blocks = CleanList(r.Blocks);
         if (!r.WithPoints) r.Currency = null;
         Reward? before;
         lock (_gate)
@@ -197,7 +215,10 @@ public sealed class RewardService : IDisposable
             }
             else problem = $"Deleted {gone.Name} in Cuetra. Twitch is not connected, so its copy is still on Twitch: delete it on Twitch's Channel Points page.";
         }
+        var waiting = Waiting.Count(r => r.RewardId == gone.Id || (gone.TwitchId is { } tid && r.TwitchRewardId == tid));
         if (problem is not null) _activity.Warn("rewards", problem);
+        else if (waiting > 0)
+            _activity.Info("rewards", $"Deleted the reward {gone.Name}. {waiting} waiting redemption{(waiting == 1 ? "" : "s")} {(waiting == 1 ? "is" : "are")} still in the queue. Press Done or Refund to clear {(waiting == 1 ? "it" : "them")}. Twitch marks waiting redemptions done when a reward is deleted, so Channel Points cannot be given back through Twitch after that.");
         else _activity.Info("rewards", $"Deleted the reward {gone.Name}.");
         Raise();
         return problem;
@@ -309,6 +330,7 @@ public sealed class RewardService : IDisposable
             SetReplaces(r.Id, null);
             r.ReplacesTwitchId = null;
         }
+        r = ForTwitch(r);
         try
         {
             if (!r.OnTwitch)
@@ -469,14 +491,25 @@ public sealed class RewardService : IDisposable
                 throw new RewardException($"{r.Name}'s {r.RewardName} is already {(r.Status == RedemptionStatus.Done ? "done" : "refunded")}.");
             copy = r.Copy();
         }
+        string? goneNote = null;
         if (copy.Source == Redemption.FromTwitch)
         {
+            var rewardGone = RewardAlreadyGone(copy);
             if (Twitch.Api is not { } api)
-                throw new RewardException($"Twitch is not connected, so Cuetra can't {(done ? "mark" : "refund")} {copy.Name}'s {copy.RewardName} on Twitch. Sign in on Connections > Twitch.");
-            try { await api.SetRedemptionAsync(copy.TwitchRewardId ?? "", copy.TwitchRedemptionId ?? "", done, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException and not RewardException)
             {
-                throw new RewardException($"Twitch did not {(done ? "mark" : "refund")} {copy.Name}'s {copy.RewardName}: {ex.Message}");
+                if (!rewardGone)
+                    throw new RewardException($"Twitch is not connected, so Cuetra can't {(done ? "mark" : "refund")} {copy.Name}'s {copy.RewardName} on Twitch. Sign in on Connections > Twitch.");
+                goneNote = GoneNote(copy, done);
+            }
+            else
+            {
+                try { await api.SetRedemptionAsync(copy.TwitchRewardId ?? "", copy.TwitchRedemptionId ?? "", done, ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException and not RewardException)
+                {
+                    if (!RewardMissing(ex) && !rewardGone)
+                        throw new RewardException($"Twitch did not {(done ? "mark" : "refund")} {copy.Name}'s {copy.RewardName}: {ex.Message}");
+                    goneNote = GoneNote(copy, done);
+                }
             }
         }
         else if (!done && copy.Currency is { Length: > 0 } currency && _points.GetCurrency(currency) is not null)
@@ -486,9 +519,29 @@ public sealed class RewardService : IDisposable
             if (_redemptions.FirstOrDefault(x => x.Id == copy.Id) is { } r) r.Status = done ? RedemptionStatus.Done : RedemptionStatus.Refunded;
             SaveRedemptions();
         }
-        _activity.Info("rewards", done ? $"Done: {copy.Name}'s {copy.RewardName}." : $"Refunded {copy.Name}'s {copy.RewardName}: {Price(copy.Cost, copy.Currency)} back.");
+        if (goneNote is not null) _activity.Warn("rewards", goneNote);
+        else _activity.Info("rewards", done ? $"Done: {copy.Name}'s {copy.RewardName}." : $"Refunded {copy.Name}'s {copy.RewardName}: {Price(copy.Cost, copy.Currency)} back.");
         Raise();
     }
+
+    bool RewardAlreadyGone(Redemption copy)
+    {
+        lock (_gate)
+        {
+            if (copy.RewardId is { Length: > 0 } id && _file.Rewards.Any(r => r.Id == id)) return false;
+            if (copy.TwitchRewardId is { Length: > 0 } twitch && _file.Rewards.Any(r => r.TwitchId == twitch || r.ReplacesTwitchId == twitch)) return false;
+            return copy.RewardId is { Length: > 0 } || copy.TwitchRewardId is { Length: > 0 };
+        }
+    }
+
+    static bool RewardMissing(Exception ex) =>
+        ex is TwitchRewardGoneException
+        || (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            && (ex.Message.Contains("reward", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("reward_id", StringComparison.OrdinalIgnoreCase)));
+
+    static string GoneNote(Redemption copy, bool done) => done
+        ? $"Cleared {copy.Name}'s {copy.RewardName}. Twitch no longer has that reward. Twitch marks waiting redemptions done when a reward is deleted, so the Channel Points stay spent."
+        : $"Cleared {copy.Name}'s {copy.RewardName} from the queue. Twitch cannot give the {copy.Cost:N0} Channel Points back after the reward was deleted. Give them back on Twitch's Channel Points page if you still want to.";
 
     // ------------------------------------------------------------------ redeeming
 
@@ -500,6 +553,14 @@ public sealed class RewardService : IDisposable
             else if (ev.Source == "twitch" && ev.Type == "channel-reward.reward-redemption") await OnTwitchRedeemAsync(ev, ct).ConfigureAwait(false);
             else if (ev.Source == "twitch" && ev.Type == "channel-reward.reward-redemption-updated") OnTwitchUpdated(ev);
             else if (ev.Type == "channel.stream-online" && !ev.Simulated) ResetStream();
+            else if (ev.Type == "general.stream-update" && ev.Data.GetValueOrDefault("gameUpdate") is true or "true" or "True")
+                await SetGameAsync(ev.Data.GetValueOrDefault("gameName")?.ToString() ?? "", ct).ConfigureAwait(false);
+            else if (ev.Source == "obs" && ev.Type == "scene-changed")
+                await SetSceneAsync(ev.Data.GetValueOrDefault("obs.sceneName")?.ToString() ?? "", ct).ConfigureAwait(false);
+            else if (ev.Source == "meld" && ev.Type == "scene-changed")
+                await SetSceneAsync(ev.Data.GetValueOrDefault("meldStudio.sceneName")?.ToString() ?? "", ct).ConfigureAwait(false);
+            else if (ev.Source == "slobs" && ev.Type == "scene-changed")
+                await SetSceneAsync(ev.Data.GetValueOrDefault("sd.sceneName")?.ToString() ?? "", ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -602,6 +663,7 @@ public sealed class RewardService : IDisposable
     {
         if (!r.Enabled) return $"{r.Name} is turned off right now.";
         if (r.Paused) return $"{r.Name} is paused right now.";
+        if (HoldReason(r) is { } held) return held;
         lock (_gate)
         {
             if (chat && r.AsksForText && input.Length == 0) return $"{r.Name} needs some text: !{_file.Command} {r.Name} your text";
@@ -639,7 +701,7 @@ public sealed class RewardService : IDisposable
     {
         List<Reward> open;
         string command;
-        lock (_gate) { open = _file.Rewards.Where(r => r.WithPoints && r.Enabled && !r.Paused).Select(r => r.Copy()).ToList(); command = _file.Command; }
+        lock (_gate) { open = _file.Rewards.Where(r => r.WithPoints && r.Enabled && !r.Paused && HoldReason(r) is null).Select(r => r.Copy()).ToList(); command = _file.Command; }
         if (open.Count == 0) return "There are no rewards to redeem with points right now.";
         var items = string.Join(" | ", open.OrderBy(r => r.PointsCost).Select(r => $"{r.Name} {r.PointsCost:N0}"));
         var line = $"Rewards: {items}. Type !{command} and the name.";
@@ -695,6 +757,22 @@ public sealed class RewardService : IDisposable
 
     static string Seconds(TimeSpan t) => t.TotalSeconds < 60 ? $"{Math.Ceiling(t.TotalSeconds):0}s" : t.TotalMinutes < 60 ? $"{Math.Ceiling(t.TotalMinutes):0} min" : $"{t.TotalHours:0.#} h";
     static string Cut(string s, int n) => s.Length <= n ? s : s[..n] + "...";
+    static string? BlankToNull(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    static List<string> CleanList(List<string>? list) =>
+        (list ?? new()).Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    static void Normalize(Reward r)
+    {
+        r.Tags = CleanList(r.Tags);
+        r.TagsOff = CleanList(r.TagsOff);
+        r.Games = CleanList(r.Games);
+        r.GamesOff = CleanList(r.GamesOff);
+        r.Scenes = CleanList(r.Scenes);
+        r.ScenesOff = CleanList(r.ScenesOff);
+        r.Modes = CleanList(r.Modes);
+        r.ModesOff = CleanList(r.ModesOff);
+        r.Blocks = CleanList(r.Blocks);
+    }
     static string NewId() => Guid.NewGuid().ToString("n")[..12];
 
     T? Load<T>(string path, string what) where T : class

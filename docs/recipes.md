@@ -610,6 +610,14 @@ Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets a
 
 Redemptions wait in the queue at the top of the page until you press Done or Refund, unless the reward has Skip the queue. Refunding a Twitch redemption gives the Channel Points back through Twitch; refunding a chat redemption gives the Cuetra points back. The queue and the last 500 settled redemptions are kept in `UserData/Rewards/redemptions.json`.
 
+If the reward was deleted, Twitch no longer knows `reward_id` and will not mark the redemption done or refund it. Done and Refund still clear it from Cuetra's queue. Twitch marks waiting redemptions done when a reward is deleted, so Channel Points cannot be given back through Twitch after that. Give them back on Twitch's Channel Points page if you still want to. To refund through Twitch, refund before you delete the reward.
+
+Rewards sit in categories and folders, saved on each reward and in `UserData/Rewards/_groups.json`. A reward with only a group still sits under that group as its category. Group stays the set a recipe turns on or off.
+
+Tags, games, scenes, modes and overlapping rewards follow the Gizmos rules. A tag switch on the Rewards page is auto, off or on. Off holds every reward with that tag. On lets those rewards ignore game, scene and mode. A reward can list the games, scenes or modes it is for, or the ones it stays off for. While a reward is available, it can hold other rewards off because they overlap. Held rewards stay listed and are paused on Twitch. The live mode, game, scene and tag switches are in `UserData/Rewards/rules.json`.
+
+Custom Power-ups are on Rewards > Power Up Rewards. Refresh lists them. Cuetra can make one, and can turn on, pause, change or delete a power-up it made. Twitch refuses a change to a power-up made on Twitch's own page.
+
 The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for both ways. It sets `%rewardId%`, `%rewardName%`, `%rewardPrompt%`, `%rewardCost%`, `%rewardInput%` (and `%rawInput%`), `%redemptionId%`, `%redemptionSource%` (`twitch` or `points`), `%redeemedWith%` (`Twitch Channel Points` or the currency's name), `%currency%`, `%redemptionStatus%`, `%platform%`, `%twitchRedemptionId%` and `%twitchRewardId%`, plus the usual viewer variables. Right-click a reward on the page for a new recipe already set up for it. A simulated chat redeem checks the balance but charges nothing and keeps nothing.
 
 | Kind | Args | Sets |

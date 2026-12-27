@@ -192,4 +192,29 @@ public class TwitchPowerUpTests
         account.Scopes.Remove("channel:manage:power_ups");
         Assert.Contains("channel:manage:power_ups", (await Run(host, new Step { Kind = "twitch.power-up-create", Args = { ["title"] = "Nope", ["bits"] = "20" } })).Error);
     }
+
+    [Fact]
+    public async Task Power_up_rewards_page_lists_creates_and_refuses_ones_twitch_will_not_change()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakePowerUps();
+        var account = Streamer();
+        var api = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account));
+        host.PowerUps.Twitch.Api = api;
+
+        Assert.Contains("1 Custom Power-up", await host.PowerUps.RefreshAsync());
+        Assert.Equal("Flip", Assert.Single(host.PowerUps.Listed).Title);
+
+        var made = await host.PowerUps.CreateAsync("Hydrate", 50, "Drink water", true, false, "#00E5CB");
+        Assert.Equal("Hydrate", made.Title);
+        await host.PowerUps.SetPausedAsync(made.Id, true);
+        Assert.True(host.PowerUps.Listed.Single(p => p.Id == made.Id).Paused);
+
+        var refused = await Assert.ThrowsAsync<Cuetra.Core.Rewards.RewardException>(() => host.PowerUps.SetPausedAsync("pu-dash", true));
+        Assert.Contains("only lets an app change a Custom Power-up that app made", refused.Message);
+
+        var page = new Cuetra.Presentation.PowerUpRewardsPage(host);
+        Assert.Contains(page.PowerUps, p => p.Name == "Hydrate");
+    }
 }

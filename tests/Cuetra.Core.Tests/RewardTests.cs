@@ -44,6 +44,8 @@ sealed class FakeTwitchRewards : ITwitchRewards
 
     public Task SetRedemptionAsync(string twitchRewardId, string twitchRedemptionId, bool fulfilled, CancellationToken ct)
     {
+        if (!OnTwitch.ContainsKey(twitchRewardId))
+            throw new InvalidOperationException("Twitch said no: the custom reward in reward_id was not found");
         Settled.Add((twitchRedemptionId, fulfilled));
         return Task.CompletedTask;
     }
@@ -562,12 +564,12 @@ public class RewardTests : IAsyncLifetime
         await Saved(new Reward { Name = "Spin", PointsCost = 5, Currency = "gears", Group = "fun " });
         await Until(() => page.Rewards.Count == 3);
 
-        // Groups first (names match without case or spaces), then No group.
+        // Categories first (names match without case or spaces), then No category. A reward with only a group still sits in that category.
         var rows = page.Rows;
         var fun = Assert.IsType<RewardGroupRow>(rows[0]);
         Assert.Equal(("Fun", "2 rewards", "all on"), (fun.Name, fun.CountText, fun.LiveText));
         Assert.Equal(new[] { "Hat", "Spin" }, rows.Skip(1).Take(2).Cast<RewardRow>().Select(r => r.Name));
-        Assert.Equal("No group", Assert.IsType<RewardGroupRow>(rows[3]).Name);
+        Assert.Equal("No category", Assert.IsType<RewardGroupRow>(rows[3]).Name);
         Assert.Equal(new[] { "Fun", "fun" }.Take(1), page.Groups);
 
         // Folding hides the group's rewards; the group's menu pauses all of them.
@@ -754,5 +756,74 @@ public class RewardTests : IAsyncLifetime
         editor.Ok.Execute(null);
         Assert.Equal("Highlight", editor.Result!.Reward);
         Assert.Equal("any reward redeemed", RecipesViewModel.Describe(trigger).What);
+    }
+
+    [Fact]
+    public async Task A_waiting_redemption_can_be_cleared_or_refunded_after_the_reward_was_deleted()
+    {
+        var fake = new FakeTwitchRewards();
+        Rewards.Twitch.Api = fake;
+        var reward = await Saved(Hydrate(points: null, twitch: 500));
+        reward = Rewards.Find(reward.Id)!;
+        await _host.Bus.PublishAsync(TwitchRedeem(reward.TwitchId!, "TheRedGear", "red-done", name: "Cuetra"));
+        await _host.Bus.PublishAsync(TwitchRedeem(reward.TwitchId!, "TheRedGear", "red-refund", name: "Cuetra"));
+        await Until(() => Rewards.Waiting.Count == 2);
+
+        await Rewards.DeleteAsync(reward.Id);
+        Assert.Empty(Rewards.Rewards);
+        Assert.Equal(2, Rewards.Waiting.Count);
+
+        await Rewards.DoneAsync("red-done");
+        await Rewards.RefundAsync("red-refund");
+        Assert.Empty(Rewards.Waiting);
+        Assert.Equal(RedemptionStatus.Done, Rewards.Recent.Single(r => r.TwitchRedemptionId == "red-done").Status);
+        Assert.Equal(RedemptionStatus.Refunded, Rewards.Recent.Single(r => r.TwitchRedemptionId == "red-refund").Status);
+        var said = string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message));
+        Assert.Contains("Twitch marks waiting redemptions done when a reward is deleted", said);
+        Assert.Contains("Twitch cannot give the 500 Channel Points back after the reward was deleted", said);
+    }
+
+    [Fact]
+    public async Task Tags_games_and_overlapping_rewards_hold_rewards_the_way_gizmos_does()
+    {
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Sound Effect" } });
+        var duel = await Saved(new Reward { Name = "1v1", PointsCost = 5, Currency = "gears", Games = { "Halo Infinite" }, Blocks = { "Open lobby" } });
+        await Saved(new Reward { Name = "Open lobby", PointsCost = 5, Currency = "gears" });
+        Give("ana", 100);
+
+        await Rewards.SetGameAsync("Just Chatting");
+        Assert.Contains("Halo Infinite", Rewards.HoldReason(Rewards.Find(duel.Id)!));
+        await Chat("ana", "!redeem 1v1");
+        await Until(() => Said(_twitch).Any(t => t.Contains("Halo Infinite")));
+        Assert.Equal(100, Balance("ana"));
+
+        await Rewards.SetGameAsync("Halo Infinite");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(duel.Id)!));
+        Assert.Contains("overlap", Rewards.HoldReason(Rewards.Find("Open lobby")!));
+
+        await Rewards.SetTagAsync("Sound Effect", "off");
+        Assert.Contains("Sound Effect", Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+        await Rewards.SetTagAsync("Sound Effect", "on");
+        await Rewards.SetModeAsync("Lobby");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        var page = new RewardsPage(_host, new PresentationTests.FakeShell());
+        await Until(() => page.TagRows.Any(t => t.Name == "Sound Effect" && t.State == "on"));
+        page.TagRows.Single(t => t.Name == "Sound Effect").Toggle.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "auto");
+    }
+
+    [Fact]
+    public async Task Rewards_sit_in_categories_and_folders()
+    {
+        var page = new RewardsPage(_host, new PresentationTests.FakeShell());
+        await Saved(new Reward { Name = "Hat", PointsCost = 5, Currency = "gears", Category = "Fun", Folder = "Hats" });
+        await Saved(new Reward { Name = "Spin", PointsCost = 5, Currency = "gears", Category = "Fun" });
+        await Until(() => page.Rewards.Count == 2);
+        var rows = page.Rows;
+        Assert.Equal("Fun", Assert.IsType<RewardGroupRow>(rows[0]).Name);
+        Assert.Equal("Spin", Assert.IsType<RewardRow>(rows[1]).Name);
+        Assert.Equal("Hats", Assert.IsType<RewardFolderRow>(rows[2]).Name);
+        Assert.Equal("Hat", Assert.IsType<RewardRow>(rows[3]).Name);
     }
 }

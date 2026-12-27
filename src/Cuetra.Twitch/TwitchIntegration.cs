@@ -313,12 +313,14 @@ public sealed class TwitchIntegration : IAsyncDisposable
             await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
             // The Rewards page can now make and change Channel Point rewards: bring Twitch up to date.
             _host.Rewards.Twitch.Api = Api;
+            _host.PowerUps.Twitch.Api = Api;
             _ = SyncRewardsAsync();
         }
         else
         {
             await EventSub.StopAsync().ConfigureAwait(false);
             if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+            if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         }
         if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
@@ -368,6 +370,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     public async Task DisconnectAsync()
     {
         if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+        if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
@@ -460,6 +463,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     {
         if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
         if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+        if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);

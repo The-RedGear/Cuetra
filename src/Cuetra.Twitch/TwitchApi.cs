@@ -12,7 +12,7 @@ namespace Cuetra.Twitch;
 /// becomes a StepException in words a streamer can act on: a missing permission, a name Twitch does
 /// not know, or Twitch's own reason.
 /// </summary>
-public sealed partial class TwitchApi : ITwitchRewards
+public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
 {
     readonly HttpClient _http;
     readonly string _helix;
@@ -698,7 +698,7 @@ public sealed partial class TwitchApi : ITwitchRewards
     {
         var id = await RewardsChannel(ct).ConfigureAwait(false);
         await Send(HttpMethod.Patch, $"channel_points/custom_rewards/redemptions?broadcaster_id={id}&reward_id={Uri.EscapeDataString(twitchRewardId)}&id={Uri.EscapeDataString(twitchRedemptionId)}",
-            new { status = fulfilled ? "FULFILLED" : "CANCELED" }, ct).ConfigureAwait(false);
+            new { status = fulfilled ? "FULFILLED" : "CANCELED" }, ct, missingIsGone: true).ConfigureAwait(false);
     }
 
     /// <summary>What Twitch's Create and Update Custom Reward calls take. Limits of 0 turn the limit off.</summary>

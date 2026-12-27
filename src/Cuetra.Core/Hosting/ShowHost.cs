@@ -58,6 +58,7 @@ public sealed class ShowHost : IAsyncDisposable
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
+        PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
@@ -295,6 +296,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
+    /// <summary>Custom Power-ups on the Rewards place.</summary>
+    public Rewards.PowerUpService PowerUps { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
@@ -522,6 +525,7 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
         Rewards.Dispose();
+        PowerUps.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
         LeaderboardOutputs.Dispose();

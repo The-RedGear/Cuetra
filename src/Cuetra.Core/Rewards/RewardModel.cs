@@ -15,7 +15,31 @@ public sealed class Reward
     /// <summary>#RRGGBB. Also the reward's background color on Twitch.</summary>
     public string? Color { get; set; }
     public string? Icon { get; set; }
+    /// <summary>Bulk on, off, pause and resume, including the Change reward group step.</summary>
     public string? Group { get; set; }
+    /// <summary>The category bar on the Rewards page. Empty uses Group, so rewards saved with only a group still sit together.</summary>
+    public string? Category { get; set; }
+    /// <summary>A folder inside the category. Empty means the reward sits on the category itself.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Like-rewards share a tag, such as Sound Effect. A tag switch on the Rewards page turns every reward with that tag on or off.</summary>
+    public List<string> Tags { get; set; } = new();
+    /// <summary>This reward stays off while any of these tags is on.</summary>
+    public List<string> TagsOff { get; set; } = new();
+    /// <summary>Twitch games this reward is for. Empty means every game.</summary>
+    public List<string> Games { get; set; } = new();
+    /// <summary>Twitch games this reward stays off for.</summary>
+    public List<string> GamesOff { get; set; } = new();
+    /// <summary>OBS scenes this reward is for. Empty means every scene.</summary>
+    public List<string> Scenes { get; set; } = new();
+    /// <summary>OBS scenes this reward stays off for.</summary>
+    public List<string> ScenesOff { get; set; } = new();
+    /// <summary>Stream modes this reward is for. Empty means every mode.</summary>
+    public List<string> Modes { get; set; } = new();
+    /// <summary>Stream modes this reward stays off for.</summary>
+    public List<string> ModesOff { get; set; } = new();
+    /// <summary>Other rewards that stay off while this one is available, because they overlap.</summary>
+    public List<string> Blocks { get; set; } = new();
 
     public bool Enabled { get; set; } = true;
     /// <summary>Paused: still listed, but nobody can redeem it until it is resumed.</summary>
@@ -57,7 +81,26 @@ public sealed class Reward
     [JsonIgnore] public bool OnTwitch => TwitchCost is not null;
     [JsonIgnore] public bool WithPoints => PointsCost is not null;
 
-    public Reward Copy() => (Reward)MemberwiseClone();
+    /// <summary>The category the Rewards page lists it under.</summary>
+    [JsonIgnore] public string ListCategory =>
+        !string.IsNullOrWhiteSpace(Category) ? Category.Trim() : Group?.Trim() ?? "";
+
+    public Reward Copy()
+    {
+        var copy = (Reward)MemberwiseClone();
+        copy.Tags = CopyList(Tags);
+        copy.TagsOff = CopyList(TagsOff);
+        copy.Games = CopyList(Games);
+        copy.GamesOff = CopyList(GamesOff);
+        copy.Scenes = CopyList(Scenes);
+        copy.ScenesOff = CopyList(ScenesOff);
+        copy.Modes = CopyList(Modes);
+        copy.ModesOff = CopyList(ModesOff);
+        copy.Blocks = CopyList(Blocks);
+        return copy;
+    }
+
+    static List<string> CopyList(List<string>? list) => list is null ? new() : new List<string>(list);
 }
 
 /// <summary>How often a reward was redeemed: in all, and by each viewer ("platform:userId").</summary>
