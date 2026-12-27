@@ -35,6 +35,13 @@ public sealed class MenuEntry
     public static MenuEntry Do(string header, Action action, string? glyph = null, bool enabled = true) =>
         new(header, new RelayCommand(action, () => enabled), glyph);
 
+    /// <summary>A menu line with its keyboard shortcut shown on the right, like Copy and Ctrl+C.</summary>
+    public static MenuEntry Keyed(string header, Action action, string? glyph, bool enabled, string shortcut) =>
+        new(header, new RelayCommand(action, () => enabled), glyph) { Shortcut = shortcut };
+
+    /// <summary>The key that does the same, shown on the right of the line, like "Ctrl+C".</summary>
+    public string? Shortcut { get; private init; }
+
     /// <summary>A menu line with a checkmark that runs an action when clicked.</summary>
     public static MenuEntry Check(string header, bool isChecked, Action action) =>
         new(header, new RelayCommand(action), null, isChecked);

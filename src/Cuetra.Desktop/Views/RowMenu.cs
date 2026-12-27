@@ -27,6 +27,7 @@ public static class RowMenu
     static void OnPageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ContentControl host || e.NewValue is not true) return;
+        EditKeysHost.SetEnabled(host, true);
         host.ContextMenu ??= new ContextMenu();
         host.ContextMenuOpening += (_, args) =>
         {
@@ -257,6 +258,7 @@ public static class RowMenu
                 Header = e.Header,
                 Command = e.Command,
                 IsChecked = e.IsChecked == true,
+                InputGestureText = e.Shortcut ?? "",
             };
             if (e.Swatch is { } hex)
                 item.Icon = new System.Windows.Shapes.Ellipse

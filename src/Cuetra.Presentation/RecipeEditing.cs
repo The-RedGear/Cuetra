@@ -468,7 +468,6 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     internal IReadOnlyList<MenuEntry> TriggerMenu(TriggerItem item)
     {
-        var list = Selected!.Recipe.Triggers;
         return new[]
         {
             MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
@@ -478,37 +477,40 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Do("Simulate this trigger", () => _ = SimulateTriggerAsync(item.Trigger), Glyphs.Play),
             MenuEntry.Do("Simulate everything on this trigger", () => _ = SimulateEveryoneAsync(item.Trigger), Glyphs.Play),
             MenuEntry.Separator,
-            MenuEntry.Do("Edit...", () => EditTrigger(item), Glyphs.Edit),
+            MenuEntry.Keyed("Edit...", () => EditTrigger(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
-            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Copy(item.Trigger))), Glyphs.Copy),
-            MenuEntry.Do("Delete", () => ChangeSelected(_ => list.Remove(item.Trigger)), Glyphs.Delete),
-        }).ToList();
+            MenuEntry.Separator,
+        }).Concat(Edits.Lines(EditsFor("triggers")!, item, _ui)).ToList();
     }
 
     /// <summary>Right-click on empty space in the Triggers list.</summary>
     public IReadOnlyList<MenuEntry> TriggerListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
     {
         MenuEntry.Sub("Add", Glyphs.Add, TriggerAddMenu(AddTrigger)),
+    }.Concat(Edits.ListLines(EditsFor("triggers")!, _ui)).Concat(new[]
+    {
         MenuEntry.Separator,
         MenuEntry.Do("Delete all", () => ConfirmThen("Delete all triggers", "Remove every trigger from this recipe? It will only run from Simulate or another recipe.", () => ChangeSelected(r => r.Triggers.Clear())), Glyphs.Delete, Selected.Recipe.Triggers.Count > 0),
-    };
+    }).ToList();
 
     internal IReadOnlyList<MenuEntry> StepMenu(StepItem item)
     {
         if (item.IsPlaceholder)
-            return new[] { MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, 0))) };
+            return new[] { MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, 0))) }.Concat(Edits.ListLines(EditsFor("steps")!, _ui).Take(1)).ToList();
         if (item.IsBranch)
             return new[]
             {
                 MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, item.Parent, item.Parent.Count))),
+            }.Concat(Edits.Lines(EditsFor("steps")!, item, _ui).Where(l => l.Header == "Paste")).Concat(new[]
+            {
                 MenuEntry.Separator,
                 MenuEntry.Do(item.IsCollapsed ? "Expand" : "Collapse", () => ToggleStep(item)),
-            };
+            }).ToList();
 
         var step = item.Step!;
         var list = new List<MenuEntry>
         {
-            MenuEntry.Do("Edit...", () => EditStep(item), Glyphs.Edit),
+            MenuEntry.Keyed("Edit...", () => EditStep(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", step.Enabled, () => ChangeSelected(_ => step.Enabled = !step.Enabled)),
         };
         // A group can pick one of its steps at random; a step in a random group or recipe gets a weight.
@@ -539,9 +541,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Separator,
             MenuEntry.Do("Move up", () => ChangeSelected(_ => Move(item.Parent, step, -1)), "", at > 0),
             MenuEntry.Do("Move down", () => ChangeSelected(_ => Move(item.Parent, step, +1)), "", at < item.Parent.Count - 1),
-            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => item.Parent.Insert(item.Parent.IndexOf(step) + 1, Copy(step))), Glyphs.Copy),
-            MenuEntry.Do("Delete", () => DeleteStep(item), Glyphs.Delete),
+            MenuEntry.Separator,
         });
+        list.AddRange(Edits.Lines(EditsFor("steps")!, item, _ui));
         return list;
     }
 
@@ -579,10 +581,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     public IReadOnlyList<MenuEntry> StepListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
     {
         MenuEntry.Sub("Add", Glyphs.Add, StepAddMenu(info => AddStep(info, Root(Selected.Recipe), Root(Selected.Recipe).Count))),
+    }.Concat(Edits.ListLines(EditsFor("steps")!, _ui)).Concat(new[]
+    {
         MenuEntry.Separator,
         MenuEntry.Do("Turn all on", () => ChangeSelected(r => Walk(Root(r), s => s.Enabled = true))),
         MenuEntry.Do("Turn all off", () => ChangeSelected(r => Walk(Root(r), s => s.Enabled = false))),
-    };
+    }).ToList();
 
     // ------------------------------------------------------------------ actions
 

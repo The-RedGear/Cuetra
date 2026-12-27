@@ -1039,7 +1039,7 @@
                             <TextBlock Grid.Column="6" Text="Failed" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
-                    <ListBox ItemsSource="{Binding List.Rows}" Style="{StaticResource GroupedList}" views:DragRows.List="True" />
+                    <ListBox ItemsSource="{Binding List.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="queues" views:DragRows.List="True" />
                 </DockPanel>
             </Border>
         </DockPanel>

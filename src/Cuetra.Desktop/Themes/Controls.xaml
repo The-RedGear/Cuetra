@@ -944,7 +944,12 @@
                                 <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                                 <ContentPresenter x:Name="IconHost" ContentSource="Icon" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False" Margin="4,0,0,0" />
+                                <DockPanel Grid.Column="1" LastChildFill="True">
+                                    <!-- The shortcut, like Ctrl+C, on the right of the line. -->
+                                    <TextBlock x:Name="Gesture" DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="12" Margin="24,0,0,0" VerticalAlignment="Center" />
+                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False" Margin="4,0,0,0" />
+                                </DockPanel>
                                 <TextBlock x:Name="Arrow" Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                                            HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>

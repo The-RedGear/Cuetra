@@ -15,7 +15,7 @@ public sealed record QueueRow(string Name, string Mode, int Pending, int Running
     public string State => Paused ? "Paused" : "Running";
 }
 
-public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDragRows
+public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDragRows, IEditKeys
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -45,8 +45,8 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
     /// <summary>The right-click menu for this page.</summary>
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("New queue", () => NewQueue.Execute(null), Glyphs.Add),
-    }.Concat(List.ListEntries()).Concat(new[]
+        MenuEntry.Keyed("New queue", () => NewQueue.Execute(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+    }.Concat(Edits.ListLines(EditsFor("")!, _ui)).Append(MenuEntry.Separator).Concat(List.ListEntries()).Concat(new[]
     {
         MenuEntry.Separator,
         MenuEntry.Do("Pause all queues", () => PauseAll.Execute(null), Glyphs.Pause),
@@ -166,6 +166,68 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
         List.Build(Items.ToList());
     }
 
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+
+    /// <summary>Queues live in the Recipes folder, so they share the Recipes page's undo history.</summary>
+    EditHistory History => RecipesViewModel.RecipeHistory(_s);
+
+    public EditList? EditsFor(string list) => list is "queues" or "" ? _edits ??= List.WithRows(new EditList("queue", "queues")
+    {
+        History = History,
+        Say = m => Message = m,
+        Accepts = new[] { "queue" },
+        CopyOf = row => row is QueueRow q ? ("queue", Definition(q)) : null,
+        PasteAt = PasteQueues,
+        CanDelete = row => row is QueueRow q && WhyNotDelete(q) is null,
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<QueueRow>().Where(q => WhyNotDelete(q) is null).ToList();
+            if (doomed.Count == 0) return null;
+            var keep = _s.Host.Store.LoadAll().Queues.Where(d => !doomed.Any(q => string.Equals(q.Name, d.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+            _s.Host.Store.SaveQueues(keep);
+            _s.Host.ReloadRecipes();
+            return $"Deleted {string.Join(", ", doomed.Select(q => q.Name))}.";
+        },
+        Open = row => { if (row is QueueRow q) Edit(q); },
+        New = () => Edit(null),
+    }) : null;
+
+    QueueDefinition Definition(QueueRow q) =>
+        _s.Host.Runtime.QueueDefinitions.FirstOrDefault(d => string.Equals(d.Name, q.Name, StringComparison.OrdinalIgnoreCase))
+        ?? new QueueDefinition { Name = q.Name, Blocking = q.Mode == "Blocking" };
+
+    /// <summary>Why a queue cannot be deleted, or null when it can: the same rule as renaming.</summary>
+    string? WhyNotDelete(QueueRow q)
+    {
+        if (string.Equals(q.Name, "default", StringComparison.OrdinalIgnoreCase)) return "The default queue always stays.";
+        if (q.Paused) return $"Resume {q.Name} first.";
+        return _s.Host.Runtime.Recipes.Any(r => string.Equals(r.Queue, q.Name, StringComparison.OrdinalIgnoreCase)) ? $"Recipes still use {q.Name}." : null;
+    }
+
+    string PasteQueues(Clip clip, object? at)
+    {
+        var (group, folder) = GroupedList<QueueRow>.PlaceOf(at);
+        var data = _s.Host.Store.LoadAll();
+        if (data.Problems.Any(p => p.File == RecipeStore.QueuesFile)) throw new InvalidOperationException("_queues.json has a problem. Fix it first (see Activity).");
+        var queues = data.Queues.ToList();
+        var names = new List<string>();
+        foreach (var def in clip.As<QueueDefinition>())
+        {
+            // Queue names have no spaces: "alerts" pastes as "alerts-copy".
+            var name = def.Name;
+            for (var i = 1; queues.Any(q => string.Equals(q.Name, name, StringComparison.OrdinalIgnoreCase)); i++) name = i == 1 ? def.Name + "-copy" : $"{def.Name}-copy{i}";
+            def.Name = name;
+            (def.Group, def.Folder) = (group, folder);
+            queues.Add(def);
+            names.Add(name);
+        }
+        _s.Host.Store.SaveQueues(queues);
+        _s.Host.ReloadRecipes();
+        return $"Pasted {string.Join(", ", names)}.";
+    }
+
     /// <summary>
     /// Saves a queue's group, icon and color in _queues.json. A queue only recipes name (not in the
     /// file yet) is added to it, as a parallel queue, which is what it already was.
@@ -190,10 +252,11 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
             q.Paused
                 ? MenuEntry.Do("Resume", () => _s.Host.Runtime.ResumeQueue(q.Name), Glyphs.Play)
                 : MenuEntry.Do("Pause", () => _s.Host.Runtime.PauseQueue(q.Name), "\uE769"),
-            MenuEntry.Do("Edit queue", () => Edit(q), Glyphs.Edit),
+            MenuEntry.Keyed("Edit queue", () => Edit(q), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Do("Pause all queues", PauseQueues, "\uE769"),
             MenuEntry.Do("Resume all queues", ResumeQueues, Glyphs.Play),
-        }.Concat(List.ItemEntries(q))
+            MenuEntry.Separator,
+        }.Concat(Edits.Lines(EditsFor("queues")!, q, _ui)).Concat(List.ItemEntries(q))
          .Concat(ListLooks.Entries(q.Name, q.Look, Items.Select(i => i.Look.Group), Glyphs.Queue, _s, _ui, look => SaveLook(q, look), m => Message = $"Not saved: {m}", groupMenus: false).Skip(1)).ToArray()
         : null;
 }

@@ -188,7 +188,9 @@ public sealed partial class RecipesViewModel : PageViewModel
     /// <summary>The right-click menu for this page.</summary>
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("New recipe", () => Add.Execute(null), Glyphs.Add),
+        MenuEntry.Keyed("New recipe", () => Add.Execute(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+    }.Concat(Edits.ListLines(EditsFor("")!, _ui).Skip(1)).Concat(new[]
+    {
         MenuEntry.Separator,
         MenuEntry.Do("Collapse all groups", () => CollapseAll.Execute(null)),
         MenuEntry.Do("Expand all groups", () => ExpandAll.Execute(null)),
@@ -197,7 +199,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         MenuEntry.Separator,
         MenuEntry.Do("Reload from disk", () => Reload.Execute(null), Glyphs.Reload),
         MenuEntry.Do("Open the recipes folder", () => OpenFolder.Execute(null), Glyphs.Folder),
-    };
+    }).ToList();
 
     TriggerViewerViewModel? _triggerViewer;
 
@@ -402,16 +404,18 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
             MenuEntry.Separator,
-            MenuEntry.Do("Rename...", () => RenameFolder(folder), Glyphs.Edit),
+        };
+        list.AddRange(Edits.Lines(EditsFor("recipes")!, folder, _ui, rename: true, delete: "Delete folder"));
+        list.Add(MenuEntry.Separator);
+        list.AddRange(new[]
+        {
             ColorMenu(folder.Color, c => SetFolderColor(folder, c), () => EditFolderLook(folder)),
             MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
                 .Append(MenuEntry.Separator)
                 .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
                 .ToArray()),
-        };
+        });
         list.AddRange(OnOff(InFolder(folder.Group, folder.Name).ToList(), on => SetFolderEnabled(folder, on)));
-        list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete));
         return list;
     }
 
@@ -488,10 +492,10 @@ public sealed partial class RecipesViewModel : PageViewModel
 
         return new[]
         {
-            MenuEntry.Do("Add recipe...", () => AddRecipe(row.Group), Glyphs.Add),
-            MenuEntry.Do("Edit...", () => EditRecipe(row), Glyphs.Edit),
-            MenuEntry.Do("Duplicate", () => DuplicateRecipe(row), Glyphs.Copy),
-            MenuEntry.Do("Delete...", () => DeleteRecipe(row), Glyphs.Delete),
+            MenuEntry.Keyed("Add recipe...", () => AddRecipe(row.Group, row.Folder), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+            MenuEntry.Keyed("Edit...", () => EditRecipe(row), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
+        }.Concat(Edits.Lines(EditsFor("recipes")!, row, _ui, rename: true, delete: "Delete...")).Concat(new[]
+        {
             MenuEntry.Separator,
             MenuEntry.Do("Simulate", () => _ = Test.ExecuteAsync(row), Glyphs.Play),
             MenuEntry.Do("Show failed step", () => ShowStep(row.Id, row.Failure?.StepPath, row.Failure?.StepKind), Glyphs.Error, row.HasFailure),
@@ -514,7 +518,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Separator,
             MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)),
             MenuEntry.Do("Expand all", () => SetAllCollapsed(false)),
-        };
+        }).ToList();
     }
 
     internal IReadOnlyList<MenuEntry> GroupMenu(RecipeGroupRow header)
@@ -530,20 +534,22 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             var rows = _all.Where(r => string.Equals(r.Group, header.Key, StringComparison.OrdinalIgnoreCase)).ToList();
             list.Add(MenuEntry.Separator);
-            list.Add(MenuEntry.Do("Rename...", () => RenameGroup(header.Key), Glyphs.Edit));
+            list.AddRange(Edits.Lines(EditsFor("recipes")!, header, _ui, rename: true, delete: "Delete category"));
+            list.Add(MenuEntry.Separator);
             list.Add(ColorMenu(header.Color, c => SetGroupColor(header.Key, c), () => EditGroupLook(header.Key)));
             list.AddRange(OnOff(rows, on => SetGroupEnabled(header.Key, on)));
             list.Add(MenuEntry.Do("Export...", () => ExportRequested?.Invoke(rows.Select(r => r.Id).ToList()), Glyphs.Export));
-            list.Add(MenuEntry.Separator);
-            list.Add(MenuEntry.Do("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete));
         }
+        else list.AddRange(Edits.ListLines(EditsFor("recipes")!, _ui).Take(1).Prepend(MenuEntry.Separator));
         return list;
     }
 
     /// <summary>The list background menu (right-click empty space).</summary>
     public IReadOnlyList<MenuEntry> ListMenu() => new[]
     {
-        MenuEntry.Do("Add recipe...", () => AddRecipe(null), Glyphs.Add),
+        MenuEntry.Keyed("Add recipe...", () => AddRecipe(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+    }.Concat(Edits.ListLines(EditsFor("recipes")!, _ui)).Append(MenuEntry.Separator).Concat(new[]
+    {
         MenuEntry.Do("New category...", () => NewGroup(), Glyphs.Category),
         MenuEntry.Do("New folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.Folder),
         MenuEntry.Separator,
@@ -555,7 +561,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         MenuEntry.Separator,
         MenuEntry.Do("Collapse all", () => SetAllCollapsed(true)),
         MenuEntry.Do("Expand all", () => SetAllCollapsed(false)),
-    };
+    }).ToList();
 
     // ------------------------------------------------------------------ actions
 
@@ -751,9 +757,10 @@ public sealed partial class RecipesViewModel : PageViewModel
         _s.Host.Store.Save(row.Recipe);
     }, reload: true);
 
-    void Act(Action action, bool reload = false)
+    /// <summary>Runs a change to recipes, kept for Undo, and shows what went wrong if it fails.</summary>
+    void Act(Action action, bool reload = false, string what = EditHistory.Elsewhere)
     {
-        try { action(); }
+        try { History.Run(what, action); }
         catch (Exception ex) { LastResult = ex.Message; }
         finally { if (reload) _s.Host.ReloadRecipes(); }
     }

@@ -31,7 +31,7 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
 /// Commands page: every chat command your recipes answer, grouped, with its own editor. New command
 /// makes one (and a recipe for it if you want), double-click edits, right-click anywhere for more.
 /// </summary>
-public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu, IDragRows
+public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu, IDragRows, IEditKeys
 {
     /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
     static readonly string CommandGlyph = Glyphs.ForIcon("chat");
@@ -75,8 +75,61 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     /// <summary>The right-click menu for this page.</summary>
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("New command", () => NewCommand.Execute(null), Glyphs.Add),
-    }.Concat(List.ListEntries()).ToArray();
+        MenuEntry.Keyed("New command", () => NewCommand.Execute(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+    }.Concat(Edits.ListLines(EditsFor("")!, _ui).Skip(1)).Append(MenuEntry.Separator).Concat(List.ListEntries()).ToArray();
+
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+
+    /// <summary>Commands live in recipes, so they share the Recipes page's undo history.</summary>
+    EditHistory History => RecipesViewModel.RecipeHistory(_s);
+
+    public EditList? EditsFor(string list) => list is "commands" or "" ? _edits ??= List.WithRows(new EditList("command", "commands")
+    {
+        History = History,
+        Say = m => Message = m,
+        Accepts = new[] { "trigger" },
+        CopyOf = row => row is CommandRow c ? ("trigger", c.Trigger) : null,
+        PasteAt = PasteCommands,
+        Duplicate = rows => { if (rows.FirstOrDefault() is CommandRow c) Create(c.Look.Group, c.Trigger, c.RecipeId, c.Trigger.Folder); return null; },
+        Delete = DeleteCommands,
+        Open = row => { if (row is CommandRow c) EditCommand(c); },
+        New = () => Create(null),
+    }) : null;
+
+    /// <summary>Pasted on a command: into the same recipe. Anywhere else: each gets a recipe of its own, like New command.</summary>
+    string PasteCommands(Clip clip, object? at)
+    {
+        var pasted = clip.As<Trigger>();
+        if (pasted.Any(t => t.Kind != TriggerKind.Command || string.IsNullOrWhiteSpace(t.Command)))
+            throw new InvalidOperationException("Only chat commands go on the Commands page. Paste other triggers on the Recipes page.");
+        var (group, folder) = GroupedList<CommandRow>.PlaceOf(at);
+        foreach (var t in pasted) { t.Group = group; t.Folder = folder; }
+        if (at is CommandRow row)
+        {
+            if (!Change(row.RecipeId, "paste a command", r => r.Triggers.AddRange(pasted))) return Message ?? "";
+            return $"Pasted {string.Join(", ", pasted.Select(t => t.Command))} into {row.Recipe}. Double-click it to give it a word of its own.";
+        }
+        foreach (var t in pasted) if (!AddTo(null, t, t.Name ?? "")) return Message ?? "";
+        return $"Pasted {string.Join(", ", pasted.Select(t => t.Command))}, each with a recipe of its own.";
+    }
+
+    string? DeleteCommands(IReadOnlyList<object> rows)
+    {
+        var doomed = rows.OfType<CommandRow>().ToList();
+        if (doomed.Count == 0) return null;
+        var names = string.Join(", ", doomed.Select(d => d.Command));
+        var confirm = new ConfirmDialog($"Delete {names}?", "Takes it off its recipe. The recipe and its steps stay.", "Delete command");
+        _ui.ShowDialog(confirm);
+        if (!confirm.Accepted) return null;
+        foreach (var byRecipe in doomed.GroupBy(d => d.RecipeId))
+            if (!Change(byRecipe.Key, $"delete {names}", r =>
+                {
+                    foreach (var d in byRecipe.OrderByDescending(d => d.TriggerIndex)) { At(r, d); r.Triggers.RemoveAt(d.TriggerIndex); }
+                })) return Message;
+        return $"Deleted {names}.";
+    }
     public override string? Subtitle => "Every chat command your recipes answer. Double-click one to edit it, right-click for more.";
     public ObservableCollection<CommandRow> Items { get; } = new();
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
@@ -188,6 +241,13 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
 
     /// <summary>Loads the recipe from disk, changes it, saves it and reloads. Problems show on the page and in Activity.</summary>
     bool Change(string recipeId, string what, Action<Recipe> change)
+    {
+        var ok = false;
+        History.Run(what, () => ok = ChangeNow(recipeId, what, change));
+        return ok;
+    }
+
+    bool ChangeNow(string recipeId, string what, Action<Recipe> change)
     {
         try
         {
@@ -365,9 +425,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     {
         CommandRow c => new[]
         {
-            MenuEntry.Do("Edit command...", () => EditCommand(c), Glyphs.Edit),
+            MenuEntry.Keyed("Edit command...", () => EditCommand(c), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Do("Open recipe", () => GoToRecipe(c.RecipeId), Glyphs.Recipes),
-            MenuEntry.Do("Duplicate...", () => Create(c.Look.Group, c.Trigger, c.RecipeId), Glyphs.Copy),
             MenuEntry.Do(c.On ? "Turn off" : "Turn on", () => SetOn(c, !c.On), c.On ? "\uE769" : Glyphs.Play),
             SimulateMenu(c),
         }
@@ -378,8 +437,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
             MenuEntry.Separator,
             MenuEntry.Do("Copy command", () => _ui.CopyText(c.Command), Glyphs.Copy),
             MenuEntry.Do("Reset counters", () => ResetCounters(c), Glyphs.Reload),
-            MenuEntry.Do("Delete command...", () => Delete(c), Glyphs.Delete),
-        }).ToArray(),
+            MenuEntry.Separator,
+        }).Concat(Edits.Lines(EditsFor("commands")!, c, _ui, delete: "Delete command...")).ToArray(),
         _ => null,
     };
 
@@ -389,8 +448,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         if (key == "commands")
             return new[]
             {
-                MenuEntry.Do("New command...", () => Create(null), Glyphs.Add),
-            }.Concat(List.ListEntries()).Concat(new[]
+                MenuEntry.Keyed("New command...", () => Create(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
+            }.Concat(Edits.ListLines(EditsFor("commands")!, _ui)).Append(MenuEntry.Separator).Concat(List.ListEntries()).Concat(new[]
             {
                 MenuEntry.Separator,
                 MenuEntry.Do("Clear the filter", () => Filter = "", Glyphs.Filter, enabled: _filter.Length > 0),
