@@ -46,6 +46,8 @@ public sealed class PointsLedger : IDisposable
     readonly Dictionary<string, Currency> _currencies = new(StringComparer.OrdinalIgnoreCase);
     readonly string _currenciesPath;
     readonly string _ledgerPath;
+    /// <summary>Currencies/ledger.jsonl: every points change, oldest first.</summary>
+    public string LedgerPath => _ledgerPath;
     readonly FileStream _ledgerStream;
     readonly StreamWriter _ledgerWriter;
     readonly ActivityLog _activity;
@@ -66,6 +68,9 @@ public sealed class PointsLedger : IDisposable
 
     /// <summary>Raised after every balance change and currency edit. UI code must marshal.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised with each change, after it is written to the ledger. Inside the ledger's lock: do not call back into it.</summary>
+    public event Action<LedgerEntry>? Recorded;
 
     public IReadOnlyList<Currency> Currencies
     {
@@ -172,6 +177,7 @@ public sealed class PointsLedger : IDisposable
             ["delta"] = delta,
             ["balance"] = balance,
         });
+        try { Recorded?.Invoke(entry); } catch (Exception ex) { _activity.Error("points", $"Something that follows points changes failed: {ex.Message}"); }
         RaiseChanged();
     }
 

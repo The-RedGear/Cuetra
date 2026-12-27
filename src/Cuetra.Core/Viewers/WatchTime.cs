@@ -123,6 +123,9 @@ public sealed class WatchTimeService : IDisposable
     public WatchTimeSettings Settings { get { lock (_gate) return Copy(_settings); } }
 
     /// <summary>True while any platform says you are live.</summary>
+    /// <summary>When this stream (or the last one) started; null before the first.</summary>
+    public DateTimeOffset? StreamStartedAt { get { lock (_gate) return _streamStartedAt; } }
+
     public bool IsLive { get { lock (_gate) return _live.Values.Any(v => v); } }
 
     /// <summary>How many viewers got the last minute.</summary>

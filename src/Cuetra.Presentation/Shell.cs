@@ -365,7 +365,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var spamNode = new NavNode("Spam filter", Glyphs.Shield, new SpamFilterViewModel(session, ui));
         WatchTime = new WatchTimeViewModel(session, ui);
         var watchTimeNode = new NavNode("Watch time", Glyphs.Stopwatch, WatchTime);
-        var viewerListNode = new NavNode("Viewers", Glyphs.Person, new ViewersViewModel(session, ui));
+        Leaderboard = new LeaderboardPage(session, ui);
+        var viewerListNode = new NavNode("Leaderboard", Glyphs.Person, Leaderboard);
         var groupsNode = new NavNode("Viewer Groups", Glyphs.Group, new ViewerGroupsViewModel(session, ui));
         SimulateNode = simulateNode;
         TwitchNode = twitchNode;
@@ -734,6 +735,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
     public WatchTimeViewModel WatchTime { get; private set; } = null!;
+    /// <summary>Viewers > Leaderboard, with each viewer's full profile.</summary>
+    public LeaderboardPage Leaderboard { get; private set; } = null!;
     public RewardsPage Rewards { get; private set; } = null!;
     /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
     public OverlaysWorkspace Overlays { get; private set; } = null!;

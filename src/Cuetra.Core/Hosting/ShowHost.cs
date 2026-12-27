@@ -61,7 +61,13 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes);
+        // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
+        ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
+        {
+            IncludeSimulated = () => Runtime.SimulationsAffectStats,
+            Ignore = login => Chat.BotLogins.Contains(login),
+        };
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -87,6 +93,15 @@ public sealed class ShowHost : IAsyncDisposable
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
+        Runtime.RecipeMatched += ViewerHistory.OnRecipe;
+        // Once: what Cuetra kept from before viewer history existed (saved chat, the points ledger).
+        ViewerHistory.FillIn(Chat.Lines.Select(l => l.Event ?? (l.Message is { IsSelf: false } m ? new ShowEvent
+        {
+            Id = m.Id, Source = m.Platform, Type = EventTypes.ChatMessage, At = m.At, Actor = m.Author,
+            Channel = m.Channel, Text = m.Text, Simulated = m.Simulated,
+        } : null)).OfType<ShowEvent>().ToList(), Points.LedgerPath);
+        Points.Recorded += ViewerHistory.OnPoints;
+        Variables.VariableChanged += ViewerHistory.OnVariable;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
@@ -267,6 +282,8 @@ public sealed class ShowHost : IAsyncDisposable
     public FirstWordsService FirstWords { get; }
     /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
     public WatchTimeService WatchTime { get; }
+    /// <summary>Everything each viewer did, for the Leaderboard page (UserData/ViewerHistory).</summary>
+    public ViewerHistory ViewerHistory { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
@@ -491,6 +508,7 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
+        ViewerHistory.Dispose();
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();
         await Speech.DisposeAsync().ConfigureAwait(false);

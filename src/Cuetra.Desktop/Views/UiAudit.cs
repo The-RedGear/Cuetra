@@ -87,6 +87,20 @@ static class UiAudit
                         await Settle();
                     }
 
+                    // Views the page opens inside itself, like a viewer's profile on the Leaderboard.
+                    if (node.Page is IAuditViews views)
+                    {
+                        foreach (var (name, show) in views.AuditViews())
+                        {
+                            show();
+                            await Settle();
+                            found.AddRange(Check(window, page + $" ({name})"));
+                            if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)} {Safe(name)}.png"));
+                        }
+                        views.EndAudit();
+                        await Settle();
+                    }
+
                     // The page's right-click menu, as it opens on empty space.
                     if (w > 1000 && node.Page is IPageMenu pm && pm.PageMenu() is { Count: > 0 } entries)
                     {

@@ -1574,37 +1574,242 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- ===================== Viewers ===================== -->
-    <DataTemplate DataType="{x:Type vm:ViewersViewModel}">
-        <DockPanel Margin="24,18,24,18">
-            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <Border Style="{StaticResource Panel}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                        <StackPanel Orientation="Horizontal">
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}" VerticalAlignment="Center" />
-                            <TextBox Style="{StaticResource SearchBox}" Tag="Find a viewer" Width="240" Margin="10,0,0,0"
-                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+    <!-- ===================== Viewers > Leaderboard ===================== -->
+    <DataTemplate DataType="{x:Type vm:LeaderboardPage}">
+        <Grid>
+            <!-- Scrolls as a whole in a small window, so the table never shrinks to nothing. -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding HasProfile, Converter={StaticResource InverseBoolToVisible}}">
+            <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='620,36'}">
+                <DockPanel.Resources>
+                    <views:BindingProxy x:Key="LeaderProxy" Data="{Binding}" />
+                </DockPanel.Resources>
+                <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <!-- Search, the present switch, and sorting. Wraps onto a second line in a small window. -->
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <TextBox Style="{StaticResource SearchBox}" Tag="Find a viewer" Width="240" MinHeight="32" Margin="0,0,10,6" VerticalAlignment="Center"
+                             Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="Find a viewer" />
+                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Hide not present" IsChecked="{Binding HideNotPresent}" Margin="0,0,18,6" VerticalAlignment="Center"
+                              ToolTip="Show only who is in chat now: in Twitch's viewer list, or chatted in the last 15 minutes" />
+                    <TextBlock Text="Sort by" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                    <ComboBox ItemsSource="{Binding SortChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Sort}"
+                              Width="170" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Sort by" />
+                    <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Order}"
+                              Width="140" MinHeight="32" Margin="0,0,10,6" AutomationProperties.Name="Order" />
+                    <Button Content="Export" Command="{Binding ExportList}" MinHeight="32" Margin="0,0,0,6" ToolTip="Save the viewers shown, with every stat, as a spreadsheet (CSV)" />
+                </WrapPanel>
+                <!-- Filters -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,6" />
+                    <WrapPanel>
+                        <ComboBox ItemsSource="{Binding PeriodChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Period}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Counting" ToolTip="Count everything, or only this stream, today, this week, this month or this year" />
+                        <ComboBox ItemsSource="{Binding PlatformChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Platform}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Platform" />
+                        <ComboBox ItemsSource="{Binding GroupChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Group}"
+                                  Width="150" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Group" />
+                        <ComboBox ItemsSource="{Binding SeenChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Seen}"
+                                  Width="180" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Last seen" />
+                        <ComboBox ItemsSource="{Binding StatFilterChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding StatFilter}"
+                                  Width="170" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Filter by a stat" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,8,6" Visibility="{Binding HasStatFilter, Converter={StaticResource BoolToVisible}}">
+                            <TextBox Style="{StaticResource SearchBox}" Tag="{Binding MinHint}" Width="130" MinHeight="32" Margin="0,0,8,0"
+                                     Text="{Binding Min, UpdateSourceTrigger=PropertyChanged, Delay=300}" AutomationProperties.Name="At least" />
+                            <TextBox Style="{StaticResource SearchBox}" Tag="{Binding MaxHint}" Width="130" MinHeight="32"
+                                     Text="{Binding Max, UpdateSourceTrigger=PropertyChanged, Delay=300}" AutomationProperties.Name="At most" />
                         </StackPanel>
-                    </DockPanel>
-                    <DataGrid ItemsSource="{Binding Items}" BorderThickness="0">
-                        <DataGrid.RowStyle>
-                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.OpenProfile, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
-                            </Style>
-                        </DataGrid.RowStyle>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank}" Width="70" />
-                            <DataGridTextColumn Header="Viewer" Binding="{Binding Name}" Width="260" />
-                            <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="110" />
-                            <DataGridTextColumn Header="Balance" Binding="{Binding Balance}" Width="140" />
-                            <DataGridTextColumn Header="User id" Binding="{Binding UserId}" Width="*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
+                        <ComboBox ItemsSource="{Binding CurrencyChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Currency}"
+                                  Width="150" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Balance column shows"
+                                  ToolTip="Which currency the balance column shows" />
+                    </WrapPanel>
                 </DockPanel>
-            </Border>
+                <Border Style="{StaticResource Panel}" Padding="0">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Items}" BorderThickness="0" RowHeight="36" views:RowMenu.List="leaderboard"
+                                  views:GridSort.Command="{Binding SortBy}" views:GridSort.Key="{Binding Sort}" views:GridSort.Descending="{Binding Descending}">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.OpenProfile, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="52" CanUserSort="False" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTemplateColumn Header="Viewer" Width="*" MinWidth="170" SortMemberPath="name">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <DockPanel VerticalAlignment="Center">
+                                                <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{DynamicResource OkBrush}" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="In chat now"
+                                                         Visibility="{Binding Present, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBlock FontSize="13.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}">
+                                                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding LoginSuffix, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="{Binding Data.BalanceTitle, Source={StaticResource LeaderProxy}}" Binding="{Binding BalanceText}" Width="110" SortMemberPath="balance" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Watch time" Binding="{Binding Watch}" Width="110" SortMemberPath="watch" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Messages" Binding="{Binding Messages, StringFormat=N0}" Width="96" SortMemberPath="messages" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Commands" Binding="{Binding Commands, StringFormat=N0}" Width="112" SortMemberPath="commands" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Rewards" Binding="{Binding Rewards, StringFormat=N0}" Width="90" SortMemberPath="rewards" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Bits" Binding="{Binding Bits, StringFormat=N0}" Width="80" SortMemberPath="bits" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Subs" Binding="{Binding Subs, StringFormat=N0}" Width="70" SortMemberPath="subs" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="First seen" Binding="{Binding FirstSeen}" Width="110" SortMemberPath="firstSeen" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Last seen" Binding="{Binding Seen}" Width="120" SortMemberPath="lastSeen" ElementStyle="{StaticResource CellTrim}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+                </Border>
+            </DockPanel>
+            </ScrollViewer>
+            <ContentPresenter Content="{Binding Profile}" Visibility="{Binding HasProfile, Converter={StaticResource BoolToVisible}}" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- One viewer's profile: inside the Leaderboard, or in a window of its own. -->
+    <DataTemplate DataType="{x:Type vm:ViewerProfilePage}">
+        <!-- Scrolls as a whole in a small window, so the history filters and table keep their size. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='600,36'}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="Notes" Command="{Binding EditNotes}" Margin="0,0,8,0" ToolTip="Your own notes and fields for this viewer" />
+                    <Button Content="Open in a window" Command="{Binding OpenWindow}" Margin="0,0,8,0" Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisible}}" />
+                    <Button Content="Refresh" Command="{Binding Reload}" />
+                </StackPanel>
+                <Button DockPanel.Dock="Left" Content="Back" Command="{Binding BackCommand}" VerticalAlignment="Top" Margin="0,4,14,0"
+                        Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisible}}" ToolTip="Back to the Leaderboard" />
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource OkBrush}" Margin="0,4,10,0" VerticalAlignment="Center" ToolTip="In chat now"
+                                 Visibility="{Binding Present, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" />
+                        <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="12,2,0,0"
+                                      Visibility="{Binding Help, Converter={StaticResource NullToCollapsed}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Line}" Style="{StaticResource PageSubtitle}" />
+                    <TextBlock Text="{Binding Groups, StringFormat='Groups: {0}'}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisible}}" />
+                </StackPanel>
+            </DockPanel>
+            <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" Margin="0,0,0,12"
+                     HorizontalAlignment="Left" AutomationProperties.Name="Profile tabs" />
+            <Grid>
+                <!-- Stats -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Sections}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,14">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="2,0,0,8" />
+                                        <ItemsControl ItemsSource="{Binding Tiles}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource Panel}" Width="200" MinHeight="84" Margin="0,0,10,10" Padding="14,12">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Value}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                                                       Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                                            <TextBlock Text="{Binding Note}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"
+                                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"
+                                                                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Tops}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Panel}" Width="300" Margin="0,0,10,10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                                            <TextBlock Text="None yet" Style="{StaticResource Muted}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                                            <ItemsControl ItemsSource="{Binding Items}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,2">
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- History -->
+                <DockPanel Visibility="{Binding OnHistory, Converter={StaticResource BoolToVisible}}">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <ComboBox ItemsSource="{Binding KindChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
+                                  Width="150" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="What kind" />
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Search their history" Width="240" MinHeight="32" Margin="0,0,8,6"
+                                 Text="{Binding HistorySearch, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="Search their history" />
+                        <ComboBox ItemsSource="{Binding WhenChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding When}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="When" />
+                        <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Order}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Order" />
+                        <Button Content="Export" Command="{Binding ExportHistory}" MinHeight="32" Margin="0,0,0,6" ToolTip="Save the lines shown as a spreadsheet (CSV)" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding HistorySummary}" Style="{StaticResource Muted}" Margin="2,8,0,0" TextWrapping="Wrap" />
+                    <Border Style="{StaticResource Panel}" Padding="0">
+                        <Grid>
+                            <DataGrid ItemsSource="{Binding History}" BorderThickness="0" RowHeight="32" CanUserSortColumns="False" views:RowMenu.List="history">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="When" Binding="{Binding When}" Width="150" ElementStyle="{StaticResource CellTrim}" />
+                                    <DataGridTextColumn Header="What" Binding="{Binding Kind}" Width="100" ElementStyle="{StaticResource CellTrim}" />
+                                    <DataGridTemplateColumn Header="Details" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Text}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock Text="Nothing here. Try another kind, a different search, or Any time." Style="{StaticResource Muted}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                       Visibility="{Binding NoHistory, Converter={StaticResource BoolToVisible}}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
+
+                <!-- Variables -->
+                <Border Style="{StaticResource Panel}" Padding="0" Visibility="{Binding OnVariables, Converter={StaticResource BoolToVisible}}">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Variables}" BorderThickness="0" RowHeight="32" views:RowMenu.List="variables">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Variable" Binding="{Binding Name}" Width="220" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTextColumn Header="Changed" Binding="{Binding Changed}" Width="140" ElementStyle="{StaticResource CellTrim}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="No viewer variables yet. Recipes set them with the Set viewer variable step." Style="{StaticResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                   Visibility="{Binding NoVariables, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+                </Border>
+            </Grid>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Timers ===================== -->
