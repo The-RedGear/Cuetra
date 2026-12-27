@@ -8,7 +8,7 @@ namespace Cuetra.Core.Recipes.Steps;
 /// ai.reply: asks Claude to answer, in the personality the step picks (empty: the default), and sends the answer
 /// to chat. Sets %aiReply%. Only runs when a recipe reaches it, so a !ask command spends tokens and a
 /// plain chat message does not. Simulated runs never call Claude. Read it aloud also puts the answer in
-/// the speech queue, in the voice picked.
+/// the speech queue, in the voice picked. Wait until it ends holds the recipe until that line has been said.
 /// </summary>
 sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) : IStepHandler
 {
@@ -18,6 +18,14 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) :
 
     static bool On(Step step, string name, bool fallback) =>
         step.Arg(name) is { Length: > 0 } v ? !v.Equals("false", StringComparison.OrdinalIgnoreCase) : fallback;
+
+    /// <summary>Wait until it ends: off unless the step turns it on. A %variable% is already true or false here.</summary>
+    static bool Wait(Step step)
+    {
+        var raw = step.Arg("wait")?.Trim();
+        if (string.IsNullOrEmpty(raw)) return false;
+        return bool.TryParse(raw, out var on) ? on : throw new StepException($"AI reply: Wait until it ends should be true or false, not \"{raw}\".");
+    }
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
@@ -85,6 +93,11 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) :
                     var said = speech.Speak(new Voice.SpeechAsk(answer, string.IsNullOrEmpty(voice) ? null : voice,
                         Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Ai));
                     ctx.Vars["speechId"] = said.Id;
+                    if (Wait(step))
+                    {
+                        try { await said.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
+                        catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }
+                    }
                 }
                 catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }
             }

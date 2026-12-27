@@ -473,7 +473,7 @@ public static class Catalog
             new("optional", "Keep going if sending fails", ArgKind.Bool),
             new("channel", "Channel", ArgKind.Text, Help: "Leave empty for your own channel."),
         }),
-        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
+        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Read it aloud can wait until the answer has been said. Sets %aiReply%.", new ArgSpec[]
         {
             new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
             new("service", "AI service", ArgKind.Choice, Help: "Claude, ChatGPT or OpenRouter. Default: the one picked on Connections > AI services.", Default: "Default", Choices: new[] { "Default", "Claude", "ChatGPT", "OpenRouter" }),
@@ -485,6 +485,7 @@ public static class Catalog
             new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
             new("speak", "Read it aloud", ArgKind.Bool, Help: "Also says the answer in the speech queue on the Voice page."),
             new("speakVoice", "Read it aloud with", ArgKind.Text, Help: "A voice from Voice > Voices. Empty: your default voice.") { ShownWhen = "speak" },
+            new("wait", "Wait until it ends", ArgKind.Bool, Default: "false", Help: "On: the next step waits until the answer has been said. Off: the recipe carries on while it is read.") { ShownWhen = "speak" },
         }),
         new("ai.ask", "AI", "Ask AI", "Asks Claude or ChatGPT anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
         {
