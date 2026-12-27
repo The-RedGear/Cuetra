@@ -16,6 +16,11 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     public int? SliderTo { get; init; }
     /// <summary>Slider steps, like 30 for seconds in half minutes.</summary>
     public int Step { get; init; } = 1;
+    /// <summary>
+    /// For an optional number where leaving it empty means something. A %variable% that comes out
+    /// empty then stops the step, so a mistake is never taken for that meaning.
+    /// </summary>
+    public bool EmptyVariableStops { get; init; }
     /// <summary>"seconds": the slider reads 5 min, 1 min 30 s.</summary>
     public string? Unit { get; init; }
     /// <summary>Only shown in the editor while this switch is on, like Pin for under Pin it.</summary>
@@ -280,11 +285,15 @@ public static class Catalog
         ("twitch.branded", "Twitch", "Channel"),
         ("twitch.marker", "Twitch", "Channel"),
         ("twitch.clip", "Twitch", "Channel"),
+        ("twitch.clip-download", "Twitch", "Channel"),
         ("twitch.announce", "Twitch", "Chat"),
         ("twitch.chat-mode", "Twitch", "Chat"),
         ("twitch.shield", "Twitch", "Chat"),
         ("twitch.delete-message", "Twitch", "Chat"),
         ("twitch.clear-chat", "Twitch", "Chat"),
+        ("twitch.pin-get", "Twitch", "Chat"),
+        ("twitch.pin-time", "Twitch", "Chat"),
+        ("twitch.unpin", "Twitch", "Chat"),
         ("twitch.timeout", "Twitch", "Moderation"),
         ("twitch.ban", "Twitch", "Moderation"),
         ("twitch.unban", "Twitch", "Moderation"),
@@ -319,10 +328,14 @@ public static class Catalog
         ("twitch.followers", "Twitch", "Look up"),
         ("twitch.follow-age", "Twitch", "Look up"),
         ("twitch.subscribers", "Twitch", "Look up"),
+        ("twitch.latest-subscriber", "Twitch", "Look up"),
+        ("twitch.sub-counter-get", "Twitch", "Look up"),
+        ("twitch.sub-counter-set", "Twitch", "Look up"),
         ("twitch.broadcaster", "Twitch", "Look up"),
         ("twitch.stream-info", "Twitch", "Look up"),
         ("twitch.team", "Twitch", "Look up"),
         ("twitch.random-viewers", "Twitch", "Look up"),
+        ("twitch.present-viewer", "Twitch", "Look up"),
         ("twitch.charity", "Twitch", "Look up"),
         ("twitch.user-info", "Twitch", "Look up"),
 
@@ -911,6 +924,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
      .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpMethodStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();

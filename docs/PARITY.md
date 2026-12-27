@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 204 | 5 | 225 |
-| Triggers that fire from the real platform | 439 | 169 | | 270 (simulate only) |
+| Sub-actions (steps) | 434 | 212 | 5 | 217 |
+| Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -114,7 +114,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
 | | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
-### Twitch (102): Yes 67, Part 3, No 32
+### Twitch (102): Yes 75, Part 3, No 24
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -168,20 +168,22 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Resolve Last, Resolve Last By Title | `twitch.prediction-resolve`, by the outcome's name or number |
 | | Cancel | `twitch.prediction-cancel` (everyone gets their points back) |
 | | Get Active | `twitch.prediction-get`: winner, points, people, results line |
+| Chat | Get Pinned Chat Message | `twitch.pin-get`. Tests for this row and the ones below in `TwitchEverydayStepTests` |
+| | Update Pinned Message Duration | `twitch.pin-time` |
+| | Unpin Chat Message | `twitch.unpin` |
+| Clips | Get Clip Download Urls | `twitch.clip-download` (needs a fresh Twitch sign-in for its permission) |
+| Sub Counter | Get Count, Set Count | `twitch.sub-counter-get`, `twitch.sub-counter-set`, with the Sub Counter Rollover trigger live |
+| Subscribers | Get Latest Subscriber | `twitch.latest-subscriber`: the last one Cuetra saw itself |
+| User | Add Present User | `twitch.present-viewer`, by place in the chat list |
 
-Not yet tried against the real Twitch, only the fake. Streamer.bot imports still turn these sub-actions into note steps; mapping them to the new steps is next.
+Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring over Get Pinned Chat Message, Unpin Chat Message, sub counter Get Count and Get Latest Subscriber. The other Twitch sub-actions still become note steps; mapping them is next.
 
 **No:**
 
-- **Chat (3):** Get Pinned Chat Message, Unpin Chat Message, Update Pinned Message Duration
-- **Clips (1):** Get Clip Download Urls
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
 - **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
 - **Moderation (2):** Add Suspicious Status, Remove Suspicious Status
 - **Rewards (2):** Configure Rewards, Update (the Rewards page edits every setting by hand; steps change one setting at a time)
-- **Sub Counter (2):** Get Count, Set Count
-- **Subscribers (1):** Get Latest Subscriber
-- **User (1):** Add Present User
 
 ### OBS Studio (29): Yes 29
 
@@ -257,7 +259,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 | Area | Live | Total |
 |---|---|---|
-| Twitch | 100 | 120 |
+| Twitch | 101 | 120 |
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
@@ -267,7 +269,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **169** | **439** |
+| **All** | **170** | **439** |
 
 ## Features and settings
 
@@ -303,7 +305,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | UDP server | Run actions | Yes: Connections > UDP server (port 4242, start when Cuetra opens) runs a recipe for {"request":"DoAction","action":{...},"args":{...}}, args as variables. Cuetra also fires UDP message received for any other message, with a JSON message's fields as variables (UdpServerTests, real UDP messages; docs/http.md) |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
 | App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent, and hidden tabs as Settings > Navigation: hide places and pages, hide integration cards, Reset; NavigationTests. Settings > Windows: open Chat and open Event Feed when Cuetra starts, and Keep Variables off stream, which keeps the Variables window out of screen capture like "Disable Capturing of Variable Viewer Window". Settings > Steps: a default Comment color (a comment can also have its own), a Turned-off step color in place of the fade, and Duplicated steps go right after the step or at the end, like "Duplicate Sub-Action Location"; EventFeedTests). Most missing |
-| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a Rewards place: rewards in groups with price, limits, this stream's count and On and Paused switches on each row, an editor with Twitch's 45 and 200 character counts, groups, and Persist Counter and Persist User Counter as Keep the count between streams and Keep each viewer's count (%rewardCounter%, %rewardViewerCounter%), a Redemptions page and a Redeem in chat page; Cuetra points work from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. No: a polls and predictions page, pyramids, sub counter or the Add Present User step. Emote handlers: BTTV, 7TV and FFZ emotes show in the Chat window |
+| Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a Rewards place: rewards in groups with price, limits, this stream's count and On and Paused switches on each row, an editor with Twitch's 45 and 200 character counts, groups, and Persist Counter and Persist User Counter as Keep the count between streams and Keep each viewer's count (%rewardCounter%, %rewardViewerCounter%), a Redemptions page and a Redeem in chat page; Cuetra points work from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. The sub counter works through its steps and the Rollover trigger. No: a polls and predictions page, pyramids, or a sub counter page and text file. Emote handlers: BTTV, 7TV and FFZ emotes show in the Chat window |
 | YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel with one Sign in button through Cuetra's built-in Google app, or your own under Advanced, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
 | Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API after one Sign in button through Cuetra's built-in Kick app, or your own under Advanced; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |

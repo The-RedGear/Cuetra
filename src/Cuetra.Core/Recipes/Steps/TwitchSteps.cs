@@ -40,7 +40,13 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         new("twitch.branded", Cat, "Branded content", "Turn the branded content label on or off.", [Choice("state", "Label", "on", "on", "off")]),
         new("twitch.marker", Cat, "Add stream marker", "Mark this moment in your VOD. Sets %markerId%.", [Text("description", "Description", required: false)]),
         new("twitch.clip", Cat, "Create clip", "Clip the last moments of your stream. Sets %clipId% and %clipUrl%.", []),
+        new("twitch.clip-download", Cat, "Get clip download links", "Links to the video file of a clip from your channel. Twitch's links stop working after a while, so use them right away. Sets %clipDownloadUrl% (wide) and %clipPortraitUrl% (tall, empty when the clip has none).",
+            [Text("clip", "Clip", help: "A clip's id or its link. %clipId% is the clip from Create clip; give Twitch a few seconds to finish it first.", def: "%clipId%")]),
         // Chat
+        new("twitch.pin-get", Cat, "Get pinned message", "The message your mods or you pinned in chat. Sets %pinnedFound%, %pinnedMessage%, %pinnedMessageId%, %pinnedUser%, %pinnedUserName%, %pinnedUserId%, %pinnedBy% and %pinnedUntil% (a time, or stream end).", []),
+        new("twitch.pin-time", Cat, "Change pinned message time", "How much longer the pinned message stays, counted from now. Sets %pinnedUntil%.",
+            [new("seconds", "Seconds", ArgKind.Number, false, "From 30 to 1800 (30 minutes). Empty keeps it pinned until the stream ends.") { EmptyVariableStops = true }]),
+        new("twitch.unpin", Cat, "Unpin message", "Takes the pinned message down. Sets %unpinned%, which is false when nothing was pinned.", []),
         new("twitch.announce", Cat, "Send announcement", "Post a highlighted announcement in your chat.",
             [Text("message", "Message"), Choice("color", "Color", "primary", "primary", "blue", "green", "orange", "purple")]),
         new("twitch.clear-chat", Cat, "Clear chat", "Remove every message in your chat.", []),
@@ -94,6 +100,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
             [Text("channel", "Channel", help: "A Twitch name. %targetUser% is the name after a command.", def: "%targetUser%")]),
         new("twitch.random-viewers", Cat, "Pick random viewers", "Picks viewers at random from everyone in your chat right now (not you). Sets %randomUsers% (names, comma separated), %randomUserCount%, and %randomUser0%, %randomUserName0%, %randomUserId0% one by one.",
             [Number("count", "How many", "1", "1 to 100. Fewer come back when fewer are in chat.")]),
+        new("twitch.present-viewer", Cat, "Get viewer by number", "One viewer from Twitch's list of who is in your chat right now. The list can include you and your bots. Sets %presentUser% (false when there is no viewer with that number), %presentUserName%, %presentUserId%, %presentUserType% and %presentUsersCount%.",
+            [Number("index", "Number in the list", "0", "0 is the first viewer, 1 the second. Works with a variable like %randomNumber%.")]),
         new("twitch.charity", Cat, "Get charity campaign", "Your charity campaign running now. Sets %charityActive%, %charityName%, %charityWebsite%, %charityRaised%, %charityGoal% and %charityCurrency%.", []),
     };
 
@@ -124,6 +132,10 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         }
         if (Kind == "twitch.random-viewers" && long.Parse(args["count"]) is < 1 or > 100)
             throw new StepException("Pick random viewers: choose from 1 to 100.");
+        if (Kind == "twitch.present-viewer" && long.Parse(args["index"]) is < 0 or > int.MaxValue)
+            throw new StepException("Get viewer by number: Number in the list must be 0 or more.");
+        if (Kind == "twitch.pin-time" && args.TryGetValue("seconds", out var pin) && long.Parse(pin) is < 30 or > 1800)
+            throw new StepException("Change pinned message time: Seconds must be from 30 to 1800, or empty for until the stream ends.");
         if (Kind == "twitch.timeout" && long.Parse(args["seconds"]) is < 1 or > 1209600)
             throw new StepException("Timeout viewer: choose from 1 to 1209600 seconds (two weeks).");
         if (Kind == "twitch.tags" && args["action"] != "clear" && !args.ContainsKey("tags"))
