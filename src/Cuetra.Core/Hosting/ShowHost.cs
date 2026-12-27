@@ -61,7 +61,13 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes);
+        // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
+        ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
+        {
+            IncludeSimulated = () => Runtime.SimulationsAffectStats,
+            Ignore = login => Chat.BotLogins.Contains(login),
+        };
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -87,12 +93,6 @@ public sealed class ShowHost : IAsyncDisposable
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
-        // Viewer history subscribes before the recipes, so a run's own points and variables come after the line that set it off.
-        ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
-        {
-            IncludeSimulated = () => Runtime.SimulationsAffectStats,
-            Ignore = login => Chat.BotLogins.Contains(login),
-        };
         Runtime.RecipeMatched += ViewerHistory.OnRecipe;
         Points.Recorded += ViewerHistory.OnPoints;
         Variables.VariableChanged += ViewerHistory.OnVariable;

@@ -101,6 +101,7 @@ Since then (23 December 2026): the shell is done (rail with five places, tabs, F
     at a time from top to bottom, and each page's right-click menu, and reports text that is hard to read (WCAG contrast), text drawn over other text, text cut off without "...",
     icons that sit off the middle of their label, switch knobs that do not stand out, controls sliced off by
     the cell or panel they sit in, and sideways scroll bars.
+    A page that opens views inside itself (like a viewer's profile on the Leaderboard) lists them with `IAuditViews`, and the audit checks each one too.
     It writes `report.txt` and a screenshot per page, then quits. The owner's work is judged by a professional designer.
 4. Update `docs/STATUS.md` (and `docs/recipes.md` or other docs if behavior changed).
 5. Tell the owner in plain words what changed, what to look at, and anything not done.

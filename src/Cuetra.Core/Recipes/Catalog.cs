@@ -188,6 +188,8 @@ public static class Catalog
         ("watchtime.get", "Viewers", "Watch time"),
         ("watchtime.add", "Viewers", "Watch time"),
         ("watchtime.reset", "Viewers", "Watch time"),
+        ("viewer.stats", "Viewers", "Stats"),
+        ("viewer.top", "Viewers", "Stats"),
 
         ("text.replace", "Text and math", "Text"),
         ("text.upper", "Text and math", "Text"),
@@ -906,6 +908,7 @@ public static class Catalog
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)

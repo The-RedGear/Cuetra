@@ -287,4 +287,50 @@ public class ViewerHistoryTests
             Assert.False(page.HasProfile);
         }
     }
+
+    [Fact]
+    public async Task Recipes_read_a_viewers_stats_and_rank_viewers_by_any_stat()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var twitch = new FakeConnection();
+        host.Chat.Register(twitch);
+        host.Store.Save(Make.Command("stats", "!stats",
+            Make.Step("viewer.stats", ("user", "%input0%"), ("name", "!sipwater")),
+            Make.Step("chat.send", ("text", "%statsUser%: %statsMessages% messages, %statsBits% bits, hydrated %statsCount%, top %statsTopCommand%, found %statsFound%"))));
+        host.Store.Save(Make.Command("bitboard", "!bitboard",
+            Make.Step("viewer.top", ("stat", "Bits"), ("count", "2")),
+            Make.Step("chat.send", ("text", "%top% | %top1User% %top1Value% | %topCount%"))));
+        host.Store.Save(Make.Command("topsip", "!topsip",
+            Make.Step("viewer.top", ("stat", "Uses of one command, reward or recipe"), ("name", "!sipwater"), ("into", "h")),
+            Make.Step("chat.send", ("text", "%h%"))));
+        host.Store.Save(Make.Command("sipwater", "!sipwater"));
+        host.ReloadRecipes();
+        List<string> Sent() { lock (twitch.Sent) return twitch.Sent.Select(x => x.Text).ToList(); }
+
+        var h = host.ViewerHistory;
+        h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Cheer, "", 300);
+        h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Cheer, "", 500);
+        h.Record("twitch", "id-cy", "cy", "Cy", HistoryKinds.Cheer, "", 100);
+        await host.Bus.PublishAsync(Make.ChatEvent("ava", "!sipwater"));
+        await host.Bus.PublishAsync(Make.ChatEvent("ava", "!sipwater"));
+        await host.Bus.PublishAsync(Make.ChatEvent("bo", "!sipwater"));
+        await host.Runtime.DrainAsync();
+
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!stats ava"));
+        await Until(() => Sent().Count >= 1, host);
+        Assert.Equal("Ava: 2 messages, 300 bits, hydrated 2, top !sipwater, found true", Sent()[0]);
+
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!bitboard"));
+        await Until(() => Sent().Count >= 2, host);
+        Assert.Equal("1. Bo (500), 2. Ava (300) | Bo 500 | 2", Sent()[1]);
+
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!topsip"));
+        await Until(() => Sent().Count >= 3, host);
+        Assert.Equal("1. Ava (2), 2. Bo (1)", Sent()[2]);
+
+        await host.Bus.PublishAsync(Make.ChatEvent("cy", "!stats nobody"));
+        await Until(() => Sent().Count >= 4, host);
+        Assert.Equal("nobody: 0 messages, 0 bits, hydrated 0, top , found false", Sent()[3]);
+    }
 }

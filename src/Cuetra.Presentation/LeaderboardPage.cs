@@ -5,6 +5,14 @@ using Cuetra.Core.Viewers;
 
 namespace Cuetra.Presentation;
 
+/// <summary>For the UI audit: views a page opens inside itself, each checked and pictured like a page of its own.</summary>
+public interface IAuditViews
+{
+    IEnumerable<(string Name, Action Show)> AuditViews();
+    /// <summary>Back to how the page was.</summary>
+    void EndAudit();
+}
+
 /// <summary>A choice in one of the Leaderboard's drop-downs: what it says and the value behind it.</summary>
 public sealed record Choice(string Title, string Value)
 {
@@ -67,7 +75,7 @@ public static class Format
 /// Viewers > Leaderboard: everyone Cuetra has seen, with their balance, watch time, chat and support,
 /// searchable and sortable by any stat. Double-click a viewer for their full profile.
 /// </summary>
-public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu
+public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAuditViews
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -275,6 +283,17 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu
         MenuEntry.Do("Refresh", Refresh, Glyphs.Reload),
     };
 
+    /// <summary>The profile of the viewer with the most history, on each of its tabs.</summary>
+    public IEnumerable<(string Name, Action Show)> AuditViews()
+    {
+        var first = Items.OrderByDescending(r => r.Messages).FirstOrDefault();
+        if (first is null) yield break;
+        foreach (var tab in new[] { "Stats", "History", "Variables" })
+            yield return ($"profile {tab}", () => { if (Profile?.Key != first.Board.Key) Show(first.Board.Key); Profile!.Tab = tab; });
+    }
+
+    public void EndAudit() => Profile = null;
+
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is LeaderRow r ? ViewerProfilePage.Menu(_s, _ui, r.Board.Key, r.Login, () => Show(r.Board.Key)) : null;
 }
 
@@ -401,7 +420,7 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         Name = row?.Name ?? (st.Name.Length > 0 ? st.Name : st.Login);
         Login = row?.Login ?? st.Login;
         Present = row?.Present == true;
-        Groups = string.Join(", ", row?.Groups ?? Array.Empty<string>());
+        Groups = string.Join(", ", (row?.Groups ?? Array.Empty<string>()).Where(g => !g.Equals("Everyone", StringComparison.OrdinalIgnoreCase)));   // everyone is in Everyone
         Line = $"{Format.Platform(_key.Platform)}{(Login.Length > 0 && !Login.Equals(Name, StringComparison.OrdinalIgnoreCase) ? $", {Login}" : "")}, "
             + (Present ? "in chat now" : $"last seen {Format.Ago(row?.LastSeen ?? st.LastSeen, now).ToLowerInvariant()}");
 

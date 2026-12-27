@@ -172,6 +172,9 @@ public sealed class ViewerHistory : IDisposable
 
     public int MaxPerViewer => _maxPerViewer;
 
+    /// <summary>The time on this history's clock (tests set it).</summary>
+    public DateTimeOffset Now => _time.GetUtcNow();
+
     /// <summary>Every viewer's totals.</summary>
     public IReadOnlyList<ViewerStats> All()
     {

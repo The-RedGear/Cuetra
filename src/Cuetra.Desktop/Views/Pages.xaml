@@ -1666,7 +1666,9 @@
 
     <!-- One viewer's profile: inside the Leaderboard, or in a window of its own. -->
     <DataTemplate DataType="{x:Type vm:ViewerProfilePage}">
-        <DockPanel Margin="24,18,24,18">
+        <!-- Scrolls as a whole in a small window, so the history filters and table keep their size. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='600,36'}">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button Content="Notes" Command="{Binding EditNotes}" Margin="0,0,8,0" ToolTip="Your own notes and fields for this viewer" />
@@ -1803,6 +1805,7 @@
                 </Border>
             </Grid>
         </DockPanel>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Timers ===================== -->
