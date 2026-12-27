@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 185 | 5 | 231 |
-| Triggers that fire from the real platform | 439 | 167 | | 272 (simulate only) |
+| Sub-actions (steps) | 421 | 186 | 5 | 230 |
+| Triggers that fire from the real platform | 439 | 169 | | 270 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -98,7 +98,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Triggers | Custom Event Trigger | Yes, `event.fire` with the Custom event trigger (CustomEventTests) |
 | | Set Trigger State | Yes, `trigger.state` (by number, command or name) |
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
-| Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
+| Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
+| | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
 ### Twitch (102): Yes 67, Part 3, No 32
 
@@ -247,13 +248,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 28 | 33 |
+| Cuetra (core) | 30 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **167** | **439** |
+| **All** | **169** | **439** |
 
 ## Features and settings
 
@@ -267,7 +268,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Variables | Run, global (persisted and not), per-viewer, generic variables, .NET formats, `$math()`, `$length()`, `$parse()`, global viewer | Part (run, global remembered and until restart, per-viewer, a Variables window with Remembered, Until restart, Per viewer and Built in tabs, counts, a Type column, a filter and a right-click menu to copy, change or delete). No: format strings, inline functions |
 | Commands | Aliases, Basic or Regex, Start, Exact, Anywhere, ignore bot and internal, counters, case sensitive, sources, cooldowns, permissions, reset counters | Yes for most, on the Commands page's own editor: one per line, Words or Pattern, where in the message, the recipe it runs, a group, allow or deny by role, viewer group and name, its own cooldown (for everyone and per viewer, mods can skip), several platforms, counters kept or not, case sensitive, ignore bots, and a box to try a chat line before saving. Cuetra never answers its own messages, so Ignore Internal is always on. No: per-source choice inside Twitch (whispers, sub messages) |
 | Hotkeys | Keyboard and mouse triggers, keyboard press step | Part (keyboard trigger and keyboard press step). No: mouse |
-| Voice control | Phrases, confidence, locale, device, logger | No |
+| Voice control | Phrases, confidence, locale, device, logger | Part (Voice > Voice control: commands with several phrases, Exact, Start or Anywhere, on or off, their own confidence; one confidence for all, language, listen when Cuetra opens, Dictation, the last thing heard on the page). No: picking the microphone (Cuetra uses the Windows default), Stop After, the speech log view |
 | MIDI | In and out devices, auto open, reopen, event learn | Part (Connections > MIDI: MIDI In and MIDI Out devices by name, open when Cuetra opens, open again when plugged back in, MIDI Message with every documented variable and a device filter, the last message shown to learn a pad). No: a saved event list with Ignore Channel and Ignore Data (use an If step on %noteNumber% or %channel%), Retry Interval setting |
 | Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
 | Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |

@@ -196,6 +196,8 @@ A recipe with no triggers is allowed. It runs from the Simulate button or from a
 
 `processes.process-started` and `processes.process-stopped` (source `cuetra`) come from the Programs on Recipes > Watchers while the process watcher runs. Put a program in `eventName`, like `obs64.exe` or `obs64`, to listen to that one; empty or `*` is any program on the list. Both carry `%name%` (obs64), `%executable%` (obs64.exe), `%path%` (its folder), `%fullPath%`, `%processId%`, `%parentProcessId%` and `%watcherName%` (the name on the list). Programs already running when the watcher starts do not fire.
 
+`voice-control.command` and `voice-control.dictation` (source `cuetra`) come from Voice > Voice control with `%spokenCommand%` (the phrase), `%spokenText%`, `%spokenTextConfidence%` (0 to 1), `%spokenTextConfidencePercent%`, `%spokenTextInput%` (what followed a Start phrase) and `%altPhraseText0%`, `%altPhraseConfidence0%`, `%altPhraseConfidencePercent0%` and up for what else it may have been. Command also has `%voiceCommandName%`; put a command's name in `eventName` to listen to that one.
+
 `midi.message` (source `cuetra`) comes from the MIDI inputs on Connections > MIDI with Streamer.bot's variables: `%name%` (your name for the device), `%deviceName%`, `%commandCode%` (like `NoteOn`), `%commandCodeNum%`, `%channel%` (1 to 16), `%rawMessage%`, `%timestamp%`, and for notes `%noteName%`, `%noteNumber%`, `%velocity%`, `%velocityNormal%`, for controllers `%controllerName%`, `%controllerNumber%`, `%value%`, `%valueNormal%`. Put a device's name in `eventName` to listen to that one.
 
 `websocket.custom-server.connection-opened`, `.connection-closed` and `.message` (source `cuetra`) come from your servers on Connections > Custom WebSockets, with `%wsServerName%` and `%wsSessionId%`; Message adds `%data%` (also as `%message%`). `websocket.client.websocket-client-opened`, `-closed` and `-message` come from your clients, with `%wsClientName%`; Message adds `%message%`. Put a server's or client's name in `eventName` to listen to that one.
@@ -369,6 +371,8 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `process-watcher.state` | `program` (on the list on Recipes > Watchers; empty starts or stops the whole process watcher), `turn` (`on`, `off`, `toggle`). Turning a program on or off is saved | `%processWatcherEnabled%` |
 | `websocket-server.send` | `server` (its name on Connections > Custom WebSockets), `session` (empty for everyone, or `%wsSessionId%`), `message`. Fails when the server is off | `%wsSentCount%` |
 | `websocket-server.state` | `server`, `turn` (`on`, `off`, `toggle`). Saved | `%wsServerOn%` |
+| `voice-control.command-state` | `command` (its name on Voice > Voice control), `turn` (`on`, `off`, `toggle`). Saved | `%voiceCommandEnabled%` |
+| `voice-control.listen` | `turn` (`on`, `off`, `toggle`). Fails with the reason when it cannot listen | `%voiceControlListening%` |
 | `midi.note-on` | `device` (a MIDI output by its name on Connections > MIDI), `channel` (1 to 16, default 1), `note` (0 to 127), `velocity` (default 127), `duration` (ms, 0 sends no Note Off), `noteOff` | |
 | `midi.control-change` | `device`, `channel`, `controller`, `value` (0 to 127) | |
 | `midi.send` | `device`, `command` (`NoteOn`, `NoteOff`, `ControlChange`, `PatchChange`, `ChannelAfterTouch`, `PitchWheelChange`), `channel`, `data1`, `data2` | |

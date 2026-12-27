@@ -427,8 +427,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         soundsPage.Starters.Attach(session.Starters);
         var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, soundsPage);
         var voicePronunciationNode = new NavNode("Pronunciation", Glyphs.Edit, new VoicePronunciationPage(session.Host, ui));
+        var voiceControlPage = new VoiceControlPage(session.Host, ui);
+        var voiceControlNode = new NavNode("Voice control", Glyphs.Megaphone, voiceControlPage);
         // Yaploq's order: Speak (its Dashboard), Voices, then who uses them and the sounds, Queue, Services, then where it plays.
-        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voicePronunciationNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voicePronunciationNode, voiceQueueNode, voiceServicesNode, voiceOutputNode, voiceControlNode);
         speakPage.GoServices = () => Go(voiceServicesNode);
         speakPage.GoQueue = () => Go(voiceQueueNode);
         voiceServicesPage.AddVoice = () => { Go(voicesNode); voicesPage.Edit(null); };
@@ -493,6 +495,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        voiceControlPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         midiPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         socketsPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         udpPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };

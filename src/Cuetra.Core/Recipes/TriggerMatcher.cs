@@ -51,6 +51,9 @@ internal static class TriggerMatcher
                 if ((trigger.Type.StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(trigger.Type, Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase))
                     && trigger.EventName is { Length: > 0 } watcher && watcher.Trim() != "*"
                     && !string.Equals(watcher.Trim(), ev.Data.GetValueOrDefault(Tools.FileWatchService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Voice Command can pick one command by its name on Voice > Voice control.
+                if (string.Equals(trigger.Type, Tools.VoiceControl.CommandType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } spoken && spoken.Trim() != "*"
+                    && !string.Equals(spoken.Trim(), ev.Data.GetValueOrDefault(Tools.VoiceControl.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // MIDI Message can pick one input by its name on Connections > MIDI.
                 if (string.Equals(trigger.Type, Tools.MidiService.MessageType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } midiIn && midiIn.Trim() != "*"
                     && !string.Equals(midiIn.Trim(), ev.Data.GetValueOrDefault(Tools.MidiService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;

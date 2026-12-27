@@ -20,5 +20,9 @@
     <!-- Ogg Vorbis sounds: Windows only reads .ogg with an optional Store add-on, so Cuetra decodes Vorbis itself.
          NVorbis is pure managed code under the MIT license; the two small packages it asks for are already part of .NET 8. -->
     <PackageReference Include="NVorbis" Version="0.10.5" />
+    <!-- Voice control: Windows speech recognition (the same engine Streamer.bot uses). System.Speech is Microsoft's own
+         package for it on .NET 8 under the MIT license; it calls the recognizer that ships with Windows, so nothing else installs.
+         It also reads a sound file instead of the microphone, which is how the tests check real recognition. -->
+    <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 </Project>
