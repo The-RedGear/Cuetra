@@ -51,8 +51,8 @@ public sealed class StarterRow : ObservableObject
 }
 
 /// <summary>
-/// The Starter recipes panel a page shows: its ready-made recipes, one click each. Hidden when
-/// Settings > Show starter recipes is off. Shown on Voice > Speak, Sounds, Currencies, Timers,
+/// The Starter recipes panel a page shows, below the page's own content: a small header that folds
+/// open to its ready-made recipes, one click each. Hidden when Settings > Show starter recipes is off. Shown on Voice > Speak, Sounds, Currencies, Timers,
 /// Quotes, Rewards and Commands.
 /// </summary>
 public sealed class StarterPanel : ObservableObject
@@ -71,6 +71,7 @@ public sealed class StarterPanel : ObservableObject
             Rows.Add(new StarterRow(s, added.Contains(s.Id), IconImage.Resolve(s.Icon, host.Icons), AddRow));
         Attach(show ?? _switch);
         HideAll = new RelayCommand(() => _switch.Show = false);
+        Toggle = new RelayCommand(() => IsOpen = !IsOpen);
         host.RecipesReloaded += _ => Refresh();
     }
 
@@ -90,6 +91,25 @@ public sealed class StarterPanel : ObservableObject
 
     public bool Visible => _switch.Show && Rows.Count > 0;
 
+    bool _open;
+
+    /// <summary>The panel sits at the bottom of its page as one quiet line that folds open. Closed until clicked.</summary>
+    public bool IsOpen { get => _open; set { if (Set(ref _open, value)) Raise(nameof(Chevron)); } }
+    public RelayCommand Toggle { get; }
+
+    /// <summary>Segoe Fluent chevron: right when folded, down when open.</summary>
+    public string Chevron => _open ? "\uE70D" : "\uE76C";
+
+    /// <summary>Beside the header, like 3 ready, 1 added.</summary>
+    public string CountText
+    {
+        get
+        {
+            var added = Rows.Count(r => r.IsAdded);
+            return added == 0 ? $"{Rows.Count} ready" : $"{Rows.Count} ready, {added} added";
+        }
+    }
+
     /// <summary>Hide: turns Settings > Show starter recipes off, for every page.</summary>
     public RelayCommand HideAll { get; }
 
@@ -103,6 +123,7 @@ public sealed class StarterPanel : ObservableObject
     {
         var added = StarterRecipes.Added(_host.Paths);
         foreach (var r in Rows) r.IsAdded = added.Contains(r.Starter.Id);
+        Raise(nameof(CountText));
     }
 
     void AddRow(StarterRow row)
@@ -111,6 +132,7 @@ public sealed class StarterPanel : ObservableObject
         {
             StarterRecipes.Add(_host, row.Starter.Id);
             row.IsAdded = true;
+            Raise(nameof(CountText));
             IsProblem = false;
             Message = $"Added {row.Title} to Recipes, in {row.Starter.Group}. Change it there like any recipe.";
         }

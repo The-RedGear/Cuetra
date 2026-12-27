@@ -347,4 +347,41 @@ public class StarterRecipesTests
         Assert.False(commands.Rows.Single(r => r.Starter.Id == "lurk").IsAdded);
         Assert.False(StarterRecipes.Add(host, "hello"));   // the first-run one is kept as it is
     }
+
+    [Fact]
+    public async Task The_panel_is_one_folded_line_that_opens_and_counts_what_is_added()
+    {
+        await using var s = new Setup();
+        var panel = new StarterPanel(s.Host, StarterRecipes.Commands);
+        Assert.False(panel.IsOpen);   // quiet until clicked
+        Assert.Equal("3 ready", panel.CountText);
+        panel.Toggle.Execute(null);
+        Assert.True(panel.IsOpen);
+        panel.Rows.Single(r => r.Starter.Id == "lurk").Add.Execute(null);
+        Assert.Equal("3 ready, 1 added", panel.CountText);
+        panel.Toggle.Execute(null);
+        Assert.False(panel.IsOpen);
+    }
+
+    /// <summary>The owner asked for starters below each page's own content, never above it.</summary>
+    [Fact]
+    public void Every_page_shows_its_starters_below_its_own_content()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"));
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var placed = xaml.Descendants().Where(e => e.Name.LocalName == "ContentControl" && (string?)e.Attribute("Content") == "{Binding Starters}").ToList();
+        var pages = new[] { "CommandsViewModel", "TimersViewModel", "CurrenciesViewModel", "QuotesPage", "VoiceSpeakPage", "VoiceSoundsPage", "RewardsPage" };
+        Assert.Equal(pages.Length, placed.Count);
+        foreach (var page in pages)
+        {
+            var template = xaml.Descendants().Single(e => e.Name.LocalName == "DataTemplate" && (string?)e.Attribute("DataType") == "{x:Type vm:" + page + "}");
+            var cc = Assert.Single(placed, c => c.Ancestors().Contains(template));
+            var dock = (string?)cc.Attribute(System.Xml.Linq.XName.Get("DockPanel.Dock"));
+            if (dock is not null) Assert.True(dock == "Bottom", page + " docks its starters to the " + dock);
+            else Assert.True(cc.ElementsAfterSelf().All(e => e.Name.LocalName.Contains('.')), page + " has content below its starters");
+        }
+    }
 }

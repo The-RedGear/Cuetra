@@ -1189,13 +1189,21 @@
     <!-- ===================== Commands ===================== -->
     <!-- Starter recipes: one click adds a ready-made recipe. The same panel on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands. -->
     <DataTemplate DataType="{x:Type vm:StarterPanel}">
-        <Border Style="{StaticResource Panel}" Padding="16,12,6,4" Margin="0,0,0,12" Visibility="{Binding Visible, Converter={StaticResource BoolToVisible}}">
+        <Border Style="{StaticResource Panel}" Padding="10,6,6,6" Margin="0,12,0,0" Visibility="{Binding Visible, Converter={StaticResource BoolToVisible}}">
             <StackPanel>
-                <DockPanel Margin="0,0,10,8">
+                <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding HideAll}" Content="Hide" Padding="10,2" MinHeight="26" FontSize="12"
                             ToolTip="Hides starter recipes on every page. Turn them back on in Settings." AutomationProperties.Name="Hide starter recipes" />
-                    <TextBlock Text="Starter recipes" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource FlatButton}" Command="{Binding Toggle}" HorizontalAlignment="Left" Padding="6,2" MinHeight="26"
+                            AutomationProperties.Name="Starter recipes" ToolTip="Ready-made recipes you add with one click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Chevron}" Style="{StaticResource Glyph}" FontSize="10" Margin="0,1,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Starter recipes" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </DockPanel>
+                <StackPanel Margin="6,8,0,0" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
                 <TextBlock Text="{Binding Message}" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisible}}" TextWrapping="Wrap" FontSize="12.5" Margin="0,0,10,8">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
@@ -1227,6 +1235,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </StackPanel>
             </StackPanel>
         </Border>
     </DataTemplate>
@@ -1234,7 +1243,7 @@
     <DataTemplate DataType="{x:Type vm:CommandsViewModel}">
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Starters}" Focusable="False" />
+            <ContentControl DockPanel.Dock="Bottom" Content="{Binding Starters}" Focusable="False" />
             <Border Style="{StaticResource Panel}">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -1578,7 +1587,7 @@
     <DataTemplate DataType="{x:Type vm:TimersViewModel}">
         <DockPanel Margin="24,18,24,18">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Starters}" Focusable="False" />
+            <ContentControl DockPanel.Dock="Bottom" Content="{Binding Starters}" Focusable="False" />
 
             <!-- One toolbar: New timer (every type, subathons and hype trains too), a filter, the count. -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -1764,7 +1773,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Starters}" Focusable="False" />
+            <ContentControl DockPanel.Dock="Bottom" Content="{Binding Starters}" Focusable="False" />
             <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,14">
                 <StackPanel>
                     <TextBlock Text="New currency" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
@@ -6389,7 +6398,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Starters}" Focusable="False" />
+            <ContentControl DockPanel.Dock="Bottom" Content="{Binding Starters}" Focusable="False" />
             <Border DockPanel.Dock="Top" Background="{DynamicResource WarnSoftBrush}" CornerRadius="6" Padding="14,10" Margin="0,0,0,12"
                     Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}">
                 <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="13" />
@@ -6960,7 +6969,7 @@
                     </StackPanel>
                 </Border>
 
-                <ContentControl Content="{Binding Starters}" Focusable="False" Margin="0,16,0,0" />
+                <ContentControl Content="{Binding Starters}" Focusable="False" Margin="0,4,0,0" />
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -7493,7 +7502,6 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentControl Content="{Binding Starters}" Focusable="False" />
                 <ContentControl Content="{Binding Note}" Focusable="False" />
                 <WrapPanel Margin="0,0,0,12">
                     <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" MinHeight="34" Padding="14,0" Margin="0,0,8,0">
@@ -7579,6 +7587,7 @@
                         </ListBox>
                     </StackPanel>
                 </Border>
+                <ContentControl Content="{Binding Starters}" Focusable="False" />
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -7831,7 +7840,6 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentControl Content="{Binding Starters}" Focusable="False" />
 
                 <DockPanel Margin="0,8,0,6">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -8015,6 +8023,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+                <ContentControl Content="{Binding Starters}" Focusable="False" />
             </StackPanel>
         </ScrollViewer>
         <DataTemplate.Triggers>
