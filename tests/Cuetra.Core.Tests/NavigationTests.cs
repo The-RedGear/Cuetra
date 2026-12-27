@@ -94,7 +94,7 @@ public class NavigationTests
             recipes.Pages.Single(p => p.Node.Title == "Queues").On = false;
             var recipesPlace = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.DoesNotContain(recipesPlace.Tabs, t => t.Title == "Queues");
-            Assert.Equal("4 of 5 pages", recipes.Line);
+            Assert.Equal("3 of 4 pages", recipes.Line);
             // Hidden still opens from Ctrl+K and links.
             shell.Go(recipesPlace.Children.Single(t => t.Title == "Queues"));
             Assert.IsType<QueuesViewModel>(shell.Current);

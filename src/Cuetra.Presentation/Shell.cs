@@ -338,7 +338,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch = new TwitchViewModel(session, ui);
         Recipes = new RecipesViewModel(session, ui);
         Timers = new TimersViewModel(session, ui);
-        Simulate = new SimulateViewModel(session, ui);
         UserData = new UserDataViewModel(session, ui);
         Variables = new VariablesViewModel(session, ui);
         Updates = new UpdatesViewModel(session.Updates, ui, () => _prefs.CheckForUpdates, on => { _prefs.CheckForUpdates = on; _prefs.Save(PrefsPath); });
@@ -350,7 +349,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesNode = _recipesNode = new NavNode("Recipes", Glyphs.Recipes, Recipes);
         var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
-        var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
         var watchersPage = new WatchersPage(session.Host, ui);
         var watchersNode = new NavNode("Watchers", Glyphs.Folder, watchersPage);
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
@@ -375,7 +373,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Leaderboard = new LeaderboardPage(session, ui);
         var viewerListNode = new NavNode("Leaderboard", Glyphs.Person, Leaderboard);
         var groupsNode = new NavNode("Viewer Groups", Glyphs.Group, new ViewerGroupsViewModel(session, ui));
-        SimulateNode = simulateNode;
         TwitchNode = twitchNode;
 
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
@@ -417,7 +414,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode, watchersNode) { Caption = "Automate" };
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
@@ -542,7 +539,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenEventFeed = new RelayCommand(() => ui.ShowWindow(EventFeed, EventFeedViewModel.WindowTitle, 480, 720));
         Recipes.StepLook = new StepLooks(() => _prefs.CommentColor, () => _prefs.DisabledStepColor, () => _prefs.DuplicateStepAtEnd);
         OpenActivity = new RelayCommand(() => ActivityOpen = true);
-        OpenSimulate = new RelayCommand(() => Go(simulateNode));
         OpenConnections = new RelayCommand(() => Go(overviewNode));
         OpenImport = new RelayCommand(() => Show(Import));
         OpenExport = new RelayCommand(() => { Export.Refresh(); Show(Export); });
@@ -761,7 +757,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public TwitchViewModel Twitch { get; }
     public RecipesViewModel Recipes { get; }
     public TimersViewModel Timers { get; }
-    public SimulateViewModel Simulate { get; }
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
@@ -774,7 +769,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }
-    public NavNode SimulateNode { get; }
     public NavNode TwitchNode { get; }
     public NavNode UserDataNode { get; }
     public NavNode SettingsNode { get; }
@@ -1033,7 +1027,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>The top bar's Event Feed button: subs, raids, cheers, follows and redemptions in their own window.</summary>
     public RelayCommand OpenEventFeed { get; }
     public RelayCommand OpenActivity { get; }
-    public RelayCommand OpenSimulate { get; }
     public RelayCommand OpenConnections { get; }
     public RelayCommand OpenImport { get; }
     public RelayCommand OpenExport { get; }
@@ -1210,11 +1203,6 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             yield return new PaletteItem(t.Name, "Subathon", Glyphs.Timer, () => Timers.OpenSubathon(t.Id));
         foreach (var mode in TimersViewModel.Types)
             yield return new PaletteItem($"New {Cuetra.Core.Timers.TimerModes.Title(mode).ToLowerInvariant()}", "Timers", Glyphs.Add, () => Timers.NewTimer(mode));
-        foreach (var preset in Simulate.Presets)
-        {
-            var p = preset;
-            yield return new PaletteItem("Test: " + p.Title, "Test", Glyphs.Simulate, () => Simulate.UsePreset.Execute(p));
-        }
         foreach (var row in Recipes.Items.ToList())
         {
             var r = row;
