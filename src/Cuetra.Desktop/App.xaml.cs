@@ -103,6 +103,12 @@ public partial class App : Application
             await Views.UiAudit.ChatAsync(shell, host, chatAudit);
             return;
         }
+        // --ui-audit-typing folder: only the message box typing times from the Chat audit. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-typing") is { } typingAudit)
+        {
+            await Views.UiAudit.ChatAsync(shell, host, typingAudit, typingOnly: true);
+            return;
+        }
         // --ui-audit-looks folder: the Icon and color picker and its menu line, both themes. Saves nothing.
         if (ArgValue(e.Args, "--ui-audit-looks") is { } looksAudit)
         {

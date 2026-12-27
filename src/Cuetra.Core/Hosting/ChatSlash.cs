@@ -1,3 +1,4 @@
+using Cuetra.Core.Events;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Recipes.Steps;
@@ -88,7 +89,14 @@ public sealed class ChatSlash(ShowHost host)
     /// Runs a typed line when it is a slash command. Platforms are the chats chosen in the Chat
     /// window, like twitch and youtube. Lines that are not commands come back unhandled.
     /// </summary>
-    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms)
+    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms) => await RunAsync(line, platforms, null).ConfigureAwait(false);
+
+    /// <summary>
+    /// With <paramref name="simulateAs"/> (Simulate as a viewer is on), /run and your quick actions
+    /// run as a simulation set off by that fake viewer. Every other line comes back unhandled, so it
+    /// is posted as that viewer's simulated chat line.
+    /// </summary>
+    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, Actor? simulateAs)
     {
         line = line.Trim();
         if (!line.StartsWith('/') || line.StartsWith("//")) return new(false, true, "");
@@ -103,14 +111,17 @@ public sealed class ChatSlash(ShowHost host)
             if (all.Length == 0) return new(true, false, "Say which recipe, like /run Hydrate.");
             var recipe = host.Runtime.Find(all) ?? host.Runtime.Recipes.FirstOrDefault(r => r.Name.Equals(all, StringComparison.OrdinalIgnoreCase));
             if (recipe is null) return new(true, false, $"There is no recipe called {all}.");
-            var ran = await host.Runtime.RunAsync(recipe.Id).ConfigureAwait(false);
+            var ran = simulateAs is null
+                ? await host.Runtime.RunAsync(recipe.Id).ConfigureAwait(false)
+                : await host.Runtime.RunAsync(recipe.Id, null, new ShowEvent { Simulated = true, Source = QuickActions.Source, Type = "slash.run", Actor = simulateAs }, simulated: true).ConfigureAwait(false);
             return new(true, ran.Success, ran.Success ? $"Ran {recipe.Name}." : $"{recipe.Name} failed: {ran.Error}", Quiet: ran.Success);
         }
         if (QuickActions.For(host.Runtime, QuickActions.Global).FirstOrDefault(q => Slug(q.Label) == name) is { } quick)
         {
-            var ran = await QuickActions.RunAsync(host.Runtime, quick).ConfigureAwait(false);
+            var ran = await QuickActions.RunAsync(host.Runtime, quick, simulateAs: simulateAs).ConfigureAwait(false);
             return new(true, ran.Success, ran.Success ? $"Ran {quick.Label}." : $"{quick.Label} failed: {ran.Error}", Quiet: ran.Success);
         }
+        if (simulateAs is not null) return new(false, true, "");
         var cmd = Commands.FirstOrDefault(c => c.Name == name);
         if (cmd is null) return new(true, false, $"/{name} is not a command. Type / to see them all, or // to send a line that starts with /.");
         if (args.Length < cmd.MinArgs) return new(true, false, $"Use it like this: {cmd.Usage}");

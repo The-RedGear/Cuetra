@@ -473,9 +473,13 @@ public sealed class ShowHost : IAsyncDisposable
 
     public Task SimulateChatAsync(string login, string text, string platform = "twitch", string channel = "simulated", params string[] roles)
     {
-        var actor = new Actor(platform, "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
+        var actor = SimulatedViewer(login, platform, roles);
         return Chat.IngestAsync(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel, actor, text, DateTimeOffset.UtcNow, Simulated: true));
     }
+
+    /// <summary>The fake viewer that Simulate as a viewer chats and clicks quick actions as.</summary>
+    public static Actor SimulatedViewer(string login, string platform = "twitch", params string[] roles) =>
+        new(platform, "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
 
     public async ValueTask DisposeAsync()
     {

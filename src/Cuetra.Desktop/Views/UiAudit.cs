@@ -269,7 +269,7 @@ static class UiAudit
     /// The Chat window with sample chat in it: badges, emotes, a first chat, a mention and events,
     /// in both themes, saved as pictures and checked like a page. The sample is shown, never sent.
     /// </summary>
-    public static async Task ChatAsync(ShellViewModel shell, Cuetra.Core.Hosting.ShowHost host, string folder)
+    public static async Task ChatAsync(ShellViewModel shell, Cuetra.Core.Hosting.ShowHost host, string folder, bool typingOnly = false)
     {
         Directory.CreateDirectory(folder);
         var report = new StringBuilder();
@@ -304,7 +304,7 @@ static class UiAudit
         chat.Draft = "/ti";
         await Task.Delay(6000);   // emote and badge pictures come from the platforms' servers
         var total = 0;
-        foreach (var dark in new[] { true, false })
+        foreach (var dark in typingOnly ? Array.Empty<bool>() : new[] { true, false })
         {
             shell.IsDark = dark;
             await Settle();
@@ -483,7 +483,68 @@ static class UiAudit
             chat.CloseSettings.Execute(null);
             chat.Draft = draft;
         }
-        report.AppendLine(AnimatedEmoteCheck());
+        // Typing must keep up with the keyboard with a full chat history (2000 lines) and a big emote list.
+        // Judged on the work the window's thread does for each key (layout, drawing, bindings); the
+        // time until the next frame shows depends on how busy the PC is, so it is reported only.
+        {
+            var kappa = host.Look.Emotes().FirstOrDefault(e => e.Code == "Kappa");
+            if (kappa is not null) host.Look.SetPlatformEmotes("youtube", Enumerable.Range(0, 900).Select(i => ($"Audit{i}", kappa.Url, i < 40)));
+            for (var i = host.Chat.History.Count; i < Cuetra.Core.Chat.ChatHub.KeptLines; i++)
+            {
+                var said = $"line {i} that was a clean jump Kappa lol";
+                var at = said.IndexOf("Kappa", StringComparison.Ordinal);
+                await host.Chat.IngestAsync(new Cuetra.Core.Chat.ChatMessage($"t{i}", "twitch", "redgear", Who("twitch", "viewer" + (i % 40)), said, now, "#7FB4FF",
+                    Emotes: Cuetra.Core.Chat.ChatLook.ParseTwitchEmotes($"25:{at}-{at + 4}", said)));
+            }
+            chat.Draft = "";
+            window.Activate();
+            await Settle();
+            if (Walk(window).OfType<EmoteBox>().FirstOrDefault() is { } typeBox)
+            {
+                Keyboard.Focus(typeBox);
+                await Settle();
+                const string message = "nice one Kappa that was so clean";
+                var busy = 0.0;
+                var started = new Dictionary<DispatcherOperation, long>();
+                DispatcherHookEventHandler begin = (_, e) => started[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
+                DispatcherHookEventHandler end = (_, e) => { if (started.Remove(e.Operation, out var t0)) busy += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; };
+                window.Dispatcher.Hooks.OperationStarted += begin;
+                window.Dispatcher.Hooks.OperationCompleted += end;
+                var work = new List<double>();
+                var shown = new List<double>();
+                foreach (var ch in message)
+                {
+                    var before = busy;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    typeBox.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, typeBox, ch.ToString())) { RoutedEvent = TextCompositionManager.TextInputEvent });
+                    var input = clock.Elapsed.TotalMilliseconds;
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    shown.Add(clock.Elapsed.TotalMilliseconds);
+                    work.Add(input + busy - before);
+                }
+                window.Dispatcher.Hooks.OperationStarted -= begin;
+                window.Dispatcher.Hooks.OperationCompleted -= end;
+                work.Sort();
+                shown.Sort();
+                var typedOk = chat.Draft == message;
+                var line = $"typing with {host.Chat.History.Count} chat lines and 900 extra emotes: {work[work.Count / 2]:0.0} ms of work a key, the slowest {work[^1]:0.0} ms (on screen after {shown[shown.Count / 2]:0} ms, the slowest {shown[^1]:0} ms).";
+                var slow = work[work.Count / 2] >= 8 || work[^1] >= 30;
+                report.AppendLine(!typedOk ? $"[BROKEN] Message box: typed \"{message}\" but the draft is \"{chat.Draft}\"."
+                    : slow ? "[SLOW] Message box: " + line + " Aim: under 8 ms, none over 30 ms." : "Message box: " + line);
+                if (slow || !typedOk) total++;
+            }
+            // A changed emote or badge list (signing in, a reconnect) or a chat setting redraws every line.
+            var redraw = System.Diagnostics.Stopwatch.StartNew();
+            host.Look.SetPlatformEmotes("youtube", Array.Empty<(string, string, bool)>());
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            var redrawMs = redraw.Elapsed.TotalMilliseconds;
+            report.AppendLine(redrawMs < 500 ? $"Chat redraw: {host.Chat.History.Count} lines redrawn in {redrawMs:0} ms after an emote list changed."
+                : $"[SLOW] Chat redraw: {host.Chat.History.Count} lines took {redrawMs:0} ms to redraw after an emote list changed, over 500 ms.");
+            if (redrawMs >= 500) total++;
+            chat.Draft = "";
+        }
+        report.AppendLine(await AnimatedEmoteCheck());
         report.Insert(0, $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
@@ -659,7 +720,7 @@ static class UiAudit
     /// The GIF player, checked on a two-frame GIF made here: both frames come back, in order, each
     /// with its delay. A line in the report; "[ANIMATION]" when it fails.
     /// </summary>
-    static string AnimatedEmoteCheck()
+    static async Task<string> AnimatedEmoteCheck()
     {
         try
         {
@@ -671,12 +732,34 @@ static class UiAudit
             }
             using var ms = new MemoryStream();
             enc.Save(ms);
-            var anim = AnimatedImage.Build(ms.ToArray());
+            var anim = await AnimatedImage.UnpackAsync(ms.ToArray());   // on the unpacking thread, shown here
             if (anim is null || anim.KeyFrames.Count != 2) return $"[ANIMATION] A two-frame GIF gave {anim?.KeyFrames.Count ?? 0} frames.";
             var second = (System.Windows.Media.Imaging.BitmapSource)anim.KeyFrames[1].Value;
             var pixel = new byte[4];
             second.CopyPixels(new System.Windows.Int32Rect(8, 8, 1, 1), pixel, 4, 0);
-            return pixel[0] > 200 && pixel[2] < 50 ? $"Animated emotes: a two-frame GIF plays both frames over {anim.Duration.TimeSpan.TotalMilliseconds} ms."
+            // A big animated emote, like many on BTTV and 7TV: 60 frames at 112 pixels.
+            var big = new System.Windows.Media.Imaging.GifBitmapEncoder();
+            for (var f = 0; f < 60; f++)
+            {
+                var px = new byte[112 * 112 * 4];
+                for (var i = 0; i < px.Length; i += 4) { px[i] = (byte)(i / 4 % 112 * 2); px[i + 1] = (byte)(f * 4); px[i + 2] = (byte)(i / 448); px[i + 3] = 255; }
+                big.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(112, 112, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, 448)));
+            }
+            using var bigMs = new MemoryStream();
+            big.Save(bigMs);
+            var bigBytes = bigMs.ToArray();
+            // The window's thread must stay free while it unpacks: count how long it went without a turn.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var unpacking = AnimatedImage.UnpackAsync(bigBytes);
+            var longestGap = 0.0; var last = clock.Elapsed.TotalMilliseconds;
+            while (!unpacking.IsCompleted)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Input);
+                var at = clock.Elapsed.TotalMilliseconds; longestGap = Math.Max(longestGap, at - last); last = at;
+            }
+            var bigAnim = await unpacking;
+            var timing = $" Unpacking a 60-frame emote took {clock.Elapsed.TotalMilliseconds:0} ms ({bigAnim?.KeyFrames.Count ?? 0} frames); the window's thread was never held up more than {longestGap:0} ms.";
+            return pixel[0] > 200 && pixel[2] < 50 ? $"Animated emotes: a two-frame GIF plays both frames over {anim.Duration.TimeSpan.TotalMilliseconds} ms." + timing
                 : $"[ANIMATION] The second frame drew the wrong color (B{pixel[0]} R{pixel[2]}).";
         }
         catch (Exception ex) { return "[ANIMATION] " + ex.Message; }

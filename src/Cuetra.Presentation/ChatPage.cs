@@ -277,7 +277,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     /// <summary>Set by the shell: opens the Chat settings page.</summary>
     public Action? OpenSettings { get; set; }
 
-    public ObservableCollection<ChatLine> Messages { get; } = new();
+    public ResettableCollection<ChatLine> Messages { get; } = new();
     public ObservableCollection<string> Tabs { get; } = new() { AllTab, EventsTab };
     public ObservableCollection<SendTarget> Targets { get; } = new();
     public ObservableCollection<QuickButton> QuickActions { get; } = new();
@@ -401,6 +401,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool FakeChat { get => _s.Host.FakeChat.Running; set { if (value != FakeChat) _s.Host.FakeChat.Set(value); Raise(); } }
     public RelayCommand StopFakeChat { get; }
     public string SimulateAs { get => _simulateAs; set => Set(ref _simulateAs, value); }
+    string SimulatedName => string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim();
+    /// <summary>With Simulate as a viewer on, quick actions run as a simulation, set off by that fake viewer.</summary>
+    Actor? ClickingAs => Simulate ? Core.Hosting.ShowHost.SimulatedViewer(SimulatedName) : null;
     public string? Error { get => _error; private set => Set(ref _error, value); }
     /// <summary>A quiet line after a slash command or quick action worked.</summary>
     public string? Notice { get => _notice; private set => Set(ref _notice, value); }
@@ -504,9 +507,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     void Rebuild()
     {
         ScrolledUp = false;
-        Messages.Clear();
         var lines = _all.Where(Visible);
-        foreach (var line in NewestFirst ? lines.Reverse() : lines) Messages.Add(line);
+        // One change for the whole list: adding 2000 lines one at a time held the window up for over a second.
+        Messages.Reset(NewestFirst ? lines.Reverse() : lines);
     }
 
     /// <summary>Chat settings changed, or new badge and emote pictures arrived: redraw what is on screen.</summary>
@@ -669,8 +672,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Notice = null;
         if (Simulate)
         {
+            // /run and your quick actions run as a simulation by the fake viewer; anything else is their chat line.
+            var simSlash = await _s.Host.Slash.RunAsync(text, Array.Empty<string>(), ClickingAs);
+            if (simSlash.Handled && !simSlash.Ok) { Error = simSlash.Message; return; }
             MessageLeft();
-            await _s.Host.SimulateChatAsync(string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim(), text);
+            if (!simSlash.Handled) await _s.Host.SimulateChatAsync(SimulatedName, text);
             return;
         }
         var platforms = all ? Targets.Select(t => t.Platform).ToList() : Targets.Where(t => t.IsOn).Select(t => t.Platform).ToList();
@@ -1081,7 +1087,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     Func<Task> RunQuick(QuickAction q, ChatMessage? message, ShowEvent? ev) => async () =>
     {
         Error = null;
-        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev);
+        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev, simulateAs: ClickingAs);
         // A quick action that worked shows in Activity only; no "Ran" notice over the message box.
         if (r.Success) Notice = null;
         else Error = $"{q.Label} failed: {r.Error}";
@@ -1163,7 +1169,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                 foreach (var q in quick)
                     list.Add(MenuEntry.Quick(q.Label, () => _ = Run(async () =>
                     {
-                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author);
+                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author, simulateAs: ClickingAs);
                         return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}", Quiet: r.Success);
                     }), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
                 list.Add(MenuEntry.Separator);
