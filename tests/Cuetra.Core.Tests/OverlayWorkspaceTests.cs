@@ -1,0 +1,379 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Overlays;
+using Cuetra.Core.Recipes;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Overlays > Workspace: the page list, the test events, the preview server (driven by a real WebSocket) and the console.</summary>
+public class OverlayWorkspaceTests
+{
+    // ------------------------------------------------------------------ the list
+
+    [Fact]
+    public void The_list_has_every_page_in_the_overlays_folder_and_new_pages_get_their_own_file()
+    {
+        using var d = new TempUserData();
+        var lib = new OverlayLibrary(d.Paths.Overlays, new ActivityLog());
+        Assert.Contains(lib.All, e => e.Path == "example.html" && e.Name == "example");
+
+        var wheel = lib.New("Big Wheel", "<p>one</p>", "Games");
+        var again = lib.New("Big Wheel", "<p>two</p>");
+        Assert.Equal("big-wheel.html", wheel.Path);
+        Assert.Equal("big-wheel-2.html", again.Path);
+        Assert.Equal("<p>one</p>", File.ReadAllText(Path.Combine(d.Paths.Overlays, "big-wheel.html")));
+        Assert.Equal("Games", wheel.Group);
+        Assert.True(lib.IsServed(wheel));
+        Assert.Equal("http://127.0.0.1:18764/o/big-wheel.html", lib.Address(wheel, "http://127.0.0.1:18764/"));
+
+        // A page dropped into the folder by hand shows up on the next load, in a subfolder too.
+        Directory.CreateDirectory(Path.Combine(d.Paths.Overlays, "vote"));
+        File.WriteAllText(Path.Combine(d.Paths.Overlays, "vote", "index.html"), "<p>vote</p>");
+        var reloaded = new OverlayLibrary(d.Paths.Overlays, new ActivityLog());
+        Assert.Contains(reloaded.All, e => e.Path == "vote/index.html" && e.Name == "vote");
+        Assert.Equal("Games", reloaded.Find(wheel.Id)!.Group);
+        Assert.Throws<ArgumentException>(() => lib.New("  ", "x"));
+    }
+
+    [Fact]
+    public void Pages_from_elsewhere_are_added_without_being_changed_and_a_folder_becomes_a_category()
+    {
+        using var d = new TempUserData();
+        using var outside = new TempUserData();
+        var root = Path.Combine(outside.Paths.Root, "[3] Scripts", "browser-sources");
+        Directory.CreateDirectory(Path.Combine(root, "Alert Cog", "assets"));
+        Directory.CreateDirectory(Path.Combine(root, "_shared"));
+        Directory.CreateDirectory(Path.Combine(root, "Timer"));
+        File.WriteAllText(Path.Combine(root, "Alert Cog", "AlertCog.html"), "<p>alert</p>");
+        File.WriteAllText(Path.Combine(root, "Alert Cog", "alert-cog.js"), "x");
+        File.WriteAllText(Path.Combine(root, "Timer", "Timer.html"), "<p>timer</p>");
+        File.WriteAllText(Path.Combine(root, "_shared", "skip.html"), "<p>no</p>");
+        var before = File.GetLastWriteTimeUtc(Path.Combine(root, "Timer", "Timer.html"));
+
+        var lib = new OverlayLibrary(d.Paths.Overlays, new ActivityLog());
+        var added = lib.AddFolder(root);
+        Assert.Equal(new[] { "AlertCog", "Timer" }, added.Select(e => e.Name).OrderBy(n => n));
+        Assert.All(added, e => Assert.Equal("browser-sources", e.Group));
+        Assert.Empty(lib.AddFolder(root));   // already on the list
+        Assert.Equal(before, File.GetLastWriteTimeUtc(Path.Combine(root, "Timer", "Timer.html")));
+
+        var alert = added.Single(e => e.Name == "AlertCog");
+        Assert.False(lib.IsServed(alert));
+        var address = lib.Address(alert, "http://127.0.0.1:18764/");
+        Assert.StartsWith("file:///", address);
+        Assert.Contains("%5B3%5D%20Scripts", address);   // brackets and spaces are escaped, so OBS and the preview open it
+        Assert.Equal("file:///R:/RedGear/%5B3%5D%20Scripts/Alert%20Cog/AlertCog.html", OverlayLibrary.FileAddress(@"R:\RedGear\[3] Scripts\Alert Cog\AlertCog.html"));
+
+        Assert.Throws<ArgumentException>(() => lib.AddFiles(new[] { Path.Combine(root, "Alert Cog", "alert-cog.js") }));
+        Assert.Throws<ArgumentException>(() => lib.AddFolder(Path.Combine(root, "Alert Cog", "assets")));
+
+        // Taking it off the list never deletes the file.
+        lib.Remove(alert.Id);
+        Assert.DoesNotContain(lib.All, e => e.Id == alert.Id);
+        Assert.True(File.Exists(Path.Combine(root, "Alert Cog", "AlertCog.html")));
+    }
+
+    [Fact]
+    public void Rename_move_size_and_remove_are_saved_and_a_removed_folder_page_stays_off()
+    {
+        using var d = new TempUserData();
+        var lib = new OverlayLibrary(d.Paths.Overlays, new ActivityLog());
+        var page = lib.All.Single(e => e.Path == "example.html");
+        lib.Rename(page.Id, "Event log");
+        lib.Move(page.Id, "Debug", "Old");
+        lib.SetSize(page.Id, 1080, 1920);
+        Assert.Throws<ArgumentException>(() => lib.SetSize(page.Id, 0, 1080));
+
+        var again = new OverlayLibrary(d.Paths.Overlays, new ActivityLog()).Find(page.Id)!;
+        Assert.Equal(("Event log", "Debug", "Old", 1080, 1920), (again.Name, again.Group, again.Folder, again.Width, again.Height));
+
+        lib.Remove(page.Id);
+        Assert.True(File.Exists(Path.Combine(d.Paths.Overlays, "example.html")));
+        Assert.DoesNotContain(new OverlayLibrary(d.Paths.Overlays, new ActivityLog()).All, e => e.Path == "example.html");
+
+        // Opening it again brings it back.
+        lib.AddFiles(new[] { Path.Combine(d.Paths.Overlays, "example.html") });
+        Assert.Contains(new OverlayLibrary(d.Paths.Overlays, new ActivityLog()).All, e => e.Path == "example.html");
+    }
+
+    [Fact]
+    public void A_broken_list_file_is_reported_and_never_saved_over()
+    {
+        using var d = new TempUserData();
+        var file = Path.Combine(d.Paths.Overlays, OverlayLibrary.FileName);
+        File.WriteAllText(file, "{ not json");
+        var activity = new ActivityLog();
+        var lib = new OverlayLibrary(d.Paths.Overlays, activity);
+        Assert.True(lib.Broken);
+        Assert.Contains(activity.Snapshot(), e => e.Level == ActivityLevel.Error && e.Message.Contains(OverlayLibrary.FileName));
+        Assert.Contains(lib.All, e => e.Path == "example.html");   // the folder's pages still show
+        Assert.Throws<ArgumentException>(() => lib.Rename(lib.All[0].Id, "x"));
+        Assert.Equal("{ not json", File.ReadAllText(file));
+    }
+
+    // ------------------------------------------------------------------ test events
+
+    [Fact]
+    public void Test_events_carry_real_names_and_are_always_simulated()
+    {
+        var cheer = OverlayTestEvents.Build(OverlayTestKind.Cheer, "Gearhead", 500, "Cheer500 nice");
+        Assert.True(cheer.Event.Simulated);
+        Assert.Equal(("Twitch", "Cheer"), (cheer.Source, cheer.Type));
+        Assert.Equal(500L, cheer.Event.Data["bits"]);
+        Assert.Equal("Gearhead", cheer.Data["user"]!["display"]!.ToString());
+        Assert.Equal("Cheer500 nice", cheer.Data["message"]!.ToString());
+
+        Assert.Equal("Follow", OverlayTestEvents.Build(OverlayTestKind.Follow, null, 0, null).Type);
+        Assert.Equal("TestViewer", OverlayTestEvents.Build(OverlayTestKind.Follow, " ", 0, null).Event.Actor!.DisplayName);
+        Assert.Equal(12L, OverlayTestEvents.Build(OverlayTestKind.Resub, "a", 12, null).Event.Data["months"]);
+        Assert.Equal(25L, OverlayTestEvents.Build(OverlayTestKind.Raid, "a", 25, null).Event.Data["viewers"]);
+        Assert.Equal("channel-reward.reward-redemption", OverlayTestEvents.Build(OverlayTestKind.Redeem, "a", 50, "hi").Event.Type);
+        Assert.All(OverlayTestEvents.Kinds, k => Assert.True(OverlayTestEvents.Build(k, null, 1, null).Event.Simulated));
+        Assert.Throws<ArgumentException>(() => OverlayTestEvents.Build(OverlayTestKind.Cheer, null, -1, null));
+    }
+
+    // ------------------------------------------------------------------ preview server
+
+    sealed class Page : IAsyncDisposable
+    {
+        readonly ClientWebSocket _ws = new();
+        int _id;
+
+        public static async Task<Page> Open(OverlayPreviewServer server, string path)
+        {
+            var p = new Page();
+            await p._ws.ConnectAsync(new Uri($"ws://127.0.0.1:{server.Port}{path}"), CancellationToken.None);
+            return p;
+        }
+
+        public async Task<JsonObject> Next(int ms = 5000)
+        {
+            using var cts = new CancellationTokenSource(ms);
+            var buffer = new byte[64 * 1024];
+            var stream = new MemoryStream();
+            WebSocketReceiveResult r;
+            do { r = await _ws.ReceiveAsync(buffer, cts.Token); stream.Write(buffer, 0, r.Count); } while (!r.EndOfMessage);
+            return (JsonObject)JsonNode.Parse(Encoding.UTF8.GetString(stream.ToArray()))!;
+        }
+
+        public async Task<JsonObject> Ask(string request, JsonObject? fields = null)
+        {
+            var id = (++_id).ToString();
+            var o = fields ?? new JsonObject();
+            o["request"] = request; o["id"] = id;
+            await _ws.SendAsync(Encoding.UTF8.GetBytes(o.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
+            while (true) { var m = await Next(); if (m["id"]?.ToString() == id) return m; }
+        }
+
+        public async ValueTask DisposeAsync() { try { await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None); } catch { } _ws.Dispose(); }
+    }
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 150 && !done(); i++) await Task.Delay(20);
+        Assert.True(done());
+    }
+
+    [Fact]
+    public async Task A_streamerbot_page_connects_to_the_pretend_server_and_gets_only_what_it_subscribed_to()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[] { new Recipe { Id = "end", Name = "Timer ended", Group = "Timers", Steps = { Make.Step("log", ("message", "ended %reason%")) } } });
+        await using var server = new OverlayPreviewServer(host);
+        var lines = new List<OverlayConsoleLine>();
+        server.Line += l => { lock (lines) lines.Add(l); };
+        string Lines() { lock (lines) return string.Join("\n", lines.Select(OverlayConsole.Format)); }
+
+        await using var page = await Page.Open(server, "/sb?to=" + Uri.EscapeDataString("ws://192.168.1.236:8080/"));
+        var hello = await page.Next();
+        Assert.Equal("Hello", hello["request"]!.ToString());
+        Assert.Null(hello["authentication"]);
+        Assert.Contains("192.168.1.236", Lines());   // says where the page meant to go
+
+        var sub = await page.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["Twitch"] = new JsonArray("Follow"), ["General"] = new JsonArray("Custom") } });
+        Assert.Equal("ok", sub["status"]!.ToString());
+
+        var follow = OverlayTestEvents.Build(OverlayTestKind.Follow, "NewFriend", 0, null);
+        Assert.Equal(1, await server.SendEventAsync(follow.Source, follow.Type, follow.Data));
+        var got = await page.Next();
+        Assert.Equal("Twitch", got["event"]!["source"]!.ToString());
+        Assert.Equal("Follow", got["event"]!["type"]!.ToString());
+        Assert.Equal("NewFriend", got["data"]!["user"]!["display"]!.ToString());
+
+        // Not subscribed: not sent, and the console says why.
+        var cheer = OverlayTestEvents.Build(OverlayTestKind.Cheer, null, 100, null);
+        Assert.Equal(0, await server.SendEventAsync(cheer.Source, cheer.Type, cheer.Data));
+        Assert.Contains("did not subscribe", Lines());
+
+        Assert.Equal(1, await server.SendCustomAsync("{\"context\":\"AlertCogGW\",\"event\":\"show\",\"data\":{\"alertType\":\"sub\"}}"));
+        var custom = await page.Next();
+        Assert.Equal("Custom", custom["event"]!["type"]!.ToString());
+        Assert.Equal("AlertCogGW", custom["data"]!["context"]!.ToString());
+
+        var actions = await page.Ask("GetActions");
+        Assert.Equal("Timer ended", actions["actions"]![0]!["name"]!.ToString());
+
+        // DoAction runs the recipe simulated.
+        Assert.Equal("ok", (await page.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["name"] = "Timer ended" }, ["args"] = new JsonObject { ["reason"] = "zero" } }))["status"]!.ToString());
+        await Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("ended zero") && e.Simulated));
+        Assert.Equal("error", (await page.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "nope" } }))["status"]!.ToString());
+
+        var unknown = await page.Ask("GetUserPronouns");
+        Assert.Equal("error", unknown["status"]!.ToString());
+        Assert.Contains("GetUserPronouns, which the preview does not answer", Lines());
+        Assert.Contains("SENT Twitch.Follow", Lines());
+        Assert.Contains("PAGE Subscribe", Lines());
+    }
+
+    [Fact]
+    public async Task A_test_runs_recipes_simulated_and_what_they_send_reaches_only_the_preview()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[]
+        {
+            new Recipe
+            {
+                Id = "f", Name = "Follow alert",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "channel.follow" } },
+                Steps =
+                {
+                    Make.Step("overlay.send", ("event", "alert"), ("data", "who: %user%\nkind: follow")),
+                    Make.Step("websocket.broadcast", ("message", "{\"context\":\"AlertCogGW\",\"event\":\"show\",\"data\":{\"user\":\"%user%\"}}")),
+                },
+            },
+        });
+        await using var server = new OverlayPreviewServer(host);
+        await using var cuetra = await Page.Open(server, OverlayPreviewServer.CuetraPath);
+        await using var sb = await Page.Open(server, "/sb");
+        await sb.Next();   // Hello
+        await sb.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["General"] = new JsonArray("Custom") } });
+        await Until(() => server.Connected == (1, 1));
+
+        var test = OverlayTestEvents.Build(OverlayTestKind.Follow, "Pal", 0, null);
+        await host.Bus.PublishAsync(test.Event);
+        await host.Runtime.DrainAsync();
+
+        var alert = await cuetra.Next();
+        Assert.Equal("alert", alert["event"]!.ToString());
+        Assert.Equal("Pal", alert["data"]!["who"]!.ToString());
+        var custom = await sb.Next();
+        Assert.Equal("Pal", custom["data"]!["data"]!["user"]!.ToString());
+
+        // Real pages and OBS heard nothing.
+        Assert.Contains("\"events\":[]", host.Overlay.EventsAfter(0));
+    }
+
+    [Fact]
+    public async Task Live_passes_real_overlay_events_through_and_test_only_does_not()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        await using var server = new OverlayPreviewServer(host);
+        await using var page = await Page.Open(server, OverlayPreviewServer.CuetraPath);
+        await Until(() => server.Connected.Cuetra == 1);
+
+        host.Overlay.Send("score", new { top = 1 });   // test only: the page must not get this one
+
+        server.Live = true;
+        host.Overlay.Send("score", new { top = 2 });
+        var got = await page.Next();
+        Assert.Equal("score", got["event"]!.ToString());
+        Assert.Equal(2, (int)got["data"]!["top"]!);
+
+        Assert.Equal(1, await server.SendCuetraAsync("wheel", new Dictionary<string, object?> { ["picked"] = "Tacos" }));
+        Assert.Equal("Tacos", (await page.Next())["data"]!["picked"]!.ToString());
+        Assert.Contains("__cuetraPreview", server.PageScript());
+        Assert.Contains($"127.0.0.1:{server.Port}", server.PageScript());
+    }
+
+    [Fact]
+    public async Task Sending_with_no_page_listening_says_so()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        await using var server = new OverlayPreviewServer(host);
+        var lines = new List<OverlayConsoleLine>();
+        server.Line += l => { lock (lines) lines.Add(l); };
+        Assert.Equal(0, await server.SendCuetraAsync("wheel", null));
+        Assert.Equal(0, await server.SendEventAsync("Twitch", "Follow", null));
+        lock (lines)
+        {
+            Assert.Contains(lines, l => l.Kind == OverlayLineKind.Note && l.Text.Contains("no cuetra.js connection"));
+            Assert.Contains(lines, l => l.Kind == OverlayLineKind.Note && l.Text.Contains("no WebSocket connection"));
+        }
+    }
+
+    [Fact]
+    public void The_cuetra_script_hands_over_to_the_preview()
+    {
+        var overlay = new Cuetra.Core.Recipes.Steps.AlertOverlay(0);
+        try
+        {
+            var js = Encoding.UTF8.GetString(overlay.Route("GET /cuetra.js HTTP/1.1").Body);
+            Assert.Contains("window.__cuetraPreview.attach(deliver)", js);
+            Assert.Contains("/events?after=", js);
+        }
+        finally { overlay.Dispose(); }
+    }
+
+    // ------------------------------------------------------------------ console relay
+
+    static readonly DateTimeOffset At = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Console_calls_show_their_text_and_where_they_came_from()
+    {
+        var log = OverlayConsole.FromDevTools("Runtime.consoleAPICalled", """
+            {"type":"log","args":[{"type":"string","value":"[Timer] connected"},{"type":"number","value":8080},
+              {"type":"object","className":"Object","description":"Object","preview":{"type":"object","properties":[{"name":"host","type":"string","value":"127.0.0.1"},{"name":"port","type":"number","value":"8080"}]}}],
+             "stackTrace":{"callFrames":[{"functionName":"onConnect","url":"file:///R:/RedGear/%5B3%5D%20Scripts/Timer/Timer.js","lineNumber":676,"columnNumber":6}]}}
+            """, At)!;
+        Assert.Equal(OverlayLineKind.Log, log.Kind);
+        Assert.Equal("[Timer] connected 8080 {host: \"127.0.0.1\", port: 8080}", log.Text);
+        Assert.Equal("Timer.js:677", log.Where);
+
+        var warn = OverlayConsole.FromDevTools("Runtime.consoleAPICalled", """{"type":"warning","args":[{"type":"string","value":"slow"}]}""", At)!;
+        Assert.Equal(OverlayLineKind.Warning, warn.Kind);
+        Assert.True(warn.IsProblem);
+
+        var error = OverlayConsole.FromDevTools("Runtime.consoleAPICalled", """
+            {"type":"error","args":[{"type":"object","subtype":"error","description":"Error: boom\n    at x (a.js:1:1)"}],
+             "stackTrace":{"callFrames":[{"functionName":"","url":"http://127.0.0.1:18764/o/wheel.html?x=1","lineNumber":9,"columnNumber":2}]}}
+            """, At)!;
+        Assert.Equal(OverlayLineKind.Error, error.Kind);
+        Assert.Equal("wheel.html:10", error.Where);
+        Assert.Contains("at (anonymous) (wheel.html:10)", error.Detail);
+
+        Assert.Null(OverlayConsole.FromDevTools("Runtime.consoleAPICalled", """{"type":"endGroup","args":[]}""", At));
+        Assert.Null(OverlayConsole.FromDevTools("Page.loadEventFired", "{}", At));
+    }
+
+    [Fact]
+    public void Script_errors_and_failed_loads_name_the_file_and_line()
+    {
+        var ex = OverlayConsole.FromDevTools("Runtime.exceptionThrown", """
+            {"timestamp":1,"exceptionDetails":{"exceptionId":1,"text":"Uncaught","lineNumber":350,"columnNumber":12,
+              "url":"file:///R:/RedGear/%5B3%5D%20Scripts/Gearworks/browser-sources/Alert%20Cog/alert-cog.js",
+              "exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Cannot read properties of undefined (reading 'tier')\n    at normalize (alert-cog.js:351:13)"}}}
+            """, At)!;
+        Assert.Equal(OverlayLineKind.Error, ex.Kind);
+        Assert.Equal("TypeError: Cannot read properties of undefined (reading 'tier')", ex.Text);
+        Assert.Equal("alert-cog.js:351", ex.Where);
+        Assert.Contains("at normalize", ex.Detail);
+
+        var missing = OverlayConsole.FromDevTools("Log.entryAdded", """
+            {"entry":{"source":"network","level":"error","text":"Failed to load resource: net::ERR_FILE_NOT_FOUND","url":"file:///R:/x/shared/js/ws-defaults.js","timestamp":1}}
+            """, At)!;
+        Assert.Equal(OverlayLineKind.Error, missing.Kind);
+        Assert.Equal("Failed to load resource: net::ERR_FILE_NOT_FOUND (ws-defaults.js)", missing.Text);
+
+        Assert.Equal(OverlayLineKind.Warning, OverlayConsole.FromDevTools("Runtime.exceptionThrown", "{oops", At)!.Kind);
+        Assert.Equal("Alert Cog", OverlayConsole.FileOf("file:///R:/a/Alert%20Cog/"));
+        Assert.StartsWith("12:00:00 ERROR alert-cog.js:351 TypeError", OverlayConsole.Format(ex with { At = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 26))) }));
+    }
+}

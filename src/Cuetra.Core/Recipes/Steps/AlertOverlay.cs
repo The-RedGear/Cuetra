@@ -287,14 +287,17 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
             onAny(fn) { any.push(fn); }
           };
+          function deliver(e) {
+            for (const fn of handlers[e.event] || []) try { fn(e.data, e); } catch (x) { console.error(x); }
+            for (const fn of any) try { fn(e.event, e.data, e); } catch (x) { console.error(x); }
+          }
+          // In Cuetra's Overlays workspace preview, events come from the preview instead.
+          if (window.__cuetraPreview) { window.__cuetraPreview.attach(deliver); return; }
           async function poll() {
             try {
               const r = await (await fetch('/events?after=' + after, { cache: 'no-store' })).json();
               if (r.seq < after) { after = r.seq; return; }   // Cuetra restarted: count again from its number
-              if (after >= 0) for (const e of r.events) {
-                for (const fn of handlers[e.event] || []) try { fn(e.data, e); } catch (x) { console.error(x); }
-                for (const fn of any) try { fn(e.event, e.data, e); } catch (x) { console.error(x); }
-              }
+              if (after >= 0) for (const e of r.events) deliver(e);
               after = r.seq;
             } catch (x) { } finally { setTimeout(poll, 150); }
           }

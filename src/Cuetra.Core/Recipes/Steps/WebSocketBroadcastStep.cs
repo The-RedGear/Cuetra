@@ -44,6 +44,7 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
         if (ctx.Simulated)
         {
             ToolSteps.Say(ctx, $"Would send to WebSocket apps (simulated: nothing was sent): {message}");
+            Server?.ReportSimulated(message);
             ctx.Vars["websocketSent"] = 0;
             return 0;
         }
