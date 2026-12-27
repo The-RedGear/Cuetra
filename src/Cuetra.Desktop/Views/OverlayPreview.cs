@@ -21,7 +21,7 @@ public sealed class OverlayPreview : Border
     readonly Grid _stage = new();
     readonly TextBlock _empty = new()
     {
-        Text = "Open a page from the list to preview it here.",
+        Text = "Pick an HTML page from the list. It runs here at your OBS canvas size. Pop out opens it in its own window.",
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24), TextAlignment = TextAlignment.Center,
     };
@@ -30,6 +30,19 @@ public sealed class OverlayPreview : Border
     OverlaysWorkspace? _vm;
     string? _scriptId;
     bool _starting, _broken;
+
+    public static readonly DependencyProperty IsPopoutProperty = DependencyProperty.Register(
+        nameof(IsPopout), typeof(bool), typeof(OverlayPreview), new PropertyMetadata(false));
+
+    /// <summary>True for the preview inside the pop out window. That one stays live while the window is open.</summary>
+    public bool IsPopout
+    {
+        get => (bool)GetValue(IsPopoutProperty);
+        set => SetValue(IsPopoutProperty, value);
+    }
+
+    /// <summary>This preview is the one that should run the page right now.</summary>
+    bool IsLivePreview => _vm is not null && _vm.PreviewPoppedOut == IsPopout;
 
     public OverlayPreview()
     {
@@ -53,27 +66,42 @@ public sealed class OverlayPreview : Border
         {
             _vm.PreviewChanged -= Show;
             _vm.DevToolsRequested -= OpenDevTools;
+            _vm.PopoutDevToolsRequested -= OpenDevTools;
             _vm.PropertyChanged -= OnVmChanged;
         }
         _vm = vm;
         if (vm is null) return;
         vm.PreviewChanged += Show;
-        vm.DevToolsRequested += OpenDevTools;
+        if (IsPopout) vm.PopoutDevToolsRequested += OpenDevTools;
+        else vm.DevToolsRequested += OpenDevTools;
         vm.PropertyChanged += OnVmChanged;
-        if (vm.HasPage) Show();
+        if (IsPopout)
+            _empty.Text = "Open an HTML page on Overlays > Workspace to preview it here.";
+        if (vm.HasPage || vm.PreviewPoppedOut) Show();
     }
 
     void OnVmChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(OverlaysWorkspace.CanvasWidth) or nameof(OverlaysWorkspace.CanvasHeight)) Fit();
+        if (e.PropertyName is nameof(OverlaysWorkspace.PreviewPoppedOut)) Show();
     }
 
     async void Show()
     {
         var vm = _vm;
         if (vm is null) return;
+        if (!IsLivePreview)
+        {
+            _empty.Text = vm.PreviewPoppedOut && !IsPopout
+                ? "This page is open in its own window. Tests and the console still work here."
+                : IsPopout ? "Open an HTML page on Overlays > Workspace to preview it here."
+                : "Pick an HTML page from the list. It runs here at your OBS canvas size. Pop out opens it in its own window.";
+            _empty.Visibility = vm.HasPage && IsLivePreview ? Visibility.Collapsed : Visibility.Visible;
+            if (_web?.CoreWebView2 is { } idle) idle.Navigate("about:blank");
+            return;
+        }
         _empty.Visibility = vm.HasPage ? Visibility.Collapsed : Visibility.Visible;
-        if (!vm.HasPage) { if (_web?.CoreWebView2 is { } c) c.Navigate("about:blank"); return; }
+        if (!vm.HasPage) { if (_web?.CoreWebView2 is { } blank) blank.Navigate("about:blank"); return; }
         if (_broken) return;
         try
         {
@@ -126,18 +154,21 @@ public sealed class OverlayPreview : Border
             foreach (var name in OverlayConsole.Events)
             {
                 var method = name;
-                core.GetDevToolsProtocolEventReceiver(method).DevToolsProtocolEventReceived += (_, a) => _vm?.FromBrowser(method, a.ParameterObjectAsJson);
+                core.GetDevToolsProtocolEventReceiver(method).DevToolsProtocolEventReceived += (_, a) =>
+                {
+                    if (IsLivePreview) _vm?.FromBrowser(method, a.ParameterObjectAsJson);
+                };
             }
             await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
             await core.CallDevToolsProtocolMethodAsync("Log.enable", "{}");
             core.NavigationCompleted += (_, a) =>
             {
                 Fit();
-                if (!a.IsSuccess && core.Source != "about:blank")
+                if (!a.IsSuccess && core.Source != "about:blank" && IsLivePreview)
                     _vm?.Note($"The page did not load ({a.WebErrorStatus}). Check that the file is there and the address is right.", problem: true);
             };
-            core.NewWindowRequested += (_, a) => { a.Handled = true; _vm?.Note($"The page tried to open a new window ({a.Uri}). The preview keeps it in this one."); };
-            core.ProcessFailed += (_, a) => _vm?.Note($"The preview's browser stopped ({a.ProcessFailedKind}). Press Reload.", problem: true);
+            core.NewWindowRequested += (_, a) => { a.Handled = true; if (IsLivePreview) _vm?.Note($"The page tried to open a new window ({a.Uri}). The preview keeps it in this one."); };
+            core.ProcessFailed += (_, a) => { if (IsLivePreview) _vm?.Note($"The preview's browser stopped ({a.ProcessFailedKind}). Press Reload.", problem: true); };
             _web = web;
         }
         catch (Exception ex) { Fail(vm, ex); }

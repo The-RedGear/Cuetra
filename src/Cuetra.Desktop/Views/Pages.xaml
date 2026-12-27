@@ -6343,7 +6343,7 @@
                     <Border Style="{StaticResource Panel}" Padding="0">
                         <Grid>
                             <ListBox ItemsSource="{Binding List.Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="overlays" views:DragRows.List="True" />
-                            <TextBlock Text="No overlays yet. New makes a page, Open adds yours." Style="{StaticResource Muted}"
+                            <TextBlock Text="No overlay pages yet. New makes an HTML page in UserData/Overlays. Open adds a page or a folder from this PC." Style="{StaticResource Muted}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="18" TextAlignment="Center"
                                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
                         </Grid>
@@ -6353,6 +6353,7 @@
                 <!-- Preview, tests and console -->
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="3*" MinHeight="160" />
                         <RowDefinition Height="Auto" />
@@ -6367,19 +6368,46 @@
                                   IsEnabled="{Binding HasPage}" ToolTip="The OBS canvas size. Saved for this page." AutomationProperties.Name="Canvas size" />
                         <Button DockPanel.Dock="Right" Command="{Binding DevTools}" Content="DevTools" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
                                 ToolTip="The browser's own inspector for this page: elements, network, sources" />
+                        <Button DockPanel.Dock="Right" Command="{Binding PopOut}" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
+                                ToolTip="Open this HTML page in its own window, so you can put it on another screen" AutomationProperties.Name="Pop out the preview">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" />
+                                <TextBlock Text="Pop out" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button DockPanel.Dock="Right" Command="{Binding Reload}" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Reload" Margin="6,0,0,0" />
-                        <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy the OBS address"
-                                IsEnabled="{Binding HasPage}" />
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoReload}" Content="Reload on save" Margin="10,0,4,0" VerticalAlignment="Center"
-                                  ToolTip="Reloads the preview when a file in the page's folder is saved" />
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Live}" Content="Live" Margin="10,0,4,0" VerticalAlignment="Center"
-                                  ToolTip="On: the page also gets real events and real Send to overlay steps. Off: only tests." />
                     </DockPanel>
 
-                    <views:OverlayPreview Grid.Row="1" CornerRadius="6" Background="{DynamicResource ChromeBrush}" />
+                    <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoReload}" Content="Reload on save" Margin="10,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="Reloads the preview when a file in the page's folder is saved" />
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Live}" Content="Live" Margin="10,0,4,0" VerticalAlignment="Center"
+                                      ToolTip="On: the page also gets real events and real Send to overlay steps. Off: only tests." />
+                            <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Content="Copy address" Padding="10,2" MinHeight="30" Margin="8,0,0,0"
+                                    IsEnabled="{Binding HasPage}" ToolTip="Copy the address to paste into an OBS Browser Source" />
+                            <TextBox Text="{Binding AddressText}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
+                                     ToolTip="{Binding AddressHint}" AutomationProperties.Name="OBS address" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding AddressHint}" Style="{StaticResource Muted}" Margin="2,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="2">
+                        <views:OverlayPreview CornerRadius="6" Background="{DynamicResource ChromeBrush}" />
+                        <Border CornerRadius="6" Background="{DynamicResource ChromeBrush}"
+                                Visibility="{Binding PreviewPoppedOut, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+                                <TextBlock Text="This page is open in its own window." FontSize="14" Foreground="{DynamicResource TextBrush}"
+                                           TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="Tests and the console still work here. Bring the window to the front, or close it to preview here again."
+                                           Style="{StaticResource Muted}" Margin="0,8,0,12" TextAlignment="Center" TextWrapping="Wrap" />
+                                <Button Command="{Binding PopOut}" Content="Bring the window to the front" HorizontalAlignment="Center" Padding="12,4" MinHeight="30" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
                     <!-- Tests: only the preview gets these -->
-                    <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="12,10" Margin="0,8,0,0">
+                    <Border Grid.Row="3" Style="{StaticResource Panel}" Padding="12,10" Margin="0,8,0,0">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,6">
                                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RunRecipes}" Content="Also run my recipes" VerticalAlignment="Center"
@@ -6418,10 +6446,10 @@
                         </StackPanel>
                     </Border>
 
-                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeDirection="Rows" />
+                    <GridSplitter Grid.Row="4" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeDirection="Rows" />
 
                     <!-- Console -->
-                    <Border Grid.Row="4" Style="{StaticResource Panel}" Padding="0">
+                    <Border Grid.Row="5" Style="{StaticResource Panel}" Padding="0">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0">
                                 <DockPanel Margin="10,4,6,4">
@@ -8314,6 +8342,30 @@
                 </Button>
             </StackPanel>
         </Grid>
+    </DataTemplate>
+
+    <!-- The overlay HTML preview in its own window. -->
+    <DataTemplate DataType="{x:Type vm:OverlayPreviewWindow}">
+        <DockPanel Margin="16,14,16,16">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <TextBlock Text="{Binding PageTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding AddressHint}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
+                <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding CanvasSizes}" SelectedItem="{Binding Size}" Width="170" MinHeight="30" Margin="0,0,10,0"
+                          IsEnabled="{Binding HasPage}" ToolTip="The OBS canvas size. Saved for this page." AutomationProperties.Name="Canvas size" />
+                <Button DockPanel.Dock="Right" Command="{Binding DevTools}" Content="DevTools" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
+                        ToolTip="The browser's own inspector for this page: elements, network, sources" />
+                <Button DockPanel.Dock="Right" Command="{Binding Reload}" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Reload" Margin="6,0,0,0" />
+                <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Content="Copy address" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
+                        IsEnabled="{Binding HasPage}" ToolTip="Copy the address to paste into an OBS Browser Source" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <TextBox Text="{Binding AddressText}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
+                         ToolTip="{Binding AddressHint}" AutomationProperties.Name="OBS address" />
+            </DockPanel>
+            <views:OverlayPreview DataContext="{Binding Workspace}" IsPopout="True" CornerRadius="6" Background="{DynamicResource ChromeBrush}" />
+        </DockPanel>
     </DataTemplate>
 
     <!-- The player in its own window. -->

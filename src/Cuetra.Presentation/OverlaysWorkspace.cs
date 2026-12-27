@@ -31,8 +31,10 @@ public sealed class OverlayRow : ObservableObject, IGroupedItem
     public IconImage Image { get; } = new("", Glyphs.Overlay, null);
     public string? Color => null;
 
-    /// <summary>The small line under the name: where the file is and the canvas size.</summary>
-    public string Detail => !Exists ? "File not found" : $"{System.IO.Path.GetFileName(FullPath)} · {Entry.Width} x {Entry.Height}";
+    /// <summary>The small line under the name: the HTML file, whether Cuetra serves it, and the canvas size.</summary>
+    public string Detail => !Exists ? "File not found" : IsServed
+        ? $"{System.IO.Path.GetFileName(FullPath)} · served by Cuetra · {Entry.Width} x {Entry.Height}"
+        : $"{System.IO.Path.GetFileName(FullPath)} · file on this PC · {Entry.Width} x {Entry.Height}";
     public string Where => IsServed ? "Cuetra" : "File";
 
     /// <summary>True for the page in the preview now.</summary>
@@ -115,6 +117,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     FileSystemWatcher? _watcher;
     Timer? _reloadSoon;
     OverlayRow? _open;
+    OverlayPreviewWindow? _previewWindow;
     string _filter = "", _consoleFilter = ConsoleFilters[0];
     string? _message;
     bool _live, _runRecipes = true, _autoReload = true;
@@ -140,17 +143,18 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         Test = new RelayCommand(p => { if (p is OverlayTestKind k) _ = SendTestAsync(k); else if (p is string name && Enum.TryParse<OverlayTestKind>(name, out var kk)) _ = SendTestAsync(kk); });
         Send = new RelayCommand(() => _ = SendDataAsync());
         Reload = new RelayCommand(() => ReloadPreview("Reloaded."), () => _open is not null);
-        DevTools = new RelayCommand(() => DevToolsRequested?.Invoke(), () => _open is not null);
+        DevTools = new RelayCommand(() => { if (PreviewPoppedOut) RequestPopoutDevTools(); else DevToolsRequested?.Invoke(); }, () => _open is not null);
         ClearConsole = new RelayCommand(() => { _all.Clear(); Lines.Clear(); Counts(); });
         CopyConsole = new RelayCommand(() => _ui.CopyText(string.Join(Environment.NewLine, Lines.Select(l => OverlayConsole.Format(l.Line)))));
         CopyAddress = new RelayCommand(p => { if ((p as OverlayRow ?? _open) is { } r) _ui.CopyText(Address(r)); });
         Open = new RelayCommand(p => { if (p is OverlayRow r) OpenPage(r); });
+        PopOut = new RelayCommand(p => PopOutPage(p as OverlayRow));
         NewCategoryCommand = new RelayCommand(() => List.NewCategory());
         Rebuild();
     }
 
     public override string Title => "Workspace";
-    public override string? Subtitle => "Preview and test your overlay pages before OBS sees them.";
+    public override string? Subtitle => "Pick an HTML page, preview it at your OBS canvas size, and copy its address for OBS.";
 
     public OverlayLibrary Library { get; }
     public GroupedList<OverlayRow> List { get; }
@@ -170,6 +174,8 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     public RelayCommand CopyConsole { get; }
     public RelayCommand CopyAddress { get; }
     public RelayCommand Open { get; }
+    /// <summary>Opens the HTML preview in its own window. A row parameter opens that page first.</summary>
+    public RelayCommand PopOut { get; }
     public RelayCommand NewCategoryCommand { get; }
 
     public IReadOnlyList<TestButton> TestButtons { get; } = OverlayTestEvents.Kinds.Select(k => new TestButton(k.Title(), k,
@@ -188,6 +194,19 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     /// <summary>The address the preview opens, the same one to give OBS.</summary>
     public string? PreviewAddress { get; private set; }
 
+    /// <summary>The OBS address, or a prompt when no page is open.</summary>
+    public string AddressText => PreviewAddress ?? "Open a page to see its OBS address.";
+
+    /// <summary>What to do with the address, in a streamer's words.</summary>
+    public string AddressHint => _open is null
+        ? "Pages in UserData/Overlays are listed on the left. Open adds HTML from anywhere on this PC."
+        : !_open.Exists ? "That HTML file is missing. Move it back, or take the page off the list."
+        : _open.IsServed ? "Paste this address into an OBS Browser Source. The pop out window shows the same HTML."
+        : "This page is a file on this PC, so OBS uses that file address. Copy the page into UserData/Overlays if it needs /cuetra.js.";
+
+    /// <summary>True while the HTML preview is in its own window.</summary>
+    public bool PreviewPoppedOut => _previewWindow is not null;
+
     /// <summary>The script the preview runs before the page's own: see <see cref="OverlayPreviewServer.PageScript"/>.</summary>
     public string? PreviewScript => _server?.PageScript();
 
@@ -197,8 +216,11 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     /// <summary>Raised when the preview should open <see cref="PreviewAddress"/> with <see cref="PreviewScript"/>.</summary>
     public event Action? PreviewChanged;
 
-    /// <summary>Raised when the preview should open the browser's own DevTools.</summary>
+    /// <summary>Raised when the in-page preview should open the browser's own DevTools.</summary>
     public event Action? DevToolsRequested;
+
+    /// <summary>Raised when the pop out window should open the browser's own DevTools.</summary>
+    public event Action? PopoutDevToolsRequested;
 
     public CanvasSize Size
     {
@@ -255,9 +277,10 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
             ?? new CanvasSize($"{row.Entry.Width} x {row.Entry.Height}", row.Entry.Width, row.Entry.Height);
         PreviewAddress = Address(row);
         _server.DisconnectAll();
-        foreach (var n in new[] { nameof(SelectedRow), nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(PreviewScript), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) }) Raise(n);
+        foreach (var n in new[] { nameof(SelectedRow), nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(AddressText), nameof(AddressHint), nameof(PreviewScript), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) }) Raise(n);
         Reload.NotifyCanExecuteChanged();
         DevTools.NotifyCanExecuteChanged();
+        _previewWindow?.RaisePage();
         Add(new(DateTimeOffset.Now, OverlayLineKind.Note, $"Opened {row.Name}.", null, PreviewAddress));
         if (!row.IsServed && PageUsesCuetraScript(row.FullPath))
             Add(new(DateTimeOffset.Now, OverlayLineKind.Warning, "This page loads /cuetra.js but is not in UserData/Overlays, so OBS cannot find that script. Copy the page into UserData/Overlays, or load it from Cuetra's address."));
@@ -478,6 +501,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     {
         MenuEntry.Sub("New page", Glyphs.Add, NewMenu(null, null)),
         MenuEntry.Sub("Open", Glyphs.Folder, OpenMenu(null, null)),
+        MenuEntry.Do("Pop out the preview", () => PopOutPage(null), Glyphs.Window),
     }.Concat(List.ListEntries()).Concat(new[]
     {
         MenuEntry.Separator,
@@ -491,7 +515,8 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     IEnumerable<MenuEntry> RowMenu(OverlayRow r)
     {
         yield return MenuEntry.Do("Open in the preview", () => OpenPage(r), Glyphs.Play, r.Exists);
-        yield return MenuEntry.Do("Edit the file", () => Try(() => Message = "Opened in " + _ui.OpenCodeFile(r.FullPath) + "."), Glyphs.Edit, r.Exists);
+        yield return MenuEntry.Do("Open in a window", () => PopOutPage(r), Glyphs.Window, r.Exists);
+        yield return MenuEntry.Do("Edit the HTML file", () => Try(() => Message = "Opened in " + _ui.OpenCodeFile(r.FullPath) + "."), Glyphs.Edit, r.Exists);
         yield return MenuEntry.Do("Rename...", () => Rename(r), Glyphs.Edit);
         yield return MenuEntry.Do("Copy the OBS address", () => _ui.CopyText(Address(r)), Glyphs.Copy);
         yield return MenuEntry.Do("Show in folder", () => _ui.OpenFolder(Path.GetDirectoryName(r.FullPath) ?? Library.Folder), Glyphs.Folder);
@@ -559,11 +584,44 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
                 PreviewAddress = null;
                 _watcher?.Dispose();
                 _watcher = null;
-                foreach (var n in new[] { nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress) }) Raise(n);
+                foreach (var n in new[] { nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(AddressText), nameof(AddressHint) }) Raise(n);
+                _previewWindow?.RaisePage();
                 PreviewChanged?.Invoke();
             }
         });
     }
+
+    /// <summary>Opens the page if needed, then shows the HTML preview in its own window.</summary>
+    void PopOutPage(OverlayRow? row)
+    {
+        Message = null;
+        if (row is not null) OpenPage(row);
+        if (_open is null)
+        {
+            Message = "Open a page first. Pop out shows that HTML page in its own window.";
+            return;
+        }
+        var created = _previewWindow is null;
+        _previewWindow ??= new OverlayPreviewWindow(this);
+        if (created)
+        {
+            Raise(nameof(PreviewPoppedOut));
+            PreviewChanged?.Invoke();
+        }
+        _ui.ShowWindow(_previewWindow, OverlayPreviewWindow.WindowTitle, OverlayPreviewWindow.DefaultWidth, OverlayPreviewWindow.DefaultHeight);
+    }
+
+    /// <summary>The pop out window closed: the in-page preview takes the HTML page back.</summary>
+    internal void PreviewWindowClosed()
+    {
+        if (_previewWindow is null) return;
+        _previewWindow = null;
+        Raise(nameof(PreviewPoppedOut));
+        PreviewChanged?.Invoke();
+    }
+
+    /// <summary>DevTools for the pop out window's browser.</summary>
+    internal void RequestPopoutDevTools() => PopoutDevToolsRequested?.Invoke();
 
     void Try(Action a)
     {
@@ -576,5 +634,66 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         _watcher?.Dispose();
         _reloadSoon?.Dispose();
         if (_server is not null) _ = _server.DisposeAsync().AsTask();
+    }
+}
+
+/// <summary>
+/// The overlay HTML preview in its own window, so it can sit on another monitor at a larger size.
+/// It follows the page open on Overlays > Workspace: tests, Live and Reload on save still drive it.
+/// </summary>
+public sealed class OverlayPreviewWindow : PageViewModel
+{
+    public const string WindowTitle = "Cuetra Overlay";
+    public const double DefaultWidth = 1280;
+    public const double DefaultHeight = 800;
+
+    readonly OverlaysWorkspace _workspace;
+
+    public OverlayPreviewWindow(OverlaysWorkspace workspace)
+    {
+        _workspace = workspace;
+        _workspace.PropertyChanged += OnWorkspace;
+        Reload = _workspace.Reload;
+        CopyAddress = _workspace.CopyAddress;
+        DevTools = new RelayCommand(() => _workspace.RequestPopoutDevTools(), () => _workspace.HasPage);
+    }
+
+    public OverlaysWorkspace Workspace => _workspace;
+    public override string Title => _workspace.PageTitle;
+    public override string? Subtitle => _workspace.PreviewAddress;
+    public bool HasPage => _workspace.HasPage;
+    public string PageTitle => _workspace.PageTitle;
+    public string? PreviewAddress => _workspace.PreviewAddress;
+    public string AddressText => _workspace.AddressText;
+    public string AddressHint => _workspace.AddressHint;
+    public IReadOnlyList<CanvasSize> CanvasSizes => _workspace.CanvasSizes;
+    public CanvasSize Size { get => _workspace.Size; set => _workspace.Size = value; }
+    public int CanvasWidth => _workspace.CanvasWidth;
+    public int CanvasHeight => _workspace.CanvasHeight;
+
+    public RelayCommand Reload { get; }
+    public RelayCommand CopyAddress { get; }
+    public RelayCommand DevTools { get; }
+
+    /// <summary>The workspace opened another page, or closed the current one.</summary>
+    public void RaisePage()
+    {
+        foreach (var n in new[] { nameof(Title), nameof(Subtitle), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(AddressText), nameof(AddressHint), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) })
+            Raise(n);
+        DevTools.NotifyCanExecuteChanged();
+    }
+
+    void OnWorkspace(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(OverlaysWorkspace.Size) or nameof(OverlaysWorkspace.CanvasWidth) or nameof(OverlaysWorkspace.CanvasHeight)
+            or nameof(OverlaysWorkspace.PageTitle) or nameof(OverlaysWorkspace.PreviewAddress) or nameof(OverlaysWorkspace.HasPage))
+            RaisePage();
+    }
+
+    /// <summary>The window closed. The workspace preview shows the HTML page again.</summary>
+    public void Closed()
+    {
+        _workspace.PropertyChanged -= OnWorkspace;
+        _workspace.PreviewWindowClosed();
     }
 }
