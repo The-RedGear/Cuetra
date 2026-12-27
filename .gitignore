@@ -5,6 +5,8 @@ obj/
 *.suo
 TestResults/
 publish/
+# Release builds from tools\release.ps1
+artifacts/
 
 # Show data belongs to the streamer, never to the repo
 UserData/

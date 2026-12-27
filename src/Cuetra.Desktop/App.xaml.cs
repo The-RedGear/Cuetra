@@ -16,6 +16,7 @@ public partial class App : Application
 {
     AppSession? _session;
     WpfShellServices? _services;
+    string[] _args = [];
 
     public static bool IsDark { get; private set; } = true;
 
@@ -68,7 +69,15 @@ public partial class App : Application
             Shutdown(0);
             return;
         }
-        _session = new AppSession(host);
+        _args = e.Args;
+        _session = new AppSession(host)
+        {
+            // In-app updates from GitHub Releases. Downloads go to LocalAppData, never into UserData.
+            Updates = new Cuetra.Core.Updates.UpdateService(
+                new Cuetra.Core.Updates.UpdateClient(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) }, Cuetra.Core.Updates.UpdateSource.GitHub),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "Updates"),
+                AppContext.BaseDirectory, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
+        };
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
         shell.ThemeChanged += SetTheme;
@@ -77,6 +86,11 @@ public partial class App : Application
         shell.AccentChanged += ApplyAccent;
         if (!shell.IsDark) SetTheme(false);
         ApplyAccent(shell.Palette);
+
+        // Settings > Windows, Keep Variables off stream: applied to the window now and whenever it opens.
+        _services.HideFromCapture = shell.HidesFromCapture;
+        _services.CaptureFailed = shell.CaptureNotHidden;
+        shell.CaptureChanged += _services.RefreshCapture;
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;
@@ -127,7 +141,12 @@ public partial class App : Application
             return;
         }
 
+        // Settings > Windows: Chat and Event Feed open with Cuetra when asked (never in the audits above).
+        shell.OpenStartupWindows();
         await _session.StartAsync();
+        // Started by the update helper: tell it this version runs, so it keeps the update.
+        var updated = Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current);
+        await shell.Updates.StartAsync(updated);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -137,6 +156,9 @@ public partial class App : Application
             // Run off the UI thread so nothing can deadlock waiting for the dispatcher we are blocking.
             var session = _session;
             Task.Run(async () => await session.DisposeAsync()).Wait(TimeSpan.FromSeconds(5));
+            // Restart now was pressed: everything is saved, so hand over to the update helper, which
+            // waits for this process to end, installs the update and opens Cuetra again.
+            session.Updates?.LaunchHelper(Environment.ProcessId, _args);
         }
         base.OnExit(e);
     }
@@ -272,8 +294,11 @@ sealed class DialogWindow : Window
         footer.SetResourceReference(Border.BackgroundProperty, "ChromeBrush");
         var footerRow = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = new Button { Content = "Cancel", Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
-        var ok = new Button { Content = dialog.OkText, Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        var cancel = new Button { Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.CancelText)));
+        // Bound, so a dialog can change its main button as it goes (Update, then Restart now).
+        var ok = new Button { Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        ok.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.OkText)));
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
@@ -374,6 +399,9 @@ sealed class DialogWindow : Window
 /// <summary>A page in its own window (Chat, Activity), so it can live on another monitor.</summary>
 sealed class PopoutWindow : Window
 {
+    /// <summary>The page it shows, for settings that follow the page (Keep Variables off stream).</summary>
+    public object Page { get; private set; } = null!;
+
     public PopoutWindow(object page, string title, double width, double height)
     {
         Title = title;
@@ -396,6 +424,7 @@ sealed class PopoutWindow : Window
         // Chat settings, Always on top: the Chat window stays above other windows while it is on.
         if (page is ChatViewModel) SetBinding(TopmostProperty, new System.Windows.Data.Binding(nameof(ChatViewModel.AlwaysOnTop)) { Source = page, Mode = System.Windows.Data.BindingMode.OneWay });
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        Page = page;
         // Opens with the same short fade and settle as dialogs (none with Reduce motion).
         Loaded += (_, _) => Views.DialogMotion.Enter(host);
     }
@@ -404,6 +433,23 @@ sealed class PopoutWindow : Window
 sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 {
     readonly Dictionary<string, PopoutWindow> _windows = new();
+
+    /// <summary>Set by the app: true for a page whose window must stay out of screen capture.</summary>
+    public Func<PageViewModel, bool>? HideFromCapture { get; set; }
+    /// <summary>Set by the app: Windows refused; the window's title and why, for Activity.</summary>
+    public Action<string, string>? CaptureFailed { get; set; }
+
+    /// <summary>The capture setting changed: apply it to every open window.</summary>
+    public void RefreshCapture()
+    {
+        foreach (var w in _windows.Values) ApplyCapture(w);
+    }
+
+    void ApplyCapture(PopoutWindow w)
+    {
+        var hide = w.Page is PageViewModel p && HideFromCapture?.Invoke(p) == true;
+        if (CaptureGuard.Apply(w, hide) is { } why) CaptureFailed?.Invoke(w.Title.Replace("Cuetra ", ""), why);
+    }
 
     public void Post(Action action)
     {
@@ -449,6 +495,7 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
             return;
         }
         var w = new PopoutWindow(page, title, width, height);
+        w.SourceInitialized += (_, _) => ApplyCapture(w);
         w.Closed += (_, _) => _windows.Remove(title);
         _windows[title] = w;
         w.Show();

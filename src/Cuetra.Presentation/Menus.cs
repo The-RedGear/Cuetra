@@ -185,6 +185,7 @@ public abstract class DialogViewModel : ObservableObject
 
     public abstract string Title { get; }
     public virtual string OkText => "Save";
+    public virtual string CancelText => "Cancel";
     public virtual double Width => 460;
 
     /// <summary>What this dialog is for, behind a ? beside the title, so the dialog itself stays short.</summary>

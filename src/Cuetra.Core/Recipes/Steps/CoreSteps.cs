@@ -26,7 +26,8 @@ internal sealed class CoreStep(StepInfo info, ShowSwitches? switches) : IStepHan
             new("into", "Into", ArgKind.Text, true, IntoHelp, "word"),
             new("default", "When it is missing", ArgKind.Text, false, "Used when the viewer typed fewer words.")]),
         new("comment", "Flow", "Comment", "A note for you in the recipe. It does nothing when the recipe runs.", [
-            new("text", "Comment", ArgKind.LongText, false)]),
+            new("text", "Comment", ArgKind.LongText, false),
+            new("color", "Color", ArgKind.Text, false, "A color for this comment, like #4CC38A. Empty uses the comment color from Settings > Recipes.")]),
         new("signal.send", "Flow", "Send signal", "Wakes every recipe waiting for this signal with Wait for signal. Sets %signalWoke% to how many woke.", [
             new("signal", "Signal", ArgKind.Text, true, "Any name, like intro-done."),
             new("data", "Text to pass along", ArgKind.LongText, false, "Waiting recipes get it as %signalData%.")]),

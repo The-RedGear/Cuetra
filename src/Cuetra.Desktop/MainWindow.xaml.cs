@@ -17,7 +17,12 @@ public partial class MainWindow : Window
         Closing += (_, e) => { if (DataContext is ShellViewModel s && !s.CanQuit()) e.Cancel = true; };
         DataContextChanged += (_, e) =>
         {
-            if (e.NewValue is ShellViewModel shell) shell.Search.PropertyChanged += OnSearchChanged;
+            if (e.NewValue is ShellViewModel shell)
+            {
+                shell.Search.PropertyChanged += OnSearchChanged;
+                // Restart now for an update: close the usual way, so unsaved edits still ask first.
+                shell.CloseRequested += () => Dispatcher.BeginInvoke(Close);
+            }
         };
     }
 
