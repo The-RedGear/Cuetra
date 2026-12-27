@@ -350,6 +350,10 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.marker` | optional `description` | `%markerId%`, `%markerSeconds%` |
 | `twitch.clip` | none | `%clipId%`, `%clipUrl%`, `%clipEditUrl%` |
 | `twitch.announce` | `message`, `color`: `primary`, `blue`, `green`, `orange` or `purple` | |
+| `twitch.clip-download` | `clip`, its id or link (default `%clipId%`). Your own channel's clips only. Needs a permission added on 27 December 2026: sign out and sign in again once | `%clipDownloadUrl%`, `%clipPortraitUrl%` (empty when Twitch has no tall version). Twitch's links stop working after a while, so use them right away |
+| `twitch.pin-get` | none | `%pinnedFound%`, `%pinnedMessage%`, `%pinnedMessageId%`, `%pinnedUser%`, `%pinnedUserName%`, `%pinnedUserId%`, `%pinnedBy%`, `%pinnedUntil%` (a time, "stream end", or empty) |
+| `twitch.pin-time` | optional `seconds` (30 to 1800, counted from now). Empty: until the stream ends. Fails when nothing is pinned | `%pinnedUntil%` |
+| `twitch.unpin` | none | `%unpinned%`, false when nothing was pinned |
 | `twitch.clear-chat` | none | |
 | `twitch.delete-message` | `message` (default `%msgId%`, the message that started the recipe) | |
 | `twitch.chat-mode` | `mode`: `emote-only`, `followers-only`, `slow`, `subscribers-only` or `unique`; `state`: `on` or `off`; optional `value` (followers-only: minutes; slow: seconds, default 30) | |
@@ -368,6 +372,10 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.followers` | none | `%followerCount%`, `%latestFollower%` |
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
+| `twitch.latest-subscriber` | none. The last sub, resub or gift sub Cuetra saw itself, kept after a restart. Twitch's own list has no order | `%latestSubscriber.found%`, `%latestSubscriber.userName%`, `%latestSubscriber.userLogin%`, `%latestSubscriber.userId%`, `%latestSubscriber.tier%` (Tier1, Tier2, Tier3 or Prime), `%latestSubscriber.planName%`, `%latestSubscriber.isGift%` (then the name is who got the sub) |
+| `twitch.sub-counter-get` | none. Counts every sub, resub and gift sub in your chat while Cuetra runs | `%subCounter.count%`, `%subCounter.rollover%`, `%subCounter.rolloverCount%` |
+| `twitch.sub-counter-set` | `count` (0 or more), optional `rollover`: at that many subs the counter goes back to 0 and the Sub Counter Rollover trigger fires (0: never; empty: keeps what it was). Simulated runs change nothing | `%setResult%` and the same three |
+| `twitch.present-viewer` | `index`: a place in Twitch's list of who is in chat, counted from 0 (default 0) | `%presentUser%` (false when nobody is at that place), `%presentUserName%`, `%presentUserId%`, `%presentUserType%`, `%presentUsersCount%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
 
 ### Files and web

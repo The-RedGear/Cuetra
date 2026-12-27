@@ -28,6 +28,11 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.branded"] = "channel:manage:broadcast",
         ["twitch.marker"] = "channel:manage:broadcast",
         ["twitch.clip"] = "clips:edit",
+        ["twitch.clip-download"] = "channel:manage:clips",
+        ["twitch.pin-get"] = "moderator:manage:chat_messages",
+        ["twitch.pin-time"] = "moderator:manage:chat_messages",
+        ["twitch.unpin"] = "moderator:manage:chat_messages",
+        ["twitch.present-viewer"] = TwitchEventSub.ChattersScope,
         ["twitch.announce"] = "moderator:manage:announcements",
         ["twitch.clear-chat"] = "moderator:manage:chat_messages",
         ["twitch.delete-message"] = "moderator:manage:chat_messages",
@@ -126,6 +131,48 @@ public sealed class TwitchApi : ITwitchRewards
                 var clipId = Str(clip, "id");
                 return new Dictionary<string, string> { ["clipId"] = clipId, ["clipUrl"] = $"https://clips.twitch.tv/{clipId}", ["clipEditUrl"] = Str(clip, "edit_url") };
             }
+            case "twitch.clip-download":
+            {
+                var clipId = ClipId(a["clip"]);
+                var files = First(await Send(HttpMethod.Get, $"clips/downloads?editor_id={id}&broadcaster_id={id}&clip_id={Uri.EscapeDataString(clipId)}", null, ct));
+                if (files.ValueKind != JsonValueKind.Object)
+                    throw new StepException($"Get clip download links: Twitch has no clip \"{clipId}\" on your channel. Only your own channel's clips can be downloaded, and a new clip needs a few seconds first.");
+                string wide = Str(files, "landscape_download_url"), tall = Str(files, "portrait_download_url");
+                if (wide.Length == 0 && tall.Length == 0)
+                    throw new StepException($"Get clip download links: Twitch has no video file for \"{clipId}\" yet. Wait a few seconds after making the clip, then try again.");
+                return new Dictionary<string, string> { ["clipDownloadUrl"] = wide, ["clipPortraitUrl"] = tall };
+            }
+            case "twitch.pin-get":
+            {
+                var pin = First(await Send(HttpMethod.Get, $"chat/pins?{mod}", null, ct));
+                var found = pin.ValueKind == JsonValueKind.Object;
+                return new Dictionary<string, string>
+                {
+                    ["pinnedFound"] = found ? "true" : "false", ["pinnedMessageId"] = Str(pin, "message_id"),
+                    ["pinnedMessage"] = found && pin.TryGetProperty("message", out var said) ? Str(said, "text") : "",
+                    ["pinnedUser"] = Str(pin, "sender_user_name"), ["pinnedUserName"] = Str(pin, "sender_user_login"), ["pinnedUserId"] = Str(pin, "sender_user_id"),
+                    ["pinnedBy"] = Str(pin, "pinned_by_user_name"),
+                    // The same wording Send message uses for %pinnedUntil%.
+                    ["pinnedUntil"] = !found ? "" : DateTimeOffset.TryParse(Str(pin, "ends_at"), out var ends) ? ends.ToLocalTime().ToString("HH:mm:ss") : "stream end",
+                };
+            }
+            case "twitch.pin-time":
+            {
+                var pin = First(await Send(HttpMethod.Get, $"chat/pins?{mod}", null, ct));
+                if (pin.ValueKind != JsonValueKind.Object) throw new StepException("Change pinned message time: no message is pinned in your chat right now.");
+                var seconds = a.TryGetValue("seconds", out var s) ? int.Parse(s) : (int?)null;
+                await Send(HttpMethod.Patch, $"chat/pins?{mod}&message_id={Uri.EscapeDataString(Str(pin, "message_id"))}" + (seconds is { } n ? $"&duration_seconds={n}" : ""), null, ct);
+                return new Dictionary<string, string> { ["pinnedUntil"] = seconds is { } left ? DateTimeOffset.Now.AddSeconds(left).ToString("HH:mm:ss") : "stream end" };
+            }
+            case "twitch.unpin":
+            {
+                var pin = First(await Send(HttpMethod.Get, $"chat/pins?{mod}", null, ct));
+                var found = pin.ValueKind == JsonValueKind.Object;
+                if (found) await Send(HttpMethod.Delete, $"chat/pins?{mod}&message_id={Uri.EscapeDataString(Str(pin, "message_id"))}", null, ct);
+                return new Dictionary<string, string> { ["unpinned"] = found ? "true" : "false" };
+            }
+            case "twitch.present-viewer":
+                return await PresentViewer(mod, int.Parse(a["index"]), ct);
             case "twitch.announce":
                 await Send(HttpMethod.Post, $"chat/announcements?{mod}", new { message = a["message"], color = a["color"] }, ct);
                 return Nothing;
@@ -407,6 +454,36 @@ public sealed class TwitchApi : ITwitchRewards
                 ? new Dictionary<string, object?> { ["slow_mode"] = true, ["slow_mode_wait_time"] = value ?? 30 }
                 : new Dictionary<string, object?> { ["slow_mode"] = false },
         };
+    }
+
+    /// <summary>The viewer at a place in Twitch's chatters list, which comes 1000 at a time.</summary>
+    async Task<IReadOnlyDictionary<string, string>> PresentViewer(string mod, int index, CancellationToken ct)
+    {
+        var skipped = 0;
+        var after = "";
+        while (true)
+        {
+            var reply = await Send(HttpMethod.Get, $"chat/chatters?{mod}&first=1000" + (after.Length > 0 ? $"&after={Uri.EscapeDataString(after)}" : ""), null, ct);
+            var page = Items(reply).ToList();
+            var total = Num(reply, "total");
+            after = reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("pagination", out var p) ? Str(p, "cursor") : "";
+            var here = index - skipped < page.Count;
+            if (!here && index < total && page.Count > 0 && after.Length > 0) { skipped += page.Count; continue; }
+            var viewer = here ? page[index - skipped] : default;
+            return new Dictionary<string, string>
+            {
+                ["presentUser"] = here ? Str(viewer, "user_name") : "false", ["presentUserName"] = Str(viewer, "user_login"), ["presentUserId"] = Str(viewer, "user_id"),
+                ["presentUserType"] = here ? "twitch" : "", ["presentUsersCount"] = total.ToString(),
+            };
+        }
+    }
+
+    /// <summary>A clip's id from the id itself or a link, like clips.twitch.tv/Id or twitch.tv/name/clip/Id.</summary>
+    static string ClipId(string clip)
+    {
+        var text = clip.Trim();
+        if (!text.Contains('/')) return text;
+        return text.Split('?', '#')[0].TrimEnd('/').Split('/')[^1];
     }
 
     static string Limit(string text, int max, string step, string what) =>

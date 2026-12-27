@@ -121,7 +121,7 @@ Twitch	Subscriptions	Gift Bomb	twitch	subscriptions.gift-bomb		gifts,totalGifts,
 Twitch	Subscriptions	Gift Paid Upgrade	twitch	subscriptions.gift-paid-upgrade	0.2.5		TwitchBroadcaster,TwitchUser	Triggered when a user upgrades their gifted subscription	479	twitch-chat
 Twitch	Subscriptions	Pay It Forward	twitch	subscriptions.pay-it-forward	0.2.5		TwitchBroadcaster,TwitchUser	Triggered when a user pays forward their gifted subscription	478	twitch-chat
 Twitch	Subscriptions	Prime Paid Upgrade	twitch	subscriptions.prime-paid-upgrade	0.2.5	systemMessage,upgradeTier,upgradeTierString	TwitchBroadcaster,TwitchUser	Triggered when a user upgrades their Prime subscription to a Tier 1, 2, or 3	477	twitch-chat
-Twitch	Subscriptions	Sub Counter Rollover	twitch	subscriptions.sub-counter-rollover		subCounter,rollover,rolloverCount	TwitchBroadcaster	Trigger for a Twitch Sub Counter Rollover	121	
+Twitch	Subscriptions	Sub Counter Rollover	twitch	subscriptions.sub-counter-rollover		subCounter,rollover,rolloverCount	TwitchBroadcaster	Trigger for a Twitch Sub Counter Rollover	121	twitch-chat
 YouTube	Broadcast	Broadcast Added	youtube	broadcast.added	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast being created	4021	
 YouTube	Broadcast	Broadcast Ended	youtube	broadcast.ended			YouTubeBroadcaster,YouTubeBroadcast	Trigger for YouTube broadcast ending	4002	
 YouTube	Broadcast	Broadcast Monitoring Ended	youtube	broadcast.monitoring-ended	0.2.4		YouTubeBroadcaster,YouTubeBroadcast	Trigger for ending the monitoring of a YouTube broadcast	4020	youtube-api

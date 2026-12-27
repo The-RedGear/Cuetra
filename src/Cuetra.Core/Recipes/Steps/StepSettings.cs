@@ -42,7 +42,7 @@ public static class StepSettings
                 return choices.FirstOrDefault(c => string.Equals(c, value, StringComparison.OrdinalIgnoreCase))
                     ?? throw new StepException($"{step}: {spec.Label}: {Came()}. It needs to be one of {string.Join(", ", choices)}.");
             case ArgKind.Number:
-                if (value.Length == 0 && !spec.Required) return value;
+                if (value.Length == 0 && !spec.Required && !spec.EmptyVariableStops) return value;
                 return decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _)
                     ? value
                     : throw new StepException($"{step}: {spec.Label}: {Came()}. It needs to be a number.");
