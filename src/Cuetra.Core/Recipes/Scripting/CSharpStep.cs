@@ -39,6 +39,7 @@ public static class CSharpWorker
         "TwitchPredictionCreate", "TwitchPredictionLock", "TwitchPredictionCancel", "TwitchPredictionResolve",
         "DiscordPostTextToWebhook",
         "TtsSpeak",
+        "GetViewerStats", "GetTopViewers",
     };
 
     public static string? Find()

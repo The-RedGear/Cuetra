@@ -18,4 +18,14 @@ public class OverlayTests
         Assert.DoesNotContain("<", json);
         Assert.Contains("\\u003C", json);
     }
+
+    [Fact]
+    public void Leaderboard_page_is_served_even_before_any_stats()
+    {
+        using var overlay = new AlertOverlay(0);
+        Assert.Contains("text/html", overlay.Route("GET /leaderboard HTTP/1.1").Type);
+        Assert.Contains("/cuetra.js", System.Text.Encoding.UTF8.GetString(overlay.Route("GET /leaderboard HTTP/1.1").Body));
+        var json = System.Text.Encoding.UTF8.GetString(overlay.Route("GET /leaderboard.json HTTP/1.1").Body);
+        Assert.Contains("\"entries\":[]", json);
+    }
 }

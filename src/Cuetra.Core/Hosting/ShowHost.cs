@@ -72,6 +72,7 @@ public sealed class ShowHost : IAsyncDisposable
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
         };
+        LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
@@ -289,6 +290,8 @@ public sealed class ShowHost : IAsyncDisposable
     public WatchTimeService WatchTime { get; }
     /// <summary>Everything each viewer did, for the Leaderboard page (UserData/ViewerHistory).</summary>
     public ViewerHistory ViewerHistory { get; }
+    /// <summary>The Leaderboard on stream: /leaderboard, /leaderboard.json, leaderboard events and Overlays/Text/leaderboard.txt.</summary>
+    public LeaderboardOutputs LeaderboardOutputs { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
@@ -521,6 +524,7 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
+        LeaderboardOutputs.Dispose();
         ViewerHistory.Dispose();
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();

@@ -43,6 +43,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
     public Func<object>? CreditsState { get; set; }
 
+    /// <summary>The leaderboard as /leaderboard.json gives it, with the address's query (stat, count, period). Set by the host.</summary>
+    public Func<string, object>? LeaderboardState { get; set; }
+
     /// <summary>Starts the rolling credits on every page showing them; the event carries the credits too, for your own pages.</summary>
     public long RollCredits() => Send("credits.roll", CreditsState?.Invoke());
 
@@ -233,6 +236,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/chat": return Text("200 OK", "text/html", ChatPage);
             case "/chat.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(ChatState?.Invoke() ?? new { lines = Array.Empty<object>() }));
             case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
+            case "/leaderboard": return Text("200 OK", "text/html", LeaderboardPage);
+            case "/leaderboard.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LeaderboardState?.Invoke(query) ?? new { entries = Array.Empty<object>() }));
             case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
@@ -516,6 +521,48 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           Cuetra.on('chat.removed', drop);
           Cuetra.on('chat.cleared', drop);
           Cuetra.on('chat.settings', apply);
+        </script>
+        """;
+
+    /// <summary>
+    /// Leaderboard for a browser source: /leaderboard. Optional: stat (messages, bits, watch, ...),
+    /// count (1 to 25, 10), period (all, stream, today, week, month, year), present (1 for who is in
+    /// chat now), name (for uses of one command), title, size, color, font, align.
+    /// </summary>
+    const string LeaderboardPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra leaderboard</title>
+        <style>
+          html, body { margin: 0; background: transparent; }
+          #box { padding: 12px 16px; color: var(--color, white); font: 600 var(--size, 28px)/1.35 var(--font, system-ui, sans-serif);
+                 text-align: var(--align, left); text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+          h1 { font-size: .7em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; margin: 0 0 .5em; }
+          ol { margin: 0; padding: 0; list-style: none; }
+          li { display: flex; gap: .6em; margin: .2em 0; }
+          .n { opacity: .6; min-width: 1.6em; }
+          .v { margin-left: auto; font-variant-numeric: tabular-nums; opacity: .9; }
+        </style>
+        <div id="box"><h1 id="title"></h1><ol id="list"></ol></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), box = document.getElementById('box'), title = document.getElementById('title'), list = document.getElementById('list');
+          if (q.get('size')) box.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) box.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) box.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) box.style.setProperty('--align', q.get('align'));
+          const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          function draw(d) {
+            if (!d) return;
+            title.textContent = q.get('title') || d.statTitle || 'Leaderboard';
+            list.innerHTML = (d.entries || []).map(e =>
+              `<li><span class="n">${esc(e.rank)}</span><span class="u">${esc(e.user)}</span><span class="v">${esc(e.display)}</span></li>`).join('');
+          }
+          function load() {
+            fetch('/leaderboard.json' + location.search, { cache: 'no-store' }).then(r => r.json()).then(draw).catch(() => {});
+          }
+          load();
+          Cuetra.on('leaderboard', load);
         </script>
         """;
 

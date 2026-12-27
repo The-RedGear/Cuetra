@@ -57,6 +57,32 @@ public static class ViewerStatsSteps
         return Math.Max(s.CommandCounts.GetValueOrDefault(n), Math.Max(s.RewardCounts.GetValueOrDefault(n), s.RecipeCounts.GetValueOrDefault(n)));
     }
 
+    /// <summary>The Rank by choice for a title or key, like Bits or bits. Null when it names none.</summary>
+    public static (string Title, string Key)? RankOf(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return null;
+        foreach (var r in Ranks)
+            if (r.Title.Equals(t, StringComparison.OrdinalIgnoreCase) || r.Key.Equals(t, StringComparison.OrdinalIgnoreCase))
+                return r;
+        return null;
+    }
+
+    /// <summary>How a ranked value is shown: watch time as 1h 2m, everything else as 1,200.</summary>
+    public static string FormatValue(string rankKey, long n) =>
+        rankKey == "watch" ? WatchTimeService.Format(n) : n.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>The top viewers for one Leaderboard stat, highest first, zeros left out. Shared by the step, CPH and the on-stream overlay.</summary>
+    public static IReadOnlyList<(BoardRow Row, long Value)> Rank(IEnumerable<BoardRow> rows, string rankKey, string usesName, int count, IReadOnlyList<BoardStat> stats)
+    {
+        Func<BoardRow, long> value = rankKey == "uses"
+            ? r => Uses(r.Stats, usesName)
+            : r => stats.FirstOrDefault(s => s.Key == rankKey)?.Value(r) ?? 0;
+        return rows.Select(r => (Row: r, Value: value(r))).Where(x => x.Value > 0)
+            .OrderByDescending(x => x.Value).ThenBy(x => x.Row.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Clamp(count, 1, 25)).ToList();
+    }
+
     sealed class Handler(StepInfo info, ViewerHistory? history, WatchTimeService? watch, ViewerGroups? groups) : IStepHandler
     {
         public string Kind => info.Kind;
@@ -100,31 +126,25 @@ public static class ViewerStatsSteps
         void Top(Step step, RunContext ctx, ViewerHistory h)
         {
             var statText = ctx.RequireArg(step, "stat").Trim();
-            var rank = Ranks.FirstOrDefault(r => r.Title.Equals(statText, StringComparison.OrdinalIgnoreCase) || r.Key.Equals(statText, StringComparison.OrdinalIgnoreCase));
-            if (rank.Key is null)
+            var rank = RankOf(statText);
+            if (rank is not { } picked)
                 throw new StepException($"{info.Title}: \"{statText}\" is not a stat. Pick one in Rank by, like Messages, Bits or Watch time.");
             var name = ctx.OptionalArg(step, "name")?.Trim() ?? "";
-            if (rank.Key == "uses" && name.Length == 0)
+            if (picked.Key == "uses" && name.Length == 0)
                 throw new StepException($"{info.Title}: fill in Command, reward or recipe, like !hydrate, to rank by its uses.");
             var count = step.Arg("count") is null ? 5 : (int)Math.Clamp(ctx.RequireLong(step, "count"), 1, 25);
             var present = bool.TryParse(ctx.OptionalArg(step, "present"), out var p) && p;
             var into = ctx.OptionalArg(step, "into") is { Length: > 0 } i ? i.Trim().Trim('%') : "top";
 
             var rows = ViewerBoard.Build(h, ctx.Points, watch, groups, h.Now, Period(step, ctx)).Where(r => !present || r.Present);
-            var stats = ViewerBoard.Stats(ctx.Points.Currencies);
-            Func<BoardRow, long> value = rank.Key == "uses"
-                ? r => Uses(r.Stats, name)
-                : r => stats.First(s => s.Key == rank.Key).Value(r) ?? 0;
-            var top = rows.Select(r => (Row: r, Value: value(r))).Where(x => x.Value > 0)
-                .OrderByDescending(x => x.Value).ThenBy(x => x.Row.Name, StringComparer.OrdinalIgnoreCase).Take(count).ToList();
+            var top = Rank(rows, picked.Key, name, count, ViewerBoard.Stats(ctx.Points.Currencies));
 
-            string Show(long n) => rank.Key == "watch" ? WatchTimeService.Format(n) : n.ToString("N0", CultureInfo.InvariantCulture);
-            ctx.Vars[into] = top.Count == 0 ? "nobody yet" : string.Join(", ", top.Select((x, n) => $"{n + 1}. {x.Row.Name} ({Show(x.Value)})"));
+            ctx.Vars[into] = top.Count == 0 ? "nobody yet" : string.Join(", ", top.Select((x, n) => $"{n + 1}. {x.Row.Name} ({FormatValue(picked.Key, x.Value)})"));
             ctx.Vars[into + "Count"] = top.Count;
             for (var n = 0; n < top.Count; n++)
             {
                 ctx.Vars[$"{into}{n + 1}User"] = top[n].Row.Name;
-                ctx.Vars[$"{into}{n + 1}Value"] = Show(top[n].Value);
+                ctx.Vars[$"{into}{n + 1}Value"] = FormatValue(picked.Key, top[n].Value);
             }
         }
 
