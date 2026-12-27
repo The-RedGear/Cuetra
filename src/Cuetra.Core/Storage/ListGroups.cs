@@ -38,10 +38,22 @@ public sealed class ListGroups
         public bool NoCategoryCollapsed { get; set; }
     }
 
+    DateTime _stamp;
+
+    /// <summary>Reads the file again when it changed since it was last read or saved, as after Undo.</summary>
+    public void ReloadIfChanged()
+    {
+        var now = File.Exists(_path) ? File.GetLastWriteTimeUtc(_path) : DateTime.MinValue;
+        if (now == _stamp) return;
+        lock (_gate) { _groups = new(); NoCategoryCollapsed = false; }
+        Load();
+    }
+
     void Load()
     {
         try
         {
+            _stamp = File.Exists(_path) ? File.GetLastWriteTimeUtc(_path) : DateTime.MinValue;
             if (!File.Exists(_path)) return;
             var file = AtomicFile.ReadJson<FileShape>(_path) ?? new();
             _groups = file.Groups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).ToList();
@@ -62,6 +74,7 @@ public sealed class ListGroups
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
             AtomicFile.WriteJson(_path, shape);
+            _stamp = File.GetLastWriteTimeUtc(_path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

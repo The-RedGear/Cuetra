@@ -232,6 +232,9 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
     public bool RecipeOff { get; init; }
     public bool Collapse { get; set; }
+    internal QuickActionPlace Place => _place;
+    /// <summary>Cut, Copy, Paste, Duplicate and Delete, from the page.</summary>
+    internal Func<QuickActionRow, IReadOnlyList<MenuEntry>>? EditLines { get; init; }
     public string Tip => RecipeName.Length == 0 ? Label : Collapse ? $"{Label}: runs {RecipeName}, from the menu" : $"{Label}: runs {RecipeName}";
     public Action<string>? OpenRecipe { get; init; }
     public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
@@ -241,7 +244,7 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
         {
             MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit),
             MenuEntry.Look(IconImage, Color, () => _place.EditLook(this)),
-        };
+        }.Concat(EditLines is null ? Array.Empty<MenuEntry>() : new[] { MenuEntry.Separator }.Concat(EditLines(this))).ToList();
 }
 
 /// <summary>A line in Chat settings' overlay preview, drawn the way the browser source draws it.</summary>
@@ -251,7 +254,7 @@ public sealed record OverlayPreviewLine(string Name, string NameColor, string Te
     public string Space => Name.Length > 0 ? " " : "";
 }
 
-public sealed class ChatSettingsViewModel : PageViewModel
+public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -446,10 +449,61 @@ public sealed class ChatSettingsViewModel : PageViewModel
     bool ChangeRecipe(string recipeId, string what, Action<Recipe> change)
     {
         // Shared with the OBS dock; a change made there shows here when recipes reload.
-        if (QuickActionEdits.ChangeRecipe(_s.Host, recipeId, what, change) is { } problem) { Message = problem; return false; }
+        string? problem = null;
+        RecipesViewModel.RecipeHistory(_s).Run($"{what} on a quick action", () => problem = QuickActionEdits.ChangeRecipe(_s.Host, recipeId, what, change));
+        if (problem is not null) { Message = problem; return false; }
         RefreshQuick();
         return true;
     }
+
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _quickEdits;
+
+    /// <summary>Quick action buttons are recipe triggers, so they share the recipes' undo.</summary>
+    public EditList? EditsFor(string list) => list is "quickactions" or "" ? _quickEdits ??= new EditList("button", "buttons")
+    {
+        History = RecipesViewModel.RecipeHistory(_s),
+        Say = m => Message = m,
+        Accepts = new[] { "trigger" },
+        CopyOf = row => row is QuickActionRow { Index: >= 0 } q && _s.Host.Runtime.Find(q.RecipeId) is { } r && q.Index < r.Triggers.Count
+            ? ("trigger", r.Triggers[q.Index]) : null,
+        PasteAt = (clip, at) =>
+        {
+            if (at is not QuickActionRow { Index: >= 0 } q)
+                throw new InvalidOperationException("Right-click a button and paste there: the copy goes in that button's recipe.");
+            var pasted = clip.As<Trigger>();
+            var taken = q.Place.Buttons.Select(b => b.Label).ToList();
+            foreach (var t in pasted)
+            {
+                t.Kind = TriggerKind.Event;
+                t.Source = QuickActions.Source;
+                t.Type = q.Place.Where;
+                t.Node = null;
+                var name = string.IsNullOrWhiteSpace(t.Name) ? q.Label : t.Name!.Trim();
+                t.Name = Edits.CopyName(name, n => taken.Contains(n, StringComparer.OrdinalIgnoreCase));
+                taken.Add(t.Name);
+            }
+            if (QuickActionEdits.ChangeRecipe(_s.Host, q.RecipeId, "paste a button", r => r.Triggers.InsertRange(Math.Min(q.Index + 1, r.Triggers.Count), pasted)) is { } problem)
+                throw new InvalidOperationException(problem);
+            RefreshQuick();
+            return $"Pasted {string.Join(", ", pasted.Select(t => t.Name))} in {q.Place.Title}.";
+        },
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<QuickActionRow>().Where(q => q.Index >= 0).ToList();
+            if (doomed.Count == 0) return null;
+            foreach (var group in doomed.GroupBy(q => q.RecipeId))
+                if (QuickActionEdits.ChangeRecipe(_s.Host, group.Key, "remove a button", r =>
+                    {
+                        foreach (var q in group.OrderByDescending(q => q.Index)) r.Triggers.Remove(QuickActionEdits.At(r, q.Index, q.Place.Where));
+                    }) is { } problem)
+                    throw new InvalidOperationException(problem);
+            RefreshQuick();
+            return $"Removed {string.Join(", ", doomed.Select(q => q.Label))}.";
+        },
+        Open = row => { if (row is QuickActionRow q) q.Place.Select(q); },
+    } : null;
 
     void RefreshQuick()
     {
@@ -467,6 +521,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
                         place.Buttons.Add(new QuickActionRow(place, r.Id, i, label, t.Icon ?? r.Icon, t.Color ?? r.Color, t.Platform)
                         {
                             RecipeName = r.Name, RecipeOff = !r.Enabled, Collapse = t.Collapse, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
+                            EditLines = row => Edits.Lines(EditsFor("quickactions")!, row, _ui),
                         });
                     }
             place.Changed();

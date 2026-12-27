@@ -136,6 +136,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
     /// </summary>
     public void Build(IReadOnlyList<T> items, bool filtering = false)
     {
+        _store.ReloadIfChanged();
         _items = items;
         _filtering = filtering;
         Rows.Clear();
@@ -341,11 +342,11 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         }
         list.Add(MenuEntry.Do("New folder here...", () => NewFolder(header.Key), Glyphs.Folder));
         list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do("Rename...", () => RenameGroup(header.Key), Glyphs.Edit));
+        list.Add(MenuEntry.Keyed("Rename...", () => RenameGroup(header.Key), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
         list.Add(MenuEntry.Look(header.Image, header.Color, () => Look($"Icon and color: {header.Key}", header.Key, _store.Find(header.Key)?.Icon, header.Color, Glyphs.Category,
             (i, c) => { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); })));
         list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete));
+        list.Add(MenuEntry.Keyed("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));
         return list;
     }
 
@@ -354,16 +355,70 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         var list = new List<MenuEntry>();
         if (AddHere is not null) list.AddRange(AddHere(folder.Group, folder.Name));
         list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do("Rename...", () => RenameFolder(folder), Glyphs.Edit));
+        list.Add(MenuEntry.Keyed("Rename...", () => RenameFolder(folder), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
         list.Add(MenuEntry.Look(folder.Image, folder.Color, () => FolderLook(folder)));
         list.Add(MenuEntry.Sub("Move to category", Glyphs.Category, Groups.Select(g => MenuEntry.Check(g, Same(g, folder.Group), () => MoveFolderTo(folder, g))).ToArray()));
         list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete));
+        list.Add(MenuEntry.Keyed("Delete folder", () => DeleteFolder(folder), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));
         return list;
     }
 
     void FolderLook(ListFolderRow folder) => Look($"Icon and color: {folder.Name}", folder.Name, _store.Find(folder.Group)?.Folders?.FirstOrDefault(f => Same(f.Name, folder.Name))?.Icon, folder.Color, Glyphs.Folder,
         (i, c) => { var f = _store.EnsureFolder(folder.Group, folder.Name); (f.Icon, f.Color) = (i, c); });
+
+    /// <summary>
+    /// The edit keys for the whole list: the page's own lines for its items, plus F2, Delete and
+    /// Enter on category bars and folders (rename, delete, fold). A paste on a category or folder
+    /// goes into it: the page gets that row and reads its Group and Folder from PlaceOf.
+    /// </summary>
+    public EditList WithRows(EditList items) => new(items.One, items.Many)
+    {
+        History = items.History,
+        Say = items.Say,
+        Accepts = items.Accepts,
+        CopyOf = row => row is T ? items.CopyOf?.Invoke(row) : null,
+        PasteAt = items.PasteAt,
+        Duplicate = items.Duplicate,
+        New = items.New,
+        CanDelete = row => row is ListFolderRow || row is ListHeaderRow { Key.Length: > 0 } || row is T && (items.CanDelete?.Invoke(row) ?? true),
+        Delete = items.Delete is null ? null : rows =>
+        {
+            if (rows.FirstOrDefault(r => r is ListHeaderRow or ListFolderRow) is { } bar)
+            {
+                if (bar is ListHeaderRow h) DeleteGroup(h.Key); else DeleteFolder((ListFolderRow)bar);
+                return null;
+            }
+            return items.Delete(rows);
+        },
+        CanRename = row => row is ListFolderRow || row is ListHeaderRow { Key.Length: > 0 } || row is T && items.Rename is not null && (items.CanRename?.Invoke(row) ?? true),
+        Rename = row =>
+        {
+            switch (row)
+            {
+                case ListHeaderRow h: RenameGroup(h.Key); break;
+                case ListFolderRow f: RenameFolder(f); break;
+                default: items.Rename?.Invoke(row); break;
+            }
+        },
+        Open = row =>
+        {
+            switch (row)
+            {
+                case ListHeaderRow h: ToggleGroup(h); break;
+                case ListFolderRow f: ToggleFolder(f); break;
+                default: items.Open?.Invoke(row); break;
+            }
+        },
+    };
+
+    /// <summary>The category and folder a paste on this row goes into: an item's own, or the bar's.</summary>
+    public static (string? Group, string? Folder) PlaceOf(object? row) => row switch
+    {
+        ListHeaderRow h => (h.Key.Length == 0 ? null : h.Key, null),
+        ListFolderRow f => (f.Group, f.Name),
+        IGroupedItem i => (i.Group.Length == 0 ? null : i.Group, i.Folder.Length == 0 ? null : i.Folder),
+        _ => (null, null),
+    };
 
     /// <summary>Category and Folder submenus for an item's right-click menu.</summary>
     public IEnumerable<MenuEntry> ItemEntries(T item)

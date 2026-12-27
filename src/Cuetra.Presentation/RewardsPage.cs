@@ -9,7 +9,7 @@ namespace Cuetra.Presentation;
 /// Cuetra points from chat, or both, and the rewards on Twitch that Cuetra did not make, which
 /// recipes can still react to. Redemptions and Redeem in chat are the place's other pages.
 /// </summary>
-public sealed class RewardsPage : PageViewModel, IPageMenu
+public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 {
     readonly ShowHost _host;
     readonly IShellServices? _ui;
@@ -117,10 +117,78 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("New reward...", () => Edit(null), Glyphs.Add),
+        MenuEntry.Keyed("New reward...", () => Edit(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
         MenuEntry.Do("Sync with Twitch", () => Sync.Execute(null), Glyphs.Twitch),
         MenuEntry.Do("Start this stream's counts over", () => ResetCounts.Execute(null), null),
-    };
+    }.Concat(_ui is null ? Array.Empty<MenuEntry>() : Edits.ListLines(EditsFor("")!, _ui)).ToList();
+
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+    internal IShellServices? Ui => _ui;
+
+    /// <summary>
+    /// Undo for the reward list. Counts and redemptions are left as they are. A reward that comes
+    /// back is added to Twitch again as a new reward, since Twitch deleted the old one.
+    /// </summary>
+    public EditHistory History => EditHistory.For(_host, "rewards", () => EditHistory.ForItems(
+        () => _host.Rewards.Rewards,
+        r => r.Id,
+        r =>
+        {
+            if (_host.Rewards.Find(r.Id) is null) r.TwitchId = null;
+            var saved = _host.Rewards.Save(r);
+            _ = PushQuietlyAsync(saved);
+        },
+        r => _ = DeleteAsync(r),
+        r => { var c = r.Copy(); c.TwitchId = null; return c; }));
+
+    public EditList? EditsFor(string list) => list is "rewards" or "" ? _edits ??= new EditList("reward", "rewards")
+    {
+        History = History,
+        Say = m => Note = m,
+        Accepts = new[] { "reward" },
+        CopyOf = row => row is RewardRow r ? ("reward", r.Reward) : null,
+        PasteAt = (clip, at) =>
+        {
+            var group = (at as RewardRow)?.Reward.Group;
+            var made = new List<Reward>();
+            foreach (var r in clip.As<Reward>())
+            {
+                r.Id = "";
+                r.TwitchId = null;
+                r.ReplacesTwitchId = null;
+                if (at is RewardRow) r.Group = group;
+                r.Name = Edits.CopyName(r.Name, n => _host.Rewards.Find(n) is not null);
+                if (r.Name.Length > RewardService.TwitchNameLimit) r.Name = r.Name[..RewardService.TwitchNameLimit].TrimEnd();
+                try { made.Add(_host.Rewards.Save(r)); }
+                catch (RewardException ex) { throw new InvalidOperationException($"Could not paste {r.Name}: {ex.Message}"); }
+            }
+            foreach (var r in made) _ = PushQuietlyAsync(r);
+            return $"Pasted {string.Join(", ", made.Select(r => r.Name))}.";
+        },
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<RewardRow>().ToList();
+            if (doomed.Count == 0) return null;
+            var names = string.Join(", ", doomed.Select(r => r.Name));
+            var where = doomed.Any(r => r.Reward.TwitchId is not null) ? " It is deleted from Twitch too." : "";
+            var c = new ConfirmDialog("Delete reward", $"Delete {names}?{where} Recipes with a Reward redeemed trigger for it stop firing.", "Delete");
+            _ui?.ShowDialog(c);
+            if (!c.Accepted) return null;
+            foreach (var r in doomed) _ = DeleteAsync(r.Reward);
+            return $"Deleted {names}.";
+        },
+        Open = row => { if (row is RewardRow r) Edit(r.Reward); },
+        New = () => Edit(null),
+    } : null;
+
+    /// <summary>Adds a pasted or restored reward to Twitch, when it has a Channel Points price.</summary>
+    async Task PushQuietlyAsync(Reward saved)
+    {
+        if (!saved.OnTwitch) return;
+        if (await _host.Rewards.PushAsync(saved.Id).ConfigureAwait(true) is { } problem) Note = problem;
+    }
 
     void Refresh()
     {
@@ -363,15 +431,14 @@ public sealed class RewardRow : ObservableObject, IHasMenu
 
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
-        MenuEntry.Do("Edit...", () => _page.Edit(Reward), Glyphs.Edit),
+        MenuEntry.Keyed("Edit...", () => _page.Edit(Reward), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
         MenuEntry.Look(IconImage, Color, () => _page.EditLook(this)),
         MenuEntry.Do("Start its counts over", () => _page.ResetOne(this), null),
         MenuEntry.Do(Reward.Paused ? "Resume" : "Pause", () => _page.Toggle(this, pause: true), null),
         MenuEntry.Do(Reward.Enabled ? "Turn off" : "Turn on", () => _page.Toggle(this, pause: false), null),
         MenuEntry.Do("New recipe for this reward...", () => _page.NewRecipe(Reward.Id), Glyphs.Add),
         MenuEntry.Separator,
-        MenuEntry.Do("Delete", () => _page.Delete(this), Glyphs.Delete),
-    };
+    }.Concat(_page.Ui is { } ui ? Edits.Lines(_page.EditsFor("rewards")!, this, ui) : new[] { MenuEntry.Do("Delete", () => _page.Delete(this), Glyphs.Delete) }).ToList();
 }
 
 /// <summary>A group's bar in the rewards list: click to fold, switches for the whole group in its menu.</summary>
