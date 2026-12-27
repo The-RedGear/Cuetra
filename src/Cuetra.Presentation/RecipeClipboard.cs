@@ -283,6 +283,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         Say = Say,
         Accepts = new[] { "step" },
         CopyOf = row => row is StepItem { Step: { } s } ? ("step", s) : null,
+        Duplicate = DuplicateSteps,
         PasteAt = (clip, at) =>
         {
             if (Selected is not { } row) throw new InvalidOperationException("Pick a recipe first, then paste its steps.");

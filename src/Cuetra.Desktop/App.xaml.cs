@@ -78,6 +78,11 @@ public partial class App : Application
         if (!shell.IsDark) SetTheme(false);
         ApplyAccent(shell.Palette);
 
+        // Settings > Windows, Keep Variables off stream: applied to the window now and whenever it opens.
+        _services.HideFromCapture = shell.HidesFromCapture;
+        _services.CaptureFailed = shell.CaptureNotHidden;
+        shell.CaptureChanged += _services.RefreshCapture;
+
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;
         window.SourceInitialized += (_, _) => WindowsHotkeys.Attach(window, host);
@@ -127,6 +132,8 @@ public partial class App : Application
             return;
         }
 
+        // Settings > Windows: Chat and Event Feed open with Cuetra when asked (never in the audits above).
+        shell.OpenStartupWindows();
         await _session.StartAsync();
     }
 
@@ -374,6 +381,9 @@ sealed class DialogWindow : Window
 /// <summary>A page in its own window (Chat, Activity), so it can live on another monitor.</summary>
 sealed class PopoutWindow : Window
 {
+    /// <summary>The page it shows, for settings that follow the page (Keep Variables off stream).</summary>
+    public object Page { get; private set; } = null!;
+
     public PopoutWindow(object page, string title, double width, double height)
     {
         Title = title;
@@ -396,6 +406,7 @@ sealed class PopoutWindow : Window
         // Chat settings, Always on top: the Chat window stays above other windows while it is on.
         if (page is ChatViewModel) SetBinding(TopmostProperty, new System.Windows.Data.Binding(nameof(ChatViewModel.AlwaysOnTop)) { Source = page, Mode = System.Windows.Data.BindingMode.OneWay });
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        Page = page;
         // Opens with the same short fade and settle as dialogs (none with Reduce motion).
         Loaded += (_, _) => Views.DialogMotion.Enter(host);
     }
@@ -404,6 +415,23 @@ sealed class PopoutWindow : Window
 sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 {
     readonly Dictionary<string, PopoutWindow> _windows = new();
+
+    /// <summary>Set by the app: true for a page whose window must stay out of screen capture.</summary>
+    public Func<PageViewModel, bool>? HideFromCapture { get; set; }
+    /// <summary>Set by the app: Windows refused; the window's title and why, for Activity.</summary>
+    public Action<string, string>? CaptureFailed { get; set; }
+
+    /// <summary>The capture setting changed: apply it to every open window.</summary>
+    public void RefreshCapture()
+    {
+        foreach (var w in _windows.Values) ApplyCapture(w);
+    }
+
+    void ApplyCapture(PopoutWindow w)
+    {
+        var hide = w.Page is PageViewModel p && HideFromCapture?.Invoke(p) == true;
+        if (CaptureGuard.Apply(w, hide) is { } why) CaptureFailed?.Invoke(w.Title.Replace("Cuetra ", ""), why);
+    }
 
     public void Post(Action action)
     {
@@ -449,6 +477,7 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
             return;
         }
         var w = new PopoutWindow(page, title, width, height);
+        w.SourceInitialized += (_, _) => ApplyCapture(w);
         w.Closed += (_, _) => _windows.Remove(title);
         _windows[title] = w;
         w.Show();

@@ -135,6 +135,46 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
     public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }
     public bool RecipesInNodes { get => _shell.RecipesInNodes; set { _shell.RecipesInNodes = value; Raise(); } }
 
+    // ---- Windows ----
+
+    public bool OpenChatAtStart { get => _shell.OpenChatAtStart; set { _shell.OpenChatAtStart = value; Raise(); } }
+    public bool OpenEventFeedAtStart { get => _shell.OpenEventFeedAtStart; set { _shell.OpenEventFeedAtStart = value; Raise(); } }
+    public bool HideVariablesFromCapture { get => _shell.HideVariablesFromCapture; set { _shell.HideVariablesFromCapture = value; Raise(); } }
+    public string CaptureHelp => "On: OBS, Discord, screen sharing and screenshots see the Variables window as black or not at all, so values like keys or totals never show on stream. You still see it as usual. Needs Windows 10 version 2004 or later.";
+
+    // ---- Steps ----
+
+    string? _commentText, _disabledText;
+
+    /// <summary>The comment color box: applied once it is a full #RRGGBB, cleared when empty.</summary>
+    public string CommentColor
+    {
+        get => _commentText ?? _shell.CommentColor;
+        set { _commentText = value; _shell.CommentColor = value; Raise(); Raise(nameof(CommentSwatch)); }
+    }
+    /// <summary>The swatch beside the box: the color in use, or the usual text color.</summary>
+    public string? CommentSwatch => Appearance.NormalizeHex(_shell.CommentColor);
+
+    public string DisabledStepColor
+    {
+        get => _disabledText ?? _shell.DisabledStepColor;
+        set { _disabledText = value; _shell.DisabledStepColor = value; Raise(); Raise(nameof(DisabledSwatch)); }
+    }
+    public string? DisabledSwatch => Appearance.NormalizeHex(_shell.DisabledStepColor);
+
+    public RelayCommand ResetCommentColor => _resetComment ??= new RelayCommand(() => CommentColor = "");
+    public RelayCommand ResetDisabledColor => _resetDisabled ??= new RelayCommand(() => DisabledStepColor = "");
+    RelayCommand? _resetComment, _resetDisabled;
+
+    public const string AfterOriginal = "Right after it", AtEnd = "At the end";
+    public IReadOnlyList<string> DuplicatePlaces { get; } = new[] { AfterOriginal, AtEnd };
+    /// <summary>Where Duplicate (Ctrl+D) puts a copied step.</summary>
+    public string DuplicatePlace
+    {
+        get => _shell.DuplicateStepAtEnd ? AtEnd : AfterOriginal;
+        set { if (value is null) return; _shell.DuplicateStepAtEnd = value == AtEnd; Raise(); }
+    }
+
     /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
     public bool ShowStarters { get => _s.Starters.Show; set { _s.Starters.Show = value; Raise(); } }
 
