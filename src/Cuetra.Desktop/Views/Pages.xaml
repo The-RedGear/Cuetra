@@ -395,6 +395,86 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- ===================== Connections: groups of cards with live status ===================== -->
+    <DataTemplate DataType="{x:Type vm:ConnectionsOverviewPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,10,0,8">
+                                <DockPanel Visibility="{Binding DataContext.ShowGroupTitles, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                                Visibility="{Binding HasHidden, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="{Binding HiddenText}" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource LinkButton}" Content="Show" Command="{Binding ShowHidden}" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding Title, StringFormat=Show the hidden {0}}" ToolTip="Show them again" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,10"
+                                           Visibility="{Binding DataContext.ShowGroupTitles, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}" />
+                                <!-- One group alone (Integrations): the page title says it, so only the hidden count shows -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
+                                            Visibility="{Binding DataContext.OneGroupWithHidden, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="{Binding HiddenText}" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Button Style="{StaticResource LinkButton}" Content="Show" Command="{Binding ShowHidden}" VerticalAlignment="Center" ToolTip="Show them again" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Width="296" Margin="0,0,10,10">
+                                                <Button Style="{StaticResource ListRowButton}" Margin="0" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Line}"
+                                                        Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="48" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <!-- An icon on a quiet tile, or a platform's logo on its own color -->
+                                                        <Border Width="36" Height="36" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource ContentBrush}"
+                                                                Visibility="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}">
+                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <Border Width="36" Height="36" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                Background="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}"
+                                                                Visibility="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=shown}">
+                                                            <Image Source="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="8" Stretch="Uniform" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,22,0">
+                                                            <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Line}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}">
+                                                                <Ellipse Tag="{Binding Status.Level}" Style="{StaticResource LevelDot}" />
+                                                                <TextBlock Text="{Binding Status.Headline}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="7,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+                                                <!-- Integrations can be hidden; Settings > Navigation brings them back -->
+                                                <Button Style="{StaticResource IconButton}" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"
+                                                        Command="{Binding Hide}" Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}"
+                                                        ToolTip="Hide. Settings &gt; Navigation shows it again." AutomationProperties.Name="{Binding Title, StringFormat=Hide {0}}">
+                                                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <!-- A category's or folder's own color for its icon. With no color picked, the theme's color, which
          follows a switch between dark and light (a converter fallback would keep the old theme's color). -->
     <Style x:Key="TagColor" TargetType="FrameworkElement">
@@ -9394,6 +9474,69 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <TextBlock Text="Navigation" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Hide places and pages you do not use. They still open from Ctrl+K." Style="{StaticResource RowText}" Margin="0,-4,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetNavigation}" VerticalAlignment="Center" AutomationProperties.Name="Reset navigation" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Reset navigation" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Shows every place and page again. Platforms stay as set above." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NavigationMessage}" Visibility="{Binding NavigationMessage, Converter={StaticResource NullToCollapsed}}"
+                                       Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Navigation}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Width="38">
+                                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Command="{Binding ToggleExpanded}" Visibility="{Binding HasPages, Converter={StaticResource BoolToVisible}}"
+                                                ToolTip="Pick which pages show" AutomationProperties.Name="{Binding Title, StringFormat=Pick which pages show in {0}}">
+                                            <TextBlock FontSize="10">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                                        <Setter Property="Text" Value="&#xE70D;" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True"><Setter Property="Text" Value="&#xE70E;" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Button>
+                                        </Border>
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
+                                                  Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Title, StringFormat=Show {0}}" />
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Width="22" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <StackPanel VerticalAlignment="Center" Margin="14,0,16,0">
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="{Binding Line}" Style="{StaticResource RowText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Pages}" Focusable="False" Margin="36,10,38,0"
+                                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisible}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Height="34">
+                                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
+                                                              Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Title, StringFormat=Show {0}}" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Note}" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                               Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Width="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
                 <TextBlock Text="Your data" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource SettingRow}">

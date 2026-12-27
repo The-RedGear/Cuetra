@@ -24,6 +24,9 @@ public sealed class Preferences
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
 
+    /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
+    public List<string> HiddenNav { get; set; } = new();
+
     public static Preferences Load(string path)
     {
         try { return AtomicFile.ReadJson<Preferences>(path) ?? new(); }
