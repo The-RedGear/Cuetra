@@ -4,6 +4,7 @@ using Cuetra.Core.Hosting;
 using Cuetra.Core.Points;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Viewers;
+using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
@@ -235,5 +236,55 @@ public class ViewerHistoryTests
         Assert.Equal(new long[] { 1, 3 }, ViewerBoard.Filter(e, new() { Kinds = new() { HistoryKinds.Chat }, NewestFirst = false }).Select(x => x.Seq));
         Assert.Equal(new long[] { 2 }, ViewerBoard.Filter(e, new() { Search = "lurk" }).Select(x => x.Seq));
         Assert.Equal(new long[] { 2 }, ViewerBoard.Filter(e, new() { From = T0.AddMinutes(30), To = T0.AddMinutes(90) }).Select(x => x.Seq));
+    }
+
+    [Fact]
+    public async Task Leaderboard_page_sorts_from_a_column_hides_who_is_not_present_and_opens_a_full_profile()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var h = session.Host.ViewerHistory;
+            var old = session.Host.Time.GetUtcNow().AddDays(-3);
+            for (var i = 0; i < 3; i++) h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hi " + i, 1, at: old);
+            h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Chat, "here now", 2);
+            h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Command, "!lurk", detail: "Lurk");
+            session.Host.Variables.SetViewer(new("twitch", "id-bo"), "bo", "deaths", "4");
+
+            var page = new LeaderboardPage(session, ui);
+            page.SortBy.Execute("messages");
+            Assert.Equal(new[] { "Ava", "Bo" }, page.Items.Select(r => r.Name));
+            page.SortBy.Execute("messages");   // the same column again flips it
+            Assert.False(page.Descending);
+            Assert.Equal(new[] { "Bo", "Ava" }, page.Items.Select(r => r.Name));
+            Assert.Equal("Low to high", page.OrderChoices.Single(c => c.Value == page.Order).Title);
+
+            page.HideNotPresent = true;
+            Assert.Equal("Bo", Assert.Single(page.Items).Name);
+            Assert.Contains("1 in chat now", page.Summary);
+            page.HideNotPresent = false;
+            page.StatFilter = "messages";
+            page.Min = "2";
+            Assert.Equal("Ava", Assert.Single(page.Items).Name);
+            page.ClearFilters();
+            Assert.Equal(2, page.Items.Count);
+
+            page.OpenProfile.Execute(page.Items.Single(r => r.Name == "Bo"));
+            var profile = page.Profile!;
+            Assert.Contains("in chat now", profile.Line);
+            Assert.Equal("1", profile.Sections.Single(x => x.Title == "Chat and recipes").Tiles.Single(t => t.Title == "Commands").Value);
+            Assert.Equal(new TopItem("!lurk", 1), profile.Tops.Single(t => t.Title == "Top commands").Items.Single());
+            Assert.Equal(3, profile.History.Count);   // chat, command, variable
+            profile.Kind = HistoryKinds.Command;
+            Assert.Equal("!lurk  (ran Lurk)", Assert.Single(profile.History).Text);
+            profile.Kind = "";
+            profile.HistorySearch = "here";
+            Assert.Single(profile.History);
+            Assert.Equal("4", Assert.Single(profile.Variables).Value);
+            profile.OpenWindow.Execute(null);
+            Assert.Contains("Cuetra: Bo", ui.Windows);
+            page.Back.Execute(null);
+            Assert.False(page.HasProfile);
+        }
     }
 }

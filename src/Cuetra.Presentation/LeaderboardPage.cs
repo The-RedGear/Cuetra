@@ -1,0 +1,513 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Cuetra.Core.Points;
+using Cuetra.Core.Viewers;
+
+namespace Cuetra.Presentation;
+
+/// <summary>A choice in one of the Leaderboard's drop-downs: what it says and the value behind it.</summary>
+public sealed record Choice(string Title, string Value)
+{
+    public override string ToString() => Title;
+}
+
+/// <summary>One viewer line on the Leaderboard.</summary>
+public sealed class LeaderRow
+{
+    public LeaderRow(int rank, BoardRow row, string? currency, DateTimeOffset now)
+    {
+        Rank = rank;
+        Board = row;
+        Balance = currency is null ? 0 : row.Balances.GetValueOrDefault(currency);
+        Seen = row.Present ? "In chat now" : Format.Ago(row.LastSeen, now);
+    }
+
+    public BoardRow Board { get; }
+    public int Rank { get; }
+    public string Name => Board.Name;
+    public string Login => Board.Login;
+    public bool HasLogin => !string.Equals(Board.Name, Board.Login, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The login after the name, when it differs (like "  gear_fan").</summary>
+    public string LoginSuffix => HasLogin ? "  " + Board.Login : "";
+    public string Platform => Format.Platform(Board.Key.Platform);
+    public bool Present => Board.Present;
+    public long Balance { get; }
+    public string BalanceText => Balance.ToString("N0", CultureInfo.CurrentCulture);
+    public string Watch => Board.WatchSeconds == 0 ? "" : WatchTimeService.Format(Board.WatchSeconds);
+    public long Messages => Board.Stats.Messages;
+    public long Commands => Board.Stats.Commands;
+    public long Rewards => Board.Stats.Rewards;
+    public long Bits => Board.Stats.Bits;
+    public long Subs => Board.Stats.Subs;
+    public string Seen { get; }
+    public string FirstSeen => Format.Day(Board.Stats.FirstSeen);
+}
+
+/// <summary>Short words for dates and platforms, shared by the Leaderboard and the profile.</summary>
+public static class Format
+{
+    public static string Ago(DateTimeOffset? at, DateTimeOffset now)
+    {
+        if (at is not { } a) return "Never";
+        var ago = now - a;
+        if (ago.TotalMinutes < 1) return "Just now";
+        if (ago.TotalHours < 1) return $"{(int)ago.TotalMinutes} min ago";
+        if (ago.TotalDays < 1) return $"{(int)ago.TotalHours} h ago";
+        if (ago.TotalDays < 2) return "Yesterday";
+        if (ago.TotalDays < 30) return $"{(int)ago.TotalDays} days ago";
+        return Day(a);
+    }
+
+    public static string Day(DateTimeOffset? at) => at is { } a ? a.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
+    public static string When(DateTimeOffset at) => at.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.CurrentCulture);
+    public static string Platform(string id) => id switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => id };
+}
+
+/// <summary>
+/// Viewers > Leaderboard: everyone Cuetra has seen, with their balance, watch time, chat and support,
+/// searchable and sortable by any stat. Double-click a viewer for their full profile.
+/// </summary>
+public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu
+{
+    readonly AppSession _s;
+    readonly IShellServices _ui;
+    readonly BoardQuery _query = new();
+    string? _currency;
+    string _seen = "any";
+    string _statFilter = "", _min = "", _max = "";
+    ViewerProfilePage? _profile;
+    int _refreshQueued;
+    bool _syncing;
+    IReadOnlyList<BoardStat> _stats = Array.Empty<BoardStat>();
+
+    public LeaderboardPage(AppSession s, IShellServices ui)
+    {
+        _s = s;
+        _ui = ui;
+        OpenProfile = new RelayCommand(p => { if (p is LeaderRow r) Show(r.Board.Key); });
+        SortBy = new RelayCommand(p => { if (p is string key) HeaderClicked(key); });
+        Back = new RelayCommand(() => Profile = null);
+        s.Host.ViewerHistory.Changed += Later;
+        s.Host.Points.Changed += Later;
+        s.Host.WatchTime.Changed += Later;
+        s.Host.Groups.Changed += Later;
+        Refresh();
+    }
+
+    public override string Title => "Leaderboard";
+    public override string? Subtitle => "Everyone who has been in your chat, with everything they did. Double-click a viewer for their full profile.";
+    public override void OnShown() => Refresh();
+
+    public ObservableCollection<LeaderRow> Items { get; } = new();
+    public string Summary { get; private set; } = "";
+    public bool IsEmpty => Items.Count == 0;
+    public string EmptyText => _s.Host.ViewerHistory.All().Count == 0 && Items.Count == 0
+        ? "Nobody yet. Viewers show up here once they chat, redeem, follow or get points."
+        : "Nobody matches. Clear the search or a filter to see more viewers.";
+
+    public RelayCommand OpenProfile { get; }
+    public RelayCommand SortBy { get; }
+    public RelayCommand Back { get; }
+
+    /// <summary>The open profile, or null for the table.</summary>
+    public ViewerProfilePage? Profile
+    {
+        get => _profile;
+        set { if (Set(ref _profile, value)) { Raise(nameof(HasProfile)); if (value is null) Refresh(); } }
+    }
+    public bool HasProfile => _profile is not null;
+
+    // ------------------------------------------------------------------ filters
+
+    public string Search { get => _query.Search; set { if (_query.Search != value) { _query.Search = value ?? ""; Raise(); Refresh(); } } }
+
+    /// <summary>The Hide not present switch.</summary>
+    public bool HideNotPresent { get => _query.PresentOnly; set { if (_query.PresentOnly != value) { _query.PresentOnly = value; Raise(); Refresh(); } } }
+
+    public ObservableCollection<Choice> SortChoices { get; } = new();
+    public string Sort
+    {
+        get => _query.Sort;
+        set
+        {
+            if (_syncing || value is null || _query.Sort == value) return;
+            _query.Sort = value;
+            _query.Descending = value != ViewerBoard.Name;
+            Raise(); Raise(nameof(Descending)); Raise(nameof(OrderChoices)); Raise(nameof(Order));
+            Refresh();
+        }
+    }
+
+    public bool Descending { get => _query.Descending; set { if (_query.Descending != value) { _query.Descending = value; Raise(); Raise(nameof(Order)); Refresh(); } } }
+
+    bool SortIsDate => _stats.FirstOrDefault(s => s.Key == _query.Sort)?.IsDate == true;
+
+    /// <summary>High to low or low to high, or for a date newest or oldest first.</summary>
+    public IReadOnlyList<Choice> OrderChoices => _query.Sort == ViewerBoard.Name
+        ? new[] { new Choice("A to Z", "asc"), new Choice("Z to A", "desc") }
+        : SortIsDate ? new[] { new Choice("Newest first", "desc"), new Choice("Oldest first", "asc") }
+        : new[] { new Choice("High to low", "desc"), new Choice("Low to high", "asc") };
+    public string Order { get => Descending ? "desc" : "asc"; set { if (value is not null) Descending = value == "desc"; } }
+
+    public ObservableCollection<Choice> PlatformChoices { get; } = new();
+    public string Platform { get => _query.Platform ?? ""; set { if (_syncing) return; var v = string.IsNullOrEmpty(value) ? null : value; if (_query.Platform != v) { _query.Platform = v; Raise(); Refresh(); } } }
+
+    public ObservableCollection<Choice> GroupChoices { get; } = new();
+    public string Group { get => _query.Group ?? ""; set { if (_syncing) return; var v = string.IsNullOrEmpty(value) ? null : value; if (_query.Group != v) { _query.Group = v; Raise(); Refresh(); } } }
+
+    public IReadOnlyList<Choice> SeenChoices { get; } = new[]
+    {
+        new Choice("Seen any time", "any"), new Choice("Seen today", "today"), new Choice("Seen this week", "7"), new Choice("Seen this month", "30"),
+        new Choice("Seen this year", "365"), new Choice("Not seen for a month", "away30"), new Choice("Not seen for a year", "away365"),
+    };
+    public string Seen { get => _seen; set { if (!_syncing && value is not null && Set(ref _seen, value)) Refresh(); } }
+
+    /// <summary>Only viewers whose chosen stat is between Min and Max.</summary>
+    public ObservableCollection<Choice> StatFilterChoices { get; } = new();
+    public string StatFilter { get => _statFilter; set { if (!_syncing && Set(ref _statFilter, value ?? "")) { Raise(nameof(HasStatFilter)); Raise(nameof(MinHint)); Raise(nameof(MaxHint)); Refresh(); } } }
+    public bool HasStatFilter => _statFilter.Length > 0;
+    public string Min { get => _min; set { if (Set(ref _min, value ?? "")) Refresh(); } }
+    public string Max { get => _max; set { if (Set(ref _max, value ?? "")) Refresh(); } }
+
+    /// <summary>The currency in the Balance column.</summary>
+    public ObservableCollection<Choice> CurrencyChoices { get; } = new();
+    public string Currency { get => _currency ?? ""; set { if (!_syncing && !string.IsNullOrEmpty(value) && _currency != value) { _currency = value; Raise(); Raise(nameof(BalanceTitle)); Refresh(); } } }
+    public string BalanceTitle => CurrencyChoices.FirstOrDefault(c => c.Value == _currency)?.Title ?? "Balance";
+
+    public bool HasFilters => _query.Search.Length > 0 || _query.PresentOnly || _query.Platform is not null || _query.Group is not null || _seen != "any" || _statFilter.Length > 0;
+
+    public void ClearFilters()
+    {
+        _query.Search = ""; _query.PresentOnly = false; _query.Platform = null; _query.Group = null;
+        _seen = "any"; _statFilter = ""; _min = ""; _max = "";
+        foreach (var p in new[] { nameof(Search), nameof(HideNotPresent), nameof(Platform), nameof(Group), nameof(Seen), nameof(StatFilter), nameof(HasStatFilter), nameof(Min), nameof(Max) }) Raise(p);
+        Refresh();
+    }
+
+    /// <summary>A column header was clicked: sort by it, or flip the order if it already is.</summary>
+    void HeaderClicked(string key)
+    {
+        if (key == "balance") key = ViewerBoard.BalancePrefix + _currency;
+        if (_query.Sort == key) Descending = !Descending;
+        else Sort = key;
+    }
+
+    // ------------------------------------------------------------------ the list
+
+    void Later()
+    {
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
+        _ = Task.Delay(1000).ContinueWith(_ => _ui.Post(() => { Interlocked.Exchange(ref _refreshQueued, 0); Refresh(); }), TaskScheduler.Default);
+    }
+
+    void Refresh()
+    {
+        var host = _s.Host;
+        var now = host.Time.GetUtcNow();
+        _stats = ViewerBoard.Stats(host.Points.Currencies);
+        _currency ??= host.Points.Currencies.FirstOrDefault()?.Id;
+        if (_currency is not null && host.Points.GetCurrency(_currency) is null) _currency = host.Points.Currencies.FirstOrDefault()?.Id;
+        Sync(CurrencyChoices, host.Points.Currencies.Select(c => new Choice(string.IsNullOrWhiteSpace(c.PluralName) ? c.Id : c.PluralName, c.Id)));
+        Sync(SortChoices, _stats.Select(s => new Choice(s.Title, s.Key)).Prepend(new Choice("Name", ViewerBoard.Name)));
+        Sync(StatFilterChoices, _stats.Where(s => !s.IsDate).Select(s => new Choice(s.Title, s.Key)).Prepend(new Choice("No stat filter", "")));
+
+        var rows = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now);
+        Sync(PlatformChoices, rows.Select(r => r.Key.Platform).Distinct().OrderBy(p => p).Select(p => new Choice(Format.Platform(p), p)).Prepend(new Choice("All platforms", "")));
+        Sync(GroupChoices, host.Groups.All.Select(g => new Choice(g.Name, g.Name)).Prepend(new Choice("Any group", "")));
+
+        var today = new DateTimeOffset(TimeZoneInfo.ConvertTime(now, host.Time.LocalTimeZone).Date, host.Time.LocalTimeZone.GetUtcOffset(now));
+        (_query.SeenFrom, _query.SeenTo) = _seen switch
+        {
+            "today" => (today, (DateTimeOffset?)null),
+            "7" or "30" or "365" => (now.AddDays(-int.Parse(_seen, CultureInfo.InvariantCulture)), null),
+            "away30" => (null, now.AddDays(-30)),
+            "away365" => (null, now.AddDays(-365)),
+            _ => ((DateTimeOffset?)null, (DateTimeOffset?)null),
+        };
+        _query.StatKey = _statFilter.Length > 0 ? _statFilter : null;
+        _query.Min = Number(_min, _statFilter);
+        _query.Max = Number(_max, _statFilter);
+
+        var shown = ViewerBoard.Apply(rows, _query, _stats);
+        Items.Clear();
+        var rank = 0;
+        foreach (var r in shown) Items.Add(new LeaderRow(++rank, r, _currency, now));
+        var here = rows.Count(r => r.Present);
+        Summary = (shown.Count == rows.Count ? (rows.Count == 1 ? "1 viewer" : $"{rows.Count:N0} viewers") : $"{shown.Count:N0} of {rows.Count:N0} viewers")
+            + (here > 0 ? $", {here:N0} in chat now" : "");
+        Raise(nameof(Summary)); Raise(nameof(IsEmpty)); Raise(nameof(EmptyText)); Raise(nameof(HasFilters)); Raise(nameof(BalanceTitle));
+        Raise(nameof(Sort)); Raise(nameof(Currency)); Raise(nameof(Platform)); Raise(nameof(Group)); Raise(nameof(StatFilter));
+    }
+
+    /// <summary>Watch time filters are typed in hours; everything else is a plain number.</summary>
+    static long? Number(string text, string stat)
+    {
+        if (!double.TryParse(text.Trim().Replace(",", ""), NumberStyles.Float, CultureInfo.CurrentCulture, out var n)) return null;
+        return stat == "watch" ? (long)(n * 3600) : (long)n;
+    }
+
+    public string MinHint => _statFilter == "watch" ? "At least (hours)" : "At least";
+    public string MaxHint => _statFilter == "watch" ? "At most (hours)" : "At most";
+
+    /// <summary>Refills a drop-down's choices. While it does, the drop-down clearing its pick is not taken as a new pick.</summary>
+    void Sync(ObservableCollection<Choice> into, IEnumerable<Choice> items)
+    {
+        var list = items.ToList();
+        if (list.SequenceEqual(into)) return;
+        _syncing = true;
+        try
+        {
+            into.Clear();
+            foreach (var c in list) into.Add(c);
+        }
+        finally { _syncing = false; }
+    }
+
+    // ------------------------------------------------------------------ profiles
+
+    /// <summary>Opens a viewer's profile in place of the table.</summary>
+    public void Show(ViewerKey key) => Profile = new ViewerProfilePage(_s, _ui, key, Back);
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Clear the search and filters", ClearFilters, Glyphs.Filter, HasFilters),
+        MenuEntry.Do("Open the history folder", () => _ui.OpenFolder(Path.Combine(_s.Host.Paths.Root, ViewerHistory.FolderName)), Glyphs.Folder),
+        MenuEntry.Do("Refresh", Refresh, Glyphs.Reload),
+    };
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is LeaderRow r ? ViewerProfilePage.Menu(_s, _ui, r.Board.Key, r.Login, () => Show(r.Board.Key)) : null;
+}
+
+/// <summary>A stat on the profile's Stats tab.</summary>
+public sealed record StatTile(string Title, string Value, string? Note = null)
+{
+    public bool HasNote => !string.IsNullOrEmpty(Note);
+}
+
+public sealed record StatSection(string Title, IReadOnlyList<StatTile> Tiles);
+
+/// <summary>A name and how many times, for the top commands, rewards and recipes.</summary>
+public sealed record TopItem(string Name, long Count)
+{
+    public string CountText => Count.ToString("N0", CultureInfo.CurrentCulture);
+}
+
+public sealed record TopList(string Title, IReadOnlyList<TopItem> Items)
+{
+    public bool IsEmpty => Items.Count == 0;
+}
+
+/// <summary>A line on the profile's History tab.</summary>
+public sealed record HistoryRow(ViewerHistoryEntry Entry)
+{
+    public string When => Format.When(Entry.At);
+    public string Kind => HistoryKinds.Title(Entry.Kind);
+    public string Text => Entry.Kind switch
+    {
+        HistoryKinds.Command => Entry.Detail is { Length: > 0 } r ? $"{Entry.Text}  (ran {r})" : Entry.Text,
+        HistoryKinds.Recipe => Entry.Detail is { Length: > 0 } t ? $"{Entry.Text}  ({t})" : Entry.Text,
+        HistoryKinds.Points => $"{(Entry.Amount >= 0 ? "+" : "")}{Entry.Amount:N0} {Entry.Detail}, {Entry.Text}",
+        HistoryKinds.Cheer => string.IsNullOrWhiteSpace(Entry.Text) ? $"{Entry.Amount:N0} bits" : $"{Entry.Amount:N0} bits: {Entry.Text}",
+        HistoryKinds.Sub => Entry.Amount > 0 ? $"{Entry.Text}, {Entry.Amount} months" : Entry.Text,
+        HistoryKinds.Reward => Entry.Amount > 0 ? $"{Entry.Text}  ({Entry.Amount:N0})" : Entry.Text,
+        _ => Entry.Text,
+    };
+    public bool Simulated => Entry.Simulated;
+}
+
+/// <summary>A viewer variable on the profile's Variables tab.</summary>
+public sealed record ProfileVariable(string Name, string Value, string Changed);
+
+/// <summary>
+/// One viewer's full profile: Stats (every total, top commands, rewards and recipes), History (everything
+/// they did, filterable) and Variables. Opens inside the Leaderboard or in a window of its own.
+/// </summary>
+public sealed class ViewerProfilePage : PageViewModel, IRowMenus
+{
+    readonly AppSession _s;
+    readonly IShellServices _ui;
+    readonly ViewerKey _key;
+    readonly HistoryQuery _query = new();
+    IReadOnlyList<ViewerHistoryEntry> _all = Array.Empty<ViewerHistoryEntry>();
+    string _tab = "Stats";
+    string _kind = "";
+    string _when = "any";
+
+    public ViewerProfilePage(AppSession s, IShellServices ui, ViewerKey key, RelayCommand? back = null)
+    {
+        _s = s;
+        _ui = ui;
+        _key = key;
+        BackCommand = back;
+        OpenWindow = new RelayCommand(() => _ui.ShowWindow(new ViewerProfilePage(_s, _ui, _key), $"Cuetra: {Name}", 980, 760));
+        EditNotes = new RelayCommand(() => _ui.ShowDialog(new ViewerProfileDialog(_s, new ViewerRow(0, Login, _key.Platform, _key.UserId, 0))));
+        Reload = new RelayCommand(Load);
+        Load();
+    }
+
+    public override string Title => Name;
+    public override string? Subtitle => Line;
+
+    public ViewerKey Key => _key;
+    public string Name { get; private set; } = "";
+    public string Login { get; private set; } = "";
+    public string Line { get; private set; } = "";
+    public bool Present { get; private set; }
+    public string Groups { get; private set; } = "";
+    public bool HasGroups => Groups.Length > 0;
+
+    public RelayCommand? BackCommand { get; }
+    public bool CanGoBack => BackCommand is not null;
+    public RelayCommand OpenWindow { get; }
+    public RelayCommand EditNotes { get; }
+    public RelayCommand Reload { get; }
+
+    public IReadOnlyList<string> Tabs { get; } = new[] { "Stats", "History", "Variables" };
+    public string Tab { get => _tab; set { if (value is not null && Set(ref _tab, value)) { Raise(nameof(OnStats)); Raise(nameof(OnHistory)); Raise(nameof(OnVariables)); } } }
+    public bool OnStats => _tab == "Stats";
+    public bool OnHistory => _tab == "History";
+    public bool OnVariables => _tab == "Variables";
+
+    public IReadOnlyList<StatSection> Sections { get; private set; } = Array.Empty<StatSection>();
+    public IReadOnlyList<TopList> Tops { get; private set; } = Array.Empty<TopList>();
+
+    // ------------------------------------------------------------------ history
+
+    public ObservableCollection<HistoryRow> History { get; } = new();
+    public IReadOnlyList<Choice> KindChoices { get; } = HistoryKinds.All.Select(k => new Choice(HistoryKinds.Title(k), k)).Prepend(new Choice("Everything", "")).ToList();
+    public string Kind { get => _kind; set { if (Set(ref _kind, value ?? "")) Filter(); } }
+    public string HistorySearch { get => _query.Search; set { if (_query.Search != value) { _query.Search = value ?? ""; Raise(); Filter(); } } }
+    public IReadOnlyList<Choice> WhenChoices { get; } = new[]
+    {
+        new Choice("Any time", "any"), new Choice("Today", "today"), new Choice("Last 7 days", "7"), new Choice("Last 30 days", "30"), new Choice("Last year", "365"),
+    };
+    public string When { get => _when; set { if (value is not null && Set(ref _when, value)) Filter(); } }
+    public IReadOnlyList<Choice> OrderChoices { get; } = new[] { new Choice("Newest first", "desc"), new Choice("Oldest first", "asc") };
+    public string Order { get => _query.NewestFirst ? "desc" : "asc"; set { var v = value != "asc"; if (_query.NewestFirst != v) { _query.NewestFirst = v; Raise(); Filter(); } } }
+    public string HistorySummary { get; private set; } = "";
+    public bool NoHistory => History.Count == 0;
+
+    // ------------------------------------------------------------------ variables
+
+    public IReadOnlyList<ProfileVariable> Variables { get; private set; } = Array.Empty<ProfileVariable>();
+    public bool NoVariables => Variables.Count == 0;
+
+    void Load()
+    {
+        var host = _s.Host;
+        var now = host.Time.GetUtcNow();
+        var row = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now).FirstOrDefault(r => r.Key == _key);
+        var st = row?.Stats ?? host.ViewerHistory.Find(_key) ?? new ViewerStats { Platform = _key.Platform, UserId = _key.UserId, Login = _key.UserId };
+        Name = row?.Name ?? (st.Name.Length > 0 ? st.Name : st.Login);
+        Login = row?.Login ?? st.Login;
+        Present = row?.Present == true;
+        Groups = string.Join(", ", row?.Groups ?? Array.Empty<string>());
+        Line = $"{Format.Platform(_key.Platform)}{(Login.Length > 0 && !Login.Equals(Name, StringComparison.OrdinalIgnoreCase) ? $", {Login}" : "")}, "
+            + (Present ? "in chat now" : $"last seen {Format.Ago(row?.LastSeen ?? st.LastSeen, now).ToLowerInvariant()}");
+
+        string N(long n) => n.ToString("N0", CultureInfo.CurrentCulture);
+        var points = host.Points.Currencies.Select(c =>
+        {
+            var name = string.IsNullOrWhiteSpace(c.PluralName) ? c.Id : c.PluralName;
+            var earned = st.PointsEarned.GetValueOrDefault(c.Id);
+            var spent = st.PointsSpent.GetValueOrDefault(c.Id);
+            return new StatTile(name, N(host.Points.Get(_key, c.Id)), earned + spent > 0 ? $"{N(earned)} earned, {N(spent)} spent" : null);
+        }).ToList();
+        var tier = st.SubTier switch { "1000" => "Tier 1", "2000" => "Tier 2", "3000" => "Tier 3", "prime" or "Prime" => "Prime", var t => t };
+        Sections = new[]
+        {
+            new StatSection("Points", points.Count > 0 ? points : new List<StatTile> { new("Points", "No currencies yet") }),
+            new StatSection("Time", new[]
+            {
+                new StatTile("Watch time", row is { WatchSeconds: > 0 } ? WatchTimeService.Format(row.WatchSeconds) : "None yet"),
+                new StatTile("Days active", N(st.DaysActive)),
+                new StatTile("First seen", st.FirstSeen is { } f ? Format.Day(f) : "Not yet", st.FirstSeen is { } f2 ? Format.Ago(f2, now) : null),
+                new StatTile("Last seen", Present ? "In chat now" : Format.Ago(row?.LastSeen ?? st.LastSeen, now)),
+                new StatTile("Last chat", st.LastChat is { } lc ? Format.Ago(lc, now) : "Never"),
+                new StatTile("Followed", st.FollowedAt is { } fo ? Format.Day(fo) : "Not seen"),
+            }),
+            new StatSection("Chat and recipes", new[]
+            {
+                new StatTile("Messages", N(st.Messages), st.Messages > 0 ? $"{N(st.Words)} words" : null),
+                new StatTile("Commands", N(st.Commands)),
+                new StatTile("Rewards", N(st.Rewards), st.ChannelPointsSpent > 0 ? $"{N(st.ChannelPointsSpent)} Channel Points" : null),
+                new StatTile("Recipes ran", N(st.RecipeRuns)),
+            }),
+            new StatSection("Support", new[]
+            {
+                new StatTile("Bits", N(st.Bits), st.Cheers > 0 ? $"{N(st.Cheers)} cheers" : null),
+                new StatTile("Subs", N(st.Subs), st.SubMonths > 0 ? $"{st.SubMonths} months{(tier.Length > 0 ? ", " + tier : "")}" : null),
+                new StatTile("Gifted subs", N(st.GiftedSubs), st.GiftBombs > 0 ? $"{N(st.GiftBombs)} gift bombs" : null),
+                new StatTile("Raids", N(st.Raids), st.RaidViewers > 0 ? $"{N(st.RaidViewers)} viewers brought" : null),
+            }),
+        };
+        static IReadOnlyList<TopItem> Top(Dictionary<string, long> m) => m.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(10).Select(kv => new TopItem(kv.Key, kv.Value)).ToList();
+        Tops = new[] { new TopList("Top commands", Top(st.CommandCounts)), new TopList("Top rewards", Top(st.RewardCounts)), new TopList("Top recipes", Top(st.RecipeCounts)) };
+
+        _all = host.ViewerHistory.Entries(_key);
+        Variables = host.Variables.ViewerVariables.Where(v => v.Viewer == _key).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(v => new ProfileVariable(v.Name, v.Value, Format.Ago(v.UpdatedAt, now))).ToList();
+
+        foreach (var p in new[] { nameof(Name), nameof(Title), nameof(Login), nameof(Line), nameof(Subtitle), nameof(Present), nameof(Groups), nameof(HasGroups),
+                     nameof(Sections), nameof(Tops), nameof(Variables), nameof(NoVariables) }) Raise(p);
+        Filter();
+    }
+
+    void Filter()
+    {
+        _query.Kinds = _kind.Length > 0 ? new HashSet<string> { _kind } : null;
+        var now = _s.Host.Time.GetUtcNow();
+        var zone = _s.Host.Time.LocalTimeZone;
+        _query.From = _when switch
+        {
+            "today" => new DateTimeOffset(TimeZoneInfo.ConvertTime(now, zone).Date, zone.GetUtcOffset(now)),
+            "7" or "30" or "365" => now.AddDays(-int.Parse(_when, CultureInfo.InvariantCulture)),
+            _ => null,
+        };
+        _query.To = null;
+        var shown = ViewerBoard.Filter(_all, _query);
+        History.Clear();
+        foreach (var e in shown) History.Add(new HistoryRow(e));
+        HistorySummary = (shown.Count == _all.Count ? $"{_all.Count:N0} lines" : $"{shown.Count:N0} of {_all.Count:N0} lines")
+            + $". The newest {_s.Host.ViewerHistory.MaxPerViewer:N0} are kept for each viewer; the stats count everything.";
+        Raise(nameof(HistorySummary)); Raise(nameof(NoHistory));
+    }
+
+    public void ClearHistoryFilters()
+    {
+        _kind = ""; _query.Search = ""; _when = "any";
+        foreach (var p in new[] { nameof(Kind), nameof(HistorySearch), nameof(When) }) Raise(p);
+        Filter();
+    }
+
+    /// <summary>The right-click menu for a viewer, on the Leaderboard and on their profile.</summary>
+    public static IReadOnlyList<MenuEntry> Menu(AppSession s, IShellServices ui, ViewerKey key, string login, Action? open)
+    {
+        var groups = s.Host.Groups;
+        bool IsMember(Core.Viewers.ViewerGroup g) => g.Members.Any(m => m.Platform == key.Platform && (m.UserId == key.UserId || string.Equals(m.Login, login, StringComparison.OrdinalIgnoreCase)));
+        void Toggle(string name)
+        {
+            if (groups.Find(name) is not { } g) return;
+            if (IsMember(g)) groups.Remove(name, key.Platform, key.UserId.Length > 0 ? key.UserId : login);
+            else groups.Add(name, key.Platform, key.UserId, login);
+        }
+        var list = new List<MenuEntry>();
+        if (open is not null) list.Add(MenuEntry.Do("Open profile", open, Glyphs.Person));
+        list.Add(MenuEntry.Do("Notes and fields", () => ui.ShowDialog(new ViewerProfileDialog(s, new ViewerRow(0, login, key.Platform, key.UserId, 0))), Glyphs.Edit));
+        list.Add(MenuEntry.Do("Copy name", () => ui.CopyText(login), Glyphs.Copy));
+        list.Add(MenuEntry.Do("Copy user id", () => ui.CopyText(key.UserId), Glyphs.Copy));
+        list.Add(MenuEntry.Do("Open on Twitch", () => ui.OpenUrl($"https://www.twitch.tv/{login.ToLowerInvariant()}"), Glyphs.Link, key.Platform == "twitch" && login.Length > 0));
+        list.Add(MenuEntry.Separator);
+        list.Add(MenuEntry.Sub("Add to group", Glyphs.People, groups.Custom.Count == 0
+            ? new[] { MenuEntry.Do("Make a group on the Viewer Groups page first", () => { }, null, false) }
+            : groups.Custom.Select(g => MenuEntry.Check(g.Name, IsMember(g), () => Toggle(g.Name))).ToArray()));
+        return list;
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row switch
+    {
+        HistoryRow h => new[] { MenuEntry.Do("Copy this line", () => _ui.CopyText($"{h.When} {h.Kind}: {h.Text}"), Glyphs.Copy) },
+        ProfileVariable v => new[] { MenuEntry.Do("Copy value", () => _ui.CopyText(v.Value), Glyphs.Copy) },
+        _ => null,
+    };
+}
