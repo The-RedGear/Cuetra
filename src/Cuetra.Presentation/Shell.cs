@@ -338,6 +338,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui));
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui));
+        var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui));
         YouTube = new YouTubePage(session, ui);
         var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y" };
         Kick = new KickPage(session, ui);
@@ -362,6 +363,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
             new HubItem(Glyphs.Link, "Webhooks", "Let Stream Deck, scripts, Ko-fi, Patreon, IFTTT or Zapier start your recipes.", webhooksNode),
             new HubItem(Glyphs.Link, "WebSocket server", "A live link for Stream Deck, Touch Portal, scripts and bots: run recipes, hear events.", webSocketNode),
+            new HubItem(Glyphs.Globe, "HTTP server", "Run recipes with a web request, and share a folder, like Streamer.bot's HTTP server.", httpNode),
         });
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
@@ -399,7 +401,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
         connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode, httpNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
