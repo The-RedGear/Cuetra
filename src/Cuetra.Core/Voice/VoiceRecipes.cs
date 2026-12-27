@@ -20,13 +20,13 @@ public static class VoiceRecipes
     [
         new("voice-read-chat", "Read chat aloud", "Every chat message, in each viewer's own voice. Commands are skipped, and it holds back when 5 are waiting.", "chat", () => new Recipe
         {
-            Id = "voice-read-chat", Name = "Read chat aloud", Group = Group, Icon = "chat", Color = "#B6A3FF", LogSkips = false,
+            Id = "voice-read-chat", Name = "Read chat aloud", Group = Group, LogSkips = false,
             Triggers = { new Trigger { Kind = TriggerKind.Event, Type = "chat.message" } },
             Steps = { S("tts.read-chat", ("maxWaiting", "5")) },
         }),
         new("voice-tts", "!tts message", "Viewers type !tts and a message to have it read aloud in their voice. 30 second cooldown each.", "volume", () => new Recipe
         {
-            Id = "voice-tts", Name = "!tts message", Group = Group, Icon = "volume", Color = "#FF7A59",
+            Id = "voice-tts", Name = "!tts message", Group = Group,
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!tts" } },
             Cooldown = new Cooldown { UserSeconds = 30 },
             Steps =
@@ -38,7 +38,7 @@ public static class VoiceRecipes
         }),
         new("voice-pick", "!voice to pick a voice", "!voice lists your voices, !voice Plankton gives that viewer the Plankton voice. A wrong name tells them the choices.", "users", () => new Recipe
         {
-            Id = "voice-pick", Name = "!voice to pick a voice", Group = Group, Icon = "users", Color = "#3FA36B",
+            Id = "voice-pick", Name = "!voice to pick a voice", Group = Group,
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!voice" } },
             Cooldown = new Cooldown { UserSeconds = 10 },
             Steps =
@@ -55,13 +55,13 @@ public static class VoiceRecipes
         }),
         new("voice-skip", "!skip for mods", "Mods type !skip to cut off what is being read aloud.", "stop", () => new Recipe
         {
-            Id = "voice-skip", Name = "!skip for mods", Group = Group, Icon = "stop", Color = "#5B8DEF",
+            Id = "voice-skip", Name = "!skip for mods", Group = Group,
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!skip", Roles = new() { Roles.Moderator } } },
             Steps = { S("tts.control", ("action", "stop")) },
         }),
         new("voice-swap", "!voiceswap for mods", "Everyone talks in one random voice for 2 minutes, then it goes back.", "refresh", () => new Recipe
         {
-            Id = "voice-swap", Name = "!voiceswap for mods", Group = Group, Icon = "refresh", Color = "#E8774A",
+            Id = "voice-swap", Name = "!voiceswap for mods", Group = Group,
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!voiceswap", Roles = new() { Roles.Moderator } } },
             Steps =
             {

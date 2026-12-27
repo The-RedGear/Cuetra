@@ -23,7 +23,7 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public string Name => Recipe.Name;
     public string? Color => Recipe.Color;
     public string Glyph => Glyphs.ForIcon(Recipe.Icon);
-    public IconImage Image => _page.IconFor(Recipe.Icon);
+    public IconImage Image => string.IsNullOrWhiteSpace(Recipe.Icon) ? IconImage.None : _page.IconFor(Recipe.Icon);
     public string Group => Recipe.Group ?? "";
     public string Folder => Recipe.Folder ?? "";
 
@@ -379,16 +379,6 @@ public sealed partial class RecipesViewModel : PageViewModel
         return f;
     }
 
-    /// <summary>
-    /// Color submenu shared by categories and folders: named color dots, No color, and the full picker last.
-    /// </summary>
-    internal static MenuEntry ColorMenu(string? current, Action<string?> set, Action openPicker) => MenuEntry.Sub("Color", Glyphs.Color,
-        NamedColor.Presets.Select(c => MenuEntry.Color(c, string.Equals(current, c.Hex, StringComparison.OrdinalIgnoreCase), () => set(c.Hex)))
-            .Append(MenuEntry.Separator)
-            .Append(MenuEntry.Check("No color", current is null, () => set(null)))
-            .Append(MenuEntry.Do("Icon and more colors...", openPicker))
-            .ToArray());
-
     /// <summary>Only the switch that would change something: no "Turn all on" when everything is already on.</summary>
     static IEnumerable<MenuEntry> OnOff(IReadOnlyCollection<RecipeRow> rows, Action<bool> set)
     {
@@ -403,7 +393,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Do("Add recipe here...", () => AddRecipe(folder.Group, folder.Name), Glyphs.Add),
             MenuEntry.Separator,
             MenuEntry.Do("Rename...", () => RenameFolder(folder), Glyphs.Edit),
-            ColorMenu(folder.Color, c => SetFolderColor(folder, c), () => EditFolderLook(folder)),
+            MenuEntry.Look(folder.Image, folder.Color, () => EditFolderLook(folder)),
             MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
                 .Append(MenuEntry.Separator)
                 .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
@@ -413,13 +403,6 @@ public sealed partial class RecipesViewModel : PageViewModel
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Do("Delete folder", () => DeleteFolder(folder), Glyphs.Delete));
         return list;
-    }
-
-    void SetFolderColor(RecipeFolderRow folder, string? color)
-    {
-        EnsureFolder(folder.Group, folder.Name).Color = color;
-        TrySaveGroups();
-        Rebuild();
     }
 
     IEnumerable<RecipeRow> InFolder(string group, string folder) =>
@@ -490,6 +473,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         {
             MenuEntry.Do("Add recipe...", () => AddRecipe(row.Group), Glyphs.Add),
             MenuEntry.Do("Edit...", () => EditRecipe(row), Glyphs.Edit),
+            MenuEntry.Look(row.Image, row.Color, () => EditRecipeLook(row)),
             MenuEntry.Do("Duplicate", () => DuplicateRecipe(row), Glyphs.Copy),
             MenuEntry.Do("Delete...", () => DeleteRecipe(row), Glyphs.Delete),
             MenuEntry.Separator,
@@ -531,7 +515,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             var rows = _all.Where(r => string.Equals(r.Group, header.Key, StringComparison.OrdinalIgnoreCase)).ToList();
             list.Add(MenuEntry.Separator);
             list.Add(MenuEntry.Do("Rename...", () => RenameGroup(header.Key), Glyphs.Edit));
-            list.Add(ColorMenu(header.Color, c => SetGroupColor(header.Key, c), () => EditGroupLook(header.Key)));
+            list.Add(MenuEntry.Look(header.Image, header.Color, () => EditGroupLook(header.Key)));
             list.AddRange(OnOff(rows, on => SetGroupEnabled(header.Key, on)));
             list.Add(MenuEntry.Do("Export...", () => ExportRequested?.Invoke(rows.Select(r => r.Id).ToList()), Glyphs.Export));
             list.Add(MenuEntry.Separator);
@@ -726,13 +710,6 @@ public sealed partial class RecipesViewModel : PageViewModel
         LastResult = $"Deleted the category {name}. Its recipes are now under No category.";
     }, reload: true);
 
-    void SetGroupColor(string name, string? color)
-    {
-        EnsureGroup(name).Color = color;
-        TrySaveGroups();
-        Rebuild();
-    }
-
     void SetGroupEnabled(string name, bool enabled) => Act(() =>
     {
         foreach (var r in _all.Where(r => string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase) && r.Recipe.Enabled != enabled))
@@ -756,6 +733,17 @@ public sealed partial class RecipesViewModel : PageViewModel
         try { action(); }
         catch (Exception ex) { LastResult = ex.Message; }
         finally { if (reload) _s.Host.ReloadRecipes(); }
+    }
+
+    /// <summary>Icon and color for one recipe, from its right-click menu. No icon and no color are both fine.</summary>
+    internal void EditRecipeLook(RecipeRow row)
+    {
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Recipe.Icon, row.Recipe.Color, "", _s.Host.Icons, _s.Host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var (icon, color) = dialog.Result;
+        Change(row, r => (r.Icon, r.Color) = (icon, color));
+        LastResult = $"Changed the look of {row.Name}.";
     }
 
     internal void EditGroupLook(string name)
@@ -894,6 +882,21 @@ public sealed partial class RecipesViewModel : PageViewModel
 public sealed record IconChoice(string Id, string Name, IconImage Image)
 {
     public bool IsCustom => Image.Custom is not null;
+    /// <summary>The No icon cell: drawn as a slash so it does not look like an empty square.</summary>
+    public bool IsNoIcon => Image.IsNone;
+}
+
+/// <summary>One color in the picker: a named preset, or No color (Hex is empty). IsSelected rings the current one.</summary>
+public sealed class ColorChoice : ObservableObject
+{
+    bool _selected;
+    public ColorChoice(string name, string hex) { Name = name; Hex = hex; }
+    public string Name { get; }
+    public string Hex { get; }
+    public bool IsNone => Hex.Length == 0;
+    public bool IsSelected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(ShowCheck)); } }
+    /// <summary>A check on the picked color. No color shows its ring only, since it already has a slash.</summary>
+    public bool ShowCheck => _selected && !IsNone;
 }
 
 /// <summary>
@@ -913,6 +916,7 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     double _hue, _saturation = 70, _brightness = 100;
     string? _importMessage, _importError;
     IReadOnlyList<IconChoice> _iconChoices = Array.Empty<IconChoice>();
+    string _iconSearch = "";
 
     protected IconColorDialog(string icon, string? color, IconLibrary icons, IconifyClient iconify, IShellServices ui)
     {
@@ -929,10 +933,76 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
         ImportIcon = new AsyncCommand(ImportFromInputAsync, ex => _ui.Post(() => ImportError = ex.Message));
         BrowseIcon = new RelayCommand(BrowseForIcon);
         TogglePicker = new RelayCommand(() => ShowPicker = !ShowPicker);
+        Clear = new RelayCommand(() => { Icon = AllowNoIcon ? "" : FallbackIcon; Color = ""; IconSearch = ""; });
+        ColorChoices = new[] { new ColorChoice("No color", "") }.Concat(NamedColor.Presets.Select(c => new ColorChoice(c.Name, c.Hex))).ToList();
+        MarkColor();
     }
 
-    public IReadOnlyList<IconChoice> Icons { get => _iconChoices; private set => Set(ref _iconChoices, value); }
+    public IReadOnlyList<IconChoice> Icons
+    {
+        get => _iconChoices;
+        private set { if (Set(ref _iconChoices, value)) RaiseShown(); }
+    }
     public IReadOnlyList<NamedColor> Swatches => NamedColor.Presets;
+
+    /// <summary>No color first, then the named colors. The current one has IsSelected set.</summary>
+    public IReadOnlyList<ColorChoice> ColorChoices { get; }
+
+    /// <summary>Puts back no icon and no color (or the page's usual icon where an icon is needed).</summary>
+    public RelayCommand Clear { get; }
+
+    /// <summary>Filters the icon grid by name. Empty shows every icon.</summary>
+    public string IconSearch
+    {
+        get => _iconSearch;
+        set { if (Set(ref _iconSearch, value ?? "")) RaiseShown(); }
+    }
+
+    /// <summary>The icons that match the search, in library order. The no icon or default choice stays first while nothing is typed.</summary>
+    public IReadOnlyList<IconChoice> ShownIcons
+    {
+        get
+        {
+            var q = _iconSearch.Trim();
+            if (q.Length == 0) return _iconChoices;
+            return _iconChoices.Where(c => c.Id.Length > 0 && (c.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || c.Id.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+    }
+
+    public bool NoIconsMatch => ShownIcons.Count == 0;
+
+    void RaiseShown() { Raise(nameof(ShownIcons)); Raise(nameof(NoIconsMatch)); Raise(nameof(SelectedIcon)); }
+
+    /// <summary>The name drawn in the live preview at the top, like the row will look in its list.</summary>
+    public virtual string PreviewName => "";
+
+    /// <summary>False where something always needs an icon (rewards); Clear then puts back FallbackIcon.</summary>
+    protected virtual bool AllowNoIcon => true;
+
+    public bool HasColor => NormalizedColor() is { Length: > 0 };
+    /// <summary>Nothing picked at all: the preview shows a dashed outline where the tile would be.</summary>
+    public bool IsBare => !HasColor && IconImage.IsNone;
+    public bool HasIcon => !IconImage.IsNone;
+
+    /// <summary>Plain words for what is picked, under the preview: "Star icon, Blue", "No icon, no color".</summary>
+    public string LookSummary
+    {
+        get
+        {
+            var icon = Icon.Length == 0 ? (IconImage.IsNone ? "No icon" : "Usual icon")
+                : (Icons.FirstOrDefault(i => i.Id == Icon)?.Name ?? Icon) + " icon";
+            var hex = NormalizedColor();
+            var color = hex is null ? "color not valid yet" : hex.Length == 0 ? "no color"
+                : NamedColor.Presets.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))?.Name ?? hex;
+            return char.ToUpperInvariant(icon[0]) + icon[1..] + ", " + color;
+        }
+    }
+
+    void MarkColor()
+    {
+        var hex = NormalizedColor();
+        foreach (var c in ColorChoices) c.IsSelected = hex is not null && string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase);
+    }
     public RelayCommand PickColor { get; }
     public RelayCommand PickIcon { get; }
     public RelayCommand ToggleImport { get; }
@@ -944,21 +1014,27 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     public string Icon
     {
         get => _icon;
-        set { if (Set(ref _icon, value)) { Raise(nameof(IconImage)); Raise(nameof(SelectedIcon)); } }
+        set { if (Set(ref _icon, value ?? "")) { Raise(nameof(IconImage)); Raise(nameof(SelectedIcon)); Raise(nameof(HasIcon)); Raise(nameof(IsBare)); Raise(nameof(LookSummary)); } }
     }
 
     public IconChoice? SelectedIcon
     {
-        get => Icons.FirstOrDefault(i => i.Id == _icon);
+        get => ShownIcons.FirstOrDefault(i => i.Id == _icon);
         set { if (value is not null) Icon = value.Id; }
     }
 
-    public virtual IconImage IconImage => IconImage.Resolve(_icon, _icons);
+    public virtual IconImage IconImage => _icon.Length == 0 && AllowNoIcon ? IconImage.None : IconImage.Resolve(_icon, _icons);
 
     public string Color
     {
         get => _color;
-        set { if (Set(ref _color, value) && !_fromHsv) SyncHsv(); }
+        set
+        {
+            if (!Set(ref _color, value ?? "")) return;
+            if (!_fromHsv) SyncHsv();
+            MarkColor();
+            Raise(nameof(HasColor)); Raise(nameof(IsBare)); Raise(nameof(LookSummary));
+        }
     }
 
     /// <summary>The color as #RRGGBB in capitals, "" for none, or null when it is not a color.</summary>
@@ -1102,10 +1178,10 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     }
 
     /// <summary>Choices listed before the built-in icons, like "the default folder icon".</summary>
-    protected virtual IEnumerable<IconChoice> ExtraChoices() => Array.Empty<IconChoice>();
+    protected virtual IEnumerable<IconChoice> ExtraChoices() => AllowNoIcon ? new[] { new IconChoice("", "No icon", IconImage.None) } : Array.Empty<IconChoice>();
 
     /// <summary>The icon to fall back to when an imported one is deleted.</summary>
-    protected virtual string FallbackIcon => "bolt";
+    protected virtual string FallbackIcon => AllowNoIcon ? "" : "bolt";
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is IconChoice { IsCustom: true } c
         ? new[]
@@ -1135,7 +1211,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
 
     public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
         IconLibrary icons, IconifyClient iconify, IShellServices ui)
-        : base(RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "bolt",
+        : base(RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "",
                recipe.Color, icons, iconify, ui)
     {
         _recipe = recipe;
@@ -1165,11 +1241,12 @@ public sealed class RecipeEditorDialog : IconColorDialog
     }
 
     public override string Title => "Edit recipe";
-    public override double Width => 560;
+    public override double Width => 580;
 
     public IReadOnlyList<string> Groups { get; }
     public IReadOnlyList<string> Queues { get; }
-    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(PreviewName)); } }
+    public override string PreviewName => _name.Trim().Length == 0 ? "New recipe" : _name.Trim();
     public string Group { get => _group; set => Set(ref _group, value); }
     public string Queue { get => _queue; set => Set(ref _queue, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
@@ -1245,7 +1322,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _recipe.Name = Name.Trim();
         _recipe.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
         _recipe.Queue = queue;
-        _recipe.Icon = Icon;
+        _recipe.Icon = Icon.Length == 0 ? null : Icon;
         _recipe.Color = color.Length == 0 ? null : color;
         _recipe.Enabled = Enabled;
         _recipe.LogSkips = LogSkips;
@@ -1304,12 +1381,16 @@ public sealed class LookDialog : IconColorDialog
     }
 
     public override string Title { get; }
-    public override double Width => 520;
+    public override double Width => 580;
     public string Name { get; }
 
-    public override IconImage IconImage => Icon.Length == 0 ? new IconImage("", _defaultGlyph, null) : base.IconImage;
+    public override IconImage IconImage => Icon.Length == 0 ? Default : base.IconImage;
+    public override string PreviewName => Name;
 
-    protected override IEnumerable<IconChoice> ExtraChoices() => new[] { new IconChoice("", "Default", new IconImage("", _defaultGlyph, null)) };
+    /// <summary>What no icon looks like here: nothing for recipes and commands, the folder or tag glyph for folders and categories.</summary>
+    IconImage Default => _defaultGlyph.Length == 0 ? IconImage.None : new IconImage("", _defaultGlyph, null);
+
+    protected override IEnumerable<IconChoice> ExtraChoices() => new[] { new IconChoice("", _defaultGlyph.Length == 0 ? "No icon" : "Default", Default) };
     protected override string FallbackIcon => "";
 
     /// <summary>What was picked. Icon is null for the default; Color is null for the usual color.</summary>

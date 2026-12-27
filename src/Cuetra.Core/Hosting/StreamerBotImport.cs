@@ -139,7 +139,6 @@ public static class StreamerBotImport
                     Random = Bool(a, "randomAction"),
                     Concurrent = Bool(a, "concurrent"),
                     ExcludeFromHistory = Bool(a, "excludeFromHistory"),
-                    Icon = "bolt",
                 };
                 a.Remove("__cuetraId");
 

@@ -23,6 +23,13 @@ public static class Tile
     public static readonly DependencyProperty EmptyProperty = DependencyProperty.RegisterAttached(
         "Empty", typeof(string), typeof(Tile), new PropertyMetadata("RowHoverBrush", (o, _) => Apply(o)));
 
+    /// <summary>True when the row has no icon: with no color either, the tile draws nothing at all.</summary>
+    public static readonly DependencyProperty BareProperty = DependencyProperty.RegisterAttached(
+        "Bare", typeof(bool), typeof(Tile), new PropertyMetadata(false, (o, _) => Apply(o)));
+
+    public static bool GetBare(DependencyObject o) => (bool)o.GetValue(BareProperty);
+    public static void SetBare(DependencyObject o, bool value) => o.SetValue(BareProperty, value);
+
     public static string? GetColor(DependencyObject o) => (string?)o.GetValue(ColorProperty);
     public static void SetColor(DependencyObject o, string? value) => o.SetValue(ColorProperty, value);
     public static string GetEmpty(DependencyObject o) => (string)o.GetValue(EmptyProperty);
@@ -60,6 +67,11 @@ public static class Tile
         {
             SetFill(e, Brush(c.Fill));
             e.SetValue(TextElement.ForegroundProperty, Brush(c.Icon));
+        }
+        else if (GetBare(e))
+        {
+            SetFill(e, Brushes.Transparent);
+            e.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         }
         else
         {

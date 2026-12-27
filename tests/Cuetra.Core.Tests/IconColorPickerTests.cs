@@ -1,0 +1,154 @@
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Voice;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>
+/// The one Icon and color picker, and the rule that new recipes, commands, voices and sounds start
+/// with no icon and no color: the look is left to the streamer.
+/// </summary>
+public class IconColorPickerTests
+{
+    [Fact]
+    public async Task New_and_starter_recipes_commands_voices_and_sounds_have_no_icon_or_color()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            // Starter recipes, and the commands on them.
+            var all = session.Host.Store.LoadAll().Recipes;
+            Assert.NotEmpty(all);
+            Assert.All(all, r => Assert.Equal((null, null), (r.Icon, r.Color)));
+            Assert.All(all.SelectMany(r => r.Triggers), t => Assert.Equal((null, null), (t.Icon, t.Color)));
+            Assert.All(VoiceRecipes.All, r => Assert.Equal((null, null), (r.Make().Icon, r.Make().Color)));
+
+            // A recipe made from New recipe, and how its row and its commands' rows look.
+            var made = session.Host.Store.Create("Shout out");
+            Assert.Equal((null, null), (made.Icon, made.Color));
+            session.Host.ReloadRecipes();
+            var row = shell.Recipes.Rows.OfType<RecipeRow>().Single(r => r.Id == made.Id);
+            Assert.True(row.Image.IsNone);
+            var commands = (CommandsViewModel)shell.Find("Commands").Page!;
+            Assert.All(commands.Items, c => Assert.True(c.Image.IsNone));
+
+            // Voices and sounds.
+            Assert.Equal((null, null), (new VoiceAlias().Icon, new VoiceAlias().Color));
+            Assert.Equal((null, null), (new VoiceSound().Icon, new VoiceSound().Color));
+            var voice = new VoiceAlias { Name = "Robot", EngineVoice = "Microsoft David Desktop" };
+            Assert.Null(session.Host.Voices.Problem(voice));
+            voice.Color = "orange";
+            Assert.NotNull(session.Host.Voices.Problem(voice));
+        }
+    }
+
+    [Fact]
+    public async Task Existing_saved_looks_stay_as_they_are()
+    {
+        var (session, _, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var r = session.Host.Store.LoadAll().Recipes.First();
+            (r.Icon, r.Color) = ("star", "#3BA7FF");
+            session.Host.Store.Save(r);
+            var again = session.Host.Store.LoadAll().Recipes.Single(x => x.Id == r.Id);
+            Assert.Equal(("star", "#3BA7FF"), (again.Icon, again.Color));
+        }
+    }
+
+    [Fact]
+    public async Task The_picker_searches_icons_rings_the_picked_color_and_clears_both()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var look = new LookDialog("Icon and color: Hydrate", "Hydrate", "heart", "#FF5FA2", "", session.Host.Icons, session.Host.Iconify, ui);
+            Assert.Equal("Hydrate", look.PreviewName);
+            Assert.Equal("heart", look.SelectedIcon!.Id);
+            Assert.True(look.ColorChoices.Single(c => c.Name == "Pink").IsSelected);
+            Assert.Equal("Heart icon, Pink", look.LookSummary);
+
+            // No icon is the first choice while nothing is typed.
+            Assert.Equal(("", "No icon"), (look.ShownIcons[0].Id, look.ShownIcons[0].Name));
+
+            // Search narrows the grid, and says so when nothing matches.
+            look.IconSearch = "tro";
+            Assert.Contains(look.ShownIcons, i => i.Id == "trophy");
+            Assert.All(look.ShownIcons, i => Assert.Contains("tro", i.Name, StringComparison.OrdinalIgnoreCase));
+            Assert.False(look.NoIconsMatch);
+            look.IconSearch = "nothing-is-called-this";
+            Assert.True(look.NoIconsMatch);
+            look.IconSearch = "";
+
+            // Picking a preset rings it and only it.
+            look.PickColor.Execute("#3BA7FF");
+            Assert.Equal(new[] { "Blue" }, look.ColorChoices.Where(c => c.IsSelected).Select(c => c.Name));
+            Assert.True(look.ColorChoices.Single(c => c.Name == "Blue").ShowCheck);
+            look.PickIcon.Execute("trophy");
+            Assert.Equal(("trophy", "#3BA7FF"), (look.Icon, look.Color));
+
+            // Clear: no icon, no color, and No color is the ringed one.
+            look.Clear.Execute(null);
+            Assert.True(look.IconImage.IsNone);
+            Assert.False(look.HasColor);
+            Assert.True(look.ColorChoices.Single(c => c.IsNone).IsSelected);
+            Assert.False(look.ColorChoices.Single(c => c.IsNone).ShowCheck);
+            Assert.Equal("No icon, no color", look.LookSummary);
+            look.Ok.Execute(null);
+            Assert.True(look.Accepted);
+            Assert.Equal((null, null), look.Result);
+        }
+    }
+
+    [Fact]
+    public async Task A_recipe_gets_and_loses_its_icon_and_color_from_its_one_menu_line()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            RecipeRow Row() => page.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate");
+
+            var menu = Row().BuildMenu();
+            Assert.Null(menu.Find("Color"));
+            var line = menu.Find("Icon and color...")!;
+            Assert.True(line.IsLook);
+            Assert.True(line.LookIcon!.IsNone);
+            Assert.Null(line.LookColor);
+
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PickIcon.Execute("heart"); l.PickColor.Execute("#2EC4C4"); dlg.Ok.Execute(null); });
+            line.Command!.Execute(null);
+            Assert.Equal(("heart", "#2EC4C4"), (session.Host.Runtime.Find("hydrate")!.Icon, session.Host.Runtime.Find("hydrate")!.Color));
+            line = Row().BuildMenu().Find("Icon and color...")!;
+            Assert.Equal(("heart", "#2EC4C4"), (line.LookIcon!.Id, line.LookColor));
+
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.Clear.Execute(null); dlg.Ok.Execute(null); });
+            line.Command!.Execute(null);
+            var saved = session.Host.Store.LoadAll().Recipes.Single(r => r.Id == "hydrate");
+            Assert.Equal((null, null), (saved.Icon, saved.Color));
+            Assert.True(Row().Image.IsNone);
+        }
+    }
+
+    [Fact]
+    public async Task A_category_keeps_its_usual_tag_after_clear_and_a_reward_keeps_an_icon()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            // Categories and folders fall back to their own glyph, called Default in the picker.
+            var look = new LookDialog("Icon and color: Points", "Points", "coin", null, Glyphs.Category, session.Host.Icons, session.Host.Iconify, ui);
+            look.Clear.Execute(null);
+            Assert.Equal(Glyphs.Category, look.IconImage.Glyph);
+            Assert.Equal("Default", look.ShownIcons[0].Name);
+            Assert.Equal("Usual icon, no color", look.LookSummary);
+
+            // A reward on Twitch always has an icon: Clear puts the star back, and there is no No icon choice.
+            var reward = new RewardEditorDialog(session.Host, null, ui);
+            reward.PickIcon.Execute("heart");
+            reward.Clear.Execute(null);
+            Assert.Equal("star", reward.Icon);
+            Assert.DoesNotContain(reward.ShownIcons, i => i.Id.Length == 0);
+        }
+    }
+}

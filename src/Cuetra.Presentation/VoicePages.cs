@@ -48,7 +48,7 @@ public sealed class SpeechRow : ObservableObject
         VoiceName = m.Parts.Count == 0 ? "-" : m.Voices;
         Viewer = !string.IsNullOrEmpty(m.Who) ? m.Who : m.Origin ?? "";
         Time = m.Created.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
-        Parts = m.Parts.Select(p => new SpeechPartRow(p.Voice.Name, p.Voice.Color, p.Text, "Why this voice: " + p.Why)).ToList();
+        Parts = m.Parts.Select(p => new SpeechPartRow(p.Voice.Name, p.Voice.Color ?? VoicePageBase.NoColor, p.Text, "Why this voice: " + p.Why)).ToList();
     }
 
     public SpeechMessage Message { get; }
@@ -79,6 +79,9 @@ public abstract class VoicePageBase : PageViewModel
     protected readonly IShellServices _ui;
 
     protected VoicePageBase(ShowHost host, IShellServices ui) { _host = host; _ui = ui; }
+
+    /// <summary>The neutral gray for a voice or sound with no color of its own, on chips and the player.</summary>
+    public const string NoColor = "#5A5A63";
 
     protected SpeechQueue Queue => _host.Speech;
     protected VoiceStore Store => _host.Voices;
@@ -244,8 +247,8 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     {
         var keep = _voice?.Key;
         VoiceChoices = Choices(withWindows: true);
-        Tags = Store.All.Where(v => v.Enabled).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Select(v => new TagChip("[" + v.Name + "]", v.Color, false))
-            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color, true))).ToList();
+        Tags = Store.All.Where(v => v.Enabled).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Select(v => new TagChip("[" + v.Name + "]", v.Color ?? NoColor, false))
+            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color ?? NoColor, true))).ToList();
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));
     }
@@ -408,7 +411,7 @@ public sealed class VoiceRow : ObservableObject
     public VoiceAlias Voice { get; }
     public string Name => Voice.Name;
     public string Tag => "[" + Voice.Name + "]";
-    public string Color => Voice.Color;
+    public string? Color => Voice.Color;
     public IconImage Image { get; }
     public string EngineName { get; }
     public string Service { get; }
@@ -480,11 +483,23 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not VoiceRow r ? null : new[]
     {
         MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
+        MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
         MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
         MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
         MenuEntry.Separator,
         MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
     };
+
+    /// <summary>Icon and color for one voice, from its right-click menu.</summary>
+    internal void EditLook(VoiceRow row)
+    {
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Voice.Icon, row.Voice.Color, "", _host.Icons, _host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var v = row.Voice.Copy();
+        (v.Icon, v.Color) = dialog.Result;
+        Try(() => Store.Save(v));
+    }
 
     internal void SetEnabled(VoiceRow row, bool on)
     {
@@ -527,7 +542,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus
                 ?? (v.Engine == VoiceAlias.WindowsEngineId && known.Count > 0 ? WindowsName(v.EngineVoice) + " (not installed)" : ShortId(v.EngineVoice));
             var title = engine is null ? v.Engine : engine.Id == VoiceAlias.WindowsEngineId ? "Windows" : engine.Title;
             var pitch = engine is not VoiceService s || s.HasPitch;
-            _all.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
+            _all.Add(new VoiceRow(this, v, IconImage.ResolveOrNone(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
         }
         Services = new[] { AllServices }.Concat(_all.Select(r => r.Service).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToList();
         if (!Services.Contains(_service)) _service = AllServices;
@@ -570,7 +585,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
     string? _note;
 
     public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IShellServices ui)
-        : base(voice?.Icon ?? "chat", voice?.Color ?? "#3FA36B", host.Icons, host.Iconify, ui)
+        : base(voice?.Icon ?? "", voice?.Color, host.Icons, host.Iconify, ui)
     {
         _host = host;
         _isNew = voice is null;
@@ -607,7 +622,8 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     public VoiceAlias? Saved { get; private set; }
 
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(TagExample)); Raise(nameof(PreviewName)); } } }
+    public override string PreviewName => _name.Trim().Length == 0 ? "New voice" : _name.Trim();
     public string TagExample => $"Chat types [{(_name.Trim().Length > 0 ? _name.Trim() : "Name")}] before the words to use it.";
     public IReadOnlyList<EngineChoice> Engines { get; }
     public bool HasServices => Engines.Count > 1;
@@ -669,7 +685,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     static string Signed(double v) => v > 0 ? "+" + v.ToString("0", CultureInfo.CurrentCulture) : v.ToString("0", CultureInfo.CurrentCulture);
 
-    VoiceAlias Build(string color)
+    VoiceAlias Build(string? color)
     {
         var v = _original.Copy();
         v.Name = Name.Trim();
@@ -680,8 +696,8 @@ public sealed class VoiceEditorDialog : IconColorDialog
         v.Volume = (int)_volume;
         v.Enabled = Enabled;
         v.Output = Output == SameAsOutput ? null : Output;
-        v.Icon = Icon;
-        v.Color = color;
+        v.Icon = Icon.Length == 0 ? null : Icon;
+        v.Color = string.IsNullOrEmpty(color) ? null : color;
         return v;
     }
 
@@ -689,7 +705,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
     {
         _preview?.Cancel();
         _preview = new CancellationTokenSource();
-        var v = Build(NormalizedColor() is { Length: > 0 } c ? c : "#3FA36B");
+        var v = Build(NormalizedColor());
         if (v.Name.Length == 0) v.Name = "this voice";
         _ui.Post(() => Note = null);
         await _host.Speech.PreviewAsync(v, $"Hi, I am {v.Name}.", _preview.Token).ConfigureAwait(false);
@@ -697,7 +713,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     protected override bool TryAccept()
     {
-        if (NormalizedColor() is not { Length: > 0 } color) { Error = "Pick a color, or type one like #3FA36B."; return false; }
+        if (NormalizedColor() is not { } color) { Error = "The color must look like #3FA36B, or be empty for no color."; return false; }
         var v = Build(color);
         if (_host.Voices.Problem(v) is { } problem) { Error = problem; return false; }
         try { Saved = _host.Voices.Save(v); return true; }
@@ -1074,11 +1090,12 @@ public sealed class SoundRow : ObservableObject
 {
     readonly VoiceSoundsPage _page;
     bool _enabled;
-    internal SoundRow(VoiceSoundsPage page, VoiceSound s) { _page = page; Sound = s; _enabled = s.Enabled; }
+    internal SoundRow(VoiceSoundsPage page, VoiceSound s, IconImage image) { _page = page; Sound = s; _enabled = s.Enabled; Image = image; }
+    public IconImage Image { get; }
     public VoiceSound Sound { get; }
     public string Name => Sound.Name;
     public string Tag => "[" + Sound.Name + "]";
-    public string Color => Sound.Color;
+    public string? Color => Sound.Color;
     public string FilesText => Sound.Mode == SoundMode.Pause ? $"A {Sound.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture)} second pause"
         : Sound.Files.Count(f => f.Enabled) switch
         {
@@ -1143,10 +1160,22 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SoundRow r ? null : new[]
     {
         MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
+        MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
         MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
         MenuEntry.Separator,
         MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
     };
+
+    /// <summary>Icon and color for one sound, from its right-click menu.</summary>
+    internal void EditLook(SoundRow row)
+    {
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Sound.Icon, row.Sound.Color, "", _host.Icons, _host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var s = row.Sound.Copy();
+        (s.Icon, s.Color) = dialog.Result;
+        Try(() => Store.SaveSound(s));
+    }
 
     internal void SetEnabled(SoundRow row, bool on)
     {
@@ -1181,7 +1210,7 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     {
         var keep = _selected?.Sound.Id;
         Rows.Clear();
-        foreach (var s in Store.Sounds.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)) Rows.Add(new SoundRow(this, s));
+        foreach (var s in Store.Sounds.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)) Rows.Add(new SoundRow(this, s, IconImage.ResolveOrNone(s.Icon, _host.Icons)));
         Selected = Rows.FirstOrDefault(r => r.Sound.Id == keep);
         Raise(nameof(HasNone));
     }

@@ -1317,6 +1317,37 @@
         </Setter>
     </Style>
 
+    <!-- A color in the Icon and color picker: a big dot, a ring around the picked one (its ColorChoice.IsSelected). -->
+    <Style x:Key="ColorDot" TargetType="Button">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Margin" Value="0,0,4,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Ring" CornerRadius="17" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" Padding="3">
+                        <Border x:Name="Dot" Background="{TemplateBinding Background}" CornerRadius="12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Icon picker cells (Edit recipe) -->
     <Style x:Key="IconGrid" TargetType="ListBox">
         <Setter Property="Background" Value="{DynamicResource InputBrush}" />

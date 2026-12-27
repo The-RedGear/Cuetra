@@ -60,9 +60,7 @@ public static class StarterContent
         {
             Id = "hello",
             Name = "Say hello",
-            Icon = "wave",
             Group = "Chat commands",
-            Color = "#FF7A59",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!hello", Aliases = new() { "!hi" } } },
             Cooldown = new Cooldown { UserSeconds = 30 },
             Steps = { Step("chat.send", ("text", "Hi %user%, welcome in!"), ("reply", "true")) },
@@ -72,7 +70,6 @@ public static class StarterContent
         {
             Id = "earn-for-chatting",
             Name = "Earn Cog Coins for chatting",
-            Icon = "coin",
             Group = "Points",
             LogSkips = false,
             Triggers = { new Trigger { Kind = TriggerKind.Event, Type = "chat.message" } },
@@ -84,7 +81,6 @@ public static class StarterContent
         {
             Id = "coins",
             Name = "Check Cog Coins",
-            Icon = "shop",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!coins" } },
             Cooldown = new Cooldown { UserSeconds = 10 },
@@ -99,7 +95,6 @@ public static class StarterContent
         {
             Id = "top",
             Name = "Cog Coins leaderboard",
-            Icon = "trophy",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!top" } },
             Cooldown = new Cooldown { GlobalSeconds = 30 },
@@ -114,7 +109,6 @@ public static class StarterContent
         {
             Id = "hydrate",
             Name = "Buy a hydrate reminder",
-            Icon = "heart",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!hydrate" } },
             Cooldown = new Cooldown { GlobalSeconds = 120 },
@@ -135,7 +129,6 @@ public static class StarterContent
         {
             Id = "brb",
             Name = "Start the BRB countdown",
-            Icon = "timer",
             Group = "Timers",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!brb", Roles = new() { "moderator" } } },
             Steps =
@@ -150,7 +143,6 @@ public static class StarterContent
         {
             Id = "brb-over",
             Name = "BRB countdown finished",
-            Icon = "clock",
             Group = "Timers",
             Triggers = { new Trigger { Kind = TriggerKind.Timer, Timer = "brb" } },
             Steps = { Step("chat.send", ("text", "And we're back!")) },
@@ -160,9 +152,7 @@ public static class StarterContent
         {
             Id = "quote",
             Name = "Show a quote",
-            Icon = "chat",
             Group = "Chat commands",
-            Color = "#FF7A59",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!quote" } },
             Cooldown = new Cooldown { GlobalSeconds = 10 },
             Steps =
@@ -191,9 +181,7 @@ public static class StarterContent
         {
             Id = "addquote",
             Name = "Add a quote",
-            Icon = "chat",
             Group = "Chat commands",
-            Color = "#FF7A59",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!addquote", Roles = new() { "moderator" } } },
             Steps =
             {
@@ -215,7 +203,6 @@ public static class StarterContent
         {
             Id = "raid-thanks",
             Name = "Thank raiders",
-            Icon = "users",
             Group = "Alerts",
             Queue = "alerts",
             Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid", IgnoreBots = false } },

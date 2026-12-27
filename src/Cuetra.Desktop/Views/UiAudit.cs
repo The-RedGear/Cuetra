@@ -434,6 +434,61 @@ static class UiAudit
     }
 
     /// <summary>
+    /// The Icon and color picker and the right-click line that opens it, in both themes: a recipe with
+    /// no look, one with an icon and color, an icon search, and a category. Nothing is saved.
+    /// </summary>
+    public static async Task LooksAsync(ShellViewModel shell, AppSession session, IShellServices ui, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var host = session.Host;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            var theme = dark ? "dark" : "light";
+            var cases = new (string Name, Func<LookDialog> Make)[]
+            {
+                ("Picker no look", () => new LookDialog("Icon and color: Hydrate", "Hydrate", null, null, "", host.Icons, host.Iconify, ui)),
+                ("Picker star blue", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "star", "#3BA7FF", "", host.Icons, host.Iconify, ui)),
+                ("Picker search", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "trophy", "#F2C14E", "", host.Icons, host.Iconify, ui) { IconSearch = "tro" }),
+                ("Picker category", () => new LookDialog("Icon and color: Points", "Points", null, "#4CC38A", Glyphs.Category, host.Icons, host.Iconify, ui)),
+            };
+            foreach (var (name, make) in cases)
+            {
+                var w = new DialogWindow(make()) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                w.Show();
+                await Settle();
+                foreach (var f in Check(w, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(w, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                w.Close();
+            }
+            // The right-click menu of a recipe with no look, and of one with a look.
+            foreach (var (name, icon, color) in new[] { ("Menu no look", (string?)null, (string?)null), ("Menu star blue", "star", "#3BA7FF") })
+            {
+                var recipe = shell.Recipes.Items.First();
+                var (oldIcon, oldColor) = (recipe.Recipe.Icon, recipe.Recipe.Color);
+                (recipe.Recipe.Icon, recipe.Recipe.Color) = (icon, color);
+                var anchor = new Window { Width = 360, Height = 520, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                anchor.SetResourceReference(Window.BackgroundProperty, "ContentBrush");
+                anchor.Show();
+                var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative, HorizontalOffset = 20, VerticalOffset = 20 };
+                RowMenu.FillMenu(menu, recipe.BuildMenu());
+                menu.IsOpen = true;
+                await Settle();
+                await Task.Delay(300);
+                SaveElement(menu, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                menu.IsOpen = false;
+                anchor.Close();
+                (recipe.Recipe.Icon, recipe.Recipe.Color) = (oldIcon, oldColor);
+            }
+        }
+        report.Insert(0, $"Cuetra Icon and color audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
     /// The top bar's Connections menu, open, with sample statuses (nothing connects), in both themes:
     /// checked like a page and saved as pictures of the top bar and of the menu.
     /// </summary>

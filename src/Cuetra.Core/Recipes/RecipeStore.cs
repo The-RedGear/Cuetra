@@ -251,7 +251,6 @@ public sealed partial class RecipeStore
             Name = name.Trim(),
             Enabled = false,
             Group = string.IsNullOrWhiteSpace(group) ? null : group.Trim(),
-            Icon = "bolt",
             Steps = { new Step { Kind = "log", Args = { ["message"] = $"{name.Trim()} ran for %user%." } } },
         };
         Save(recipe);
