@@ -51,6 +51,10 @@ internal static class TriggerMatcher
                 if ((trigger.Type.StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(trigger.Type, Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase))
                     && trigger.EventName is { Length: > 0 } watcher && watcher.Trim() != "*"
                     && !string.Equals(watcher.Trim(), ev.Data.GetValueOrDefault(Tools.FileWatchService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Process Started and Stopped can pick one program on the list: obs64, obs64.exe or OBS64 all match.
+                if (trigger.Type.StartsWith("processes.", StringComparison.OrdinalIgnoreCase)
+                    && trigger.EventName is { Length: > 0 } program && program.Trim() != "*"
+                    && Tools.ProcessWatchService.Key(program) != Tools.ProcessWatchService.Key(ev.Data.GetValueOrDefault("executable")?.ToString() ?? "")) return Result.No;
                 // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
                 if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)

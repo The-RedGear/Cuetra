@@ -16,7 +16,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
 | Sub-actions (steps) | 421 | 182 | 5 | 234 |
-| Triggers that fire from the real platform | 439 | 158 | | 281 (simulate only) |
+| Triggers that fire from the real platform | 439 | 160 | | 279 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 0 | 2 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format; local HTTP server for browser alerts, overlay pages and webhooks) | 1 (UDP) |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -246,13 +246,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 19 | 33 |
+| Cuetra (core) | 21 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **158** | **439** |
+| **All** | **160** | **439** |
 
 ## Features and settings
 
@@ -276,7 +276,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
 | First Words | Auto reset, reset step | Yes (service page). No: auto reset after hours, step |
 | Pronouns | Lookup and variables | No |
-| File watchers, file tails, process watcher | Triggers on file and process changes | Part: Recipes > Watchers has file and folder watchers (Changed, Created, Deleted, Renamed, filter, subfolders, read the file, read as JSON, only values that changed) and file tails, all five triggers live (FileWatcherTests). No: process watcher |
+| File watchers, file tails, process watcher | Triggers on file and process changes | Part: Recipes > Watchers has file and folder watchers (Changed, Created, Deleted, Renamed, filter, subfolders, read the file, read as JSON, only values that changed) and file tails, all five triggers live (FileWatcherTests). Its Programs section is the process watcher: Process Started and Process Stopped live with Streamer.bot's variables, Start, Stop and start when Cuetra opens (ProcessWatcherTests). Missing: Streamer.bot imports fire for any watcher, and Set File Tail State is not mapped on import |
 | Speech to text | Whisper, push to talk | No |
 | Chat window | Multi-platform tabs, send to selected or all, slash commands, emotes, quick actions, highlights, OBS dock, overlay mode, custom CSS | Part (Twitch, YouTube and Kick in one window with All and per-platform tabs; Send to chips with As bot, Ctrl+Enter sends to every chat; slash commands that run on every chosen platform, like /title on all three, with a list as you type / or !; badge pictures from Twitch and drawn badges for YouTube and Kick; Twitch and Kick emotes, BTTV, FFZ and 7TV each with its own switch; quick actions on the chat bar, a viewer, a message or an event, as icons; first chat and mention highlights; subs, raids, cheers, follows and Super Chats in the feed; an Events tab like the Event Feed; chat pauses when you scroll up and counts the new messages until you jump back; hover and right-click moderation; tabs along the top with the cog opening settings and their side menu, like Streamer.bot; only connected platforms get a tab; quick actions made in Chat settings by picking a recipe (or New recipe), with title, icon, color and platform; quick actions on your own messages too; your badges and emotes on your own messages; animated GIF emotes with an Animate emotes switch; emotes drawn inside the message box as you type; Send to as platform logos inside the message box; an emote panel with search, sources, Used lately and channel emotes; typing :name lists matching emotes, your channel's first, and :name: becomes the emote; Twitch's own badge pictures even before sign-in; newest at the top or at the bottom; a Player switch under the box; Chat settings inside the window behind the gear; the whole chat window as an OBS dock (Custom Browser Docks) with its quick actions, moderation, emotes in the box, history and settings, behind a key you can replace; chat history kept across restarts, the last 2000 lines, until /clear). A Chat settings page: highlights per message type with their own colors (first chat, mention, keywords, returning, reply, cheer, reward, mod, VIP, sub), events per kind and one by one per platform (in chat, in the Events tab, or both), Quick actions by place with New button, a Chat overlay for OBS (a /chat browser source with lines on screen, fade out, text size, box, platform dot, badges and events, and a live preview), text size, spacing, time stamps, name colors, deleted messages, emote size, hide bots or commands. No: animated WebP emotes (they show their first frame), a viewer card, overlay mode, custom CSS |
 | Decks | Web-based button deck | No |
