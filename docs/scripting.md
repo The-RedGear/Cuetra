@@ -189,6 +189,11 @@ Differences to know about:
 - Each run is its own process, so `Init()` runs before every run, not once, and `static` fields start fresh each time. Keep anything that must last in a global variable.
 - Streamer.bot runs on .NET Framework and Cuetra on .NET 8. Most code is the same; WPF windows (`System.Windows`) and a few old .NET Framework parts are not available.
 - A test run (Test, or Simulate) changes no global variables and sends nothing. The script still sees what it set, so it behaves as it would live.
+- Save result as (on Run C#) works like Streamer.bot's Save Result to Variable: the true or false Execute gives back goes in that variable, and false no longer stops the recipe.
+
+### Run C# method
+
+Like Streamer.bot's Execute C# Method: give a Run C# step a Name, then a Run C# method step anywhere (this recipe or another) runs one of that script's methods by name, like `SpinWheel`, with its own recipe's variables. The method takes nothing and gives back `bool` (false stops the recipe, unless Save result as is set) or nothing (counts as true). `Init()` and `Dispose()` run around it as they do for `Execute()`. A name that is not there, or a method that is missing or takes parameters, fails with a message saying so.
 
 ## For contributors: the contract
 

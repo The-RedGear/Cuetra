@@ -118,6 +118,7 @@ internal sealed class CSharpStep(Func<string?>? find = null) : ScriptStep
                 "args holds the variables: args.Get<int>(\"viewers\"), args[\"total\"] = 5. cuetra.Say(\"hi\") sends chat, cuetra.Step(\"twitch.marker\") runs any step, cuetra.Stop() ends the recipe."),
             new("timeout", "Stop after (seconds)", ArgKind.Number, Default: "10", Help: "The code is stopped if it runs longer. Up to 600. The first run of new code takes about 2 seconds to compile."),
             new("references", "References", ArgKind.LongText, Help: "Your own DLLs the code uses, one full path per line. Newtonsoft.Json is always there."),
+            new("result", "Save result as", ArgKind.Text, Help: "For a class CPHInline: a variable name, like ok. What Execute gives back (true or false) goes in it, and false no longer stops the recipe. Empty: false stops the recipe, like Streamer.bot."),
         });
 
     readonly Func<string?> _find = find ?? CSharpWorker.Find;
@@ -138,5 +139,67 @@ internal sealed class CSharpStep(Func<string?>? find = null) : ScriptStep
     {
         job["cache"] = CSharpWorker.CacheFolder;
         job["references"] = new JsonArray(CSharpWorker.ReferencesOf(step.Arg("references")).Select(r => (JsonNode)JsonValue.Create(r)!).ToArray());
+        if (step.Arg("method") is { Length: > 0 } method) job["method"] = method;
+        if (step.Arg("result") is { Length: > 0 } result) job["resultVar"] = result;
+    }
+}
+
+/// <summary>
+/// Run C# method: runs one method of a class CPHInline script kept in a Run C# step (this
+/// recipe's or another's), found by the step's Name, like Streamer.bot's Execute C# Method. The
+/// code runs with this recipe's variables, the same way Run C# does.
+/// </summary>
+internal sealed class CSharpMethodStep(CSharpStep run) : IStepHandler
+{
+    public const string KindName = "code.csharp-method";
+
+    public static readonly StepInfo Info = new(KindName, "Code", "Run C# method",
+        "Runs one method of a class CPHInline script in a Run C# step, picked by that step's Name, so recipes can share code. The method takes nothing and gives back true or false (or nothing, which counts as true).", new ArgSpec[]
+        {
+            new("code", "Run C# step", ArgKind.Text, true, "The Name of a Run C# step, like Wheel spin."),
+            new("recipe", "In recipe", ArgKind.Recipe, Help: "The recipe that has that step. Empty: this recipe first, then every other recipe."),
+            new("method", "Method", ArgKind.Text, true, "Like Execute or SpinWheel, without the brackets.", Default: "Execute"),
+            new("result", "Save result as", ArgKind.Text, Help: "A variable name. The method's true or false goes in it, and false no longer stops the recipe."),
+        });
+
+    public string Kind => KindName;
+    public string Summary => Info.Description;
+
+    public IEnumerable<string> Validate(Step step) => Info.Args.Where(a => a.Required && string.IsNullOrWhiteSpace(step.Arg(a.Name)))
+        .Select(a => $"{Info.Title}: fill in {a.Label}.");
+
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        if (Validate(step).FirstOrDefault() is { } problem) throw new StepException(problem);
+        var name = ctx.RequireArg(step, "code").Trim();
+        var where = ctx.OptionalArg(step, "recipe")?.Trim() is { Length: > 0 } w ? w : null;
+        IEnumerable<Recipe> recipes;
+        if (where is null) recipes = new[] { ctx.Recipe }.Concat(ctx.Runtime.Recipes.Where(r => r.Id != ctx.Recipe.Id).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase));
+        else
+        {
+            var one = ctx.Runtime.Recipes.FirstOrDefault(r => r.Id == where)
+                ?? ctx.Runtime.Recipes.FirstOrDefault(r => string.Equals(r.Name, where, StringComparison.OrdinalIgnoreCase))
+                ?? throw new StepException($"{Info.Title}: there is no recipe {where}. Pick one in In recipe.");
+            recipes = new[] { one };
+        }
+        var code = recipes.Select(r => Find(r.Steps, name)).FirstOrDefault(s => s is not null)
+            ?? throw new StepException($"{Info.Title}: no Run C# step is called {name}{(where is null ? "" : " in that recipe")}. Give the Run C# step that Name in its settings.");
+        var copy = new Step { Kind = CSharpStep.KindName, Args = new(code.Args, StringComparer.OrdinalIgnoreCase) };
+        copy.Args["method"] = ctx.RequireArg(step, "method").Trim();
+        if (ctx.OptionalArg(step, "result")?.Trim() is { Length: > 0 } result) copy.Args["result"] = result;
+        else copy.Args.Remove("result");
+        return run.ExecuteAsync(copy, ctx);
+    }
+
+    static Step? Find(IEnumerable<Step>? steps, string name)
+    {
+        if (steps is null) return null;
+        foreach (var s in steps)
+        {
+            if (string.Equals(s.Kind, CSharpStep.KindName, StringComparison.OrdinalIgnoreCase) && string.Equals(s.Arg("name")?.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                return s;
+            if ((Find(s.Then, name) ?? Find(s.Else, name) ?? Find(s.Steps, name)) is { } inner) return inner;
+        }
+        return null;
     }
 }

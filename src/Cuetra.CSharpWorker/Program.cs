@@ -65,10 +65,20 @@ static class Program
         }
 
         var stopped = false;
+        // Execute C# Method names another method of class CPHInline; Save result as keeps the true
+        // or false it gives back in a variable, and then false no longer stops the recipe.
+        var method = ((string?)job["method"])?.Trim().TrimEnd(')').TrimEnd('(').Trim() is { Length: > 0 } m ? m : "Execute";
+        var resultVar = ((string?)job["resultVar"])?.Trim().Trim('%') is { Length: > 0 } r ? r : null;
         try
         {
             if (assembly.GetTypes().FirstOrDefault(t => t.Name == Compiler.InlineClass && typeof(InlineScript).IsAssignableFrom(t)) is { } inline)
-                stopped = !RunInline(inline, args, cuetra, protocol, job["simulated"]?.GetValue<bool>() == true);
+            {
+                var ok = RunInline(inline, args, cuetra, protocol, job["simulated"]?.GetValue<bool>() == true, method);
+                if (resultVar is not null) args[resultVar] = ok;
+                else stopped = !ok;
+            }
+            else if (method != "Execute")
+                throw new StepFailed($"{method}() can only be run from a class CPHInline script. This code is plain statements, so it has no methods to pick.");
             else
             {
                 var run = assembly.GetType(Compiler.ClassName)!.GetMethod(Compiler.MethodName)!;
@@ -95,10 +105,11 @@ static class Program
 
     /// <summary>
     /// A Streamer.bot style script: CPH and args are filled in, then Init, Execute and Dispose run
-    /// (each only if the script has it). Returns what Execute returned: false stops the recipe.
+    /// (each only if the script has it). Returns what Execute (or the method asked for) returned:
+    /// false stops the recipe unless Save result as is set. A method that returns nothing counts as true.
     /// Each run is its own process, so Init runs before every run and static fields start fresh.
     /// </summary>
-    static bool RunInline(Type type, Args vars, CuetraApi cuetra, Protocol protocol, bool simulated)
+    static bool RunInline(Type type, Args vars, CuetraApi cuetra, Protocol protocol, bool simulated, string method = "Execute")
     {
         var script = (InlineScript)Activator.CreateInstance(type)!;
         foreach (var name in vars.Keys.ToList())
@@ -107,7 +118,9 @@ static class Program
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         MethodInfo? Method(string name) => type.GetMethod(name, Any, Type.EmptyTypes);
-        var execute = Method("Execute") ?? throw new StepFailed("class CPHInline needs a public bool Execute() method. Cuetra runs it.");
+        var execute = method == "Execute"
+            ? Method("Execute") ?? throw new StepFailed("class CPHInline needs a public bool Execute() method. Cuetra runs it.")
+            : Method(method) ?? throw new StepFailed($"class CPHInline has no method {method}() that takes nothing. Check the name, and that the method has no parameters.");
         Method("Init")?.Invoke(script, null);
         try
         {

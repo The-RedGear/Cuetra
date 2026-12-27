@@ -311,7 +311,7 @@ sealed class TimerControlStep(string kind, string summary) : IStepHandler
 
 /// <summary>
 /// global.set / global.add: name, value or amount, optional remember (default true).
-/// viewer.set / viewer.add: name, value or amount, for the viewer this run is about.
+/// viewer.set / viewer.add: name, value or amount, optional remember (default true), for the viewer this run is about.
 /// Sets %value% to the new value.
 /// </summary>
 sealed class VariableStep(string kind, string summary) : IStepHandler
@@ -360,8 +360,8 @@ sealed class VariableStep(string kind, string summary) : IStepHandler
         {
             (false, false) => store.SetGlobal(name, ctx.OptionalArg(step, "value") ?? "", remember, ctx.RunId).Value,
             (false, true) => store.AddGlobal(name, amount, remember, ctx.RunId).ToString(CultureInfo.InvariantCulture),
-            (true, false) => store.SetViewer(who.Key, who.Login, name, ctx.OptionalArg(step, "value") ?? "", ctx.RunId).Value,
-            (true, true) => store.AddViewer(who.Key, who.Login, name, amount, ctx.RunId).ToString(CultureInfo.InvariantCulture),
+            (true, false) => store.SetViewer(who.Key, who.Login, name, ctx.OptionalArg(step, "value") ?? "", ctx.RunId, remember).Value,
+            (true, true) => store.AddViewer(who.Key, who.Login, name, amount, ctx.RunId, remember).ToString(CultureInfo.InvariantCulture),
         };
         return Task.FromResult(StepOutcome.Continue);
     }

@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 198 | 5 | 231 |
+| Sub-actions (steps) | 434 | 200 | 5 | 229 |
 | Triggers that fire from the real platform | 439 | 160 | | 279 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 
 ## Sub-actions
 
-### Core (88): Yes 78, Part 2, No 8
+### Core (88): Yes 80, Part 2, No 6
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -55,8 +55,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Get Commands | Yes, `command.list` (%commands%, %commandCount%, by group) |
 | | Set Command Group State | Yes, `command.group.state` |
 | | Set Command State | Yes, `command.state` (by command or alias) |
-| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 61 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
-| | Execute C# Method | No |
+| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 61 CPH methods built so far, and Save result as is Save Result to Variable (CphScriptTests). Missing: the other CPH methods, keeping the script alive between runs, Precompile on Application Start. Cuetra also runs Python and JavaScript |
+| | Execute C# Method | Yes, `code.csharp-method`: a named method of a Run C# step in this recipe or another, with Save result as (CphScriptTests) |
 | File I/O | File Exists | Yes, `file.exists` (FileStepTests) |
 | | Folder Exists | Yes, `file.exists` with Look for: folder |
 | | Read Lines From File | Yes, `file.read` (whole file or every line) |
@@ -65,7 +65,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Write To File | Yes, `file.write` (add a line, add text, replace) |
 | File Tail | Set File Tail State | Yes, `file-tail.state` on, off or toggle, saved (FileWatcherTests). Cuetra also has `file-watcher.state` |
 | Globals | Clear Non-Persisted Globals | Yes, `global.clear-temp` |
-| | Clear Non-Persisted User Globals | No (Cuetra always remembers viewer variables, so there is nothing temporary to clear yet) |
+| | Clear Non-Persisted User Globals | Yes, `viewer.clear-temp`, for viewer variables set with Remember after restart off (VariableAndGroupTests) |
 | | Global (Get) | Yes, `global.get` with a fallback, and `%global.name%` in any text |
 | | Global (Set) | Yes, `global.set`, `global.add` |
 | Logic | Break | Yes, `stop` |
@@ -101,8 +101,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
 | | Play Sound From Folder | Yes, `sound.play` with a folder (shuffle, random or in order) |
-| | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
-| | Stop Sound Playback | Yes, `sound.stop` |
+| | Stop All Sound Playback | Yes, `sound.stop`: Cuetra plays one recipe sound at a time, and this stops it |
+| | Stop Sound Playback | Part: `sound.stop` stops the sound playing now. Stopping only a sound with a given name is not built (Cuetra plays one at a time, so a newer sound has already replaced an older one) |
 | System | Keyboard Press | Yes, `keys.press` (KeyboardStepTests, desktop app only) |
 | | Run a Program | Yes, `code.program` (ProgramStepTests) |
 | | Toast Notification | Yes, `notify.show` (NotifyStepTests, desktop app only) |

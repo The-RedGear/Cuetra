@@ -261,8 +261,9 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `points.top` | `currency`, optional `count` (default 5, up to 25), `offset` (skip the first places, for a second page), `into` | `%top%` like `1. alice (120), 2. bob (90)`, `%topCount%`, and `%topName1%`, `%topPoints1%`, `%topRank1%` and so on |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
 | `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |
-| `viewer.set` | `name`, `value`. For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
-| `viewer.add` | `name`, `amount` | `%value%`, `%viewer.name%` |
+| `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
+| `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
+| `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
 | `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
 | `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
@@ -403,7 +404,8 @@ Paths for the file steps are a full local path, or a name alone, which goes in `
 | Kind | Args | Sets |
 |---|---|---|
 | `code.python` | `code` (run as written, never filled in with %variables%), optional `timeout` in seconds (default 10, up to 600) | whatever the code puts in `args` |
-| `code.csharp` | the same, in C# | whatever the code puts in `args` |
+| `code.csharp` | the same, in C#, plus `name` (other steps find the code by it) and `result` (for a class CPHInline: a variable that gets what Execute gave back, true or false; then false no longer stops the recipe) | whatever the code puts in `args`, and `%result%` under the name you gave |
+| `code.csharp-method` | `code` (the `name` of a Run C# step), optional `recipe` (where that step is; empty looks in this recipe first, then every other), `method` (like `Execute` or `SpinWheel`; it takes nothing and gives back true, false or nothing), `result` (as for `code.csharp`). Runs with this recipe's variables | whatever the code puts in `args` |
 | `code.javascript` | the same, in JavaScript on Node.js 18 or later | whatever the code puts in `args` |
 | `code.program` | `program` (a full path, or a program on PATH like `powershell`), `arguments` (%variables% work; viewer text goes in as it is, so never hand `%rawInput%` to a shell), `folder` (start in), `wait` (default true), `timeout` in seconds when waiting (default 10, up to 600), `failOnError` (default true: a non-zero exit code stops the recipe with the program's first error line), `hidden` (default true). Simulated runs start nothing. Imported recipes with it are turned off until you read them, like the other code steps | `%programOutput%`, `%programError%`, `%programExitCode%` (when waiting) |
 
@@ -440,7 +442,7 @@ Write `%%` for a literal percent sign. A misspelled variable is left as written 
 Run variables (above) last for one run. Two other kinds last longer:
 
 - `%global.name%`: one value every recipe shares, like a death counter. Set with `global.set` or `global.add`. Remembered after a restart unless `remember` is false. Saved in `UserData/Variables/globals.json`.
-- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Always saved, in `UserData/Variables/viewers.json`.
+- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Saved in `UserData/Variables/viewers.json`, unless set with `remember` false: then it lasts until Cuetra closes or `viewer.clear-temp` runs.
 
 A global or viewer variable that was never set is empty, not an error. Names use letters, digits, `_` and `-`. The **Variables** window (top bar) shows and edits all of them.
 

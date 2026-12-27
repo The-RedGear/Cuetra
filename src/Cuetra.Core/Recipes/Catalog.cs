@@ -178,6 +178,7 @@ public static class Catalog
         ("global.clear-temp", "Variables", "Global variables"),
         ("viewer.set", "Variables", "Viewer variables"),
         ("viewer.add", "Variables", "Viewer variables"),
+        ("viewer.clear-temp", "Variables", "Viewer variables"),
 
         ("group.add", "Viewers", "Groups"),
         ("group.remove", "Viewers", "Groups"),
@@ -390,6 +391,7 @@ public static class Catalog
 
         ("code.python", "Code", null),
         ("code.csharp", "Code", null),
+        ("code.csharp-method", "Code", null),
         ("code.javascript", "Code", null),
         ("code.program", "Code", null),
     ];
@@ -673,6 +675,7 @@ public static class Catalog
         {
             new("name", "Name", ArgKind.Text, true),
             new("value", "Value", ArgKind.LongText),
+            new("remember", "Remember after restart", ArgKind.Bool, Default: "true", Help: "Off: it lasts until Cuetra closes or Clear temporary viewer variables runs, like a count for this stream only."),
         }),
         new("group.add", "Viewers", "Add viewer to group", "Puts a viewer in one of your groups, like Regulars. Sets %added% (false when they were already in it).", new ArgSpec[]
         {
@@ -702,6 +705,7 @@ public static class Catalog
         {
             new("name", "Name", ArgKind.Text, true),
             new("amount", "Amount", ArgKind.Number, true, Default: "1"),
+            new("remember", "Remember after restart", ArgKind.Bool, Default: "true", Help: "Off: it lasts until Cuetra closes or Clear temporary viewer variables runs."),
         }),
         new("points.reserve", "Points", "Hold points", "Takes points now and keeps them only if the recipe finishes. If a later step fails, the viewer gets them back by themselves. The True result runs when they can afford it, the False result when they cannot. Sets %reserved%, %reservation% and %balance%.", new ArgSpec[]
         {
@@ -894,7 +898,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
-     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpMethodStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has
