@@ -67,6 +67,9 @@ public sealed class PointsLedger : IDisposable
     /// <summary>Raised after every balance change and currency edit. UI code must marshal.</summary>
     public event Action? Changed;
 
+    /// <summary>Raised with each change, after it is written to the ledger. Inside the ledger's lock: do not call back into it.</summary>
+    public event Action<LedgerEntry>? Recorded;
+
     public IReadOnlyList<Currency> Currencies
     {
         get { lock (_gate) return _currencies.Values.ToArray(); }
@@ -172,6 +175,7 @@ public sealed class PointsLedger : IDisposable
             ["delta"] = delta,
             ["balance"] = balance,
         });
+        try { Recorded?.Invoke(entry); } catch (Exception ex) { _activity.Error("points", $"Something that follows points changes failed: {ex.Message}"); }
         RaiseChanged();
     }
 

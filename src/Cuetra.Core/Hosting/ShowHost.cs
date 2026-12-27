@@ -87,6 +87,15 @@ public sealed class ShowHost : IAsyncDisposable
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
+        // Viewer history subscribes before the recipes, so a run's own points and variables come after the line that set it off.
+        ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
+        {
+            IncludeSimulated = () => Runtime.SimulationsAffectStats,
+            Ignore = login => Chat.BotLogins.Contains(login),
+        };
+        Runtime.RecipeMatched += ViewerHistory.OnRecipe;
+        Points.Recorded += ViewerHistory.OnPoints;
+        Variables.VariableChanged += ViewerHistory.OnVariable;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
@@ -267,6 +276,8 @@ public sealed class ShowHost : IAsyncDisposable
     public FirstWordsService FirstWords { get; }
     /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
     public WatchTimeService WatchTime { get; }
+    /// <summary>Everything each viewer did, for the Leaderboard page (UserData/ViewerHistory).</summary>
+    public ViewerHistory ViewerHistory { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
@@ -491,6 +502,7 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
+        ViewerHistory.Dispose();
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();
         await Speech.DisposeAsync().ConfigureAwait(false);

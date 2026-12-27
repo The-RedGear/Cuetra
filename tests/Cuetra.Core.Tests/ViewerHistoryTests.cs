@@ -1,0 +1,239 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Points;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Viewers;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Viewer history: what gets recorded, that it survives a restart and a crash, the cap, bad files, and the Leaderboard's sort, filters and present switch.</summary>
+public class ViewerHistoryTests
+{
+    static ShowEvent Ev(string type, string login, params (string Key, object? Value)[] data) => new()
+    {
+        Source = "twitch", Type = type, Actor = Make.Viewer(login), Channel = "chan",
+        Data = data.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase),
+    };
+
+    static async Task Until(Func<bool> done, ShowHost host)
+    {
+        for (var i = 0; i < 200 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
+    }
+
+    [Fact]
+    public async Task Records_chat_commands_rewards_support_points_and_variables_for_each_viewer()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Store.Save(Make.Command("wave", "!wave", Make.Step("points.add", ("currency", "cogCoins"), ("amount", "7"))));
+        host.ReloadRecipes();
+        var ava = new ViewerKey("twitch", "id-ava");
+
+        await host.Bus.PublishAsync(Make.ChatEvent("ava", "hello there friends", Roles.Subscriber));
+        await host.Bus.PublishAsync(Make.ChatEvent("ava", "!wave", Roles.Subscriber));
+        await host.Bus.PublishAsync(Ev("chat.cheer", "ava", ("bits", 100), ("message", "cheer100 nice")));
+        await host.Bus.PublishAsync(Ev(EventTypes.Resubscription, "ava", ("months", 7), ("tier", "1000")));
+        await host.Bus.PublishAsync(Ev(EventTypes.GiftSubscription, "ava", ("recipient", "Bo")));
+        await host.Bus.PublishAsync(Ev("subscriptions.gift-bomb", "ava", ("gifts", 5)));
+        await host.Bus.PublishAsync(Ev(EventTypes.Raid, "ava", ("viewers", 42)));
+        await host.Bus.PublishAsync(Ev("channel.follow", "ava"));
+        await host.Bus.PublishAsync(Ev("channel-reward.reward-redemption", "ava", ("rewardName", "Hydrate"), ("rewardCost", 500)));
+        host.Variables.SetViewer(ava, "ava", "deaths", "3");
+        await Until(() => host.ViewerHistory.Find(ava)?.PointsEarned.GetValueOrDefault("cogCoins") >= 7, host);
+
+        var s = host.ViewerHistory.Find(ava)!;
+        Assert.Equal(2, s.Messages);
+        Assert.Equal(4, s.Words);
+        Assert.Equal(1, s.Commands);
+        Assert.Equal(1, s.CommandCounts["!wave"]);
+        Assert.Equal(1, s.RecipeCounts["wave"]);
+        Assert.Equal((100L, 1L), (s.Bits, s.Cheers));
+        Assert.Equal((1L, 7L, "1000"), (s.Subs, s.SubMonths, s.SubTier));
+        Assert.Equal((1L, 1L), (s.GiftedSubs, s.GiftBombs));   // the bomb's own gift lines are what count
+        Assert.Equal((1L, 42L), (s.Raids, s.RaidViewers));
+        Assert.NotNull(s.FollowedAt);
+        Assert.Equal((1L, 500L), (s.Rewards, s.ChannelPointsSpent));
+        Assert.Equal(1, s.RewardCounts["Hydrate"]);
+        Assert.True(s.PointsEarned["cogCoins"] >= 7);
+        Assert.Contains(Roles.Subscriber, s.Roles);
+        Assert.Equal("Ava", s.Name);
+
+        var kinds = host.ViewerHistory.Entries(ava).Select(e => e.Kind).ToHashSet();
+        foreach (var k in new[] { HistoryKinds.Chat, HistoryKinds.Command, HistoryKinds.Cheer, HistoryKinds.Sub, HistoryKinds.Gift, HistoryKinds.Raid,
+                     HistoryKinds.Follow, HistoryKinds.Reward, HistoryKinds.Points, HistoryKinds.Variable })
+            Assert.Contains(k, kinds);
+        Assert.Contains(host.ViewerHistory.Entries(ava), e => e.Kind == HistoryKinds.Variable && e.Text == "deaths = 3");
+    }
+
+    [Fact]
+    public async Task Simulated_events_are_left_out_unless_simulations_change_stats()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        await host.Bus.PublishAsync(Make.ChatEvent("sim", "test line") with { Simulated = true });
+        Assert.Null(host.ViewerHistory.Find(new("twitch", "id-sim")));
+        host.Runtime.SimulationsAffectStats = true;
+        await host.Bus.PublishAsync(Make.ChatEvent("sim", "test line") with { Simulated = true });
+        Assert.Equal(1, host.ViewerHistory.Find(new("twitch", "id-sim"))!.Messages);
+        await host.Bus.PublishAsync(Make.ChatEvent("nightbot", "beep"));
+        Assert.Null(host.ViewerHistory.Find(new("twitch", "id-nightbot")));
+    }
+
+    [Fact]
+    public void History_and_totals_survive_a_restart()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        using (var h = new ViewerHistory(d.Paths.Root, null, log))
+        {
+            h.Record("twitch", "1", "ava", "Ava", HistoryKinds.Chat, "hi", 1);
+            h.Record("twitch", "1", "ava", "Ava", HistoryKinds.Cheer, "", 50);
+        }
+        using var again = new ViewerHistory(d.Paths.Root, null, log);
+        var s = again.Find(new("twitch", "1"))!;
+        Assert.Equal((1L, 50L, "Ava"), (s.Messages, s.Bits, s.Name));
+        Assert.Equal(2, again.Entries(new("twitch", "1")).Count);
+        // New lines carry on numbering after the old ones.
+        var next = again.Record("twitch", "1", "ava", null, HistoryKinds.Chat, "back", 1)!;
+        Assert.Equal(3, next.Seq);
+    }
+
+    [Fact]
+    public void Lines_written_after_the_last_save_are_counted_on_the_next_start()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        using (var h = new ViewerHistory(d.Paths.Root, null, log))
+            h.Record("twitch", "1", "ava", "Ava", HistoryKinds.Chat, "hi", 1);
+        // As if Cuetra closed suddenly after writing this line but before saving the totals.
+        var line = System.Text.Json.JsonSerializer.Serialize(new ViewerHistoryEntry(2, DateTimeOffset.UtcNow, "twitch", "1", "ava", HistoryKinds.Chat, "again", 1), Storage.Json.Compact);
+        File.AppendAllText(Path.Combine(d.Paths.Root, ViewerHistory.FolderName, "history.jsonl"), line + Environment.NewLine);
+
+        using var again = new ViewerHistory(d.Paths.Root, null, log);
+        Assert.Equal(2, again.Find(new("twitch", "1"))!.Messages);
+    }
+
+    [Fact]
+    public void Each_viewer_keeps_their_newest_lines_and_the_file_is_trimmed_but_totals_stay_whole()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        using (var h = new ViewerHistory(d.Paths.Root, null, log, maxPerViewer: 3, maxLines: 10))
+        {
+            for (var i = 0; i < 25; i++) h.Record("twitch", "1", "ava", "Ava", HistoryKinds.Chat, "line " + i, 1);
+            Assert.Equal(new[] { "line 22", "line 23", "line 24" }, h.Entries(new("twitch", "1")).Select(e => e.Text));
+            Assert.True(h.FileLines <= 10, $"{h.FileLines} lines");
+            Assert.True(TestSupportHas(log, "trimmed"));
+        }
+        var file = Path.Combine(d.Paths.Root, ViewerHistory.FolderName, "history.jsonl");
+        Assert.True(File.ReadAllLines(file).Length <= 10);
+        using var again = new ViewerHistory(d.Paths.Root, null, log, maxPerViewer: 3, maxLines: 10);
+        Assert.Equal(25, again.Find(new("twitch", "1"))!.Messages);
+        Assert.Equal("line 24", again.Entries(new("twitch", "1")).Last().Text);
+    }
+
+    static bool TestSupportHas(ActivityLog log, string text) => Make.HasActivity(log, text);
+
+    [Fact]
+    public void A_bad_totals_file_says_so_in_Activity_and_rebuilds_from_the_history()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        using (var h = new ViewerHistory(d.Paths.Root, null, log))
+            h.Record("twitch", "1", "ava", "Ava", HistoryKinds.Chat, "hi", 1);
+        var dir = Path.Combine(d.Paths.Root, ViewerHistory.FolderName);
+        File.WriteAllText(Path.Combine(dir, "viewers.json"), "{ not json");
+        File.AppendAllText(Path.Combine(dir, "history.jsonl"), "torn line {\n");
+
+        using var again = new ViewerHistory(d.Paths.Root, null, log);
+        var errors = log.Snapshot().Where(e => e.Category == "viewers").ToList();
+        Assert.Contains(errors, e => e.Level == ActivityLevel.Error && e.Message.Contains("viewers.json"));
+        Assert.Contains(errors, e => e.Level == ActivityLevel.Warning && e.Message.Contains("1 unreadable line"));
+        Assert.True(File.Exists(Path.Combine(dir, "viewers.json.bad")));
+        Assert.Equal(1, again.Find(new("twitch", "1"))!.Messages);
+    }
+
+    // ------------------------------------------------------------------ the Leaderboard
+
+    static BoardRow Row(string name, long messages, DateTimeOffset? lastSeen, bool present = false, string[]? groups = null, long coins = 0) =>
+        new(new("twitch", "id-" + name), name, name, new ViewerStats { Login = name, Name = name, Messages = messages, LastSeen = lastSeen },
+            new Dictionary<string, long> { ["cogCoins"] = coins }, 0, lastSeen, present, groups ?? Array.Empty<string>());
+
+    static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    static readonly IReadOnlyList<BoardStat> Stats = ViewerBoard.Stats(new[] { new Currency { Id = "cogCoins", PluralName = "Cog Coins" } });
+
+    static readonly BoardRow[] Rows =
+    {
+        Row("ava", 30, T0.AddDays(3), present: true, groups: new[] { "Regulars" }, coins: 10),
+        Row("bo", 5, T0.AddDays(1), coins: 900),
+        Row("cy", 100, null),
+        Row("dee", 30, T0.AddDays(2), present: true),
+    };
+
+    static string[] Names(BoardQuery q) => ViewerBoard.Apply(Rows, q, Stats).Select(r => r.Name).ToArray();
+
+    [Fact]
+    public void Sorts_by_any_stat_high_or_low_and_dates_newest_or_oldest()
+    {
+        Assert.Equal(new[] { "cy", "ava", "dee", "bo" }, Names(new() { Sort = "messages", Descending = true }));
+        Assert.Equal(new[] { "bo", "ava", "dee", "cy" }, Names(new() { Sort = "messages", Descending = false }));
+        Assert.Equal(new[] { "bo", "ava", "cy", "dee" }, Names(new() { Sort = "balance:cogCoins" }));
+        // Someone never seen goes last both ways.
+        Assert.Equal(new[] { "ava", "dee", "bo", "cy" }, Names(new() { Sort = "lastSeen", Descending = true }));
+        Assert.Equal(new[] { "bo", "dee", "ava", "cy" }, Names(new() { Sort = "lastSeen", Descending = false }));
+        Assert.Equal(new[] { "ava", "bo", "cy", "dee" }, Names(new() { Sort = ViewerBoard.Name, Descending = false }));
+    }
+
+    [Fact]
+    public void Search_filters_and_the_present_switch_narrow_the_list()
+    {
+        Assert.Equal(new[] { "dee" }, Names(new() { Search = "@De" }));
+        Assert.Equal(new[] { "ava" }, Names(new() { Group = "regulars" }));
+        Assert.Equal(new[] { "ava", "dee" }, Names(new() { PresentOnly = true }));
+        Assert.Equal(new[] { "cy", "ava", "dee" }, Names(new() { Sort = "messages", StatKey = "messages", Min = 30 }));
+        Assert.Equal(new[] { "bo" }, Names(new() { StatKey = "messages", Max = 10 }));
+        Assert.Equal(new[] { "ava", "dee" }, Names(new() { SeenFrom = T0.AddDays(2) }));
+    }
+
+    [Fact]
+    public void Present_means_in_the_viewer_list_or_chatted_in_the_last_15_minutes()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog();
+        var time = new ManualTime();
+        var bus = new EventBus(log);
+        using var points = new PointsLedger(d.Paths.Currencies, log);
+        using var h = new ViewerHistory(d.Paths.Root, null, log, time);
+        h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hi", 1);
+        time.Advance(TimeSpan.FromMinutes(10));
+        h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Chat, "hi", 1);
+        time.Advance(TimeSpan.FromMinutes(10));   // ava chatted 20 minutes ago, bo 10
+        using var watch = new WatchTimeService(d.Paths.Services, bus, new Chat.ChatHub(bus, log), log, time, runLoop: false);
+        watch.SetViewers("twitch", new[] { ("id-cy", "cy", "Cy") });
+
+        var rows = ViewerBoard.Build(h, points, watch, null, time.GetUtcNow());
+        var present = ViewerBoard.Apply(rows, new BoardQuery { PresentOnly = true, Sort = ViewerBoard.Name, Descending = false }, Stats).Select(r => r.Login);
+        Assert.Equal(new[] { "bo" }, present);   // cy is in the list but has no history or watch time yet
+
+        watch.Add("twitch", "id-cy", "cy", 60);
+        rows = ViewerBoard.Build(h, points, watch, null, time.GetUtcNow());
+        present = ViewerBoard.Apply(rows, new BoardQuery { PresentOnly = true, Sort = ViewerBoard.Name, Descending = false }, Stats).Select(r => r.Login);
+        Assert.Equal(new[] { "bo", "cy" }, present);
+    }
+
+    [Fact]
+    public void History_tab_filters_by_kind_search_and_date_in_either_order()
+    {
+        var e = new[]
+        {
+            new ViewerHistoryEntry(1, T0, "twitch", "1", "ava", HistoryKinds.Chat, "hello"),
+            new ViewerHistoryEntry(2, T0.AddHours(1), "twitch", "1", "ava", HistoryKinds.Command, "!lurk", Detail: "Lurk"),
+            new ViewerHistoryEntry(3, T0.AddHours(2), "twitch", "1", "ava", HistoryKinds.Chat, "bye"),
+        };
+        Assert.Equal(new long[] { 3, 2, 1 }, ViewerBoard.Filter(e, new()).Select(x => x.Seq));
+        Assert.Equal(new long[] { 1, 3 }, ViewerBoard.Filter(e, new() { Kinds = new() { HistoryKinds.Chat }, NewestFirst = false }).Select(x => x.Seq));
+        Assert.Equal(new long[] { 2 }, ViewerBoard.Filter(e, new() { Search = "lurk" }).Select(x => x.Seq));
+        Assert.Equal(new long[] { 2 }, ViewerBoard.Filter(e, new() { From = T0.AddMinutes(30), To = T0.AddMinutes(90) }).Select(x => x.Seq));
+    }
+}

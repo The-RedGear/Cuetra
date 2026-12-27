@@ -237,12 +237,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     break;
                 }
                 if (recipe.Type == RecipeType.Timeline && StopTimelineFirst(recipe, vars, ev.Simulated)) break;
+                try { RecipeMatched?.Invoke(recipe, trigger, ev); }
+                catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
                 Enqueue(recipe, ev, vars, ev.Simulated);
                 break; // one run per recipe per event, even if several triggers match
             }
         }
         return Task.CompletedTask;
     }
+
+    /// <summary>A trigger matched and the recipe is about to be queued for this event. Viewer history listens.</summary>
+    public event Action<Recipe, Trigger, ShowEvent>? RecipeMatched;
 
     /// <summary>A command was used while its recipe was on cooldown (the Command Cooldown trigger).</summary>
     public event Action<ShowEvent>? CommandCooldown;
