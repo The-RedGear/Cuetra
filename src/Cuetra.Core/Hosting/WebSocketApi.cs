@@ -530,25 +530,47 @@ public sealed class WebSocketApi : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends text, exactly as written, to every connected app that is past the password (no event
-    /// wrapper). Returns how many got it. The Send to WebSocket apps step and CPH.WebsocketBroadcastJson use it.
+    /// Sends a message to every connected app that is past the password, the way Streamer.bot's
+    /// CPH.WebsocketBroadcastJson does: an app that subscribed to General.Custom (as Streamer.bot
+    /// client pages do with client.on('General.Custom')) gets it as a General.Custom event, with the
+    /// message parsed into data when it is JSON and as a string when it is not. An app that never
+    /// subscribed to it gets the text exactly as written, so simple apps keep working. Returns how
+    /// many apps got it. The Send to WebSocket apps step and CPH.WebsocketBroadcastJson/String use it.
     /// </summary>
     public async Task<int> BroadcastAsync(string text)
     {
         List<Client> to;
         lock (_gate) to = _listener is null ? new() : _clients.Where(c => c.Authenticated).ToList();
+        if (to.Count == 0) return 0;
+        string? wrapped = null;
         var sent = 0;
         foreach (var c in to)
         {
             try
             {
+                var custom = c.Wants("General", "Custom", null, null);
+                if (custom) wrapped ??= CustomEvent(text).ToJsonString();
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await c.SendTextAsync(text, cts.Token).ConfigureAwait(false);
+                await c.SendTextAsync(custom ? wrapped! : text, cts.Token).ConfigureAwait(false);
                 sent++;
             }
             catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException) { }
         }
         return sent;
+    }
+
+    /// <summary>A broadcast as the General.Custom event Streamer.bot clients listen for: JSON parsed into data, other text as a string.</summary>
+    public JsonObject CustomEvent(string text)
+    {
+        JsonNode? data;
+        try { data = JsonNode.Parse(text); }
+        catch (JsonException) { data = JsonValue.Create(text); }
+        return new JsonObject
+        {
+            ["timeStamp"] = _host.Time.GetUtcNow().ToString("o", CultureInfo.InvariantCulture),
+            ["event"] = new JsonObject { ["source"] = "General", ["type"] = "Custom" },
+            ["data"] = data,
+        };
     }
 
     // ---- the rest

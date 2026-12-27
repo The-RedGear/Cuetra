@@ -143,7 +143,8 @@ public sealed class CphMethods
     // ------------------------------------------------------------------ WebSocket server
 
     /// <summary>
-    /// Sends JSON, exactly as written, to every app connected to Cuetra's WebSocket server. Fails
+    /// Sends JSON to every app connected to Cuetra's WebSocket server: as a General.Custom event to
+    /// apps subscribed to it (Streamer.bot pages), exactly as written to the rest. Fails
     /// when it is not valid JSON. Sends nothing (and says so in Activity) when the server is off.
     /// </summary>
     public void WebsocketBroadcastJson(string data) =>
