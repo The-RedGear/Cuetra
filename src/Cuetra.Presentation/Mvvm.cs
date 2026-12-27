@@ -49,7 +49,13 @@ public sealed class AsyncCommand : ICommand
         : this(_ => execute(), onError, canExecute is null ? null : _ => canExecute()) { }
 
     public event EventHandler? CanExecuteChanged;
-    public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke(parameter) ?? true);
+
+    /// <summary>
+    /// On: the button can be pressed again while the last press is still going, like Test sound,
+    /// which starts the sound over. The work itself stops the earlier run. Off by default.
+    /// </summary>
+    public bool Restartable { get; init; }
+    public bool CanExecute(object? parameter) => (Restartable || !_running) && (_canExecute?.Invoke(parameter) ?? true);
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 
     public async void Execute(object? parameter) => await ExecuteAsync(parameter);

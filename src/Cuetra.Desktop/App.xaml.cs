@@ -59,6 +59,15 @@ public partial class App : Application
         host.Notifications.Show = notifications.ShowAsync;
         Dispatcher.ShutdownStarted += (_, _) => notifications.Dispose();
         Dispatcher.ShutdownStarted += (_, _) => sound.Stop();
+        // --speech-timing report.txt (needs --userdata): how long speech goes quiet between voices and sounds, then quit.
+        if (ArgValue(e.Args, "--speech-timing") is { } timing)
+        {
+            if (ArgValue(e.Args, "--userdata") is null) { Shutdown(2); return; }   // it adds voices for a moment: never on your own UserData
+            try { await SpeechTimingCheck.RunAsync(host, timing); }
+            catch (Exception ex) { Cuetra.Core.Storage.AtomicFile.WriteAllText(timing, "The timing check failed: " + ex.Message); }
+            Shutdown(0);
+            return;
+        }
         _session = new AppSession(host);
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);

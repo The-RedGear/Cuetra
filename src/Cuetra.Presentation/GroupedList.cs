@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
@@ -22,7 +23,7 @@ public sealed class ListHeaderRow : ObservableObject, IHasMenu
     readonly Func<ListHeaderRow, IReadOnlyList<MenuEntry>> _menu;
 
     internal ListHeaderRow(string key, string? icon, string? color, int count, string one, string many, bool collapsed,
-        Action<ListHeaderRow> toggle, Func<ListHeaderRow, IReadOnlyList<MenuEntry>> menu, AppSession s)
+        Action<ListHeaderRow> toggle, Func<ListHeaderRow, IReadOnlyList<MenuEntry>> menu, ShowHost s)
     {
         Key = key;
         Color = color;
@@ -52,7 +53,7 @@ public sealed class ListFolderRow : ObservableObject, IHasMenu
     readonly Func<ListFolderRow, IReadOnlyList<MenuEntry>> _menu;
 
     internal ListFolderRow(string group, string name, string? icon, string? color, int count, string one, string many, bool collapsed,
-        Action<ListFolderRow> toggle, Func<ListFolderRow, IReadOnlyList<MenuEntry>> menu, AppSession s)
+        Action<ListFolderRow> toggle, Func<ListFolderRow, IReadOnlyList<MenuEntry>> menu, ShowHost s)
     {
         Group = group;
         Name = name;
@@ -87,7 +88,7 @@ public sealed class ListFolderRow : ObservableObject, IHasMenu
 public sealed class GroupedList<T> where T : class, IGroupedItem
 {
     readonly ListGroups _store;
-    readonly AppSession _s;
+    readonly ShowHost _s;
     readonly IShellServices _ui;
     readonly string _one, _many;
     readonly Action<T, string?, string?> _move;
@@ -100,6 +101,11 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
     /// <param name="message">Shows what went wrong, or null to clear.</param>
     /// <param name="changed">Called after a category or folder changes, so the page builds its list again.</param>
     public GroupedList(ListGroups store, string one, string many, AppSession s, IShellServices ui,
+        Action<T, string?, string?> move, Action<string?> message, Action changed)
+        : this(store, one, many, s.Host, ui, move, message, changed) { }
+
+    /// <summary>The same list for a page that has the host but not the whole app session, like Voice > Sounds.</summary>
+    public GroupedList(ListGroups store, string one, string many, ShowHost s, IShellServices ui,
         Action<T, string?, string?> move, Action<string?> message, Action changed)
     {
         _store = store;
@@ -114,6 +120,13 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
 
     /// <summary>The rows to show: category bars, folder lines and items, in order.</summary>
     public ObservableCollection<object> Rows { get; } = new();
+
+    /// <summary>
+    /// Set for a list whose items keep their own order (Voice > Sounds): dropping an item on another
+    /// puts it just before or after that one, in its category and folder. Gets the item, the one it
+    /// dropped on, and true for after. Not set: an item dropped on another only joins its place.
+    /// </summary>
+    public Action<T, T, bool>? Reorder { get; set; }
 
     /// <summary>"Add timer here" and the like, on a category or folder menu. Gets the category and folder.</summary>
     public Func<string, string?, IEnumerable<MenuEntry>>? AddHere { get; set; }
@@ -324,7 +337,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
 
     void Look(string title, string name, string? icon, string? color, string glyph, Action<string?, string?> save)
     {
-        var dialog = new LookDialog(title, name, icon, color, glyph, _s.Host.Icons, _s.Host.Iconify, _ui);
+        var dialog = new LookDialog(title, name, icon, color, glyph, _s.Icons, _s.Iconify, _ui);
         _ui.ShowDialog(dialog);
         if (dialog.Accepted) Try(() => { save(dialog.Result.Icon, dialog.Result.Color); _store.Save(); });
     }
@@ -476,6 +489,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         {
             case (T item, ListHeaderRow h): Move(item, h.Key.Length == 0 ? null : h.Key, null); break;
             case (T item, ListFolderRow f): Move(item, f.Group, f.Name); break;
+            case (T item, T other) when Reorder is not null: Try(() => Reorder(item, other, place == DropPlace.After), changedItems: true); break;
             case (T item, T other): Move(item, other.Group.Length == 0 ? null : other.Group, other.Folder.Length == 0 ? null : other.Folder); break;
             case (ListHeaderRow a, ListHeaderRow b):
                 Try(() =>

@@ -374,6 +374,9 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
 /// <summary>What Play sound tells the editor.</summary>
 public static class PlaySound
 {
+    /// <summary>Play: one of your sounds from Voice > Sounds.</summary>
+    public const string YourSound = SoundStep.YourSound;
+
     /// <summary>The variables Play sound sets, for the line under its settings.</summary>
     public static string Sets(string? source, string? when)
     {
@@ -381,6 +384,72 @@ public static class PlaySound
         var folder = string.Equals(source?.Trim(), SoundStep.AFolder, StringComparison.OrdinalIgnoreCase);
         return "Sets " + (folder ? "%soundFile% %soundPath%" : "%soundName% %soundFile%") + " %soundPitch% %soundSpeed%" + (queued ? " %speechId%" : "");
     }
+
+    /// <summary>
+    /// True for a Play sound step that plays a file or a folder written out in full, so it can become
+    /// one of your sounds on Voice > Sounds. Not for one that already plays one of your sounds, or
+    /// whose file or folder is a %variable%.
+    /// </summary>
+    public static bool CanBecomeSound(Step step)
+    {
+        if (!step.Kind.Equals("sound.play", StringComparison.OrdinalIgnoreCase) && !step.Kind.Equals(SoundStep.OldFolder, StringComparison.OrdinalIgnoreCase)) return false;
+        var s = Copy(step);
+        return s.Arg("source")?.Trim().ToLowerInvariant() switch
+        {
+            SoundStep.AFile => Fixed(s.Arg("path")) is { } path && SoundFolders.IsLocalPath(path) && VoiceSound.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
+            SoundStep.AFolder => Fixed(s.Arg("folder")) is { } folder && SoundFolders.IsLocalPath(folder.Length == 2 ? folder + "\\" : folder),
+            _ => false,
+        };
+    }
+
+    /// <summary>The name a new sound from this step starts with: the file's name, or the folder's.</summary>
+    public static string SuggestedName(Step step)
+    {
+        var s = Copy(step);
+        var name = s.Arg("source")?.Trim().ToLowerInvariant() == SoundStep.AFolder
+            ? Path.GetFileName((Fixed(s.Arg("folder")) ?? "").TrimEnd('\\'))
+            : Path.GetFileNameWithoutExtension(Fixed(s.Arg("path")) ?? "");
+        name = new string(name.Where(c => c is not ('[' or ']' or '%')).ToArray()).Trim();
+        return name.Length > 40 ? name[..40].Trim() : name;
+    }
+
+    /// <summary>
+    /// A new sound for Voice > Sounds that plays what this step plays: its file, or its folder picked
+    /// the same way. Volume, pitch, speed and device stay on the step, so it sounds the same as before.
+    /// </summary>
+    public static VoiceSound ToSound(Step step, string name)
+    {
+        if (!CanBecomeSound(step)) throw new InvalidOperationException("Only a Play sound step that plays a file or a folder can become a sound.");
+        var s = Copy(step);
+        var file = s.Arg("source")!.Trim().ToLowerInvariant() == SoundStep.AFolder
+            ? new SoundFile
+            {
+                Path = Fixed(s.Arg("folder"))!.TrimEnd('\\') is { Length: 2 } drive ? drive + "\\" : Fixed(s.Arg("folder"))!.TrimEnd('\\'),
+                Folder = true,
+                Order = SoundFile.Orders.Contains(s.Arg("order")?.Trim().ToLowerInvariant()) ? s.Arg("order")!.Trim().ToLowerInvariant() : "shuffle",
+                Subfolders = bool.TryParse(s.Arg("subfolders"), out var sub) && sub,
+            }
+            : new SoundFile { Path = Fixed(s.Arg("path"))! };
+        return new VoiceSound { Name = name.Trim(), Files = [file] };
+    }
+
+    /// <summary>Points the step at your sound instead of its file or folder. Every other setting stays.</summary>
+    public static void UseSound(Step step, string name)
+    {
+        SoundStep.Upgrade(step);
+        step.Args["source"] = SoundStep.YourSound;
+        step.Args["sound"] = name;
+        foreach (var gone in new[] { "path", "folder", "order", "subfolders" }) step.Args.Remove(gone);
+    }
+
+    static Step Copy(Step step)
+    {
+        var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
+        SoundStep.Upgrade(copy);
+        return copy;
+    }
+
+    static string? Fixed(string? value) => value?.Trim() is { Length: > 0 } v && !v.Contains('%') ? v : null;
 }
 
 /// <summary>Runs a step saved under an old kind (Play sound from folder, Play voice sound) as Play sound.</summary>

@@ -516,6 +516,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Keyed("Edit...", () => EditStep(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", step.Enabled, () => ChangeSelected(_ => step.Enabled = !step.Enabled)),
         };
+        // A Play sound step with its own file or folder can become one of your sounds on Voice > Sounds.
+        if (PlaySound.CanBecomeSound(step)) list.Add(MenuEntry.Do(SoundFromStep.MenuText, () => MakeSound(step), Glyphs.Sound));
         // A group can pick one of its steps at random; a step in a random group or recipe gets a weight.
         if (step.Kind == "group")
             list.Add(MenuEntry.Check("Random", GroupStep.IsRandom(step), () => ChangeSelected(_ =>
@@ -640,7 +642,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         // A group goes straight in too: its only setting, Random, is a right-click away.
         if (info.Args.Count > 0 && info.Kind != "group")
         {
-            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound) { ShowWeight = Selected is { } r && InRandomList(r.Recipe, into), Variables = Panel() };
+            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound, MakeSoundFrom) { ShowWeight = Selected is { } r && InRandomList(r.Recipe, into), Variables = Panel() };
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             step = dialog.Result!;
@@ -648,6 +650,26 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         ChangeSelected(_ => into.Insert(Math.Clamp(index, 0, into.Count), step));
         Recent.Used(info.Kind);
         LastResult = $"Added {info.Title}.";
+    }
+
+    /// <summary>Right-click, Make it a sound: saves the sound and points the step at it.</summary>
+    void MakeSound(Step step)
+    {
+        var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
+        try
+        {
+            if (SoundFromStep.Make(_s.Host, _ui, copy) is not { } name) return;
+            ChangeSelected(_ => { step.Kind = copy.Kind; step.Args = copy.Args; });
+            LastResult = $"Made the sound {name}. It is on Voice > Sounds, and this step plays it now.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { LastResult = "Could not make the sound: " + ex.Message; }
+    }
+
+    /// <summary>The step editor's "Make it a sound": saves the sound from the editor's settings. Returns its name.</summary>
+    string? MakeSoundFrom(Step step)
+    {
+        try { return SoundFromStep.Make(_s.Host, _ui, step); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { LastResult = "Could not make the sound: " + ex.Message; return null; }
     }
 
     /// <summary>"Edit airhorn" under a sound in a step: the same editor as Voice > Sounds.</summary>
@@ -664,7 +686,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
             return;
         }
-        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound) { ShowWeight = InRandomList(Selected.Recipe, item.Parent), Variables = Panel() };
+        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound, MakeSoundFrom) { ShowWeight = InRandomList(Selected.Recipe, item.Parent), Variables = Panel() };
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         if (item.IsFailed) _s.Host.Runtime.ClearFailure(Selected.Id);
@@ -1023,7 +1045,17 @@ public sealed class ArgField : ObservableObject
     public ArgSpec Spec { get; }
     public string Label => Spec.Required ? Spec.Label + " *" : Spec.Label;
     public string? Help => Spec.Help;
-    public IReadOnlyList<string> Choices { get; }
+    public IReadOnlyList<string> Choices { get; private set; }
+
+    /// <summary>Adds a choice the list did not have yet, like a sound made from the editor.</summary>
+    internal void AddChoice(string choice)
+    {
+        if (Choices.Contains(choice, StringComparer.OrdinalIgnoreCase)) return;
+        Choices = Choices.Append(choice).ToList();
+        Raise(nameof(Choices));
+        Raise(nameof(ManyChoices));
+        Raise(nameof(SegmentLabels));
+    }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
     public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound && !_useVariable && !Spec.Segmented;
@@ -1112,7 +1144,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     readonly bool _isNew;
     bool _enabled;
 
-    public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew, IShellServices? ui = null, Action<string>? editSound = null)
+    public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew, IShellServices? ui = null, Action<string>? editSound = null,
+        Func<Step, string?>? makeSound = null)
     {
         _info = info;
         _original = step;
@@ -1166,6 +1199,25 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             string? Known() => pick.UseVariable ? null : choices.Sounds?.FirstOrDefault(n => string.Equals(n, pick.Value.Trim().Trim('[', ']'), StringComparison.OrdinalIgnoreCase));
             pick.EditFor = () => Known() is { } n ? "Edit " + n : null;
             pick.EditAction = () => { if (Known() is { } n) editSound(n); };
+        }
+        if (_original.Kind == "sound.play" && makeSound is not null && Fields.FirstOrDefault(f => f.Spec.Kind == ArgKind.Sound) is { } soundPick)
+        {
+            // "Make it a sound" under a file or folder written out in full: it becomes one of your sounds and the step plays it.
+            var src = Fields.First(f => f.Spec.Name == "source");
+            Step Current() => new() { Kind = "sound.play", Args = Fields.Where(f => !f.UseVariable || f.Value.Length > 0)
+                .ToDictionary(f => f.Spec.Name, f => f.Value.Trim().Length > 0 ? f.Value.Trim() : f.Spec.Default ?? "", StringComparer.OrdinalIgnoreCase) };
+            foreach (var box in Fields.Where(f => f.Spec.Name is "path" or "folder"))
+            {
+                box.EditFor = () => PlaySound.CanBecomeSound(Current()) ? SoundFromStep.MenuText : null;
+                box.EditAction = () =>
+                {
+                    if (makeSound(Current()) is not { } name) return;
+                    soundPick.AddChoice(name);
+                    soundPick.Value = name;
+                    src.Value = PlaySound.YourSound;
+                    foreach (var f in Fields.Where(f => f.Spec.Name is "path" or "folder")) f.Value = "";
+                };
+            }
         }
         if (_original.Kind == "sound.play")
         {
