@@ -120,6 +120,16 @@ Right-click a trigger > **Does** to change what it does, and > **Only works in**
 
 Runs set `%state%`, `%stateNumber%` (1 for the first), `%previousState%`, and `%isOn%` for the on/off types. A Hold that turned itself off also sets `%holdEnded%`, and a stage that moved on by itself sets `%movedOn%`. A stage's time is saved too: if it should have moved on while Cuetra was closed, it moves on when Cuetra starts. **Test on**, **Test off** or **Test <state>** over the Steps runs that state's steps simulated, without changing the saved state. From other recipes, use the On and off steps **Set state** and **If state**; Run recipe on a recipe with states does what its triggers usually do. Turning a cycle into a switch, or a recipe with states back into a normal one, is refused while steps would be lost: move or delete them first.
 
+### Node view
+
+The Steps panel has two views of the same recipe: **List** and **Nodes**. Each recipe remembers its view; Settings > Open recipes in the node view picks it for recipes you never switched. In Nodes, triggers start on the left and wires show the order steps run in. An If / else has a True, a False and an After dot; a group is a box with its steps inside. Drag a box to move it. Drag from a dot onto a box to make that step run from there, which moves it in the recipe just like dragging it in the list. Drop a box on a group to put it inside. Double-click a box to edit it, right-click it for the usual menu. Drag the background to pan, use the mouse wheel to zoom, and press Fit to see everything.
+
+A box you moved keeps its place, saved on the step or trigger as display only. It never changes how the recipe runs. A step inside a group counts from the group's corner. Right-click a box > **Put back in line**, or the canvas > **Tidy up**, to lay boxes out again.
+
+```jsonc
+{ "kind": "chat.send", "args": { "text": "Thanks %user%!" }, "node": { "x": 284, "y": 191 } }
+```
+
 ### Folders
 
 A category can have folders, for recipes you want close at hand but out of the way, or just kept together. Press **New > Folder** above the list (or right-click a category header, a recipe or empty space), name it and pick its category; typing a new category name makes the category too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Move a whole folder with its recipes by dragging it onto another category, or right-click it > **Move to category**. Folders fold like categories. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.

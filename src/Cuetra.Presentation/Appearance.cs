@@ -20,6 +20,8 @@ public sealed class Preferences
 
     /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
     public bool ShowStarters { get; set; } = true;
+    /// <summary>Settings > Recipes: open recipes in the node view instead of the list, until a recipe is switched.</summary>
+    public bool RecipesInNodes { get; set; }
 
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
