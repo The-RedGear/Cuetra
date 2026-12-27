@@ -16,7 +16,16 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("meld.stream", "Meld Studio", "Toggle streaming", "Go live or end your stream in Meld Studio.", []),
         new("meld.scene", "Meld Studio", "Switch scene", "Show a scene in Meld Studio, by its exact name.", [Name("scene")]),
         new("meld.layer", "Meld Studio", "Layer visibility", "Show or hide a layer in a Meld Studio scene.", [Name("scene"), Name("layer"), Action("show","hide","toggle")]),
-        new("meld.mute", "Meld Studio", "Mute audio track", "Change an audio track's mute state in Meld Studio.", [Name("track"), Action("mute","unmute","toggle")])
+        new("meld.mute", "Meld Studio", "Mute audio track", "Change an audio track's mute state in Meld Studio.", [Name("track"), Action("mute","unmute","toggle")]),
+        new("meld.get-scene", "Meld Studio", "Get current scene", "Sets %currentScene% to the scene Meld Studio is showing.", []),
+        new("meld.status", "Meld Studio", "Get status", "Sets %meldStudio.isConnected%, %meldStudio.isRecording% and %meldStudio.isStreaming%. If Meld is not connected, the step says so and stops.", []),
+        new("meld.clip", "Meld Studio", "Record clip", "Saves a clip in Meld Studio. Leave Seconds empty for the longest clip Meld can save.", [new("seconds", "Seconds", ArgKind.Number, false, "0 to 90. Empty, or 0, saves the longest clip Meld can.")]),
+        new("meld.screenshot", "Meld Studio", "Take screenshot", "Takes a screenshot in Meld Studio.", []),
+        new("meld.screenshot-vertical", "Meld Studio", "Take vertical screenshot", "Takes a vertical screenshot in Meld Studio.", []),
+        new("meld.effect", "Meld Studio", "Effect on or off", "Turn an effect on a layer on or off.", [Name("scene"), Name("layer"), Name("effect"), Action("enable","disable","toggle")]),
+        new("meld.browser-url", "Meld Studio", "Set browser layer URL", "Point a browser layer at another web address.", [Name("scene"), Name("layer"), Named("url", "URL", "The full address, starting with http:// or https://.")]),
+        new("meld.media", "Meld Studio", "Set media layer source", "Point a media layer at another file.", [Name("scene"), Name("layer"), Named("source", "File", "A file path, or a file:// address.")]),
+        new("meld.layer-mute", "Meld Studio", "Mute layer audio", "Mute, unmute or toggle the audio of one layer, even when a mixer track has the same name.", [Name("scene"), Name("layer"), Action("mute","unmute","toggle")])
     );
     static ArgSpec Name(string key) => new(key, char.ToUpperInvariant(key[0]) + key[1..], ArgKind.Text, true);
     static ArgSpec Named(string key, string label, string help, bool required = true) => new(key, label, ArgKind.Text, required, help);

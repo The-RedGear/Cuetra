@@ -347,6 +347,15 @@ These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are
 | `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
 | `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
 | `meld.record`, `meld.stream` | none | Toggles recording or streaming in Meld Studio |
+| `meld.get-scene` | none | Sets `%currentScene%` to the scene Meld Studio is showing |
+| `meld.status` | none | Sets `%meldStudio.isConnected%`, `%meldStudio.isRecording%` and `%meldStudio.isStreaming%`. If Meld is not connected, the step says so and stops |
+| `meld.clip` | optional `seconds` (0 to 90). Empty or 0 saves the longest clip Meld can | Saves a clip |
+| `meld.screenshot` | none | Takes a screenshot |
+| `meld.screenshot-vertical` | none | Takes a vertical screenshot |
+| `meld.effect` | `scene`, `layer`, `effect`, `action`: `enable`, `disable` or `toggle` | Turns an effect on a layer on or off |
+| `meld.browser-url` | `scene`, `layer`, `url` (must start with `http://` or `https://`) | Points a browser layer at another web address |
+| `meld.media` | `scene`, `layer`, `source` (a file path or a `file://` address) | Points a media layer at another file |
+| `meld.layer-mute` | `scene`, `layer`, `action`: `mute`, `unmute` or `toggle` | Mutes the audio of that layer, even when a mixer track has the same name |
 
 ### Twitch
 
