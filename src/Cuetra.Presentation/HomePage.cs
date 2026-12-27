@@ -104,6 +104,7 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
 
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
     public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }
+    public bool RecipesInNodes { get => _shell.RecipesInNodes; set { _shell.RecipesInNodes = value; Raise(); } }
 
     string _accentText;
 

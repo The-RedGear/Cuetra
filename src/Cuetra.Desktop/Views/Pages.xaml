@@ -911,6 +911,11 @@
                                             ToolTip="Open the file this recipe is saved in (its category's file)">
                                         <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="14" />
                                     </Button>
+                                    <!-- Two views of the same steps: the list, or boxes and wires. Remembered per recipe; Settings picks the default. -->
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <RadioButton Style="{StaticResource Segment}" Content="List" GroupName="StepsView" IsChecked="{Binding ShowList}" ToolTip="Steps as a list" />
+                                        <RadioButton Style="{StaticResource Segment}" Content="Nodes" GroupName="StepsView" IsChecked="{Binding ShowNodes}" ToolTip="Steps as boxes joined by wires. Same recipe, same file." />
+                                    </StackPanel>
                                     <TextBlock Text="Steps" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
                                     <TextBox Style="{StaticResource SearchBox}" Tag="Search to add step..." MinHeight="32"
                                              Text="{Binding StepSearch, UpdateSourceTrigger=PropertyChanged}">
@@ -951,8 +956,15 @@
                                 <!-- The shown state's settings in a sentence, like when a stage moves on by itself. -->
                                 <TextBlock DockPanel.Dock="Top" Text="{Binding StateNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,0,0,6"
                                            Visibility="{Binding HasStateNote, Converter={StaticResource BoolToVisible}}" />
-                                <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
-                                         SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True" />
+                                <Grid>
+                                    <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
+                                             SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True"
+                                             Visibility="{Binding ShowList, Converter={StaticResource BoolToVisible}}" />
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource ContentBrush}"
+                                            Visibility="{Binding ShowNodes, Converter={StaticResource BoolToVisible}}">
+                                        <views:NodeCanvas Graph="{Binding Nodes}" />
+                                    </Border>
+                                </Grid>
                             </DockPanel>
                             <Border VerticalAlignment="Top" Margin="64,40,40,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="340" Visibility="{Binding HasStepMatches, Converter={StaticResource BoolToVisible}}">
@@ -9279,6 +9291,15 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Reduce motion" Style="{StaticResource RowTitle}" />
                             <TextBlock Text="No fades, slides or zooms. Windows' Animation effects switch does this too." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding RecipesInNodes}" VerticalAlignment="Center" AutomationProperties.Name="Open recipes in the node view" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Open recipes in the node view" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Steps as boxes and wires instead of a list. Each recipe can still switch." Style="{StaticResource RowText}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

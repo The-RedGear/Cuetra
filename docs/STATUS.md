@@ -43,6 +43,8 @@ Live-verified so far: Twitch sign-in, chat and the EventSub subscriptions (23 De
 
 ## Works
 
+Node view (26 December 2026): the Steps panel on Recipes has a List | Nodes switch, remembered per recipe; Settings > Open recipes in the node view sets it for recipes never switched. Nodes shows the same recipe as boxes and wires: triggers as start boxes on the left, steps in run order, If / else with True, False and After dots, groups and random groups (and other steps that hold steps) as boxes with their steps inside. Drag a box to move it, drag from a dot onto a box to make that step run there (the same move as dragging in the list), drop a box on a group to put it inside or drag it out to put it after the group, double-click to edit, right-click for the list's menu plus Put back in line, right-click the canvas for Add step and Tidy up, drag the background to pan, wheel to zoom, Fit to see every box. Searching to add a step puts it after the picked box. Both views edit the same recipe and file. A moved box saves its spot on the step or trigger as `"node": {"x", "y"}`, display only; steps in a group count from the group, so they move with it (NodeViewTests). State recipes show the open state tab. Checked in a Debug run: drawing, dragging, wiring and double-click.
+
 Command triggers can allow or deny users and groups. Broadcasters bypass these checks. Use `%counter%` and `%userCounter%` for command and viewer counts. Each can persist across restarts. Simulated previews leave live counters alone.
 
 Viewers: double-click a viewer or choose Open profile to see balances, groups and variables. Notes and custom fields are stored by platform and viewer ID in UserData/ViewerProfiles.
@@ -159,7 +161,7 @@ In rough priority order. Each becomes a slice when it is started, not before. `d
 2a2. (Queue limits are on the Queues page now.)
 2b2. The Twitch steps are tested against a fake Twitch API only. Streamer.bot imports do not map to them yet.
 2c. Live is not yet checked against a real OBS, Streamlabs or Meld (fakes only), has no volume sliders, scene previews or source toggles, and Streamlabs audio is refreshed on scene switch and after a mute from Cuetra, not when you mute inside Streamlabs.
-2d. Not built yet from the new direction (PLAN.md section 9): recipes as sentences and the node view, moving Commands and Timers into Recipes as recipe kinds, and nothing more of Run code (PLAN.md section 10): Run Python, Run C#, Run JavaScript and Run program are built. The AI tools check_code and test_code take Python and C# only. Save is back in the top bar as a button (also in File, Ctrl+S and Ctrl+K); Simulate is under Recipes.
+2d. Not built yet from the new direction (PLAN.md section 9): recipes as sentences, the node view lighting up the running path while a recipe runs or simulates (PLAN.md 7.5; the node view itself is built), moving Commands and Timers into Recipes as recipe kinds, and nothing more of Run code (PLAN.md section 10): Run Python, Run C#, Run JavaScript and Run program are built. The AI tools check_code and test_code take Python and C# only. Save is back in the top bar as a button (also in File, Ctrl+S and Ctrl+K); Simulate is under Recipes.
 3. Add browser source testing to top-bar Simulate.
 4. Verify viewer profiles with live platform accounts.
 5. Rewards with the Twitch Channel Points or internal currency toggle.

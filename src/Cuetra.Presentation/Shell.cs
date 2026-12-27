@@ -435,6 +435,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenVariables = new RelayCommand(() => ui.ShowWindow(Variables, "Cuetra Variables", 980, 760));
         session.Host.Runtime.SimulationsAffectStats = _prefs.SimulationsAffectStats;
         Recipes.GetAffectStats = () => _prefs.SimulationsAffectStats;
+        Recipes.NodesByDefault = () => _prefs.RecipesInNodes;
         Recipes.SetAffectStats = on =>
         {
             _prefs.SimulationsAffectStats = on;
@@ -709,6 +710,20 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     }
 
     public event Action<bool>? MotionChanged;
+
+    /// <summary>Settings > Recipes: new recipes, and recipes never switched, open in the node view.</summary>
+    public bool RecipesInNodes
+    {
+        get => _prefs.RecipesInNodes;
+        set
+        {
+            if (_prefs.RecipesInNodes == value) return;
+            _prefs.RecipesInNodes = value;
+            _prefs.Save(PrefsPath);
+            Raise();
+            Recipes.BuildNodes();
+        }
+    }
 
     /// <summary>The menu on the left: open with names and each place's pages, or folded to icons. Remembered.</summary>
     public bool MenuOpen

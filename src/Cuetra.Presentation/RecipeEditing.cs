@@ -194,6 +194,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "recipes.tools" => ToolsMenu(),
         "triggers" => TriggerListMenu(),
         "steps" => StepListMenu(),
+        "nodes" => NodesMenu(),
         "states" => CanAddState ? new[] { MenuEntry.Do("Add state", () => AddState!.Execute(null), Glyphs.Add) } : null,
         _ => null,
     };
@@ -265,6 +266,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             var info = p as StepInfo ?? StepMatches.FirstOrDefault();
             if (info is null || Selected is null) return;
             StepSearch = "";
+            if (NodeAddPlace() is { } place) { AddStep(info, place.List, place.Index); return; }
             var root = Root(Selected.Recipe);
             AddStep(info, root, root.Count);
         });
@@ -291,9 +293,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         Scenarios.Clear();
         EditScenarios?.NotifyCanExecuteChanged();
         ShowStates();
-        if (_selected is null) { SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
+        if (_selected is null) { Nodes = null; SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
         foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
         AddStepRows(Root(_selected.Recipe), 0);
+        BuildNodes();
         foreach (var sc in _selected.Recipe.Scenarios ?? new()) Scenarios.Add(sc);
         SelectedScenario = Scenarios.FirstOrDefault(x => x.Name == keep) ?? Scenarios.FirstOrDefault(x => x.Enabled) ?? Scenarios.FirstOrDefault();
         Raise(nameof(SimulateSummary));
@@ -480,7 +483,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Separator,
             MenuEntry.Do("Edit...", () => EditTrigger(item), Glyphs.Edit),
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
-            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Copy(item.Trigger))), Glyphs.Copy),
+            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => list.Insert(list.IndexOf(item.Trigger) + 1, Unplaced(Copy(item.Trigger)))), Glyphs.Copy),
             MenuEntry.Do("Delete", () => ChangeSelected(_ => list.Remove(item.Trigger)), Glyphs.Delete),
         }).ToList();
     }
@@ -539,7 +542,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Separator,
             MenuEntry.Do("Move up", () => ChangeSelected(_ => Move(item.Parent, step, -1)), "", at > 0),
             MenuEntry.Do("Move down", () => ChangeSelected(_ => Move(item.Parent, step, +1)), "", at < item.Parent.Count - 1),
-            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => item.Parent.Insert(item.Parent.IndexOf(step) + 1, Copy(step))), Glyphs.Copy),
+            MenuEntry.Do("Duplicate", () => ChangeSelected(_ => item.Parent.Insert(item.Parent.IndexOf(step) + 1, Unplaced(Copy(step)))), Glyphs.Copy),
             MenuEntry.Do("Delete", () => DeleteStep(item), Glyphs.Delete),
         });
         return list;
@@ -910,6 +913,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
+    /// <summary>A copy lands next to the original in the node view, not on top of it.</summary>
+    static Step Unplaced(Step s) { s.Node = null; return s; }
+    static Trigger Unplaced(Trigger t) { t.Node = null; return t; }
+
     static T Copy<T>(T value) =>
         System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, Core.Storage.Json.Pretty), Core.Storage.Json.Pretty)!;
 }
@@ -1216,7 +1223,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     {
         if (!int.TryParse(Weight, NumberStyles.Integer, CultureInfo.InvariantCulture, out var weight) || weight < 1)
         { Error = "Random weight must be a positive whole number."; return false; }
-        var step = new Step { Kind = _original.Kind, Weight = weight, Enabled = Enabled, Then = _original.Then, Else = _original.Else, Steps = _original.Steps };
+        var step = new Step { Kind = _original.Kind, Weight = weight, Enabled = Enabled, Then = _original.Then, Else = _original.Else, Steps = _original.Steps, Node = _original.Node };
         foreach (var f in Fields)
         {
             var v = f.Value.Trim();
@@ -1503,7 +1510,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         var t = new Trigger
         {
             Kind = _original.Kind, Enabled = Enabled, IgnoreBots = IgnoreBots,
-            Name = _original.Name, Cooldown = _original.Cooldown, Group = _original.Group, Icon = _original.Icon, Color = _original.Color,
+            Name = _original.Name, Cooldown = _original.Cooldown, Group = _original.Group, Icon = _original.Icon, Color = _original.Color, Node = _original.Node,
         };
         if (IsCommand)
         {

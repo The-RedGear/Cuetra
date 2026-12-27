@@ -18,6 +18,9 @@ public sealed class Preferences
     /// <summary>Simulations change points, leaderboards and variables live (chat is still never posted).</summary>
     public bool SimulationsAffectStats { get; set; }
 
+    /// <summary>Settings > Recipes: open recipes in the node view instead of the list, until a recipe is switched.</summary>
+    public bool RecipesInNodes { get; set; }
+
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
 
