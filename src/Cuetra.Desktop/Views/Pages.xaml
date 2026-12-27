@@ -9716,12 +9716,40 @@
                 </DockPanel>
                 <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4"
                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
-                <TextBlock Text="{Binding ShowLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                <DockPanel Margin="0,0,0,6">
-                    <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" Width="160" Margin="0,0,8,0"
-                              AutomationProperties.Name="Stream mode" />
-                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewTag}" Padding="10,3" MinHeight="28" FontSize="13" Margin="8,0,0,6"
-                            Content="New tag" ToolTip="Add a tag of your own. The starting tags are only a first set." />
+                <DockPanel Margin="0,10,0,4">
+                    <TextBlock DockPanel.Dock="Left" Text="Mode" Style="{StaticResource Muted}" Width="48" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" Width="180" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Stream mode" ToolTip="Rewards can stay off in this mode, or only show in it." />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding NewMode}" Content="New" Padding="8,2" MinHeight="28" FontSize="12.5" Margin="0,0,4,0"
+                                ToolTip="Add a mode of your own. The starting modes are only a first set." AutomationProperties.Name="New mode" />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding RenameMode}" Content="Rename" Padding="8,2" MinHeight="28" FontSize="12.5" Margin="0,0,4,0"
+                                ToolTip="Rename the mode the stream is in" AutomationProperties.Name="Rename mode" />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding RemoveMode}" Content="Remove" Padding="8,2" MinHeight="28" FontSize="12.5"
+                                ToolTip="Remove the mode the stream is in" AutomationProperties.Name="Remove mode" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Left" Text="Scene" Style="{StaticResource Muted}" Width="48" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox ItemsSource="{Binding Scenes}" SelectedItem="{Binding Scene}" Width="180" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Scene" ToolTip="Rewards can stay off on this scene, or only show on it. Pick a scene here, or let the streaming app set it." />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding NewScene}" Content="New" Padding="8,2" MinHeight="28" FontSize="12.5" Margin="0,0,4,0"
+                                ToolTip="Add a scene name. OBS, Streamlabs and Meld also fill this list when the scene changes." AutomationProperties.Name="New scene" />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding RenameScene}" Content="Rename" Padding="8,2" MinHeight="28" FontSize="12.5" Margin="0,0,4,0"
+                                ToolTip="Rename the current scene" AutomationProperties.Name="Rename scene" />
+                        <Button Style="{StaticResource FlatButton}" Command="{Binding RemoveScene}" Content="Remove" Padding="8,2" MinHeight="28" FontSize="12.5"
+                                ToolTip="Remove the current scene from the list" AutomationProperties.Name="Remove scene" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Left" Text="Game" Style="{StaticResource Muted}" Width="48" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding GameLine}" Style="{StaticResource RowText}" VerticalAlignment="Center" />
+                </DockPanel>
+                <DockPanel Margin="0,4,0,2">
+                    <TextBlock DockPanel.Dock="Left" Text="Tags" Style="{StaticResource Muted}" Width="48" VerticalAlignment="Top" Margin="0,6,0,0" />
+                    <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Command="{Binding NewTag}" Padding="8,2" MinHeight="28" FontSize="12.5" Margin="0,0,8,6"
+                            Content="New" ToolTip="Add a tag of your own. The starting tags are only a first set." AutomationProperties.Name="New tag" VerticalAlignment="Top" />
                     <ItemsControl ItemsSource="{Binding TagRows}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -9732,7 +9760,7 @@
                             <DataTemplate>
                                 <Button Content="{Binding Label}" Command="{Binding Toggle}" Margin="0,0,6,6" Padding="10,3" MinHeight="28"
                                         views:RowMenu.Enabled="True"
-                                        ToolTip="Click to turn this tag off, on, or back to auto. Right-click to rename or remove it. Off holds every reward with this tag. On lets those rewards ignore game, scene and mode." />
+                                        ToolTip="Click to turn this tag off, on, or back to auto. Right-click to rename or remove it." />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -10253,11 +10281,11 @@
                     <TextBox Text="{Binding Games, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Games" Margin="0,4,0,8" />
                     <TextBlock Text="Games this reward stays off for" Style="{StaticResource Muted}" />
                     <TextBox Text="{Binding GamesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Games off" Margin="0,4,0,8" />
-                    <TextBlock Text="Scenes this reward is for. Empty means every scene." Style="{StaticResource Muted}" />
+                    <TextBlock Text="Scenes this reward is for. Empty means every scene. Use the names on the Rewards page." Style="{StaticResource Muted}" />
                     <TextBox Text="{Binding Scenes, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Scenes" Margin="0,4,0,8" />
                     <TextBlock Text="Scenes this reward stays off for" Style="{StaticResource Muted}" />
                     <TextBox Text="{Binding ScenesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Scenes off" Margin="0,4,0,8" />
-                    <TextBlock Text="Modes this reward is for. Empty means every mode." Style="{StaticResource Muted}" />
+                    <TextBlock Text="Modes this reward is for. Empty means every mode. Use the names on the Rewards page." Style="{StaticResource Muted}" />
                     <TextBox Text="{Binding Modes, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modes" Margin="0,4,0,8" />
                     <TextBlock Text="Modes this reward stays off for" Style="{StaticResource Muted}" />
                     <TextBox Text="{Binding ModesOff, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modes off" Margin="0,4,0,8" />

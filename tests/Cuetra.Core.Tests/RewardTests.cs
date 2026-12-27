@@ -908,4 +908,84 @@ public class RewardTests : IAsyncLifetime
         Assert.False(missing.Success);
         Assert.Contains("no rewards have the tag", missing.Error);
     }
+
+    [Fact]
+    public async Task Modes_and_scenes_can_be_renamed_and_a_reward_stays_off_in_the_ones_it_names()
+    {
+        Assert.Contains("Lobby", Rewards.ModesInUse());
+        Assert.Contains("Shared Chat", Rewards.ModesInUse());
+
+        Rewards.AddMode("Halo Ranked");
+        Rewards.AddScene("Competitive Halo");
+        var taken = Assert.Throws<RewardException>(() => Rewards.AddMode("halo ranked"));
+        Assert.Contains("already a mode", taken.Message);
+
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", ModesOff = { "Halo Ranked" }, ScenesOff = { "Competitive Halo" } });
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears" });
+
+        await Rewards.SetModeAsync("Halo Ranked");
+        Assert.Contains("Halo Ranked", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        await Rewards.SetModeAsync("Default");
+        await Rewards.SetSceneAsync("Competitive Halo");
+        Assert.Contains("Competitive Halo", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        await Rewards.RenameModeAsync("Halo Ranked", "Ranked Halo");
+        Assert.Contains("Ranked Halo", Rewards.Find(shout.Id)!.ModesOff);
+        await Rewards.SetModeAsync("Ranked Halo");
+        Assert.Contains("Ranked Halo", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+
+        await Rewards.RenameSceneAsync("Competitive Halo", "Halo Ranked Scene");
+        Assert.Contains("Halo Ranked Scene", Rewards.Find(shout.Id)!.ScenesOff);
+        Assert.Equal("Halo Ranked Scene", Rewards.Rules.Scene);
+
+        var used = await Assert.ThrowsAsync<RewardException>(() => Rewards.RemoveModeAsync("Ranked Halo"));
+        Assert.Contains("still on Shout", used.Message);
+
+        await Rewards.SetModeAsync("Default");
+        await Rewards.SetSceneAsync("");
+        var shoutFree = Rewards.Find(shout.Id)!.Copy();
+        shoutFree.ModesOff.Clear();
+        shoutFree.ScenesOff.Clear();
+        await Saved(shoutFree);
+        await Rewards.RemoveModeAsync("Ranked Halo");
+        await Rewards.RemoveSceneAsync("Halo Ranked Scene");
+        Assert.DoesNotContain("Ranked Halo", Rewards.ModesInUse());
+        Assert.DoesNotContain("Halo Ranked Scene", Rewards.ScenesInUse());
+
+        await Rewards.RemoveModeAsync("Lobby");
+        Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
+
+        var ui = new PresentationTests.FakeShell();
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "Just Chatting";
+            dialog.Ok.Execute(null);
+        });
+        var page = new RewardsPage(_host, ui);
+        Assert.Contains("Default", page.Modes);
+        page.NewMode.Execute(null);
+        await Until(() => page.Modes.Contains("Just Chatting"));
+        page.Mode = "Just Chatting";
+        await Until(() => Rewards.Rules.Mode == "Just Chatting");
+
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "BRB";
+            dialog.Ok.Execute(null);
+        });
+        page.NewScene.Execute(null);
+        await Until(() => page.Scenes.Contains("BRB"));
+        page.Scene = "BRB";
+        await Until(() => Rewards.Rules.Scene == "BRB");
+
+        await _host.DisposeAsync();
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        Assert.Contains("Just Chatting", Rewards.ModesInUse());
+        Assert.Contains("BRB", Rewards.ScenesInUse());
+        Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
+        Assert.DoesNotContain("Halo Ranked", Rewards.ModesInUse());
+    }
 }

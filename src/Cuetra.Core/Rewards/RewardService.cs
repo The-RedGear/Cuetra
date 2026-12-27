@@ -65,6 +65,8 @@ public sealed partial class RewardService : IDisposable
         _rules = Load<RewardRulesFile>(_rulesPath, "the reward rules") ?? new RewardRulesFile();
         _rules.Tags ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_rules.KnownTags is null) _rules.KnownTags = RewardRules.BuiltInTags.ToList();
+        if (_rules.KnownModes is null) _rules.KnownModes = RewardRules.BuiltInModes.ToList();
+        _rules.KnownScenes ??= new();
         foreach (var reward in _file.Rewards) Normalize(reward);
         _subscription = bus.Subscribe("rewards", OnEventAsync);
     }
@@ -184,20 +186,24 @@ public sealed partial class RewardService : IDisposable
             r.TwitchId = before?.TwitchId ?? r.TwitchId;
             if (at >= 0) _file.Rewards[at] = r; else _file.Rewards.Add(r);
             RememberTags(r.Tags.Concat(r.TagsOff));
+            RememberNames(_rules.KnownModes ??= new(), r.Modes.Concat(r.ModesOff));
+            RememberNames(_rules.KnownScenes ??= new(), r.Scenes.Concat(r.ScenesOff));
             SaveRewards();
         }
         Raise();
         return r.Copy();
     }
 
-    void RememberTags(IEnumerable<string> tags)
+    void RememberTags(IEnumerable<string> tags) => RememberNames(_rules.KnownTags ??= new(), tags);
+
+    void RememberNames(List<string> known, IEnumerable<string> names)
     {
-        _rules.KnownTags ??= new();
         var added = false;
-        foreach (var tag in tags)
+        foreach (var name in names)
         {
-            if (_rules.KnownTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))) continue;
-            _rules.KnownTags.Add(tag);
+            var trimmed = name.Trim();
+            if (trimmed.Length == 0 || known.Any(t => t.Equals(trimmed, StringComparison.OrdinalIgnoreCase))) continue;
+            known.Add(trimmed);
             added = true;
         }
         if (added) SaveRules();

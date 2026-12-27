@@ -3,16 +3,20 @@ namespace Cuetra.Core.Rewards;
 /// <summary>Saved in Rewards/rules.json. The live show state that turns rewards on and off.</summary>
 public sealed class RewardRulesFile
 {
-    /// <summary>Default, Lobby, In-Game, Event, Ranked, Shared Chat, or a name you type.</summary>
+    /// <summary>The mode the stream is in. It is one of the names on the Rewards page.</summary>
     public string Mode { get; set; } = "Default";
     /// <summary>The Twitch game or category being streamed.</summary>
     public string Game { get; set; } = "";
-    /// <summary>The OBS, Streamlabs or Meld scene on program.</summary>
+    /// <summary>The OBS, Streamlabs or Meld scene on program, or a scene picked on the Rewards page.</summary>
     public string Scene { get; set; } = "";
     /// <summary>Tag overrides: on or off. A tag that is not listed follows the reward rules.</summary>
     public Dictionary<string, string> Tags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Tags shown on the Rewards page. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
     public List<string>? KnownTags { get; set; }
+    /// <summary>Modes shown on the Rewards page. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
+    public List<string>? KnownModes { get; set; }
+    /// <summary>Scenes the streamer named, plus scenes Cuetra has seen. Null means none have been saved yet.</summary>
+    public List<string>? KnownScenes { get; set; }
 }
 
 /// <summary>
@@ -22,6 +26,7 @@ public sealed class RewardRulesFile
 /// </summary>
 public static class RewardRules
 {
+    /// <summary>A starting set. The streamer can rename or remove these and add their own.</summary>
     public static readonly string[] BuiltInModes = ["Default", "Lobby", "In-Game", "Event", "Ranked", "Shared Chat"];
     public static readonly string[] BuiltInTags =
     [
