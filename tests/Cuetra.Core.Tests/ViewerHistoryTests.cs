@@ -259,6 +259,16 @@ public class ViewerHistoryTests
             Assert.Equal(new[] { "Bo", "Ava" }, page.Items.Select(r => r.Name));
             Assert.Equal("Low to high", page.OrderChoices.Single(c => c.Value == page.Order).Title);
 
+            // Sorting by a currency: the order drop-down has a pick, and a swapped list clearing it (null) changes nothing.
+            page.Sort = ViewerBoard.BalancePrefix + "cogCoins";
+            Assert.Equal("High to low", page.OrderChoices.Single(c => c.Value == page.Order).Title);
+            var choices = page.OrderChoices;
+            page.Sort = "bits";
+            Assert.Same(choices, page.OrderChoices);   // same kind of stat, same list, so the drop-down keeps its pick
+            page.Order = null!;
+            Assert.True(page.Descending);
+            Assert.Equal("0m", page.Items.First().Watch);   // no watch time shows 0m, not an empty cell
+
             page.HideNotPresent = true;
             Assert.Equal("Bo", Assert.Single(page.Items).Name);
             Assert.Contains("1 in chat now", page.Summary);

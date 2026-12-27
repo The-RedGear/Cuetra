@@ -63,6 +63,7 @@ static class UiAudit
                     await Settle();
                     var page = $"{(dark ? "dark" : "light")} {w}x{h} {node.Title}";
                     var found = Check(window, page);
+                    found.AddRange(ClickText(window, page));
                     if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)}.png"));
 
                     // A page taller than the window: page down one screen at a time, so nothing below the fold is skipped.
@@ -122,6 +123,22 @@ static class UiAudit
         report.Insert(0, $"Cuetra UI audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {nodes.Count()} pages, dark and light, 1440x900 and the smallest window. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// A click on text inside a TextBlock (a Run) lands on something that is not a Visual. Walks up from
+    /// every Run the way right-click, double-click and drag do, so a walk that would throw is found here.
+    /// </summary>
+    static IEnumerable<Finding> ClickText(Window window, string page)
+    {
+        var found = new List<Finding>();
+        foreach (var tb in Walk(window).OfType<TextBlock>().Where(t => t.IsVisible))
+            foreach (var run in tb.Inlines.OfType<System.Windows.Documents.Run>())
+            {
+                try { RowMenu.Probe(run, window); }
+                catch (Exception ex) { found.Add(new Finding("CLICK", $"text \"{tb.Text}\"", "Clicking this text would fail: " + ex.Message)); break; }
+            }
+        return found.Distinct();
     }
 
     /// <summary>

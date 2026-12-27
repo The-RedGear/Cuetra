@@ -42,7 +42,7 @@ public sealed class LeaderRow
     public bool Present => Board.Present;
     public long Balance { get; }
     public string BalanceText => Balance.ToString("N0", CultureInfo.CurrentCulture);
-    public string Watch => Board.WatchSeconds == 0 ? "" : WatchTimeService.Format(Board.WatchSeconds);
+    public string Watch => Board.WatchSeconds == 0 ? "0m" : WatchTimeService.Format(Board.WatchSeconds);
     public long Messages => Board.Stats.Messages;
     public long Commands => Board.Stats.Commands;
     public long Rewards => Board.Stats.Rewards;
@@ -154,11 +154,13 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     bool SortIsDate => _stats.FirstOrDefault(s => s.Key == _query.Sort)?.IsDate == true;
 
     /// <summary>High to low or low to high, or for a date newest or oldest first.</summary>
-    public IReadOnlyList<Choice> OrderChoices => _query.Sort == ViewerBoard.Name
-        ? new[] { new Choice("A to Z", "asc"), new Choice("Z to A", "desc") }
-        : SortIsDate ? new[] { new Choice("Newest first", "desc"), new Choice("Oldest first", "asc") }
-        : new[] { new Choice("High to low", "desc"), new Choice("Low to high", "asc") };
-    public string Order { get => Descending ? "desc" : "asc"; set { if (value is not null) Descending = value == "desc"; } }
+    public IReadOnlyList<Choice> OrderChoices => _query.Sort == ViewerBoard.Name ? ByName : SortIsDate ? ByDate : ByNumber;
+    // The same lists every time, so the drop-down keeps its pick when the sort changes but the kind does not.
+    static readonly Choice[] ByName = { new("A to Z", "asc"), new("Z to A", "desc") };
+    static readonly Choice[] ByDate = { new("Newest first", "desc"), new("Oldest first", "asc") };
+    static readonly Choice[] ByNumber = { new("High to low", "desc"), new("Low to high", "asc") };
+    // A drop-down whose list was just swapped clears its pick (null): ignore that, and show the order again.
+    public string Order { get => Descending ? "desc" : "asc"; set { if (value is not null) Descending = value == "desc"; else _ui.Post(() => Raise(nameof(Order))); } }
 
     public ObservableCollection<Choice> PlatformChoices { get; } = new();
     public string Platform { get => _query.Platform ?? ""; set { if (_syncing) return; var v = string.IsNullOrEmpty(value) ? null : value; if (_query.Platform != v) { _query.Platform = v; Raise(); Refresh(); } } }
@@ -257,7 +259,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
             + (here > 0 ? $", {here:N0} in chat now" : "")
             + (_period is not (BoardPeriod.All or BoardPeriod.ThisStream) ? ". Watch time is all time" : "");
         Raise(nameof(Summary)); Raise(nameof(IsEmpty)); Raise(nameof(EmptyText)); Raise(nameof(HasFilters)); Raise(nameof(BalanceTitle));
-        Raise(nameof(Sort)); Raise(nameof(Currency)); Raise(nameof(Platform)); Raise(nameof(Group)); Raise(nameof(StatFilter));
+        Raise(nameof(Sort)); Raise(nameof(OrderChoices)); Raise(nameof(Order)); Raise(nameof(Currency)); Raise(nameof(Platform)); Raise(nameof(Group)); Raise(nameof(StatFilter));
     }
 
     /// <summary>Watch time filters are typed in hours; everything else is a plain number.</summary>

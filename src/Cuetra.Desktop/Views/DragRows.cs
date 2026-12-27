@@ -54,7 +54,7 @@ public static class DragRows
 
     internal static IDragRows? PageFor(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is ItemsControl ic && GetList(ic)) return ic.DataContext as IDragRows;
         return null;
     }
@@ -113,7 +113,7 @@ public static class DragRows
 
     static DragGrip? FindGrip(DependencyObject? d)
     {
-        for (; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        for (; d is not null; d = Tree.Parent(d))
         {
             if (d is DragGrip g) return g;
             if (d is ItemsControl) return null;

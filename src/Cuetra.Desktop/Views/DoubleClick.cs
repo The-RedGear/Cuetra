@@ -27,7 +27,7 @@ public static class DoubleClick
     {
         if (e.ChangedButton != MouseButton.Left || sender is not Control c) return;
         // Ignore double-clicks on the on/off switch and other buttons inside the row.
-        for (var o = e.OriginalSource as DependencyObject; o is not null && o != c; o = System.Windows.Media.VisualTreeHelper.GetParent(o))
+        for (var o = e.OriginalSource as DependencyObject; o is not null && o != c; o = Tree.Parent(o))
             if (o is System.Windows.Controls.Primitives.ButtonBase or TextBox) return;
         // The row's item goes along as the parameter, for page commands like "open this recipe".
         var cmd = GetCommand(c);
