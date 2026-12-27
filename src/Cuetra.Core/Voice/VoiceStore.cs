@@ -32,6 +32,8 @@ public sealed class VoiceStore
         _file.Settings ??= new();
         _file.Viewers ??= new();
         _file.Sounds ??= new();
+        _file.Pronunciations ??= new();
+        foreach (var s in _file.Sounds.Where(s => string.Equals(s.Color, VoiceSound.OldDefaultColor, StringComparison.OrdinalIgnoreCase))) s.Color = null;
         _file.RoleVoices = new Dictionary<string, string>(_file.RoleVoices ?? new(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -155,8 +157,9 @@ public sealed class VoiceStore
         if (string.IsNullOrWhiteSpace(v.EngineVoice)) return "Pick which voice it uses.";
         if (v.Speed is < -10 or > 10) return "Speed goes from -10 to 10.";
         if (v.Pitch is < -10 or > 10) return "Pitch goes from -10 to 10.";
-        if (v.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
+        if (v.Volume is < 0 or > VoiceAlias.MaxVolume) return $"Volume goes from 0 to {VoiceAlias.MaxVolume}%.";
         if (!string.IsNullOrEmpty(v.Color) && !Colors.IsMatch(v.Color)) return "The color must look like #3FA36B, or be empty for no color.";
+        if ((v.Group?.Length ?? 0) > 60 || (v.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
         lock (_gate)
         {
             if (_file.Voices.FirstOrDefault(o => o.Id != v.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
@@ -187,6 +190,8 @@ public sealed class VoiceStore
         if (name.Length > 40) return "Keep the name to 40 characters or fewer.";
         if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
         if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
+        if (s.Color is { Length: > 0 } color && !Colors.IsMatch(color)) return "The color must look like #3FA36B.";
+        if ((s.Group?.Length ?? 0) > 60 || (s.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
         if (s.Files.FirstOrDefault(f => !f.Folder && !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
             return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, OGG, M4A or WMA.";
@@ -227,6 +232,11 @@ public sealed class VoiceStore
             .DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         s.CensorWords = s.CensorWords.Select(w => w.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         s.Device = string.IsNullOrWhiteSpace(s.Device) ? null : s.Device.Trim();
+        s.Color = string.IsNullOrWhiteSpace(s.Color) ? null : s.Color.Trim();
+        s.Icon = string.IsNullOrWhiteSpace(s.Icon) ? null : s.Icon.Trim();
+        s.Group = string.IsNullOrWhiteSpace(s.Group) ? null : s.Group.Trim();
+        // A folder belongs to a category: no category, no folder.
+        s.Folder = s.Group is null || string.IsNullOrWhiteSpace(s.Folder) ? null : s.Folder.Trim();
         if (Problem(s) is { } problem) throw new InvalidOperationException(problem);
         lock (_gate)
         {
@@ -237,6 +247,29 @@ public sealed class VoiceStore
         }
         Changed?.Invoke();
         return s.Copy();
+    }
+
+    /// <summary>
+    /// Drag to reorder on Voice > Sounds: puts a sound just before or after another one, in that
+    /// sound's category and folder. Saves once. False when either sound is gone.
+    /// </summary>
+    public bool MoveSound(string id, string nextTo, bool after)
+    {
+        lock (_gate)
+        {
+            NotBroken();
+            var s = _file.Sounds.FirstOrDefault(o => o.Id == id);
+            var target = _file.Sounds.FirstOrDefault(o => o.Id == nextTo);
+            if (s is null || target is null) return false;
+            if (ReferenceEquals(s, target)) return true;
+            (s.Group, s.Folder) = (target.Group, target.Folder);
+            _file.Sounds.Remove(s);
+            var at = _file.Sounds.IndexOf(target);
+            _file.Sounds.Insert(after ? at + 1 : at, s);
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     public bool DeleteSound(string id)
@@ -257,6 +290,9 @@ public sealed class VoiceStore
         var v = voice.Copy();
         v.Name = (v.Name ?? "").Trim();
         v.Output = string.IsNullOrWhiteSpace(v.Output) ? null : v.Output.Trim();
+        v.Group = string.IsNullOrWhiteSpace(v.Group) ? null : v.Group.Trim();
+        // A folder belongs to a category: no category, no folder.
+        v.Folder = v.Group is null || string.IsNullOrWhiteSpace(v.Folder) ? null : v.Folder.Trim();
         if (Problem(v) is { } problem) throw new InvalidOperationException(problem);
         lock (_gate)
         {
@@ -270,12 +306,92 @@ public sealed class VoiceStore
         return v.Copy();
     }
 
+    /// <summary>
+    /// Drag to reorder on Voice > Voices: puts a voice just before or after another one, in that
+    /// voice's category and folder. Saves once. False when either voice is gone.
+    /// </summary>
+    public bool MoveVoice(string id, string nextTo, bool after)
+    {
+        lock (_gate)
+        {
+            NotBroken();
+            var v = _file.Voices.FirstOrDefault(o => o.Id == id);
+            var target = _file.Voices.FirstOrDefault(o => o.Id == nextTo);
+            if (v is null || target is null) return false;
+            if (ReferenceEquals(v, target)) return true;
+            (v.Group, v.Folder) = (target.Group, target.Folder);
+            _file.Voices.Remove(v);
+            var at = _file.Voices.IndexOf(target);
+            _file.Voices.Insert(after ? at + 1 : at, v);
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    // ---- Pronunciation
+
+    /// <summary>A rule for one voice wins over one for all voices, and a longer word over a shorter one.</summary>
+    public IReadOnlyList<Pronunciation> Pronunciations { get { lock (_gate) return _file.Pronunciations.Select(p => p.Copy()).ToList(); } }
+
+    /// <summary>Why this rule cannot be saved, or null.</summary>
+    public string? Problem(Pronunciation p)
+    {
+        var written = (p.Written ?? "").Trim();
+        if (written.Length == 0) return "Type the word as it is written.";
+        if (written.Length > 60) return "Keep the written word to 60 characters or fewer.";
+        if (written.IndexOfAny(new[] { '[', ']' }) >= 0) return "A word cannot have [ or ] in it: those are voice and sound tags.";
+        if (p.Choices.Count == 0) return "Type how to say it. Separate choices with commas to pick one at random.";
+        if ((p.Spoken ?? "").Length > 200) return "Keep how to say it to 200 characters or fewer.";
+        if ((p.Spoken ?? "").IndexOfAny(new[] { '[', ']' }) >= 0) return "How to say it cannot have [ or ] in it.";
+        lock (_gate)
+        {
+            if (_file.Pronunciations.Count >= 1000 && _file.Pronunciations.All(o => o.Id != p.Id)) return "Use at most 1000 pronunciations.";
+            if (p.VoiceId is { } id && _file.Voices.All(v => v.Id != id)) return "That voice is gone. Pick another, or All voices.";
+            if (_file.Pronunciations.FirstOrDefault(o => o.Id != p.Id && o.VoiceId == p.VoiceId && string.Equals(o.Written.Trim(), written, StringComparison.OrdinalIgnoreCase)) is { } taken)
+                return $"There is already a rule for \"{(taken.Hidden ? "that word" : taken.Written)}\" {(p.VoiceId is null ? "for all voices" : "for that voice")}. Edit it instead.";
+        }
+        return null;
+    }
+
+    public Pronunciation SavePronunciation(Pronunciation rule)
+    {
+        var p = rule.Copy();
+        p.Written = (p.Written ?? "").Trim();
+        p.Spoken = string.Join(", ", p.Choices);
+        p.VoiceId = string.IsNullOrWhiteSpace(p.VoiceId) ? null : p.VoiceId.Trim();
+        if (Problem(p) is { } problem) throw new InvalidOperationException(problem);
+        lock (_gate)
+        {
+            NotBroken();
+            var i = _file.Pronunciations.FindIndex(o => o.Id == p.Id);
+            if (i >= 0) _file.Pronunciations[i] = p; else _file.Pronunciations.Add(p);
+            Write();
+        }
+        Changed?.Invoke();
+        return p.Copy();
+    }
+
+    public bool DeletePronunciation(string id)
+    {
+        lock (_gate)
+        {
+            NotBroken();
+            if (_file.Pronunciations.RemoveAll(p => p.Id == id) == 0) return false;
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool Delete(string id)
     {
         lock (_gate)
         {
             NotBroken();
             if (_file.Voices.RemoveAll(v => v.Id == id) == 0) return false;
+            // Pronunciations for it alone go with it.
+            _file.Pronunciations.RemoveAll(p => p.VoiceId == id);
             // Viewers and roles that used it go back to the usual voice.
             _file.Viewers.RemoveAll(v => v.VoiceId == id);
             foreach (var role in _file.RoleVoices.Where(r => r.Value == id).Select(r => r.Key).ToList()) _file.RoleVoices.Remove(role);

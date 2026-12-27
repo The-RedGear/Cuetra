@@ -40,7 +40,7 @@ public sealed class SpeechOutputs : IDisposable
         queue.Changed += Update;
         // At start: the empty text files, so they are there to pick in OBS. No event: pages read /voice.json when they open.
         _lastJson = System.Text.Json.JsonSerializer.Serialize(Payload());
-        Update();
+        Update(now: true);
     }
 
     /// <summary>What /voice.json and the "speech" event carry.</summary>
@@ -63,7 +63,9 @@ public sealed class SpeechOutputs : IDisposable
         };
     }
 
-    void Update()
+    void Update() => Update(now: false);
+
+    void Update(bool now)
     {
         var payload = Payload();
         var json = System.Text.Json.JsonSerializer.Serialize(payload);
@@ -79,17 +81,44 @@ public sealed class SpeechOutputs : IDisposable
         }
         if (send) _overlay.Send("speech", payload);
         if (!write) return;
-        try
+        // Written on their own, newest wins: writing a file can take tens of milliseconds, and the
+        // speech queue raises this between one message and the next, so it must not wait on the disk.
+        lock (_gate)
         {
-            AtomicFile.WriteAllText(Path.Combine(TextFolder, NowSpeakingFile), files.Text);
-            AtomicFile.WriteAllText(Path.Combine(TextFolder, SpeakerFile), files.Who);
-            _warned = false;
+            _pending = files;
+            if (_writing) return;
+            _writing = true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        if (now) Flush(); else _ = Task.Run(Flush);
+    }
+
+    (string Text, string Who)? _pending;
+    bool _writing;
+
+    void Flush()
+    {
+        while (true)
         {
-            if (_warned) return;
-            _warned = true;
-            _activity.Warn("voice", $"Could not write the speech text files in Overlays/Text ({ex.Message}). OBS Text sources reading them will not change until this is fixed.");
+            (string Text, string Who) files;
+            lock (_gate)
+            {
+                if (_pending is not { } next) { _writing = false; return; }
+                files = next;
+                _pending = null;
+                _writing = true;
+            }
+            try
+            {
+                AtomicFile.WriteAllText(Path.Combine(TextFolder, NowSpeakingFile), files.Text);
+                AtomicFile.WriteAllText(Path.Combine(TextFolder, SpeakerFile), files.Who);
+                _warned = false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (_warned) continue;
+                _warned = true;
+                _activity.Warn("voice", $"Could not write the speech text files in Overlays/Text ({ex.Message}). OBS Text sources reading them will not change until this is fixed.");
+            }
         }
     }
 

@@ -315,4 +315,90 @@ public class ChatMessageBoxTests
             Assert.Equal(JsonValueKind.Null, r.GetProperty("notice").ValueKind);
         }
     }
+
+    [Fact]
+    public async Task With_Simulate_as_a_viewer_on_quick_actions_run_simulated_as_that_viewer()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe
+            {
+                Id = "brb-quick", Name = "BRB quick",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "BRB scene" } },
+                Steps = { Make.Step("log", ("message", "BRB by %user%")) },
+            });
+            host.Store.Save(new Recipe
+            {
+                Id = "wave-quick", Name = "Wave quick",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Wave", Collapse = true } },
+                Steps = { Make.Step("log", ("message", "WAVE from %user% to %targetUser%")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+            await PresentationTests.Until(() => chat.QuickActions.Any(q => q.Label == "BRB scene"));
+            await host.Chat.IngestAsync(Make.Chat("mia", "real line"));
+            await PresentationTests.Until(() => chat.Messages.Any(l => l.Message?.Author.Login == "mia"));
+            Activity.ActivityEntry Logged(string start) => host.Activity.Snapshot().Last(e => e.Message.StartsWith(start));
+
+            // Off: the button runs for real.
+            chat.QuickActions.Single(q => q.Label == "BRB scene").Run.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message.StartsWith("BRB by")));
+            Assert.False(Logged("BRB by").Simulated);
+
+            chat.Simulate = true;
+            chat.SimulateAs = "Pixel";
+            var before = host.Activity.Snapshot().Count(e => e.Message.StartsWith("BRB by"));
+            chat.QuickActions.Single(q => q.Label == "BRB scene").Run.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Count(e => e.Message.StartsWith("BRB by")) > before);
+            Assert.True(Logged("BRB by").Simulated);
+            Assert.Equal("BRB by Pixel", Logged("BRB by").Message);
+
+            // A quick action in a message's menu: simulated, by Pixel, aimed at the viewer who wrote it.
+            var menu = chat.MenuFor(chat.Messages.First(l => l.Message?.Author.Login == "mia"))!;
+            menu.Single(m => m.Header == "Wave").Command!.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message.StartsWith("WAVE")));
+            Assert.True(Logged("WAVE").Simulated);
+            Assert.Equal("WAVE from Pixel to Mia", Logged("WAVE").Message);
+
+            // The same quick action typed as /brbscene runs simulated too, and is not posted as a chat line.
+            before = host.Activity.Snapshot().Count(e => e.Message.StartsWith("BRB by"));
+            chat.Draft = "/brbscene";
+            chat.Send.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Count(e => e.Message.StartsWith("BRB by")) > before);
+            Assert.True(Logged("BRB by").Simulated);
+            Assert.Null(chat.Error);
+            Assert.DoesNotContain(host.Chat.Lines, l => l.Message?.Text == "/brbscene");
+
+            // Plain text still goes in as Pixel's simulated chat line.
+            chat.Draft = "hello there";
+            chat.Send.Execute(null);
+            await PresentationTests.Until(() => host.Chat.Lines.Any(l => l.Message?.Text == "hello there"));
+            var said = host.Chat.Lines.Last(l => l.Message?.Text == "hello there").Message!;
+            Assert.True(said.Simulated);
+            Assert.Equal("Pixel", said.Author.DisplayName);
+        }
+    }
+
+    [Fact]
+    public async Task A_changed_emote_list_redraws_chat_as_one_change_not_a_line_at_a_time()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var chat = shell.Chat;
+            for (var i = 0; i < 300; i++) await host.Chat.IngestAsync(Make.Chat("viewer" + (i % 7), $"line {i} Kappa"));
+            await PresentationTests.Until(() => chat.Messages.Count >= 300);
+            var changes = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+            chat.Messages.CollectionChanged += (_, e) => changes.Add(e.Action);
+            host.Look.SetPlatformEmotes("twitch", new[] { ("Kappa", "https://example.test/kappa.png", false) });
+            await PresentationTests.Until(() => changes.Count > 0);
+            await Task.Delay(100);
+            Assert.Equal(new[] { System.Collections.Specialized.NotifyCollectionChangedAction.Reset }, changes);   // was 1 clear and 300 adds
+            Assert.True(chat.Messages.Count >= 300);
+            Assert.Contains(chat.Messages.First(l => l.Message is not null).Parts, p => p.IsEmote);   // the lines took the new emote
+        }
+    }
 }

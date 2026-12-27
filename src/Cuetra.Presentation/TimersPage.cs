@@ -95,7 +95,7 @@ public sealed class TimerRow : ObservableObject, IGroupedItem
 /// Timers: one list of every timer, in groups and folders, with icons and colors.
 /// Subathons and hype trains are timer types like the rest: make as many as you like.
 /// </summary>
-public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows
+public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows, IEditKeys
 {
     /// <summary>The types New timer offers, in its menu's order.</summary>
     public static readonly TimerMode[] Types = { TimerMode.Countdown, TimerMode.Stopwatch, TimerMode.Schedule, TimerMode.Subathon, TimerMode.HypeTrain };
@@ -321,6 +321,54 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
 
     // ------------------------------------------------------------------ menus
 
+    // ------------------------------------------------------------------ copy, paste, undo
+
+    EditList? _edits;
+
+    /// <summary>Undo and redo for UserData/Timers: the timers and their categories.</summary>
+    public EditHistory History => EditHistory.For(_s.Host, "timers", () => EditHistory.ForFolder(_s.Host.Paths.Timers, () => { _s.Host.Timers.Reload(); Rebuild(); }));
+
+    public EditList? EditsFor(string list) => list is "timers" or "" ? _edits ??= List.WithRows(new EditList("timer", "timers")
+    {
+        History = History,
+        Say = m => Error = m,
+        Accepts = new[] { "timer" },
+        CopyOf = row => row is TimerRow t && _s.Host.Timers.Definition(t.Id) is { } def ? ("timer", def) : null,
+        PasteAt = PasteTimers,
+        Delete = rows =>
+        {
+            var doomed = rows.OfType<TimerRow>().ToList();
+            if (doomed.Count == 0) return null;
+            var names = string.Join(", ", doomed.Select(d => d.Name));
+            var ask = new ConfirmDialog($"Delete {names}?", "Recipes that use it will stop finding it. Its browser source and text file stop updating.", "Delete");
+            _ui.ShowDialog(ask);
+            if (!ask.Accepted) return null;
+            foreach (var t in doomed) _s.Host.Timers.Delete(t.Id);
+            return $"Deleted {names}.";
+        },
+        Open = row => { if (row is TimerRow t) EditTimer(t); },
+        New = () => NewTimer(TimerMode.Countdown),
+    }) : null;
+
+    /// <summary>Copies get ids and names of their own, stopped, in the category and folder pasted on.</summary>
+    string PasteTimers(Clip clip, object? at)
+    {
+        var (group, folder) = GroupedList<TimerRow>.PlaceOf(at);
+        var names = _s.Host.Timers.All().Select(t => t.Name).ToList();
+        var made = new List<string>();
+        foreach (var def in clip.As<TimerDefinition>())
+        {
+            def.Name = Edits.CopyName(def.Name, n => names.Contains(n, StringComparer.OrdinalIgnoreCase));
+            def.Id = "";
+            (def.Group, def.Folder) = (group, folder);
+            _s.Host.Timers.Upsert(def);
+            names.Add(def.Name);
+            made.Add(def.Name);
+        }
+        Rebuild();
+        return $"Pasted {string.Join(", ", made)}.";
+    }
+
     /// <summary>New timer's drop-down: one line per type.</summary>
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key == "timers.new" ? NewMenu() : null;
 
@@ -330,7 +378,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Sub("New timer", Glyphs.Add, NewMenu()),
-    }.Concat(List.ListEntries()).Concat(new[]
+    }.Concat(Edits.ListLines(EditsFor("")!, _ui)).Append(MenuEntry.Separator).Concat(List.ListEntries()).Concat(new[]
     {
         MenuEntry.Separator,
         MenuEntry.Do("Pause all running timers", PauseAll, Glyphs.Pause, Items.Any(i => i.IsRunning && !i.IsHype && !i.IsSchedule)),
@@ -385,7 +433,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
             if (t.Kind == TimerMode.Countdown) lines.Add(MenuEntry.Do("Add 1 min", () => Do(t, id => _s.Host.Timers.AddTime(id, TimeSpan.FromMinutes(1))), Glyphs.Add));
             lines.Add(MenuEntry.Do("New recipe when it ends", () => NewRecipeFor?.Invoke(Catalog.Triggers.Single(x => x.Id == "timer"), tr => tr.Timer = t.Id), Glyphs.Add));
         }
-        lines.Add(MenuEntry.Do(t.IsSubathon ? "Name, start and cap..." : "Edit...", () => EditSettings(t), Glyphs.Edit));
+        lines.Add(MenuEntry.Keyed(t.IsSubathon ? "Name, start and cap..." : "Edit...", () => EditSettings(t), Glyphs.Edit, true, t.IsSubathon ? "" : Shortcuts.Keys(EditKey.Open)));
         lines.Add(MenuEntry.Separator);
         if (!t.IsSchedule)
         {
@@ -394,7 +442,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
         }
         lines.Add(MenuEntry.Do("Copy timer id", () => _ui.CopyText(t.Id), Glyphs.Copy));
         lines.Add(MenuEntry.Separator);
-        lines.Add(MenuEntry.Do("Delete", () => AskDelete(t), Glyphs.Delete));
+        lines.AddRange(Edits.Lines(EditsFor("timers")!, t, _ui));
         lines.AddRange(List.ItemEntries(t));
         lines.AddRange(ListLooks.Entries(t.Name, t.Look, Items.Select(i => i.Look.Group), GlyphFor(t.Kind), _s, _ui,
             look => _s.Host.Timers.SetLook(t.Id, look.Group, look.Icon, look.Color), m => Error = m, groupMenus: false).Skip(1));

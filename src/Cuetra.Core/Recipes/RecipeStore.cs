@@ -215,7 +215,7 @@ public sealed partial class RecipeStore
         }
         else
         {
-            if (recipe.Steps.Count == 0) issues.Add("Has no steps.");
+            // No steps is fine: a new recipe starts empty, and running it says so in Activity.
             issues.AddRange(_steps.Validate(recipe.Steps));
         }
         // A recipe with no triggers is allowed: it runs from the Test button or from another recipe.
@@ -241,7 +241,7 @@ public sealed partial class RecipeStore
         recipe.SourceFile = target;
     }
 
-    /// <summary>A new, disabled recipe with one log step, saved to disk. The id comes from the name.</summary>
+    /// <summary>A new, disabled recipe with no steps, saved to disk. The id comes from the name.</summary>
     public Recipe Create(string name, string? group = null, IEnumerable<string>? takenIds = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Give the recipe a name.");
@@ -251,7 +251,6 @@ public sealed partial class RecipeStore
             Name = name.Trim(),
             Enabled = false,
             Group = string.IsNullOrWhiteSpace(group) ? null : group.Trim(),
-            Steps = { new Step { Kind = "log", Args = { ["message"] = $"{name.Trim()} ran for %user%." } } },
         };
         Save(recipe);
         _activity.Info("recipes", $"Created recipe {recipe.Name} ({Path.GetFileName(recipe.SourceFile)}). It starts turned off.");

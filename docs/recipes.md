@@ -423,6 +423,12 @@ See [scripting.md](scripting.md) for what code can do and how errors show.
 | `%months%`, `%tier%` | Subs and resubs |
 | `%recipient%` | Gift subs |
 | `%timerId%`, `%timerName%`, `%timerDuration%` | Timer triggers |
+| `%voices%`, `%voiceTags%`, `%voiceCount%` | Every recipe: your voices that are on, like `Plankton, Spongebob`, the same as tags (`[Plankton], [Spongebob]`), and how many. For a `!voice list` reply |
+| `%sounds%`, `%soundTags%`, `%soundCount%` | Every recipe: your sounds that are on, the same way |
+
+A step that sets a run variable called `voices` or `sounds` wins over these for the rest of that run.
+
+Voice lists in speech steps also offer `Random from <category>` and `Random from <category> / <folder>`: one of the voices that are on there, from the categories on Voice > Voices.
 
 Write `%%` for a literal percent sign. A misspelled variable is left as written in the output and Activity warns about it.
 

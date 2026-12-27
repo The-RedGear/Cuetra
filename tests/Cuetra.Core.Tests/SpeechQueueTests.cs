@@ -282,8 +282,8 @@ public class SpeechQueueTests
         Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
         Assert.Equal("hellothere", Encoding.UTF8.GetString(wav, 44, wav.Length - 44));
 
-        var waiting = host.Speech.Speak(new SpeechAsk("not yet"));
         host.Speech.Pause();
+        var waiting = host.Speech.Speak(new SpeechAsk("not yet"));
         Assert.Contains("audio is gone", Assert.Throws<InvalidOperationException>(() => host.Speech.Replay(waiting.Id)).Message);
     }
 

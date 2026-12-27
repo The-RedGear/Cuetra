@@ -20,6 +20,25 @@ public static class ComboSearch
     public static bool GetShow(DependencyObject o) => (bool)o.GetValue(ShowProperty);
     public static void SetShow(DependencyObject o, bool value) => o.SetValue(ShowProperty, value);
 
+    /// <summary>
+    /// For a list that does something when you pick from it, like Voices and Sounds on Speak: the pick is
+    /// cleared once it is done, so the box shows its title again instead of the last pick under it.
+    /// </summary>
+    public static readonly DependencyProperty ClearPickProperty = DependencyProperty.RegisterAttached(
+        "ClearPick", typeof(bool), typeof(ComboSearch), new PropertyMetadata(false, (d, e) =>
+        {
+            if (d is not ComboBox box || e.NewValue is not true) return;
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex < 0) return;
+                // After the binding has taken the pick: clearing it inside SelectionChanged is ignored.
+                box.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => box.SelectedIndex = -1);
+            };
+        }));
+
+    public static bool GetClearPick(DependencyObject o) => (bool)o.GetValue(ClearPickProperty);
+    public static void SetClearPick(DependencyObject o, bool value) => o.SetValue(ClearPickProperty, value);
+
     static readonly DependencyProperty HookedProperty = DependencyProperty.RegisterAttached("Hooked", typeof(bool), typeof(ComboSearch));
 
     static void Hook(DependencyObject d)
