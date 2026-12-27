@@ -21,6 +21,7 @@ internal sealed class CoreStep(StepInfo info, ShowSwitches? switches) : IStepHan
             new("into", "Into", ArgKind.Text, true, IntoHelp, "value"),
             new("default", "When it is not set", ArgKind.Text, false, "Used when the global does not exist. Empty leaves it empty.")]),
         new("global.clear-temp", "Variables", "Clear temporary globals", "Deletes every global set without Remember after restart, like counters for this stream only. Remembered ones stay. Sets %globalsCleared%.", []),
+        new("viewer.clear-temp", "Variables", "Clear temporary viewer variables", "Deletes every viewer variable set with Remember after restart off, for every viewer, like counts for this stream only. Remembered ones stay. Sets %viewerVariablesCleared%.", []),
         new("input.get", "Variables", "Get chat word", "Copies one word of a chat command into a run variable: 0 is the first word after the command. Sets %inputFound%.", [
             new("index", "Word number", ArgKind.Number, true, "0 is the first word after the command, 1 the second.", "0") { Min = 0, Max = 100 },
             new("into", "Into", ArgKind.Text, true, IntoHelp, "word"),
@@ -86,6 +87,15 @@ internal sealed class CoreStep(StepInfo info, ShowSwitches? switches) : IStepHan
                 if (ctx.Simulated) ToolSteps.Say(ctx, $"Would delete {temporary.Count} temporary global(s) (simulated: nothing changed).");
                 else foreach (var g in temporary) store.DeleteGlobal(g.Name);
                 ctx.Vars["globalsCleared"] = temporary.Count;
+                return StepOutcome.Continue;
+            }
+            case "viewer.clear-temp":
+            {
+                var store = ctx.Runtime.Variables ?? throw new StepException($"{title}: variables are not available here.");
+                var temporary = store.ViewerVariables.Where(v => !v.Remembered).ToList();
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would delete {temporary.Count} temporary viewer variable(s) (simulated: nothing changed).");
+                else foreach (var v in temporary) store.DeleteViewer(v.Viewer, v.Name);
+                ctx.Vars["viewerVariablesCleared"] = temporary.Count;
                 return StepOutcome.Continue;
             }
             case "input.get":

@@ -33,7 +33,9 @@ public sealed class StepRegistry
         foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));
         foreach (var info in PlatformSteps.Kick) r.Register(new TwitchStep(info, kick));
         r.Register(new Scripting.PythonStep());
-        r.Register(new Scripting.CSharpStep());
+        var csharp = new Scripting.CSharpStep();
+        r.Register(csharp);
+        r.Register(new Scripting.CSharpMethodStep(csharp));
         r.Register(new Scripting.JavaScriptStep());
         r.Register(new Scripting.ProgramStep());
         r.Register(new AiReplyStep(ai, speech));
@@ -44,6 +46,7 @@ public sealed class StepRegistry
         foreach (var h in SubathonSteps.All(subathon)) r.Register(h);
         foreach (var h in WatchTimeSteps.All(watch)) r.Register(h);
         foreach (var h in ViewerStatsSteps.All(history, watch, groups)) r.Register(h);
+        foreach (var h in PointsSteps.All(groups, watch)) r.Register(h);
         r.Register(new CustomEventStep(bus));
         r.Register(new WebSocketBroadcastStep());
         r.Register(new DiscordStep(discord));

@@ -235,10 +235,19 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
 | `discord.send` | `webhook` (a name from Connections > Discord, or a %variable% with one), `message` (up to 2000 characters), `username` (post as), `avatar` (an https:// picture address), `pings` (default false: @everyone, @here and role pings stay plain text). Simulated runs post nothing | |
 | `event.fire` | `name` (required), `values` (one `name=value` per line, %variables% work), `pass` (default true: this run's variables go along). Starts every recipe with a Custom event trigger for that name, at the same time; this recipe carries on. Simulated runs fire simulated events. After 8 custom events set each other off in a row, the next one stops with an error, so a recipe that fires its own event cannot run forever | the listeners get `%eventName%` |
-| `points.add` | `currency`, `amount` | `%balance%` |
-| `points.remove` | `currency`, `amount` (stops at zero) | `%balance%` |
-| `points.spend` | `currency`, `amount`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
-| `points.get` | `currency`, optional `into` | `%balance%` or `%into%` |
+| `points.add` | `currency`, `amount` (a minus amount takes points, like Streamer.bot's Update Points), `multiply` (default false: on, the amount is times the viewer's group multiplier), optional `user` (a name; empty is the viewer who ran it) | `%balance%`, `%pointsAdded%`, `%pointsMultiplier%` |
+| `points.remove` | `currency`, `amount` (stops at zero), optional `user` | `%balance%` |
+| `points.spend` | `currency`, `amount`, `stop` (default false: on, the recipe stops when they cannot afford it), optional `user`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
+| `points.get` | `currency`, optional `into`, `user` | `%balance%` or `%into%` |
+| `points.check` | `currency`, `amount` (at least), `stop` (default false: on, the recipe stops after the False result when they have less), optional `user`; runs `then` or `else`. Changes nothing | `%balance%`, `%hasEnough%`, `%pointsShort%` |
+| `points.set` | `currency`, `amount` (the exact balance), optional `user` | `%balance%`, `%previousBalance%` |
+| `points.reset` | `currency`, `who` (`this viewer` or `everyone`), optional `user` | `%balance%` (0), `%pointsResetCount%` |
+| `points.transfer` | `currency`, `amount`, `to` (a name), optional `from` (empty is the viewer who ran it). Nothing moves unless the giver has enough | `%transferred%`, `%fromBalance%`, `%toBalance%`, `%fromUser%`, `%toUser%`, `%balance%` |
+| `points.give-all` | `currency`, `amount`, `whom` (`viewers here now`: the viewer lists and recent chatters, the same people watch time counts; or `everyone seen`: everyone in points or watch time), `platform` (`all`, `twitch`, `youtube`, `kick`), `multiply` | `%pointsGivenCount%` |
+| `points.give-group` | `currency`, `group` (one of your own groups), `amount`, `multiply`. Members Cuetra has no id for yet are skipped, with a warning | `%pointsGivenCount%`, `%pointsSkipped%` |
+| `points.multiplier` | `currency`, optional `user`. The highest multiplier of the viewer's groups. Role groups (Subscribers, Moderators) count only for the viewer who ran the recipe | `%pointsMultiplier%` (1 with none), `%pointsMultiplierGroup%` |
+| `points.group-multiplier` | `currency`, `group` (role groups work too), `action` (`set`, `remove`, `get`), `multiplier` (like 2 or 1.5). Saved in `Currencies/currencies.json` | `%groupMultiplier%` |
+| `points.currency` | `currency`. Reads its details | `%currencyId%`, `%currencyName%`, `%currencyPlural%`, `%currencyAllowNegative%`, `%currencyHolders%`, `%currencyTotal%`, `%currencyMultipliers%` |
 | `timer.start` | `timer` (id). Starts, or resumes a paused timer | `%timerDisplay%` |
 | `timer.pause` | `timer` (id) | `%timerDisplay%` |
 | `timer.reset` | `timer` (id). Back to the start, stopped | `%timerDisplay%` |
@@ -255,11 +264,12 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Timers, Edit on its row) | the subathon variables |
 | `subathon.get` | Reads it | `%subathonId%`, `%subathonName%`, `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
-| `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
+| `points.top` | `currency`, optional `count` (default 5, up to 25), `offset` (skip the first places, for a second page), `into` | `%top%` like `1. alice (120), 2. bob (90)`, `%topCount%`, and `%topName1%`, `%topPoints1%`, `%topRank1%` and so on |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
 | `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |
-| `viewer.set` | `name`, `value`. For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
-| `viewer.add` | `name`, `amount` | `%value%`, `%viewer.name%` |
+| `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
+| `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
+| `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
 | `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
 | `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
@@ -411,7 +421,8 @@ Paths for the file steps are a full local path, or a name alone, which goes in `
 | Kind | Args | Sets |
 |---|---|---|
 | `code.python` | `code` (run as written, never filled in with %variables%), optional `timeout` in seconds (default 10, up to 600) | whatever the code puts in `args` |
-| `code.csharp` | the same, in C# | whatever the code puts in `args` |
+| `code.csharp` | the same, in C#, plus `name` (other steps find the code by it) and `result` (for a class CPHInline: a variable that gets what Execute gave back, true or false; then false no longer stops the recipe) | whatever the code puts in `args`, and `%result%` under the name you gave |
+| `code.csharp-method` | `code` (the `name` of a Run C# step), optional `recipe` (where that step is; empty looks in this recipe first, then every other), `method` (like `Execute` or `SpinWheel`; it takes nothing and gives back true, false or nothing), `result` (as for `code.csharp`). Runs with this recipe's variables | whatever the code puts in `args` |
 | `code.javascript` | the same, in JavaScript on Node.js 18 or later | whatever the code puts in `args` |
 | `code.program` | `program` (a full path, or a program on PATH like `powershell`), `arguments` (%variables% work; viewer text goes in as it is, so never hand `%rawInput%` to a shell), `folder` (start in), `wait` (default true), `timeout` in seconds when waiting (default 10, up to 600), `failOnError` (default true: a non-zero exit code stops the recipe with the program's first error line), `hidden` (default true). Simulated runs start nothing. Imported recipes with it are turned off until you read them, like the other code steps | `%programOutput%`, `%programError%`, `%programExitCode%` (when waiting) |
 
@@ -448,7 +459,7 @@ Write `%%` for a literal percent sign. A misspelled variable is left as written 
 Run variables (above) last for one run. Two other kinds last longer:
 
 - `%global.name%`: one value every recipe shares, like a death counter. Set with `global.set` or `global.add`. Remembered after a restart unless `remember` is false. Saved in `UserData/Variables/globals.json`.
-- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Always saved, in `UserData/Variables/viewers.json`.
+- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Saved in `UserData/Variables/viewers.json`, unless set with `remember` false: then it lasts until Cuetra closes or `viewer.clear-temp` runs.
 
 A global or viewer variable that was never set is empty, not an error. Names use letters, digits, `_` and `-`. The **Variables** window (top bar) shows and edits all of them.
 

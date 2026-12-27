@@ -2,7 +2,7 @@
 
 Every feature Streamer.bot documents, and whether Cuetra has it. This is the checklist: nothing is "done" here unless a test proves it works (see AGENTS.md). Update it in the same change as the code, like STATUS.md.
 
-Source: Streamer.bot's public docs at docs.streamer.bot (sub-action index, guide pages, C# methods index), read 23 December 2026, plus file and setting names from the owner's Streamer.bot 1.10 folder (PLAN.md 5c). Streamer.bot itself was not decompiled.
+Source: Streamer.bot's public docs at docs.streamer.bot (sub-action index, guide pages, C# methods index), read 23 December 2026 and the sub-action lists read again on 27 December 2026, plus file and setting names from the owner's Streamer.bot 1.10 folder (PLAN.md 5c). Streamer.bot itself was not decompiled.
 
 **Status words**
 - **Yes**: a Cuetra step or feature does this, with a test.
@@ -15,13 +15,13 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 186 | 5 | 230 |
+| Sub-actions (steps) | 434 | 204 | 5 | 225 |
 | Triggers that fire from the real platform | 439 | 169 | | 270 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
-The docs' sidebar badges give higher sub-action counts (622 in all) than the 421 titles the index lists. Recheck when the docs fill in their "Documentation Needed" pages.
+The docs' sidebar badges give higher sub-action counts (622 in all) than the titles the pages list. On 27 December 2026 every area was read again: the 18 Points sub-actions (Points: User, Admin, Bulk, Groups, Leaderboards) sit on their own pages, which the Core index does not link, so they were counted as 5 lines before; they are now listed one by one, which took the total from 421 to 434. The other areas' lists matched. Recheck when the docs fill in their "Documentation Needed" pages.
 
 **Cuetra has that Streamer.bot does not:** Undo and redo (Ctrl+Z, Ctrl+Y) for recipes, categories, folders, triggers, steps, commands, timers, queues, voices, sounds, rewards and quick actions, and copy and paste of all of them, with the shortcuts in every right-click menu and in Settings. Incoming webhooks with secret keys and a tunnel for online services (docs/webhooks.md). AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI steps: AI reply (Claude answers in a personality you write, only when a recipe asks), Ask AI, Summarize chat and If AI flags a message, plus triggers for what AI apps do in Cuetra. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error. A Leaderboard with every viewer's full history (chat, commands, rewards, recipes, points, support, variables), sortable and filterable by any stat, with a Hide not present switch and a profile per viewer.
 
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 66, Part 2, No 7
+### Core (88): Yes 84, Part 2, No 2
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -55,8 +55,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Get Commands | Yes, `command.list` (%commands%, %commandCount%, by group) |
 | | Set Command Group State | Yes, `command.group.state` |
 | | Set Command State | Yes, `command.state` (by command or alias) |
-| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 61 CPH methods built so far. Missing: the other CPH methods, keeping the script alive between runs, Save Result to Variable. Cuetra also runs Python and JavaScript |
-| | Execute C# Method | No |
+| C# Code | Execute C# Code | Part: Run C# (scripting.md) compiles and runs C# in its own process, with a code editor. Streamer.bot scripts (CPHInline, Execute, Init, Dispose, Newtonsoft.Json, your own DLLs) run unchanged when they use the 61 CPH methods built so far, and Save result as is Save Result to Variable (CphScriptTests). Missing: the other CPH methods, keeping the script alive between runs, Precompile on Application Start. Cuetra also runs Python and JavaScript |
+| | Execute C# Method | Yes, `code.csharp-method`: a named method of a Run C# step in this recipe or another, with Save result as (CphScriptTests) |
 | File I/O | File Exists | Yes, `file.exists` (FileStepTests) |
 | | Folder Exists | Yes, `file.exists` with Look for: folder |
 | | Read Lines From File | Yes, `file.read` (whole file or every line) |
@@ -65,7 +65,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Write To File | Yes, `file.write` (add a line, add text, replace) |
 | File Tail | Set File Tail State | Yes, `file-tail.state` on, off or toggle, saved (FileWatcherTests). Cuetra also has `file-watcher.state` |
 | Globals | Clear Non-Persisted Globals | Yes, `global.clear-temp` |
-| | Clear Non-Persisted User Globals | No (Cuetra always remembers viewer variables, so there is nothing temporary to clear yet) |
+| | Clear Non-Persisted User Globals | Yes, `viewer.clear-temp`, for viewer variables set with Remember after restart off (VariableAndGroupTests) |
 | | Global (Get) | Yes, `global.get` with a fallback, and `%global.name%` in any text |
 | | Global (Set) | Yes, `global.set`, `global.add` |
 | Logic | Break | Yes, `stop` |
@@ -82,15 +82,28 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Log | Yes, `log` |
 | Network | Fetch URL | Yes, `web.fetch` with any method, headers, a body and a JSON value to pick (FetchStepTests) |
 | | UDP Broadcast | Yes, `udp.send` (one address or 255.255.255.255 for every device) |
-| Points | User (add, remove, get) | Yes, `points.add`, `points.remove`, `points.get`, `points.spend` |
-| | Leaderboards | Yes, `points.top` |
-| | Admin, Bulk, Groups (3) | No |
+| Points: User | Award Points | Yes, `points.add` with Use multipliers (PointsStepsTests) |
+| | Check Points | Yes, `points.check`, an If / else with Stop the recipe like Break Action on Failure |
+| | Delete Points | Yes, `points.reset` (the balance goes to 0, and a viewer at 0 leaves the leaderboard) |
+| | Get Points | Yes, `points.get`, for the viewer who ran it or any name |
+| | Get User Multiplier | Yes, `points.multiplier` (the highest of the viewer's group multipliers) |
+| | Reset User Points | Yes, `points.reset` this viewer |
+| | Set Points | Yes, `points.set` |
+| | Spend Points | Yes, `points.spend` with Stop the recipe when they cannot afford it |
+| | Transfer Points | Yes, `points.transfer`, only when the giver has enough |
+| | Update Points | Yes, `points.add` (a minus amount takes points), with Use multipliers |
+| Points: Admin | Get Points Definition | Yes, `points.currency` |
+| | Reset Points Definition | Yes, `points.reset` everyone |
+| Points: Bulk | Award Points to All | Yes, `points.give-all` (viewers here now or everyone seen, by platform, with multipliers) |
+| Points: Groups | Award Points to Group | Yes, `points.give-group` |
+| | Get Group Multiplier, Set Group Multiplier, Remove Group Multiplier (3) | Yes, `points.group-multiplier` get, set or remove, saved with the currency |
+| Points: Leaderboards | Get Points Leaderboard | Yes, `points.top` with How many and Skip the first, and each place in %topName1%, %topPoints1% |
 | Quotes | Add, Delete, Get, Get Count (4) | Yes, `quote.add`, `quote.delete`, `quote.get` (number, random or words), `quote.count` (QuoteTests), and a Quotes page |
 | Signals | Send Local Signal, Wait For Local Signal (2) | Yes, `signal.send`, `signal.wait` with a time limit |
 | Sounds | Play Sound | Yes, `sound.play` |
 | | Play Sound From Folder | Yes, `sound.play` with a folder (shuffle, random or in order) |
-| | Stop All Sound Playback | Part (`sound.stop` stops what Cuetra plays) |
-| | Stop Sound Playback | Yes, `sound.stop` |
+| | Stop All Sound Playback | Yes, `sound.stop`: Cuetra plays one recipe sound at a time, and this stops it |
+| | Stop Sound Playback | Part: `sound.stop` stops the sound playing now. Stopping only a sound with a given name is not built (Cuetra plays one at a time, so a newer sound has already replaced an older one) |
 | System | Keyboard Press | Yes, `keys.press` (KeyboardStepTests, desktop app only) |
 | | Run a Program | Yes, `code.program` (ProgramStepTests) |
 | | Toast Notification | Yes, `notify.show` (NotifyStepTests, desktop app only) |

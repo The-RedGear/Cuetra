@@ -82,6 +82,48 @@ public class VariableTests
     }
 
     [Fact]
+    public async Task Viewer_variables_set_until_restart_are_not_saved_and_clear_temp_deletes_only_them()
+    {
+        using var d = new TempUserData();
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            var hit = new Recipe { Id = "hit", Name = "Hit" };
+            hit.Steps.AddRange(new[]
+            {
+                Make.Step("viewer.add", ("name", "hits"), ("amount", "1"), ("remember", "false")),
+                Make.Step("viewer.set", ("name", "color"), ("value", "red")),
+                Make.Step("log", ("message", "hits %viewer.hits%")),
+            });
+            host.Runtime.Load(new[] { hit });
+            for (var i = 0; i < 2; i++)
+            {
+                var run = await host.Runtime.RunAsync("hit", null, Make.ChatEvent("alice", "!hit"));
+                Assert.True(run.Success, run.Error);
+            }
+            Assert.True(Make.HasActivity(host.Activity, "hits 2"));
+            Assert.True(Make.HasActivity(host.Activity, "viewer.hits +1 = 2 (until restart)"));
+            var alice = host.Variables.ViewerVariables.First(v => v.Name == "hits").Viewer;
+
+            // A later set without Remember keeps it temporary; reload keeps temporary values too.
+            host.Variables.SetViewer(alice, "alice", "hits", "5");
+            host.Variables.Reload();
+            Assert.Equal("5", host.Variables.GetViewer(alice, "hits")!.Value);
+            Assert.False(host.Variables.GetViewer(alice, "hits")!.Remembered);
+
+            host.Runtime.Load(new[] { new Recipe { Id = "clear", Name = "Clear", Steps = { Make.Step("viewer.clear-temp"), Make.Step("log", ("message", "cleared %viewerVariablesCleared%")) } } });
+            var cleared = await host.Runtime.RunAsync("clear");
+            Assert.True(cleared.Success, cleared.Error);
+            Assert.True(Make.HasActivity(host.Activity, "cleared 1"));
+            Assert.Null(host.Variables.GetViewer(alice, "hits"));
+            Assert.Equal("red", host.Variables.GetViewer(alice, "color")!.Value);
+            host.Variables.SetViewer(alice, "alice", "hits", "9", remembered: false);
+        }
+        await using var again = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.Single(again.Variables.ViewerVariables);
+        Assert.Equal("color", again.Variables.ViewerVariables[0].Name);
+    }
+
+    [Fact]
     public async Task Viewer_step_without_a_viewer_fails_with_a_clear_reason()
     {
         using var d = new TempUserData();

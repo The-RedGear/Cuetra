@@ -178,6 +178,7 @@ public static class Catalog
         ("global.clear-temp", "Variables", "Global variables"),
         ("viewer.set", "Variables", "Viewer variables"),
         ("viewer.add", "Variables", "Viewer variables"),
+        ("viewer.clear-temp", "Variables", "Viewer variables"),
 
         ("group.add", "Viewers", "Groups"),
         ("group.remove", "Viewers", "Groups"),
@@ -216,6 +217,15 @@ public static class Catalog
         ("points.refund", "Points and timers", "Points"),
         ("points.keep", "Points and timers", "Points"),
         ("points.get", "Points and timers", "Points"),
+        ("points.check", "Points and timers", "Points"),
+        ("points.set", "Points and timers", "Points"),
+        ("points.reset", "Points and timers", "Points"),
+        ("points.transfer", "Points and timers", "Points"),
+        ("points.give-all", "Points and timers", "Points"),
+        ("points.give-group", "Points and timers", "Points"),
+        ("points.multiplier", "Points and timers", "Points"),
+        ("points.group-multiplier", "Points and timers", "Points"),
+        ("points.currency", "Points and timers", "Points"),
         ("points.top", "Points and timers", "Points"),
         ("rewards.done", "Points and timers", "Rewards"),
         ("rewards.refund", "Points and timers", "Rewards"),
@@ -392,6 +402,7 @@ public static class Catalog
 
         ("code.python", "Code", null),
         ("code.csharp", "Code", null),
+        ("code.csharp-method", "Code", null),
         ("code.javascript", "Code", null),
         ("code.program", "Code", null),
     ];
@@ -675,6 +686,7 @@ public static class Catalog
         {
             new("name", "Name", ArgKind.Text, true),
             new("value", "Value", ArgKind.LongText),
+            new("remember", "Remember after restart", ArgKind.Bool, Default: "true", Help: "Off: it lasts until Cuetra closes or Clear temporary viewer variables runs, like a count for this stream only."),
         }),
         new("group.add", "Viewers", "Add viewer to group", "Puts a viewer in one of your groups, like Regulars. Sets %added% (false when they were already in it).", new ArgSpec[]
         {
@@ -704,32 +716,7 @@ public static class Catalog
         {
             new("name", "Name", ArgKind.Text, true),
             new("amount", "Amount", ArgKind.Number, true, Default: "1"),
-        }),
-        new("points.add", "Points", "Give points", "Gives the viewer points.", new ArgSpec[]
-        {
-            new("currency", "Currency", ArgKind.Currency, true),
-            new("amount", "Amount", ArgKind.Number, true, Default: "10"),
-        }),
-        new("points.remove", "Points", "Take points", "Takes points away (never below zero).", new ArgSpec[]
-        {
-            new("currency", "Currency", ArgKind.Currency, true),
-            new("amount", "Amount", ArgKind.Number, true, Default: "10"),
-        }),
-        new("points.spend", "Points", "Charge points", "Charges the viewer only if they can afford it. Sets %spent% to true or false.", new ArgSpec[]
-        {
-            new("currency", "Currency", ArgKind.Currency, true),
-            new("amount", "Amount", ArgKind.Number, true, Default: "50"),
-        }),
-        new("points.get", "Points", "Get balance", "Puts the viewer's balance in %balance% (or a name you pick).", new ArgSpec[]
-        {
-            new("currency", "Currency", ArgKind.Currency, true),
-            new("into", "Save as", ArgKind.Text, Help: "Leave empty for %balance%."),
-        }),
-        new("points.top", "Points", "Leaderboard", "Puts the top viewers in %top%, like 1. alice (120), 2. bob (90).", new ArgSpec[]
-        {
-            new("currency", "Currency", ArgKind.Currency, true),
-            new("count", "How many", ArgKind.Number, Default: "5"),
-            new("into", "Save as", ArgKind.Text, Help: "Leave empty for %top%."),
+            new("remember", "Remember after restart", ArgKind.Bool, Default: "true", Help: "Off: it lasts until Cuetra closes or Clear temporary viewer variables runs."),
         }),
         new("points.reserve", "Points", "Hold points", "Takes points now and keeps them only if the recipe finishes. If a later step fails, the viewer gets them back by themselves. The True result runs when they can afford it, the False result when they cannot. Sets %reserved%, %reservation% and %balance%.", new ArgSpec[]
         {
@@ -921,11 +908,12 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
-     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
+     .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpMethodStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
 
     /// <summary>
     /// Every trigger: the built-in ones Cuetra receives live, then every other trigger Streamer.bot has

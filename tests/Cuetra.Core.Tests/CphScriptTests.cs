@@ -254,4 +254,55 @@ public class CphScriptTests : IAsyncLifetime
         var gone = await Run(false, Recipe("gone", "Gone", CSharp(code, references: Path.Combine(folder, "Missing.dll"))));
         Assert.Contains("Missing.dll under References is not there", gone.Error);
     }
+
+    const string Shared = """
+        public class CPHInline
+        {
+            public bool Execute() { CPH.SetArgument("ran", "execute"); return true; }
+            public bool Spin() { CPH.SetArgument("ran", "spin"); return false; }
+            public void Hello() { CPH.SetArgument("ran", "hello"); }
+        }
+        """;
+
+    [Fact]
+    public async Task Run_CSharp_method_runs_a_named_method_of_another_recipes_code_like_Execute_CSharp_Method()
+    {
+        var library = CSharp(Shared);
+        library.Args["name"] = "Wheel code";
+        Step Method(string method, string? result = null)
+        {
+            var s = Make.Step("code.csharp-method", ("code", "wheel code"), ("method", method));
+            if (result is not null) s.Args["result"] = result;
+            return s;
+        }
+
+        var saved = await Run(false, Recipe("a", "Uses it", Method("Spin()", result: "ok"), Make.Step("log", ("message", "ran %ran%, ok %ok%"))),
+            Recipe("lib", "Library", library));
+        Assert.True(saved.Success, saved.Error);
+        Assert.Contains("ran spin, ok false", Activity);
+
+        var stops = await Run(false, Recipe("b", "Stops", Method("Spin"), Make.Step("log", ("message", "after spin"))), Recipe("lib", "Library", library));
+        Assert.True(stops.Stopped);
+        Assert.DoesNotContain("after spin", Activity);
+
+        var plain = await Run(false, Recipe("c", "Void", Method("Hello"), Make.Step("log", ("message", "ran %ran%"))), Recipe("lib", "Library", library));
+        Assert.True(plain.Success, plain.Error);
+        Assert.Contains("ran hello", Activity);
+
+        var missing = await Run(false, Recipe("d", "Missing", Method("Nope")), Recipe("lib", "Library", library));
+        Assert.Contains("has no method Nope()", missing.Error);
+
+        var noStep = await Run(false, Recipe("e", "No step", Make.Step("code.csharp-method", ("code", "Other"), ("method", "Execute"))), Recipe("lib", "Library", library));
+        Assert.Contains("no Run C# step is called Other", noStep.Error);
+    }
+
+    [Fact]
+    public async Task Run_CSharp_save_result_as_keeps_false_and_carries_on()
+    {
+        var step = CSharp("public class CPHInline { public bool Execute() => false; }");
+        step.Args["result"] = "worked";
+        var result = await Run(false, Recipe("r", "Result", step, Make.Step("log", ("message", "worked %worked%"))));
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("worked false", Activity);
+    }
 }
