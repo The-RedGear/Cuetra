@@ -12,8 +12,7 @@ public sealed record ListLook(string? Group, string? Icon, string? Color, string
 
 /// <summary>
 /// Groups, icons and colors for the Commands, Timers and Queues lists, the same way Recipes does
-/// them: a Group submenu (with New group and No group), the color presets, and the Icon and color
-/// dialog. Rows are sorted by group, and the list shows a header above each group.
+/// them: a Group submenu (with New group and No group) and the one Icon and color picker. Rows are sorted by group, and the list shows a header above each group.
 /// </summary>
 public static class ListLooks
 {
@@ -74,13 +73,13 @@ public static class ListLooks
         yield return MenuEntry.Separator;
         // Pages with the Recipes list look give their own Category and Folder submenus instead.
         if (groupMenus) yield return MenuEntry.Sub("Group", Glyphs.Category, groupMenu);
-        yield return RecipesViewModel.ColorMenu(look.Color, c => Try(look with { Color = c }), Picker);
-        yield return MenuEntry.Do("Icon and color...", Picker, Glyphs.Color);
+        yield return MenuEntry.Look(Image(look.Icon, defaultGlyph, host), look.Color, Picker);
     }
 
-    /// <summary>The icon a row shows: its own, or the page's default glyph.</summary>
+    /// <summary>The icon a row shows: its own, or the page's default glyph. No default glyph means no icon at all.</summary>
     public static IconImage Image(string? icon, string defaultGlyph, AppSession s) => Image(icon, defaultGlyph, s.Host);
 
     public static IconImage Image(string? icon, string defaultGlyph, Cuetra.Core.Hosting.ShowHost host) =>
-        string.IsNullOrEmpty(icon) ? new IconImage("", defaultGlyph, null) : IconImage.Resolve(icon, host.Icons);
+        !string.IsNullOrEmpty(icon) ? IconImage.Resolve(icon, host.Icons)
+        : defaultGlyph.Length == 0 ? IconImage.None : new IconImage("", defaultGlyph, null);
 }

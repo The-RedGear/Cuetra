@@ -106,7 +106,8 @@ public class WebSocketTests
 
         // Events reach only apps that asked, named the way the docs name them.
         var events = await app.Ask("GetEvents");
-        Assert.Contains("ChatMessage", events["events"]!["twitch"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Contains("ChatMessage", events["events"]!["Twitch"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Contains("Custom", events["events"]!["General"]!.AsArray().Select(x => x!.ToString()));   // the Streamer.bot client needs these exact names
         var sub = await app.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["Twitch"] = new JsonArray("ChatMessage"), ["Overlay"] = new JsonArray("*") } });
         Assert.Equal("ChatMessage", sub["events"]!["Twitch"]![0]!.ToString());
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = EventTypes.ChatMessage, Actor = Make.Viewer("ava"), Text = "hello there" });
@@ -237,7 +238,7 @@ public class WebSocketTests
         await using var app = await App.Connect(host);
         var r = await host.Runtime.RunAsync("step", new() { ["score"] = 7L });
         Assert.True(r.Success, r.Error);
-        Assert.Equal("{\"score\": 7}", await app.NextText());   // as written, no event wrapper
+        Assert.Equal("{\"score\": 7}", await app.NextText());   // not subscribed to General.Custom: as written, no event wrapper
 
         var bad = await host.Runtime.RunAsync("bad", new() { ["score"] = 7L });
         Assert.False(bad.Success);
@@ -251,5 +252,60 @@ public class WebSocketTests
         Assert.True(script.Success, script.Error);
         Assert.Equal("{\"from\":\"script\",\"pct\":\"100%\"}", await app.NextText());   // raw: no %variables% filled in
         Assert.Equal("plain text", await app.NextText());
+    }
+
+    [Fact]
+    public async Task Broadcasts_reach_Streamer_bot_pages_as_General_Custom()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "alert", Name = "Alert", Steps = { Make.Step("websocket.broadcast", ("message", "{\"context\":\"AlertCogGW\",\"event\":\"show\",\"data\":{\"alertType\":\"%kind%\"}}")) } },
+            new Recipe { Id = "text", Name = "Text", Steps = { Make.Step("websocket.broadcast", ("message", "hello there"), ("json", "false")) } },
+        });
+        await On(host);
+
+        // A Streamer.bot client page: client.on('General.Custom') subscribes to it.
+        await using var page = await App.Connect(host);
+        Assert.Equal("ok", (await page.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["General"] = new JsonArray("Custom") } }))["status"]?.ToString());
+        // Subscribed to everything from General.
+        await using var all = await App.Connect(host);
+        await all.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["general"] = new JsonArray("*") } });
+        // Subscribed to other events only, and one that never subscribed.
+        await using var chat = await App.Connect(host);
+        await chat.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["Twitch"] = new JsonArray("ChatMessage") } });
+        await using var plain = await App.Connect(host);
+
+        var r = await host.Runtime.RunAsync("alert", new() { ["kind"] = "sub" });
+        Assert.True(r.Success, r.Error);
+
+        foreach (var app in new[] { page, all })
+        {
+            var m = await app.Next();
+            Assert.Equal("General", m["event"]?["source"]?.ToString());
+            Assert.Equal("Custom", m["event"]?["type"]?.ToString());
+            Assert.NotNull(m["timeStamp"]);
+            var data = Assert.IsType<JsonObject>(m["data"]);   // parsed, not a string of JSON
+            Assert.Equal("AlertCogGW", data["context"]?.ToString());
+            Assert.Equal("sub", data["data"]?["alertType"]?.ToString());
+        }
+        const string raw = "{\"context\":\"AlertCogGW\",\"event\":\"show\",\"data\":{\"alertType\":\"sub\"}}";
+        Assert.Equal(raw, await chat.NextText());
+        Assert.Equal(raw, await plain.NextText());
+
+        // Text that is not JSON: data is the string.
+        Assert.True((await host.Runtime.RunAsync("text", new())).Success);
+        var t = await page.Next();
+        Assert.Equal("Custom", t["event"]?["type"]?.ToString());
+        Assert.Equal("hello there", t["data"]?.GetValue<string>());
+        Assert.Equal("hello there", await plain.NextText());
+
+        // UnSubscribe: back to the text as written.
+        await page.Ask("UnSubscribe", new JsonObject { ["events"] = new JsonObject { ["General"] = new JsonArray("Custom") } });
+        Assert.True((await host.Runtime.RunAsync("text", new())).Success);
+        Assert.Equal("hello there", await page.NextText());
+
+        Assert.Equal(4, await host.WebSocket.BroadcastAsync("[1,2]"));   // every app counts, wrapped or not
     }
 }

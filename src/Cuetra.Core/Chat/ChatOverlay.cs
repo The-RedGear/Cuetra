@@ -57,6 +57,7 @@ public sealed class ChatOverlay : IDisposable
         _look = look;
         _overlay = overlay;
         chat.MessageReceived += OnMessage;
+        chat.SimulatedRemoved += ids => { var gone = ids.ToHashSet(StringComparer.Ordinal); Remove(l => gone.Contains(l.Line.Id)); };
         _events = bus.Subscribe("chat-overlay", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         look.Changed += () => overlay.Send(SettingsEvent, Settings(look.Settings));
         overlay.ChatState = State;

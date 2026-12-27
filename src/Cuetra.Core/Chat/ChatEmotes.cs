@@ -158,16 +158,28 @@ public sealed partial class ChatLook
     public void UseEmote(string code)
     {
         if (string.IsNullOrWhiteSpace(code)) return;
-        List<string> copy;
         lock (_gate)
         {
             _recent.Remove(code);
             _recent.Insert(0, code);
             if (_recent.Count > RecentMax) _recent.RemoveRange(RecentMax, _recent.Count - RecentMax);
-            copy = _recent.ToList();
         }
+        // Saved in the background, one write after another: writing the file while you click emotes made each pick lag.
+        lock (_recentSaveGate) _recentSave = _recentSave.ContinueWith(_ => SaveRecent(), TaskScheduler.Default);
+    }
+
+    readonly object _recentSaveGate = new();
+    Task _recentSave = Task.CompletedTask;
+
+    /// <summary>Finishes when Used lately is on disk.</summary>
+    public Task RecentSaved { get { lock (_recentSaveGate) return _recentSave; } }
+
+    void SaveRecent()
+    {
+        List<string> copy;
+        lock (_gate) copy = _recent.ToList();
         try { AtomicFile.WriteJson(_recentPath, copy); }
-        catch (IOException ex) { _activity.Warn("chat", $"Could not save your recent emotes in Services/chat-emotes-recent.json: {ex.Message}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _activity.Warn("chat", $"Could not save your recent emotes in Services/chat-emotes-recent.json: {ex.Message}"); }
     }
 
     void LoadRecent()

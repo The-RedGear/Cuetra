@@ -43,6 +43,20 @@ public sealed class MenuEntry
     public static MenuEntry Color(NamedColor color, bool isChecked, Action action) =>
         new(color.Name, new RelayCommand(action), null, isChecked) { Swatch = color.Hex };
 
+    /// <summary>
+    /// The one "Icon and color" line every row with a look gets: it shows the row's own icon on its own
+    /// color, so people see what it is and what it does before they open it.
+    /// </summary>
+    public static MenuEntry Look(IconImage? icon, string? color, Action open) =>
+        new(LookHeader, new RelayCommand(open), Glyphs.Color) { IsLook = true, LookIcon = icon, LookColor = string.IsNullOrWhiteSpace(color) ? null : color };
+
+    public const string LookHeader = "Icon and color...";
+
+    /// <summary>Set on the Icon and color line: drawn as a small tile in the row's color with its icon.</summary>
+    public bool IsLook { get; private init; }
+    public IconImage? LookIcon { get; private init; }
+    public string? LookColor { get; private init; }
+
     /// <summary>A submenu.</summary>
     public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
         new(header, null, glyph, null, children);
@@ -63,6 +77,14 @@ public sealed class MenuEntry
     public string Header { get; }
     /// <summary>"#RRGGBB" for color choices: drawn as a dot instead of an icon.</summary>
     public string? Swatch { get; private init; }
+
+    /// <summary>A quick action line: its own icon (built-in or imported) in its color, as on its button.</summary>
+    public static MenuEntry Quick(string header, Action action, IconImage icon, string? color) =>
+        new(header, new RelayCommand(action), icon.Glyph) { Image = icon, ImageColor = color };
+
+    /// <summary>The line's picture when it is an icon rather than a glyph, for imported icons.</summary>
+    public IconImage? Image { get; private init; }
+    public string? ImageColor { get; private init; }
     public ICommand? Command { get; }
     public string? Glyph { get; }
 

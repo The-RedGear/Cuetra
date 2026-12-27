@@ -34,7 +34,8 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
 public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu, IDragRows
 {
     /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
-    static readonly string CommandGlyph = Glyphs.ForIcon("chat");
+    /// <summary>Commands have no icon until the streamer picks one.</summary>
+    const string CommandGlyph = "";
     readonly AppSession _s;
     readonly IShellServices _ui;
     readonly ShellViewModel _shell;
@@ -42,9 +43,13 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     string _filter = "";
     string? _message;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public CommandsViewModel(AppSession s, IShellServices ui, ShellViewModel shell, NavNode recipesNode)
     {
         _s = s;
+        Starters = new StarterPanel(s.Host, Core.Hosting.StarterRecipes.Commands, s.Starters);
         _ui = ui;
         _shell = shell;
         _recipesNode = recipesNode;

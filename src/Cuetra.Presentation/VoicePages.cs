@@ -49,7 +49,7 @@ public sealed class SpeechRow : ObservableObject
         VoiceName = m.Parts.Count == 0 ? "-" : m.Voices;
         Viewer = !string.IsNullOrEmpty(m.Who) ? m.Who : m.Origin ?? "";
         Time = m.Created.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
-        Parts = m.Parts.Select(p => new SpeechPartRow(p.Voice.Name, p.Voice.Color, p.Text, "Why this voice: " + p.Why)).ToList();
+        Parts = m.Parts.Select(p => new SpeechPartRow(p.Voice.Name, p.Voice.Color ?? VoicePageBase.NoColor, p.Text, "Why this voice: " + p.Why)).ToList();
     }
 
     public SpeechMessage Message { get; }
@@ -80,6 +80,9 @@ public abstract class VoicePageBase : PageViewModel
     protected readonly IShellServices _ui;
 
     protected VoicePageBase(ShowHost host, IShellServices ui) { _host = host; _ui = ui; }
+
+    /// <summary>The neutral gray for a voice or sound with no color of its own, on chips and the player.</summary>
+    public const string NoColor = "#5A5A63";
 
     protected SpeechQueue Queue => _host.Speech;
     protected VoiceStore Store => _host.Voices;
@@ -131,27 +134,6 @@ public abstract class VoicePageBase : PageViewModel
 /// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Speech options change the
 /// speed and volume for this message. Up next shows what waits.
 /// </summary>
-/// <summary>One ready-made speech recipe on the Speak page, with Add, or Added once it is in your recipes.</summary>
-public sealed class ReadyRecipeRow : ObservableObject
-{
-    bool _added;
-    public ReadyRecipeRow(ReadyRecipe ready, bool added, IconImage image, Action<ReadyRecipeRow> add)
-    {
-        Ready = ready;
-        _added = added;
-        Image = image;
-        Add = new RelayCommand(() => add(this), () => !_added);
-    }
-    public ReadyRecipe Ready { get; }
-    public string Title => Ready.Title;
-    public string Blurb => Ready.Blurb;
-    public IconImage Image { get; }
-    public string Color => Ready.Make().Color ?? "#B6A3FF";
-    public RelayCommand Add { get; }
-    public bool IsAdded { get => _added; set { if (Set(ref _added, value)) { Raise(nameof(AddText)); Add.NotifyCanExecuteChanged(); } } }
-    public string AddText => _added ? "Added" : "Add";
-}
-
 public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
 {
     string _text = "";
@@ -177,26 +159,13 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
-        var added = VoiceRecipes.Added(host.Paths);
-        foreach (var ready in VoiceRecipes.All)
-            Ready.Add(new ReadyRecipeRow(ready, added.Contains(ready.Id), IconImage.Resolve(ready.Icon, host.Icons), AddReady));
+        Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Voice);
         LoadChoices();
         Refresh();
     }
 
-    /// <summary>Ready-made speech recipes: one click adds one to Recipes, in the Voice group.</summary>
-    public ObservableCollection<ReadyRecipeRow> Ready { get; } = new();
-
-    void AddReady(ReadyRecipeRow row)
-    {
-        try
-        {
-            if (VoiceRecipes.Add(_host.Paths, row.Ready.Id)) _host.ReloadRecipes();
-            row.IsAdded = true;
-            Note.Ok($"Added {row.Title} to Recipes, in the Voice group. Change it there like any recipe.");
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { Note.Error($"Could not add {row.Title}: {ex.Message}"); }
-    }
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
 
     public override string Title => "Speak";
     public override string? Subtitle => null;
@@ -429,7 +398,7 @@ public sealed class VoiceRow : ObservableObject, IGroupedItem
     public VoiceAlias Voice { get; }
     public string Name => Voice.Name;
     public string Tag => "[" + Voice.Name + "]";
-    public string Color => Voice.Color;
+    public string? Color => Voice.Color;
     public IconImage Image { get; }
     public ListLook Look => ListLook.Of(Voice.Group, Voice.Icon, Voice.Color, Voice.Folder);
     public string Group => Look.Group ?? "";
@@ -537,6 +506,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows
         var lines = new List<MenuEntry>
         {
             MenuEntry.Do("Edit...", () => Edit(r.Voice), Glyphs.Edit),
+            MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
             MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
             MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
             MenuEntry.Separator,
@@ -551,6 +521,17 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows
         _ui.Post(() => Note.Info("Looking for voices..."));
         var line = await _host.RefreshVoicesAsync().ConfigureAwait(false);
         _ui.Post(() => { Refresh(); Note.Ok(line); });
+    }
+
+    /// <summary>Icon and color for one voice, from its right-click menu.</summary>
+    internal void EditLook(VoiceRow row)
+    {
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Voice.Icon, row.Voice.Color, "", _host.Icons, _host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var v = row.Voice.Copy();
+        (v.Icon, v.Color) = dialog.Result;
+        Try(() => Store.Save(v));
     }
 
     internal void SetEnabled(VoiceRow row, bool on)
@@ -595,7 +576,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows
                 ?? (v.Engine == VoiceAlias.WindowsEngineId && known.Count > 0 ? WindowsName(v.EngineVoice) + " (not installed)" : ShortId(v.EngineVoice));
             var title = engine is null ? v.Engine : engine.Id == VoiceAlias.WindowsEngineId ? "Windows" : engine.Title;
             var pitch = engine is not VoiceService s || s.HasPitch;
-            _all.Add(new VoiceRow(this, v, IconImage.Resolve(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
+            _all.Add(new VoiceRow(this, v, IconImage.ResolveOrNone(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
         }
         Services = new[] { AllServices }.Concat(_all.Select(r => r.Service).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToList();
         if (!Services.Contains(_service)) _service = AllServices;
@@ -639,7 +620,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
     string? _note;
 
     public VoiceEditorDialog(ShowHost host, VoiceAlias? voice, IShellServices ui, string? group = null, string? folder = null)
-        : base(voice?.Icon ?? "chat", voice?.Color ?? "#3FA36B", host.Icons, host.Iconify, ui)
+        : base(voice?.Icon ?? "", voice?.Color, host.Icons, host.Iconify, ui)
     {
         _host = host;
         _isNew = voice is null;
@@ -677,7 +658,8 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     public VoiceAlias? Saved { get; private set; }
 
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(TagExample)); Raise(nameof(PreviewName)); } } }
+    public override string PreviewName => _name.Trim().Length == 0 ? "New voice" : _name.Trim();
     public string TagExample => $"Chat types [{(_name.Trim().Length > 0 ? _name.Trim() : "Name")}] before the words to use it.";
     public IReadOnlyList<EngineChoice> Engines { get; }
     public bool HasServices => Engines.Count > 1;
@@ -744,7 +726,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     static string Signed(double v) => v > 0 ? "+" + v.ToString("0", CultureInfo.CurrentCulture) : v.ToString("0", CultureInfo.CurrentCulture);
 
-    VoiceAlias Build(string color)
+    VoiceAlias Build(string? color)
     {
         var v = _original.Copy();
         v.Name = Name.Trim();
@@ -756,8 +738,8 @@ public sealed class VoiceEditorDialog : IconColorDialog
         v.Normalize = _normalize;
         v.Enabled = Enabled;
         v.Output = Output == SameAsOutput ? null : Output;
-        v.Icon = Icon;
-        v.Color = color;
+        v.Icon = Icon.Length == 0 ? null : Icon;
+        v.Color = string.IsNullOrEmpty(color) ? null : color;
         return v;
     }
 
@@ -765,7 +747,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
     {
         _preview?.Cancel();
         _preview = new CancellationTokenSource();
-        var v = Build(NormalizedColor() is { Length: > 0 } c ? c : "#3FA36B");
+        var v = Build(NormalizedColor());
         if (v.Name.Length == 0) v.Name = "this voice";
         _ui.Post(() => Note = null);
         await _host.Speech.PreviewAsync(v, $"Hi, I am {v.Name}.", _preview.Token).ConfigureAwait(false);
@@ -773,7 +755,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
 
     protected override bool TryAccept()
     {
-        if (NormalizedColor() is not { Length: > 0 } color) { Error = "Pick a color, or type one like #3FA36B."; return false; }
+        if (NormalizedColor() is not { } color) { Error = "The color must look like #3FA36B, or be empty for no color."; return false; }
         var v = Build(color);
         if (_host.Voices.Problem(v) is { } problem) { Error = problem; return false; }
         try { Saved = _host.Voices.Save(v); return true; }
@@ -881,6 +863,8 @@ public sealed class SpeechPlayer : ObservableObject
         StopAll = new RelayCommand(() => Queue.StopAll(), () => Active);
         OpenQueue = new RelayCommand(openQueue);
         PopOut = new RelayCommand(() => ui.ShowWindow(Window ??= new SpeechPlayerWindow(this), "Cuetra Voice", 640, 150));
+        ToggleQueueList = new RelayCommand(() => QueueListOpen = !QueueListOpen);
+        RemoveQueued = new RelayCommand(o => { if (o is QueuedSpeech q) Queue.Remove(q.Id); });
         Queue.Changed += () => ui.Post(Update);
         Update();
     }
@@ -920,6 +904,18 @@ public sealed class SpeechPlayer : ObservableObject
     public RelayCommand StopAll { get; }
     public RelayCommand OpenQueue { get; }
     public RelayCommand PopOut { get; }
+    public RelayCommand ToggleQueueList { get; }
+    /// <summary>Takes one waiting message out of the queue (its parameter is a <see cref="QueuedSpeech"/>).</summary>
+    public RelayCommand RemoveQueued { get; }
+
+    /// <summary>What waits to be said, in play order, for the small list by the count.</summary>
+    public ObservableCollection<QueuedSpeech> Queued { get; } = new();
+    public int WaitingCount { get; private set; }
+    public bool HasWaiting => WaitingCount > 0;
+    public string WaitingCountText => WaitingCount > 99 ? "99+" : WaitingCount.ToString(CultureInfo.InvariantCulture);
+    public string WaitingCountTip => WaitingCount == 1 ? "1 waiting to be said" : $"{WaitingCount} waiting to be said";
+    bool _queueListOpen;
+    public bool QueueListOpen { get => _queueListOpen; set => Set(ref _queueListOpen, value && HasWaiting); }
 
     SpeechMessage? LastPlayed() => Queue.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
 
@@ -956,6 +952,15 @@ public sealed class SpeechPlayer : ObservableObject
         Color = voice?.Color ?? "#5A5A63";
         Image = IconImage.Resolve(voice?.Icon ?? "chat", _host.Icons);
         WaitingText = waiting == 0 ? "Nothing waiting" : $"{waiting} waiting";
+        WaitingCount = waiting;
+        var queued = Queue.Queued.Take(30).ToList();
+        if (!Queued.Select(q => q.Id).SequenceEqual(queued.Select(m => m.Id)))
+        {
+            Queued.Clear();
+            foreach (var x in queued)
+                Queued.Add(new QueuedSpeech(x.Id, Core.Chat.ChatDock.QueuedWho(x), SpeechQueue.Readable(x.Text), x.Parts.FirstOrDefault()?.Voice.Color ?? "#5A5A63"));
+        }
+        if (waiting == 0) _queueListOpen = false;
         // The progress bar moves only while something plays.
         if (Speaking && !Paused) _tick ??= _ui.Every(TimeSpan.FromMilliseconds(250), UpdatePosition);
         else { _tick?.Dispose(); _tick = null; }
@@ -964,6 +969,9 @@ public sealed class SpeechPlayer : ObservableObject
         foreach (var c in new[] { Skip, Back, ClearWaiting, StopAll }) c.NotifyCanExecuteChanged();
     }
 }
+
+/// <summary>One message waiting in the speech queue: its voice and viewer, and what it says.</summary>
+public sealed record QueuedSpeech(string Id, string Who, string Text, string Color);
 
 /// <summary>The player in its own small window, opened from its pop-out button.</summary>
 public sealed class SpeechPlayerWindow(SpeechPlayer player) : PageViewModel
@@ -1228,8 +1236,12 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDrag
     SoundRow? _selected;
     CancellationTokenSource? _preview;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public VoiceSoundsPage(ShowHost host, IShellServices ui) : base(host, ui)
     {
+        Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Sounds);
         Add = new RelayCommand(() => Edit(null));
         EditSound = new RelayCommand(p => { if ((p as SoundRow ?? Selected) is { } r) Edit(r.Sound); }, p => (p as SoundRow ?? Selected) is not null);
         RemoveSound = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);
@@ -1281,15 +1293,25 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDrag
         var lines = new List<MenuEntry>
         {
             MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
+            MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
             MenuEntry.Do("Test sound", () => Play.Execute(r), Glyphs.Play),
             MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
             MenuEntry.Separator,
             MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
         };
         lines.AddRange(List.ItemEntries(r));
-        lines.AddRange(ListLooks.Entries(r.Name, r.Look, Rows.Select(i => i.Look.Group), Glyphs.Sound, _host, _ui,
-            look => { var s = r.Sound.Copy(); (s.Icon, s.Color) = (look.Icon, look.Color); Store.SaveSound(s); }, m => Note.Error(m), groupMenus: false).Skip(1));
         return lines;
+    }
+
+    /// <summary>Icon and color for one sound, from its right-click menu.</summary>
+    internal void EditLook(SoundRow row)
+    {
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Sound.Icon, row.Sound.Color, "", _host.Icons, _host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var s = row.Sound.Copy();
+        (s.Icon, s.Color) = dialog.Result;
+        Try(() => Store.SaveSound(s));
     }
 
     internal void SetEnabled(SoundRow row, bool on)
@@ -1326,7 +1348,7 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDrag
         var keep = _selected?.Sound.Id;
         Rows.Clear();
         // In their saved order: drag a sound to move it.
-        foreach (var s in Store.Sounds) Rows.Add(new SoundRow(this, s, ListLooks.Image(s.Icon, Glyphs.Sound, _host)));
+        foreach (var s in Store.Sounds) Rows.Add(new SoundRow(this, s, IconImage.ResolveOrNone(s.Icon, _host.Icons)));
         List.Build(Rows.ToList());
         Selected = Rows.FirstOrDefault(r => r.Sound.Id == keep);
         Raise(nameof(HasNone));

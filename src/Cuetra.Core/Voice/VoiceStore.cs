@@ -158,7 +158,7 @@ public sealed class VoiceStore
         if (v.Speed is < -10 or > 10) return "Speed goes from -10 to 10.";
         if (v.Pitch is < -10 or > 10) return "Pitch goes from -10 to 10.";
         if (v.Volume is < 0 or > VoiceAlias.MaxVolume) return $"Volume goes from 0 to {VoiceAlias.MaxVolume}%.";
-        if (!Colors.IsMatch(v.Color ?? "")) return "The color must look like #3FA36B.";
+        if (!string.IsNullOrEmpty(v.Color) && !Colors.IsMatch(v.Color)) return "The color must look like #3FA36B, or be empty for no color.";
         if ((v.Group?.Length ?? 0) > 60 || (v.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
         lock (_gate)
         {

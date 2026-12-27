@@ -21,6 +21,7 @@ public sealed class AppSession : IAsyncDisposable
         Kick = kick ?? new KickIntegration(host);
         Commands = new ConsoleCommands(host);
         Ai = new AiAssistantsPage(host);
+        AiServices = new AiServicesPage(host);
     }
 
     public ShowHost Host { get; }
@@ -32,7 +33,11 @@ public sealed class AppSession : IAsyncDisposable
     public StreamlabsSettings Streamlabs { get; }
     public ConsoleCommands Commands { get; }
     public AiAssistantsPage Ai { get; }
+    public AiServicesPage AiServices { get; }
     public VisiblePlatforms Platforms { get; } = new();
+
+    /// <summary>Settings > Show starter recipes, shared by every page that offers them.</summary>
+    public StarterSwitch Starters { get; } = new();
 
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
@@ -71,6 +76,7 @@ public sealed class AppSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Ai.DisposeAsync().ConfigureAwait(false);
+        await AiServices.DisposeAsync().ConfigureAwait(false);
         await Streamlabs.DisposeAsync().ConfigureAwait(false);
         await Meld.DisposeAsync().ConfigureAwait(false);
         await Obs.DisposeAsync().ConfigureAwait(false);
@@ -112,7 +118,8 @@ public sealed class NavNode : ObservableObject
         Glyph = glyph;
         Page = page;
         Children = children;
-        foreach (var c in children) c.IsChild = true;
+        foreach (var c in children) { c.IsChild = true; c.Parent = this; Tabs.Add(c); }
+        foreach (var c in children.Where(c => c.TabFor is not null).ToList()) Tabs.Remove(c);
     }
 
     public string Title { get; }
@@ -128,8 +135,31 @@ public sealed class NavNode : ObservableObject
     /// <summary>Draw a divider line above this entry.</summary>
     public bool SeparatorBefore { get; init; }
 
-    /// <summary>A small heading above this entry in a place's page list, like "Platforms".</summary>
-    public string? SectionBefore { get; init; }
+    /// <summary>The group this page belongs to in its place, like "Platforms". The first shown page of a group carries it as a heading.</summary>
+    public string? Section { get; init; }
+
+    /// <summary>The heading drawn before this tab: its group's name, on the first shown page of that group. Empty draws only a divider.</summary>
+    public string? SectionBefore { get => _sectionBefore; internal set => Set(ref _sectionBefore, value); }
+    string? _sectionBefore;
+
+    /// <summary>A page that has no tab of its own: it opens from a card, and this tab lights up while it is open (Discord under Integrations).</summary>
+    public NavNode? TabFor { get; init; }
+
+    /// <summary>Cannot be hidden in Settings > Navigation (Live, Settings, the Connections overview).</summary>
+    public bool Pinned { get; init; }
+
+    /// <summary>A platform page (twitch, youtube, kick): shown while that platform is on in Settings > Platforms.</summary>
+    public string? PlatformId { get; init; }
+
+    /// <summary>False when the streamer hid it in Settings > Navigation. Hidden pages still open from Ctrl+K and links.</summary>
+    public bool IsShown { get => _shown; internal set => Set(ref _shown, value); }
+    bool _shown = true;
+
+    /// <summary>The pages the tab bar and the menus list: shown, and with a tab of their own.</summary>
+    public ObservableCollection<NavNode> Tabs { get; } = new();
+
+    /// <summary>The place this page sits in, or null for a place.</summary>
+    public NavNode? Parent { get; private set; }
 
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
 
@@ -228,6 +258,7 @@ public static class Glyphs
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
     public const string Ai = "\uE99A";        // robot
+    public const string AiApps = "\uEC7A";    // developer tools: AI apps that build and test recipes
     public const string Voice = "\uE8BD";
     public const string Sound = "\uE767";
     // Pages in the menu: each its own picture, so a list of pages reads at a glance.
@@ -262,12 +293,15 @@ public static class Glyphs
 
 public sealed class ShellViewModel : ObservableObject, IListMenus
 {
-    // Connections come in two kinds. Platforms are where you stream and where your viewers and chat
-    // come from. Services are apps and tools Cuetra controls or talks to. Said the same way everywhere.
+    // Connections come in four groups, said the same way in the tabs, the overview and the top bar menu.
     internal const string PlatformsTitle = "Platforms";
-    internal const string PlatformsText = "Where you stream. Your chat, viewers, follows, subs and raids come from here.";
-    internal const string ServicesTitle = "Services";
-    internal const string ServicesText = "Apps and tools Cuetra controls, on this PC or another one: scenes, sources, audio, alerts.";
+    internal const string PlatformsText = "Where you stream. Chat, viewers, follows, subs and raids come from here.";
+    internal const string StreamAppsTitle = "Stream apps";
+    internal const string StreamAppsText = "The app that sends your stream: scenes, sources, audio, recording.";
+    internal const string IntegrationsTitle = "Integrations";
+    internal const string IntegrationsText = "Other apps and services Cuetra works with.";
+    internal const string ServersTitle = "Webhooks and servers";
+    internal const string ServersText = "Let other apps, scripts and Stream Deck talk to Cuetra.";
 
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -290,6 +324,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _prefs = Preferences.Load(Path.Combine(session.Host.Paths.Root, "preferences.json"));
         _isDark = _prefs.Dark;
         session.Platforms.Load(_prefs.Platforms, on => { _prefs.Platforms = on.ToList(); _prefs.Save(PrefsPath); });
+        session.Starters.Load(_prefs.ShowStarters, on => { _prefs.ShowStarters = on; _prefs.Save(PrefsPath); });
+        Layout = new NavigationLayout(session.Platforms);
+        Layout.Load(_prefs.HiddenNav, hidden => { _prefs.HiddenNav = hidden.ToList(); _prefs.Save(PrefsPath); });
 
         Chat = new ChatViewModel(session, ui);
         Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
@@ -307,17 +344,21 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
-        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", SectionBefore = PlatformsTitle };
-        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs);
+        var watchersPage = new WatchersPage(session.Host, ui);
+        var watchersNode = new NavNode("Watchers", Glyphs.Folder, watchersPage);
+        var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
+        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Section = StreamAppsTitle };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
+        Rewards.Starters.Attach(session.Starters);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
-        var overlayNode = new NavNode("Browser alerts", Glyphs.Megaphone, new OverlayPage(session, ui));
+        Overlays = new OverlaysWorkspace(session, ui);
+        var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
@@ -330,37 +371,27 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         TwitchNode = twitchNode;
 
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
-        var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { SectionBefore = ServicesTitle };
-        var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld);
-        var aiNode = new NavNode("AI assistants", Glyphs.Ai, session.Ai);
-        var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui));
-        var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui));
-        var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui));
+        var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { Section = StreamAppsTitle };
+        var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld) { Section = StreamAppsTitle };
+        // Integrations is one tab of cards. Each integration's own page opens from its card and lights up that tab.
+        var integrationsPage = new ConnectionsOverviewPage(IntegrationsTitle, null, Layout);
+        var integrationsNode = new NavNode(IntegrationsTitle, Glyphs.Plug, integrationsPage) { Section = "" };
+        var aiServicesNode = new NavNode("AI services", Glyphs.Ai, session.AiServices) { TabFor = integrationsNode };
+        var aiNode = new NavNode("AI apps", Glyphs.AiApps, session.Ai) { TabFor = integrationsNode };
+        var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { TabFor = integrationsNode };
+        var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
+        var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
+        var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
         YouTube = new YouTubePage(session, ui);
-        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y" };
+        var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y", Section = PlatformsTitle, PlatformId = "youtube" };
         Kick = new KickPage(session, ui);
-        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick) { Mark = "K" };
+        var kickNode = new NavNode("Kick", Glyphs.Chat, Kick) { Mark = "K", Section = PlatformsTitle, PlatformId = "kick" };
         // User Data has no sidebar entry: it is a shortcut row in Settings and in Ctrl+K.
         UserDataNode = new NavNode("User Data", Glyphs.Data, UserData);
 
-        // Connections opens on an overview: every platform and app with its status.
-        var connectionsHub = new HubViewModel("Connections", "Everything Cuetra talks to, and whether it is connected.");
-        var overviewNode = new NavNode("Overview", Glyphs.HomeOutline, connectionsHub);
-        connectionsHub.Items.AddRange(new[]
-        {
-            new HubItem(Glyphs.Twitch, "Twitch", "Chat, commands, subs, raids, follows, rewards and more.", twitchNode, TwitchStatus)
-                { SectionBefore = PlatformsTitle, SectionText = PlatformsText },
-            new HubItem(Glyphs.Live, "YouTube", "Live chat, Super Chats, Super Stickers and memberships.", youTubeNode, YouTube.Status),
-            new HubItem(Glyphs.Chat, "Kick", "Chat and commands. Reading needs only your channel name.", kickNode, Kick.Status),
-            new HubItem(Glyphs.Plug, "OBS Studio", "Scenes, sources, audio, filters, recording and streaming.", obsNode, session.Obs.Summary)
-                { SectionBefore = ServicesTitle, SectionText = ServicesText },
-            new HubItem(Glyphs.Plug, "Streamlabs Desktop", "Scenes, sources, audio, recording and streaming.", slobsNode, session.Streamlabs.Summary),
-            new HubItem(Glyphs.Plug, "Meld Studio", "Scenes, layers, audio tracks, recording and streaming.", meldNode, session.Meld.Summary),
-            new HubItem(Glyphs.Ai, "AI assistants", "Let Claude Code, Cursor or another AI app on this PC build and test recipes.", aiNode, session.Ai.Summary),
-            new HubItem(Glyphs.Chat, "Discord", "Post to your Discord server from recipes through a webhook.", discordNode),
-            new HubItem(Glyphs.Link, "Webhooks", "Let Stream Deck, scripts, Ko-fi, Patreon, IFTTT or Zapier start your recipes.", webhooksNode),
-            new HubItem(Glyphs.Link, "WebSocket server", "A live link for Stream Deck, Touch Portal, scripts and bots: run recipes, hear events.", webSocketNode),
-        });
+        // Connections opens on an overview: every platform, app and service as a card with its status.
+        var connectionsHub = Overview = new ConnectionsOverviewPage("Connections", "Everything Cuetra talks to, and whether it is connected.", Layout);
+        var overviewNode = new NavNode("Overview", Glyphs.HomeOutline, connectionsHub) { Pinned = true };
 
         Home = new HomeViewModel(session, ui, this, recipesNode, commandsNode, twitchNode, timersNode);
         var settingsNode = new NavNode("Settings", Glyphs.Gear, Settings);
@@ -369,14 +400,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
         // One rail entry for each thing a streamer looks for by name. A place with more than one page lists them as tabs.
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
-        var live = new NavNode("Live", Glyphs.Live, Live);
+        var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode) { Caption = "Automate" };
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
+        speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
         var voiceQueueNode = new NavNode("Queue", Glyphs.List, new VoiceQueuePage(session.Host, ui));
         var voicesPage = new VoicesPage(session.Host, ui);
@@ -385,7 +417,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceServicesNode = new NavNode("Services", Glyphs.Globe, voiceServicesPage);
         var voiceOutputNode = new NavNode("Output", Glyphs.Speaker, new VoiceOutputPage(session.Host, ui));
         var voiceViewersNode = new NavNode("Viewers", Glyphs.Person, new VoiceViewersPage(session.Host, ui));
-        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, new VoiceSoundsPage(session.Host, ui));
+        var soundsPage = new VoiceSoundsPage(session.Host, ui);
+        soundsPage.Starters.Attach(session.Starters);
+        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, soundsPage);
         var voicePronunciationNode = new NavNode("Pronunciation", Glyphs.Edit, new VoicePronunciationPage(session.Host, ui));
         // Yaploq's order: Speak (its Dashboard), Voices, then who uses them and the sounds, Queue, Services, then where it plays.
         var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voicePronunciationNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
@@ -394,17 +428,52 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         voiceServicesPage.AddVoice = () => { Go(voicesNode); voicesPage.Edit(null); };
         Player = new SpeechPlayer(session.Host, ui, () => Go(voiceQueueNode));
         Chat.Player = Player;
-        // Connections lists the voice services too, with which ones are set up.
-        var webSocketHub = connectionsHub.Items.FindIndex(i => i.Title == "WebSocket server");
-        connectionsHub.Items.Insert(webSocketHub + 1, new HubItem(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more. Their voices show up in Voice.", voiceServicesNode, VoiceServicesStatus));
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
-        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode, aiNode, discordNode, webhooksNode, webSocketNode) { Caption = "Set up" };
-        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode);
+        ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
+            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode, httpNode) { Caption = "Set up" };
+        SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
+
+        ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
+            new(glyph, node.Title, line, node, status, Layout, node, canHide);
+        var integrations = new ConnectionGroup(IntegrationsTitle, IntegrationsText, new[]
+        {
+            Card(Glyphs.Gamepad, "Post to your Discord server from recipes.", discordNode, DiscordStatus, canHide: true),
+            Card(Glyphs.Ai, "Claude, ChatGPT or OpenRouter: the AI that answers your AI steps.", aiServicesNode, session.AiServices.Summary, canHide: true),
+            Card(Glyphs.AiApps, "Let an AI app on this PC build and test recipes.", aiNode, session.Ai.Summary, canHide: true),
+            new ConnectionCard(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more, for Voice.", voiceServicesNode, VoiceServicesStatus, Layout, canHide: true),
+        });
+        connectionsHub.Fill(new[]
+        {
+            new ConnectionGroup(PlatformsTitle, PlatformsText, new[]
+            {
+                Card(Glyphs.Twitch, "Chat, commands, subs, raids, follows, rewards.", twitchNode, TwitchStatus),
+                Card(Glyphs.Live, "Live chat, Super Chats and memberships.", youTubeNode, YouTube.Status),
+                Card(Glyphs.Chat, "Chat and commands.", kickNode, Kick.Status),
+            }),
+            new ConnectionGroup(StreamAppsTitle, StreamAppsText, new[]
+            {
+                Card(Glyphs.Camera, "Scenes, sources, audio, filters, recording.", obsNode, session.Obs.Summary),
+                Card(Glyphs.Broadcast, "Scenes, sources, audio, recording.", slobsNode, session.Streamlabs.Summary),
+                Card(Glyphs.Monitor, "Scenes, layers, audio tracks, recording.", meldNode, session.Meld.Summary),
+            }),
+            integrations,
+            new ConnectionGroup(ServersTitle, ServersText, new[]
+            {
+                Card(Glyphs.Link, "Stream Deck, Ko-fi, IFTTT or scripts start recipes.", webhooksNode, WebhooksStatus),
+                Card(Glyphs.Network, "A live link for Stream Deck, Touch Portal and bots.", webSocketNode, WebSocketStatus),
+                Card(Glyphs.Globe, "Run recipes with a web request, and share a folder.", httpNode, null),
+            }),
+        });
+        integrationsPage.Fill(new[] { integrations });
+        connectionsHub.OpenNavigationSettings = integrationsPage.OpenNavigationSettings = () => Go(settingsNode);
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
+        Layout.Changed += () => ui.Post(ApplyLayout);
+        ApplyLayout();
+        Settings.FillNavigation(Nav.Select(n => new NavPlaceSwitch(n, Layout, m => Settings.NavigationMessage = m)).ToList(), Layout);
         LiveNode = live;
         // The dot on Save: any page holding edits that are not on disk yet.
         foreach (var p in AllPages.OfType<ISavesEdits>().Distinct().OfType<PageViewModel>())
@@ -414,6 +483,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
@@ -436,6 +506,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         OpenVariables = new RelayCommand(() => ui.ShowWindow(Variables, "Cuetra Variables", 980, 760));
         session.Host.Runtime.SimulationsAffectStats = _prefs.SimulationsAffectStats;
         Recipes.GetAffectStats = () => _prefs.SimulationsAffectStats;
+        Recipes.NodesByDefault = () => _prefs.RecipesInNodes;
         Recipes.SetAffectStats = on =>
         {
             _prefs.SimulationsAffectStats = on;
@@ -453,6 +524,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
         foreach (var page in new ConnectionsPage[] { session.Obs, session.Streamlabs, session.Meld }) page.AttachUi(ui);
         session.Ai.AttachUi(ui);
+        session.AiServices.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         _apps = new (ConnectionsPage, NavNode)[] { (session.Obs, obsNode), (session.Streamlabs, slobsNode), (session.Meld, meldNode) };
@@ -481,11 +553,12 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
-            new ConnectionItem(ServicesTitle, Glyphs.Ai, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
-            new ConnectionItem(ServicesTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
-            new ConnectionItem(ServicesTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
-            new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
-            new ConnectionItem(ServicesTitle, Glyphs.Link, null, "", WebSocketStatus, webSocketNode, () => session.Host.WebSocket.Settings.Enabled),
+            new ConnectionItem(IntegrationsTitle, Glyphs.Ai, null, "", session.AiServices.Summary, aiServicesNode, () => session.AiServices.HasServices),
+            new ConnectionItem(IntegrationsTitle, Glyphs.AiApps, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
+            new ConnectionItem(ServersTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
+            new ConnectionItem(IntegrationsTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
+            new ConnectionItem(ServersTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
+            new ConnectionItem(ServersTitle, Glyphs.Link, null, "", WebSocketStatus, webSocketNode, () => session.Host.WebSocket.Settings.Enabled),
         }.Concat(VoiceServiceItems(session.Host, voiceServicesNode)), RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
         session.Host.Discord.Changed += () => ui.Post(CheckServices);
         session.Host.Webhooks.Changed += () => ui.Post(CheckServices);
@@ -493,10 +566,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Host.WebSocket.Changed += () => ui.Post(CheckServices);
         session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
+        session.AiServices.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         CheckServices();
     }
 
-    const string StreamAppsTitle = "Stream apps";
     const string VoiceTitle = "Voice services";
     readonly List<(Cuetra.Core.Voice.Services.VoiceService Service, PlatformStatus Status)> _voiceStatus = new();
 
@@ -519,6 +592,28 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             };
             yield return new ConnectionItem(VoiceTitle, Glyphs.Voice, letter, tile, status, target, () => service.IsSetUp);
         }
+    }
+
+    /// <summary>Settings > Navigation: which places and pages show.</summary>
+    public NavigationLayout Layout { get; }
+
+    /// <summary>The places the rail and the menu show, in order. Live and Settings always do.</summary>
+    public ObservableCollection<NavNode> ShownNav { get; } = new();
+
+    /// <summary>Connections > Overview: every group of cards.</summary>
+    public ConnectionsOverviewPage Overview { get; }
+
+    void ApplyLayout()
+    {
+        Layout.Apply(Nav.Concat(BottomNav));
+        var shown = Nav.Where(n => n.IsShown).ToList();
+        if (!ShownNav.SequenceEqual(shown))
+        {
+            ShownNav.Clear();
+            foreach (var n in shown) ShownNav.Add(n);
+        }
+        Raise(nameof(HasPlacePages));
+        Settings.RefreshNavigation();
     }
 
     /// <summary>The top bar's Connections button and menu.</summary>
@@ -598,7 +693,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             foreach (var link in page.Links.ToList())
                 if (link.Connection.IsOn || link.Profile.AutoConnect)
                     await Try(link.Name, link.Connection, () => link.RestartAsync());
-        if (_s.Ai.IsOn) await Try("AI assistants", _s.Ai.Summary, () => _s.Ai.RestartAsync());
+        if (_s.Ai.IsOn) await Try("AI apps", _s.Ai.Summary, () => _s.Ai.RestartAsync());
         _s.Host.Activity.Info("connections", done.Count == 0 ? "Refresh: nothing is switched on." : "Refreshed " + string.Join(", ", done) + ".");
         return done;
     }
@@ -636,6 +731,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
     public WatchTimeViewModel WatchTime { get; private set; } = null!;
     public RewardsPage Rewards { get; private set; } = null!;
+    /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
+    public OverlaysWorkspace Overlays { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }
@@ -664,7 +761,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public NavNode? Place { get => _place; private set { if (Set(ref _place, value)) Raise(nameof(HasPlacePages)); } }
 
     /// <summary>The list next to the rail shows only for places with more than one page.</summary>
-    public bool HasPlacePages => _place?.HasChildren == true;
+    public bool HasPlacePages => _place?.HasChildren == true && _place.Tabs.Count > 0;
 
     public NavNode LiveNode { get; }
     public NavNode ConnectionsPlace { get; }
@@ -710,6 +807,20 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     }
 
     public event Action<bool>? MotionChanged;
+
+    /// <summary>Settings > Recipes: new recipes, and recipes never switched, open in the node view.</summary>
+    public bool RecipesInNodes
+    {
+        get => _prefs.RecipesInNodes;
+        set
+        {
+            if (_prefs.RecipesInNodes == value) return;
+            _prefs.RecipesInNodes = value;
+            _prefs.Save(PrefsPath);
+            Raise();
+            Recipes.BuildNodes();
+        }
+    }
 
     /// <summary>The menu on the left: open with names and each place's pages, or folded to icons. Remembered.</summary>
     public bool MenuOpen
@@ -819,6 +930,18 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     IEnumerable<NavNode> AllNodes => Nav.Concat(BottomNav).SelectMany(n => n.Children.Prepend(n));
 
+    /// <summary>
+    /// The pages the UI audit opens: every page, or those whose title contains <paramref name="only"/>.
+    /// With none matching, says so and names the titles there are.
+    /// </summary>
+    public (IReadOnlyList<NavNode> Pages, string? Problem) AuditPages(string? only)
+    {
+        var all = Nav.Concat(BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null).ToList();
+        var picked = all.Where(n => string.IsNullOrWhiteSpace(only) || n.Title.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
+        return picked.Count > 0 ? (picked, null)
+            : (picked, $"UI audit stopped: no page title contains \"{only}\". Pages: {string.Join(", ", all.Select(n => n.Title).Distinct())}.");
+    }
+
     /// <summary>The sidebar entry with this title, wherever it sits: a place or one of its pages.</summary>
     public NavNode Find(string title) => AllNodes.First(n => n.Title == title);
 
@@ -830,9 +953,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// </summary>
     public void Go(NavNode node, bool fromSidebar = false)
     {
-        if (node.HasChildren) node = node.LastOpened ?? node.Children[0];
+        // A place opens the page you had open in it, or its first page that shows.
+        if (node.HasChildren) node = node.LastOpened is { IsShown: true } last ? last : node.Tabs.FirstOrDefault() ?? node.Children[0];
         var place = Nav.Concat(BottomNav).FirstOrDefault(p => ReferenceEquals(p, node) || p.Children.Contains(node));
-        foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node) || ReferenceEquals(n, place);
+        foreach (var n in AllNodes) n.IsSelected = ReferenceEquals(n, node) || ReferenceEquals(n, place) || ReferenceEquals(n, node.TabFor);
         if (place is not null && !ReferenceEquals(place, node)) { place.LastOpened = node; place.IsExpanded = true; }
         if (place is not null) Place = place;
         Current = node.Page;

@@ -368,7 +368,7 @@ public sealed class WebhookInbox
         }
     }
 
-    static void Flatten(Dictionary<string, object?> data, string prefix, JsonElement e, bool overwrite = true, int depth = 0)
+    internal static void Flatten(Dictionary<string, object?> data, string prefix, JsonElement e, bool overwrite = true, int depth = 0)
     {
         if (depth > 8) return;
         void Set(string k, object? v) { if (overwrite || !data.ContainsKey(k)) data[k] = v; }

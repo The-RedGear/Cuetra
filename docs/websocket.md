@@ -25,7 +25,7 @@ When an app connects, Cuetra sends `Hello` with `info` (name Cuetra, version, an
 | `GetCodeTriggers` | The custom event names your recipes listen for |
 | `GetCommands` | Every chat command trigger: recipe `id`, `name`, `group`, `enabled`, and `commands` (the command and its aliases) |
 | `Subscribe`, `UnSubscribe` | Start or stop hearing events: `"events": {"Twitch": ["ChatMessage", "Follow"], "Overlay": ["*"]}` |
-| `GetEvents` | Every source and event name you can subscribe to |
+| `GetEvents` | Every source and event name you can subscribe to, with sources named as Streamer.bot names them (`General`, `Twitch`) |
 | `GetGlobals`, `GetGlobal` | Global variables, or one by `variable`: `name`, `value`, `lastWrite` |
 | `GetActiveViewers` | Everyone who chatted in the last 30 minutes: platform, login, display name, role, subscribed, viewer groups |
 | `GetBroadcaster` | Which platforms are connected, with the channel and account names |
@@ -65,7 +65,13 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 
 ## Sending to apps from recipes and scripts
 
-- The **Send to WebSocket apps** step (Add > Overlays) sends a message, exactly as written, to every connected app past the password. Apps get the text itself, not wrapped in an event. Must be JSON (on by default) fails the step when the message is not valid JSON. It sets `%websocketSent%` to how many apps got it.
+- The **Send to WebSocket apps** step (Add > Overlays) sends a message to every connected app past the password, the way Streamer.bot does:
+  - Apps subscribed to `General.Custom` (Streamer.bot client pages subscribe to it when they call `client.on('General.Custom', ...)`, and so does `{"General": ["*"]}`) get it as that event. A JSON message is parsed into `data`; any other text is `data` as a string:
+    ```json
+    {"timeStamp": "2026-12-27T15:53:16Z", "event": {"source": "General", "type": "Custom"}, "data": {"context": "AlertCogGW", "event": "show"}}
+    ```
+  - Apps that did not subscribe to it get the text exactly as written, with no event around it, so simple apps that only read text keep working.
+- Must be JSON (on by default) fails the step when the message is not valid JSON. It sets `%websocketSent%` to how many apps got it.
 - C# scripts: `CPH.WebsocketBroadcastJson(data)` and `CPH.WebsocketBroadcastString(data)` do the same, with no %variables% filled in (docs/scripting.md).
 - The **Send to overlay** step reaches apps too, as an Overlay event, for apps that subscribed.
 - With the server off, nothing is sent and Activity says so. Simulate sends nothing.

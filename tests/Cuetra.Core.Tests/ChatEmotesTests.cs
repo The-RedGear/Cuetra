@@ -78,6 +78,7 @@ public class ChatEmotesTests
         Assert.Equal("PogU", look.Search("pogu").First().Code);
         Assert.Equal(new[] { "Pog", "PogU", "poggies" }, look.Search("pog", 3).Select(e => e.Code));
 
+        await look.RecentSaved;
         var again = new ChatLook(d.Paths.Services, new ActivityLog());
         Assert.Equal(new[] { "PogU", "poggies" }, again.Recent);
     }

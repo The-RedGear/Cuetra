@@ -98,7 +98,7 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
 
-Right-click a category or a folder > **Icon and color** to give it its own icon (any built-in or imported one) and color; pick **Default** and clear the color to go back. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
+Right-click a recipe, a category or a folder > **Icon and color...** to give it its own icon (any built-in or imported one) and color, with a live preview; **Clear** goes back to none. New recipes have no icon and no color until you pick one, and the `icon` and `color` fields are left out of their files. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
 
 ### Recipe types
 
@@ -119,6 +119,16 @@ A normal recipe runs its steps every time. The other types give the Steps panel 
 Right-click a trigger > **Does** to change what it does, and > **Only works in** to make it work only while the recipe is in some states (`onlyIn`, names separated by commas). The Triggers table shows both in the Does column, like "Next, only in Game". A trigger used in another state is skipped, and Activity says why when the recipe logs skips. In the file, each state is `{ "name": "On", "steps": [...] }` under `states`, and a trigger's `does` is `flip`, `on`, `off`, `next`, `previous` or a state's name (empty means the usual one). The state lives in `UserData/Services/recipe-states.json`, so it lasts after a restart; a Hold that was on when Cuetra closed turns off at its time, or straight away if that time has passed.
 
 Runs set `%state%`, `%stateNumber%` (1 for the first), `%previousState%`, and `%isOn%` for the on/off types. A Hold that turned itself off also sets `%holdEnded%`, and a stage that moved on by itself sets `%movedOn%`. A stage's time is saved too: if it should have moved on while Cuetra was closed, it moves on when Cuetra starts. **Test on**, **Test off** or **Test <state>** over the Steps runs that state's steps simulated, without changing the saved state. From other recipes, use the On and off steps **Set state** and **If state**; Run recipe on a recipe with states does what its triggers usually do. Turning a cycle into a switch, or a recipe with states back into a normal one, is refused while steps would be lost: move or delete them first.
+
+### Node view
+
+The Steps panel has two views of the same recipe: **List** and **Nodes**. Each recipe remembers its view; Settings > Open recipes in the node view picks it for recipes you never switched. In Nodes, triggers start on the left and wires show the order steps run in. An If / else has a True, a False and an After dot; a group is a box with its steps inside. Drag a box to move it. Drag from a dot onto a box to make that step run from there, which moves it in the recipe just like dragging it in the list. Drop a box on a group to put it inside. Double-click a box to edit it, right-click it for the usual menu. Drag the background to pan, use the mouse wheel to zoom, and press Fit to see everything.
+
+A box you moved keeps its place, saved on the step or trigger as display only. It never changes how the recipe runs. A step inside a group counts from the group's corner. Right-click a box > **Put back in line**, or the canvas > **Tidy up**, to lay boxes out again.
+
+```jsonc
+{ "kind": "chat.send", "args": { "text": "Thanks %user%!" }, "node": { "x": 284, "y": 191 } }
+```
 
 ### Folders
 
@@ -182,6 +192,10 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 
 A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
 
+`file-folder-watcher.changed`, `.created`, `.deleted` and `.renamed` (source `cuetra`) come from the watchers on Recipes > Watchers, and `file-io.file-tail.changed` from its file tails, once per new line. Put a watcher's or tail's name in `eventName` to listen to that one; empty or `*` is any. Changed carries `%watcherName%`, `%watcherFolder%`, `%watcherFilter%`, `%fullPath%`, `%fileName%`, `%fileSize%`, `%changeType%`, and when the watcher reads the file `%fileText%`, `%lineCount%`, `%empty%`, `%line0%` and on (the first line is 0) and `%lineEscaped0%` and on. A watcher set to read JSON adds each value by its path, like `%score%` or `%player.name%`, with `%changedValues%` and `%changedCount%`; with Only values that changed, values that stayed the same are left out. Renamed adds `%oldFullPath%` and `%oldFilename%`. File Tail Changed carries `%line%`, `%filePath%`, `%fileName%` and `%watcherName%`.
+
+`processes.process-started` and `processes.process-stopped` (source `cuetra`) come from the Programs on Recipes > Watchers while the process watcher runs. Put a program in `eventName`, like `obs64.exe` or `obs64`, to listen to that one; empty or `*` is any program on the list. Both carry `%name%` (obs64), `%executable%` (obs64.exe), `%path%` (its folder), `%fullPath%`, `%processId%`, `%parentProcessId%` and `%watcherName%` (the name on the list). Programs already running when the watcher starts do not fire.
+
 `chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
 
 `spam.caught` comes from the spam filter (Viewers > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
@@ -195,7 +209,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | Kind | Args | Sets |
 |---|---|---|
 | `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
-| `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI assistants > AI replies | `%aiReply%`, `%sent%` |
+| `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI services > AI replies | `%aiReply%`, `%sent%` |
 | `ai.ask` | `prompt`, optional `personality` (empty: none; `default`: your default), `instructions` (added after the personality), `longest` (20 to 4000, default 500), `saveAs` (a variable name, default `aiReply`). Sends nothing; use the answer in a later step. Line breaks are kept | `%aiReply%` (or your name) |
 | `ai.summarize` | optional `last` (messages, 5 to 300, default 50), `focus`, `personality` (write the summary in its voice; empty: plain), `longest`, `send: true` (to chat, up to 500 characters). Reads what Cuetra has seen in chat since it started, leaving out its own messages. Fails when chat has been quiet | `%aiSummary%`, `%aiMessages%`, `%sent%` |
 | `ai.moderate` | optional `message` (default `%rawInput%`), `rules` (default: no hate, slurs, harassment, sexual content, spam or scam links). An If / else: `then` runs for a flagged message, `else` for one that is fine. When Claude answers neither OK nor FLAG the step fails and nothing runs, so it never guesses. Cuetra takes no action itself | `%aiFlagged%`, `%aiReason%` |
@@ -346,6 +360,9 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `file.read` | `path`, `read` (`whole file`, `every line`, `random line` (skips empty lines) or `line number` with `line`). Up to 10 MB; read even while another program has it open | `%fileText%`, `%fileLineCount%`, `%fileLine%` and `%fileLineNumber%` for one line, `%fileLine1%` and on for every line (up to 1000) |
 | `file.write` | `path`, `text`, `mode` (`add a line`, the default, `add text` or `replace`, which writes through a temporary file so the file is never half written), `createFolders` (default true). Simulated runs write nothing | `%filePath%` |
 | `file.exists` | `path`, `kind` (`file or folder`, `file`, `folder`), `then` and `else` | `%fileExists%`, `%folderExists%` |
+| `file-tail.state` | `tail` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved, so it lasts after a restart. Simulated runs change nothing | `%fileTailEnabled%` |
+| `file-watcher.state` | `watcher` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved | `%fileWatcherEnabled%` |
+| `process-watcher.state` | `program` (on the list on Recipes > Watchers; empty starts or stops the whole process watcher), `turn` (`on`, `off`, `toggle`). Turning a program on or off is saved | `%processWatcherEnabled%` |
 
 ### On and off
 
@@ -498,8 +515,8 @@ Converted the same way: command triggers (with aliases and cooldowns), chat mess
 
 Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. Streamer.bot triggers come over as the same trigger in Cuetra (see docs/streamerbot-triggers.md). Ones Cuetra does not receive live yet, like follows, cheers and channel point rewards, are listed in the import notes; they run from Simulate until that connection is built. A trigger Cuetra has no entry for (Spotify, TikTok and a few others) becomes the same kind of turned-off note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.
 
-Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `service`: `Default` (or empty), `Claude`, `ChatGPT` or `OpenRouter`, or a %variable% with one. Default is the AI service picked on Connections > AI assistants.
+Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `service`: `Default` (or empty), `Claude`, `ChatGPT` or `OpenRouter`, or a %variable% with one. Default is the AI service picked on Connections > AI services.
 
 ### Saved personalities
 
-Personalities live in `Connections/ai-replies.json` under `personalities` (each a `name` and a `text`), with `default` naming the one AI reply uses when its step picks none. Edit them on Connections > AI assistants. Renaming one there renames it in every step that picks it. Recipes from before saved personalities used `useOwn: true` with `own` on AI reply: when recipes load, that text is saved as a personality named after the recipe and the step picks it by name. If AI flags a message takes no personality, because its answer has to be exactly OK or FLAG.
+Personalities live in `Connections/ai-replies.json` under `personalities` (each a `name` and a `text`), with `default` naming the one AI reply uses when its step picks none. Edit them on Connections > AI services. Renaming one there renames it in every step that picks it. Recipes from before saved personalities used `useOwn: true` with `own` on AI reply: when recipes load, that text is saved as a personality named after the recipe and the step picks it by name. If AI flags a message takes no personality, because its answer has to be exactly OK or FLAG.

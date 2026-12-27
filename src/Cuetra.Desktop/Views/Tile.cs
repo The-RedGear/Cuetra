@@ -7,12 +7,12 @@ using Cuetra.Presentation;
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// A colored icon tile, like the square beside a recipe, command or reward. Set Tile.Color on the
-/// Border and leave the icon's own color alone: it follows the Border.
-/// In the light theme the icon is always white and the tile is deepened, only as much as needed,
-/// so white reads on it (yellow becomes a deeper gold, never a dark icon on a pale tile).
-/// In the dark theme the icon is black or white, whichever reads better on the color.
-/// With no color the tile uses the Empty brush (RowHoverBrush unless set) and the theme's text color.
+/// An icon tile, like the square beside a recipe, command or reward. Set Tile.Color on the Border
+/// and leave the icon's own color alone: it follows the Border.
+/// With a color: a thin border and the icon in the item's color, on a soft fill of the same color
+/// (Appearance.Tile picks a shade that reads in the current theme). With no color: the same shape in
+/// the theme's neutral fill, line and text colors. Bare with no color: nothing at all.
+/// Solid is for color dots and swatches: the color itself, with a black or white mark.
 /// Follows the theme when it changes.
 /// </summary>
 public static class Tile
@@ -22,6 +22,31 @@ public static class Tile
 
     public static readonly DependencyProperty EmptyProperty = DependencyProperty.RegisterAttached(
         "Empty", typeof(string), typeof(Tile), new PropertyMetadata("RowHoverBrush", (o, _) => Apply(o)));
+
+    /// <summary>True when the row has no icon: with no color either, the tile draws nothing at all.</summary>
+    public static readonly DependencyProperty BareProperty = DependencyProperty.RegisterAttached(
+        "Bare", typeof(bool), typeof(Tile), new PropertyMetadata(false, (o, _) => Apply(o)));
+
+    public static bool GetBare(DependencyObject o) => (bool)o.GetValue(BareProperty);
+    public static void SetBare(DependencyObject o, bool value) => o.SetValue(BareProperty, value);
+
+    /// <summary>
+    /// Only the icon's color, no fill or border: for icons that sit on a row without a tile (category
+    /// and folder headers, chat hover buttons). Same shade as a tile's icon, so it reads in both themes.
+    /// With no color it uses the Empty brush as the text color.
+    /// </summary>
+    public static readonly DependencyProperty InkProperty = DependencyProperty.RegisterAttached(
+        "Ink", typeof(bool), typeof(Tile), new PropertyMetadata(false, (o, _) => Apply(o)));
+
+    public static bool GetInk(DependencyObject o) => (bool)o.GetValue(InkProperty);
+    public static void SetInk(DependencyObject o, bool value) => o.SetValue(InkProperty, value);
+
+    /// <summary>A color dot or swatch rather than an icon tile: filled with the color itself.</summary>
+    public static readonly DependencyProperty SolidProperty = DependencyProperty.RegisterAttached(
+        "Solid", typeof(bool), typeof(Tile), new PropertyMetadata(false, (o, _) => Apply(o)));
+
+    public static bool GetSolid(DependencyObject o) => (bool)o.GetValue(SolidProperty);
+    public static void SetSolid(DependencyObject o, bool value) => o.SetValue(SolidProperty, value);
 
     public static string? GetColor(DependencyObject o) => (string?)o.GetValue(ColorProperty);
     public static void SetColor(DependencyObject o, string? value) => o.SetValue(ColorProperty, value);
@@ -55,18 +80,61 @@ public static class Tile
 
     static void Paint(FrameworkElement e)
     {
-        var colors = Appearance.Tile(GetColor(e), App.IsDark);
-        if (colors is { } c)
+        // Every mode sets (or clears) fill, line and text, so the order the properties arrive in never matters.
+        if (GetInk(e))
+        {
+            if (e is Border inkOnly) { inkOnly.ClearValue(Border.BackgroundProperty); inkOnly.ClearValue(Border.BorderBrushProperty); inkOnly.ClearValue(Border.BorderThicknessProperty); }
+            if (Appearance.Tile(GetColor(e), App.IsDark) is { } ink) e.SetValue(TextElement.ForegroundProperty, Brush(ink.Icon));
+            else e.SetResourceReference(TextElement.ForegroundProperty, GetEmpty(e));
+            return;
+        }
+        if (GetSolid(e))
+        {
+            SetLine(e, Brushes.Transparent, 0);
+            if (Appearance.Solid(GetColor(e)) is { } solid)
+            {
+                SetFill(e, Brush(solid.Fill));
+                e.SetValue(TextElement.ForegroundProperty, Brush(solid.Mark));
+            }
+            else
+            {
+                SetFill(e, GetEmpty(e));
+                e.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
+            }
+            return;
+        }
+        if (Appearance.Tile(GetColor(e), App.IsDark) is { } c)
         {
             SetFill(e, Brush(c.Fill));
+            SetLine(e, Brush(c.Border), 1);
             e.SetValue(TextElement.ForegroundProperty, Brush(c.Icon));
+        }
+        else if (GetBare(e))
+        {
+            SetFill(e, Brushes.Transparent);
+            SetLine(e, Brushes.Transparent, 0);
+            e.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         }
         else
         {
-            if (e is Border b) b.SetResourceReference(Border.BackgroundProperty, GetEmpty(e));
-            else if (e is Control ctl) ctl.SetResourceReference(Control.BackgroundProperty, GetEmpty(e));
+            SetFill(e, GetEmpty(e));
+            if (e is Border b) { b.SetResourceReference(Border.BorderBrushProperty, "LineBrush"); b.BorderThickness = new Thickness(1); }
             e.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         }
+    }
+
+    static void SetFill(FrameworkElement e, string resourceKey)
+    {
+        if (e is Border b) b.SetResourceReference(Border.BackgroundProperty, resourceKey);
+        else if (e is Control ctl) ctl.SetResourceReference(Control.BackgroundProperty, resourceKey);
+    }
+
+    /// <summary>Borders only: buttons with Tile draw their own outline.</summary>
+    static void SetLine(FrameworkElement e, Brush brush, double thickness)
+    {
+        if (e is not Border b) return;
+        b.BorderBrush = brush;
+        b.BorderThickness = new Thickness(thickness);
     }
 
     static void SetFill(FrameworkElement e, Brush brush)

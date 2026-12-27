@@ -93,6 +93,32 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         MenuEntry.Do("Put back missing starter recipes", () => RestoreStarter.Execute(null), Glyphs.Reload),
     };
 
+    /// <summary>Settings > Navigation: a row per place, each with its pages behind a chevron.</summary>
+    public IReadOnlyList<NavPlaceSwitch> Navigation { get; private set; } = Array.Empty<NavPlaceSwitch>();
+    NavigationLayout? _layout;
+
+    /// <summary>Puts every place and page back. Platforms stay as they are.</summary>
+    public RelayCommand ResetNavigation => _resetNavigation ??= new RelayCommand(() =>
+    {
+        if (_layout is null) return;
+        var had = _layout.HiddenCount;
+        _layout.Reset();
+        NavigationMessage = had == 0 ? "Everything already shows." : "Every place and page shows again.";
+    });
+    RelayCommand? _resetNavigation;
+
+    public string? NavigationMessage { get => _navMessage; set => Set(ref _navMessage, value); }
+    string? _navMessage;
+
+    internal void FillNavigation(IReadOnlyList<NavPlaceSwitch> rows, NavigationLayout layout)
+    {
+        Navigation = rows;
+        _layout = layout;
+        Raise(nameof(Navigation));
+    }
+
+    internal void RefreshNavigation() { foreach (var r in Navigation) r.Refresh(); }
+
     /// <summary>Settings > Platforms: one switch per platform. A platform that is off is hidden everywhere.</summary>
     public IReadOnlyList<PlatformSwitch> Platforms { get; private set; } = Array.Empty<PlatformSwitch>();
 
@@ -104,6 +130,10 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
 
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
     public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }
+    public bool RecipesInNodes { get => _shell.RecipesInNodes; set { _shell.RecipesInNodes = value; Raise(); } }
+
+    /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
+    public bool ShowStarters { get => _s.Starters.Show; set { _s.Starters.Show = value; Raise(); } }
 
     string _accentText;
 

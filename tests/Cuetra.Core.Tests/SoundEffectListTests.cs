@@ -116,14 +116,17 @@ public class SoundEffectListTests
         Assert.Equal(40, Row().Indent);   // sits under its folder
 
         var green = NamedColor.Presets.First();
-        page.MenuFor(Row())!.Find("Color", green.Name)!.Command!.Execute(null);
+        s.Ui.Answers.Enqueue(d => { var l = (LookDialog)d; l.PickColor.Execute(green.Hex); d.Ok.Execute(null); });
+        page.MenuFor(Row())!.Find(MenuEntry.LookHeader)!.Command!.Execute(null);
         Assert.Equal(green.Hex, s.Host.Voices.FindSound("boom")!.Color);
-        page.MenuFor(Row())!.Find("Color", "No color")!.Command!.Execute(null);
+        s.Ui.Answers.Enqueue(d => { var l = (LookDialog)d; l.Clear.Execute(null); d.Ok.Execute(null); });
+        page.MenuFor(Row())!.Find(MenuEntry.LookHeader)!.Command!.Execute(null);
         Assert.Null(s.Host.Voices.FindSound("boom")!.Color);
 
         // The category bar has the Recipes menus: a color for the category itself.
         var bar = page.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == "Hype");
-        bar.BuildMenu().Find("Color", green.Name)!.Command!.Execute(null);
+        s.Ui.Answers.Enqueue(d => { var l = (LookDialog)d; l.PickColor.Execute(green.Hex); d.Ok.Execute(null); });
+        bar.BuildMenu().Find(MenuEntry.LookHeader)!.Command!.Execute(null);
         Assert.Equal(green.Hex, page.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == "Hype").Color);
 
         // All of it survives a restart: the sound in voices.json, the categories in their own file.

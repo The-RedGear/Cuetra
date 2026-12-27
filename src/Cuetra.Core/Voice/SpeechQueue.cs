@@ -189,6 +189,8 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// <summary>Newest first: what is waiting, what is speaking, then history.</summary>
     public IReadOnlyList<SpeechMessage> Messages { get { lock (_gate) return _all.AsEnumerable().Reverse().ToList(); } }
     public int Waiting { get { lock (_gate) return _all.Count(m => m.IsOpen && m != _current); } }
+    /// <summary>What waits to be said, in the order it will play (not the one speaking now).</summary>
+    public IReadOnlyList<SpeechMessage> Queued { get { lock (_gate) return _all.Where(m => m.IsOpen && m != _current).ToList(); } }
 
     /// <summary>About how long until everything waiting has been said, from the audio made so far.</summary>
     public TimeSpan WaitingFor
@@ -709,7 +711,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ?? throw new InvalidOperationException(list.Count == 0
                 ? $"{engine.Title} has no voices loaded. Check it on Voice > Services."
                 : $"{engine.Title} has no voice called {voiceName}.");
-        return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id, Color = "#5A5A63", Icon = "chat" };
+        return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id };
     }
 
     /// <summary>A Windows voice, not saved on the Voice page: the first whose name contains the text, or the first of all.</summary>
@@ -720,7 +722,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         IReadOnlyList<EngineVoice> list;
         try { list = engine.Voices(); } catch (InvalidOperationException) { return null; }
         var v = contains is null ? list.FirstOrDefault() : list.FirstOrDefault(x => x.Name.Contains(contains, StringComparison.OrdinalIgnoreCase));
-        return v is null ? null : new VoiceAlias { Id = "windows:" + v.Id, Name = v.Name, EngineVoice = v.Id, Color = "#5A5A63", Icon = "chat" };
+        return v is null ? null : new VoiceAlias { Id = "windows:" + v.Id, Name = v.Name, EngineVoice = v.Id };
     }
 
     static VoiceAlias Adjust(VoiceAlias v, SpeechAsk ask)

@@ -64,8 +64,8 @@ public class AiServiceTests
         var http = new HttpClient(fake);
         host.Replies.Redirect(http, "https://claude.test/v1/messages");
         host.Replies.RedirectOpenAi(http, "https://openai.test/v1");
-        host.Replies.SetKey("sk-ant-test");
-        host.Replies.SetOpenAiKey("sk-openai-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-ant-test");
+        host.Replies.SetKeyFor(AiService.ChatGpt, "sk-openai-test");
         var s = host.Replies.Settings.Copy();
         s.Service = AiService.ChatGpt;
         s.OpenAiModel = openAiModel ?? "";
@@ -129,15 +129,15 @@ public class AiServiceTests
         host.Runtime.Load([R("ask", Make.Step("ai.ask", ("prompt", "hi")))]);
         async Task<string?> Error() => (await host.Runtime.RunAsync("ask")).Error;
 
-        Assert.Equal("Ask AI: Pick a ChatGPT model on Connections > AI assistants > AI replies.", await Error());
+        Assert.Equal("Ask AI: Pick a ChatGPT model on Connections > AI services.", await Error());
         var s = host.Replies.Settings.Copy(); s.OpenAiModel = "gpt-test"; host.Replies.Save(s);
 
-        host.Replies.SetOpenAiKey("");
+        host.Replies.SetKeyFor(AiService.ChatGpt, "");
         Assert.Contains("uses ChatGPT, which needs an OpenAI API key", await Error());
-        host.Replies.SetOpenAiKey("sk-openai-test");
+        host.Replies.SetKeyFor(AiService.ChatGpt, "sk-openai-test");
 
         fake.Status = HttpStatusCode.Unauthorized;
-        Assert.Equal("Ask AI: OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI assistants > AI replies.", await Error());
+        Assert.Equal("Ask AI: OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI services.", await Error());
         fake.Status = HttpStatusCode.TooManyRequests; fake.ErrorCode = "insufficient_quota";
         Assert.Contains("out of credits. Add some under Billing at platform.openai.com", await Error());
         fake.ErrorCode = "rate_limit_exceeded";
@@ -168,40 +168,47 @@ public class AiServiceTests
         Assert.Equal(AiService.Claude, host.Replies.Settings.Service);   // existing shows stay on Claude
         var fake = new FakeAi();
         host.Replies.RedirectOpenAi(new HttpClient(fake), "https://openai.test/v1");
-        await using var page = new AiAssistantsPage(host);
-        Assert.True(page.IsClaude);
-        Assert.Equal(("", "Not set up"), (page.ChatGptTag, page.ChatGptMissing));
-        Assert.False(page.CanPickOpenAiModel);
+        await using var page = new AiServicesPage(host);
+        Assert.True(page.NoServices);
 
-        var key = new AiKeyDialog(host.Replies, AiService.ChatGpt) { Secret = "sk-ant-oops" };
-        key.Ok.Execute(null);
-        Assert.Equal("That is a Claude key. Paste it under Claude instead.", key.Error);
-        key.Secret = "hello";
-        key.Ok.Execute(null);
-        Assert.Contains("They start with sk-.", key.Error);
-        key.Secret = " sk-proj-abc ";
-        key.Ok.Execute(null);
+        // One paste box for every service: an OpenAI key is known by its shape, checked, and added.
+        page.PastedKey = " " + OpenAiKey + " ";
+        await page.AddPastedAsync();
         Assert.True(host.Replies.HasOpenAiKey);
-        foreach (var f in Directory.GetFiles(d.Paths.Connections)) Assert.DoesNotContain("sk-proj-abc", File.ReadAllText(f));
+        Assert.False(page.IsAdding);
+        foreach (var f in Directory.GetFiles(d.Paths.Connections)) Assert.DoesNotContain(OpenAiKey, File.ReadAllText(f));
+        var gpt = Assert.Single(page.Services);
+        Assert.Equal("ChatGPT", gpt.Label);
+        Assert.True(gpt.IsDefault);                                        // nothing else could answer, so it is the default now
+        Assert.Equal(AiService.ChatGpt, AiReplySettings.Load(d.Paths).Service);
+        Assert.True(Make.HasActivity(host.Activity, "Added ChatGPT on AI services. AI steps use it."));
 
         // Chat models only, newest first; a new key starts on the newest.
+        Assert.Equal(new[] { "gpt-new", "o9-mini", "gpt-old" }, gpt.Models.Select(m => m.Id));
+        Assert.Equal("gpt-new", gpt.Model?.Id);
+        Assert.Equal("Bearer " + OpenAiKey, fake.Calls.Last().Request.Headers.Authorization!.ToString());
+        gpt.Model = gpt.Models.Single(m => m.Id == "gpt-old");
         await page.LoadModelsAsync();
-        Assert.Equal(new[] { "gpt-new", "o9-mini", "gpt-old" }, page.OpenAiModels);
-        Assert.Equal("gpt-new", page.OpenAiModel);
-        Assert.True(page.CanPickOpenAiModel);
-        Assert.Equal("Bearer sk-proj-abc", fake.Calls.Last().Request.Headers.Authorization!.ToString());
-        page.OpenAiModel = "gpt-old";
-        await page.LoadModelsAsync();
-        Assert.Equal("gpt-old", page.OpenAiModel);                       // a saved pick stays
+        Assert.Equal("gpt-old", gpt.Model?.Id);                            // a saved pick stays
 
-        page.IsChatGpt = true;
-        Assert.Equal(AiService.ChatGpt, AiReplySettings.Load(d.Paths).Service);
-        Assert.Equal(("In use", ""), (page.ChatGptTag, page.ClaudeTag));
-        Assert.True(Make.HasActivity(host.Activity, "AI steps now ask ChatGPT, unless a step picks another one."));
+        // A second service does not take over, until Use for AI steps.
+        Assert.False(host.Replies.AddService(AiService.Claude, ClaudeKey));
+        Assert.Equal(new[] { "Claude", "ChatGPT" }, page.Services.Select(s => s.Label));
+        var claude = page.Services[0];
+        Assert.Equal("Ready", claude.Status);
+        claude.MakeDefault.Execute(null);
+        Assert.Equal(AiService.Claude, AiReplySettings.Load(d.Paths).Service);
+        Assert.True(Make.HasActivity(host.Activity, "AI steps now ask Claude, unless a step picks another one."));
+
+        // Removing the default hands AI steps to the one that is left.
+        claude.Remove.Execute(null);
+        Assert.False(host.Replies.HasKey);
+        Assert.Equal(AiService.ChatGpt, host.Replies.Settings.Service);
+        Assert.True(Make.HasActivity(host.Activity, "Removed Claude. AI steps now ask ChatGPT."));
 
         fake.Status = HttpStatusCode.Unauthorized;
         await page.LoadModelsAsync();
-        Assert.StartsWith("OpenAI did not accept the API key", page.ModelsNote);
+        Assert.StartsWith("OpenAI did not accept the API key", gpt.Note);
     }
 
     const string ClaudeKey = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-BBBB";
@@ -212,27 +219,27 @@ public class AiServiceTests
     [InlineData("  " + ClaudeKey + "\r\n", AiService.Claude)]
     [InlineData(OpenAiKey, AiService.ChatGpt)]
     [InlineData("sk-ant-admin01-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", null)]
-    [InlineData("sk-or-v1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", null)]
+    [InlineData("sk-or-v1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", AiService.OpenRouter)]
     [InlineData("sk-short", null)]
     [InlineData("my key is " + OpenAiKey, null)]
     [InlineData("", null)]
     [InlineData(null, null)]
     public void A_copied_key_is_known_by_its_shape(string? text, string? service) => Assert.Equal(service, AiService.SpotKey(text));
 
-    static (ShowHost Host, FakeAi Fake, AiAssistantsPage Page, PresentationTests.FakeShell Ui) KeyPage(TempUserData d, ManualTime time)
+    static (ShowHost Host, FakeAi Fake, AiServicesPage Page, PresentationTests.FakeShell Ui) KeyPage(TempUserData d, ManualTime time)
     {
         var host = new ShowHost(d.Paths, time, writeLogFiles: false);
         var fake = new FakeAi();
         var http = new HttpClient(fake);
         host.Replies.Redirect(http, "https://claude.test/v1/messages");
         host.Replies.RedirectOpenAi(http, "https://openai.test/v1");
-        var page = new AiAssistantsPage(host);
+        var page = new AiServicesPage(host);
         var ui = new PresentationTests.FakeShell { Clipboard = "something copied earlier" };
         page.AttachUi(ui);
         return (host, fake, page, ui);
     }
 
-    static async Task Tick(PresentationTests.FakeShell ui, AiAssistantsPage page)
+    static async Task Tick(PresentationTests.FakeShell ui, AiServicesPage page)
     {
         foreach (var t in ui.Tickers.ToList()) t();
         await Task.Yield();
@@ -249,26 +256,27 @@ public class AiServiceTests
 
         page.GetClaudeKey.Execute(null);
         Assert.Equal("https://console.anthropic.com/settings/keys", Assert.Single(ui.Opened));
-        Assert.True(page.IsWatchingClaude);
-        Assert.StartsWith("Make a key on the page that just opened", page.ClaudeKeyNote);
+        Assert.True(page.IsWatching);
+        Assert.StartsWith("Make a key on the page that just opened", page.AddNote);
 
         // Something that is not a key is left alone, and so is what was on the clipboard before.
         await Tick(ui, page);
         ui.Clipboard = "a note about my stream";
         await Tick(ui, page);
-        Assert.True(page.IsWatchingClaude);
+        Assert.True(page.IsWatching);
         Assert.False(host.Replies.HasKey);
 
         ui.Clipboard = ClaudeKey;
         await Tick(ui, page);
         for (var i = 0; i < 200 && !host.Replies.HasKey; i++) await Task.Delay(10);
         Assert.True(host.Replies.HasKey);
-        Assert.False(page.IsWatchingClaude);
-        Assert.Equal("Got your Claude key and it works. Saved, encrypted on this PC.", page.ClaudeKeyNote);
+        Assert.False(page.IsWatching);
+        for (var i = 0; i < 200 && page.Services.Count == 0; i++) await Task.Delay(10);
+        Assert.Equal("Added. AI steps use it.", Assert.Single(page.Services).Note);
         var check = fake.Calls.Last();
         Assert.Equal("/v1/models", check.Path);
         Assert.Equal(ClaudeKey, check.Request.Headers.GetValues("x-api-key").Single());
-        Assert.Contains(host.Activity.Snapshot(), e => e.Message == "Picked up a copied Claude API key and checked it. AI steps can use Claude.");
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message == "Added Claude on AI services. AI steps use it.");
         Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains(ClaudeKey));
 
         // Get a key for OpenAI too: its page opens and its key is picked up the same way.
@@ -278,8 +286,8 @@ public class AiServiceTests
         foreach (var t in ui.Tickers.ToList()) t();
         for (var i = 0; i < 200 && !host.Replies.HasOpenAiKey; i++) await Task.Delay(10);
         Assert.True(host.Replies.HasOpenAiKey);
-        for (var i = 0; i < 200 && !page.OpenAiKeyNote.StartsWith("Got your"); i++) await Task.Delay(10);
-        Assert.Equal("Got your OpenAI key and it works. Saved, encrypted on this PC.", page.OpenAiKeyNote);
+        for (var i = 0; i < 200 && page.Services.Count < 2; i++) await Task.Delay(10);
+        Assert.Equal("Added. Press Use for AI steps to make it the default.", page.Services.Single(s => s.Service == AiService.ChatGpt).Note);
     }
 
     [Fact]
@@ -295,22 +303,86 @@ public class AiServiceTests
         page.GetOpenAiKey.Execute(null);
         ui.Clipboard = OpenAiKey;
         foreach (var t in ui.Tickers.ToList()) t();
-        for (var i = 0; i < 200 && !page.OpenAiKeyNote.StartsWith("OpenAI did not"); i++) await Task.Delay(10);
-        Assert.Equal("OpenAI did not accept the key you copied, so it was not saved. Make a new one and copy it, or press Paste key.", page.OpenAiKeyNote);
+        for (var i = 0; i < 200 && !page.AddNote.StartsWith("ChatGPT did not"); i++) await Task.Delay(10);
+        Assert.Equal("ChatGPT did not accept that key, so it was not saved. Make a new one and copy it.", page.AddNote);
         Assert.False(host.Replies.HasOpenAiKey);
 
         page.GetClaudeKey.Execute(null);
-        time.Advance(AiAssistantsPage.KeyWatchTime);
+        time.Advance(AiServicesPage.KeyWatchTime);
         ui.Clipboard = ClaudeKey;
         foreach (var t in ui.Tickers.ToList()) t();
-        Assert.False(page.IsWatchingClaude);
-        Assert.Equal("Stopped watching after 10 minutes. Press Get a key to try again, or Paste key.", page.ClaudeKeyNote);
+        Assert.False(page.IsWatching);
+        Assert.Equal("Stopped watching after 10 minutes. Press Get a key to try again, or paste the key.", page.AddNote);
         Assert.False(host.Replies.HasKey);
 
         page.GetClaudeKey.Execute(null);
         page.StopKeyWatch.Execute(null);
-        Assert.Equal("Stopped watching for a copied key.", page.ClaudeKeyNote);
+        Assert.Equal("Stopped watching for a copied key.", page.AddNote);
         Assert.False(page.StopKeyWatch.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Keys_saved_before_AI_services_had_one_place_move_over_with_nothing_lost_and_Activity_says_so()
+    {
+        using var d = new TempUserData();
+        // A show from before: three keys under their old names, ChatGPT picked for AI steps.
+        var old = new Cuetra.Core.Storage.SecretStore(d.Paths.EnsureCreated().Secrets);
+        old.Save("claude-api-key", ClaudeKey);
+        old.Save("openai-api-key", OpenAiKey);
+        old.Save("openrouter-api-key", "sk-or-v1-old");
+        new AiReplySettings { Service = AiService.ChatGpt, OpenAiModel = "gpt-new" }.Save(d.Paths);
+
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            Assert.Equal(new[] { AiService.OpenRouter, AiService.Claude, AiService.ChatGpt }, host.Replies.AddedServices);
+            Assert.Equal(ClaudeKey, host.Secrets.Load(AiService.SecretName(AiService.Claude)));
+            Assert.Equal(OpenAiKey, host.Secrets.Load(AiService.SecretName(AiService.ChatGpt)));
+            Assert.Equal("sk-or-v1-old", host.Secrets.Load(AiService.SecretName(AiService.OpenRouter)));
+            foreach (var name in new[] { "claude-api-key", "openai-api-key", "openrouter-api-key" }) Assert.Null(host.Secrets.Load(name));
+            Assert.Equal(AiService.ChatGpt, host.Replies.Settings.Service);                 // the pick stays
+            Assert.True(Make.HasActivity(host.Activity, "Your saved Claude key moved to Connections > AI services. Nothing to redo: AI steps use it as before."));
+            Assert.True(Make.HasActivity(host.Activity, "Your saved ChatGPT key moved to Connections > AI services."));
+            Assert.True(Make.HasActivity(host.Activity, "Your saved OpenRouter key moved to Connections > AI services."));
+            Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains(ClaudeKey) || e.Message.Contains(OpenAiKey));
+        }
+
+        // Next start: nothing left to move, so Activity stays quiet.
+        await using (var again = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            Assert.DoesNotContain(again.Activity.Snapshot(), e => e.Message.Contains("moved to Connections"));
+            Assert.Equal(3, again.Replies.AddedServices.Count);
+        }
+
+        // An old copy that differs from the one in use is never thrown away.
+        old.Save("claude-api-key", "sk-ant-api03-other");
+        await using (var third = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            Assert.Equal(ClaudeKey, third.Secrets.Load(AiService.SecretName(AiService.Claude)));
+            Assert.Equal("sk-ant-api03-other", third.Secrets.Load("claude-api-key"));
+            Assert.Contains(third.Activity.Snapshot(), e => e.Level == Core.Activity.ActivityLevel.Warning && e.Message.StartsWith("Found an older Claude key"));
+        }
+    }
+
+    [Fact]
+    public async Task A_pasted_OpenRouter_key_is_checked_with_OpenRouter_and_added()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var fake = new FakeAi();
+        host.Replies.RedirectOpenRouter(new HttpClient(fake), "https://openrouter.test/api/v1");
+        await using var page = new AiServicesPage(host);
+        page.PastedKey = "sk-or-v1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        await page.AddPastedAsync();
+        Assert.Contains(fake.Calls, c => c.Path == "/api/v1/key" && c.Request.Headers.Authorization!.Parameter == "sk-or-v1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        Assert.True(host.Replies.HasOpenRouterKey);
+        Assert.Equal(AiService.OpenRouter, host.Replies.Settings.Service);
+
+        fake.Status = HttpStatusCode.Unauthorized;                                         // a key OpenRouter does not know
+        host.Replies.RemoveService(AiService.OpenRouter);
+        page.PastedKey = "sk-or-v1-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        await page.AddPastedAsync();
+        Assert.False(host.Replies.HasOpenRouterKey);
+        Assert.Equal("OpenRouter did not accept that key, so it was not saved. Make a new one and copy it.", page.AddNote);
     }
 
     [Fact]

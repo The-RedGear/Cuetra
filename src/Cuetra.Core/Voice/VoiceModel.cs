@@ -12,10 +12,10 @@ public sealed class VoiceAlias
     public string Engine { get; set; } = WindowsEngineId;
     /// <summary>The engine's own voice, like "Microsoft David Desktop".</summary>
     public string EngineVoice { get; set; } = "";
-    /// <summary>#RRGGBB.</summary>
-    public string Color { get; set; } = "#3FA36B";
-    /// <summary>An icon name from RecipeIcons, or custom:name.</summary>
-    public string Icon { get; set; } = "chat";
+    /// <summary>#RRGGBB, or null for no color. New voices start with none: the look is up to the streamer.</summary>
+    public string? Color { get; set; }
+    /// <summary>An icon name from RecipeIcons, or custom:name. Null for no icon, which is how new voices start.</summary>
+    public string? Icon { get; set; }
     /// <summary>-10 (slow) to 10 (fast).</summary>
     public int Speed { get; set; }
     /// <summary>-10 (low) to 10 (high).</summary>

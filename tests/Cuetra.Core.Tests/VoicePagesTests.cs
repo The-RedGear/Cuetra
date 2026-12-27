@@ -212,8 +212,8 @@ public class VoicePagesTests
             Assert.DoesNotContain(shell.Connections.Items, i => i.Group == "Voice services");
             session.Host.VoiceServices.Save("voicestudio", new Dictionary<string, string?> { ["url"] = "http://127.0.0.1:3900" });
             await Until(() => shell.Connections.Items.Any(i => i.Title == "VoiceStudio"));
-            var hub = shell.Nav.Single(n => n.Title == "Connections").Children.First().Page as HubViewModel;
-            Assert.Contains("VoiceStudio", hub!.Items.Single(i => i.Title == "Voice services").Status!.Detail);
+            var hub = shell.Nav.Single(n => n.Title == "Connections").Children.First().Page as ConnectionsOverviewPage;
+            Assert.Contains("VoiceStudio", hub!.Card("Voice services").Status!.Detail);
 
             var voice = shell.Nav.Single(n => n.Title == "Voice");
             Assert.Equal(new[] { "Speak", "Voices", "Viewers", "Sounds", "Pronunciation", "Queue", "Services", "Output" }, voice.Children.Select(c => c.Title));

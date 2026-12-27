@@ -187,7 +187,7 @@ public sealed record ChatSettingsPageItem(string Key, string Title, string Glyph
 public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus
 {
     SpeechPlayer? _player;
-    /// <summary>The speech player, shown under the message box when the Player switch is on. Set by the shell.</summary>
+    /// <summary>The speech player, whose buttons sit under the message box unless Chat settings turns them off. Set by the shell.</summary>
     public SpeechPlayer? Player { get => _player; set { if (Set(ref _player, value)) Raise(nameof(PlayerVisible)); } }
 
     const int Max = ChatHub.KeptLines;
@@ -230,6 +230,10 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
         s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; });
+        // Simulate chat went off: only real chat stays.
+        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); });
+        s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
+        StopFakeChat = new RelayCommand(() => FakeChat = false);
         s.Host.Chat.ConnectionChanged += _ => ui.Post(RefreshTargets);
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
@@ -240,18 +244,18 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             return Task.CompletedTask;
         });
         Send = new AsyncCommand(() => SendAsync(all: _settings.EnterSendsToAll), ex => ui.Post(() => Error = ex.Message));
-        Submit = new RelayCommand(() => { if (HasEmoteSuggestions) PickEmote(EmoteSuggestion); else Send.Execute(null); });
+        Submit = new RelayCommand(() => { if (HasMentionSuggestions) PickMention(MentionSuggestion); else if (HasEmoteSuggestions) PickEmote(EmoteSuggestion); else Send.Execute(null); });
         MoveSuggestion = new RelayCommand(o => Move(o is string s && s == "-1" ? -1 : 1));
         CloseSuggestions = new RelayCommand(() =>
         {
-            if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+            if (HasEmoteSuggestions || HasSuggestions || HasMentionSuggestions) ClearLists();
             else EmotePanelOpen = false;
         });
         PickEmoteCommand = new RelayCommand(o => PickEmote(o as EmoteInfo));
+        PickMentionCommand = new RelayCommand(o => PickMention(o as MentionPick));
         InsertEmote = new RelayCommand(o => { if (o is EmoteInfo e) Insert(e); });
         HoverEmote = new RelayCommand(o => HoveredEmote = o as EmoteInfo);
         ToggleEmotePanel = new RelayCommand(() => EmotePanelOpen = !EmotePanelOpen);
-        TogglePlayer = new RelayCommand(() => ShowPlayer = !ShowPlayer);
         CloseSimulate = new RelayCommand(() => Simulate = false);
         OpenSettingsHere = new RelayCommand(() => SettingsOpen = true);
         CloseSettings = new RelayCommand(() => SettingsOpen = false);
@@ -261,6 +265,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         PickSuggestion = new RelayCommand(o => { if (o is SlashCommand c) { Suggestion = c; CompleteSuggestion(); } });
         RefreshTargets();
         RefreshQuickActions();
+        // A quick action added, changed or taken off in Chat settings or the recipe editor shows under the box at once.
+        _s.Host.RecipesReloaded += _ => ui.Post(RefreshQuickActions);
     }
 
     public override string Title => "Chat";
@@ -282,6 +288,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool HasQuickActions => QuickActions.Count > 0;
     public bool HasSuggestions => Suggestions.Count > 0;
     public bool HasEmoteSuggestions => EmoteSuggestions.Count > 0;
+    /// <summary>Names for the @name you are typing: people chatting now first, then everyone else known.</summary>
+    public ObservableCollection<MentionPick> MentionSuggestions { get; } = new();
+    public bool HasMentionSuggestions => MentionSuggestions.Count > 0;
     public bool HasTargets => Targets.Count > 0;
     public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
 
@@ -360,7 +369,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         try { Draft = text; }
         finally { _browsing = false; }
         // A remembered /command would open its list; Up and Down keep going through the history instead.
-        if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+        if (HasEmoteSuggestions || HasSuggestions || HasMentionSuggestions) ClearLists();
         PutCaret(text.Length);
     }
 
@@ -388,6 +397,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     /// <summary>When on, what you type goes through recipes as a fake viewer instead of to chat.</summary>
     public bool Simulate { get => _simulate; set { if (Set(ref _simulate, value)) Raise(nameof(Target)); } }
+    /// <summary>Simulate chat: fake lines from viewers you know play here, in the OBS dock and on the chat browser source. Off takes them away.</summary>
+    public bool FakeChat { get => _s.Host.FakeChat.Running; set { if (value != FakeChat) _s.Host.FakeChat.Set(value); Raise(); } }
+    public RelayCommand StopFakeChat { get; }
     public string SimulateAs { get => _simulateAs; set => Set(ref _simulateAs, value); }
     public string? Error { get => _error; private set => Set(ref _error, value); }
     /// <summary>A quiet line after a slash command or quick action worked.</summary>
@@ -403,10 +415,10 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public RelayCommand MoveSuggestion { get; }
     public RelayCommand CloseSuggestions { get; }
     public RelayCommand PickEmoteCommand { get; }
+    public RelayCommand PickMentionCommand { get; }
     public RelayCommand InsertEmote { get; }
     public RelayCommand HoverEmote { get; }
     public RelayCommand ToggleEmotePanel { get; }
-    public RelayCommand TogglePlayer { get; }
     public RelayCommand CloseSimulate { get; }
     /// <summary>The side menu shows only in settings, where its pages live. Chat gets the whole width.</summary>
     public bool RailShown => _settingsOpen;
@@ -518,7 +530,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Raise(nameof(NewestFirst));
         Raise(nameof(AlternationCount));
         Raise(nameof(ShowPlayer));
+        Raise(nameof(AlwaysOnTop));
         Raise(nameof(PlayerVisible));
+        RaiseInputMotion();
         if (_emotePanel) RefreshEmotePanel();
     }
 
@@ -655,7 +669,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Notice = null;
         if (Simulate)
         {
-            Draft = "";
+            MessageLeft();
             await _s.Host.SimulateChatAsync(string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim(), text);
             return;
         }
@@ -663,7 +677,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var slash = await _s.Host.Slash.RunAsync(text, platforms);
         if (slash.Handled)
         {
-            if (slash.Ok) { Draft = ""; Notice = slash.Message; }
+            if (slash.Ok) { MessageLeft(); Notice = slash.Quiet ? null : slash.Message; }
             else Error = slash.Message;
             return;
         }
@@ -678,7 +692,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         var results = await _s.Host.Chat.SendToAsync(chosen, text, AsBot);
         var failed = results.Where(r => !r.Result.Ok).ToList();
-        if (failed.Count == 0) Draft = "";
+        if (failed.Count == 0) MessageLeft();
         else Error = string.Join(" ", failed.Select(f => f.Result.Error));
     }
 
@@ -688,6 +702,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         Suggestions.Clear();
         RefreshEmoteSuggestions();
+        RefreshMentionSuggestions();
         var d = _draft;
         if (d.StartsWith('/') && !d.StartsWith("//") && !d.Contains(' '))
             foreach (var c in _s.Host.Slash.Matching(d).Take(8)) Suggestions.Add(c);
@@ -707,6 +722,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     void CompleteSuggestion()
     {
+        if (HasMentionSuggestions) { PickMention(MentionSuggestion); return; }
         if (HasEmoteSuggestions) { PickEmote(EmoteSuggestion); return; }
         if (Suggestion is not { } c) return;
         var prefix = Draft.StartsWith('!') ? "!" : "/";
@@ -774,10 +790,45 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         else Insert(e);
     }
 
+    void ClearLists()
+    {
+        EmoteSuggestions.Clear(); Suggestions.Clear(); MentionSuggestions.Clear();
+        Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); Raise(nameof(HasMentionSuggestions));
+    }
+
+    // ---- @name: people in chat ----
+
+    MentionPick? _mentionSuggestion;
+    public MentionPick? MentionSuggestion { get => _mentionSuggestion; set => Set(ref _mentionSuggestion, value); }
+
+    void RefreshMentionSuggestions()
+    {
+        MentionSuggestions.Clear();
+        var word = LastWord(_draft);
+        if (word.Length >= 2 && word[0] == '@' && !word[1..].Contains('@'))
+            foreach (var m in ChatMentions.For(_s.Host, word[1..])) MentionSuggestions.Add(m);
+        MentionSuggestion = MentionSuggestions.FirstOrDefault();
+        Raise(nameof(HasMentionSuggestions));
+    }
+
+    void PickMention(MentionPick? m)
+    {
+        m ??= MentionSuggestions.FirstOrDefault();
+        if (m is null) return;
+        var word = LastWord(_draft);
+        if (word.StartsWith('@')) Replace(word, m.Insert);
+        else { Draft = _draft + (_draft.Length == 0 || char.IsWhiteSpace(_draft[^1]) ? "" : " ") + m.Insert; PutCaret(Draft.Length); }
+    }
+
     void Move(int by)
     {
-        if (_historyAt >= 0 || (!HasEmoteSuggestions && !HasSuggestions)) { History(by); return; }
-        if (HasEmoteSuggestions)
+        if (_historyAt >= 0 || (!HasEmoteSuggestions && !HasSuggestions && !HasMentionSuggestions)) { History(by); return; }
+        if (HasMentionSuggestions)
+        {
+            var i = MentionSuggestion is null ? -1 : MentionSuggestions.IndexOf(MentionSuggestion);
+            MentionSuggestion = MentionSuggestions[(i + by + MentionSuggestions.Count) % MentionSuggestions.Count];
+        }
+        else if (HasEmoteSuggestions)
         {
             var i = EmoteSuggestion is null ? -1 : EmoteSuggestions.IndexOf(EmoteSuggestion);
             EmoteSuggestion = EmoteSuggestions[(i + by + EmoteSuggestions.Count) % EmoteSuggestions.Count];
@@ -796,8 +847,30 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Draft = _draft + gap + e.Code + " ";
         PutCaret(Draft.Length);
         _s.Host.Look.UseEmote(e.Code);
-        if (_emotePanel && _emoteSearch.Length == 0) RefreshEmotePanel();
+        if (_emotePanel && _emoteSearch.Trim().Length == 0) RefreshUsedLately();
     }
+
+    /// <summary>
+    /// After a pick only the Used lately row changes. Rebuilding the whole panel made every emote
+    /// picture draw again, which took half a second with a big channel's emotes.
+    /// </summary>
+    void RefreshUsedLately()
+    {
+        var all = _s.Host.Look.Emotes();
+        var byCode = new Dictionary<string, EmoteInfo>(StringComparer.Ordinal);
+        foreach (var x in all) if (_emoteSource == AllEmotes || x.Source == _emoteSource) byCode.TryAdd(x.Code, x);
+        var recent = _s.Host.Look.Recent.Where(byCode.ContainsKey).Select(c => byCode[c]).ToList();
+        var at = EmoteGroups.Count > 0 && EmoteGroups[0].Title == UsedLately ? 0 : -1;
+        if (recent.Count == 0) { if (at == 0) EmoteGroups.RemoveAt(0); }
+        else if (at == 0)
+        {
+            if (!EmoteGroups[0].Emotes.SequenceEqual(recent)) EmoteGroups[0] = new EmoteGroup(UsedLately, recent);
+        }
+        else EmoteGroups.Insert(0, new EmoteGroup(UsedLately, recent));
+        Raise(nameof(HasEmotes));
+    }
+
+    const string UsedLately = "Used lately";
 
     bool _emotePanel;
     public bool EmotePanelOpen
@@ -847,7 +920,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             var byCode = shown.ToDictionary(e => e.Code, StringComparer.Ordinal);
             var recent = _s.Host.Look.Recent.Where(byCode.ContainsKey).Select(c => byCode[c]).ToList();
-            if (recent.Count > 0) EmoteGroups.Add(new EmoteGroup("Used lately", recent));
+            if (recent.Count > 0) EmoteGroups.Add(new EmoteGroup(UsedLately, recent));
             var channel = shown.Where(e => e.Channel).Take(PerGroup).ToList();
             if (channel.Count > 0) EmoteGroups.Add(new EmoteGroup("Channel emotes", channel));
             foreach (var src in SourceOrder)
@@ -861,20 +934,47 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     // ---- Player ----
 
-    /// <summary>The Player switch under the message box: shows or hides the speech player. Remembered.</summary>
-    public bool ShowPlayer
+    /// <summary>Chat settings, Message box, Player buttons: always shown under the box, or not at all.</summary>
+    public bool ShowPlayer => _settings.ShowPlayer;
+
+    /// <summary>Chat settings, Always on top: the Chat window's own window stays above other windows. Saved, so it comes back after a restart.</summary>
+    public bool AlwaysOnTop
     {
-        get => _settings.ShowPlayer;
+        get => _settings.AlwaysOnTop;
         set
         {
-            if (_settings.ShowPlayer == value) return;
-            var x = _s.Host.Look.Settings;
-            x.ShowPlayer = value;
-            _s.Host.Look.Save(x);   // Changed redraws, which raises ShowPlayer
+            if (value == _settings.AlwaysOnTop) return;
+            var look = _s.Host.Look;
+            var x = look.Settings;
+            x.AlwaysOnTop = value;
+            look.Save(x);
+            Raise();
         }
     }
 
     public bool PlayerVisible => ShowPlayer && _player is not null;
+
+    // ---- Message box animation ----
+
+    /// <summary>off, glow, lift or pulse, from Chat settings.</summary>
+    public string InputMotion => ChatInputMotion.NormalStyle(_settings.InputMotion);
+    public ChatInputMotion.Timing InputMotionTiming => ChatInputMotion.For(_settings.InputMotionSpeed);
+    public bool InputGlows => ChatInputMotion.GlowsOnFocus(InputMotion);
+    public bool InputLifts => ChatInputMotion.LiftsOnFocus(InputMotion);
+    public bool InputReactsToTyping => ChatInputMotion.ReactsToTyping(InputMotion);
+    public bool InputReactsToSend => ChatInputMotion.ReactsToSend(InputMotion);
+
+    int _sentCount;
+    /// <summary>Goes up by one each time a message leaves the box, so the box can play its send animation.</summary>
+    public int Sent { get => _sentCount; private set => Set(ref _sentCount, value); }
+
+    /// <summary>A message left the box: empty it, close the emote panel and play the send animation.</summary>
+    void MessageLeft() { Draft = ""; EmotePanelOpen = false; Sent++; }
+
+    void RaiseInputMotion()
+    {
+        foreach (var n in new[] { nameof(InputMotion), nameof(InputMotionTiming), nameof(InputGlows), nameof(InputLifts), nameof(InputReactsToTyping), nameof(InputReactsToSend) }) Raise(n);
+    }
 
     // ---- Settings inside the window ----
 
@@ -946,7 +1046,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             MenuEntry.Check("Send as bot", AsBot, () => AsBot = !AsBot),
             MenuEntry.Check("Simulate as a viewer", Simulate, () => Simulate = !Simulate),
+            MenuEntry.Check("Simulate chat", FakeChat, () => FakeChat = !FakeChat),
             MenuEntry.Check("Enter sends to every chat", _settings.EnterSendsToAll, () => { var x = look.Settings; x.EnterSendsToAll = !x.EnterSendsToAll; look.Save(x); }),
+            MenuEntry.Check("Always on top", AlwaysOnTop, () => AlwaysOnTop = !AlwaysOnTop),
             MenuEntry.Separator,
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
             MenuEntry.Do("Chat settings", () => SettingsOpen = true, Glyphs.Settings, CanOpenSettings),
@@ -959,7 +1061,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var hidden = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Global).Where(q => q.Collapsed).ToList();
         if (hidden.Count == 0) yield break;
         yield return MenuEntry.Separator;
-        foreach (var q in hidden) yield return MenuEntry.Do(q.Label, () => Button(q, null, null).Run.Execute(null), Glyphs.Recipes);
+        foreach (var q in hidden) yield return MenuEntry.Quick(q.Label, () => Button(q, null, null).Run.Execute(null), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color);
     }
 
     // ---- Quick actions ----
@@ -980,7 +1082,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         Error = null;
         var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev);
-        if (r.Success) Notice = $"Ran {q.Label}.";
+        // A quick action that worked shows in Activity only; no "Ran" notice over the message box.
+        if (r.Success) Notice = null;
         else Error = $"{q.Label} failed: {r.Error}";
     };
 
@@ -1058,11 +1161,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             if (quick.Count > 0)
             {
                 foreach (var q in quick)
-                    list.Add(MenuEntry.Do(q.Label, () => _ = Run(async () =>
+                    list.Add(MenuEntry.Quick(q.Label, () => _ = Run(async () =>
                     {
                         var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author);
-                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}");
-                    }), Glyphs.Recipes));
+                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}", Quiet: r.Success);
+                    }), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
                 list.Add(MenuEntry.Separator);
             }
             if (!m.IsSelf && !m.Simulated)
@@ -1089,6 +1192,14 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             }
             list.Add(MenuEntry.Separator);
         }
+        else if (c.Event is { } ev)
+        {
+            // An event's quick actions, the collapsed ones first, as on a message.
+            var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source)).OrderBy(q => !q.Collapsed).ToList();
+            foreach (var q in quick)
+                list.Add(MenuEntry.Quick(q.Label, () => Button(q, null, ev).Run.Execute(null), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
+            if (quick.Count > 0) list.Add(MenuEntry.Separator);
+        }
         list.Add(MenuEntry.Do("Copy message", () => _ui.CopyText(c.Text), Glyphs.Copy));
         list.Add(MenuEntry.Do("Copy name", () => _ui.CopyText(c.Author), Glyphs.Copy));
         list.Add(MenuEntry.Separator);
@@ -1103,7 +1214,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         try
         {
             var r = await action();
-            _ui.Post(() => { if (r.Ok) { Error = null; Notice = r.Message; } else Error = r.Message; });
+            _ui.Post(() => { if (r.Ok) { Error = null; Notice = r.Quiet ? null : r.Message; } else Error = r.Message; });
         }
         catch (Exception ex) { _ui.Post(() => Error = ex.Message); }
     }

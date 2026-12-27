@@ -46,9 +46,9 @@ public sealed class AiTools
             ?? throw new AiToolException($"Cuetra has no tool called {name}. Ask for the tool list again.");
         if (!_settings().Allows(tool.Needs))
         {
-            _host.Activity.Warn("ai", $"{caller} asked to {Verb(tool)}. Turned away: \"{AiSettings.Label(tool.Needs)}\" is off on Connections > AI assistants.");
+            _host.Activity.Warn("ai", $"{caller} asked to {Verb(tool)}. Turned away: \"{AiSettings.Label(tool.Needs)}\" is off on Connections > AI apps.");
             _ = _host.PublishCuetraAsync(AiEvents.TurnedAway, new() { ["aiApp"] = caller, ["aiTool"] = tool.Name, ["aiAction"] = tool.Title, ["aiSwitch"] = AiSettings.Label(tool.Needs) });
-            throw new AiToolException($"Not allowed. The streamer has \"{AiSettings.Label(tool.Needs)}\" turned off in Cuetra (Connections > AI assistants). Ask them to turn it on if they want you to do this.");
+            throw new AiToolException($"Not allowed. The streamer has \"{AiSettings.Label(tool.Needs)}\" turned off in Cuetra (Connections > AI apps). Ask them to turn it on if they want you to do this.");
         }
         try
         {

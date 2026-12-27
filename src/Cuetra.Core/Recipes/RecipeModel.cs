@@ -370,6 +370,9 @@ public sealed class Trigger
 
     /// <summary>Ignore events whose actor login is in the host's bot list. Default true.</summary>
     public bool IgnoreBots { get; set; } = true;
+
+    /// <summary>Where the node view shows this trigger, once someone moved it there. Display only.</summary>
+    public NodeSpot? Node { get; set; }
 }
 
 public sealed class Cooldown
@@ -402,6 +405,19 @@ public sealed class Step
     public List<Step>? Steps { get; set; }
 
     public string? Arg(string name) => Args.TryGetValue(name, out var v) ? v : null;
+
+    /// <summary>Where the node view shows this step, once someone moved it there. Display only: never changes how it runs.</summary>
+    public NodeSpot? Node { get; set; }
+}
+
+/// <summary>
+/// A box's place in the node view, in canvas pixels. A step inside a group counts from the group's
+/// top left corner, so moving the group takes its steps along. Display only.
+/// </summary>
+public sealed class NodeSpot
+{
+    public double X { get; set; }
+    public double Y { get; set; }
 }
 
 public sealed class QueueDefinition
