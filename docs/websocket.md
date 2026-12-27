@@ -85,3 +85,7 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 - Streamer.bot's per-event data fields (Cuetra sends its own).
 - WebSocket clients (Cuetra connecting out to another app's server).
 - Requests not in the table above, such as emotes, user pronouns and the Streamer.bot-only connection requests.
+
+## Custom WebSockets
+
+Connections > Custom WebSockets is separate from this server. It holds your own WebSocket servers, for overlays and tools that speak their own messages, and WebSocket clients that connect Cuetra to a game or app. Messages arrive as triggers (WebSocket Custom Server Message with `%data%` and `%wsSessionId%`, Websocket Client Message with `%message%`), and the Send to WebSocket server and Send to WebSocket client steps answer. Custom servers listen on this PC only and refuse pages from other sites.

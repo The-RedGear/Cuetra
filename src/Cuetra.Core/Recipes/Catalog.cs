@@ -377,6 +377,15 @@ public static class Catalog
         ("file-tail.state", "Files and web", null),
         ("file-watcher.state", "Files and web", null),
         ("process-watcher.state", "Files and web", null),
+        ("websocket-client.send", "Files and web", null),
+        ("websocket-client.state", "Files and web", null),
+        ("websocket-server.send", "Files and web", null),
+        ("websocket-server.state", "Files and web", null),
+        ("midi.note-on", "This PC", null),
+        ("midi.control-change", "This PC", null),
+        ("midi.send", "This PC", null),
+        ("voice-control.listen", "This PC", null),
+        ("voice-control.command-state", "This PC", null),
 
         ("keys.press", "This PC", null),
         ("notify.show", "This PC", null),
@@ -906,6 +915,9 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.CreditsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatcherStep.Definitions)
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
+     .Concat(global::Cuetra.Core.Recipes.Steps.CustomWebSocketSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.MidiSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.VoiceControlSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)

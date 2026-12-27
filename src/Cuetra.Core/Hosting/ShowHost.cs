@@ -22,7 +22,7 @@ public sealed class ShowHost : IAsyncDisposable
     readonly IDisposable _runtimeSubscription;
     readonly IDisposable _historySubscription;
 
-    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true)
+    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null)
     {
         Paths = paths.EnsureCreated();
         Time = time ?? TimeProvider.System;
@@ -45,6 +45,9 @@ public sealed class ShowHost : IAsyncDisposable
         Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
         Files = new Tools.FileWatchService(Paths.Services, Bus, Activity);
         Processes = new Tools.ProcessWatchService(Paths.Services, Bus, Activity);
+        Sockets = new Tools.CustomWebSockets(Paths.Connections, Bus, Activity);
+        Midi = new Tools.MidiService(Paths.Connections, Bus, Activity, midi);
+        VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
@@ -67,7 +70,7 @@ public sealed class ShowHost : IAsyncDisposable
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
         };
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -298,6 +301,12 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>File and folder watchers and file tails on Recipes > Watchers. Services/file-watchers.json.</summary>
     public Tools.FileWatchService Files { get; }
     public Tools.ProcessWatchService Processes { get; }
+    /// <summary>Your own WebSocket servers and the WebSocket clients Cuetra connects with.</summary>
+    public Tools.CustomWebSockets Sockets { get; }
+    /// <summary>MIDI In and Out devices on Connections > MIDI.</summary>
+    public Tools.MidiService Midi { get; }
+    /// <summary>Spoken commands on Voice > Voice control.</summary>
+    public Tools.VoiceControl VoiceControl { get; }
 
     /// <summary>The credits as text files for OBS Text sources and as live events for your own browser sources.</summary>
     public Tools.CreditsOutputs CreditsOutputs { get; }
@@ -520,6 +529,9 @@ public sealed class ShowHost : IAsyncDisposable
         Credits.Dispose();
         Files.Dispose();
         Processes.Dispose();
+        Sockets.Dispose();
+        Midi.Dispose();
+        VoiceControl.Dispose();
         ChatOverlay.Dispose();
         Dock?.Dispose();
         Overlay.Dispose();

@@ -7261,6 +7261,306 @@
     </DataTemplate>
 
     <!-- ===================== Connections > WebSocket server ===================== -->
+    <DataTemplate DataType="{x:Type vm:VoiceControlPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Listening}" VerticalAlignment="Center" AutomationProperties.Name="Listening" />
+                        <StackPanel Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Listening" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding LastHeard}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoStart}" VerticalAlignment="Center" AutomationProperties.Name="Listen when Cuetra opens" />
+                        <TextBlock Text="Listen when Cuetra opens" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Dictation}" VerticalAlignment="Center" AutomationProperties.Name="Dictation" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Dictation" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Anything else you say fires Voice Control Dictation." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Languages}" Text="{Binding Locale, UpdateSourceTrigger=LostFocus}" IsEditable="True" Width="140" VerticalAlignment="Center" AutomationProperties.Name="Language" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Language" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Empty uses the Windows language." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Text="{Binding Confidence, UpdateSourceTrigger=LostFocus}" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Confidence" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Confidence (0 to 100)" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Anything Windows is less sure of is ignored." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <DockPanel Margin="0,22,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewCommand}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New voice command" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Commands" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Each fires Voice Control Command." Style="{StaticResource RowText}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoCommands, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No voice commands yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Commands}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Voice command on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Where}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Phrases}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:VoiceCommandDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Voice command name" MaxLength="40" />
+            <TextBlock Text="What to say" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Phrases, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="70" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="What to say" />
+            <TextBlock Text="One phrase per line." Style="{StaticResource FieldHint}" />
+            <TextBlock Text="Where" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding Location}" AutomationProperties.Name="Where" />
+            <TextBlock Text="Exact: said on its own. Start: then anything, kept as %spokenTextInput%. Anywhere: inside a sentence." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+            <CheckBox Content="Its own confidence" IsChecked="{Binding OwnConfidence}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Confidence, UpdateSourceTrigger=PropertyChanged}" Width="70" HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding OwnConfidence}" AutomationProperties.Name="Its own confidence" />
+            <CheckBox Content="On" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:MidiPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource Panel}" Padding="16,12" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="Last message in" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding LastMessage}" Style="{StaticResource RowText}" TextWrapping="Wrap" FontFamily="Consolas" />
+                    </StackPanel>
+                </Border>
+                <DockPanel Margin="0,12,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewInput}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Add MIDI input" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="MIDI In" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Its pads, keys and knobs fire MIDI Message." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoInputs, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="None yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Inputs}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="Open or closed" AutomationProperties.Name="MIDI input open" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Device}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <DockPanel Margin="0,22,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewOutput}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Add MIDI output" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="MIDI Out" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="The MIDI Note On, Control Change and Generic Event steps send to these." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoOutputs, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="None yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Outputs}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="Open or closed" AutomationProperties.Name="MIDI output open" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Device}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:MidiDeviceDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="MIDI device name" MaxLength="40" />
+            <TextBlock Text="Recipes pick it by this name." Style="{StaticResource FieldHint}" />
+            <TextBlock Text="Device" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <ComboBox ItemsSource="{Binding Devices}" Text="{Binding Device, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" AutomationProperties.Name="MIDI device" />
+            <TextBlock Text="No MIDI devices are plugged in." Style="{StaticResource FieldHint}" Visibility="{Binding NoDevices, Converter={StaticResource BoolToVisible}}" />
+            <CheckBox Content="Open it when Cuetra opens" IsChecked="{Binding AutoOpen}" Margin="0,12,0,0" />
+            <CheckBox Content="Open it again when it is plugged back in" IsChecked="{Binding Reopen}" Margin="0,6,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:CustomWebSocketsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <DockPanel Margin="0,12,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewServer}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New server" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Servers" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Overlays and tools on this PC connect to these. Their messages fire WebSocket Custom Server Message." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoServers, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No servers yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Servers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Server on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Address}" Style="{StaticResource RowText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <DockPanel Margin="0,22,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewClient}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New client" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Clients" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Cuetra connects to a game or app that serves a WebSocket. Its messages fire Websocket Client Message." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoClients, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No clients yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Clients}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Client on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Url}" Style="{StaticResource RowText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Web pages from other sites cannot connect to your servers." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WsServerDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Server name" MaxLength="40" />
+            <TextBlock Text="Port" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Port" />
+            <TextBlock Text="Endpoint" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Endpoint" />
+            <TextBlock Text="Like / or /overlay." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On, and on when Cuetra opens" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WsClientDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Client name" MaxLength="40" />
+            <TextBlock Text="Address" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="WebSocket address" />
+            <TextBlock Text="Like ws://127.0.0.1:8080/." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On, and connect when Cuetra opens" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+            <CheckBox Content="Try again when the connection drops" IsChecked="{Binding Reconnect}" Margin="0,6,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:UdpServerPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">

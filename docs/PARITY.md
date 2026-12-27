@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 182 | 5 | 234 |
-| Triggers that fire from the real platform | 439 | 160 | | 279 (simulate only) |
+| Sub-actions (steps) | 421 | 186 | 5 | 230 |
+| Triggers that fire from the real platform | 439 | 169 | | 270 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 62, Part 2, No 11
+### Core (75): Yes 66, Part 2, No 7
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -76,7 +76,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Loop Continue | Yes, `loop.continue` |
 | | Switch | Yes, `switch` with `case` steps inside |
 | | While | Yes, `while` with a safety limit. Cuetra also has `repeat` and `foreach` |
-| MIDI | Control Change, Generic Event, Note On, Sysex Event (4) | No |
+| MIDI | Control Change, Generic Event, Note On (3) | Yes, `midi.control-change`, `midi.send`, `midi.note-on` with Duration and Send Note Off (MidiTests) |
+| | Sysex Event | No (its docs page is empty) |
 | Misc | Comment | Yes, `comment` |
 | | Log | Yes, `log` |
 | Network | Fetch URL | Yes, `web.fetch` with any method, headers, a body and a JSON value to pick (FetchStepTests) |
@@ -97,7 +98,8 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | Triggers | Custom Event Trigger | Yes, `event.fire` with the Custom event trigger (CustomEventTests) |
 | | Set Trigger State | Yes, `trigger.state` (by number, command or name) |
 | Users | Clear Users From Group | Yes, `group.clear` (GroupStepsTests) |
-| Voice Control | Set Voice Control Command, Set Voice Control Command State (2) | No (no voice control yet) |
+| Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
+| | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
 ### Twitch (102): Yes 67, Part 3, No 32
 
@@ -246,13 +248,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 21 | 33 |
+| Cuetra (core) | 30 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **160** | **439** |
+| **All** | **169** | **439** |
 
 ## Features and settings
 
@@ -266,8 +268,8 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Variables | Run, global (persisted and not), per-viewer, generic variables, .NET formats, `$math()`, `$length()`, `$parse()`, global viewer | Part (run, global remembered and until restart, per-viewer, a Variables window with Remembered, Until restart, Per viewer and Built in tabs, counts, a Type column, a filter and a right-click menu to copy, change or delete). No: format strings, inline functions |
 | Commands | Aliases, Basic or Regex, Start, Exact, Anywhere, ignore bot and internal, counters, case sensitive, sources, cooldowns, permissions, reset counters | Yes for most, on the Commands page's own editor: one per line, Words or Pattern, where in the message, the recipe it runs, a group, allow or deny by role, viewer group and name, its own cooldown (for everyone and per viewer, mods can skip), several platforms, counters kept or not, case sensitive, ignore bots, and a box to try a chat line before saving. Cuetra never answers its own messages, so Ignore Internal is always on. No: per-source choice inside Twitch (whispers, sub messages) |
 | Hotkeys | Keyboard and mouse triggers, keyboard press step | Part (keyboard trigger and keyboard press step). No: mouse |
-| Voice control | Phrases, confidence, locale, device, logger | No |
-| MIDI | In and out devices, auto open, reopen, event learn | No |
+| Voice control | Phrases, confidence, locale, device, logger | Part (Voice > Voice control: commands with several phrases, Exact, Start or Anywhere, on or off, their own confidence; one confidence for all, language, listen when Cuetra opens, Dictation, the last thing heard on the page). No: picking the microphone (Cuetra uses the Windows default), Stop After, the speech log view |
+| MIDI | In and out devices, auto open, reopen, event learn | Part (Connections > MIDI: MIDI In and MIDI Out devices by name, open when Cuetra opens, open again when plugged back in, MIDI Message with every documented variable and a device filter, the last message shown to learn a pad). No: a saved event list with Ignore Channel and Ignore Data (use an If step on %noteNumber% or %channel%), Retry Interval setting |
 | Import and export | Import strings and files, include and overwrite, export packages with name, author, version | Yes (Cuetra files and Streamer.bot imports) |
 | Backups | Automatic on open and update, restore, cloud backups | Part (backup on Save). No: automatic on open, restore button, cloud |
 | Credits | Event recording, users present, top cheers and points, auto reset | Yes: follows, subs, gifts, cheers (top first), Super Chats and tips, members, raids, rewards, moderators, VIPs and chatters from every platform, recipe-made sections, auto reset on going live, a Credits page and a rolling /credits browser source (CreditsTests). Points totals are not listed |
@@ -282,7 +284,8 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Event Feed | Its own window from the top bar, with every event, filters and right-click actions | Yes: Event Feed between Chat and Variables in the top bar opens its own window with the events the Chat window's Events tab shows, newest first, from the saved history too; chips per kind (subs, raids, cheers and tips, members, follows, redemptions, other) and per platform, remembered; search; time and date per line; hover buttons and right-click with your On an event and On a viewer quick actions, Shout out on a Twitch raid, copy (EventFeedTests) |
 | Decks | Web-based button deck | No |
 | HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`; a chat overlay at /chat; your own pages in UserData/Overlays get events from `overlay.send`, votes and scoreboards; Overlays > Workspace previews and tests pages with a console. No modules or editor) |
-| WebSocket server | Requests and events, authentication | Part: Connections > WebSocket server on port 8080 answers Hello, the documented password challenge, GetInfo, GetActions, DoAction, ExecuteCodeTrigger, GetCodeTriggers, GetCommands, Subscribe, UnSubscribe, GetEvents, GetGlobals, GetGlobal, GetActiveViewers, GetBroadcaster, SendMessage, GetCredits, ClearCredits and TestCredits, with recipes as actions (WebSocketTests, a real WebSocket client). Event data fields are Cuetra's own. Send to WebSocket apps step and CPH.WebsocketBroadcastJson and WebsocketBroadcastString send to every app, as a General.Custom event (JSON parsed into data) to apps subscribed to it, as Streamer.bot does, and as written to the rest. No WebSocket clients, other requests answer with an error (docs/websocket.md) |
+| WebSocket server | Requests and events, authentication | Part: Connections > WebSocket server on port 8080 answers Hello, the documented password challenge, GetInfo, GetActions, DoAction, ExecuteCodeTrigger, GetCodeTriggers, GetCommands, Subscribe, UnSubscribe, GetEvents, GetGlobals, GetGlobal, GetActiveViewers, GetBroadcaster, SendMessage, GetCredits, ClearCredits and TestCredits, with recipes as actions (WebSocketTests, a real WebSocket client). Event data fields are Cuetra's own. Send to WebSocket apps step and CPH.WebsocketBroadcastJson and WebsocketBroadcastString send to every app, as a General.Custom event (JSON parsed into data) to apps subscribed to it, as Streamer.bot does, and as written to the rest. Other requests answer with an error (docs/websocket.md) |
+| WebSocket clients and custom servers | Connect to other apps, serve your own | Yes: Connections > Custom WebSockets. Your own servers (name, port, endpoint, on when Cuetra opens) fire WebSocket Custom Server Connection Opened, Closed and Message (%data%, %wsSessionId%, %wsServerName%); clients (address, connect when Cuetra opens, try again) fire Websocket Client Open, Closed and Message (%message%, %wsClientName%). Steps: Send to WebSocket server (one session or everyone), Send to WebSocket client, Set WebSocket server state, Set WebSocket client state. Streamer.bot does not document its sub-actions for these yet, so the steps are Cuetra's (CustomWebSocketTests, real WebSockets) |
 | HTTP server | Run actions, serve files, credits | Yes: Connections > HTTP server (port 7474, Host, start when Cuetra opens) answers DoAction, GetActions, GetCredits, TestCredits, ClearCredits and ClearFirstWordsCache, and shares folders at an address (Mappings). Pages from other sites are turned away (HttpServerTests, a real socket; docs/http.md). The webhook server (port 18765) also runs recipes through the Webhook received trigger |
 | UDP server | Run actions | Yes: Connections > UDP server (port 4242, start when Cuetra opens) runs a recipe for {"request":"DoAction","action":{...},"args":{...}}, args as variables. Cuetra also fires UDP message received for any other message, with a JSON message's fields as variables (UdpServerTests, real UDP messages; docs/http.md) |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |

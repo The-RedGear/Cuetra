@@ -17,14 +17,14 @@ public class NavigationTests
             session.Platforms.Set("kick", true);
             var c = shell.ConnectionsPlace;
             // Discord and the AI pages open from the Integrations cards, so they have no tab of their own.
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Webhooks", "WebSocket server", "HTTP server", "UDP server" },
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" },
                 c.Tabs.Select(t => t.Title));
-            Assert.Equal(new string?[] { null, "Platforms", null, null, "Stream apps", null, null, "", "Webhooks and servers", null, null, null }, Headings(c));
+            Assert.Equal(new string?[] { null, "Platforms", null, null, "Stream apps", null, null, "", "Webhooks and servers", null, null, null, null }, Headings(c));
 
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
             Assert.Equal(new[] { "Platforms", "Stream apps", "Integrations", "Webhooks and servers" }, overview.Groups.Select(g => g.Title));
-            Assert.Equal(new[] { "Discord", "AI services", "AI apps", "Voice services" }, overview.Groups[2].Cards.Select(x => x.Title));
+            Assert.Equal(new[] { "Discord", "MIDI", "AI services", "AI apps", "Voice services" }, overview.Groups[2].Cards.Select(x => x.Title));
             Assert.All(overview.Groups[2].Cards, x => Assert.True(x.CanHide));
             Assert.All(overview.Groups[0].Cards, x => Assert.False(x.CanHide));
             Assert.Same(shell.TwitchStatus, overview.Card("Twitch").Status);
