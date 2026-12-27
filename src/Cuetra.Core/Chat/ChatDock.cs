@@ -48,6 +48,7 @@ public sealed class ChatDock : IDisposable
         host.Chat.ConnectionChanged += _ => Push(new { t = "state" });
         host.Runtime.RecipesLoaded += () => Push(new { t = "state" });
         host.Look.Changed += OnLook;
+        host.Speech.Changed += OnSpeech;
         _events = host.Bus.Subscribe("chat-dock", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         _overlay.Dock = HandleAsync;
         // So "Open in OBS now" turns off by itself when OBS closes the dock.
@@ -253,7 +254,10 @@ public sealed class ChatDock : IDisposable
                 ownNameColors = s.OwnNameColors, alternateRows = s.AlternateRows, removeDeleted = s.RemoveDeleted, animateEmotes = s.AnimateEmotes,
                 nativeEmotes = s.NativeEmotes, sevenTv = s.SevenTv, bttv = s.Bttv, ffz = s.Ffz, sendAsBot = s.SendAsBot, enterSendsToAll = s.EnterSendsToAll,
                 hideBots = s.HideBots, hideCommands = s.HideCommands,
+                showPlayer = s.ShowPlayer, inputMotion = ChatInputMotion.NormalStyle(s.InputMotion), inputMotionSpeed = ChatInputMotion.NormalSpeed(s.InputMotionSpeed),
+                inputTiming = ChatInputMotion.For(s.InputMotionSpeed) is var t ? new { focusMs = t.FocusMs, typeMs = t.TypeMs, sendMs = t.SendMs } : null,
             },
+            player = Player(),
             allow = new { moderation = s.DockModeration, quick = s.DockQuickActions },
             targets,
             quick = new { message = Slots(QuickActions.Message), global = Slots(QuickActions.Global), viewer = Slots(QuickActions.Viewer), @event = Slots(QuickActions.Event) },
@@ -262,6 +266,49 @@ public sealed class ChatDock : IDisposable
                 .Concat(_host.Icons.All.Select(c => new { id = c.Id, glyph = "" })).ToList(),
             lines,
         };
+    }
+
+    /// <summary>What the dock's player buttons show: the same as the Chat window's player.</summary>
+    public object Player()
+    {
+        var q = _host.Speech;
+        var m = q.Current;
+        var voice = q.CurrentPart?.Voice ?? m?.Parts.FirstOrDefault()?.Voice;
+        var waiting = q.Waiting;
+        return new
+        {
+            speaking = m is not null,
+            paused = q.IsPaused,
+            who = m is null ? "" : string.Join(" \u00b7 ", new[] { voice?.Name, m.Who }.Where(w => !string.IsNullOrEmpty(w))),
+            text = m is null ? "" : q.CurrentPart?.Text ?? m.Text,
+            waiting,
+            canBack = LastPlayed() is not null,
+            canSkip = m is not null,
+            canStop = m is not null || waiting > 0 || q.IsPaused,
+        };
+    }
+
+    Voice.SpeechMessage? LastPlayed() => _host.Speech.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
+
+    void OnSpeech() => Push(new { t = "player", player = Player() });
+
+    /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip and stop.</summary>
+    object PlayerAction(string action)
+    {
+        if (!_host.Look.Settings.ShowPlayer) return Failed("Player buttons are turned off in Cuetra (Chat settings, Message box).");
+        var q = _host.Speech;
+        switch (action)
+        {
+            case "pause": if (q.IsPaused) q.Resume(); else q.Pause(); break;
+            case "skip": q.Skip(); break;
+            case "stop": q.StopAll(); break;
+            case "back":
+                if (LastPlayed() is not { } m) return Failed("Nothing has played yet to play again.");
+                try { q.Replay(m.Id); } catch (InvalidOperationException ex) { return Failed(ex.Message); }
+                break;
+            default: return Failed($"{action} is not a player button.");
+        }
+        return Done();
     }
 
     /// <summary>A built-in icon as its glyph, an imported one as its shapes, for the page to draw without trusting any markup.</summary>
@@ -314,6 +361,7 @@ public sealed class ChatDock : IDisposable
                 ("POST", "/dock/look") => Ok(ChangeLook(Str(body, "name"), body.TryGetProperty("value", out var v) ? v : default)),
                 ("POST", "/dock/quick-edit") => Ok(EditQuick(body)),
                 ("POST", "/dock/emote-used") => Ok(UsedEmote(Str(body, "code"))),
+                ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"))),
                 _ => Problem("404 Not Found", "Not found"),
             };
         }
@@ -449,6 +497,15 @@ public sealed class ChatDock : IDisposable
             case "enterSendsToAll": s.EnterSendsToAll = B(); break;
             case "hideBots": s.HideBots = B(); break;
             case "hideCommands": s.HideCommands = B(); break;
+            case "showPlayer": s.ShowPlayer = B(); break;
+            case "inputMotion":
+                var im = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                s.InputMotion = ChatInputMotion.Styles.Contains(im) ? im! : throw new FormatException("The animation is off, glow, lift or pulse.");
+                break;
+            case "inputMotionSpeed":
+                var sp = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                s.InputMotionSpeed = ChatInputMotion.Speeds.Contains(sp) ? sp! : throw new FormatException("The animation speed is slow, normal or fast.");
+                break;
             case "textSize":
                 s.TextSize = value.TryGetInt32(out var size) ? Math.Clamp(size, 10, 28) : throw new FormatException("Text size needs a number.");
                 break;
@@ -527,6 +584,7 @@ public sealed class ChatDock : IDisposable
     {
         _events.Dispose();
         _watch.Dispose();
+        _host.Speech.Changed -= OnSpeech;
         if (_overlay.Dock == HandleAsync) _overlay.Dock = null;
     }
 }

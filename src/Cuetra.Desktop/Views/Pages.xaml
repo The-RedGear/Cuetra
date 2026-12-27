@@ -2893,6 +2893,52 @@
         </Border>
     </DataTemplate>
 
+    <!-- Message box: the player's buttons and the box's animation -->
+    <DataTemplate x:Key="CsMessageBox">
+        <Border Style="{StaticResource CsCard}">
+            <StackPanel>
+                <TextBlock Text="Message box" Style="{StaticResource CsTitle}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource CsFirst}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding ShowPlayer}" AutomationProperties.Name="Player buttons" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Player buttons" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Pause, skip and stop speech from under the box. Also in the OBS dock." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotion" Content="Off" IsChecked="{Binding MotionOff}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotion" Content="Glow" IsChecked="{Binding MotionGlow}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotion" Content="Lift" IsChecked="{Binding MotionLift}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotion" Content="Pulse" IsChecked="{Binding MotionPulse}" Margin="0" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Animation" Style="{StaticResource CsName}" VerticalAlignment="Center" />
+                                <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0"
+                                              Tag="Glow: a soft glow while you type, brighter as you type and when you send. Lift: the box rises while you type and dips when you send. Pulse: a ring goes out from the box when you send. Also in the OBS dock. Settings, Reduce motion stops it in Cuetra." />
+                            </StackPanel>
+                            <TextBlock Text="How the box reacts as you type and send" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" IsEnabled="{Binding MotionOn}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotionSpeed" Content="Slow" IsChecked="{Binding SpeedSlow}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotionSpeed" Content="Normal" IsChecked="{Binding SpeedNormal}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsMotionSpeed" Content="Fast" IsChecked="{Binding SpeedFast}" Margin="0" />
+                        </StackPanel>
+                        <TextBlock Text="Animation speed" Style="{StaticResource CsName}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- ===================== Chat (own window) ===================== -->
     <!-- A slim icon rail (All, each platform, Events, the gear), flat lines, and a message box with Send to,
          emotes and the menu inside it. The gear swaps the rail to settings pages inside the same window. -->
@@ -3035,6 +3081,7 @@
                 <StackPanel>
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsLook}" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsSending}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsMessageBox}" />
                 </StackPanel>
             </DataTemplate>
             <DataTemplate x:Key="ChatSetEvents">
@@ -3149,7 +3196,12 @@
                             </Border>
 
 
-                            <!-- The message box: menu, text, Send to logos, emotes, send -->
+                            <!-- The message box: menu, text, Send to logos, emotes, send. Behind it, the glow and the ring
+                                 its animation uses (Chat settings, Message box). -->
+                            <Grid views:BoxMotion.Style="{Binding InputMotion}" views:BoxMotion.Timing="{Binding InputMotionTiming}" views:BoxMotion.Sent="{Binding Sent}"
+                                  views:BoxMotion.Glow="{Binding ElementName=BoxGlow}" views:BoxMotion.Ring="{Binding ElementName=BoxRing}" views:BoxMotion.Field="{Binding ElementName=Draft}">
+                            <Border x:Name="BoxRing" CornerRadius="10" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="BoxGlow" CornerRadius="9" Background="{DynamicResource InputBrush}" Opacity="0" IsHitTestVisible="False" />
                             <Border x:Name="Box" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Left" Style="{StaticResource BoxButton}" views:RowMenu.DropDown="composer" ToolTip="Send as bot, simulate, more" AutomationProperties.Name="Message options">
@@ -3239,16 +3291,12 @@
                                     </Grid>
                                 </DockPanel>
                             </Border>
+                            </Grid>
 
-                            <!-- Under the box: your quick actions, and the Player switch -->
+                            <!-- Under the box: your quick actions, and the speech player's buttons on the right (Chat settings, Message box, can turn them off) -->
                             <DockPanel Margin="0,7,0,0">
-                                <Button DockPanel.Dock="Right" Command="{Binding TogglePlayer}" Padding="8,0" Height="28" FontSize="12" ToolTip="Show or hide the speech player"
-                                        AutomationProperties.Name="Player" x:Name="PlayerToggle" Foreground="{DynamicResource MutedBrush}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{Binding Foreground, ElementName=PlayerToggle}" />
-                                        <TextBlock Text="Player" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
+                                <ContentControl DockPanel.Dock="Right" Content="{Binding Player}" ContentTemplate="{DynamicResource ChatPlayerButtons}" Focusable="False" VerticalAlignment="Center"
+                                                Visibility="{Binding PlayerVisible, Converter={StaticResource BoolToVisible}}" />
                                 <ItemsControl ItemsSource="{Binding QuickActions}" Focusable="False" Visibility="{Binding HasQuickActions, Converter={StaticResource BoolToVisible}}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -3282,10 +3330,6 @@
                                 </ItemsControl>
                                 <Border />
                             </DockPanel>
-
-                            <!-- The speech player, while the Player switch is on -->
-                            <ContentControl Content="{Binding Player}" ContentTemplate="{DynamicResource SpeechStrip}" Focusable="False" Margin="-10,6,-10,-8"
-                                            Visibility="{Binding PlayerVisible, Converter={StaticResource BoolToVisible}}" />
                         </StackPanel>
                     </Border>
 
@@ -3516,10 +3560,6 @@
             <Trigger SourceName="Draft" Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             </Trigger>
-            <DataTrigger Binding="{Binding ShowPlayer}" Value="True">
-                <Setter TargetName="PlayerToggle" Property="Background" Value="{DynamicResource RaisedBrush}" />
-                <Setter TargetName="PlayerToggle" Property="Foreground" Value="{DynamicResource TextBrush}" />
-            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
@@ -3549,6 +3589,8 @@
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsHide}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsSending}" />
+
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsMessageBox}" />
                                         </StackPanel>
                 </views:TwoColumns>
             </StackPanel>
@@ -6740,19 +6782,67 @@
         </Border>
     </DataTemplate>
 
-    <!-- The compact strip at the bottom of the Chat window. -->
-    <DataTemplate x:Key="SpeechStrip">
-        <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,6" Margin="10,6,10,0"
-                Visibility="{Binding Active, Converter={StaticResource BoolToVisible}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding PopOut}" VerticalAlignment="Center" ToolTip="Open the player in its own window"
-                        AutomationProperties.Name="Pop out the player">
-                    <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12" />
-                </Button>
-                <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PlayerControls}" VerticalAlignment="Center" Margin="8,0" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PlayerNowPlaying}" VerticalAlignment="Center" />
-            </DockPanel>
-        </Border>
+    <!-- The Chat window's player: small buttons beside the quick actions, always there. Who is speaking shows while something plays. -->
+    <DataTemplate x:Key="ChatPlayerButtons">
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="Now" Style="{StaticResource FlatButton}" Command="{Binding OpenQueue}" Padding="6,0" Height="26" MaxWidth="150" Margin="0,0,4,0" Visibility="Collapsed"
+                    ToolTip="{Binding Text}" AutomationProperties.Name="Open the speech queue">
+                <TextBlock Text="{Binding Who}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </Button>
+            <Button Style="{StaticResource IconButton}" Command="{Binding Back}" Width="26" Height="26" ToolTip="Play the last one again" AutomationProperties.Name="Play the last one again">
+                <TextBlock Text="&#xE892;" Style="{StaticResource Glyph}" FontSize="11" />
+            </Button>
+            <Button Command="{Binding TogglePause}" Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" Margin="2,0" ToolTip="{Binding PauseTip}" AutomationProperties.Name="Pause or resume speech">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="13">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Button.Style>
+                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource OnAccentBrush}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="&#xE768;" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Speaking}" Value="True" />
+                                        <Condition Binding="{Binding Paused}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Text" Value="&#xE769;" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Button>
+            <Button Style="{StaticResource IconButton}" Command="{Binding Skip}" Width="26" Height="26" ToolTip="Skip this message" AutomationProperties.Name="Skip">
+                <TextBlock Text="&#xE893;" Style="{StaticResource Glyph}" FontSize="11" />
+            </Button>
+            <Button Style="{StaticResource IconButton}" Command="{Binding StopAll}" Width="26" Height="26" ToolTip="Stop and clear everything" AutomationProperties.Name="Stop all">
+                <TextBlock Text="&#xE71A;" Style="{StaticResource Glyph}" FontSize="11" />
+            </Button>
+            <Button Style="{StaticResource IconButton}" Command="{Binding PopOut}" Width="26" Height="26" ToolTip="Open the player in its own window" AutomationProperties.Name="Pop out the player">
+                <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="11" />
+            </Button>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Speaking}" Value="True">
+                <Setter TargetName="Now" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- Voice > Speak: Yaploq's Dashboard. A big card to type and speak, then what is up next. -->

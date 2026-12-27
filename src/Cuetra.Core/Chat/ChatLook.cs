@@ -94,8 +94,12 @@ public sealed class ChatLookSettings
     public bool SendAsBot { get; set; } = true;
     /// <summary>Enter sends to every connected chat instead of the ones picked under Send to.</summary>
     public bool EnterSendsToAll { get; set; }
-    /// <summary>The speech player under the message box. Off hides it; speech keeps playing.</summary>
+    /// <summary>The speech player buttons beside the quick actions under the message box, in the Chat window and the OBS dock. Off hides them; speech keeps playing.</summary>
     public bool ShowPlayer { get; set; } = true;
+    /// <summary>How the message box moves: off, glow, lift or pulse. See ChatInputMotion.</summary>
+    public string InputMotion { get; set; } = ChatInputMotion.Glow;
+    /// <summary>slow, normal or fast.</summary>
+    public string InputMotionSpeed { get; set; } = ChatInputMotion.Normal;
     /// <summary>Animated emotes play in chat, the emote list and the preview. Off shows their first frame.</summary>
     public bool AnimateEmotes { get; set; } = true;
     /// <summary>The OBS dock may time out, delete and ban.</summary>
@@ -134,6 +138,8 @@ public sealed class ChatLookSettings
         if (c.Spacing is not ("compact" or "comfortable" or "roomy")) c.Spacing = "comfortable";
         if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "off";
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
+        c.InputMotion = ChatInputMotion.NormalStyle(c.InputMotion);
+        c.InputMotionSpeed = ChatInputMotion.NormalSpeed(c.InputMotionSpeed);
         return c;
     }
 }

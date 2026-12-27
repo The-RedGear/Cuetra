@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -349,8 +350,33 @@ static class UiAudit
             chat.EmotePanelOpen = true;
             await Shot("emote panel");
             chat.EmotePanelOpen = false;
+            // The message box with the keyboard in it: its glow, then the lift, then back to the saved style.
+            var motion = host.Look.Settings;
+            var savedMotion = motion.InputMotion;
+            window.Activate();
+            if (Walk(window).OfType<EmoteBox>().FirstOrDefault() is { } field) Keyboard.Focus(field);
+            await Task.Delay(500);
+            await Shot("box focused");
+            motion.InputMotion = Core.Chat.ChatInputMotion.Lift;
+            host.Look.Save(motion);
+            await Task.Delay(500);
+            await Shot("box lifted");
+            motion.InputMotion = savedMotion;
+            host.Look.Save(motion);
+            Keyboard.ClearFocus();
+            // The smallest the window goes: quick actions and the player buttons must still fit.
+            var (w, h) = (window.Width, window.Height);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight + 200;
+            await Shot("smallest");
+            (window.Width, window.Height) = (w, h);
             chat.OpenSettingsHere.Execute(null);
+            if (chat.SettingsPages.FirstOrDefault(p => p.Key == "general") is { } general) chat.SettingsPage = general;
             await Shot("settings");
+            // The Message box card sits at the bottom of General.
+            foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToEnd();
+            await Shot("settings message box");
+            foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToHome();
             if (chat.Settings is { } cs && chat.SettingsPages.FirstOrDefault(p => p.Key == "quick") is { } quick)
             {
                 chat.SettingsPage = quick;

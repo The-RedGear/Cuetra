@@ -187,7 +187,7 @@ public sealed record ChatSettingsPageItem(string Key, string Title, string Glyph
 public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMenus
 {
     SpeechPlayer? _player;
-    /// <summary>The speech player, shown under the message box when the Player switch is on. Set by the shell.</summary>
+    /// <summary>The speech player, whose buttons sit under the message box unless Chat settings turns them off. Set by the shell.</summary>
     public SpeechPlayer? Player { get => _player; set { if (Set(ref _player, value)) Raise(nameof(PlayerVisible)); } }
 
     const int Max = ChatHub.KeptLines;
@@ -251,7 +251,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         InsertEmote = new RelayCommand(o => { if (o is EmoteInfo e) Insert(e); });
         HoverEmote = new RelayCommand(o => HoveredEmote = o as EmoteInfo);
         ToggleEmotePanel = new RelayCommand(() => EmotePanelOpen = !EmotePanelOpen);
-        TogglePlayer = new RelayCommand(() => ShowPlayer = !ShowPlayer);
         CloseSimulate = new RelayCommand(() => Simulate = false);
         OpenSettingsHere = new RelayCommand(() => SettingsOpen = true);
         CloseSettings = new RelayCommand(() => SettingsOpen = false);
@@ -406,7 +405,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public RelayCommand InsertEmote { get; }
     public RelayCommand HoverEmote { get; }
     public RelayCommand ToggleEmotePanel { get; }
-    public RelayCommand TogglePlayer { get; }
     public RelayCommand CloseSimulate { get; }
     /// <summary>The side menu shows only in settings, where its pages live. Chat gets the whole width.</summary>
     public bool RailShown => _settingsOpen;
@@ -519,6 +517,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Raise(nameof(AlternationCount));
         Raise(nameof(ShowPlayer));
         Raise(nameof(PlayerVisible));
+        RaiseInputMotion();
         if (_emotePanel) RefreshEmotePanel();
     }
 
@@ -655,7 +654,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Notice = null;
         if (Simulate)
         {
-            Draft = "";
+            MessageLeft();
             await _s.Host.SimulateChatAsync(string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim(), text);
             return;
         }
@@ -663,7 +662,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var slash = await _s.Host.Slash.RunAsync(text, platforms);
         if (slash.Handled)
         {
-            if (slash.Ok) { Draft = ""; Notice = slash.Message; }
+            if (slash.Ok) { MessageLeft(); Notice = slash.Message; }
             else Error = slash.Message;
             return;
         }
@@ -678,7 +677,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         var results = await _s.Host.Chat.SendToAsync(chosen, text, AsBot);
         var failed = results.Where(r => !r.Result.Ok).ToList();
-        if (failed.Count == 0) Draft = "";
+        if (failed.Count == 0) MessageLeft();
         else Error = string.Join(" ", failed.Select(f => f.Result.Error));
     }
 
@@ -861,20 +860,31 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     // ---- Player ----
 
-    /// <summary>The Player switch under the message box: shows or hides the speech player. Remembered.</summary>
-    public bool ShowPlayer
-    {
-        get => _settings.ShowPlayer;
-        set
-        {
-            if (_settings.ShowPlayer == value) return;
-            var x = _s.Host.Look.Settings;
-            x.ShowPlayer = value;
-            _s.Host.Look.Save(x);   // Changed redraws, which raises ShowPlayer
-        }
-    }
+    /// <summary>Chat settings, Message box, Player buttons: always shown under the box, or not at all.</summary>
+    public bool ShowPlayer => _settings.ShowPlayer;
 
     public bool PlayerVisible => ShowPlayer && _player is not null;
+
+    // ---- Message box animation ----
+
+    /// <summary>off, glow, lift or pulse, from Chat settings.</summary>
+    public string InputMotion => ChatInputMotion.NormalStyle(_settings.InputMotion);
+    public ChatInputMotion.Timing InputMotionTiming => ChatInputMotion.For(_settings.InputMotionSpeed);
+    public bool InputGlows => ChatInputMotion.GlowsOnFocus(InputMotion);
+    public bool InputLifts => ChatInputMotion.LiftsOnFocus(InputMotion);
+    public bool InputReactsToTyping => ChatInputMotion.ReactsToTyping(InputMotion);
+    public bool InputReactsToSend => ChatInputMotion.ReactsToSend(InputMotion);
+
+    int _sentCount;
+    /// <summary>Goes up by one each time a message leaves the box, so the box can play its send animation.</summary>
+    public int Sent { get => _sentCount; private set => Set(ref _sentCount, value); }
+
+    void MessageLeft() { Draft = ""; Sent++; }
+
+    void RaiseInputMotion()
+    {
+        foreach (var n in new[] { nameof(InputMotion), nameof(InputMotionTiming), nameof(InputGlows), nameof(InputLifts), nameof(InputReactsToTyping), nameof(InputReactsToSend) }) Raise(n);
+    }
 
     // ---- Settings inside the window ----
 

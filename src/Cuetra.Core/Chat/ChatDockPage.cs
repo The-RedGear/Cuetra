@@ -17,7 +17,7 @@ public static class ChatDockPage
 <style>
 :root { --bg:#161618; --panel:#1E1E22; --raised:#2A2A2F; --input:#111113; --line:#33333A; --line2:#46464D; --menu:#232327;
         --text:#F4F4F6; --muted:#B4B4BC; --faint:#85858F; --accent:#FF6B4A; --sel:#2B2B30; --ok:#4CC38A; --warn:#E0A030; --bad:#FF6B6B;
-        --size:14px; }
+        --size:14px; --glow:rgba(255,107,74,.45); --glow2:rgba(255,107,74,.75); }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; overflow:hidden; }
 button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
@@ -96,6 +96,19 @@ svg.i { width:16px; height:16px; display:block; }
 .note.bad { color:var(--bad); }
 .box { display:flex; align-items:flex-end; gap:2px; background:var(--input); border:1px solid var(--line2); border-radius:9px; padding:3px; }
 .box:focus-within { border-color:var(--accent); }
+/* the box's animation (Chat settings, Message box): glow, lift or pulse; times come from Cuetra */
+.box { position:relative; --mf:180ms; --mt:140ms; --ms:360ms; }
+.box.m-glow, .box.m-lift { transition:box-shadow var(--mf) ease-out, transform var(--mf) ease-out; }
+.box.m-glow:focus-within { box-shadow:0 0 14px -2px var(--glow); }
+.box.m-glow.typed { box-shadow:0 0 16px 0 var(--glow2); transition-duration:calc(var(--mt) * .3); }
+.box.m-glow.sent { animation:boxflash var(--ms) ease-out; }
+.box.m-lift:focus-within { transform:translateY(-2px); box-shadow:0 3px 12px rgba(0,0,0,.35); }
+.box.m-lift.sent { animation:boxpress var(--ms) ease-out; }
+.box.m-pulse.sent::after { content:""; position:absolute; inset:-1px; border-radius:10px; border:1.5px solid var(--accent); pointer-events:none; animation:boxring var(--ms) ease-out forwards; }
+@keyframes boxflash { 0% { box-shadow:0 0 18px 2px var(--glow2); } 100% { box-shadow:0 0 14px -2px var(--glow); } }
+@keyframes boxpress { 25% { transform:translateY(-2px) scale(.985); } 100% { transform:translateY(-2px) scale(1); } }
+@keyframes boxring { from { inset:-1px; opacity:.8; } to { inset:-8px; opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .box.m-glow, .box.m-lift { transition:none; } .box.sent, .box.sent::after { animation:none !important; } }
 .ib { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; color:var(--muted); flex:none; }
 .ib:hover { background:var(--raised); color:var(--text); }
 .fieldwrap { flex:1; min-width:0; position:relative; align-self:center; }
@@ -109,8 +122,18 @@ svg.i { width:16px; height:16px; display:block; }
 .plat .logo svg { width:12px; height:12px; }
 .send { width:30px; height:28px; border-radius:7px; background:var(--accent); display:grid; place-items:center; color:#fff; flex:none; }
 .send svg.i { width:14px; height:14px; }
-.under { display:flex; align-items:center; gap:5px; margin-top:6px; flex-wrap:wrap; }
-.under:empty { display:none; }
+.under { display:flex; align-items:center; gap:5px; margin-top:6px; }
+.under.none { display:none; }
+.qas { display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex:1; min-width:0; }
+/* the speech player's buttons, on the right under the box */
+.player { display:flex; align-items:center; gap:1px; flex:none; margin-left:auto; }
+.player .now { color:var(--muted); font-size:12px; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-right:4px; }
+.player .pb { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; color:var(--muted); }
+.player .pb:hover:not(:disabled) { background:var(--raised); color:var(--text); }
+.player .pb:disabled { opacity:.35; cursor:default; }
+.player .pb .g { font-size:11px; }
+.player .pp { width:26px; height:26px; border-radius:13px; background:var(--accent); color:#fff; display:grid; place-items:center; margin:0 2px; }
+.player .pp .g { font-size:10px; }
 .qa { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; color:#fff; background:var(--raised); }
 .qa .g { font-size:14px; } .qa svg.i { width:15px; height:15px; }
 
@@ -218,7 +241,7 @@ input[type=range] { width:100%; accent-color:var(--accent); }
         <button class="ib" id="emoteBtn" title="Emotes"><svg class="i"><use href="#smile"/></svg></button>
         <button class="send" id="sendBtn" title="Send (Enter)"><svg class="i"><use href="#sendi"/></svg></button>
       </div>
-      <div class="under" id="under"></div>
+      <div class="under" id="underRow"><div class="qas" id="under"></div><div class="player" id="player"></div></div>
     </div>
   </div>
   <div id="setView" class="view hidden"></div>
@@ -306,7 +329,8 @@ async function loadState() {
   const have = st.targets.map(t => t.platform);
   for (const p of have) if (!(p in S.on)) S.on[p] = true;
   if (S.tab !== 'all' && S.tab !== 'events' && !have.includes(S.tab)) S.tab = 'all';
-  drawTabs(); drawPlat(); drawUnder(); drawAll();
+  S.player = st.player;
+  drawMotion(); drawTabs(); drawPlat(); drawUnder(); drawAll();
   if (S.page) drawSettings();
 }
 let reloadSoon = null;
@@ -324,6 +348,7 @@ async function poll() {
         else if (it.t === 'cleared') { S.lines = S.lines.filter(l => l.platform !== it.platform); drawAll(); }
         else if (it.t === 'wipe') { S.lines = []; drawAll(); }
         else if (it.t === 'state') stateSoon();
+        else if (it.t === 'player') { S.player = it.player; drawPlayer(); }
       }
       S.seq = f.seq;
     }
@@ -590,6 +615,7 @@ function drawDraft(parts) {
   if (focused) caretTo(caret);
 }
 field.addEventListener('input', () => {
+  if (S.state && S.state.look.inputMotion === 'glow') boxMoment('typed', S.state.look.inputTiming.typeMs);
   S.draft = textOf(field); S.hAt = -1;
   ph.classList.toggle('hidden', S.draft.length > 0);
   if (!S.draft) field.replaceChildren();
@@ -642,7 +668,7 @@ async function send(all) {
   const text = S.draft.trim(); if (!text) return;
   remember(text);
   const r = await api('send', { text, platforms: targets(), all: !!all, asBot: S.state ? S.state.look.sendAsBot : true });
-  if (r.ok) { setDraft(''); field.replaceChildren(); ph.classList.remove('hidden'); }
+  if (r.ok) { setDraft(''); field.replaceChildren(); ph.classList.remove('hidden'); boxMoment('sent', S.state ? S.state.look.inputTiming.sendMs : 360); }
   result(r);
 }
 $('sendBtn').onclick = () => send(false);
@@ -661,8 +687,38 @@ function drawPlat() {
 }
 function drawUnder() {
   const u = $('under'); u.replaceChildren();
-  if (!S.state.allow.quick) return;
-  for (const q of slots('chat.quick-global')) if (!q.collapse) u.appendChild(quickButton(q, 'chat.quick-global', null, 'qa'));
+  if (S.state.allow.quick) for (const q of slots('chat.quick-global')) if (!q.collapse) u.appendChild(quickButton(q, 'chat.quick-global', null, 'qa'));
+  drawPlayer();
+}
+// The speech player's buttons: always there unless Chat settings turns them off.
+function drawPlayer() {
+  const p = $('player'); p.replaceChildren();
+  const on = !!(S.state && S.state.look.showPlayer && S.player);
+  p.classList.toggle('hidden', !on);
+  $('underRow').classList.toggle('none', !on && $('under').children.length === 0);
+  if (!on) return;
+  const pl = S.player;
+  if (pl.speaking) { const n = el('span', 'now', pl.who || 'Speaking'); n.title = pl.text || ''; p.appendChild(n); }
+  const btn = (cls, glyph, title, action, enabled) => {
+    const b = el('button', cls); b.title = title; b.setAttribute('aria-label', title); b.appendChild(el('i', 'g', glyph)); b.disabled = !enabled;
+    b.onclick = () => api('player', { action }).then(result); p.appendChild(b);
+  };
+  btn('pb', '\uE892', 'Play the last one again', 'back', pl.canBack);
+  btn('pp', pl.speaking && !pl.paused ? '\uE769' : '\uE768', pl.paused ? 'Resume' : 'Pause', 'pause', true);
+  btn('pb', '\uE893', 'Skip this message', 'skip', pl.canSkip);
+  btn('pb', '\uE71A', 'Stop and clear everything', 'stop', pl.canStop);
+}
+// The box's animation: its style as a class, its times as variables.
+function drawMotion() {
+  const b = document.querySelector('.box'), look = S.state.look, t = look.inputTiming;
+  b.classList.remove('m-glow', 'm-lift', 'm-pulse');
+  if (look.inputMotion !== 'off') b.classList.add('m-' + look.inputMotion);
+  b.style.setProperty('--mf', t.focusMs + 'ms'); b.style.setProperty('--mt', t.typeMs + 'ms'); b.style.setProperty('--ms', t.sendMs + 'ms');
+}
+function boxMoment(cls, ms) {
+  const b = document.querySelector('.box'); clearTimeout(b['t' + cls]);
+  b.classList.remove(cls); void b.offsetWidth; b.classList.add(cls);
+  b['t' + cls] = setTimeout(() => b.classList.remove(cls), ms);
 }
 
 // ---------- :name and the emote panel ----------
@@ -758,6 +814,7 @@ function drawSettings() {
     item('quick', '\uE945', 'Quick actions', q.message.length + ' on messages, ' + q.global.length + ' on the chat bar');
     item('emotes', '\uE76E', 'Emotes', 'Twitch and Kick, 7TV, BTTV, FFZ');
     item('chat', '\uE8BD', 'What shows', 'Bots, commands, deleted messages');
+    item('box', '\uE765', 'Message box', 'Player buttons, animation');
     l.appendChild(el('div', 'hint', 'Highlights, event cards and the chat overlay are set in Cuetra under Chat settings.')).style.padding = '10px 8px';
     const s = el('div', 'scroll'); s.appendChild(l); v.appendChild(s);
     return;
@@ -790,6 +847,16 @@ function drawSettings() {
     pg.appendChild(toggleRow('Hide bots', 'Nightbot, StreamElements and the bots in Chat settings', look.hideBots, x => setLook('hideBots', x)));
     pg.appendChild(toggleRow('Hide commands', 'Messages that start with !', look.hideCommands, x => setLook('hideCommands', x)));
     pg.appendChild(toggleRow('Remove deleted messages', 'Off crosses them out instead', look.removeDeleted, x => setLook('removeDeleted', x)));
+  } else if (S.page === 'box') {
+    v.appendChild(head('Message box', back));
+    pg.appendChild(toggleRow('Player buttons', 'Pause, skip and stop speech from under the box', look.showPlayer, x => setLook('showPlayer', x)));
+    const pick = (title, name, now, options) => {
+      const d = el('div'); d.appendChild(el('div', 'lbl', title));
+      const sel = el('select'); for (const [k, t] of options) { const o = el('option', null, t); o.value = k; o.selected = now === k; sel.appendChild(o); }
+      sel.onchange = () => setLook(name, sel.value); d.appendChild(sel); pg.appendChild(d); return sel;
+    };
+    pick('Animation', 'inputMotion', look.inputMotion, [['off', 'Off'], ['glow', 'Glow'], ['lift', 'Lift'], ['pulse', 'Pulse']]);
+    pick('Animation speed', 'inputMotionSpeed', look.inputMotionSpeed, [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]).disabled = look.inputMotion === 'off';
   } else if (S.page === 'quick') {
     v.appendChild(head('Quick actions', back));
     drawQuick(pg);
