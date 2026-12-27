@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Cuetra.Core.Ai;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Voice;
 using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
@@ -412,5 +413,66 @@ public class AiServiceTests
 
         var missing = await host.Runtime.RunAsync("loud", new() { ["rawInput"] = "hi", ["who"] = "Nobody" });
         Assert.StartsWith("AI reply: the answer was ready but could not be read aloud:", missing.Error);
+    }
+
+    [Fact]
+    public async Task AI_reply_can_wait_until_the_spoken_answer_ends()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Wire(host);
+        var engine = new FakeVoices();
+        var output = new FakeOutput { AutoFinish = false };
+        host.Speech.AddEngine(engine);
+        host.Speech.Output = output;
+        host.Runtime.Load([
+            R("hold", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("wait", "true")), Make.Step("log", ("message", "after the reply"))),
+            R("go", Make.Step("ai.reply", ("send", "false"), ("speak", "true")), Make.Step("log", ("message", "did not wait"))),
+            R("named", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("wait", "%hold%")), Make.Step("log", ("message", "waited for %hold%"))),
+            R("sim", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("wait", "true")), Make.Step("log", ("message", "simulated kept going"))),
+        ]);
+
+        var hold = host.Runtime.RunAsync("hold", new() { ["rawInput"] = "what game?" });
+        await Until(() => output.Played.Count == 1, "the answer to start");
+        Assert.False(hold.IsCompleted);
+        Assert.DoesNotContain("after the reply", Logged(host));
+        output.Last.Finish();
+        var held = await hold;
+        Assert.True(held.Success, held.Error);
+        Assert.Contains("after the reply", Logged(host));
+        Assert.Equal(SpeechStatus.Done, host.Speech.Messages.Single().Status);
+
+        var go = host.Runtime.RunAsync("go", new() { ["rawInput"] = "hi" });
+        var went = await go.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(went.Success, went.Error);
+        Assert.Contains("did not wait", Logged(host));
+        await Until(() => output.Played.Count == 2, "the unread answer to start");
+        Assert.False(host.Speech.Messages[0].Spoken.IsCompleted);
+        output.Last.Finish();
+
+        var named = host.Runtime.RunAsync("named", new() { ["rawInput"] = "hi", ["hold"] = "yes" });
+        await Until(() => output.Played.Count == 3, "the named wait to start");
+        Assert.False(named.IsCompleted);
+        output.Last.Finish();
+        var namedDone = await named;
+        Assert.True(namedDone.Success, namedDone.Error);
+        Assert.Contains("waited for yes", Logged(host));
+
+        var simulated = await host.Runtime.RunAsync("sim", new() { ["rawInput"] = "hi" }, simulated: true);
+        Assert.True(simulated.Success, simulated.Error);
+        Assert.Contains("simulated kept going", Logged(host));
+        Assert.Equal(3, output.Played.Count);
+    }
+
+    static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+
+    static async Task Until(Func<bool> condition, string what)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
+            await Task.Delay(10);
+        }
     }
 }
