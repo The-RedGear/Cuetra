@@ -39,7 +39,10 @@ public sealed class AppSession : IAsyncDisposable
     /// <summary>Settings > Show starter recipes, shared by every page that offers them.</summary>
     public StarterSwitch Starters { get; } = new();
 
-    public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+    public static string Version => Core.Updates.AppVersion.Current;
+
+    /// <summary>In-app updates from GitHub Releases. The desktop app sets it; tests and the runner leave it null.</summary>
+    public Core.Updates.UpdateService? Updates { get; set; }
 
     public async Task StartAsync()
     {
@@ -336,6 +339,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Simulate = new SimulateViewModel(session, ui);
         UserData = new UserDataViewModel(session, ui);
         Variables = new VariablesViewModel(session, ui);
+        Updates = new UpdatesViewModel(session.Updates, ui, () => _prefs.CheckForUpdates, on => { _prefs.CheckForUpdates = on; _prefs.Save(PrefsPath); });
+        Updates.RestartRequested += () => CloseRequested?.Invoke();
         Settings = new SettingsViewModel(this, session, ui);
         Import = new ImportViewModel(session, ui);
         Export = new ExportViewModel(session, ui);
@@ -725,6 +730,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (edit) Recipes.EditRecipe(row);
     }
     public ChatViewModel Chat { get; }
+
+    /// <summary>The window title, with the version beside the name: "Cuetra (v1.10.0)".</summary>
+    public string WindowTitle { get; } = Core.Updates.AppVersion.WindowTitle(Core.Updates.AppVersion.Current);
+
+    /// <summary>Settings > Updates and the Update button in the top bar.</summary>
+    public UpdatesViewModel Updates { get; }
+
+    /// <summary>Asks the window to close the usual way (unsaved edits still ask first), like Restart now for an update.</summary>
+    public event Action? CloseRequested;
     public ActivityViewModel Activity { get; }
     public TwitchViewModel Twitch { get; }
     public RecipesViewModel Recipes { get; }

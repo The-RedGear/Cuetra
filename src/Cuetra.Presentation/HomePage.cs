@@ -94,6 +94,7 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         MenuEntry.Do("Variables", () => OpenVariables.Execute(null), Glyphs.Variables),
         MenuEntry.Separator,
         MenuEntry.Do("Put back missing starter recipes", () => RestoreStarter.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Check for updates", () => _shell.Updates.Check.Execute(null), Glyphs.Reload),
     };
 
     /// <summary>Settings > Navigation: a row per place, each with its pages behind a chevron.</summary>
@@ -130,6 +131,9 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         Platforms = VisiblePlatforms.All.Select(p => new PlatformSwitch(p, _s.Platforms, m => Message = m)).ToList();
         Raise(nameof(Platforms));
     }
+
+    /// <summary>Settings > Updates.</summary>
+    public UpdatesViewModel Updates => _shell.Updates;
 
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
     public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }

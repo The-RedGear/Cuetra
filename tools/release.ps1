@@ -1,0 +1,140 @@
+<#
+.SYNOPSIS
+  Makes a Cuetra release: sets the version, builds and tests, packs Cuetra-Windows-x64.zip,
+  commits "Version X.Y.Z" and tags vX.Y.Z. With -Publish it also pushes and creates the GitHub
+  release with the zip attached, which is what in-app updates download. See docs/updates.md.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.2.0 -Notes notes.md
+  Builds everything and stops before anything leaves your PC. It prints the commands to publish.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.2.0 -Notes notes.md -Publish
+  Same, then pushes the branch and the tag and creates the GitHub release (needs the gh command, signed in).
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.2.0 -DryRun
+  Only builds the zip, stamped 1.2.0. Changes no file in the repo and makes no commit or tag.
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Version,
+    # A text or Markdown file with what changed. GitHub shows it on the release and Cuetra shows it in Update Cuetra.
+    [string]$Notes,
+    [switch]$Publish,
+    [switch]$DryRun,
+    # Skip build.ps1 (the build and every test). Only for a dry run you are repeating.
+    [switch]$SkipTests
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$props = [IO.Path]::Combine($root, 'Directory.Build.props')
+$asset = 'Cuetra-Windows-x64.zip'
+
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.0 (three numbers). Got: $Version" }
+if ($Publish -and $DryRun) { throw 'Use -Publish or -DryRun, not both.' }
+if ($Publish -and -not $Notes) { throw 'A published release needs -Notes with what changed, so streamers see it in Update Cuetra.' }
+if ($Notes -and -not [IO.File]::Exists($Notes)) { throw "The notes file was not found: $Notes" }
+
+function Invoke-Git { param([Parameter(ValueFromRemainingArguments = $true)]$GitArgs)
+    & git -C $root @GitArgs
+    if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') failed." }
+}
+
+$propsText = [IO.File]::ReadAllText($props)
+$current = [regex]::Match($propsText, '<Version>([^<]+)</Version>').Groups[1].Value
+if (-not $DryRun) {
+    if ([version]$Version -le [version]$current) { throw "Version $Version is not newer than the current $current." }
+    if ((& git -C $root status --porcelain).Length -gt 0) { throw 'There are uncommitted changes. Commit or put them aside first, so the release is exactly what is in git.' }
+    if (& git -C $root tag --list "v$Version") { throw "Tag v$Version already exists." }
+}
+
+$out = [IO.Path]::Combine($root, 'artifacts', 'release', $Version)
+$app = [IO.Path]::Combine($out, 'Cuetra')
+$zip = [IO.Path]::Combine($out, $asset)
+if ([IO.Directory]::Exists($out)) { [IO.Directory]::Delete($out, $true) }
+[IO.Directory]::CreateDirectory($out) | Out-Null
+
+if (-not $DryRun) {
+    Write-Host "Setting the version to $Version (was $current)."
+    $propsText = [regex]::Replace($propsText, '<Version>[^<]+</Version>', "<Version>$Version</Version>")
+    [IO.File]::WriteAllText($props, $propsText, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+try {
+    if (-not $SkipTests) {
+        Write-Host 'Building and running every test.'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ([IO.Path]::Combine($PSScriptRoot, 'build.ps1'))
+        if ($LASTEXITCODE -ne 0) { throw 'The build or a test failed. Nothing was released.' }
+    }
+
+    # Self-contained: streamers do not need to install .NET. The win-x64 folder is apart from the
+    # bin\Release folder Run Cuetra.cmd uses, so a Cuetra you have open is not touched.
+    Write-Host 'Publishing Cuetra for Windows.'
+    dotnet publish ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj')) -c Release -r win-x64 --self-contained true -p:Version=$Version -o $app -nologo -v q -clp:ErrorsOnly
+    if ($LASTEXITCODE -ne 0) { throw 'Publishing failed. Nothing was released.' }
+
+    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1')) {
+        if (-not [IO.File]::Exists([IO.Path]::Combine($app, $needed))) { throw "$needed is missing from the published folder." }
+    }
+    foreach ($never in @('UserData', 'Updates', 'Backups')) {
+        if ([IO.Directory]::Exists([IO.Path]::Combine($app, $never))) { throw "The published folder has a $never folder. A release must never carry show data." }
+    }
+
+    # Cuetra checks this against the release tag before it installs an update, and its presence
+    # tells Cuetra it was installed from a release (a copy built from source never updates itself).
+    $manifest = @{ schema = 1; version = $Version; platform = 'windows-x64'; executable = 'Cuetra.exe' } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText([IO.Path]::Combine($app, 'update-manifest.json'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+
+    # Entry names with forward slashes, as Cuetra expects; Compress-Archive in Windows PowerShell writes backslashes.
+    Write-Host "Packing $asset."
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $stream = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
+    $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in [IO.Directory]::GetFiles($app, '*', [IO.SearchOption]::AllDirectories)) {
+            $name = $file.Substring($app.Length + 1).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file, $name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    finally { $archive.Dispose(); $stream.Dispose() }
+
+    $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $size = (Get-Item -LiteralPath $zip).Length
+    Write-Host ''
+    Write-Host "Made $zip"
+    Write-Host ("  {0:N1} MB, SHA-256 {1}" -f ($size / 1MB), $sha)
+}
+catch {
+    if (-not $DryRun) { [IO.File]::WriteAllText($props, [IO.File]::ReadAllText($props).Replace("<Version>$Version</Version>", "<Version>$current</Version>"), (New-Object System.Text.UTF8Encoding($false))) }
+    throw
+}
+
+if ($DryRun) { Write-Host 'Dry run: nothing in the repo changed.'; return }
+
+Invoke-Git add -- Directory.Build.props
+Invoke-Git commit -m "Version $Version"
+Invoke-Git tag -a "v$Version" -m "Cuetra $Version"
+Write-Host "Committed Version $Version and tagged v$Version."
+
+$branch = (& git -C $root rev-parse --abbrev-ref HEAD).Trim()
+$notesArg = if ($Notes) { "--notes-file `"$Notes`"" } else { '--notes "What changed in this version."' }
+$commands = @(
+    "git push origin $branch",
+    "git push origin v$Version",
+    "gh release create v$Version `"$zip`" --repo The-RedGear/Cuetra --title `"Cuetra $Version`" $notesArg"
+)
+
+if (-not $Publish) {
+    Write-Host ''
+    Write-Host 'Nothing has left your PC. To publish, run:'
+    $commands | ForEach-Object { Write-Host "  $_" }
+    return
+}
+
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The gh command is not installed (https://cli.github.com). Run the commands above by hand, or upload the zip on the GitHub releases page.' }
+Invoke-Git push origin $branch
+Invoke-Git push origin "v$Version"
+& gh release create "v$Version" $zip --repo The-RedGear/Cuetra --title "Cuetra $Version" --notes-file $Notes
+if ($LASTEXITCODE -ne 0) { throw 'gh could not create the release. The tag is pushed; create the release on GitHub and attach the zip.' }
+Write-Host "Published Cuetra $Version. Copies installed from a release will offer it the next time they check."
