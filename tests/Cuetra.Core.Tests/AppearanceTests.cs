@@ -103,18 +103,43 @@ public class AppearanceTests
         }
     }
 
-    [Fact]
-    public void Icon_tiles_have_white_icons_in_the_light_theme_on_a_fill_deep_enough_for_them()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Icon_tiles_are_a_soft_fill_border_and_icon_in_the_item_color_readable_in_each_theme(bool dark)
     {
-        foreach (var color in new[] { "#F2C14E", "#4CC38A", "#2EC4C4", "#A0A0A8", "#FF6B4A", "#3BA7FF", "#9B7BFF", "#FFFFFF" })
+        var rows = dark ? Appearance.DarkTileBackgrounds : Appearance.LightTileBackgrounds;
+        var amount = dark ? Appearance.TileFillDark : Appearance.TileFillLight;
+        // The presets, plus the hard ones: white and black, pale yellow, navy.
+        foreach (var color in new[] { "#FF6B4A", "#F2C14E", "#4CC38A", "#3BA7FF", "#9B7BFF", "#FF5FA2", "#2EC4C4", "#A0A0A8", "#FFFFFF", "#000000", "#FFF6A0", "#101060" })
         {
-            var (fill, icon) = Appearance.Tile(color, dark: false)!.Value;
-            Assert.Equal("#FFFFFF", icon);
-            Assert.True(Appearance.Contrast(fill, "#FFFFFF") >= 3.0, $"{color} became {fill}");
+            var t = Appearance.Tile(color, dark)!;
+            Assert.Equal(t.Icon, t.Border);
+            Assert.Equal(9, t.Fill.Length);                                   // #AARRGGBB
+            Assert.Equal(t.Icon[1..], t.Fill[3..]);                           // the fill is the same color, see-through
+            Assert.Equal((int)Math.Round(amount * 255), Convert.ToInt32(t.Fill[1..3], 16));
+            foreach (var row in rows)
+            {
+                var onTile = Appearance.Mix(row, t.Icon, amount);             // what the fill looks like over that row
+                Assert.True(Appearance.Contrast(t.Icon, row) >= Appearance.TileContrast, $"{color} on {row}: icon {t.Icon}");
+                Assert.True(Appearance.Contrast(t.Icon, onTile) >= Appearance.TileContrast, $"{color} on its own fill over {row}: icon {t.Icon}");
+            }
         }
-        Assert.Equal("#9B7BFF", Appearance.Tile("#9B7BFF", dark: false)!.Value.Fill);  // already deep enough: unchanged
-        Assert.Equal(("#F2C14E", "#111111"), Appearance.Tile("#F2C14E", dark: true));   // dark theme: as picked, black icon on yellow
-        Assert.Null(Appearance.Tile("", dark: false));
-        Assert.Null(Appearance.Tile("not a color", dark: true));
+        // A color that already reads is kept exactly as picked.
+        Assert.Equal("#FF6B4A", Appearance.Tile("#FF6B4A", dark: true)!.Icon);
+        Assert.Equal("#101060", Appearance.Tile("#101060", dark: false)!.Icon);
+        // Same hue, just lighter or deeper: yellow stays yellow in dark, becomes gold in light.
+        Assert.NotEqual(Appearance.Tile("#F2C14E", dark: true)!.Icon, Appearance.Tile("#F2C14E", dark: false)!.Icon);
+        // No color: null, and the tile uses the theme's neutral line and text colors.
+        Assert.Null(Appearance.Tile("", dark));
+        Assert.Null(Appearance.Tile("not a color", dark));
+    }
+
+    [Fact]
+    public void Solid_color_dots_keep_the_color_and_carry_a_mark_that_reads_on_it()
+    {
+        Assert.Equal(("#F2C14E", "#111111"), Appearance.Solid("#f2c14e"));
+        Assert.Equal(("#101060", "#FFFFFF"), Appearance.Solid("#101060"));
+        Assert.Null(Appearance.Solid(null));
     }
 }

@@ -106,9 +106,13 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
     string? _error;
     string _filter = "";
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public TimersViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
+        Starters = new StarterPanel(s.Host, Core.Hosting.StarterRecipes.Timers, s.Starters);
         _ui = ui;
         Start = new RelayCommand(p => Do(p, StartTimer));
         Pause = new RelayCommand(p => Do(p, id => _s.Host.Timers.Pause(id)));

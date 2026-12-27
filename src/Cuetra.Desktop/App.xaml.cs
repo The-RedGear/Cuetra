@@ -94,6 +94,12 @@ public partial class App : Application
             await Views.UiAudit.ChatAsync(shell, host, chatAudit);
             return;
         }
+        // --ui-audit-looks folder: the Icon and color picker and its menu line, both themes. Saves nothing.
+        if (ArgValue(e.Args, "--ui-audit-looks") is { } looksAudit)
+        {
+            await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
+            return;
+        }
         // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
         {
@@ -372,6 +378,8 @@ sealed class PopoutWindow : Window
         var host = new ContentControl { Content = page, Focusable = false };
         Views.RowMenu.SetPage(host, true);
         Content = host;
+        // Chat settings, Always on top: the Chat window stays above other windows while it is on.
+        if (page is ChatViewModel) SetBinding(TopmostProperty, new System.Windows.Data.Binding(nameof(ChatViewModel.AlwaysOnTop)) { Source = page, Mode = System.Windows.Data.BindingMode.OneWay });
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
         // Opens with the same short fade and settle as dialogs (none with Reduce motion).
         Loaded += (_, _) => Views.DialogMotion.Enter(host);

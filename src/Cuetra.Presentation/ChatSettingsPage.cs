@@ -88,6 +88,13 @@ public sealed class QuickActionPlace : ObservableObject
     public RelayCommand Remove { get; }
     /// <summary>Opens the icon and color picker every recipe uses, with icones.js and .svg import.</summary>
     public RelayCommand ChangeLook { get; }
+
+    /// <summary>The Icon and color line on a button's right-click menu: picks that button, then opens the picker.</summary>
+    internal void EditLook(QuickActionRow row)
+    {
+        Select(row);
+        ChangeLook.Execute(null);
+    }
     public RelayCommand NewRecipe { get; }
     /// <summary>Kept for the main Chat settings page's "New button": a new recipe with this trigger.</summary>
     public RelayCommand New => NewRecipe;
@@ -230,7 +237,11 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
     public IReadOnlyList<MenuEntry> BuildMenu() => RecipeId.Length == 0 || OpenRecipe is null
         ? Array.Empty<MenuEntry>()
-        : new[] { MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit) };
+        : new[]
+        {
+            MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit),
+            MenuEntry.Look(IconImage, Color, () => _place.EditLook(this)),
+        };
 }
 
 /// <summary>A line in Chat settings' overlay preview, drawn the way the browser source draws it.</summary>
@@ -582,6 +593,21 @@ public sealed class ChatSettingsViewModel : PageViewModel
     public bool EnterChosen { get => !_x.EnterSendsToAll; set { if (value) Change(x => x.EnterSendsToAll = false); } }
     public bool EnterAll { get => _x.EnterSendsToAll; set { if (value) Change(x => x.EnterSendsToAll = true); } }
 
+    // Message box
+    public bool ShowPlayer { get => _x.ShowPlayer; set => Change(x => x.ShowPlayer = value); }
+    public bool AlwaysOnTop { get => _x.AlwaysOnTop; set => Change(x => x.AlwaysOnTop = value); }
+    public bool MotionOff { get => Motion == ChatInputMotion.Off; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Off); } }
+    public bool MotionGlow { get => Motion == ChatInputMotion.Glow; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Glow); } }
+    public bool MotionLift { get => Motion == ChatInputMotion.Lift; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Lift); } }
+    public bool MotionPulse { get => Motion == ChatInputMotion.Pulse; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Pulse); } }
+    /// <summary>Speed only matters while a style is on.</summary>
+    public bool MotionOn => Motion != ChatInputMotion.Off;
+    public bool SpeedSlow { get => Speed == ChatInputMotion.Slow; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Slow); } }
+    public bool SpeedNormal { get => Speed == ChatInputMotion.Normal; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Normal); } }
+    public bool SpeedFast { get => Speed == ChatInputMotion.Fast; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Fast); } }
+    string Motion => ChatInputMotion.NormalStyle(_x.InputMotion);
+    string Speed => ChatInputMotion.NormalSpeed(_x.InputMotionSpeed);
+
     string Count(string provider, bool on) =>
         !on ? "off" : _s.Host.Look.LoadedFor is null ? "loads with Twitch chat" : $"{_s.Host.Look.Count(provider)} loaded";
 
@@ -666,6 +692,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
+            nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
         }) Raise(name);
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();

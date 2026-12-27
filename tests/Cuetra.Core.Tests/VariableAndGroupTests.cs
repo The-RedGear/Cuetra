@@ -182,12 +182,12 @@ public class RecipeGroupTests
     }
 
     [Fact]
-    public void Starter_recipes_have_known_icons_and_groups()
+    public void Starter_recipes_have_groups_and_leave_the_look_to_the_streamer()
     {
         using var d = new TempUserData();
         StarterContent.InstallMissing(d.Paths);
         var recipes = Store(d).LoadAll().Recipes;
-        Assert.All(recipes, r => Assert.True(RecipeIcons.IsKnown(r.Icon), $"{r.Id} icon {r.Icon}"));
+        Assert.All(recipes, r => Assert.True(r.Icon is null && r.Color is null, $"{r.Id} has icon {r.Icon} and color {r.Color}"));
         Assert.All(recipes, r => Assert.False(string.IsNullOrEmpty(r.Group)));
     }
 }

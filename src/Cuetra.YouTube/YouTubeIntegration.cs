@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Net;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
@@ -10,18 +11,18 @@ namespace Cuetra.YouTube;
 /// <summary>Stored in UserData/Connections/youtube.json. Holds no secrets: the client secret and sign-in are in SecretStore.</summary>
 public sealed class YouTubeSettings
 {
-    /// <summary>Your Google Cloud app's Client ID (a Desktop app client). Public, not a secret.</summary>
+    /// <summary>Your own Google app's Client ID (a Desktop app client), set under Advanced. Empty uses Cuetra's built-in app. Public, not a secret.</summary>
     public string ClientId { get; set; } = "";
     /// <summary>Connect when Cuetra starts.</summary>
     public bool AutoConnect { get; set; } = true;
-    /// <summary>The shortest wait between chat reads, in seconds. Each read costs quota on your Google app.</summary>
+    /// <summary>The shortest wait between chat reads, in seconds. Each read costs Google app quota.</summary>
     public int ReadSeconds { get; set; } = 10;
 }
 
 /// <summary>
 /// Plugs YouTube into a ShowHost: one signed-in channel that reads and sends live chat, and turns
-/// Super Chats, Super Stickers, memberships and bans into events for recipes. Uses the streamer's
-/// own Google Cloud app, since every app gets its own daily quota.
+/// Super Chats, Super Stickers, memberships and bans into events for recipes. Signs in through
+/// Cuetra's built-in Google app (YouTubeApp), or the streamer's own app set under Advanced.
 /// </summary>
 public sealed class YouTubeIntegration : IAsyncDisposable
 {
@@ -90,14 +91,29 @@ public sealed class YouTubeIntegration : IAsyncDisposable
     public YouTubeChat Chat { get; }
     public YouTubeAccount? Account { get; private set; }
     public string ClientId => Settings.ClientId.Trim();
-    public bool HasApp => ClientId.Length > 0;
+    /// <summary>Cuetra's own Google app. Tests swap it for a fake one; null when this build has none.</summary>
+    public OAuthApp? BuiltInApp { get; set; } = YouTubeApp.BuiltIn;
+    /// <summary>The streamer's own Google app from Advanced, or null.</summary>
+    public OAuthApp? OwnApp => ClientId.Length > 0 ? new OAuthApp(ClientId, Auth.ClientSecret ?? "", false) : null;
+    /// <summary>The app a new sign-in uses: the streamer's own when set, else the built-in one.</summary>
+    public OAuthApp? App => OwnApp ?? BuiltInApp;
+    public bool HasApp => App is not null;
+
+    /// <summary>The app a saved sign-in belongs to: renewing it needs that same app.</summary>
+    OAuthApp AppFor(YouTubeAccount account)
+    {
+        if (account.ClientId.Length == 0) return OwnApp ?? BuiltInApp ?? throw new YouTubeAuthException(YouTubeAuth.NoApp, needsSignIn: true);
+        if (OwnApp is { } own && own.ClientId == account.ClientId) return own;
+        if (BuiltInApp is { } builtIn && builtIn.ClientId == account.ClientId) return builtIn;
+        throw new YouTubeAuthException("You signed in to YouTube through a different app than the one set now. Sign in again on Connections > YouTube.", needsSignIn: true);
+    }
     public bool Running => Chat.Status.State is not (ConnectionState.Disconnected or ConnectionState.AuthFailed);
     public event Action? AccountsChanged;
 
     async Task<string> TokenAsync(bool renew, CancellationToken ct)
     {
         var account = Account ?? throw new YouTubeAuthException("Not signed in to YouTube. Sign in on Connections > YouTube.", needsSignIn: true);
-        account = await Auth.EnsureValidAsync(ClientId, account, ct, renew).ConfigureAwait(false);
+        account = await Auth.EnsureValidAsync(AppFor(account), account, ct, renew).ConfigureAwait(false);
         Account = account;
         return account.AccessToken;
     }
@@ -127,13 +143,13 @@ public sealed class YouTubeIntegration : IAsyncDisposable
     public void ReloadSettings() { Settings = LoadSettings(); Apply(); }
 
     /// <summary>Starts a sign-in: open the returned Url in the browser, then call CompleteSignInAsync.</summary>
-    public YouTubeSignIn BeginSignIn() => Auth.Begin(ClientId);
+    public YouTubeSignIn BeginSignIn() => Auth.Begin(App);
 
     public async Task<YouTubeAccount> CompleteSignInAsync(YouTubeSignIn signIn, CancellationToken ct = default)
     {
         using (signIn)
         {
-            var account = await Auth.CompleteAsync(ClientId, signIn, ct).ConfigureAwait(false);
+            var account = await Auth.CompleteAsync(App ?? throw new YouTubeAuthException(YouTubeAuth.NoApp), signIn, ct).ConfigureAwait(false);
             var before = Account;
             Account = account;
             try
@@ -165,7 +181,6 @@ public sealed class YouTubeIntegration : IAsyncDisposable
 
     public Task ConnectAsync()
     {
-        if (!HasApp) throw new YouTubeAuthException("Paste your Google app's Client ID on Connections > YouTube first.");
         if (Account is not { } account) throw new YouTubeAuthException("Sign in to YouTube on Connections > YouTube first.", needsSignIn: true);
         Chat.Start(new YouTubeChannel(account.ChannelId, account.ChannelTitle));
         return Task.CompletedTask;

@@ -8,7 +8,8 @@ namespace Cuetra.Core.Hosting;
 public sealed record SlashCommand(string Name, string Usage, string Help, bool IsRecipe = false);
 
 /// <summary>What a typed line did: whether it was a slash command, and what to show.</summary>
-public sealed record SlashResult(bool Handled, bool Ok, string Message);
+/// <summary>Quiet: a success that needs no notice above the message box, like running a recipe (Activity shows it).</summary>
+public sealed record SlashResult(bool Handled, bool Ok, string Message, bool Quiet = false);
 
 /// <summary>
 /// Slash commands for the Chat window, like /title or /timeout. Each runs the same steps recipes
@@ -103,12 +104,12 @@ public sealed class ChatSlash(ShowHost host)
             var recipe = host.Runtime.Find(all) ?? host.Runtime.Recipes.FirstOrDefault(r => r.Name.Equals(all, StringComparison.OrdinalIgnoreCase));
             if (recipe is null) return new(true, false, $"There is no recipe called {all}.");
             var ran = await host.Runtime.RunAsync(recipe.Id).ConfigureAwait(false);
-            return new(true, ran.Success, ran.Success ? $"Ran {recipe.Name}." : $"{recipe.Name} failed: {ran.Error}");
+            return new(true, ran.Success, ran.Success ? $"Ran {recipe.Name}." : $"{recipe.Name} failed: {ran.Error}", Quiet: ran.Success);
         }
         if (QuickActions.For(host.Runtime, QuickActions.Global).FirstOrDefault(q => Slug(q.Label) == name) is { } quick)
         {
             var ran = await QuickActions.RunAsync(host.Runtime, quick).ConfigureAwait(false);
-            return new(true, ran.Success, ran.Success ? $"Ran {quick.Label}." : $"{quick.Label} failed: {ran.Error}");
+            return new(true, ran.Success, ran.Success ? $"Ran {quick.Label}." : $"{quick.Label} failed: {ran.Error}", Quiet: ran.Success);
         }
         var cmd = Commands.FirstOrDefault(c => c.Name == name);
         if (cmd is null) return new(true, false, $"/{name} is not a command. Type / to see them all, or // to send a line that starts with /.");

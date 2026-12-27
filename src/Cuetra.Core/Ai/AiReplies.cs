@@ -8,14 +8,13 @@ using Cuetra.Core.Storage;
 namespace Cuetra.Core.Ai;
 
 /// <summary>
-/// Connections > AI assistants > AI replies, saved in UserData/Connections/ai-replies.json: which Claude
-/// model answers, the saved personalities (one is the default) and the longest reply. The Claude API
-/// key lives in SecretStore under <see cref="KeyName"/>, never in this file.
+/// Connections > AI services, saved in UserData/Connections/ai-replies.json: which service answers AI
+/// steps, each service's model, the saved personalities (one is the default) and the longest reply.
+/// Every service's key lives in SecretStore (see <see cref="AiService.SecretName"/>), never in this file.
 /// </summary>
 public sealed class AiReplySettings
 {
     public const string FileName = "ai-replies.json";
-    public const string KeyName = "claude-api-key";
     public const int DefaultLongest = 400;
     /// <summary>Twitch takes 500 characters a message, so a reply never goes past this.</summary>
     public const int MaxLongest = 500;
@@ -41,14 +40,10 @@ public sealed class AiReplySettings
     /// <summary>The OpenAI model ChatGPT answers with. Picked from the account's list once a key is saved.</summary>
     public string OpenAiModel { get; set; } = "";
 
-    /// <summary>The OpenAI API key lives in SecretStore under this name, never in this file.</summary>
-    public const string OpenAiKeyName = "openai-api-key";
 
     /// <summary>The OpenRouter model, like anthropic/claude-sonnet-5.5. Picked from OpenRouter's list after signing in.</summary>
     public string OpenRouterModel { get; set; } = "";
 
-    /// <summary>The key OpenRouter's sign-in gives back lives in SecretStore under this name, never in this file.</summary>
-    public const string OpenRouterKeyName = "openrouter-api-key";
     public int Longest { get; set; } = DefaultLongest;
 
     /// <summary>The name the first personality gets: the one every new show starts with.</summary>
@@ -130,6 +125,15 @@ public static class AiService
 
     public static string Label(string service) => service switch { ChatGpt => "ChatGPT", OpenRouter => "OpenRouter", _ => "Claude" };
 
+    /// <summary>Every service, in the order Connections > AI services lists them: the easiest first.</summary>
+    public static readonly IReadOnlyList<string> All = new[] { OpenRouter, Claude, ChatGpt };
+
+    /// <summary>The one SecretStore name a service's key is saved under. Nothing else holds AI keys.</summary>
+    public static string SecretName(string service) => $"ai-service-{service}";
+
+    /// <summary>Where Cuetra kept the key before AI services had one place. <see cref="AiReplies.MoveOldKeys"/> moves them.</summary>
+    public static string OldSecretName(string service) => service switch { ChatGpt => "openai-api-key", OpenRouter => "openrouter-api-key", _ => "claude-api-key" };
+
     /// <summary>
     /// A service as a step names it: Claude, ChatGPT (or OpenAI). Empty or Default is <paramref name="fallback"/>.
     /// Anything else stops with a message.
@@ -146,15 +150,16 @@ public static class AiService
 
     /// <summary>
     /// Whose API key this text is, when it is one whole key and nothing else: <see cref="Claude"/> for
-    /// sk-ant-api keys, <see cref="ChatGpt"/> for OpenAI's sk- keys, else null. Admin and OpenRouter
-    /// keys are not AI reply keys, so they are left alone.
+    /// sk-ant-api keys, <see cref="OpenRouter"/> for sk-or- keys, <see cref="ChatGpt"/> for OpenAI's
+    /// other sk- keys, else null. Admin keys can not answer AI steps, so they are left alone.
     /// </summary>
     public static string? SpotKey(string? text)
     {
         var t = (text ?? "").Trim();
         if (t.Length is < 30 or > 400 || !t.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
         if (t.StartsWith("sk-ant-api", StringComparison.Ordinal)) return Claude;
-        if (t.StartsWith("sk-ant-", StringComparison.Ordinal) || t.StartsWith("sk-or-", StringComparison.Ordinal) || t.StartsWith("sk-admin-", StringComparison.Ordinal)) return null;
+        if (t.StartsWith("sk-or-", StringComparison.Ordinal)) return OpenRouter;
+        if (t.StartsWith("sk-ant-", StringComparison.Ordinal) || t.StartsWith("sk-admin-", StringComparison.Ordinal)) return null;
         return t.StartsWith("sk-", StringComparison.Ordinal) ? ChatGpt : null;
     }
 
@@ -221,7 +226,7 @@ public sealed class AiReplies
         var s = Settings;
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Equals("default", StringComparison.OrdinalIgnoreCase)) return s.DefaultPersonality.Text;
         return s.Find(name)?.Text
-            ?? throw new AiReplyException($"there is no saved personality called \"{name.Trim()}\". Saved ones: {string.Join(", ", s.Personalities.Select(p => p.Name))}. Add it in Connections > AI assistants, or pick another.");
+            ?? throw new AiReplyException($"there is no saved personality called \"{name.Trim()}\". Saved ones: {string.Join(", ", s.Personalities.Select(p => p.Name))}. Add it in Connections > AI services, or pick another.");
     }
 
     /// <summary>Why a personality name can't be used, or null when it is fine. <paramref name="current"/> is the one being renamed.</summary>
@@ -268,12 +273,91 @@ public sealed class AiReplies
         Save(s);
     }
 
-    public bool HasKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.KeyName));
-    public bool HasOpenAiKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.OpenAiKeyName));
-    public void SetOpenAiKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.OpenAiKeyName); else _secrets.Save(AiReplySettings.OpenAiKeyName, key.Trim()); }
-    public bool HasOpenRouterKey => !string.IsNullOrEmpty(_secrets.Load(AiReplySettings.OpenRouterKeyName));
-    public void SetOpenRouterKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.OpenRouterKeyName); else _secrets.Save(AiReplySettings.OpenRouterKeyName, key.Trim()); }
-    public bool HasKeyFor(string service) => service switch { AiService.ChatGpt => HasOpenAiKey, AiService.OpenRouter => HasOpenRouterKey, _ => HasKey };
+    // ---- Keys: one store for every AI service, in SecretStore under AiService.SecretName. Every AI step,
+    // Try it and the AI services page read keys only through here.
+
+    string? KeyFor(string service) => _secrets.Load(AiService.SecretName(service)) is { Length: > 0 } k ? k : null;
+    public bool HasKeyFor(string service) => KeyFor(service) is not null;
+    public bool HasKey => HasKeyFor(AiService.Claude);
+    public bool HasOpenAiKey => HasKeyFor(AiService.ChatGpt);
+    public bool HasOpenRouterKey => HasKeyFor(AiService.OpenRouter);
+
+    /// <summary>Saves the service's key, or deletes it when <paramref name="key"/> is empty.</summary>
+    public void SetKeyFor(string service, string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiService.SecretName(service));
+        else _secrets.Save(AiService.SecretName(service), key.Trim());
+        Changed?.Invoke();
+    }
+
+    /// <summary>The services that have a key, in the order the page lists them.</summary>
+    public IReadOnlyList<string> AddedServices => AiService.All.Where(HasKeyFor).ToList();
+
+    /// <summary>
+    /// Adds a service: saves its key, and makes it the default when the default can not answer yet (no
+    /// key), so the first service a streamer adds just works. True when it became the default.
+    /// </summary>
+    public bool AddService(string service, string key)
+    {
+        SetKeyFor(service, key);
+        return UseIfNoneAnswers(service);
+    }
+
+    /// <summary>Makes <paramref name="service"/> the default when the default has no key. True when it is the default now.</summary>
+    public bool UseIfNoneAnswers(string service)
+    {
+        if (Settings.Service == service) return true;
+        if (HasKeyFor(Settings.Service)) return false;
+        var s = Settings.Copy();
+        s.Service = service;
+        Save(s);
+        return true;
+    }
+
+    /// <summary>
+    /// Removes a service's key. When it was the default and another service has a key, that one becomes
+    /// the default, so AI steps keep answering. Returns the new default, or null when it did not change.
+    /// </summary>
+    public string? RemoveService(string service)
+    {
+        SetKeyFor(service, "");
+        if (Settings.Service != service || AddedServices.FirstOrDefault() is not { } next) return null;
+        var s = Settings.Copy();
+        s.Service = next;
+        Save(s);
+        return next;
+    }
+
+    /// <summary>
+    /// Keys saved by Cuetra before AI services had one place (claude-api-key, openai-api-key,
+    /// openrouter-api-key) move to the one store, nothing lost. Returns one line per key that moved, for
+    /// Activity. A key already in the new place wins; the old copy is then left alone and named.
+    /// </summary>
+    public IReadOnlyList<(bool Warn, string Text)> MoveOldKeys()
+    {
+        var said = new List<(bool, string)>();
+        foreach (var service in AiService.All)
+        {
+            var oldName = AiService.OldSecretName(service);
+            if (_secrets.Load(oldName) is not { Length: > 0 } old) continue;
+            var label = AiService.Label(service);
+            if (KeyFor(service) is { } now)
+            {
+                if (now == old) { _secrets.Delete(oldName); continue; }
+                said.Add((true, $"Found an older {label} key next to the one on Connections > AI services. Cuetra uses the one on the page and left the older one in UserData/Secrets/{oldName}."));
+                continue;
+            }
+            _secrets.Save(AiService.SecretName(service), old);
+            if (_secrets.Load(AiService.SecretName(service)) != old)
+            {
+                said.Add((true, $"Could not move your {label} key to AI services. It is still saved under its old name, so nothing is lost. Add it again on Connections > AI services."));
+                continue;
+            }
+            _secrets.Delete(oldName);
+            said.Add((false, $"Your saved {label} key moved to Connections > AI services. Nothing to redo: AI steps use it as before."));
+        }
+        return said;
+    }
 
     /// <summary>
     /// Starts "Sign in with OpenRouter": listens on this PC for OpenRouter to come back, and gives the
@@ -299,7 +383,7 @@ public sealed class AiReplies
             var json = await SendOpenRouterAsync(request, ct).ConfigureAwait(false);
             var key = json["key"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(key)) throw new AiReplyException("OpenRouter signed you in but sent no key back. Press Sign in with OpenRouter again.");
-            SetOpenRouterKey(key);
+            SetKeyFor(AiService.OpenRouter, key);
         }
     }
 
@@ -310,7 +394,7 @@ public sealed class AiReplies
     public async Task<IReadOnlyList<(string Id, string Name)>> OpenRouterModelsAsync(CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, _openRouterBase + "/models");
-        if (_secrets.Load(AiReplySettings.OpenRouterKeyName) is { Length: > 0 } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        if (KeyFor(AiService.OpenRouter) is { Length: > 0 } key) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         var json = await SendOpenRouterAsync(request, ct).ConfigureAwait(false);
         var list = new List<(string, string)>();
         foreach (var m in json["data"] as JsonArray ?? new JsonArray())
@@ -330,7 +414,7 @@ public sealed class AiReplies
     /// </summary>
     public async Task<IReadOnlyList<string>> OpenAiModelsAsync(CancellationToken ct = default, string? tryKey = null)
     {
-        var key = tryKey ?? _secrets.Load(AiReplySettings.OpenAiKeyName);
+        var key = tryKey ?? KeyFor(AiService.ChatGpt);
         if (string.IsNullOrEmpty(key)) throw new AiReplyException("Paste an OpenAI API key first.");
         using var request = new HttpRequestMessage(HttpMethod.Get, _openAiBase + "/models");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
@@ -350,7 +434,6 @@ public sealed class AiReplies
         return id.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("chatgpt-", StringComparison.OrdinalIgnoreCase)
                || (id.Length > 1 && id[0] is 'o' && char.IsDigit(id[1]));
     }
-    public void SetKey(string key) { if (string.IsNullOrWhiteSpace(key)) _secrets.Delete(AiReplySettings.KeyName); else _secrets.Save(AiReplySettings.KeyName, key.Trim()); }
 
     /// <summary>Asks once. The reply is held to <paramref name="longest"/> characters, cut at the last full sentence.</summary>
     public async Task<AiAnswer> AskAsync(string personality, string question, int longest, string? model = null, CancellationToken ct = default, string? service = null)
@@ -394,12 +477,12 @@ public sealed class AiReplies
     /// <summary>One chat call through OpenRouter (it speaks OpenAI's format). Shown as "OpenRouter (model)".</summary>
     async Task<(string Text, int In, int Out, string Model)> CallOpenRouterAsync(string system, string user, CancellationToken ct)
     {
-        var key = _secrets.Load(AiReplySettings.OpenRouterKeyName);
+        var key = KeyFor(AiService.OpenRouter);
         if (string.IsNullOrEmpty(key))
-            throw new AiReplyException("This AI step uses OpenRouter, which is not signed in. Press Sign in with OpenRouter on Connections > AI assistants.");
+            throw new AiReplyException("This AI step uses OpenRouter, which is not signed in. Press Sign in with OpenRouter on Connections > AI services.");
         var model = Settings.OpenRouterModel;
         if (string.IsNullOrWhiteSpace(model))
-            throw new AiReplyException("Pick an OpenRouter model on Connections > AI assistants.");
+            throw new AiReplyException("Pick an OpenRouter model on Connections > AI services.");
         var body = new JsonObject
         {
             ["model"] = model,
@@ -440,13 +523,13 @@ public sealed class AiReplies
                 var message = json?["error"]?["message"]?.GetValue<string>();
                 throw new AiReplyException((int)response.StatusCode switch
                 {
-                    401 => "OpenRouter did not accept the sign-in. Press Sign in with OpenRouter again on Connections > AI assistants.",
+                    401 => "OpenRouter did not accept the sign-in. Press Sign in with OpenRouter again on Connections > AI services.",
                     402 => "Your OpenRouter account is out of credits. Add some at openrouter.ai under Credits.",
                     403 when request.RequestUri!.AbsolutePath.EndsWith("/auth/keys") => "OpenRouter's sign-in code ran out or was already used. Press Sign in with OpenRouter again.",
                     429 => "OpenRouter says too many requests right now. Wait a minute and try again.",
                     >= 500 => "OpenRouter had a problem on its side. Try again in a moment.",
                     _ => $"OpenRouter turned the request down: {message ?? response.StatusCode.ToString()}",
-                });
+                }) { KeyRejected = response.StatusCode == HttpStatusCode.Unauthorized };
             }
             return json ?? throw new AiReplyException("OpenRouter sent back something Cuetra could not read.");
         }
@@ -455,12 +538,12 @@ public sealed class AiReplies
     /// <summary>One Chat Completions call to OpenAI. The model that answered is shown as "ChatGPT (model)".</summary>
     async Task<(string Text, int In, int Out, string Model)> CallOpenAiAsync(string system, string user, CancellationToken ct)
     {
-        var key = _secrets.Load(AiReplySettings.OpenAiKeyName);
+        var key = KeyFor(AiService.ChatGpt);
         if (string.IsNullOrEmpty(key))
-            throw new AiReplyException("This AI step uses ChatGPT, which needs an OpenAI API key. Paste one on Connections > AI assistants > AI replies.");
+            throw new AiReplyException("This AI step uses ChatGPT, which needs an OpenAI API key. Paste one on Connections > AI services.");
         var model = Settings.OpenAiModel;
         if (string.IsNullOrWhiteSpace(model))
-            throw new AiReplyException("Pick a ChatGPT model on Connections > AI assistants > AI replies.");
+            throw new AiReplyException("Pick a ChatGPT model on Connections > AI services.");
         var body = new JsonObject
         {
             ["model"] = model,
@@ -509,10 +592,10 @@ public sealed class AiReplies
 
     static string ExplainOpenAi(HttpStatusCode status, string? code, string? message) => (int)status switch
     {
-        401 => "OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI assistants > AI replies.",
+        401 => "OpenAI did not accept the API key. Make a new one and copy it, or paste it on Connections > AI services.",
         429 when code == "insufficient_quota" => "Your OpenAI account is out of credits. Add some under Billing at platform.openai.com (a ChatGPT Plus plan does not cover this).",
         429 => "OpenAI says too many requests right now. Wait a minute and try again.",
-        404 when code == "model_not_found" => "OpenAI does not offer that model to this key. Pick another ChatGPT model on Connections > AI assistants > AI replies.",
+        404 when code == "model_not_found" => "OpenAI does not offer that model to this key. Pick another ChatGPT model on Connections > AI services.",
         403 => $"OpenAI says this key may not do that: {message}",
         >= 500 => "OpenAI had a problem on its side. Try again in a moment.",
         _ => $"OpenAI turned the request down: {message ?? code ?? status.ToString()}",
@@ -521,9 +604,9 @@ public sealed class AiReplies
     /// <summary>One Messages API call. Returns the answer's text blocks joined, the token counts and the model that answered.</summary>
     async Task<(string Text, int In, int Out, string Model)> CallClaudeAsync(string system, string user, string? model, CancellationToken ct)
     {
-        var key = _secrets.Load(AiReplySettings.KeyName);
+        var key = KeyFor(AiService.Claude);
         if (string.IsNullOrEmpty(key))
-            throw new AiReplyException("AI steps need a Claude API key. Paste one on Connections > AI assistants > AI replies.");
+            throw new AiReplyException("AI steps need a Claude API key. Paste one on Connections > AI services.");
         model ??= Settings.Model;
 
         var body = new JsonObject
@@ -573,7 +656,7 @@ public sealed class AiReplies
 
     static string Explain(HttpStatusCode status, string? type, string? message) => (int)status switch
     {
-        401 => "Claude did not accept the API key. Paste a new one on Connections > AI assistants > AI replies.",
+        401 => "Claude did not accept the API key. Paste a new one on Connections > AI services.",
         403 => $"Claude says this key may not do that: {message}",
         402 => "Your Claude account is out of credits. Add some under Billing at console.anthropic.com.",
         429 => "Claude says too many requests right now. Wait a minute and try again.",
@@ -590,6 +673,14 @@ public sealed class AiReplies
     public async Task CheckKeyAsync(string service, string key, CancellationToken ct = default)
     {
         if (service == AiService.ChatGpt) { await OpenAiModelsAsync(ct, key).ConfigureAwait(false); return; }
+        if (service == AiService.OpenRouter)
+        {
+            // OpenRouter's own "which key is this" call: free, and 401 for a key it does not know.
+            using var check = new HttpRequestMessage(HttpMethod.Get, _openRouterBase + "/key");
+            check.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            await SendOpenRouterAsync(check, ct).ConfigureAwait(false);
+            return;
+        }
         var models = _endpoint.EndsWith("/messages", StringComparison.Ordinal) ? _endpoint[..^"/messages".Length] + "/models" : _endpoint;
         using var request = new HttpRequestMessage(HttpMethod.Get, models);
         request.Headers.Add("x-api-key", key);

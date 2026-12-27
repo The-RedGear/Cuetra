@@ -22,7 +22,7 @@ public enum AiPermission
 }
 
 /// <summary>
-/// Connections > AI assistants, saved in UserData/Connections/ai-assistants.json. Off until the
+/// Connections > AI apps, saved in UserData/Connections/ai-assistants.json. Off until the
 /// streamer turns it on. The key apps sign in with lives in SecretStore, never in this file.
 /// </summary>
 public sealed class AiSettings
@@ -53,7 +53,7 @@ public sealed class AiSettings
         _ => false,
     };
 
-    /// <summary>The words the AI assistants page uses for each permission, so refusals name the same box.</summary>
+    /// <summary>The words the AI apps page uses for each permission, so refusals name the same box.</summary>
     public static string Label(AiPermission p) => p switch
     {
         AiPermission.Read => "Read recipes and Activity",

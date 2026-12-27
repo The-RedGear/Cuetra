@@ -34,7 +34,7 @@ public class AiStepsTests
     {
         var fake = new FakeClaude();
         host.Replies.Redirect(new HttpClient(fake), "https://claude.test/v1/messages");
-        host.Replies.SetKey("sk-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-test");
         var chat = new FakeConnection();
         host.Chat.Register(chat);
         return (fake, chat);

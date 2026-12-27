@@ -4,7 +4,7 @@ Cuetra serves your own browser source pages, so you can build a wheel, a vote ba
 
 ## Where pages go
 
-Put files in `UserData/Overlays`. Every file there is served on this PC at the Browser alerts address (Connections > Services > Browser alerts) plus `/o/`:
+Put files in `UserData/Overlays`. Every file there is served on this PC at the built-in alert address plus `/o/` (Overlays > Workspace, right-click a page and Copy the OBS address):
 
 | File | Address |
 |---|---|
@@ -12,9 +12,21 @@ Put files in `UserData/Overlays`. Every file there is served on this PC at the B
 | `UserData/Overlays/wheel/index.html` | `http://127.0.0.1:18764/o/wheel/` |
 | `UserData/Overlays/wheel/tick.mp3` | `http://127.0.0.1:18764/o/wheel/tick.mp3` |
 
-Use the port your Browser alerts page shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
+Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
 
 Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
+
+## Test pages in the workspace
+
+Overlays > Workspace lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. Reload on save reloads it when a file in its folder changes.
+
+- Test buttons send a follow, sub, resub, gift bomb, cheer, raid, chat or redeem, with the user, amount and message you type. Nothing reaches chat, OBS or real overlays.
+- Also run my recipes runs the recipes that react to the test, simulated. What they send with Send to overlay or WebSocket broadcast reaches the preview only.
+- Send sends your own event: an overlay event for `/cuetra.js` pages (name plus `key: value` lines or JSON), or a WebSocket broadcast, which a Streamer.bot-style page gets as `General.Custom`. %variables% are filled from your globals, and `%user%` is the test user.
+- Live passes your real show events to the preview too.
+- The console shows what the page logs, script errors with the file and line, pages that failed to load, and every message the preview and the page send each other. DevTools opens Chromium's own tools.
+
+Pages written for Streamer.bot work as they are: any WebSocket the page opens is answered by the preview, which acts like Streamer.bot (Hello, GetEvents, Subscribe, GetActions, DoAction runs a recipe simulated, GetGlobals). A request it does not answer shows as a warning in the console. `/cuetra.js` pages get their events from the preview instead of from Cuetra's live list.
 
 ## Getting events
 

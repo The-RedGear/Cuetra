@@ -25,8 +25,12 @@ public sealed class CurrenciesViewModel : PageViewModel, IRowMenus, IPageMenu
 
     readonly IShellServices _menuUi;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public CurrenciesViewModel(AppSession s, IShellServices ui)
     {
+        Starters = new StarterPanel(s.Host, Core.Hosting.StarterRecipes.Points, s.Starters);
         _menuUi = ui;
         _s = s;
         Add = new RelayCommand(AddCurrency);

@@ -36,5 +36,11 @@
          numbers, syntax colors, undo, find and smooth handling of long scripts in WPF. Writing our own
          would take weeks and be worse. Used only in this project; Core and Presentation stay free of it. -->
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <!-- WebView2 (Microsoft, BSD style license): the live preview on Overlays > Workspace. OBS browser
+         sources are Chromium, and so is WebView2 (it uses the Edge runtime that ships with Windows 11),
+         so a page behaves in the preview as it will in OBS. It also gives the DevTools protocol, which
+         is how the workspace console gets the page's console output and script errors with file and
+         line. WPF has no browser of its own that can do either. Used only in this project. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
 </Project>

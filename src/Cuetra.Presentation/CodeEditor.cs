@@ -389,7 +389,7 @@ public sealed class CodeEditorDialog : DialogViewModel
     /// <summary>The step as the editor has it now, or null with Error set.</summary>
     Step? Build()
     {
-        var step = new Step { Kind = _original.Kind, Weight = _original.Weight, Enabled = Enabled };
+        var step = new Step { Kind = _original.Kind, Weight = _original.Weight, Enabled = Enabled, Node = _original.Node };
         foreach (var (k, v) in _original.Args) step.Args[k] = v;
         step.Args["code"] = _code;
         step.Args["timeout"] = _timeout.Trim();

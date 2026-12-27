@@ -9,38 +9,6 @@ public interface ISecretField
     string Secret { set; }
 }
 
-/// <summary>Paste a Claude or OpenAI API key: saved to SecretStore on Save, never shown again.</summary>
-public sealed class AiKeyDialog(AiReplies replies, string service) : DialogViewModel, ISecretField
-{
-    bool IsOpenAi => service == AiService.ChatGpt;
-    public override string Title => IsOpenAi ? "OpenAI API key" : "Claude API key";
-    public string Label => Title;
-    public string Secret { private get; set; } = "";
-    public string Hint => replies.HasKeyFor(service)
-        ? "A key is saved, encrypted on this PC. Paste a new one to replace it."
-        : IsOpenAi
-            ? "Make one at platform.openai.com under API keys. Answers are billed to that account, not to a ChatGPT Plus plan."
-            : "Make one at console.anthropic.com under API keys. Replies are billed to that account.";
-
-    protected override bool TryAccept()
-    {
-        var key = Secret.Trim();
-        if (key.Length == 0) { Error = "Paste the key first."; return false; }
-        if (IsOpenAi)
-        {
-            if (key.StartsWith("sk-ant-", StringComparison.Ordinal)) { Error = "That is a Claude key. Paste it under Claude instead."; return false; }
-            if (!key.StartsWith("sk-", StringComparison.Ordinal)) { Error = "That does not look like an OpenAI API key. They start with sk-."; return false; }
-            replies.SetOpenAiKey(key);
-        }
-        else
-        {
-            if (!key.StartsWith("sk-ant-", StringComparison.Ordinal)) { Error = "That does not look like a Claude API key. They start with sk-ant-."; return false; }
-            replies.SetKey(key);
-        }
-        return true;
-    }
-}
-
 /// <summary>One variable the personality window offers to insert.</summary>
 public sealed record VariableChip(string Name, string Help)
 {
@@ -132,7 +100,7 @@ public sealed class PersonalityDialog : DialogViewModel
     public bool CanTry => _replies.HasKeyFor(_replies.Settings.Service);
     public string TryHint => CanTry
         ? $"Asks {Service} once with %user% as Tester. It uses a few tokens from your {Service} account."
-        : $"Add a {Service} API key on the AI assistants page to try it.";
+        : $"Add a {Service} API key on Connections > AI services to try it.";
 
     /// <summary>The personality with sample values, the way Try it sends it.</summary>
     internal string Sample() => _text

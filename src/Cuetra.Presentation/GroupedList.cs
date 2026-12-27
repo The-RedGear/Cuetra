@@ -343,10 +343,8 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         list.Add(MenuEntry.Do("New folder here...", () => NewFolder(header.Key), Glyphs.Folder));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Rename...", () => RenameGroup(header.Key), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
-        list.Add(RecipesViewModel.ColorMenu(header.Color, c => Try(() => { _store.Ensure(header.Key).Color = c; _store.Save(); }),
-            () => Look($"Icon and color: {header.Key}", header.Key, _store.Find(header.Key)?.Icon, header.Color, Glyphs.Category, (i, c) => { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); })));
-        list.Add(MenuEntry.Do("Icon and color...", () => Look($"Icon and color: {header.Key}", header.Key, _store.Find(header.Key)?.Icon, header.Color, Glyphs.Category,
-            (i, c) => { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); }), Glyphs.Color));
+        list.Add(MenuEntry.Look(header.Image, header.Color, () => Look($"Icon and color: {header.Key}", header.Key, _store.Find(header.Key)?.Icon, header.Color, Glyphs.Category,
+            (i, c) => { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); })));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));
         return list;
@@ -358,9 +356,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         if (AddHere is not null) list.AddRange(AddHere(folder.Group, folder.Name));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Rename...", () => RenameFolder(folder), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
-        list.Add(RecipesViewModel.ColorMenu(folder.Color, c => Try(() => { _store.EnsureFolder(folder.Group, folder.Name).Color = c; _store.Save(); }),
-            () => FolderLook(folder)));
-        list.Add(MenuEntry.Do("Icon and color...", () => FolderLook(folder), Glyphs.Color));
+        list.Add(MenuEntry.Look(folder.Image, folder.Color, () => FolderLook(folder)));
         list.Add(MenuEntry.Sub("Move to category", Glyphs.Category, Groups.Select(g => MenuEntry.Check(g, Same(g, folder.Group), () => MoveFolderTo(folder, g))).ToArray()));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Delete folder", () => DeleteFolder(folder), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));

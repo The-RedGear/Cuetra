@@ -156,7 +156,7 @@ public sealed class VoiceStore
         if (v.Speed is < -10 or > 10) return "Speed goes from -10 to 10.";
         if (v.Pitch is < -10 or > 10) return "Pitch goes from -10 to 10.";
         if (v.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
-        if (!Colors.IsMatch(v.Color ?? "")) return "The color must look like #3FA36B.";
+        if (!string.IsNullOrEmpty(v.Color) && !Colors.IsMatch(v.Color)) return "The color must look like #3FA36B, or be empty for no color.";
         lock (_gate)
         {
             if (_file.Voices.FirstOrDefault(o => o.Id != v.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)

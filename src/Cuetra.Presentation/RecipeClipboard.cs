@@ -113,7 +113,7 @@ public sealed partial class RecipesViewModel : IEditKeys
             case "trigger":
                 var target = at as RecipeRow ?? Selected ?? throw new InvalidOperationException($"Pick the recipe to paste the {clip.Kind} into first.");
                 var into = target.Recipe;
-                if (clip.Kind == "step") into.Steps.AddRange(clip.As<Step>()); else into.Triggers.AddRange(clip.As<Trigger>());
+                if (clip.Kind == "step") into.Steps.AddRange(Placed(clip.As<Step>())); else into.Triggers.AddRange(Placed(clip.As<Trigger>()));
                 _s.Host.Store.Save(into);
                 ReloadAll();
                 return $"Pasted {Clip.Count(clip.Items.Count, clip.Kind, clip.Kind + "s")} into {into.Name}.";
@@ -233,6 +233,19 @@ public sealed partial class RecipesViewModel : IEditKeys
 
     void ReloadAll() => _s.Host.ReloadRecipes();
 
+    /// <summary>Pasted steps and triggers find their own place in the node view.</summary>
+    static List<Step> Placed(List<Step> steps)
+    {
+        Walk(steps, s => s.Node = null);
+        return steps;
+    }
+
+    static List<Trigger> Placed(List<Trigger> triggers)
+    {
+        foreach (var t in triggers) t.Node = null;
+        return triggers;
+    }
+
     // ------------------------------------------------------------------ triggers
 
     EditList TriggerEdits() => new("trigger", "triggers")
@@ -244,7 +257,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         PasteAt = (clip, at) =>
         {
             if (Selected is not { } row) throw new InvalidOperationException("Pick a recipe first, then paste its triggers.");
-            var pasted = clip.As<Trigger>();
+            var pasted = Placed(clip.As<Trigger>());
             Change(row, r =>
             {
                 var i = at is TriggerItem t ? r.Triggers.IndexOf(t.Trigger) : -1;
@@ -273,7 +286,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         PasteAt = (clip, at) =>
         {
             if (Selected is not { } row) throw new InvalidOperationException("Pick a recipe first, then paste its steps.");
-            var pasted = clip.As<Step>();
+            var pasted = Placed(clip.As<Step>());
             ChangeSelected(r =>
             {
                 var (list, index) = at switch

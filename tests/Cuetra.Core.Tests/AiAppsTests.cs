@@ -21,7 +21,9 @@ public class AiAppsTests : IDisposable
     string AppData => Path.Combine(_pc, "roaming");
     string Local => Path.Combine(_pc, "local");
 
-    AiApps Apps() => new(new AiAppPlaces(Home, AppData, Local, name => name == "claude" ? _claudeExe : null), (file, args, ct) =>
+    string? _npx;
+
+    AiApps Apps() => new(new AiAppPlaces(Home, AppData, Local, name => name == "claude" ? _claudeExe : name == "npx" ? _npx : null), (file, args, ct) =>
     {
         Assert.Equal(_claudeExe, file);
         _claudeCalls.Add(args);
@@ -43,6 +45,7 @@ public class AiAppsTests : IDisposable
         _claudeExe = Path.Combine(_pc, "bin", "claude.exe");
         Directory.CreateDirectory(Path.Combine(Home, ".cursor"));
         Directory.CreateDirectory(Path.Combine(AppData, "Code", "User"));
+        Directory.CreateDirectory(Path.Combine(AppData, "Claude"));
         Assert.All(Enum.GetValues<AiAppKind>(), a => Assert.True(apps.IsInstalled(a)));
 
         // Claude Code installed by its own installer, not on PATH
@@ -101,7 +104,7 @@ public class AiAppsTests : IDisposable
         Assert.False(apps.IsConnected(AiAppKind.VsCode, Url, Key));
 
         ex = await Assert.ThrowsAsync<AiAppException>(() => apps.ConnectAsync(AiAppKind.Cursor, Url, ""));
-        Assert.Equal("Turn AI assistants on first, so there is a key to connect with.", ex.Message);
+        Assert.Equal("Turn AI apps on first, so there is a key to connect with.", ex.Message);
     }
 
     [Fact]
@@ -120,7 +123,7 @@ public class AiAppsTests : IDisposable
         var ex = await Assert.ThrowsAsync<AiAppException>(() => apps.ConnectAsync(AiAppKind.ClaudeCode, Url, Key));
         Assert.DoesNotContain(Key, ex.Message);
         Assert.Contains("(key)", ex.Message);
-        Assert.EndsWith("Use Copy setup for Claude Code instead.", ex.Message);
+        Assert.EndsWith("Use Copy setup under Other app instead.", ex.Message);
 
         // Claude Code's own file says whether Cuetra is there with this key
         File.WriteAllText(apps.ConfigFile(AiAppKind.ClaudeCode), new JsonObject
@@ -131,7 +134,45 @@ public class AiAppsTests : IDisposable
     }
 
     [Fact]
-    public async Task The_AI_page_lists_the_apps_it_found_and_Connect_sets_them_up()
+    public async Task Claude_Desktop_gets_Cuetra_through_mcp_remote_with_the_key_kept_out_of_the_command_line()
+    {
+        var apps = Apps();
+        await Assert.ThrowsAsync<AiAppException>(() => apps.ConnectAsync(AiAppKind.ClaudeDesktop, Url, Key));   // no Node.js: says to install it
+        Assert.False(File.Exists(apps.ConfigFile(AiAppKind.ClaudeDesktop)));
+
+        _npx = Path.Combine(_pc, "node", "npx.cmd");
+        var file = apps.ConfigFile(AiAppKind.ClaudeDesktop);
+        Assert.Equal(Path.Combine(AppData, "Claude", "claude_desktop_config.json"), file);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, """{"globalShortcut":"Ctrl+Space","mcpServers":{"other":{"command":"x"}}}""");
+        await apps.ConnectAsync(AiAppKind.ClaudeDesktop, Url, Key);
+        var root = JsonNode.Parse(File.ReadAllText(file))!;
+        Assert.Equal("Ctrl+Space", root["globalShortcut"]!.GetValue<string>());          // everything else stays
+        Assert.NotNull(root["mcpServers"]!["other"]);
+        var entry = root["mcpServers"]!["cuetra"]!;
+        Assert.Equal("npx", entry["command"]!.GetValue<string>());
+        Assert.Equal(new[] { "-y", "mcp-remote", Url, "--allow-http", "--header", "Authorization:${CUETRA_AUTH}" }, entry["args"]!.AsArray().Select(a => a!.GetValue<string>()));
+        Assert.Equal("Bearer " + Key, entry["env"]!["CUETRA_AUTH"]!.GetValue<string>());
+        Assert.True(apps.IsConnected(AiAppKind.ClaudeDesktop, Url, Key));
+        Assert.False(apps.IsConnected(AiAppKind.ClaudeDesktop, Url, "another-key"));
+
+        // Claude Desktop from the Microsoft Store keeps its file in its package folder
+        var store = Path.Combine(Local, "Packages", "Claude_pzs8sxrjxfjjc");
+        Directory.CreateDirectory(store);
+        Assert.Equal(Path.Combine(store, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"), apps.ConfigFile(AiAppKind.ClaudeDesktop));
+    }
+
+    [Theory]
+    [InlineData("claude-code", AiAppKind.ClaudeCode)]
+    [InlineData("claude-ai", AiAppKind.ClaudeDesktop)]
+    [InlineData("cursor-vscode", AiAppKind.Cursor)]
+    [InlineData("Visual Studio Code", AiAppKind.VsCode)]
+    [InlineData("codex-cli", null)]
+    [InlineData("", null)]
+    public void The_app_is_known_by_the_name_it_connects_with(string name, AiAppKind? app) => Assert.Equal(app, AiApps.FromClient(name));
+
+    [Fact]
+    public async Task One_press_of_Connect_turns_AI_apps_on_sets_the_app_up_and_it_shows_Connected_when_it_says_hello()
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
@@ -139,30 +180,57 @@ public class AiAppsTests : IDisposable
         await using var page = new AiAssistantsPage(host, Apps());
         page.AttachUi(new PresentationTests.FakeShell());
 
-        var row = Assert.Single(page.Apps);
-        Assert.Equal("Cursor", row.Label);
-        Assert.False(page.NoAppsFound);
-        Assert.Equal("Found. Turn AI assistants on to connect", row.Status);
-        Assert.False(row.Connect.CanExecute(null));
+        Assert.Equal(Enum.GetValues<AiAppKind>(), page.Apps.Select(a => a.App));             // every app is listed, found or not
+        var vscode = page.Apps.Single(a => a.App == AiAppKind.VsCode);
+        Assert.Equal("Not found on this PC", vscode.Status);
+        Assert.False(vscode.Connect.CanExecute(null));
+        var row = page.Apps.Single(a => a.App == AiAppKind.Cursor);
+        Assert.Equal("Found on this PC", row.Status);
+        Assert.True(row.ShowConnect);
+        Assert.False(page.IsOn);
 
         int port;
         using (var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0)) { probe.Start(); port = ((IPEndPoint)probe.LocalEndpoint).Port; }
         page.Port = port.ToString();
-        page.Enabled = true;
+        await row.Connect.ExecuteAsync();                                                    // nothing else to turn on first
         Assert.True(page.IsOn);
-        Assert.Equal("Found on this PC", row.Status);
-        Assert.True(row.Connect.CanExecute(null));
-
-        await row.Connect.ExecuteAsync();
-        Assert.True(row.IsConnected);
-        Assert.Equal("Connected", row.Status);
-        Assert.Equal("Cursor has Cuetra now. If Cursor is open, restart it so it loads Cuetra.", page.Note);
-        Assert.True(Make.HasActivity(host.Activity, "Connected Cursor to Cuetra's AI assistant server."));
+        Assert.True(row.IsSetUp);
+        Assert.False(row.IsConnected);
+        Assert.Equal("Set up. Restart Cursor if it is open.", row.Status);
+        Assert.True(Make.HasActivity(host.Activity, "Connected Cursor to Cuetra. Restart Cursor if it is open."));
         var key = host.Secrets.Load(Core.Ai.AiSettings.KeyName)!;
         Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains(key));
 
-        page.NewKey.Execute(null);
+        // Cursor starts and says hello over MCP: the row turns Connected.
+        using var http = new HttpClient();
+        async Task Hello(string name)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, page.Url)
+            {
+                Content = new StringContent(new JsonObject
+                {
+                    ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "initialize",
+                    ["params"] = new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = name, ["version"] = "1" } },
+                }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Add("Authorization", "Bearer " + key);
+            req.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            using var res = await http.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        }
+        await Hello("cursor-vscode");
+        Assert.True(row.IsConnected);
+        Assert.StartsWith("Connected at ", row.Status);
+        Assert.True(Make.HasActivity(host.Activity, "Cursor is connected to Cuetra."));
+
+        await Hello("codex-cli");                                                            // an app Cuetra has no row for
+        Assert.True(page.HasOtherHeard);
+        Assert.StartsWith("Connected: codex-cli at ", page.OtherHeard);
+
+        page.NewKey.Execute(null);                                                           // Disconnect every app
+        Assert.False(row.IsSetUp);
         Assert.False(row.IsConnected);
-        Assert.Equal("New key made. Press Connect again for your apps, or copy the setup again.", page.Note);
+        Assert.True(row.ShowConnect);
+        Assert.Equal("Every app is disconnected. Press Connect for the ones you still use.", page.Note);
     }
 }
