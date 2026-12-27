@@ -131,6 +131,13 @@ public sealed class WatchTimeService : IDisposable
     /// <summary>Why a platform's viewer list is not coming in (like a sign-in without the permission), or null.</summary>
     public string? ListProblem(string platform) { lock (_gate) return _listProblem.GetValueOrDefault(platform); }
 
+    /// <summary>Who is in chat right now: each platform's viewer list from the last 15 minutes. Empty when none was read.</summary>
+    public IReadOnlyList<(string Platform, string Login, string Name)> PresentList()
+    {
+        var since = _time.GetUtcNow() - TimeSpan.FromMinutes(15);
+        lock (_gate) return _lists.Values.Where(l => l.At >= since).SelectMany(l => l.Who).Select(p => (p.Platform, p.Login, p.Name)).ToList();
+    }
+
     /// <summary>Every viewer with watch time, most first.</summary>
     public IReadOnlyList<WatchViewer> All()
     {

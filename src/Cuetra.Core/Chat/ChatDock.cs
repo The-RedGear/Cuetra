@@ -48,6 +48,9 @@ public sealed class ChatDock : IDisposable
         host.Chat.ConnectionChanged += _ => Push(new { t = "state" });
         host.Runtime.RecipesLoaded += () => Push(new { t = "state" });
         host.Look.Changed += OnLook;
+        host.Speech.Changed += OnSpeech;
+        host.Chat.SimulatedRemoved += OnSimulatedRemoved;
+        host.FakeChat.Changed += OnFakeChat;
         _events = host.Bus.Subscribe("chat-dock", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         _overlay.Dock = HandleAsync;
         // So "Open in OBS now" turns off by itself when OBS closes the dock.
@@ -253,7 +256,11 @@ public sealed class ChatDock : IDisposable
                 ownNameColors = s.OwnNameColors, alternateRows = s.AlternateRows, removeDeleted = s.RemoveDeleted, animateEmotes = s.AnimateEmotes,
                 nativeEmotes = s.NativeEmotes, sevenTv = s.SevenTv, bttv = s.Bttv, ffz = s.Ffz, sendAsBot = s.SendAsBot, enterSendsToAll = s.EnterSendsToAll,
                 hideBots = s.HideBots, hideCommands = s.HideCommands,
+                showPlayer = s.ShowPlayer, inputMotion = ChatInputMotion.NormalStyle(s.InputMotion), inputMotionSpeed = ChatInputMotion.NormalSpeed(s.InputMotionSpeed),
+                inputTiming = ChatInputMotion.For(s.InputMotionSpeed) is var t ? new { focusMs = t.FocusMs, typeMs = t.TypeMs, sendMs = t.SendMs } : null,
             },
+            player = Player(),
+            fakeChat = _host.FakeChat.Running,
             allow = new { moderation = s.DockModeration, quick = s.DockQuickActions },
             targets,
             quick = new { message = Slots(QuickActions.Message), global = Slots(QuickActions.Global), viewer = Slots(QuickActions.Viewer), @event = Slots(QuickActions.Event) },
@@ -262,6 +269,83 @@ public sealed class ChatDock : IDisposable
                 .Concat(_host.Icons.All.Select(c => new { id = c.Id, glyph = "" })).ToList(),
             lines,
         };
+    }
+
+    /// <summary>What the dock's player buttons show: the same as the Chat window's player.</summary>
+    public object Player()
+    {
+        var q = _host.Speech;
+        var m = q.Current;
+        var voice = q.CurrentPart?.Voice ?? m?.Parts.FirstOrDefault()?.Voice;
+        var waiting = q.Waiting;
+        return new
+        {
+            speaking = m is not null,
+            paused = q.IsPaused,
+            who = m is null ? "" : string.Join(" \u00b7 ", new[] { voice?.Name, m.Who }.Where(w => !string.IsNullOrEmpty(w))),
+            text = m is null ? "" : q.CurrentPart?.Text ?? m.Text,
+            waiting,
+            canBack = LastPlayed() is not null,
+            canSkip = m is not null,
+            canStop = m is not null || waiting > 0 || q.IsPaused,
+            queue = q.Queued.Take(30).Select(x => new { id = x.Id, who = QueuedWho(x), text = Voice.SpeechQueue.Readable(x.Text) }).ToList(),
+        };
+    }
+
+    /// <summary>The voice and the viewer of a queued message, for the queue list.</summary>
+    public static string QueuedWho(Voice.SpeechMessage m) =>
+        string.Join(" \u00b7 ", new[] { m.Parts.FirstOrDefault()?.Voice.Name, m.Who }.Where(w => !string.IsNullOrEmpty(w)));
+
+    Voice.SpeechMessage? LastPlayed() => _host.Speech.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
+
+    void OnSpeech() => Push(new { t = "player", player = Player() });
+
+    void OnFakeChat() => Push(new { t = "state" });
+
+    /// <summary>Simulate chat went off: the dock drops every simulated line too.</summary>
+    void OnSimulatedRemoved(IReadOnlyCollection<string> ids)
+    {
+        var gone = ids.ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            for (var n = _lines.First; n is not null;)
+            {
+                var next = n.Next;
+                if (gone.Contains(n.Value.Id) || n.Value.Simulated) _lines.Remove(n);
+                n = next;
+            }
+            foreach (var id in gone) { _messages.Remove(id); _cards.Remove(id); }
+        }
+        Push(new { t = "gone", ids, remove = true });
+    }
+
+    object FakeChat(bool on)
+    {
+        _host.FakeChat.Set(on);
+        return Done(on ? "Simulate chat is on. Fake lines show here, in the Chat window and on the chat browser source." : "Simulate chat is off. Only real chat shows.");
+    }
+
+    /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip, stop, and remove one queued message.</summary>
+    object PlayerAction(string action, string id = "")
+    {
+        if (!_host.Look.Settings.ShowPlayer) return Failed("Player buttons are turned off in Cuetra (Chat settings, Message box).");
+        var q = _host.Speech;
+        switch (action)
+        {
+            case "pause": if (q.IsPaused) q.Resume(); else q.Pause(); break;
+            case "skip": q.Skip(); break;
+            case "stop": q.StopAll(); break;
+            case "remove":
+                if (q.Queued.All(x => x.Id != id)) return Failed("That message already played or was taken out.");
+                q.Remove(id);
+                break;
+            case "back":
+                if (LastPlayed() is not { } m) return Failed("Nothing has played yet to play again.");
+                try { q.Replay(m.Id); } catch (InvalidOperationException ex) { return Failed(ex.Message); }
+                break;
+            default: return Failed($"{action} is not a player button.");
+        }
+        return Done();
     }
 
     /// <summary>A built-in icon as its glyph, an imported one as its shapes, for the page to draw without trusting any markup.</summary>
@@ -307,6 +391,7 @@ public sealed class ChatDock : IDisposable
                 ("GET", "/dock/state") => Ok(State()),
                 ("GET", "/dock/feed") => Ok(Feed(long.TryParse(Query(req, "after"), out var a) ? a : -1)),
                 ("GET", "/dock/emotes") => Ok(Emotes()),
+                ("GET", "/dock/mentions") => Ok(new { people = ChatMentions.For(_host, Query(req, "q") ?? "").Select(m => new { name = m.Name, login = m.Login, platform = m.Platform, color = m.Color, note = m.Note }).ToList() }),
                 ("POST", "/dock/parts") => Ok(DraftParts(Str(body, "text"), StrList(body, "platforms"))),
                 ("POST", "/dock/send") => Ok(await SendAsync(Str(body, "text"), StrList(body, "platforms"), Bool(body, "all"), Bool(body, "asBot", true)).ConfigureAwait(false)),
                 ("POST", "/dock/quick") => Ok(await QuickAsync(Str(body, "key"), Str(body, "where"), Str(body, "line")).ConfigureAwait(false)),
@@ -314,6 +399,8 @@ public sealed class ChatDock : IDisposable
                 ("POST", "/dock/look") => Ok(ChangeLook(Str(body, "name"), body.TryGetProperty("value", out var v) ? v : default)),
                 ("POST", "/dock/quick-edit") => Ok(EditQuick(body)),
                 ("POST", "/dock/emote-used") => Ok(UsedEmote(Str(body, "code"))),
+                ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"), Str(body, "id"))),
+                ("POST", "/dock/fake-chat") => Ok(FakeChat(Bool(body, "on"))),
                 _ => Problem("404 Not Found", "Not found"),
             };
         }
@@ -382,7 +469,7 @@ public sealed class ChatDock : IDisposable
         var connected = _host.Chat.Connections.Where(c => c.State == ConnectionState.Connected).Select(c => c.Platform).ToList();
         var chosen = all ? connected : connected.Where(p => platforms.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
         var slash = await _host.Slash.RunAsync(text, all ? connected : chosen).ConfigureAwait(false);
-        if (slash.Handled) return slash.Ok ? Done(slash.Message) : Failed(slash.Message);
+        if (slash.Handled) return slash.Ok ? Done(slash.Quiet ? null : slash.Message) : Failed(slash.Message);
         if (text.StartsWith("//")) text = text[1..];
         if (chosen.Count == 0)
             return Failed(connected.Count == 0 ? "Not connected to any chat. Sign in under Connections in Cuetra." : "Pick at least one chat to send to: click its logo in the message box.");
@@ -406,7 +493,7 @@ public sealed class ChatDock : IDisposable
         if (lineId.Length > 0 && message is null && card is null) return Failed("That line is too old for the dock to remember. Use a newer one.");
         var viewer = where == QuickActions.Viewer ? message?.Author : null;
         var r = await QuickActions.RunAsync(_host.Runtime, slot.Action, where == QuickActions.Message ? message : null, viewer, card).ConfigureAwait(false);
-        return r.Success ? Done($"Ran {slot.Label}.") : Failed($"{slot.Label} failed: {r.Error}");
+        return r.Success ? Done() : Failed($"{slot.Label} failed: {r.Error}");   // a success shows in Activity, not as a notice
     }
 
     async Task<object> ModerateAsync(string action, string lineId, int seconds)
@@ -449,6 +536,15 @@ public sealed class ChatDock : IDisposable
             case "enterSendsToAll": s.EnterSendsToAll = B(); break;
             case "hideBots": s.HideBots = B(); break;
             case "hideCommands": s.HideCommands = B(); break;
+            case "showPlayer": s.ShowPlayer = B(); break;
+            case "inputMotion":
+                var im = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                s.InputMotion = ChatInputMotion.Styles.Contains(im) ? im! : throw new FormatException("The animation is off, glow, lift or pulse.");
+                break;
+            case "inputMotionSpeed":
+                var sp = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                s.InputMotionSpeed = ChatInputMotion.Speeds.Contains(sp) ? sp! : throw new FormatException("The animation speed is slow, normal or fast.");
+                break;
             case "textSize":
                 s.TextSize = value.TryGetInt32(out var size) ? Math.Clamp(size, 10, 28) : throw new FormatException("Text size needs a number.");
                 break;
@@ -527,6 +623,9 @@ public sealed class ChatDock : IDisposable
     {
         _events.Dispose();
         _watch.Dispose();
+        _host.Speech.Changed -= OnSpeech;
+        _host.Chat.SimulatedRemoved -= OnSimulatedRemoved;
+        _host.FakeChat.Changed -= OnFakeChat;
         if (_overlay.Dock == HandleAsync) _overlay.Dock = null;
     }
 }

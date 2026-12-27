@@ -593,6 +593,21 @@ public sealed class ChatSettingsViewModel : PageViewModel
     public bool EnterChosen { get => !_x.EnterSendsToAll; set { if (value) Change(x => x.EnterSendsToAll = false); } }
     public bool EnterAll { get => _x.EnterSendsToAll; set { if (value) Change(x => x.EnterSendsToAll = true); } }
 
+    // Message box
+    public bool ShowPlayer { get => _x.ShowPlayer; set => Change(x => x.ShowPlayer = value); }
+    public bool AlwaysOnTop { get => _x.AlwaysOnTop; set => Change(x => x.AlwaysOnTop = value); }
+    public bool MotionOff { get => Motion == ChatInputMotion.Off; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Off); } }
+    public bool MotionGlow { get => Motion == ChatInputMotion.Glow; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Glow); } }
+    public bool MotionLift { get => Motion == ChatInputMotion.Lift; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Lift); } }
+    public bool MotionPulse { get => Motion == ChatInputMotion.Pulse; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Pulse); } }
+    /// <summary>Speed only matters while a style is on.</summary>
+    public bool MotionOn => Motion != ChatInputMotion.Off;
+    public bool SpeedSlow { get => Speed == ChatInputMotion.Slow; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Slow); } }
+    public bool SpeedNormal { get => Speed == ChatInputMotion.Normal; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Normal); } }
+    public bool SpeedFast { get => Speed == ChatInputMotion.Fast; set { if (value) Change(x => x.InputMotionSpeed = ChatInputMotion.Fast); } }
+    string Motion => ChatInputMotion.NormalStyle(_x.InputMotion);
+    string Speed => ChatInputMotion.NormalSpeed(_x.InputMotionSpeed);
+
     string Count(string provider, bool on) =>
         !on ? "off" : _s.Host.Look.LoadedFor is null ? "loads with Twitch chat" : $"{_s.Host.Look.Count(provider)} loaded";
 
@@ -677,6 +692,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
+            nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
         }) Raise(name);
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();

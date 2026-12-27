@@ -186,6 +186,35 @@ public sealed class ChatHub
         get { lock (_gate) return _history.ToArray(); }
     }
 
+    /// <summary>Simulated lines were taken away (Simulate chat turned off): their ids, for the Chat window, the dock and the browser source.</summary>
+    public event Action<IReadOnlyCollection<string>>? SimulatedRemoved;
+
+    /// <summary>
+    /// A simulated line that shows in chat and nowhere else: Simulate chat's fake lines. It is kept in
+    /// memory like any line (never on disk) but does not go to recipes or the services that count chat.
+    /// </summary>
+    public void ShowSimulated(ChatMessage message)
+    {
+        if (!message.Simulated) throw new ArgumentException("Only simulated lines can be shown without going to recipes.", nameof(message));
+        Remember(message);
+    }
+
+    /// <summary>Takes every simulated line out of the history, so only real chat is left. Returns how many went.</summary>
+    public int RemoveSimulated()
+    {
+        List<string> ids;
+        lock (_gate)
+        {
+            ids = _history.Where(e => e.Simulated).Select(e => e.Id).ToList();
+            if (ids.Count == 0) return 0;
+            var keep = _history.Where(e => !e.Simulated).ToList();
+            _history.Clear();
+            foreach (var e in keep) _history.AddLast(e);
+        }
+        try { SimulatedRemoved?.Invoke(ids); } catch { }
+        return ids.Count;
+    }
+
     /// <summary>Wipes the history, on screen and on disk. Nothing is sent to any chat.</summary>
     public void ClearHistory()
     {

@@ -48,8 +48,11 @@ public static class QuickActions
             data["clickedEventSource"] = clicked.Source;
         }
         var who = viewer ?? message?.Author ?? clicked?.Actor;
+        // A button on a simulated line runs as a simulation: nothing reaches real chat, OBS or a platform.
+        var simulated = message?.Simulated == true || clicked?.Simulated == true;
         var ev = new ShowEvent
         {
+            Simulated = simulated,
             Source = Source,
             Type = action.Where,
             Actor = who,
@@ -60,7 +63,7 @@ public static class QuickActions
         var vars = new Dictionary<string, object?>(data, StringComparer.OrdinalIgnoreCase);
         if (message is not null) { vars["message"] = message.Text; vars["msgId"] = message.Id; vars["rawInput"] = message.Text; }
         if (who is not null) { vars["targetUser"] = who.DisplayName; vars["targetUserName"] = who.Login; vars["targetUserId"] = who.UserId; vars["targetPlatform"] = who.Platform; }
-        return runtime.RunAsync(action.RecipeId, vars, ev);
+        return runtime.RunAsync(action.RecipeId, vars, ev, simulated);
     }
 }
 

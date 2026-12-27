@@ -787,6 +787,8 @@ public sealed class SpeechPlayer : ObservableObject
         StopAll = new RelayCommand(() => Queue.StopAll(), () => Active);
         OpenQueue = new RelayCommand(openQueue);
         PopOut = new RelayCommand(() => ui.ShowWindow(Window ??= new SpeechPlayerWindow(this), "Cuetra Voice", 640, 150));
+        ToggleQueueList = new RelayCommand(() => QueueListOpen = !QueueListOpen);
+        RemoveQueued = new RelayCommand(o => { if (o is QueuedSpeech q) Queue.Remove(q.Id); });
         Queue.Changed += () => ui.Post(Update);
         Update();
     }
@@ -826,6 +828,18 @@ public sealed class SpeechPlayer : ObservableObject
     public RelayCommand StopAll { get; }
     public RelayCommand OpenQueue { get; }
     public RelayCommand PopOut { get; }
+    public RelayCommand ToggleQueueList { get; }
+    /// <summary>Takes one waiting message out of the queue (its parameter is a <see cref="QueuedSpeech"/>).</summary>
+    public RelayCommand RemoveQueued { get; }
+
+    /// <summary>What waits to be said, in play order, for the small list by the count.</summary>
+    public ObservableCollection<QueuedSpeech> Queued { get; } = new();
+    public int WaitingCount { get; private set; }
+    public bool HasWaiting => WaitingCount > 0;
+    public string WaitingCountText => WaitingCount > 99 ? "99+" : WaitingCount.ToString(CultureInfo.InvariantCulture);
+    public string WaitingCountTip => WaitingCount == 1 ? "1 waiting to be said" : $"{WaitingCount} waiting to be said";
+    bool _queueListOpen;
+    public bool QueueListOpen { get => _queueListOpen; set => Set(ref _queueListOpen, value && HasWaiting); }
 
     SpeechMessage? LastPlayed() => Queue.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
 
@@ -862,6 +876,15 @@ public sealed class SpeechPlayer : ObservableObject
         Color = voice?.Color ?? "#5A5A63";
         Image = IconImage.Resolve(voice?.Icon ?? "chat", _host.Icons);
         WaitingText = waiting == 0 ? "Nothing waiting" : $"{waiting} waiting";
+        WaitingCount = waiting;
+        var queued = Queue.Queued.Take(30).ToList();
+        if (!Queued.Select(q => q.Id).SequenceEqual(queued.Select(m => m.Id)))
+        {
+            Queued.Clear();
+            foreach (var x in queued)
+                Queued.Add(new QueuedSpeech(x.Id, Core.Chat.ChatDock.QueuedWho(x), SpeechQueue.Readable(x.Text), x.Parts.FirstOrDefault()?.Voice.Color ?? "#5A5A63"));
+        }
+        if (waiting == 0) _queueListOpen = false;
         // The progress bar moves only while something plays.
         if (Speaking && !Paused) _tick ??= _ui.Every(TimeSpan.FromMilliseconds(250), UpdatePosition);
         else { _tick?.Dispose(); _tick = null; }
@@ -870,6 +893,9 @@ public sealed class SpeechPlayer : ObservableObject
         foreach (var c in new[] { Skip, Back, ClearWaiting, StopAll }) c.NotifyCanExecuteChanged();
     }
 }
+
+/// <summary>One message waiting in the speech queue: its voice and viewer, and what it says.</summary>
+public sealed record QueuedSpeech(string Id, string Who, string Text, string Color);
 
 /// <summary>The player in its own small window, opened from its pop-out button.</summary>
 public sealed class SpeechPlayerWindow(SpeechPlayer player) : PageViewModel

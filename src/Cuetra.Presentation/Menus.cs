@@ -77,6 +77,14 @@ public sealed class MenuEntry
     public string Header { get; }
     /// <summary>"#RRGGBB" for color choices: drawn as a dot instead of an icon.</summary>
     public string? Swatch { get; private init; }
+
+    /// <summary>A quick action line: its own icon (built-in or imported) in its color, as on its button.</summary>
+    public static MenuEntry Quick(string header, Action action, IconImage icon, string? color) =>
+        new(header, new RelayCommand(action), icon.Glyph) { Image = icon, ImageColor = color };
+
+    /// <summary>The line's picture when it is an icon rather than a glyph, for imported icons.</summary>
+    public IconImage? Image { get; private init; }
+    public string? ImageColor { get; private init; }
     public ICommand? Command { get; }
     public string? Glyph { get; }
 
