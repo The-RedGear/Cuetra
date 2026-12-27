@@ -12,7 +12,7 @@ namespace Cuetra.Twitch;
 /// becomes a StepException in words a streamer can act on: a missing permission, a name Twitch does
 /// not know, or Twitch's own reason.
 /// </summary>
-public sealed class TwitchApi : ITwitchRewards
+public sealed partial class TwitchApi : ITwitchRewards
 {
     readonly HttpClient _http;
     readonly string _helix;
@@ -45,6 +45,18 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.vip"] = "channel:manage:vips",
         ["twitch.mod"] = "channel:manage:moderators",
         ["twitch.suspicious"] = "moderator:manage:suspicious_users",
+        ["twitch.guest-settings-get"] = "channel:manage:guest_star",
+        ["twitch.guest-settings"] = "channel:manage:guest_star",
+        ["twitch.guest-session-get"] = "channel:manage:guest_star",
+        ["twitch.guest-session-create"] = "channel:manage:guest_star",
+        ["twitch.guest-session-end"] = "channel:manage:guest_star",
+        ["twitch.guest-invites"] = "channel:manage:guest_star",
+        ["twitch.guest-invite"] = "channel:manage:guest_star",
+        ["twitch.guest-invite-delete"] = "channel:manage:guest_star",
+        ["twitch.guest-slot"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-move"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-delete"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-settings"] = "channel:manage:guest_star",
         ["twitch.shoutout"] = "moderator:manage:shoutouts",
         ["twitch.raid"] = "channel:manage:raids",
         ["twitch.raid-cancel"] = "channel:manage:raids",
@@ -91,6 +103,8 @@ public sealed class TwitchApi : ITwitchRewards
             throw new StepException($"Cuetra does not have Twitch's permission for this step yet ({scope}). It was added after you signed in. Sign out and sign in again on Connections > Twitch.");
         var id = Uri.EscapeDataString(me.UserId);
         var mod = $"broadcaster_id={id}&moderator_id={id}";
+        if (kind.StartsWith("twitch.guest-", StringComparison.Ordinal))
+            return await GuestStarAsync(kind, a, id, mod, ct).ConfigureAwait(false);
         switch (kind)
         {
             case "twitch.title":

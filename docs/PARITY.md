@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 238 | 5 | 191 |
+| Sub-actions (steps) | 434 | 249 | 6 | 179 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -114,7 +114,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
 | | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
-### Twitch (102): Yes 77, Part 3, No 22
+### Twitch (102): Yes 88, Part 4, No 10
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -176,13 +176,14 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Sub Counter | Get Count, Set Count | `twitch.sub-counter-get`, `twitch.sub-counter-set`, with the Sub Counter Rollover trigger live |
 | Subscribers | Get Latest Subscriber | `twitch.latest-subscriber`: the last one Cuetra saw itself |
 | User | Add Present User | `twitch.present-viewer`, by place in the chat list |
+| Guest Star | Get Settings, Update Settings, Get Session, Create Session, End Session, Get Invites, Send Invite, Delete Invite, Assign Slot, Update Slot, Delete Slot (11) | `twitch.guest-settings-get`, `twitch.guest-settings`, `twitch.guest-session-get`, `twitch.guest-session-create`, `twitch.guest-session-end`, `twitch.guest-invites`, `twitch.guest-invite`, `twitch.guest-invite-delete`, `twitch.guest-slot`, `twitch.guest-slot-move`, `twitch.guest-slot-delete`. Needs a fresh Twitch sign-in. Tests in `TwitchGuestStarTests` |
+| | Update Slot Settings (Part) | `twitch.guest-slot-settings`: audio, video and live. Twitch's public slot settings do not change volume. Get session shows the volume Twitch reports |
 
-Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring over Get Pinned Chat Message, Unpin Chat Message, sub counter Get Count and Get Latest Subscriber. The other Twitch sub-actions still become note steps; mapping them is next.
+Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring over Get Pinned Chat Message, Unpin Chat Message, sub counter Get Count and Get Latest Subscriber. The other Twitch sub-actions still become note steps; mapping them is next. Guest Star imports stay notes too, because the export does not show their settings.
 
 **No:**
 
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
-- **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
 - **Rewards (2):** Configure Rewards, Update (the Rewards page edits every setting by hand; steps change one setting at a time)
 
 ### OBS Studio (29): Yes 29

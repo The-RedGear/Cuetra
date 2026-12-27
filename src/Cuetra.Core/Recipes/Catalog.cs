@@ -301,6 +301,18 @@ public static class Catalog
         ("twitch.vip", "Twitch", "Moderation"),
         ("twitch.mod", "Twitch", "Moderation"),
         ("twitch.suspicious", "Twitch", "Moderation"),
+        ("twitch.guest-settings-get", "Twitch", "Guest Star"),
+        ("twitch.guest-settings", "Twitch", "Guest Star"),
+        ("twitch.guest-session-get", "Twitch", "Guest Star"),
+        ("twitch.guest-session-create", "Twitch", "Guest Star"),
+        ("twitch.guest-session-end", "Twitch", "Guest Star"),
+        ("twitch.guest-invites", "Twitch", "Guest Star"),
+        ("twitch.guest-invite", "Twitch", "Guest Star"),
+        ("twitch.guest-invite-delete", "Twitch", "Guest Star"),
+        ("twitch.guest-slot", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-move", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-delete", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-settings", "Twitch", "Guest Star"),
         ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
         ("twitch.raid", "Twitch", "Raids and shoutouts"),
         ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),
@@ -942,6 +954,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchGuestStarSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.YouTubeSteps.Definitions)

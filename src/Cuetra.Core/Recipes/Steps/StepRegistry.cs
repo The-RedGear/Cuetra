@@ -30,6 +30,7 @@ public sealed class StepRegistry
         foreach (var info in SpeechStep.Definitions) r.Register(new SpeechStep(info, speech, voices, paths));
         foreach (var h in UtilitySteps.All) r.Register(h);
         foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
+        foreach (var info in TwitchGuestStarSteps.Definitions) r.Register(new TwitchStep(info, twitch));
         foreach (var info in SubCounterStep.Definitions) r.Register(new SubCounterStep(info, subCounter));
         foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));
         foreach (var info in YouTubeSteps.Definitions) r.Register(new TwitchStep(info, youtube));

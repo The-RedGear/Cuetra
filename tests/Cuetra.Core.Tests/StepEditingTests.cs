@@ -92,9 +92,10 @@ public class StepEditingTests
             // Areas in a set order; the small ones open straight onto steps, the big ones onto groups.
             Assert.Equal(new[] { "Chat", "AI", "Flow", "On and off", "Variables", "Viewers", "Text and math", "Points and timers", "Giveaways and lists", "Twitch", "Streaming apps", "Voice", "Sound", "Overlays", "Files and web", "This PC", "Code" },
                 add.Where(m => m.Children is not null).Select(m => m.Header).ToArray());
-            Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Raids and shoutouts", "Ads", "Polls and predictions", "Look up" },
+            Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Guest Star", "Raids and shoutouts", "Ads", "Polls and predictions", "Look up" },
                 add.Find("Twitch")!.Children!.Select(m => m.Header).ToArray());
             Assert.NotNull(add.Find("Twitch", "Moderation", "Timeout viewer"));
+            Assert.NotNull(add.Find("Twitch", "Guest Star", "Start Guest Star session"));
             Assert.NotNull(add.Find("Streaming apps", "OBS Studio", "Switch scene"));
             Assert.NotNull(add.Find("Flow", "Wait"));
             Assert.Null(add.Find("Recent"));

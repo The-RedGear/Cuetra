@@ -389,6 +389,17 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.sub-counter-set` | `count` (0 or more), optional `rollover`: at that many subs the counter goes back to 0 and the Sub Counter Rollover trigger fires (0: never; empty: keeps what it was). Simulated runs change nothing | `%setResult%` and the same three |
 | `twitch.present-viewer` | `index`: a place in Twitch's list of who is in chat, counted from 0 (default 0) | `%presentUser%` (false when nobody is at that place), `%presentUserName%`, `%presentUserId%`, `%presentUserType%`, `%presentUsersCount%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+| `twitch.guest-settings-get` | none. Needs a permission added on 27 December 2026: sign out and sign in again once | `%guestSlotsAllowed%`, `%guestLayout%`, `%guestModsCanSendLive%`, `%guestBrowserAudio%` |
+| `twitch.guest-settings` | optional `slots` (1 to 6), `layout`: `keep`, `tiled` or `screenshare`; `modsLive` and `browserAudio`: `keep`, `on` or `off`; `newLinks`: `no` or `yes` (yes makes new browser source links and stops the old ones) | |
+| `twitch.guest-session-get` | optional `session` (empty is the session open now) | `%guestSession%`, `%guestSessionId%`, `%guestCount%`, `%guestSlots%`, and `%guestSlot0%`, `%guestUser0%`, `%guestUserName0%`, `%guestUserId0%`, `%guestLive0%`, `%guestVolume0%` for each guest |
+| `twitch.guest-session-create` | none. Be in the Guest Star window on Twitch, or Twitch ends the call | `%guestSessionId%` |
+| `twitch.guest-session-end` | optional `session` | `%guestSession%`, `%guestSessionId%` |
+| `twitch.guest-invites` | optional `session` | `%guestInviteCount%`, `%guestInvites%`, `%guestInvite0%`, `%guestInviteName0%`, `%guestInviteId0%` |
+| `twitch.guest-invite`, `twitch.guest-invite-delete` | `user`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot` | `user`, `slot` (1 to 6), optional `session` | `%targetUser%`, `%guestSlot%`, `%guestSessionId%` |
+| `twitch.guest-slot-move` | `from`, `to` (1 to 6), optional `session` | `%guestSessionId%` |
+| `twitch.guest-slot-delete` | `user`, `slot`, `reinvite`: `no` or `yes`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot-settings` | `slot`, `audio`, `video`, `live`: `keep`, `on` or `off`. Twitch's public settings do not change volume | `%guestSlot%`, `%guestSessionId%` |
 
 ### YouTube
 
