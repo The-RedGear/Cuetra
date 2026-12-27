@@ -11,6 +11,8 @@ public sealed class YouTubeApiException(HttpStatusCode status, string reason, st
     public HttpStatusCode Status { get; } = status;
     public string Reason { get; } = reason;
     public bool QuotaUsedUp => Reason is "quotaExceeded" or "dailyLimitExceeded" or "rateLimitExceeded";
+    /// <summary>YouTube understood the call but the chat is not in the right state for it, like a poll that is already open or closed.</summary>
+    public bool WrongState => Reason is "failedPrecondition" or "preconditionCheckFailed" or "MODIFICATION_NOT_ALLOWED" or "FAILED_PRECONDITION";
     public bool ChatGone => Reason is "liveChatEnded" or "liveChatNotFound" or "liveChatDisabled" || Status == HttpStatusCode.NotFound;
 }
 
@@ -134,18 +136,31 @@ public sealed class YouTubeApi
                 pollDetails = new { metadata = new { questionText = question, options = options.Select(o => new { optionText = o }).ToArray() } },
             },
         });
-        using var doc = await SendAsync(HttpMethod.Post, "/liveChat/messages?part=snippet", body, ct).ConfigureAwait(false);
-        return doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "";
+        try
+        {
+            using var doc = await SendAsync(HttpMethod.Post, "/liveChat/messages?part=snippet", body, ct).ConfigureAwait(false);
+            return doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "";
+        }
+        catch (YouTubeApiException ex) when (ex.WrongState)
+        {
+            throw new YouTubeApiException(ex.Status, ex.Reason, "YouTube already has a poll open in this chat. End it first.");
+        }
     }
 
     /// <summary>Closes a live chat poll. Costs 20 quota units. Returns the question and votes when YouTube sends them.</summary>
     public async Task<YouTubePollResult> EndPollAsync(string messageId, CancellationToken ct)
     {
-        using var doc = await SendAsync(HttpMethod.Post, "/liveChat/messages/transition?id=" + Uri.EscapeDataString(messageId) + "&status=closed&part=snippet", null, ct).ConfigureAwait(false);
+        JsonDocument reply;
+        try { reply = await SendAsync(HttpMethod.Post, "/liveChat/messages/transition?id=" + Uri.EscapeDataString(messageId) + "&status=closed&part=snippet", null, ct).ConfigureAwait(false); }
+        catch (YouTubeApiException ex) when (ex.WrongState)
+        {
+            throw new YouTubeApiException(ex.Status, ex.Reason, "This YouTube poll is already closed.");
+        }
+        using var doc = reply;
         var root = doc.RootElement;
         var id = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? messageId : messageId;
         var question = Str(root, "snippet", "pollDetails", "metadata", "questionText");
-        var status = Str(root, "snippet", "pollDetails", "metadata", "status");
+        var status = Str(root, "snippet", "pollDetails", "status");
         if (status.Length == 0) status = "closed";
         var results = "";
         if (root.TryGetProperty("snippet", out var snippet) && snippet.TryGetProperty("pollDetails", out var details)
@@ -186,6 +201,8 @@ public sealed class YouTubeApi
             {
                 message = e.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
                 if (e.TryGetProperty("errors", out var list) && list.GetArrayLength() > 0 && list[0].TryGetProperty("reason", out var r)) reason = r.GetString() ?? "";
+                // The reason for a wrong state is not always the documented one; the status is.
+                if (e.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String && st.GetString() == "FAILED_PRECONDITION") reason = "FAILED_PRECONDITION";
             }
         }
         catch (JsonException) { }
@@ -197,7 +214,6 @@ public sealed class YouTubeApi
             "liveChatNotFound" => "YouTube can't find this live chat any more.",
             "liveChatDisabled" => "Live chat is turned off for this broadcast.",
             "forbidden" or "insufficientPermissions" => "YouTube does not let this account do that. " + message,
-            "preconditionCheckFailed" => "YouTube already has a poll open in this chat. End it first.",
             _ when status == HttpStatusCode.Unauthorized => "YouTube no longer accepts the sign-in. Sign in again on Connections > YouTube.",
             _ => $"YouTube refused ({(int)status}{(message.Length > 0 ? ": " + message : "")}).",
         };

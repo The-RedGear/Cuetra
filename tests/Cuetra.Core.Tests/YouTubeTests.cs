@@ -69,17 +69,17 @@ public class YouTubeTests : IAsyncLifetime
             {
                 var pollId = url.Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "id") is { Length: 2 } pair
                     ? Uri.UnescapeDataString(pair[1]) : "";
-                if (ActivePoll != pollId) return Json(400, new { error = new { code = 400, message = "not active", errors = new[] { new { reason = "invalidValue" } } } });
+                if (ActivePoll != pollId) return Json(400, new { error = new { code = 400, message = "not active", status = "FAILED_PRECONDITION", errors = new[] { new { reason = "MODIFICATION_NOT_ALLOWED" } } } });
                 PollEnds.Enqueue(pollId);
                 ActivePoll = null;
-                return Json(200, new { id = pollId, snippet = new { type = "pollEvent", pollDetails = new { metadata = new { questionText = "Snack?", status = "closed", options = new[] { new { optionText = "Pizza", tally = "3" }, new { optionText = "Tacos", tally = "1" } } } } } });
+                return Json(200, new { id = pollId, snippet = new { type = "pollEvent", pollDetails = new { status = "closed", metadata = new { questionText = "Snack?", options = new[] { new { optionText = "Pizza", tally = "3" }, new { optionText = "Tacos", tally = "1" } } } } } });
             }
             if (path.EndsWith("/liveChat/messages") && request.Method == HttpMethod.Post)
             {
                 var snippet = JsonNode.Parse(body)!["snippet"]!;
                 if (snippet["type"]?.GetValue<string>() == "pollEvent")
                 {
-                    if (ActivePoll is not null) return Json(403, new { error = new { code = 403, message = "poll open", errors = new[] { new { reason = "preconditionCheckFailed" } } } });
+                    if (ActivePoll is not null) return Json(400, new { error = new { code = 400, message = "Precondition check failed.", status = "FAILED_PRECONDITION", errors = new[] { new { reason = "ERROR_UNSPECIFIED" } } } });
                     Polls.Enqueue(body);
                     var pollId = "poll" + Interlocked.Increment(ref _pollIds);
                     ActivePoll = pollId;
@@ -471,6 +471,18 @@ public class YouTubeTests : IAsyncLifetime
         Assert.Contains("already has a poll open", log);
         (ok, _) = await RunStep("youtube.poll-end", new() { ["id"] = "poll2" });
         Assert.True(ok);
+
+        // Closed on YouTube itself, not by Cuetra: said once, then forgotten.
+        (ok, _) = await RunStep("youtube.poll-create", new() { ["title"] = "Third?", ["choices"] = "Yes, No" });
+        Assert.True(ok);
+        _fake.ActivePoll = null;
+        (ok, log) = await RunStep("youtube.poll-end", new());
+        Assert.False(ok);
+        Assert.Contains("This YouTube poll is already closed", log);
+        var before = _host.Activity.Snapshot().Count(e => e.Message.Contains("already closed"));
+        (ok, _) = await RunStep("youtube.poll-end", new());
+        Assert.False(ok);
+        Assert.Equal(before, _host.Activity.Snapshot().Count(e => e.Message.Contains("already closed")));
     }
 
     [Fact]

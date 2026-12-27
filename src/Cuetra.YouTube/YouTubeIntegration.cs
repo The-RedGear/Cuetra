@@ -105,7 +105,14 @@ public sealed class YouTubeIntegration : IAsyncDisposable
                     if (string.IsNullOrWhiteSpace(id)) id = _lastPollId;
                     if (string.IsNullOrWhiteSpace(id))
                         throw new StepException("End poll: Cuetra has not started a YouTube poll this session. Start one first, or put the poll's message id in Which poll.");
-                    var ended = await Api.EndPollAsync(id, ct).ConfigureAwait(false);
+                    YouTubePollResult ended;
+                    try { ended = await Api.EndPollAsync(id, ct).ConfigureAwait(false); }
+                    catch (YouTubeApiException ex) when (ex.WrongState)
+                    {
+                        // Closed on YouTube itself: forget it, so the next End poll does not try it again.
+                        if (string.Equals(_lastPollId, id, StringComparison.Ordinal)) _lastPollId = null;
+                        throw;
+                    }
                     if (string.Equals(_lastPollId, id, StringComparison.Ordinal)) _lastPollId = null;
                     return new Dictionary<string, string>
                     {
