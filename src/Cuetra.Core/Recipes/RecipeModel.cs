@@ -337,6 +337,9 @@ public sealed class Trigger
     /// <summary>Quick action triggers: in the ⋮ menu when you hover, instead of a button of its own.</summary>
     public bool Collapse { get; set; }
 
+    /// <summary>Quick action triggers: where the button sits among the others, set by dragging it. Lower comes first. Buttons without one follow, in recipe order.</summary>
+    public int? Order { get; set; }
+
     /// <summary>Platform filter. "*" or empty means any platform.</summary>
     public string? Source { get; set; }
 

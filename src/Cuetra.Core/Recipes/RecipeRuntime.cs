@@ -684,7 +684,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
             var outcome = await RunRecipeStepsAsync(run.Recipe, ctx).ConfigureAwait(false);
             result = new RunResult(run.RunId, run.Recipe.Id, true, outcome == StepOutcome.Stop, null, sw.Elapsed, ctx.StepsRun);
             if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Capture(ctx.Vars));
-            Activity.Info("recipe", $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
+            // A new recipe starts empty: say so, so a quick action or command that does nothing is not a mystery.
+            var empty = run.Recipe.Steps.Count == 0 && !RecipeStates.HasStates(run.Recipe);
+            Activity.Info("recipe", empty
+                ? $"Done {run.Recipe.Name}: it has no steps yet, so nothing happened. Add steps to make it do something."
+                : $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
             ClearFailure(run.Recipe.Id);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)

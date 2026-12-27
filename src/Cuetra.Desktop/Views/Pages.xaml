@@ -2530,7 +2530,8 @@
                                     <TextBlock Text="No buttons here yet." Style="{StaticResource CsNote}" Margin="40,6,0,0"
                                                Visibility="{Binding HasButtons, Converter={StaticResource InverseBoolToVisible}}" />
                                     <!-- The buttons as they look in chat. Click one to change it. -->
-                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,8,0,0" Focusable="False" views:RowMenu.List="quickactions">
+                                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="40,8,0,0" Focusable="False" views:RowMenu.List="quickactions"
+                                                  views:DragRows.List="True" views:DragRows.Tiles="True">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>

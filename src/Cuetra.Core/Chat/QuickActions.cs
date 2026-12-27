@@ -24,13 +24,16 @@ public static class QuickActions
     public static readonly string[] All = [Global, Viewer, Message, Event];
 
     /// <summary>
-    /// The buttons for one place, in recipe order. A button shows as long as its own trigger is on,
+    /// The buttons for one place, in the order you dragged them into (then recipe order). A button shows as long as its own trigger is on,
     /// also when its recipe is turned off: clicking it is you running the recipe, like Run now.
     /// </summary>
     public static IReadOnlyList<QuickAction> For(RecipeRuntime runtime, string where) =>
         runtime.Recipes
             .SelectMany(r => r.Triggers.Where(t => t.Enabled && t.Kind == TriggerKind.Event && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase))
-                .Select(t => new QuickAction(r.Id, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), where, t.Icon ?? r.Icon, t.Color ?? r.Color, string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim(), t.Collapse)))
+                .Select(t => (r, t)))
+            .OrderBy(x => x.t.Order ?? int.MaxValue)
+            .Select(x => new QuickAction(x.r.Id, string.IsNullOrWhiteSpace(x.t.Name) ? x.r.Name : x.t.Name!.Trim(), where, x.t.Icon ?? x.r.Icon, x.t.Color ?? x.r.Color,
+                string.IsNullOrWhiteSpace(x.t.Platform) ? null : x.t.Platform.Trim(), x.t.Collapse))
             .GroupBy(a => (a.RecipeId, a.Label)).Select(g => g.First())
             .ToList();
 
@@ -84,16 +87,49 @@ public sealed record QuickActionSlot(string RecipeId, int Index, string Where, s
 /// </summary>
 public static class QuickActionEdits
 {
-    /// <summary>Every button in one place, from every recipe (turned off ones too), in recipe order.</summary>
+    /// <summary>Every button in one place, from every recipe (turned off ones too), in the order the chat shows them.</summary>
     public static IReadOnlyList<QuickActionSlot> Slots(RecipeRuntime runtime, string where)
     {
-        var list = new List<QuickActionSlot>();
+        var list = new List<(int? Order, QuickActionSlot Slot)>();
         foreach (var r in runtime.Recipes)
             for (var i = 0; i < r.Triggers.Count; i++)
                 if (r.Triggers[i] is { Enabled: true, Kind: TriggerKind.Event } t && string.Equals(t.Type, where, StringComparison.OrdinalIgnoreCase))
-                    list.Add(new QuickActionSlot(r.Id, i, where, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), t.Name, t.Icon ?? r.Icon, t.Color ?? r.Color,
-                        string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim(), t.Collapse, r.Name, !r.Enabled));
-        return list;
+                    list.Add((t.Order, new QuickActionSlot(r.Id, i, where, string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim(), t.Name, t.Icon ?? r.Icon, t.Color ?? r.Color,
+                        string.IsNullOrWhiteSpace(t.Platform) ? null : t.Platform.Trim(), t.Collapse, r.Name, !r.Enabled)));
+        return list.OrderBy(x => x.Order ?? int.MaxValue).Select(x => x.Slot).ToList();
+    }
+
+    /// <summary>
+    /// Saves a new order for one place's buttons: each gets its place number, in every recipe it is in.
+    /// All recipes are checked before any is saved. Null when it worked, else what went wrong, in words.
+    /// </summary>
+    public static string? Reorder(Hosting.ShowHost host, string where, IReadOnlyList<(string RecipeId, int Index)> order)
+    {
+        try
+        {
+            var all = host.Store.LoadAll().Recipes;
+            var changed = new List<Recipe>();
+            for (var n = 0; n < order.Count; n++)
+            {
+                var (id, index) = order[n];
+                var recipe = all.FirstOrDefault(r => r.Id == id)
+                    ?? throw new InvalidOperationException("one of its recipes is not there any more. It may have been deleted.");
+                var t = At(recipe, index, where);
+                if (t.Order == n + 1) continue;
+                t.Order = n + 1;
+                if (!changed.Contains(recipe)) changed.Add(recipe);
+            }
+            foreach (var r in changed)
+                if (host.Store.Validate(r) is { Count: > 0 } issues) throw new InvalidOperationException($"{r.Name}: {string.Join(" ", issues)}");
+            foreach (var r in changed) host.Store.Save(r);
+            if (changed.Count > 0) host.ReloadRecipes();
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            host.Activity.Error("ui", $"Quick action: could not move it: {ex.Message}");
+            return $"Could not move it: {ex.Message}";
+        }
     }
 
     /// <summary>The trigger at a slot, or a clear error when the recipe changed since the list was drawn.</summary>
@@ -127,7 +163,7 @@ public static class QuickActionEdits
     }
 
     /// <summary>
-    /// A new recipe that holds this button, turned off and with the usual starter step, for the dock's New recipe.
+    /// A new recipe that holds this button, turned off and with no steps yet, for the dock's New recipe.
     /// Its steps are added in Cuetra. Returns the new recipe's id, or the problem.
     /// </summary>
     public static (string? Id, string? Error) NewRecipe(Hosting.ShowHost host, Trigger trigger, string name)

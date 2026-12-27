@@ -179,9 +179,9 @@ public class AiAssistantsTests
             Assert.Contains("wheel landed", tested);
 
             // A broken recipe is not saved, and says why.
-            var (bad, badFailed) = await client.CallAsync("save_recipe", new JsonObject { ["recipe"] = new JsonObject { ["name"] = "Empty" } });
+            var (bad, badFailed) = await client.CallAsync("save_recipe", new JsonObject { ["recipe"] = new JsonObject { ["name"] = "Broken", ["triggers"] = new JsonArray { new JsonObject { ["kind"] = "event" } } } });
             Assert.True(badFailed);
-            Assert.Contains("Has no steps", bad);
+            Assert.Contains("event trigger needs 'type'", bad);
             Assert.Null(host.Runtime.Find("empty"));
         }
     }

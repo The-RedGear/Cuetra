@@ -59,7 +59,7 @@ public sealed class ChatEventRow(ChatSettingsViewModel page, string platform, Tr
 /// A place in the Chat window where quick-action buttons sit: its buttons as a row of icons, and an
 /// editor for the one you click (title, recipe, icon, platform, color), the way Streamer.bot does it.
 /// </summary>
-public sealed class QuickActionPlace : ObservableObject
+public sealed class QuickActionPlace : ObservableObject, IDragRows
 {
     readonly IQuickEditor _editor;
     QuickActionRow? _selected;
@@ -122,13 +122,19 @@ public sealed class QuickActionPlace : ObservableObject
         }
     }
 
+    bool _moving;
+
     public RecipeChoice? EditRecipe
     {
         get => _selected is { RecipeId.Length: > 0 } r ? Recipes.FirstOrDefault(c => c.Id == r.RecipeId) : null;
         set
         {
-            if (_selected is not { } r || value is null || value.Id == r.RecipeId) return;
-            _editor.MoveTo(this, r, value.Id);
+            // Saving the button refreshes the recipe list, and a drop-down then sets its pick again before
+            // this one is done. Without this, each echo added the button once more until Cuetra crashed.
+            if (_moving || _selected is not { } r || value is null || value.Id == r.RecipeId) return;
+            _moving = true;
+            try { _editor.MoveTo(this, r, value.Id); }
+            finally { _moving = false; }
         }
     }
 
@@ -185,6 +191,22 @@ public sealed class QuickActionPlace : ObservableObject
     }
 
     internal void Changed() => Raise(nameof(HasButtons));
+
+    // Drag a button to change where it sits. The new order is saved on each button's recipe.
+    public bool CanDrag(object row) => row is QuickActionRow { Index: >= 0 } r && r.Place == this && Buttons.Count > 1;
+
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) =>
+        dragged is QuickActionRow d && target is QuickActionRow t && t.Place == this && t.Index >= 0 && d != t
+            ? wanted == DropPlace.Into ? DropPlace.Before : wanted
+            : null;
+
+    public void Drop(object dragged, object target, DropPlace place)
+    {
+        if (DropAt(dragged, target, place) is not { } at || dragged is not QuickActionRow d || target is not QuickActionRow t) return;
+        var order = Buttons.Where(b => b.Index >= 0 && b != d).ToList();
+        order.Insert(order.IndexOf(t) + (at == DropPlace.After ? 1 : 0), d);
+        _editor.Reorder(this, order);
+    }
 }
 
 /// <summary>What a place needs from Chat settings to change recipes.</summary>
@@ -196,6 +218,7 @@ internal interface IQuickEditor
     void Change(QuickActionPlace place, QuickActionRow row, string what, Action<Trigger> change);
     void MoveTo(QuickActionPlace place, QuickActionRow row, string recipeId);
     void Remove(QuickActionPlace place, QuickActionRow row);
+    void Reorder(QuickActionPlace place, IReadOnlyList<QuickActionRow> order);
     void NewRecipe(QuickActionPlace place);
 }
 
@@ -235,7 +258,7 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     internal QuickActionPlace Place => _place;
     /// <summary>Cut, Copy, Paste, Duplicate and Delete, from the page.</summary>
     internal Func<QuickActionRow, IReadOnlyList<MenuEntry>>? EditLines { get; init; }
-    public string Tip => RecipeName.Length == 0 ? Label : Collapse ? $"{Label}: runs {RecipeName}, from the menu" : $"{Label}: runs {RecipeName}";
+    public string Tip => RecipeName.Length == 0 ? Label : (Collapse ? $"{Label}: runs {RecipeName}, from the menu" : $"{Label}: runs {RecipeName}") + ". Drag to move it.";
     public Action<string>? OpenRecipe { get; init; }
     public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
     public IReadOnlyList<MenuEntry> BuildMenu() => RecipeId.Length == 0 || OpenRecipe is null
@@ -437,6 +460,15 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         }
         public void Remove(QuickActionPlace place, QuickActionRow row) =>
             vm.ChangeRecipe(row.RecipeId, "remove it", r => r.Triggers.Remove(At(r, row, place)));
+        public void Reorder(QuickActionPlace place, IReadOnlyList<QuickActionRow> order)
+        {
+            string? problem = null;
+            var keep = place.Selected is { Index: >= 0 } k ? (k.RecipeId, k.Label) : default;
+            RecipesViewModel.RecipeHistory(vm._s).Run("move a quick action", () => problem = QuickActionEdits.Reorder(vm._s.Host, place.Where, order.Select(b => (b.RecipeId, b.Index)).ToList()));
+            if (problem is not null) { vm.Message = problem; return; }
+            vm.RefreshQuick();
+            if (keep.RecipeId is not null) place.Reselect(keep.RecipeId, keep.Label);
+        }
         public void NewRecipe(QuickActionPlace place)
         {
             if (Catalog.Triggers.FirstOrDefault(t => t.Type == place.Where) is { } info && vm.NewRecipeFor?.Invoke(info) == true) vm.RefreshQuick();
@@ -513,17 +545,19 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             var keep = place.Selected is { Index: >= 0 } k ? (k.RecipeId, k.Label) : default;
             var draft = place.Selected is { Index: < 0 } d ? d : null;
             place.Buttons.Clear();
-            foreach (var r in recipes)
-                for (var i = 0; i < r.Triggers.Count; i++)
-                    if (r.Triggers[i] is { Enabled: true, Kind: TriggerKind.Event } t && string.Equals(t.Type, place.Where, StringComparison.OrdinalIgnoreCase))
+            // In the order you dragged them into, the same order chat shows.
+            var slots = recipes.SelectMany(r => r.Triggers.Select((t, i) => (r, t, i)))
+                .Where(x => x.t is { Enabled: true, Kind: TriggerKind.Event } && string.Equals(x.t.Type, place.Where, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.t.Order ?? int.MaxValue).ToList();
+            foreach (var (r, t, i) in slots)
+                {
+                    var label = string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim();
+                    place.Buttons.Add(new QuickActionRow(place, r.Id, i, label, t.Icon ?? r.Icon, t.Color ?? r.Color, t.Platform)
                     {
-                        var label = string.IsNullOrWhiteSpace(t.Name) ? r.Name : t.Name!.Trim();
-                        place.Buttons.Add(new QuickActionRow(place, r.Id, i, label, t.Icon ?? r.Icon, t.Color ?? r.Color, t.Platform)
-                        {
-                            RecipeName = r.Name, RecipeOff = !r.Enabled, Collapse = t.Collapse, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
-                            EditLines = row => Edits.Lines(EditsFor("quickactions")!, row, _ui),
-                        });
-                    }
+                        RecipeName = r.Name, RecipeOff = !r.Enabled, Collapse = t.Collapse, OpenRecipe = id => OpenRecipe?.Invoke(id), IconImage = IconImage.Resolve(t.Icon ?? r.Icon, _s.Host.Icons),
+                        EditLines = row => Edits.Lines(EditsFor("quickactions")!, row, _ui),
+                    });
+                }
             place.Changed();
             if (draft is not null) place.Select(draft);
             else if (keep.RecipeId is not null) place.Reselect(keep.RecipeId, keep.Label);

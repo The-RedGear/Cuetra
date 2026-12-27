@@ -25,6 +25,16 @@ public static class DragRows
     public static bool GetList(DependencyObject o) => (bool)o.GetValue(ListProperty);
     public static void SetList(DependencyObject o, bool value) => o.SetValue(ListProperty, value);
 
+    /// <summary>
+    /// For a wrapping grid of tiles (like quick action buttons): grab a tile anywhere, no grip needed, and
+    /// a click still works. The line shows left or right of the tile it lands next to.
+    /// </summary>
+    public static readonly DependencyProperty TilesProperty = DependencyProperty.RegisterAttached(
+        "Tiles", typeof(bool), typeof(DragRows), new PropertyMetadata(false));
+
+    public static bool GetTiles(DependencyObject o) => (bool)o.GetValue(TilesProperty);
+    public static void SetTiles(DependencyObject o, bool value) => o.SetValue(TilesProperty, value);
+
     static DropAdorner? _adorner;
 
     static void OnListChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -49,15 +59,24 @@ public static class DragRows
         return null;
     }
 
-    sealed record Pending(ItemsControl List, DragGrip Grip, object Row, Point Start);
+    sealed record Pending(ItemsControl List, DragGrip? Grip, UIElement Source, object Row, Point Start);
     static Pending? _pending;
     static bool _dragging;
 
     static void Press(ItemsControl list, MouseButtonEventArgs e)
     {
-        if (FindGrip(e.OriginalSource as DependencyObject) is not { } grip || grip.DataContext is not { } row) return;
+        if (FindGrip(e.OriginalSource as DependencyObject) is not { } grip || grip.DataContext is not { } row)
+        {
+            // A tile is its own handle. The press is left alone so a plain click still clicks it.
+            if (!GetTiles(list) || e.OriginalSource is not DependencyObject hit
+                || ItemsControl.ContainerFromElement(list, hit) is not FrameworkElement tile) return;
+            var item = list.ItemContainerGenerator.ItemFromContainer(tile);
+            if (item is null || item == DependencyProperty.UnsetValue || list.DataContext is not IDragRows tiles || !tiles.CanDrag(item)) return;
+            _pending = new Pending(list, null, tile, item, e.GetPosition(list));
+            return;
+        }
         if (list.DataContext is not IDragRows page || !page.CanDrag(row)) return;
-        _pending = new Pending(list, grip, row, e.GetPosition(list));
+        _pending = new Pending(list, grip, grip, row, e.GetPosition(list));
         list.CaptureMouse();
         e.Handled = true;   // no row selection or header fold from grabbing the handle
     }
@@ -71,21 +90,23 @@ public static class DragRows
             && Math.Abs(now.Y - p.Start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _dragging = true;
         list.ReleaseMouseCapture();
-        p.Grip.Holding = true;
-        try { DragDrop.DoDragDrop(p.Grip, new DataObject(Format, p.Row), DragDropEffects.Move); }
+        if (p.Grip is null) Mouse.Capture(null);   // the tile's button lets go, so it does not click on release
+        if (p.Grip is not null) p.Grip.Holding = true;
+        try { DragDrop.DoDragDrop(p.Source, new DataObject(Format, p.Row), DragDropEffects.Move); }
         finally
         {
             _dragging = false;
             _pending = null;
-            p.Grip.Holding = false;
+            if (p.Grip is not null) p.Grip.Holding = false;
             ClearAdorner();
         }
     }
 
     static void Release(ItemsControl list, MouseButtonEventArgs e)
     {
-        if (_pending?.List != list) return;
+        if (_pending is not { } p || p.List != list) return;
         _pending = null;
+        if (p.Grip is null) return;   // a tile: let the click through
         list.ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -119,6 +140,8 @@ public static class DragRows
             if (container is null) { ClearAdorner(); return; }
             wanted = DropPlace.After;
         }
+        else if (GetTiles(list))
+            wanted = e.GetPosition(container).X < container.ActualWidth / 2 ? DropPlace.Before : DropPlace.After;
         else
         {
             var y = e.GetPosition(container).Y / Math.Max(1, container.ActualHeight);
@@ -135,7 +158,7 @@ public static class DragRows
             // After the drag finishes, so the list can rebuild its rows freely.
             list.Dispatcher.BeginInvoke(new Action(() => page.Drop(dragged, target, place)));
         }
-        else ShowAdorner(container, place);
+        else ShowAdorner(container, place, GetTiles(list));
     }
 
     static DateTime _lastScroll;
@@ -156,12 +179,12 @@ public static class DragRows
         else sv.ScrollToVerticalOffset(sv.VerticalOffset + (sv.CanContentScroll ? 1 : 24));
     }
 
-    static void ShowAdorner(FrameworkElement container, DropPlace place)
+    static void ShowAdorner(FrameworkElement container, DropPlace place, bool sideways)
     {
         if (_adorner is { } a && a.AdornedElement == container) { a.Place = place; return; }
         ClearAdorner();
         if (AdornerLayer.GetAdornerLayer(container) is not { } layer) return;
-        _adorner = new DropAdorner(container) { Place = place };
+        _adorner = new DropAdorner(container) { Place = place, Sideways = sideways };
         layer.Add(_adorner);
     }
 
@@ -188,6 +211,9 @@ public static class DragRows
     {
         DropPlace _place;
 
+        /// <summary>Tiles side by side: the line stands upright, left or right of the tile.</summary>
+        public bool Sideways { get; init; }
+
         public DropPlace Place
         {
             get => _place;
@@ -203,6 +229,13 @@ public static class DragRows
             if (_place == DropPlace.Into)
             {
                 dc.DrawRoundedRectangle(null, pen, new Rect(1, 1, Math.Max(0, size.Width - 2), Math.Max(0, size.Height - 2)), 4, 4);
+                return;
+            }
+            if (Sideways)
+            {
+                // Halfway into the gap between tiles (they sit 6 apart), so it reads as "between".
+                var x = _place == DropPlace.Before ? -3 : size.Width - 3;
+                dc.DrawLine(pen, new Point(x, 2), new Point(x, size.Height - 2));
                 return;
             }
             var y = _place == DropPlace.Before ? 1 : size.Height - 1;

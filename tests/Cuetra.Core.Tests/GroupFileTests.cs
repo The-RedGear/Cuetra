@@ -26,7 +26,7 @@ public class GroupFileTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         Make.WriteRecipe(d.Paths, "wave.json", """{ "id": "wave", "group": "Chat commands", "steps": [ { "kind": "log", "args": { "message": "x" } } ] }""");
         Make.WriteRecipe(d.Paths, "loose.json", """{ "id": "loose", "steps": [ { "kind": "log", "args": { "message": "x" } } ] }""");
-        Make.WriteRecipe(d.Paths, "broken.json", """{ "id": "broken", "steps": [] }""");
+        Make.WriteRecipe(d.Paths, "broken.json", """{ "id": "broken", "triggers": [ { "kind": "event" } ], "steps": [] }""");
 
         host.ReloadRecipes();
         Assert.False(File.Exists(Path.Combine(d.Paths.Recipes, "wave.json")));

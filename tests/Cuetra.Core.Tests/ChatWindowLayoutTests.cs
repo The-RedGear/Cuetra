@@ -190,6 +190,73 @@ public class ChatWindowLayoutTests
     }
 
     [Fact]
+    public async Task Quick_actions_are_dragged_into_your_own_order_across_recipes()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            Trigger Button(string name) => QuickActionEdits.NewTrigger(QuickActions.Message, name);
+            host.Store.Save(new Recipe { Id = "a", Name = "A", Triggers = { Button("Alpha"), Button("Beta") }, Steps = { Make.Step("log", ("message", "a")) } });
+            host.Store.Save(new Recipe { Id = "b", Name = "B", Triggers = { Button("Gamma") }, Steps = { Make.Step("log", ("message", "b")) } });
+            host.ReloadRecipes();
+            var settings = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            var place = settings.QuickPlaces.Single(p => p.Where == QuickActions.Message);
+            await PresentationTests.Until(() => place.Buttons.Count == 3);
+            Assert.Equal(new[] { "Alpha", "Beta", "Gamma" }, place.Buttons.Select(b => b.Label));
+
+            // Gamma, from another recipe, goes first. Then Alpha goes after Beta.
+            Assert.True(place.CanDrag(place.Buttons[2]));
+            place.Drop(place.Buttons[2], place.Buttons[0], DropPlace.Before);
+            Assert.Equal(new[] { "Gamma", "Alpha", "Beta" }, place.Buttons.Select(b => b.Label));
+            place.Drop(place.Buttons[1], place.Buttons[2], DropPlace.After);
+            Assert.Equal(new[] { "Gamma", "Beta", "Alpha" }, place.Buttons.Select(b => b.Label));
+
+            // Chat, the OBS dock and the saved files all follow it.
+            Assert.Equal(new[] { "Gamma", "Beta", "Alpha" }, QuickActions.For(host.Runtime, QuickActions.Message).Select(q => q.Label));
+            Assert.Equal(new[] { "Gamma", "Beta", "Alpha" }, QuickActionEdits.Slots(host.Runtime, QuickActions.Message).Select(q => q.Label));
+            host.ReloadRecipes();
+            Assert.Equal(new[] { 3, 2 }, host.Runtime.Recipes.Single(r => r.Id == "a").Triggers.Select(t => t.Order!.Value));
+
+            // A new button goes at the end.
+            host.Store.Save(new Recipe { Id = "c", Name = "C", Triggers = { Button("Delta") }, Steps = { Make.Step("log", ("message", "c")) } });
+            host.ReloadRecipes();
+            Assert.Equal("Delta", QuickActions.For(host.Runtime, QuickActions.Message).Last().Label);
+        }
+    }
+
+    [Fact]
+    public async Task Picking_a_recipe_adds_the_button_once_even_when_the_list_picks_again()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe { Id = "tts", Name = "Speak from chat", Steps = { Make.Step("log", ("message", "%message%")) } });
+            host.ReloadRecipes();
+            var settings = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            var place = settings.QuickPlaces.Single(p => p.Where == QuickActions.Message);
+            place.Add.Execute(null);
+            place.EditTitle = "TTS Message";
+
+            // A drop-down sets its pick again when its list refreshes, while the first pick is still saving.
+            var echoes = 0;
+            var choice = place.Recipes.Single(r => r.Id == "tts");
+            place.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is not (nameof(QuickActionPlace.Recipes) or nameof(QuickActionPlace.EditRecipe)) || echoes >= 20) return;
+                echoes++;
+                place.EditRecipe = place.Recipes.Single(r => r.Id == "tts");
+            };
+            place.EditRecipe = choice;
+            await PresentationTests.Until(() => host.Runtime.Recipes.Single(r => r.Id == "tts").Triggers.Count > 0);
+            Assert.True(echoes > 0);
+            Assert.Single(host.Runtime.Recipes.Single(r => r.Id == "tts").Triggers);
+            Assert.Single(place.Buttons);
+        }
+    }
+
+    [Fact]
     public async Task Chats_you_are_not_connected_to_get_no_tab_and_the_draft_shows_its_emotes()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
