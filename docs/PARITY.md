@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 225 | 5 | 204 |
+| Sub-actions (steps) | 434 | 236 | 5 | 193 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -215,10 +215,28 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring
 
 Tests for the 22 added in December 2026: `ObsStepsTests`, against a fake OBS that answers requests like OBS WebSocket 5. Not yet tried on a real OBS.
 
-### Streamlabs Desktop (16): Yes 5, No 11
+### Streamlabs Desktop (16): Yes 16
 
-Yes: Recording (`slobs.record`), Streaming (`slobs.stream`), Set Active Scene (`slobs.scene`), Set Source Mute State (`slobs.mute`, `slobs.unmute`), Set Source Visibility State (`slobs.source`).
-No: Set State of a Random Filter, Hide Group's Sources, Set Random Group Source Visible, Get Current Scene, Set Scene Filter State, Flip Source, Hide Source's Filters, Rotate Source, Set Browser Source URL, Set GDI Text, Set Source Filter State.
+| Sub-action | Cuetra |
+|---|---|
+| Recording | Yes, `slobs.record` |
+| Streaming | Yes, `slobs.stream` |
+| Set Active Scene | Yes, `slobs.scene` |
+| Set Source Mute State | Yes, `slobs.mute`, `slobs.unmute` |
+| Set Source Visibility State | Yes, `slobs.source` |
+| Set State of a Random Filter | Yes, `slobs.random-filter` (%sdFilter%) |
+| Hide Group's Sources | Yes, `slobs.hide-group` |
+| Set Random Group Source Visible | Yes, `slobs.random-source` (%sdSource%) |
+| Get Current Scene | Yes, `slobs.get-scene` (%sdScene%) |
+| Set Scene Filter State | Yes, `slobs.scene-filter` |
+| Flip Source | Yes, `slobs.flip` (horizontal, vertical or both) |
+| Hide Source's Filters | Yes, `slobs.filters-off` |
+| Rotate Source | Yes, `slobs.rotate` (-360 to 360, optional add to the current angle) |
+| Set Browser Source URL | Yes, `slobs.browser-url` |
+| Set GDI Text | Yes, `slobs.text` |
+| Set Source Filter State | Yes, `slobs.filter` |
+
+Tests in `StreamlabsPipeTests`, against a local fake of Streamlabs Desktop over the named pipe. Not yet tried on a real Streamlabs Desktop.
 
 ### Meld Studio (15): Yes 5, No 10
 
@@ -340,7 +358,7 @@ Most used first. Each batch ships with tests and updates the counts above.
 
 1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes (done). Credits (done). Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
-3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop and Meld Studio remaining steps.
+3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop remaining steps (done: all 16). Meld Studio remaining steps.
 4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
 5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.
 

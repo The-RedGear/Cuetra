@@ -332,6 +332,17 @@ These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are
 | `slobs.source` | `scene`, `source`, `action`: `show`, `hide` or `toggle` | Shows or hides a source in that scene |
 | `slobs.mute`, `slobs.unmute` | `input` | Mutes or unmutes an audio source in the current scene |
 | `slobs.record`, `slobs.stream` | `action`: `start`, `stop` or `toggle` | Start does nothing if it is already running, stop does nothing if it is already off. Fails with a clear message while Streamlabs Desktop is still starting or stopping |
+| `slobs.get-scene` | none | Sets `%sdScene%` to the scene that is live |
+| `slobs.filter` | `scene`, `source`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a source on or off |
+| `slobs.scene-filter` | `scene`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a scene on or off |
+| `slobs.random-filter` | `scene`, optional `source`, `action`: `enable`, `disable` or `toggle` | Picks one filter at random on the source, or on the scene when Source is empty. Sets `%sdFilter%` |
+| `slobs.filters-off` | `scene`, `source` | Turns off every filter on that source |
+| `slobs.hide-group` | `scene`, `group` | Hides every source inside the group |
+| `slobs.random-source` | `scene`, `group` | Shows one source picked at random in the group and hides the rest. Sets `%sdSource%` |
+| `slobs.flip` | `scene`, `source`, `action`: `horizontal`, `vertical` or `both` | Mirrors the source. Running it again flips it back |
+| `slobs.rotate` | `scene`, `source`, `degrees` (-360 to 360), `additive` (default false) | Faces that angle, or turns by that many degrees from where it is now |
+| `slobs.browser-url` | `scene`, `source`, `url` | Points a Browser source at another web address (a full `http://` or `https://` address) |
+| `slobs.text` | `scene`, `source`, `text` | Changes what a Text (GDI+) source shows. Empty clears it |
 | `meld.scene` | `scene` | Shows the scene in Meld Studio |
 | `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
 | `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |

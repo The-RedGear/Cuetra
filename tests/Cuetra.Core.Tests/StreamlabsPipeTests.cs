@@ -23,7 +23,7 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
             var method = msg.GetProperty("method").GetString();
             var resource = msg.GetProperty("params").GetProperty("resource").GetString();
             // After the live scene's sources, the panel asks for every scene and the audio, once each.
-            object? live = method == "activeScene" ? new { id = "live", name = "Live" }
+            object? live = method == "activeScene" && AutoActiveScene ? new { id = "live", name = "Live" }
                 : method == "getItems" && resource is "Scene[\"live\"]" or "Scene[\"s1\"]" ? new[] { new { name = "Webcam" }, new { name = "Mic" } }
                 : method == "getScenes" && liveScenes ? new[] { new { id = "live", name = "Live" }, new { id = "s1", name = "Intro" } }
                 : method == "getSourcesForCurrentScene" && liveAudio ? new[] { new { name = "Mic", muted = false } }
@@ -39,6 +39,8 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
 
     bool liveScenes, liveAudio;
     public int LiveRequests { get; private set; }
+    /// <summary>The live panel asks activeScene on its own. Turn this off after that burst so a get-scene step can be answered by Respond.</summary>
+    public bool AutoActiveScene { get; set; } = true;
 
     public async Task<JsonElement> Respond(string method, object? result, string? resource = null)
     {
@@ -205,5 +207,200 @@ public class StreamlabsPipeTests
         await slobs.Refuse("makeSceneActive", "Scene is locked");
         var refused = await Assert.ThrowsAsync<StepException>(() => step);
         Assert.Contains("Scene is locked", refused.Message);
+    }
+
+    [Fact]
+    public async Task RemainingStepsReadSceneControlFiltersFlipRotateBrowserTextAndGroups()
+    {
+        using var temp = new TempUserData();
+        var pipe = Guid.NewGuid().ToString();
+        using var limit = new CancellationTokenSource(20000);
+        var ct = limit.Token;
+        var (host, page, events) = await Start(temp, pipe, ct);
+        await using var _ = host;
+        await using var __ = page;
+        using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        page.AddConnection(new ConnectionProfile { Name = "Streamlabs", Port = 59650, RetrySeconds = 1 }, null);
+        await server.WaitForConnectionAsync(ct);
+        var slobs = new FakeStreamlabs(server, ct);
+        await slobs.Open();
+        Assert.Equal("connected", (await events.Reader.ReadAsync(ct)).Type);
+        var run = host.Streamlabs.Execute!;
+        var scenes = new object[]
+        {
+            new { id = "b2", name = "Gameplay", resourceId = "Scene[\"b2\"]" },
+        };
+        var cam = new { name = "Webcam", visible = true, resourceId = "SceneItem[\"b2\",\"i9\",\"cam\"]", sourceId = "cam" };
+        var alerts = new { name = "Alerts", visible = true, resourceId = "SceneItem[\"b2\",\"i8\",\"web\"]", sourceId = "web" };
+        var title = new { name = "Title", visible = true, resourceId = "SceneItem[\"b2\",\"i7\",\"gdi\"]", sourceId = "gdi" };
+        var filters = new object[]
+        {
+            new { name = "Blur", visible = true },
+            new { name = "Glow", visible = false },
+            new { name = "Color", visible = true },
+        };
+        var folders = new object[] { new { name = "Memes", resourceId = "SceneItemFolder[\"b2\",\"g1\"]" } };
+        var memes = new object[]
+        {
+            new { name = "Meme A", visible = true, resourceId = "SceneItem[\"b2\",\"a1\",\"ma\"]", sourceId = "ma" },
+            new { name = "Meme B", visible = false, resourceId = "SceneItem[\"b2\",\"a2\",\"mb\"]", sourceId = "mb" },
+            new { name = "Meme C", visible = true, resourceId = "SceneItem[\"b2\",\"a3\",\"mc\"]", sourceId = "mc" },
+        };
+
+        var filterArgs = new Dictionary<string, string> { ["scene"] = "Gameplay", ["source"] = "Webcam", ["filter"] = "Glow", ["action"] = "enable" };
+        var step = run("slobs.filter", filterArgs, ct);
+        await slobs.Respond("getScenes", scenes, "ScenesService");
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        var shown = await slobs.Respond("setVisibility", null, "SourceFiltersService");
+        Assert.Equal("cam", shown.GetProperty("args")[0].GetString());
+        Assert.Equal("Glow", shown.GetProperty("args")[1].GetString());
+        Assert.True(shown.GetProperty("args")[2].GetBoolean());
+        await step;
+
+        slobs.AutoActiveScene = false;
+        var got = new Dictionary<string, string>();
+        step = run("slobs.get-scene", got, ct);
+        await slobs.Respond("activeScene", new { id = "b2", name = "Gameplay" }, "ScenesService");
+        await step;
+        Assert.Equal("Gameplay", got["var:sdScene"]);
+
+        var sceneFilter = new Dictionary<string, string> { ["scene"] = "Gameplay", ["filter"] = "Blur", ["action"] = "toggle" };
+        step = run("slobs.scene-filter", sceneFilter, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        var toggled = await slobs.Respond("setVisibility", null, "SourceFiltersService");
+        Assert.Equal("b2", toggled.GetProperty("args")[0].GetString());
+        Assert.Equal("Blur", toggled.GetProperty("args")[1].GetString());
+        Assert.False(toggled.GetProperty("args")[2].GetBoolean());
+        await step;
+
+        var randomFilter = new Dictionary<string, string> { ["scene"] = "Gameplay", ["source"] = "Webcam", ["action"] = "disable" };
+        step = run("slobs.random-filter", randomFilter, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        var picked = await slobs.Respond("setVisibility", null, "SourceFiltersService");
+        Assert.False(picked.GetProperty("args")[2].GetBoolean());
+        await step;
+        Assert.Contains(randomFilter["var:sdFilter"], new[] { "Blur", "Glow", "Color" });
+
+        var sceneRandom = new Dictionary<string, string> { ["scene"] = "Gameplay", ["action"] = "enable" };
+        step = run("slobs.random-filter", sceneRandom, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        var scenePick = await slobs.Respond("setVisibility", null, "SourceFiltersService");
+        Assert.Equal("b2", scenePick.GetProperty("args")[0].GetString());
+        Assert.True(scenePick.GetProperty("args")[2].GetBoolean());
+        await step;
+        Assert.Contains(sceneRandom["var:sdFilter"], new[] { "Blur", "Glow", "Color" });
+
+        step = run("slobs.filters-off", new() { ["scene"] = "Gameplay", ["source"] = "Webcam" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        for (int i = 0; i < 3; i++)
+        {
+            var off = await slobs.Respond("setVisibility", null, "SourceFiltersService");
+            Assert.False(off.GetProperty("args")[2].GetBoolean());
+        }
+        await step;
+
+        step = run("slobs.flip", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["action"] = "both" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("flipX", null, "SceneItem[\"b2\",\"i9\",\"cam\"]");
+        await slobs.Respond("flipY", null, "SceneItem[\"b2\",\"i9\",\"cam\"]");
+        await step;
+
+        step = run("slobs.rotate", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["degrees"] = "90" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        var turned = await slobs.Respond("setTransform", null, "SceneItem[\"b2\",\"i9\",\"cam\"]");
+        Assert.Equal(90, turned.GetProperty("args")[0].GetProperty("rotation").GetDouble());
+        await step;
+
+        step = run("slobs.rotate", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["degrees"] = "-45", ["additive"] = "true" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        var added = await slobs.Respond("rotate", null, "SceneItem[\"b2\",\"i9\",\"cam\"]");
+        Assert.Equal(-45, added.GetProperty("args")[0].GetDouble());
+        await step;
+
+        step = run("slobs.browser-url", new() { ["scene"] = "Gameplay", ["source"] = "Alerts", ["url"] = "https://example.com/a" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { alerts }, "Scene[\"b2\"]");
+        var url = await slobs.Respond("updateSettings", null, "Source[\"web\"]");
+        Assert.Equal("https://example.com/a", url.GetProperty("args")[0].GetProperty("url").GetString());
+        await step;
+
+        step = run("slobs.text", new() { ["scene"] = "Gameplay", ["source"] = "Title", ["text"] = "Hello %user%" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { title }, "Scene[\"b2\"]");
+        var gdi = await slobs.Respond("updateSettings", null, "Source[\"gdi\"]");
+        Assert.Equal("Hello %user%", gdi.GetProperty("args")[0].GetProperty("text").GetString());
+        await step;
+
+        step = run("slobs.hide-group", new() { ["scene"] = "Gameplay", ["group"] = "Memes" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFolders", folders, "Scene[\"b2\"]");
+        await slobs.Respond("getNestedItems", memes, "SceneItemFolder[\"b2\",\"g1\"]");
+        for (int i = 0; i < 3; i++)
+        {
+            var hidden = await slobs.Respond("setVisibility", null);
+            Assert.False(hidden.GetProperty("args")[0].GetBoolean());
+        }
+        await step;
+
+        var randomSource = new Dictionary<string, string> { ["scene"] = "Gameplay", ["group"] = "Memes" };
+        step = run("slobs.random-source", randomSource, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFolders", folders, "Scene[\"b2\"]");
+        await slobs.Respond("getNestedItems", memes, "SceneItemFolder[\"b2\",\"g1\"]");
+        var shownNames = new List<string>();
+        for (int i = 0; i < 3; i++)
+        {
+            var vis = await slobs.Respond("setVisibility", null);
+            if (vis.GetProperty("args")[0].GetBoolean())
+                shownNames.Add(vis.GetProperty("resource").GetString()!);
+        }
+        await step;
+        Assert.Single(shownNames);
+        Assert.Contains(randomSource["var:sdSource"], new[] { "Meme A", "Meme B", "Meme C" });
+
+        step = run("slobs.browser-url", new() { ["scene"] = "Gameplay", ["source"] = "Alerts", ["url"] = "not-a-url" }, ct);
+        var badUrl = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("full web address", badUrl.Message);
+
+        step = run("slobs.rotate", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["degrees"] = "400" }, ct);
+        var badAngle = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("-360 to 360", badAngle.Message);
+
+        step = run("slobs.filter", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["filter"] = "Nope", ["action"] = "enable" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("getFilters", filters, "SourceFiltersService");
+        var missingFilter = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("\"Nope\"", missingFilter.Message);
+
+        step = run("slobs.hide-group", new() { ["scene"] = "Gameplay", ["group"] = "Empty" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFolders", folders, "Scene[\"b2\"]");
+        var missingGroup = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("\"Empty\"", missingGroup.Message);
+
+        step = run("slobs.random-filter", new() { ["scene"] = "Gameplay", ["source"] = "Webcam", ["action"] = "enable" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getItems", new[] { cam }, "Scene[\"b2\"]");
+        await slobs.Respond("getFilters", Array.Empty<object>(), "SourceFiltersService");
+        var noFilters = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("no filters", noFilters.Message);
+
+        step = run("slobs.random-source", new() { ["scene"] = "Gameplay", ["group"] = "Memes" }, ct);
+        await slobs.Respond("getScenes", scenes);
+        await slobs.Respond("getFolders", folders, "Scene[\"b2\"]");
+        await slobs.Respond("getNestedItems", Array.Empty<object>(), "SceneItemFolder[\"b2\",\"g1\"]");
+        var emptyGroup = await Assert.ThrowsAsync<StepException>(() => step);
+        Assert.Contains("no sources", emptyGroup.Message);
     }
 }
