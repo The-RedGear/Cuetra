@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Cuetra.Presentation;
@@ -20,6 +21,52 @@ public static class ChatInlines
 
     public static ChatLine? GetLine(DependencyObject d) => (ChatLine?)d.GetValue(LineProperty);
     public static void SetLine(DependencyObject d, ChatLine? value) => d.SetValue(LineProperty, value);
+
+    /// <summary>
+    /// On the viewer card, when the message was said: views:ChatInlines.When="{Binding When}". Every line there
+    /// is one person's, so it takes the place of the time, the platform and the name.
+    /// </summary>
+    public static readonly DependencyProperty WhenProperty = DependencyProperty.RegisterAttached(
+        "When", typeof(string), typeof(ChatInlines), new PropertyMetadata(null, (d, _) => { if (d is TextBlock block && GetLine(block) is { } line) Build(block, line); }));
+
+    public static string? GetWhen(DependencyObject d) => (string?)d.GetValue(WhenProperty);
+    public static void SetWhen(DependencyObject d, string? value) => d.SetValue(WhenProperty, value);
+
+    /// <summary>A name that opens the viewer card when clicked: views:ChatInlines.Opens="{Binding}" on its Run, with the line.</summary>
+    public static readonly DependencyProperty OpensProperty = DependencyProperty.RegisterAttached(
+        "Opens", typeof(ChatLine), typeof(ChatInlines), new PropertyMetadata(null, OnOpensChanged));
+
+    public static ChatLine? GetOpens(DependencyObject d) => (ChatLine?)d.GetValue(OpensProperty);
+    public static void SetOpens(DependencyObject d, ChatLine? value) => d.SetValue(OpensProperty, value);
+
+    static void OnOpensChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Run name) return;
+        name.MouseEnter -= Underline;
+        name.MouseLeave -= Plain;
+        name.MouseLeftButtonUp -= OpenViewer;
+        name.TextDecorations = null;
+        if (e.NewValue is not ChatLine { Viewer: not null }) { name.ClearValue(FrameworkContentElement.CursorProperty); return; }
+        name.Cursor = Cursors.Hand;
+        name.MouseEnter += Underline;
+        name.MouseLeave += Plain;
+        name.MouseLeftButtonUp += OpenViewer;
+    }
+
+    static void Underline(object sender, MouseEventArgs e) => ((Run)sender).TextDecorations = TextDecorations.Underline;
+    static void Plain(object sender, MouseEventArgs e) => ((Run)sender).TextDecorations = null;
+
+    static void OpenViewer(object sender, MouseButtonEventArgs e)
+    {
+        // A Run is not a Visual, so this walks with UiTree. The chat it sits in opens the card.
+        for (DependencyObject? d = (Run)sender; d is not null; d = UiTree.Parent(d))
+            if (d is FrameworkElement { DataContext: ChatViewModel chat })
+            {
+                chat.OpenViewer.Execute(GetOpens((Run)sender));
+                e.Handled = true;
+                return;
+            }
+    }
 
     static readonly DependencyProperty HandlerProperty = DependencyProperty.RegisterAttached(
         "Handler", typeof(PropertyChangedEventHandler), typeof(ChatInlines), new PropertyMetadata(null));
@@ -67,7 +114,13 @@ public static class ChatInlines
     {
         if (d is not TextBlock block) return;
         if (e.OldValue is ChatLine old && block.GetValue(HandlerProperty) is PropertyChangedEventHandler h) old.PropertyChanged -= h;
-        if (e.NewValue is not ChatLine line) { block.Inlines.Clear(); return; }
+        if (e.NewValue is not ChatLine line)
+        {
+            // A closed viewer card lets go of the chat's lines, which live on.
+            if (e.OldValue is ChatLine gone && block.GetValue(LookHandlerProperty) is PropertyChangedEventHandler look) gone.Look.PropertyChanged -= look;
+            block.Inlines.Clear();
+            return;
+        }
         PropertyChangedEventHandler handler = (_, a) =>
         {
             if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor))
@@ -104,14 +157,21 @@ public static class ChatInlines
     {
         AnimatedImage.Enabled = line.Look.AnimateEmotes;
         block.Inlines.Clear();
+        var card = GetWhen(block);
+        if (card is not null)
+        {
+            var when = new Run(card + "  ") { FontSize = Math.Max(10, line.Look.TextSize - 2.5) };
+            when.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+            block.Inlines.Add(when);
+        }
         // The time and the platform logo sit in the line, not in columns of their own, so wrapped words use the whole width.
-        if (line.Look.ShowTime && line.Time.Length > 0)
+        else if (line.Look.ShowTime && line.Time.Length > 0)
         {
             var time = new Run(line.Time + "  ") { FontSize = Math.Max(10, line.Look.TextSize - 2.5) };
             time.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
             block.Inlines.Add(time);
         }
-        if (line.Look.ShowPlatform && line.PlatformLetter.Length > 0
+        if (card is null && line.Look.ShowPlatform && line.PlatformLetter.Length > 0
             && Logos.Convert(line.PlatformLetter, typeof(ImageSource), "logo", System.Globalization.CultureInfo.InvariantCulture) is ImageSource logo)
         {
             var tile = new Border
@@ -127,12 +187,16 @@ public static class ChatInlines
             var badge = Badge(b);
             block.Inlines.Add(new InlineUIContainer(badge) { BaselineAlignment = BaselineAlignment.Center });
         }
-        var name = new Run(line.Author) { FontWeight = FontWeights.SemiBold };
-        // No color of its own: follow the theme's accent, also after a theme switch.
-        if (line.Look.OwnNameColors && Brush(line.Color) is { } own) name.Foreground = new SolidColorBrush(Readable(own.Color, Background(block)));
-        else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
-        block.Inlines.Add(name);
-        block.Inlines.Add(new Run("  "));
+        if (card is null)
+        {
+            var name = new Run(line.Author) { FontWeight = FontWeights.SemiBold };
+            // No color of its own: follow the theme's accent, also after a theme switch.
+            if (line.Look.OwnNameColors && Brush(line.Color) is { } own) name.Foreground = new SolidColorBrush(Readable(own.Color, Background(block)));
+            else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
+            SetOpens(name, line);
+            block.Inlines.Add(name);
+            block.Inlines.Add(new Run("  "));
+        }
         var words = block.Inlines.Count;
         foreach (var p in line.Parts)
         {
