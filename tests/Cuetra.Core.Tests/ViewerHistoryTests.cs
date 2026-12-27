@@ -481,9 +481,32 @@ public class ViewerHistoryTests
 
         host.LeaderboardOutputs.WriteTextFiles = true;
         host.ViewerHistory.Record("twitch", "id-cy", "cy", "Cy", HistoryKinds.Chat, "hey", 1);
-        host.LeaderboardOutputs.WriteTexts();
+        await Until(() => host.Overlay.EventsAfter(seq).Contains("\"user\":\"Cy\""), host);
         var events = host.Overlay.EventsAfter(seq);
         Assert.Contains("\"event\":\"leaderboard\"", events);
         Assert.Contains("\"stat\":\"messages\"", events);
+    }
+
+    [Fact]
+    public async Task Leaderboard_on_stream_keeps_up_with_a_chat_that_never_pauses_without_an_event_per_message()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+        var file = Path.Combine(host.LeaderboardOutputs.TextFolder, "leaderboard.txt");
+
+        var messages = 0;
+        var written = false;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!written && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            for (var i = 0; i < 5; i++, messages++) host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hello", 1);
+            await Task.Delay(20);
+            written = File.Exists(file) && File.ReadAllText(file).StartsWith("1. Ava (", StringComparison.Ordinal);
+        }
+        Assert.True(written, "leaderboard.txt was never written while chat kept going");
+
+        var sent = host.Overlay.EventsAfter(seq).Split("\"event\":\"leaderboard\"").Length - 1;
+        Assert.True(sent <= clock.Elapsed / LeaderboardOutputs.Delay + 1, $"{sent} leaderboard events for {messages} messages");
     }
 }

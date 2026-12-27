@@ -22,13 +22,15 @@ public sealed class LeaderboardOutputs : IDisposable
     readonly Timer _timer;
     readonly object _gate = new();
     bool _warned;
+    int _due;
+    volatile bool _changed;
 
     public string TextFolder { get; }
 
     /// <summary>Write Overlays/Text/leaderboard.txt for OBS Text sources. On by default, so the files are there to pick in OBS. Turn off if you only use the browser source.</summary>
     public bool WriteTextFiles { get; set; } = true;
 
-    /// <summary>How long after a change the text files are rewritten, so a busy chat does not rewrite them on every message.</summary>
+    /// <summary>The leaderboard event and the text files go out this long after the first change, and at most this often, however busy chat is.</summary>
     public static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(750);
 
     public LeaderboardOutputs(ViewerHistory history, PointsLedger points, WatchTimeService? watch, ViewerGroups? groups,
@@ -41,11 +43,11 @@ public sealed class LeaderboardOutputs : IDisposable
         _overlay = overlay;
         _activity = activity;
         TextFolder = textFolder;
-        _timer = new Timer(_ => { try { WriteTexts(); } catch (Exception ex) { _activity.Error("viewers", $"Leaderboard overlay failed: {ex.Message}"); } });
+        _timer = new Timer(_ => { try { Publish(); } catch (Exception ex) { _activity.Error("viewers", $"Leaderboard overlay failed: {ex.Message}"); } });
         overlay.LeaderboardState = Payload;
         history.Changed += OnChanged;
         if (watch is not null) watch.Changed += OnChanged;
-        if (WriteTextFiles) _timer.Change(Delay, Timeout.InfiniteTimeSpan);
+        if (WriteTextFiles) Schedule();
     }
 
     /// <summary>What /leaderboard.json and the leaderboard event carry. Query picks stat, count, period, present and name.</summary>
@@ -80,8 +82,28 @@ public sealed class LeaderboardOutputs : IDisposable
 
     void OnChanged()
     {
-        _overlay.Send("leaderboard", Payload());
-        if (WriteTextFiles) _timer.Change(Delay, Timeout.InfiniteTimeSpan);
+        _changed = true;
+        Schedule();
+    }
+
+    // A wait that is already running is never restarted: a chat that does not pause would push it back forever.
+    void Schedule()
+    {
+        if (Interlocked.Exchange(ref _due, 1) == 1) return;
+        try { _timer.Change(Delay, Timeout.InfiniteTimeSpan); }
+        catch (ObjectDisposedException) { }
+    }
+
+    void Publish()
+    {
+        // Cleared before reading, so a change that lands while this runs gets its own turn.
+        Interlocked.Exchange(ref _due, 0);
+        if (_changed)
+        {
+            _changed = false;
+            _overlay.Send("leaderboard", Payload());
+        }
+        WriteTexts();
     }
 
     /// <summary>Writes leaderboard.txt (one place a line) and leaderboard-line.txt (a ticker) for the default ranking: messages, top 10, all time.</summary>
