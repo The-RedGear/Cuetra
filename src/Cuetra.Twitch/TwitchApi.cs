@@ -57,6 +57,12 @@ public sealed partial class TwitchApi : ITwitchRewards
         ["twitch.guest-slot-move"] = "channel:manage:guest_star",
         ["twitch.guest-slot-delete"] = "channel:manage:guest_star",
         ["twitch.guest-slot-settings"] = "channel:manage:guest_star",
+        ["twitch.power-up-get"] = "bits:read",
+        ["twitch.power-up-create"] = "channel:manage:power_ups",
+        ["twitch.power-up-update"] = "channel:manage:power_ups",
+        ["twitch.power-up-enabled"] = "channel:manage:power_ups",
+        ["twitch.power-up-paused"] = "channel:manage:power_ups",
+        ["twitch.power-up-delete"] = "channel:manage:power_ups",
         ["twitch.shoutout"] = "moderator:manage:shoutouts",
         ["twitch.raid"] = "channel:manage:raids",
         ["twitch.raid-cancel"] = "channel:manage:raids",
@@ -105,6 +111,8 @@ public sealed partial class TwitchApi : ITwitchRewards
         var mod = $"broadcaster_id={id}&moderator_id={id}";
         if (kind.StartsWith("twitch.guest-", StringComparison.Ordinal))
             return await GuestStarAsync(kind, a, id, mod, ct).ConfigureAwait(false);
+        if (kind.StartsWith("twitch.power-up-", StringComparison.Ordinal))
+            return await PowerUpsAsync(kind, a, id, ct).ConfigureAwait(false);
         switch (kind)
         {
             case "twitch.title":

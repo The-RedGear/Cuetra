@@ -400,6 +400,12 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.guest-slot-move` | `from`, `to` (1 to 6), optional `session` | `%guestSessionId%` |
 | `twitch.guest-slot-delete` | `user`, `slot`, `reinvite`: `no` or `yes`, optional `session` | `%targetUser%`, `%guestSessionId%` |
 | `twitch.guest-slot-settings` | `slot`, `audio`, `video`, `live`: `keep`, `on` or `off`. Twitch's public settings do not change volume | `%guestSlot%`, `%guestSessionId%` |
+| `twitch.power-up-get` | optional `powerUp` (title or id). Empty lists every Custom Power-up | `%powerUpId%`, `%powerUpTitle%`, `%powerUpPrompt%`, `%powerUpBits%`, `%powerUpEnabled%`, `%powerUpPaused%`, `%powerUpInputRequired%`, `%powerUpColor%`, `%powerUpInStock%`, `%powerUpRedeemed%` (empty when the stream is not live or there is no per-stream limit), `%powerUpMaxPerStream%`, `%powerUpMaxPerUser%`, `%powerUpCooldown%`, `%powerUpCooldownExpires%`. An empty Power-up also sets `%powerUpCount%`, `%powerUps%`, and the same names with 0, 1, and so on |
+| `twitch.power-up-create` | `title` (up to 45), `bits` (10 to 10000), optional `prompt`, `enabled`: `on` or `off`, `input`: `on` or `off`, `color`, `maxPerStream`, `maxPerUser`, `cooldown`. Needs a fresh Twitch sign-in | `%powerUpId%`, `%powerUpTitle%` and the other power-up variables |
+| `twitch.power-up-update` | `powerUp`, and any of `title`, `bits`, `prompt`, `color`, `input`: `keep`, `on` or `off`, `maxPerStream`, `maxPerUser`, `cooldown` (empty keeps, 0 turns that limit off). Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-enabled` | `powerUp`, `state`: `on`, `off` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-paused` | `powerUp`, `state`: `paused`, `resumed` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-delete` | `powerUp`. Only a power-up Cuetra made | `%powerUpId%`, `%powerUpTitle%` |
 
 ### YouTube
 
