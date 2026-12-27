@@ -14,7 +14,8 @@ namespace Cuetra.Core.Tests;
 sealed class FakeMeld(WebSocket ws, CancellationToken ct)
 {
     public static readonly object[][] Methods =
-        [["toggleRecord()", 12], ["toggleStream()", 13], ["showScene(QString)", 14], ["toggleLayer(QString,QString)", 15], ["toggleMute(QString)", 16]];
+        [["toggleRecord()", 12], ["toggleStream()", 13], ["showScene(QString)", 14], ["toggleLayer(QString,QString)", 15], ["toggleMute(QString)", 16],
+         ["sendCommand(QString)", 17], ["sendCommandWithArgs(QString,QVariantList)", 18], ["setProperty(QString,QString,QVariant)", 19], ["toggleEffect(QString,QString,QString)", 20]];
 
     public async Task<JsonElement> Read(int type)
     {
@@ -175,5 +176,118 @@ public class MeldTests
 
         var missing = await Assert.ThrowsAsync<StepException>(() => run("meld.layer", new() { ["scene"] = "Just Chatting", ["layer"] = "Camera", ["action"] = "toggle" }, ct));
         Assert.Contains("\"Camera\"", missing.Message);
+    }
+
+    const string Browser = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", Clip = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", Toner = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+
+    static object RichSession() => new
+    {
+        items = new Dictionary<string, object>
+        {
+            [Chatting] = new { type = "scene", name = "Just Chatting", index = 1, current = false, staged = false },
+            [Gaming] = new { type = "scene", name = "Gaming", index = 0, current = true, staged = false },
+            [Camera] = new { type = "layer", name = "Camera", parent = Gaming, index = 0, visible = true },
+            [Browser] = new { type = "layer", name = "Alerts", parent = Gaming, index = 1, visible = true, url = "https://www.meldstudio.co/browser" },
+            [Clip] = new { type = "layer", name = "Intro", parent = Gaming, index = 2, visible = true, mediaSource = "file:///path/to/video.mp4" },
+            [Toner] = new { type = "effect", name = "CCToner", parent = Camera, enabled = true },
+            [MicLayerTrack] = new { type = "track", name = "Microphone", parent = Camera, muted = true, monitoring = false },
+            [Mic] = new { type = "track", name = "Microphone", muted = false, monitoring = false },
+        }
+    };
+
+    [Fact]
+    public async Task RemainingMeldStepsReadStatusAndChangeLayers()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        int port = FreePort();
+        using var server = new HttpListener();
+        server.Prefixes.Add($"http://127.0.0.1:{port}/");
+        server.Start();
+        using var limit = new CancellationTokenSource(20000);
+        var ct = limit.Token;
+        var connected = Channel.CreateUnbounded<string>();
+        using var sub = host.Bus.Subscribe("meld-remaining", (e, t) => e.Source == "meld" && e.Type == "connected" ? connected.Writer.WriteAsync(e.Type, t).AsTask() : Task.CompletedTask);
+        await using var client = new MeldSettings(host, port);
+        client.AddConnection(new ConnectionProfile { Name = "Meld", Port = port, RetrySeconds = 1 }, null);
+        var context = await server.GetContextAsync().WaitAsync(ct);
+        using var ws = (await context.AcceptWebSocketAsync(null)).WebSocket;
+        var meld = new FakeMeld(ws, ct);
+        await meld.Open(RichSession());
+        Assert.Equal("connected", await connected.Reader.ReadAsync(ct));
+        var run = host.Meld.Execute!;
+
+        var scene = new Dictionary<string, string>();
+        await run("meld.get-scene", scene, ct);
+        Assert.Equal("Gaming", scene["var:currentScene"]);
+
+        var status = new Dictionary<string, string>();
+        await run("meld.status", status, ct);
+        Assert.Equal("true", status["var:meldStudio.isConnected"]);
+        Assert.Equal("false", status["var:meldStudio.isRecording"]);
+        Assert.Equal("false", status["var:meldStudio.isStreaming"]);
+
+        await meld.Update(new() { ["5"] = true, ["6"] = true });
+        status.Clear();
+        await run("meld.status", status, ct);
+        Assert.Equal("true", status["var:meldStudio.isRecording"]);
+        Assert.Equal("true", status["var:meldStudio.isStreaming"]);
+
+        var step = run("meld.screenshot", new(), ct);
+        var (method, args) = await meld.Answer();
+        Assert.Equal(17, method);
+        Assert.Equal("meld.screenshot", args[0].GetString());
+        await step;
+
+        step = run("meld.screenshot-vertical", new(), ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal("meld.screenshot.vertical", args[0].GetString());
+        await step;
+
+        step = run("meld.clip", new(), ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(17, method);
+        Assert.Equal("meld.recordClip", args[0].GetString());
+        await step;
+
+        step = run("meld.clip", new() { ["seconds"] = "30" }, ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(18, method);
+        Assert.Equal("meld.recordClip", args[0].GetString());
+        Assert.Equal(30, args[1][0].GetInt32());
+        await step;
+
+        step = run("meld.effect", new() { ["scene"] = "Gaming", ["layer"] = "Camera", ["effect"] = "CCToner", ["action"] = "disable" }, ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(20, method);
+        Assert.Equal(new[] { Gaming, Camera, Toner }, args.EnumerateArray().Select(a => a.GetString()));
+        await step;
+        await run("meld.effect", new() { ["scene"] = "Gaming", ["layer"] = "Camera", ["effect"] = "CCToner", ["action"] = "enable" }, ct);
+
+        step = run("meld.browser-url", new() { ["scene"] = "Gaming", ["layer"] = "Alerts", ["url"] = "https://example.com/alerts" }, ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(19, method);
+        Assert.Equal(new[] { Browser, "url", "https://example.com/alerts" }, args.EnumerateArray().Select(a => a.GetString()));
+        await step;
+
+        step = run("meld.media", new() { ["scene"] = "Gaming", ["layer"] = "Intro", ["source"] = "file:///clips/next.mp4" }, ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(new[] { Clip, "mediaSource", "file:///clips/next.mp4" }, args.EnumerateArray().Select(a => a.GetString()));
+        await step;
+
+        step = run("meld.layer-mute", new() { ["scene"] = "Gaming", ["layer"] = "Camera", ["action"] = "unmute" }, ct);
+        (method, args) = await meld.Answer();
+        Assert.Equal(16, method);
+        Assert.Equal(MicLayerTrack, args[0].GetString());
+        await step;
+
+        Assert.Contains("0 to 90", (await Assert.ThrowsAsync<StepException>(() => run("meld.clip", new() { ["seconds"] = "120" }, ct))).Message);
+        Assert.Contains("http://", (await Assert.ThrowsAsync<StepException>(() => run("meld.browser-url", new() { ["scene"] = "Gaming", ["layer"] = "Alerts", ["url"] = "example.com" }, ct))).Message);
+        Assert.Contains("not a browser layer", (await Assert.ThrowsAsync<StepException>(() => run("meld.browser-url", new() { ["scene"] = "Gaming", ["layer"] = "Camera", ["url"] = "https://example.com" }, ct))).Message);
+        Assert.Contains("not a media layer", (await Assert.ThrowsAsync<StepException>(() => run("meld.media", new() { ["scene"] = "Gaming", ["layer"] = "Camera", ["source"] = "file:///x.mp4" }, ct))).Message);
+
+        host.Runtime.Load([new Recipe { Id = "meld", Name = "Meld read", Steps = { new Step { Kind = "meld.get-scene" }, new Step { Kind = "log", Args = { ["message"] = "scene %currentScene%" } } } }]);
+        Assert.True((await host.Runtime.RunAsync("meld")).Success);
+        Assert.Contains("scene Gaming", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
     }
 }

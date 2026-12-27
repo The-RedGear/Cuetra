@@ -101,6 +101,8 @@ public sealed class MeldSession(ConnectionProfile profile, AppListener listener)
         var values = props.ToDictionary(p => p.Value.Name, p => p.Value.Value);
         // Swapped as a whole box so a step on another thread never reads a half-updated session.
         var session = new StrongBox<JsonElement>(values.GetValueOrDefault("session"));
+        var streamingNow = new StrongBox<bool>(values.GetValueOrDefault("isStreaming").ValueKind == JsonValueKind.True);
+        var recordingNow = new StrongBox<bool>(values.GetValueOrDefault("isRecording").ValueKind == JsonValueKind.True);
         string? scene = CurrentScene(session.Value);
         await Send(new { type = 4 }, life.Token);
         life.CancelAfter(Timeout.Infinite);
@@ -152,11 +154,81 @@ public sealed class MeldSession(ConnectionProfile profile, AppListener listener)
                     if (action == "toggle" || (action == "mute") != Flag(track, "muted")) await Invoke("toggleMute", [trackId], token);
                     break;
                 }
+                case "meld.get-scene":
+                {
+                    var name = CurrentScene(now);
+                    if (string.IsNullOrEmpty(name)) throw new StepException("Meld Studio did not say which scene is showing. Check it is open and try again.");
+                    args["var:currentScene"] = name;
+                    break;
+                }
+                case "meld.status":
+                    args["var:meldStudio.isConnected"] = "true";
+                    args["var:meldStudio.isRecording"] = recordingNow.Value ? "true" : "false";
+                    args["var:meldStudio.isStreaming"] = streamingNow.Value ? "true" : "false";
+                    break;
+                case "meld.clip":
+                {
+                    if (args.TryGetValue("seconds", out var secondsText))
+                    {
+                        if (!int.TryParse(secondsText, out var seconds) || seconds is < 0 or > 90)
+                            throw new StepException($"Record clip: Seconds must be from 0 to 90, not \"{secondsText}\".");
+                        if (seconds == 0) await Invoke("sendCommand", ["meld.recordClip"], token);
+                        else await Invoke("sendCommandWithArgs", ["meld.recordClip", new object[] { seconds }], token);
+                    }
+                    else await Invoke("sendCommand", ["meld.recordClip"], token);
+                    break;
+                }
+                case "meld.screenshot":
+                    await Invoke("sendCommand", ["meld.screenshot"], token);
+                    break;
+                case "meld.screenshot-vertical":
+                    await Invoke("sendCommand", ["meld.screenshot.vertical"], token);
+                    break;
+                case "meld.effect":
+                {
+                    var sceneId = Find(now, "scene", args["scene"], null, "scene");
+                    var layerId = Find(now, "layer", args["layer"], sceneId, $"layer in the scene {args["scene"]}");
+                    var effectId = Find(now, "effect", args["effect"], layerId, $"effect on the layer {args["layer"]}");
+                    var enabled = Flag(now.GetProperty("items").GetProperty(effectId), "enabled");
+                    if (action == "toggle" || (action == "enable") != enabled) await Invoke("toggleEffect", [sceneId, layerId, effectId], token);
+                    break;
+                }
+                case "meld.browser-url":
+                {
+                    var url = args["url"];
+                    if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        throw new StepException($"Set browser layer URL: URL must start with http:// or https://, not \"{url}\".");
+                    var sceneId = Find(now, "scene", args["scene"], null, "scene");
+                    var layerId = Find(now, "layer", args["layer"], sceneId, $"layer in the scene {args["scene"]}");
+                    if (!now.GetProperty("items").GetProperty(layerId).TryGetProperty("url", out _))
+                        throw new StepException($"Meld Studio layer \"{args["layer"]}\" is not a browser layer.");
+                    await Invoke("setProperty", [layerId, "url", url], token);
+                    break;
+                }
+                case "meld.media":
+                {
+                    var sceneId = Find(now, "scene", args["scene"], null, "scene");
+                    var layerId = Find(now, "layer", args["layer"], sceneId, $"layer in the scene {args["scene"]}");
+                    if (!now.GetProperty("items").GetProperty(layerId).TryGetProperty("mediaSource", out _))
+                        throw new StepException($"Meld Studio layer \"{args["layer"]}\" is not a media layer.");
+                    await Invoke("setProperty", [layerId, "mediaSource", args["source"]], token);
+                    break;
+                }
+                case "meld.layer-mute":
+                {
+                    var sceneId = Find(now, "scene", args["scene"], null, "scene");
+                    var layerId = Find(now, "layer", args["layer"], sceneId, $"layer in the scene {args["scene"]}");
+                    var tracks = Items(now).Where(t => Is(t.Item, "track") && Text(t.Item, "parent") == layerId).ToList();
+                    if (tracks.Count == 0) throw new StepException($"Meld Studio layer \"{args["layer"]}\" has no audio to mute.");
+                    var (trackId, track) = tracks[0];
+                    if (action == "toggle" || (action == "mute") != Flag(track, "muted")) await Invoke("toggleMute", [trackId], token);
+                    break;
+                }
                 default: throw new StepException($"Meld Studio cannot run {kind}.");
             }
         };
-        listener.Streaming(values.GetValueOrDefault("isStreaming").ValueKind == JsonValueKind.True ? "Live" : "Off");
-        listener.Recording(values.GetValueOrDefault("isRecording").ValueKind == JsonValueKind.True ? "Recording" : "Off");
+        listener.Streaming(streamingNow.Value ? "Live" : "Off");
+        listener.Recording(recordingNow.Value ? "Recording" : "Off");
         ShowScene(session.Value);
         listener.Ready(execute, Profile.IsThisPc ? $"This PC, port {Profile.Port}" : $"{Profile.Host}:{Profile.Port}");
         try
@@ -180,8 +252,16 @@ public sealed class MeldSession(ConnectionProfile profile, AppListener listener)
                         if (before.ValueKind != JsonValueKind.Undefined && before.GetRawText() == value.GetRawText()) continue;
                         // Meld Studio Event: every change Cuetra sees, named by the property that changed.
                         await Emit("event", new() { ["meld.event"] = prop.Name, ["meld.value"] = value.GetRawText() });
-                        if (prop.Name == "isStreaming") listener.Streaming(value.ValueKind == JsonValueKind.True ? "Live" : "Off");
-                        if (prop.Name == "isRecording") listener.Recording(value.ValueKind == JsonValueKind.True ? "Recording" : "Off");
+                        if (prop.Name == "isStreaming")
+                        {
+                            streamingNow.Value = value.ValueKind == JsonValueKind.True;
+                            listener.Streaming(streamingNow.Value ? "Live" : "Off");
+                        }
+                        if (prop.Name == "isRecording")
+                        {
+                            recordingNow.Value = value.ValueKind == JsonValueKind.True;
+                            listener.Recording(recordingNow.Value ? "Recording" : "Off");
+                        }
                         if (prop.Name is "isRecording" or "isStreaming" && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
                             await Emit((prop.Name == "isRecording" ? "recording" : "streaming") + (value.GetBoolean() ? "-started" : "-stopped"));
                         if (prop.Name == "session")

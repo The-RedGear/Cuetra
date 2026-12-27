@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 250 | 9 | 175 |
+| Sub-actions (steps) | 434 | 259 | 9 | 166 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -241,10 +241,11 @@ Tests for the 22 added in December 2026: `ObsStepsTests`, against a fake OBS tha
 
 Tests in `StreamlabsPipeTests`, against a local fake of Streamlabs Desktop over the named pipe. Not yet tried on a real Streamlabs Desktop.
 
-### Meld Studio (15): Yes 5, No 10
+### Meld Studio (15): Yes 14, No 1
 
-Yes: Recording (`meld.record`), Streaming (`meld.stream`), Show Scene (`meld.scene`), Set Layer Visibility State (`meld.layer`), Set Track Muted State (`meld.mute`).
-No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical Screenshot, Set Effect Enabled State, Set Browser Layer URL, Set Media Layer Source, Set Text, Set Layer Track Muted State.
+Yes, fake-tested in `MeldTests`: Recording (`meld.record`), Streaming (`meld.stream`), Show Scene (`meld.scene`), Set Layer Visibility State (`meld.layer`), Set Track Muted State (`meld.mute`), Get Current Scene (`meld.get-scene`, sets `%currentScene%`), Get Status (`meld.status`, sets `%meldStudio.isConnected%`, `%meldStudio.isRecording%` and `%meldStudio.isStreaming%`; a disconnected Meld stops the step instead of setting connected to false), Record Clip (`meld.clip`, 0 to 90 seconds, empty for the longest clip), Take Screenshot (`meld.screenshot`), Take Vertical Screenshot (`meld.screenshot-vertical`), Set Effect Enabled State (`meld.effect`), Set Browser Layer URL (`meld.browser-url`), Set Media Layer Source (`meld.media`), Set Layer Track Muted State (`meld.layer-mute`).
+No: Set Text. Meld's published WebChannel API lists a layer's browser URL and media source, and `setProperty` can set a property, but the published layer schema has no text property. Cuetra does not set text until Meld documents it.
+Not yet tried on a real Meld Studio.
 
 ### YouTube (12): Yes 11, No 1
 
@@ -361,7 +362,7 @@ Most used first. Each batch ships with tests and updates the counts above.
 
 1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes (done). Credits (done). Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
-3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop remaining steps (done: all 16). Meld Studio remaining steps.
+3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop remaining steps (done: all 16). Meld Studio remaining steps (done except Set Text, which Meld's published API does not document).
 4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
 5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.
 
