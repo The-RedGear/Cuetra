@@ -496,7 +496,11 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         }
         var w = new PopoutWindow(page, title, width, height);
         w.SourceInitialized += (_, _) => ApplyCapture(w);
-        w.Closed += (_, _) => _windows.Remove(title);
+        w.Closed += (_, _) =>
+        {
+            _windows.Remove(title);
+            if (w.Page is OverlayPreviewWindow overlay) overlay.Closed();
+        };
         _windows[title] = w;
         w.Show();
     }
