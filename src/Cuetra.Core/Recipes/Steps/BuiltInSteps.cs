@@ -15,11 +15,6 @@ internal static class BuiltInSteps
         new WhileStep(), new RepeatStep(), new ForEachStep(), new LoopJumpStep(true), new LoopJumpStep(false), new SwitchStep(), new CaseStep(),
         new StopStep(),
         new RunRecipeStep(),
-        new PointsAddStep(),
-        new PointsRemoveStep(),
-        new PointsSpendStep(),
-        new PointsGetStep(),
-        new PointsTopStep(),
         new VariableStep("global.set", "Remember a value for every recipe"),
         new VariableStep("global.add", "Add to a number every recipe can see"),
         new VariableStep("viewer.set", "Remember a value for this viewer"),
@@ -279,105 +274,6 @@ abstract class PointsStepBase : IStepHandler
         ctx.Viewer ?? throw new StepException($"{step.Kind} needs a viewer. Trigger it from chat or pass platform and userId.");
 
     protected static string Reason(RunContext ctx) => ctx.Simulated ? $"recipe {ctx.Recipe.Name} (simulated)" : $"recipe {ctx.Recipe.Name}";
-}
-
-/// <summary>points.add: currency, amount. Sets %balance%.</summary>
-sealed class PointsAddStep : PointsStepBase
-{
-    public override string Kind => "points.add";
-    public override string Summary => "Give the viewer points";
-
-    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        var (key, login) = RequireViewer(ctx, step);
-        var amount = ctx.RequireLong(step, "amount");
-        if (ctx.StatsFrozen)
-        {
-            ctx.Vars["balance"] = ctx.Points.Get(key, ctx.RequireArg(step, "currency")) + amount;
-            ctx.Activity.Info("points", $"[simulated] would add {amount} to {login}", ctx.RunId, simulated: true);
-        }
-        else
-            ctx.Vars["balance"] = ctx.Points.Add(key, ctx.RequireArg(step, "currency"), amount, Reason(ctx), login, ctx.RunId);
-        return Task.FromResult(StepOutcome.Continue);
-    }
-}
-
-/// <summary>points.remove: currency, amount. Removes down to zero. Sets %balance%.</summary>
-sealed class PointsRemoveStep : PointsStepBase
-{
-    public override string Kind => "points.remove";
-    public override string Summary => "Take points from the viewer";
-
-    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        var (key, login) = RequireViewer(ctx, step);
-        var amount = ctx.RequireLong(step, "amount");
-        var currency = ctx.RequireArg(step, "currency");
-        ctx.Vars["balance"] = ctx.StatsFrozen
-            ? Math.Max(0, ctx.Points.Get(key, currency) - amount)
-            : ctx.Points.Add(key, currency, -Math.Abs(amount), Reason(ctx), login, ctx.RunId);
-        return Task.FromResult(StepOutcome.Continue);
-    }
-}
-
-/// <summary>points.spend: currency, amount. Sets %spent% to true or false and %balance%. Nothing changes when the viewer cannot afford it.</summary>
-sealed class PointsSpendStep : PointsStepBase
-{
-    public override string Kind => "points.spend";
-    public override string Summary => "Charge the viewer if they can afford it";
-
-    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        var (key, login) = RequireViewer(ctx, step);
-        var amount = ctx.RequireLong(step, "amount");
-        var currency = ctx.RequireArg(step, "currency");
-        bool ok;
-        long balance;
-        if (ctx.StatsFrozen)
-        {
-            balance = ctx.Points.Get(key, currency);
-            ok = balance >= amount;
-            if (ok) balance -= amount;
-        }
-        else ok = ctx.Points.TrySpend(key, currency, amount, Reason(ctx), out balance, login, ctx.RunId);
-        ctx.Vars["spent"] = ok;
-        ctx.Vars["balance"] = balance;
-        return Task.FromResult(StepOutcome.Continue);
-    }
-}
-
-/// <summary>points.get: currency. Sets %balance% (or the variable named by 'into').</summary>
-sealed class PointsGetStep : PointsStepBase
-{
-    public override string Kind => "points.get";
-    public override string Summary => "Look up the viewer's balance";
-    public override IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "currency");
-
-    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        var (key, _) = RequireViewer(ctx, step);
-        var into = ctx.OptionalArg(step, "into") ?? "balance";
-        ctx.Vars[into] = ctx.Points.Get(key, ctx.RequireArg(step, "currency"));
-        return Task.FromResult(StepOutcome.Continue);
-    }
-}
-
-/// <summary>points.top: currency, count (default 5). Sets %top% to "1. name (120), 2. name (90)".</summary>
-sealed class PointsTopStep : PointsStepBase
-{
-    public override string Kind => "points.top";
-    public override string Summary => "Build a leaderboard line";
-    public override IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "currency");
-
-    public override Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        var count = step.Arg("count") is null ? 5 : (int)Math.Clamp(ctx.RequireLong(step, "count"), 1, 25);
-        var rows = ctx.Points.Leaderboard(ctx.RequireArg(step, "currency"), count);
-        ctx.Vars[ctx.OptionalArg(step, "into") ?? "top"] = rows.Count == 0
-            ? "nobody yet"
-            : string.Join(", ", rows.Select(r => $"{r.Rank}. {r.Login ?? r.Viewer.UserId} ({r.Balance})"));
-        return Task.FromResult(StepOutcome.Continue);
-    }
 }
 
 /// <summary>timer.start / timer.pause / timer.reset: timer (id). Sets %timerDisplay%.</summary>

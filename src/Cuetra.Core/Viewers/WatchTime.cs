@@ -138,6 +138,27 @@ public sealed class WatchTimeService : IDisposable
         lock (_gate) return _lists.Values.Where(l => l.At >= since).SelectMany(l => l.Who).Select(p => (p.Platform, p.Login, p.Name)).ToList();
     }
 
+    /// <summary>
+    /// Who is here now, with ids where known: each platform's viewer list (while fresh) and everyone
+    /// who chatted within the chat minutes setting, the same people watch time counts. Bots and you
+    /// (the excluded names) are left out.
+    /// </summary>
+    public IReadOnlyList<(string Platform, string UserId, string Login)> PresentViewers()
+    {
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var present = new Dictionary<string, Present>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (at, who) in _lists.Values)
+                if (now - at <= ListGoodFor)
+                    foreach (var p in who) present.TryAdd(Key(p.Platform, p.UserId, p.Login), p);
+            var chatWindow = TimeSpan.FromMinutes(_settings.ChatMinutes);
+            foreach (var (key, (at, who)) in _chatted)
+                if (now - at <= chatWindow) present.TryAdd(key, who);
+            return present.Values.Where(p => !Skip(p.Login)).Select(p => (p.Platform, p.UserId, p.Login)).ToList();
+        }
+    }
+
     /// <summary>Every viewer with watch time, most first.</summary>
     public IReadOnlyList<WatchViewer> All()
     {
