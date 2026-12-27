@@ -336,6 +336,9 @@ static class UiAudit
             chat.Draft = ":k";
             chat.Draft = ":ke";
             await Shot("emote list");
+            chat.Draft = "nice @";
+            chat.Draft = "nice @p";
+            await Shot("people list");
             // An emote in the draft shows as its picture inside the message box itself.
             // Kappa, learned from Bo's Twitch message above; the draft goes to Twitch.
             if (host.Look.Emotes().FirstOrDefault(e => e.Code == "Kappa") is { } emote)

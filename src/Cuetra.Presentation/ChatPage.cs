@@ -240,14 +240,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             return Task.CompletedTask;
         });
         Send = new AsyncCommand(() => SendAsync(all: _settings.EnterSendsToAll), ex => ui.Post(() => Error = ex.Message));
-        Submit = new RelayCommand(() => { if (HasEmoteSuggestions) PickEmote(EmoteSuggestion); else Send.Execute(null); });
+        Submit = new RelayCommand(() => { if (HasMentionSuggestions) PickMention(MentionSuggestion); else if (HasEmoteSuggestions) PickEmote(EmoteSuggestion); else Send.Execute(null); });
         MoveSuggestion = new RelayCommand(o => Move(o is string s && s == "-1" ? -1 : 1));
         CloseSuggestions = new RelayCommand(() =>
         {
-            if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+            if (HasEmoteSuggestions || HasSuggestions || HasMentionSuggestions) ClearLists();
             else EmotePanelOpen = false;
         });
         PickEmoteCommand = new RelayCommand(o => PickEmote(o as EmoteInfo));
+        PickMentionCommand = new RelayCommand(o => PickMention(o as MentionPick));
         InsertEmote = new RelayCommand(o => { if (o is EmoteInfo e) Insert(e); });
         HoverEmote = new RelayCommand(o => HoveredEmote = o as EmoteInfo);
         ToggleEmotePanel = new RelayCommand(() => EmotePanelOpen = !EmotePanelOpen);
@@ -281,6 +282,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool HasQuickActions => QuickActions.Count > 0;
     public bool HasSuggestions => Suggestions.Count > 0;
     public bool HasEmoteSuggestions => EmoteSuggestions.Count > 0;
+    /// <summary>Names for the @name you are typing: people chatting now first, then everyone else known.</summary>
+    public ObservableCollection<MentionPick> MentionSuggestions { get; } = new();
+    public bool HasMentionSuggestions => MentionSuggestions.Count > 0;
     public bool HasTargets => Targets.Count > 0;
     public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
 
@@ -359,7 +363,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         try { Draft = text; }
         finally { _browsing = false; }
         // A remembered /command would open its list; Up and Down keep going through the history instead.
-        if (HasEmoteSuggestions || HasSuggestions) { EmoteSuggestions.Clear(); Suggestions.Clear(); Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); }
+        if (HasEmoteSuggestions || HasSuggestions || HasMentionSuggestions) ClearLists();
         PutCaret(text.Length);
     }
 
@@ -402,6 +406,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public RelayCommand MoveSuggestion { get; }
     public RelayCommand CloseSuggestions { get; }
     public RelayCommand PickEmoteCommand { get; }
+    public RelayCommand PickMentionCommand { get; }
     public RelayCommand InsertEmote { get; }
     public RelayCommand HoverEmote { get; }
     public RelayCommand ToggleEmotePanel { get; }
@@ -687,6 +692,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         Suggestions.Clear();
         RefreshEmoteSuggestions();
+        RefreshMentionSuggestions();
         var d = _draft;
         if (d.StartsWith('/') && !d.StartsWith("//") && !d.Contains(' '))
             foreach (var c in _s.Host.Slash.Matching(d).Take(8)) Suggestions.Add(c);
@@ -706,6 +712,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     void CompleteSuggestion()
     {
+        if (HasMentionSuggestions) { PickMention(MentionSuggestion); return; }
         if (HasEmoteSuggestions) { PickEmote(EmoteSuggestion); return; }
         if (Suggestion is not { } c) return;
         var prefix = Draft.StartsWith('!') ? "!" : "/";
@@ -773,10 +780,45 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         else Insert(e);
     }
 
+    void ClearLists()
+    {
+        EmoteSuggestions.Clear(); Suggestions.Clear(); MentionSuggestions.Clear();
+        Raise(nameof(HasEmoteSuggestions)); Raise(nameof(HasSuggestions)); Raise(nameof(HasMentionSuggestions));
+    }
+
+    // ---- @name: people in chat ----
+
+    MentionPick? _mentionSuggestion;
+    public MentionPick? MentionSuggestion { get => _mentionSuggestion; set => Set(ref _mentionSuggestion, value); }
+
+    void RefreshMentionSuggestions()
+    {
+        MentionSuggestions.Clear();
+        var word = LastWord(_draft);
+        if (word.Length >= 2 && word[0] == '@' && !word[1..].Contains('@'))
+            foreach (var m in ChatMentions.For(_s.Host, word[1..])) MentionSuggestions.Add(m);
+        MentionSuggestion = MentionSuggestions.FirstOrDefault();
+        Raise(nameof(HasMentionSuggestions));
+    }
+
+    void PickMention(MentionPick? m)
+    {
+        m ??= MentionSuggestions.FirstOrDefault();
+        if (m is null) return;
+        var word = LastWord(_draft);
+        if (word.StartsWith('@')) Replace(word, m.Insert);
+        else { Draft = _draft + (_draft.Length == 0 || char.IsWhiteSpace(_draft[^1]) ? "" : " ") + m.Insert; PutCaret(Draft.Length); }
+    }
+
     void Move(int by)
     {
-        if (_historyAt >= 0 || (!HasEmoteSuggestions && !HasSuggestions)) { History(by); return; }
-        if (HasEmoteSuggestions)
+        if (_historyAt >= 0 || (!HasEmoteSuggestions && !HasSuggestions && !HasMentionSuggestions)) { History(by); return; }
+        if (HasMentionSuggestions)
+        {
+            var i = MentionSuggestion is null ? -1 : MentionSuggestions.IndexOf(MentionSuggestion);
+            MentionSuggestion = MentionSuggestions[(i + by + MentionSuggestions.Count) % MentionSuggestions.Count];
+        }
+        else if (HasEmoteSuggestions)
         {
             var i = EmoteSuggestion is null ? -1 : EmoteSuggestions.IndexOf(EmoteSuggestion);
             EmoteSuggestion = EmoteSuggestions[(i + by + EmoteSuggestions.Count) % EmoteSuggestions.Count];

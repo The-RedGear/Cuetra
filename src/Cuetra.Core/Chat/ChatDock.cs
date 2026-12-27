@@ -354,6 +354,7 @@ public sealed class ChatDock : IDisposable
                 ("GET", "/dock/state") => Ok(State()),
                 ("GET", "/dock/feed") => Ok(Feed(long.TryParse(Query(req, "after"), out var a) ? a : -1)),
                 ("GET", "/dock/emotes") => Ok(Emotes()),
+                ("GET", "/dock/mentions") => Ok(new { people = ChatMentions.For(_host, Query(req, "q") ?? "").Select(m => new { name = m.Name, login = m.Login, platform = m.Platform, color = m.Color, note = m.Note }).ToList() }),
                 ("POST", "/dock/parts") => Ok(DraftParts(Str(body, "text"), StrList(body, "platforms"))),
                 ("POST", "/dock/send") => Ok(await SendAsync(Str(body, "text"), StrList(body, "platforms"), Bool(body, "all"), Bool(body, "asBot", true)).ConfigureAwait(false)),
                 ("POST", "/dock/quick") => Ok(await QuickAsync(Str(body, "key"), Str(body, "where"), Str(body, "line")).ConfigureAwait(false)),

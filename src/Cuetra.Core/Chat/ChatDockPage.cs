@@ -144,6 +144,8 @@ svg.i { width:16px; height:16px; display:block; }
 .sg.hi { background:var(--sel); }
 .sg img { width:26px; height:26px; object-fit:contain; }
 .sg small { margin-left:auto; color:var(--faint); font-size:11px; }
+.sg b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sg .logo { margin:0; flex:none; }
 .panel { height:300px; display:flex; flex-direction:column; }
 .panel .search { margin:8px; }
 .grid { flex:1; overflow-y:auto; padding:0 6px 8px; display:grid; grid-template-columns:repeat(auto-fill, minmax(38px, 1fr)); gap:2px; align-content:start; }
@@ -728,7 +730,18 @@ function wordAtCaret() {
   const c = caretOffset(), t = S.draft.slice(0, c), m = /(^|\s)(:[^\s:]{2,})$/.exec(t);
   return m ? { start: c - m[2].length, end: c, q: m[2].slice(1).toLowerCase() } : null;
 }
+// @name: people chatting now first, then everyone else Cuetra knows. Cuetra does the ranking.
+function nameAtCaret() {
+  const c = caretOffset(), t = S.draft.slice(0, c), m = /(^|\s)(@[^\s@]{1,})$/.exec(t);
+  return m ? { start: c - m[2].length, end: c, q: m[2].slice(1), at: true } : null;
+}
 async function suggest() {
+  const n = nameAtCaret();
+  if (n) {
+    const r = await api('mentions?q=' + encodeURIComponent(n.q)); const now = nameAtCaret();
+    if (!now || now.q !== n.q) return;   // typed on while Cuetra answered
+    sug.items = (r.people || []).map(p => Object.assign({ person: true }, p)); sug.at = 0; sug.word = n; drawSug(); return;
+  }
   const w = wordAtCaret(); if (!w) { closeSug(); return; }
   const all = await emotes(), rec = S.recent.map(r => r.toLowerCase());
   const rank = e => { const c = e.code.toLowerCase(), at = c.indexOf(w.q); return [c === w.q ? 0 : 1, rec.includes(c) ? rec.indexOf(c) : 99, e.channel ? 0 : 1, at === 0 ? 0 : 1, c.length]; };
@@ -740,13 +753,20 @@ function drawSug() {
   if (!sug.items.length) return;
   const p = el('div', 'pop'), s = el('div', 'sug');
   sug.items.forEach((e, i) => {
-    const r = el('div', 'sg' + (i === sug.at ? ' hi' : '')); r.appendChild(img(e.url, null, e.code)); r.appendChild(el('span', null, e.code)); r.appendChild(el('small', null, e.where));
+    const r = el('div', 'sg' + (i === sug.at ? ' hi' : ''));
+    if (e.person) { r.appendChild(logo(e.platform)); const n = el('b', null, e.name); if (/^#[0-9a-f]{6}$/i.test(e.color || '')) n.style.color = e.color; r.appendChild(n); r.appendChild(el('small', null, e.note)); }
+    else { r.appendChild(img(e.url, null, e.code)); r.appendChild(el('span', null, e.code)); r.appendChild(el('small', null, e.where)); }
     r.onmousedown = ev => { ev.preventDefault(); pick(e); }; s.appendChild(r);
   });
   p.appendChild(s); $('composer').appendChild(p); sug.el = p;
 }
 function closeSug(keep) { if (sug.el) { sug.el.remove(); sug.el = null; } if (!keep) sug.items = []; }
 function pick(e) {
+  if (e.person) {
+    const n = sug.word && sug.word.at ? sug.word : nameAtCaret(); if (!n) return;
+    const ins = '@' + e.name + ' ';
+    setDraft(S.draft.slice(0, n.start) + ins + S.draft.slice(n.end)); field.focus(); caretTo(n.start + ins.length); closeSug(); return;
+  }
   const w = sug.word || wordAtCaret(); if (!w) return;
   const text = S.draft.slice(0, w.start) + e.code + ' ' + S.draft.slice(w.end);
   setDraft(text); field.focus(); caretTo(w.start + e.code.length + 1); closeSug();
