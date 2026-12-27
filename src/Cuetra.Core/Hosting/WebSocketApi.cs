@@ -456,11 +456,12 @@ public sealed class WebSocketApi : IAsyncDisposable
         void Add(string src, string type) { if (!map.TryGetValue(src, out var set)) map[src] = set = new(StringComparer.Ordinal); set.Add(type); }
         foreach (var t in Catalog.Triggers.Where(t => t.Live && t.Kind == TriggerKind.Event && t.Type is { Length: > 0 } && t.Type != "*"))
         {
-            if (t.Source is { Length: > 0 } src) Add(SourceName(src).ToLowerInvariant(), TypeName(src, t.Type!));
-            else foreach (var p in new[] { "twitch", "youtube", "kick" }) Add(p, TypeName(p, t.Type!));
+            // Source names as events carry them (Twitch, General): the Streamer.bot client only subscribes to sources it finds here, by exact name.
+            if (t.Source is { Length: > 0 } src) Add(SourceName(src), TypeName(src, t.Type!));
+            else foreach (var p in new[] { "twitch", "youtube", "kick" }) Add(SourceName(p), TypeName(p, t.Type!));
         }
-        Add("general", "Custom");
-        Add("overlay", "*");
+        Add("General", "Custom");
+        Add("Overlay", "*");
         var o = new JsonObject();
         foreach (var (k, v) in map) o[k] = new JsonArray(v.Select(x => (JsonNode)x).ToArray());
         return o;
@@ -489,6 +490,17 @@ public sealed class WebSocketApi : IAsyncDisposable
     Task PushAsync(ShowEvent ev)
     {
         if (ev.Simulated) return Task.CompletedTask;   // Simulate tries recipes; apps hear only what really happened
+        return PushAsync(SourceName(ev.Source), TypeName(ev.Source, ev.Type), EventData(ev), ev.Source, ev.Type);
+    }
+
+    /// <summary>A broadcast a simulated run would have sent, for the Overlays workspace preview. Any thread.</summary>
+    public event Action<string>? SimulatedBroadcast;
+
+    internal void ReportSimulated(string message) { try { SimulatedBroadcast?.Invoke(message); } catch { } }
+
+    /// <summary>An event's data as apps get it: user, message, the event's own values, and Cuetra's source and type.</summary>
+    public static JsonObject EventData(ShowEvent ev)
+    {
         var data = new JsonObject();
         if (ev.Actor is { } a)
             data["user"] = new JsonObject { ["login"] = a.Login, ["display"] = a.DisplayName, ["id"] = a.UserId, ["platform"] = a.Platform, ["roles"] = new JsonArray(a.Roles.Select(r => (JsonNode)r).ToArray()) };
@@ -500,7 +512,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         }
         data["cuetraSource"] = ev.Source;
         data["cuetraType"] = ev.Type;
-        return PushAsync(SourceName(ev.Source), TypeName(ev.Source, ev.Type), data, ev.Source, ev.Type);
+        return data;
     }
 
     async Task PushAsync(string source, string type, object? payload, string? rawSource = null, string? rawType = null)

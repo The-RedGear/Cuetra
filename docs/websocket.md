@@ -25,7 +25,7 @@ When an app connects, Cuetra sends `Hello` with `info` (name Cuetra, version, an
 | `GetCodeTriggers` | The custom event names your recipes listen for |
 | `GetCommands` | Every chat command trigger: recipe `id`, `name`, `group`, `enabled`, and `commands` (the command and its aliases) |
 | `Subscribe`, `UnSubscribe` | Start or stop hearing events: `"events": {"Twitch": ["ChatMessage", "Follow"], "Overlay": ["*"]}` |
-| `GetEvents` | Every source and event name you can subscribe to |
+| `GetEvents` | Every source and event name you can subscribe to, with sources named as Streamer.bot names them (`General`, `Twitch`) |
 | `GetGlobals`, `GetGlobal` | Global variables, or one by `variable`: `name`, `value`, `lastWrite` |
 | `GetActiveViewers` | Everyone who chatted in the last 30 minutes: platform, login, display name, role, subscribed, viewer groups |
 | `GetBroadcaster` | Which platforms are connected, with the channel and account names |
