@@ -130,27 +130,6 @@ public abstract class VoicePageBase : PageViewModel
 /// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Speech options change the
 /// speed and volume for this message. Up next shows what waits.
 /// </summary>
-/// <summary>One ready-made speech recipe on the Speak page, with Add, or Added once it is in your recipes.</summary>
-public sealed class ReadyRecipeRow : ObservableObject
-{
-    bool _added;
-    public ReadyRecipeRow(ReadyRecipe ready, bool added, IconImage image, Action<ReadyRecipeRow> add)
-    {
-        Ready = ready;
-        _added = added;
-        Image = image;
-        Add = new RelayCommand(() => add(this), () => !_added);
-    }
-    public ReadyRecipe Ready { get; }
-    public string Title => Ready.Title;
-    public string Blurb => Ready.Blurb;
-    public IconImage Image { get; }
-    public string Color => Ready.Make().Color ?? "#B6A3FF";
-    public RelayCommand Add { get; }
-    public bool IsAdded { get => _added; set { if (Set(ref _added, value)) { Raise(nameof(AddText)); Add.NotifyCanExecuteChanged(); } } }
-    public string AddText => _added ? "Added" : "Add";
-}
-
 public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
 {
     string _text = "";
@@ -176,26 +155,13 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
-        var added = VoiceRecipes.Added(host.Paths);
-        foreach (var ready in VoiceRecipes.All)
-            Ready.Add(new ReadyRecipeRow(ready, added.Contains(ready.Id), IconImage.Resolve(ready.Icon, host.Icons), AddReady));
+        Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Voice);
         LoadChoices();
         Refresh();
     }
 
-    /// <summary>Ready-made speech recipes: one click adds one to Recipes, in the Voice group.</summary>
-    public ObservableCollection<ReadyRecipeRow> Ready { get; } = new();
-
-    void AddReady(ReadyRecipeRow row)
-    {
-        try
-        {
-            if (VoiceRecipes.Add(_host.Paths, row.Ready.Id)) _host.ReloadRecipes();
-            row.IsAdded = true;
-            Note.Ok($"Added {row.Title} to Recipes, in the Voice group. Change it there like any recipe.");
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { Note.Error($"Could not add {row.Title}: {ex.Message}"); }
-    }
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
 
     public override string Title => "Speak";
     public override string? Subtitle => null;
@@ -1138,8 +1104,12 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     SoundRow? _selected;
     CancellationTokenSource? _preview;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public VoiceSoundsPage(ShowHost host, IShellServices ui) : base(host, ui)
     {
+        Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Sounds);
         Add = new RelayCommand(() => Edit(null));
         EditSound = new RelayCommand(p => { if ((p as SoundRow ?? Selected) is { } r) Edit(r.Sound); }, p => (p as SoundRow ?? Selected) is not null);
         RemoveSound = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);

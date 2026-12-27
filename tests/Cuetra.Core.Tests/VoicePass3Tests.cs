@@ -208,27 +208,30 @@ public class VoicePass3Tests
         await using var s = new Setup();
         var ui = new FakeShell();
         var speak = new VoiceSpeakPage(s.Host, ui);
-        Assert.Equal(VoiceRecipes.All.Count, speak.Ready.Count);
-        foreach (var row in speak.Ready)
+        var starters = Cuetra.Core.Hosting.StarterRecipes.For(Cuetra.Core.Hosting.StarterRecipes.Voice);
+        Assert.Equal(starters.Count, speak.Starters.Rows.Count);
+        foreach (var row in speak.Starters.Rows)
         {
             Assert.True(row.Add.CanExecute(null));
             row.Add.Execute(null);
             Assert.Equal("Added", row.AddText);
             Assert.False(row.Add.CanExecute(null));
         }
-        Assert.Contains("in the Voice group", speak.Message);
+        Assert.Contains("in Voice", speak.Starters.Message);
         var report = s.Host.ReloadRecipes();
         Assert.Empty(report.Problems);
-        foreach (var ready in VoiceRecipes.All)
+        foreach (var ready in starters)
         {
             var recipe = Assert.Single(s.Host.Runtime.Recipes, r => r.Id == ready.Id);
-            Assert.Equal(VoiceRecipes.Group, recipe.Group);
+            Assert.Equal("Voice", recipe.Group);
+            Assert.Null(recipe.Icon);
+            Assert.Null(recipe.Color);
         }
-        Assert.All(new VoiceSpeakPage(s.Host, ui).Ready, r => Assert.True(r.IsAdded));   // a later visit shows them added
-        Assert.False(VoiceRecipes.Add(s.Host.Paths, "voice-tts"));   // never twice
+        Assert.All(new VoiceSpeakPage(s.Host, ui).Starters.Rows, r => Assert.True(r.IsAdded));   // a later visit shows them added
+        Assert.False(Cuetra.Core.Hosting.StarterRecipes.Add(s.Host, "voice-tts"));   // never twice
 
         // The !voice recipe sets the voice and the swap recipe changes everyone's.
-        _ = await s.Host.Runtime.RunAsync("voice-pick", new() { ["userName"] = "mia", ["user"] = "Mia", ["input0"] = "Squidward" }, simulated: false);
+        _ = await s.Host.Runtime.RunAsync("voice-pick", new() { ["userName"] = "mia", ["user"] = "Mia", ["input0"] = "Squidward", ["rawInput"] = "Squidward" }, simulated: false);
         Assert.Equal("Squidward", s.Host.Voices.ViewerVoiceFor("mia")?.Name);
         var swap = await s.Host.Runtime.RunAsync("voice-swap", new() { ["userName"] = "mod" }, simulated: true);
         Assert.True(swap.Success, swap.Error);

@@ -14,18 +14,22 @@ If the status says kick.com turned Cuetra away while looking up your channel, ty
 
 ## Let recipes send (optional)
 
-Kick only lets programs send chat through an app you make yourself. It is free and takes a few minutes.
-
-1. On kick.com go to Settings > Developer (the Kick page has a button for it) and press Create app.
-2. Give it any name, for example Cuetra.
-3. Redirect URL: `http://localhost:53140/callback` (the Kick page has a Copy button). It must match exactly.
-4. Tick the permissions for reading user and channel information, changing channel information, writing to chat, banning viewers and managing chat messages. Cuetra asks for exactly these: `user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage`.
-5. Copy the Client ID and client secret into the Kick page and press Save Kick app.
-6. Press Sign in, sign in to Kick in your browser and allow your app. The browser comes back to Cuetra by itself.
-
-The client secret and the sign-in are kept encrypted on this PC (SecretStore), never in `Connections/kick.json`.
+Press Sign in on the Kick page, sign in to Kick in your browser and allow Cuetra. The browser comes back to Cuetra by itself. The sign-in is kept encrypted on this PC (SecretStore), never in `Connections/kick.json`.
 
 Port 53140 must be free while you sign in. If the sign-in says the port is in use, close the program using it and try again.
+
+If the page says sign-in is not set up in this build yet, this copy of Cuetra has no Kick app built in. Use your own (below).
+
+## Using your own Kick app (Advanced)
+
+1. On the Kick page open Advanced, then Open Kick developer settings, and press Create app.
+2. Give it any name, for example Cuetra.
+3. Redirect URL: `http://localhost:53140/callback` (Advanced has a Copy button). It must match exactly.
+4. Tick the permissions for reading user and channel information, changing channel information, writing to chat, banning viewers and managing chat messages. Cuetra asks for exactly these: `user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage`.
+5. Paste the Client ID and client secret under Advanced and press Save Kick app.
+6. Press Sign in (sign out first if you were signed in through Cuetra's app).
+
+Clear the Client ID and press Save Kick app to go back to Cuetra's app.
 
 ## What works and what does not yet
 

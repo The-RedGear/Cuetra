@@ -412,7 +412,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         return Ok(id);
     }
 
-    static Dictionary<string, object?> Args(JsonNode? args)
+    internal static Dictionary<string, object?> Args(JsonNode? args)
     {
         var vars = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         if (args is not JsonObject o) return vars;
@@ -456,11 +456,12 @@ public sealed class WebSocketApi : IAsyncDisposable
         void Add(string src, string type) { if (!map.TryGetValue(src, out var set)) map[src] = set = new(StringComparer.Ordinal); set.Add(type); }
         foreach (var t in Catalog.Triggers.Where(t => t.Live && t.Kind == TriggerKind.Event && t.Type is { Length: > 0 } && t.Type != "*"))
         {
-            if (t.Source is { Length: > 0 } src) Add(SourceName(src).ToLowerInvariant(), TypeName(src, t.Type!));
-            else foreach (var p in new[] { "twitch", "youtube", "kick" }) Add(p, TypeName(p, t.Type!));
+            // Source names as events carry them (Twitch, General): the Streamer.bot client only subscribes to sources it finds here, by exact name.
+            if (t.Source is { Length: > 0 } src) Add(SourceName(src), TypeName(src, t.Type!));
+            else foreach (var p in new[] { "twitch", "youtube", "kick" }) Add(SourceName(p), TypeName(p, t.Type!));
         }
-        Add("general", "Custom");
-        Add("overlay", "*");
+        Add("General", "Custom");
+        Add("Overlay", "*");
         var o = new JsonObject();
         foreach (var (k, v) in map) o[k] = new JsonArray(v.Select(x => (JsonNode)x).ToArray());
         return o;
@@ -489,6 +490,17 @@ public sealed class WebSocketApi : IAsyncDisposable
     Task PushAsync(ShowEvent ev)
     {
         if (ev.Simulated) return Task.CompletedTask;   // Simulate tries recipes; apps hear only what really happened
+        return PushAsync(SourceName(ev.Source), TypeName(ev.Source, ev.Type), EventData(ev), ev.Source, ev.Type);
+    }
+
+    /// <summary>A broadcast a simulated run would have sent, for the Overlays workspace preview. Any thread.</summary>
+    public event Action<string>? SimulatedBroadcast;
+
+    internal void ReportSimulated(string message) { try { SimulatedBroadcast?.Invoke(message); } catch { } }
+
+    /// <summary>An event's data as apps get it: user, message, the event's own values, and Cuetra's source and type.</summary>
+    public static JsonObject EventData(ShowEvent ev)
+    {
         var data = new JsonObject();
         if (ev.Actor is { } a)
             data["user"] = new JsonObject { ["login"] = a.Login, ["display"] = a.DisplayName, ["id"] = a.UserId, ["platform"] = a.Platform, ["roles"] = new JsonArray(a.Roles.Select(r => (JsonNode)r).ToArray()) };
@@ -500,7 +512,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         }
         data["cuetraSource"] = ev.Source;
         data["cuetraType"] = ev.Type;
-        return PushAsync(SourceName(ev.Source), TypeName(ev.Source, ev.Type), data, ev.Source, ev.Type);
+        return data;
     }
 
     async Task PushAsync(string source, string type, object? payload, string? rawSource = null, string? rawType = null)
@@ -530,25 +542,47 @@ public sealed class WebSocketApi : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends text, exactly as written, to every connected app that is past the password (no event
-    /// wrapper). Returns how many got it. The Send to WebSocket apps step and CPH.WebsocketBroadcastJson use it.
+    /// Sends a message to every connected app that is past the password, the way Streamer.bot's
+    /// CPH.WebsocketBroadcastJson does: an app that subscribed to General.Custom (as Streamer.bot
+    /// client pages do with client.on('General.Custom')) gets it as a General.Custom event, with the
+    /// message parsed into data when it is JSON and as a string when it is not. An app that never
+    /// subscribed to it gets the text exactly as written, so simple apps keep working. Returns how
+    /// many apps got it. The Send to WebSocket apps step and CPH.WebsocketBroadcastJson/String use it.
     /// </summary>
     public async Task<int> BroadcastAsync(string text)
     {
         List<Client> to;
         lock (_gate) to = _listener is null ? new() : _clients.Where(c => c.Authenticated).ToList();
+        if (to.Count == 0) return 0;
+        string? wrapped = null;
         var sent = 0;
         foreach (var c in to)
         {
             try
             {
+                var custom = c.Wants("General", "Custom", null, null);
+                if (custom) wrapped ??= CustomEvent(text).ToJsonString();
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await c.SendTextAsync(text, cts.Token).ConfigureAwait(false);
+                await c.SendTextAsync(custom ? wrapped! : text, cts.Token).ConfigureAwait(false);
                 sent++;
             }
             catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException) { }
         }
         return sent;
+    }
+
+    /// <summary>A broadcast as the General.Custom event Streamer.bot clients listen for: JSON parsed into data, other text as a string.</summary>
+    public JsonObject CustomEvent(string text)
+    {
+        JsonNode? data;
+        try { data = JsonNode.Parse(text); }
+        catch (JsonException) { data = JsonValue.Create(text); }
+        return new JsonObject
+        {
+            ["timeStamp"] = _host.Time.GetUtcNow().ToString("o", CultureInfo.InvariantCulture),
+            ["event"] = new JsonObject { ["source"] = "General", ["type"] = "Custom" },
+            ["data"] = data,
+        };
     }
 
     // ---- the rest

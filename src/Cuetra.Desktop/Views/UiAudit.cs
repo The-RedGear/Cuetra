@@ -29,9 +29,14 @@ static class UiAudit
         Directory.CreateDirectory(folder);
         var report = new StringBuilder();
         var total = 0;
-        var nodes = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null)
-            .Where(n => string.IsNullOrWhiteSpace(only) || n.Title.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (nodes.Count == 0) throw new ArgumentException($"No page title contains \"{only}\".");
+        var (nodes, problem) = shell.AuditPages(only);
+        // Runs unattended: a filter that matches nothing goes in the report and quits, never a dialog.
+        if (problem is not null)
+        {
+            File.WriteAllText(Path.Combine(folder, "report.txt"), problem + Environment.NewLine);
+            Application.Current.Shutdown(2);
+            return;
+        }
         shell.ActivityOpen = true;
         foreach (var dark in new[] { true, false })
         {

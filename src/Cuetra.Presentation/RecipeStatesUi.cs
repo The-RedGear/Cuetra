@@ -148,6 +148,7 @@ public sealed partial class RecipesViewModel
     {
         Steps.Clear();
         if (_selected is not null) AddStepRows(Root(_selected.Recipe), 0);
+        BuildNodes();
     }
 
     internal IReadOnlyList<MenuEntry> StateTabMenu(StateTab tab)

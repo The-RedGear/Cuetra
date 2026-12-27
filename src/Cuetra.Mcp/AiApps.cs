@@ -6,7 +6,7 @@ using Cuetra.Core.Storage;
 namespace Cuetra.Mcp;
 
 /// <summary>An AI app Cuetra can set up in one click.</summary>
-public enum AiAppKind { ClaudeCode, Cursor, VsCode }
+public enum AiAppKind { ClaudeCode, ClaudeDesktop, Cursor, VsCode }
 
 public sealed class AiAppException(string message) : Exception(message);
 
@@ -45,7 +45,40 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
 
     readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>> _run = run ?? RunAsync;
 
-    public static string Label(AiAppKind app) => app switch { AiAppKind.ClaudeCode => "Claude Code", AiAppKind.Cursor => "Cursor", _ => "VS Code" };
+    public static string Label(AiAppKind app) => app switch { AiAppKind.ClaudeCode => "Claude Code", AiAppKind.ClaudeDesktop => "Claude Desktop", AiAppKind.Cursor => "Cursor", _ => "VS Code" };
+
+    /// <summary>
+    /// Which app this is, from the name it gives when it connects (claude-code, claude-ai, Cursor,
+    /// Visual Studio Code). Null for any other app.
+    /// </summary>
+    public static AiAppKind? FromClient(string? name)
+    {
+        var n = (name ?? "").Trim().ToLowerInvariant();
+        if (n.Contains("claude-code") || n.Contains("claude code")) return AiAppKind.ClaudeCode;
+        if (n.Contains("claude")) return AiAppKind.ClaudeDesktop;
+        if (n.Contains("cursor")) return AiAppKind.Cursor;
+        if (n.Contains("visual studio code") || n.Contains("vscode")) return AiAppKind.VsCode;
+        return null;
+    }
+
+    /// <summary>Claude Desktop from the Microsoft Store keeps its settings inside its package folder, not in AppData.</summary>
+    string ClaudeDesktopFolder
+    {
+        get
+        {
+            var packages = Path.Combine(places.LocalAppData, "Packages");
+            try
+            {
+                if (Directory.Exists(packages) && Directory.GetDirectories(packages, "Claude_*").FirstOrDefault() is { } store)
+                    return Path.Combine(store, "LocalCache", "Roaming", "Claude");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return Path.Combine(places.AppData, "Claude");
+        }
+    }
+
+    /// <summary>The variable in Claude Desktop's setup that carries the key, so the key never sits in a command line.</summary>
+    public const string DesktopKeyVariable = "CUETRA_AUTH";
 
     string? ClaudePath => places.FindOnPath("claude") is { } p ? p
         : File.Exists(Path.Combine(places.Home, ".local", "bin", "claude.exe")) ? Path.Combine(places.Home, ".local", "bin", "claude.exe") : null;
@@ -54,6 +87,7 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
     public string ConfigFile(AiAppKind app) => app switch
     {
         AiAppKind.ClaudeCode => Path.Combine(places.Home, ".claude.json"),
+        AiAppKind.ClaudeDesktop => Path.Combine(ClaudeDesktopFolder, "claude_desktop_config.json"),
         AiAppKind.Cursor => Path.Combine(places.Home, ".cursor", "mcp.json"),
         _ => Path.Combine(places.AppData, "Code", "User", "mcp.json"),
     };
@@ -61,6 +95,7 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
     public bool IsInstalled(AiAppKind app) => app switch
     {
         AiAppKind.ClaudeCode => ClaudePath is not null,
+        AiAppKind.ClaudeDesktop => Directory.Exists(ClaudeDesktopFolder) || Directory.Exists(Path.Combine(places.LocalAppData, "AnthropicClaude")),
         AiAppKind.Cursor => Directory.Exists(Path.Combine(places.Home, ".cursor")) || File.Exists(Path.Combine(places.LocalAppData, "Programs", "cursor", "Cursor.exe")),
         _ => Directory.Exists(Path.Combine(places.AppData, "Code", "User")) || File.Exists(Path.Combine(places.LocalAppData, "Programs", "Microsoft VS Code", "Code.exe")),
     };
@@ -70,13 +105,18 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
     {
         var root = Read(ConfigFile(app), quiet: true);
         var entry = root?[app == AiAppKind.VsCode ? "servers" : "mcpServers"]?[Name];
+        if (app == AiAppKind.ClaudeDesktop)
+            return entry?["args"] is JsonArray args && args.Any(a => a?.GetValue<string>() == url)
+                && entry["env"]?[DesktopKeyVariable]?.GetValue<string>() == $"Bearer {key}";
         return entry?["url"]?.GetValue<string>() == url && entry["headers"]?["Authorization"]?.GetValue<string>() == $"Bearer {key}";
     }
 
     /// <summary>Adds (or updates) Cuetra in the app. Throws with what went wrong and what to do.</summary>
     public async Task ConnectAsync(AiAppKind app, string url, string key, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(key)) throw new AiAppException("Turn AI assistants on first, so there is a key to connect with.");
+        if (string.IsNullOrEmpty(key)) throw new AiAppException("Turn AI apps on first, so there is a key to connect with.");
+        if (app == AiAppKind.ClaudeDesktop && places.FindOnPath("npx") is null)
+            throw new AiAppException("Claude Desktop reaches apps on this PC through Node.js, which is not installed. Install it from nodejs.org, then press Connect again.");
         if (app == AiAppKind.ClaudeCode) { await ConnectClaudeCodeAsync(url, key, ct).ConfigureAwait(false); return; }
 
         var path = ConfigFile(app);
@@ -84,10 +124,10 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
         var list = app == AiAppKind.VsCode ? "servers" : "mcpServers";
         if (root[list] is not JsonObject servers)
         {
-            if (root[list] is not null) throw new AiAppException($"{Label(app)}'s {path} has \"{list}\" in a shape Cuetra does not know, so it was left alone. Use Copy JSON setup instead.");
+            if (root[list] is not null) throw new AiAppException($"{Label(app)}'s {path} has \"{list}\" in a shape Cuetra does not know, so it was left alone. Use Copy setup under Other app instead.");
             root[list] = servers = new JsonObject();
         }
-        servers[Name] = new JsonObject
+        servers[Name] = app == AiAppKind.ClaudeDesktop ? DesktopEntry(url, key) : new JsonObject
         {
             ["type"] = "http",
             ["url"] = url,
@@ -104,6 +144,17 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
         }
     }
 
+    /// <summary>
+    /// Claude Desktop only starts local programs, so it reaches Cuetra through mcp-remote (run by npx).
+    /// The key goes in through a variable: a space inside a Windows command line argument would break it.
+    /// </summary>
+    public static JsonObject DesktopEntry(string url, string key) => new()
+    {
+        ["command"] = "npx",
+        ["args"] = new JsonArray("-y", "mcp-remote", url, "--allow-http", "--header", $"Authorization:${{{DesktopKeyVariable}}}"),
+        ["env"] = new JsonObject { [DesktopKeyVariable] = $"Bearer {key}" },
+    };
+
     async Task ConnectClaudeCodeAsync(string url, string key, CancellationToken ct)
     {
         var claude = ClaudePath ?? throw new AiAppException("Claude Code is not on this PC. Install it from claude.com/claude-code, then press Connect.");
@@ -113,7 +164,7 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
         if (exit != 0)
         {
             var why = output.Replace(key, "(key)").Trim();
-            throw new AiAppException($"Claude Code could not add Cuetra{(why.Length > 0 ? $": {why}" : ".")} Use Copy setup for Claude Code instead.");
+            throw new AiAppException($"Claude Code could not add Cuetra{(why.Length > 0 ? $": {why}" : ".")} Use Copy setup under Other app instead.");
         }
     }
 
@@ -134,8 +185,8 @@ public sealed class AiApps(AiAppPlaces places, Func<string, IReadOnlyList<string
             if (quiet) return null;
             var lenient = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
             try { JsonNode.Parse(text, documentOptions: lenient); }
-            catch (JsonException) { throw new AiAppException($"{path} is not valid JSON, so Cuetra left it alone. Fix or delete it, or use Copy JSON setup instead."); }
-            throw new AiAppException($"{path} has comments, which Cuetra would lose by saving it, so it was left alone. Use Copy JSON setup and paste it in yourself.");
+            catch (JsonException) { throw new AiAppException($"{path} is not valid JSON, so Cuetra left it alone. Fix or delete it, or use Copy setup under Other app instead."); }
+            throw new AiAppException($"{path} has comments, which Cuetra would lose by saving it, so it was left alone. Use Copy setup under Other app and paste it in yourself.");
         }
     }
 

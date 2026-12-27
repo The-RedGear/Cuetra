@@ -196,10 +196,19 @@ public sealed class ShowKit
     /// <summary>Sends an event to every page that uses /cuetra.js. Simulated runs only log it.</summary>
     public bool SendOverlay(string name, object? data, bool simulated)
     {
-        if (simulated || _overlay is null) return false;
+        if (simulated)
+        {
+            // Only the Overlays workspace preview hears these; real pages and OBS never do.
+            try { SimulatedOverlaySent?.Invoke(name, data); } catch { }
+            return false;
+        }
+        if (_overlay is null) return false;
         _overlay.Send(name, data);
         return true;
     }
+
+    /// <summary>What a simulated run would have sent to overlays, for the Overlays workspace preview. Any thread.</summary>
+    public event Action<string, object?>? SimulatedOverlaySent;
 
     public bool OverlayListening => _overlay?.HasListeners == true;
     public string? OverlayUrl => _overlay?.Url;

@@ -5,7 +5,7 @@ namespace Cuetra.Presentation;
 
 /// <summary>
 /// Connections > Kick: type your channel name and Cuetra reads its chat, no sign-in needed. To let
-/// recipes send, make your own free Kick app and sign in with it.
+/// recipes send, press Sign in (Cuetra's built-in Kick app). Advanced holds the streamer's own app.
 /// </summary>
 public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
 {
@@ -14,7 +14,7 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
     readonly AppSession _s;
     readonly IShellServices _ui;
     string _channel, _clientId, _chatroom;
-    bool _autoConnect;
+    bool _autoConnect, _showAdvanced;
     string? _message, _error, _signInLink;
     CancellationTokenSource? _signInCts;
 
@@ -27,6 +27,8 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
         _clientId = settings.ClientId;
         _chatroom = settings.ChatroomId?.ToString() ?? "";
         _autoConnect = settings.AutoConnect;
+        _showAdvanced = s.Kick.OwnApp is not null || s.Kick.BuiltInApp is null;
+        ToggleAdvanced = new RelayCommand(() => ShowAdvanced = !ShowAdvanced);
         SaveChannel = new AsyncCommand(_ => SaveChannelAsync(), Fail);
         SaveApp = new RelayCommand(DoSaveApp);
         SignIn = new AsyncCommand(_ => SignInAsync(), Fail, _ => !IsSigningIn);
@@ -50,6 +52,7 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
     public PlatformStatus Status { get; } = new("Kick");
 
     public AsyncCommand SaveChannel { get; }
+    public RelayCommand ToggleAdvanced { get; }
     public RelayCommand SaveApp { get; }
     public AsyncCommand SignIn { get; }
     public RelayCommand CancelSignIn { get; }
@@ -71,7 +74,6 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
             MenuEntry.Separator,
         };
         items.Add(SignedIn ? MenuEntry.Do("Sign out", () => SignOut.Execute(null)) : MenuEntry.Do("Sign in to send", () => SignIn.Execute(null)));
-        items.Add(MenuEntry.Do("Open Kick developer settings", () => OpenDeveloper.Execute(null)));
         return items;
     }
 
@@ -82,13 +84,16 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
     public bool HasSecret => _s.Kick.Auth.ClientSecret is { Length: > 0 };
     public string SecretHint => HasSecret ? "A client secret is saved, encrypted on this PC. Paste a new one to replace it." : "Paste the client secret from the same Kick app.";
     public string RedirectUri => KickAuth.RedirectUri;
+    public bool ShowAdvanced { get => _showAdvanced; set => Set(ref _showAdvanced, value); }
     public bool HasApp => _s.Kick.HasApp;
+    public bool UsesOwnApp => _s.Kick.OwnApp is not null;
+    public string SignInHint => UsesOwnApp ? "Sign in to Kick if it asks and allow your app. The browser comes back here by itself." : "Sign in to Kick if it asks and allow Cuetra. The browser comes back here by itself.";
     public bool SignedIn => _s.Kick.Account is not null;
     public bool CanSignIn => HasApp && !SignedIn && !IsSigningIn;
     public string AccountText => _s.Kick.Account is { } a ? a.Name : "Not signed in";
     public string AccountDetail => SignedIn
         ? "Recipes send in Kick chat as this account."
-        : HasApp ? "Sign in with your Kick account so recipes can send." : "Optional. Set up your Kick app below to let recipes send.";
+        : HasApp ? "Sign in so recipes can send in your chat." : "Sign-in is not set up in this build yet. Use your own Kick app under Advanced.";
 
     public bool IsSigningIn => _signInCts is not null;
     public string? Message { get => _message; private set { if (Set(ref _message, value) && value is not null) Error = null; } }
@@ -136,7 +141,7 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
     {
         _s.Kick.SaveSettings(Current(k => k.ClientId = ClientId));
         if (Secret.Trim().Length > 0) _s.Kick.Auth.ClientSecret = Secret;
-        Message = ClientId.Trim().Length == 0 ? "Client ID cleared." : SignedIn ? "Kick app saved." : "Kick app saved. Now press Sign in.";
+        Message = ClientId.Trim().Length == 0 ? "Using Cuetra's Kick app again." + (SignedIn ? " Sign out and in again to switch." : "") : SignedIn ? "Kick app saved. Sign out and in again to switch to it." : "Kick app saved. Now press Sign in.";
         Refresh();
     }
 
@@ -196,7 +201,7 @@ public sealed class KickPage : PageViewModel, ISecretField, IPageMenu
             case ConnectionState.ReadOnly: Status.SetLimited("Read only", where, "Cuetra reads " + where + " chat but can't send. Sign in on the Kick page so recipes can talk."); break;
             default: Status.SetConnected(where); break;
         }
-        Raise(nameof(HasApp)); Raise(nameof(SignedIn)); Raise(nameof(CanSignIn)); Raise(nameof(AccountText)); Raise(nameof(AccountDetail));
+        Raise(nameof(HasApp)); Raise(nameof(UsesOwnApp)); Raise(nameof(SignInHint)); Raise(nameof(SignedIn)); Raise(nameof(CanSignIn)); Raise(nameof(AccountText)); Raise(nameof(AccountDetail));
         Raise(nameof(HasSecret)); Raise(nameof(SecretHint)); Raise(nameof(IsSigningIn)); Raise(nameof(ConnectionText)); Raise(nameof(ConnectionLevel)); Raise(nameof(Running));
         SignIn.NotifyCanExecuteChanged();
     }
