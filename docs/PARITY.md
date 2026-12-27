@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 249 | 6 | 179 |
+| Sub-actions (steps) | 434 | 250 | 9 | 175 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -25,7 +25,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 
 **Cuetra has that Streamer.bot does not:** Undo and redo (Ctrl+Z, Ctrl+Y) for recipes, categories, folders, triggers, steps, commands, timers, queues, voices, sounds, rewards and quick actions, and copy and paste of all of them, with the shortcuts in every right-click menu and in Settings. Incoming webhooks with secret keys and a tunnel for online services (docs/webhooks.md). AI assistants (a local MCP server for Claude, Cursor and other AI apps, docs/ai-assistants.md). The AI steps: AI reply (Claude answers in a personality you write, only when a recipe asks), Ask AI, Summarize chat and If AI flags a message, plus triggers for what AI apps do in Cuetra. A %variable% in any switch, list or slider setting ({x}), checked when the recipe runs. Failed runs point at the step that failed: a red dot on the recipe, the step outlined, and Show step from the Activity error. A Leaderboard with every viewer's full history (chat, commands, rewards, recipes, points, support, variables), sortable and filterable by any stat, with a Hide not present switch and a profile per viewer.
 
-**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, countdowns you can add time to or end at an exact time, a Subathon page with a hype train timer and subathon steps and triggers (time left reached, running for, ended), timers on browser sources and in text files for OBS, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, watch time per viewer (this stream and all time) with Watch time reached milestones that fire once per viewer, If watch time is at least, and Get, Add and Reset watch time, Get viewer stats and Top viewers by a stat (any Leaderboard stat, or uses of one command or reward), and the Live room's scene, audio and output buttons.
+**Steps Cuetra has that Streamer.bot does not:** math (add, subtract, multiply, divide, mod, min, max, round, absolute), text (length, upper, lower, trim, replace), run variable helpers (append, change by amount, fallback for blank text), race-safe "charge points" (refuses when the viewer cannot afford it), browser overlay alert, countdowns you can add time to or end at an exact time, a Subathon page with a hype train timer and subathon steps and triggers (time left reached, running for, ended), timers on browser sources and in text files for OBS, pick from a weighted list with no-repeat rounds, send to your own overlay pages, chat votes with a Vote ended trigger, wait for a chat answer, scoreboards, keyword sounds, watch time per viewer (this stream and all time) with Watch time reached milestones that fire once per viewer, If watch time is at least, and Get, Add and Reset watch time, Get viewer stats and Top viewers by a stat (any Leaderboard stat, or uses of one command or reward), and the Live room's scene, audio and output buttons, and Create Custom Power-up and Delete Custom Power-up (`twitch.power-up-create`, `twitch.power-up-delete`), because Twitch only lets an app change the Custom Power-ups that app made.
 
 ## Sub-actions
 
@@ -114,7 +114,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
 | | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
-### Twitch (102): Yes 88, Part 4, No 10
+### Twitch (102): Yes 89, Part 7, No 6
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -178,12 +178,14 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | User | Add Present User | `twitch.present-viewer`, by place in the chat list |
 | Guest Star | Get Settings, Update Settings, Get Session, Create Session, End Session, Get Invites, Send Invite, Delete Invite, Assign Slot, Update Slot, Delete Slot (11) | `twitch.guest-settings-get`, `twitch.guest-settings`, `twitch.guest-session-get`, `twitch.guest-session-create`, `twitch.guest-session-end`, `twitch.guest-invites`, `twitch.guest-invite`, `twitch.guest-invite-delete`, `twitch.guest-slot`, `twitch.guest-slot-move`, `twitch.guest-slot-delete`. Needs a fresh Twitch sign-in. Tests in `TwitchGuestStarTests` |
 | | Update Slot Settings (Part) | `twitch.guest-slot-settings`: audio, video and live. Twitch's public slot settings do not change volume. Get session shows the volume Twitch reports |
+| Custom Power-Ups | Get Info | `twitch.power-up-get`. Works on every Custom Power-up. Tests in `TwitchPowerUpTests` |
+| | Set Enabled (Part), Set Paused (Part), Update (Part) | `twitch.power-up-enabled`, `twitch.power-up-paused`, `twitch.power-up-update`. Twitch only lets an app change a Custom Power-up that app made, so these work on power-ups made with Create Custom Power-up. A power-up made on Twitch's own page is refused with that reason. Update changes title, Bits, prompt, color, viewer message, and the per-stream, per-viewer and cooldown limits. Needs a fresh Twitch sign-in |
 
-Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring over Get Pinned Chat Message, Unpin Chat Message, sub counter Get Count and Get Latest Subscriber. The other Twitch sub-actions still become note steps; mapping them is next. Guest Star imports stay notes too, because the export does not show their settings.
+Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring over Get Pinned Chat Message, Unpin Chat Message, sub counter Get Count and Get Latest Subscriber. The other Twitch sub-actions still become note steps; mapping them is next. Guest Star and Custom Power-up imports stay notes too, because the export does not show their settings.
 
 **No:**
 
-- **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
+- **Custom Power-Ups (4):** Reset Counter, Reset User Counters, Set Group Enabled, Set Group Paused. Twitch's public Custom Power-up API returns this stream's redemption count, and it has no call to reset that count or a viewer's count. The power-up object has no group, and Streamer.bot's group steps take a group name that Twitch does not document
 - **Rewards (2):** Configure Rewards, Update (the Rewards page edits every setting by hand; steps change one setting at a time)
 
 ### OBS Studio (29): Yes 29

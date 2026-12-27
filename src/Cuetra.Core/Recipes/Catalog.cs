@@ -313,6 +313,12 @@ public static class Catalog
         ("twitch.guest-slot-move", "Twitch", "Guest Star"),
         ("twitch.guest-slot-delete", "Twitch", "Guest Star"),
         ("twitch.guest-slot-settings", "Twitch", "Guest Star"),
+        ("twitch.power-up-get", "Twitch", "Power-ups"),
+        ("twitch.power-up-create", "Twitch", "Power-ups"),
+        ("twitch.power-up-update", "Twitch", "Power-ups"),
+        ("twitch.power-up-enabled", "Twitch", "Power-ups"),
+        ("twitch.power-up-paused", "Twitch", "Power-ups"),
+        ("twitch.power-up-delete", "Twitch", "Power-ups"),
         ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
         ("twitch.raid", "Twitch", "Raids and shoutouts"),
         ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),
@@ -955,6 +961,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchGuestStarSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchPowerUpSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.YouTubeSteps.Definitions)
