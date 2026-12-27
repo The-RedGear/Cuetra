@@ -6122,6 +6122,132 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- ===================== Recipes > Watchers ===================== -->
+    <DataTemplate DataType="{x:Type vm:WatchersPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <DockPanel Margin="0,8,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewWatcher}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New watcher" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Files and folders" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Fires the File and folder watcher triggers when a file is changed, added, deleted or renamed. Right-click one for more."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoWatchers, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No watchers yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Press New watcher and pick a file, like a now playing text file, or a folder, like your clips." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Watchers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Watcher on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Path}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding Path}" />
+                                        <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <DockPanel Margin="0,22,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewTail}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New file tail" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="File tails" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Fires File Tail Changed once for each new line added to a file, like a game or app log. %line% is the line."
+                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoTails, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No file tails yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Press New file tail and pick a log file. Only lines added after that count." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Tails}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="File tail on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding File}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding File}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WatcherDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Watcher name" MaxLength="40" />
+            <TextBlock Text="Triggers pick a watcher by this name." Style="{StaticResource FieldHint}" />
+            <TextBlock Text="File or folder" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Folder..." Command="{Binding PickFolder}" Margin="6,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="File..." Command="{Binding PickFile}" Margin="6,0,0,0" />
+                <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="File or folder" />
+            </DockPanel>
+            <TextBlock Text="Files to watch in a folder" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" AutomationProperties.Name="Filter" />
+            <TextBlock Text="Like *.txt or clip-*.mp4. *.* is every file." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+            <CheckBox Content="Include subfolders" IsChecked="{Binding Subfolders}" Margin="0,6,0,0" />
+            <CheckBox Content="Read the file when it changes (%line0%, %lineCount%)" IsChecked="{Binding ReadFile}" Margin="0,6,0,0" />
+            <CheckBox Content="Read it as JSON (%score%, %player.name%)" IsChecked="{Binding AsJson}" Margin="0,6,0,0" />
+            <CheckBox Content="Only values that changed" IsChecked="{Binding ChangedOnly}" Margin="22,6,0,0"
+                      Visibility="{Binding AsJson, Converter={StaticResource BoolToVisible}}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:TailDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="File tail name" MaxLength="40" />
+            <TextBlock Text="Triggers and the Set file tail state step pick it by this name." Style="{StaticResource FieldHint}" />
+            <TextBlock Text="File" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding PickFile}" Margin="6,0,0,0" />
+                <TextBox Text="{Binding File, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="File" />
+            </DockPanel>
+            <TextBlock Text="If the file is not there yet, Cuetra waits for it." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- ===================== Connections > Webhooks ===================== -->
     <DataTemplate DataType="{x:Type vm:WebhooksPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

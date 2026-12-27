@@ -307,6 +307,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
+        var watchersPage = new WatchersPage(session.Host, ui);
+        var watchersNode = new NavNode("Watchers", Glyphs.Folder, watchersPage);
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", SectionBefore = PlatformsTitle };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs);
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
@@ -372,7 +374,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var live = new NavNode("Live", Glyphs.Live, Live);
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode) { Caption = "Automate" };
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
@@ -413,6 +415,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it

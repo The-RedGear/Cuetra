@@ -1449,7 +1449,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first" || IsSpeechMessage;
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice;
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher;
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
@@ -1465,10 +1465,14 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _at = "";
 
     /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
-    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook);
+    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher);
+    /// <summary>File watcher and file tail triggers pick one watcher by name, in the same box.</summary>
+    public bool IsWatcher => IsEvent && (Type.Trim().StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(Type.Trim(), Cuetra.Core.Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase));
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
-    public string EventNameLabel => IsWebhook ? "Which webhook, by its name on Connections > Webhooks (empty for any)" : "Event name, from Fire custom event (empty for any)";
+    public string EventNameLabel => IsWebhook ? "Which webhook, by its name on Connections > Webhooks (empty for any)"
+        : IsWatcher ? (Type.Trim().StartsWith("file-io.", StringComparison.OrdinalIgnoreCase) ? "Which file tail, by its name on Recipes > Watchers (empty for any)" : "Which watcher, by its name on Recipes > Watchers (empty for any)")
+        : "Event name, from Fire custom event (empty for any)";
     public string EventName { get => _eventName; set => Set(ref _eventName, value); }
     string _eventName = "";
     public IReadOnlyList<string> Timers { get; }
@@ -1485,7 +1489,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }

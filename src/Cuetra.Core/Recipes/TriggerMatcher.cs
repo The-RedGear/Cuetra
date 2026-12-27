@@ -47,6 +47,10 @@ internal static class TriggerMatcher
                 // A Webhook received trigger can listen for one webhook, by its name.
                 if (string.Equals(trigger.Type, Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } hook && hook.Trim() != "*"
                     && !string.Equals(hook.Trim(), ev.Data.GetValueOrDefault(Tools.WebhookInbox.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // File watcher and file tail triggers can pick one watcher by name, like Streamer.bot's Watcher list.
+                if ((trigger.Type.StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(trigger.Type, Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase))
+                    && trigger.EventName is { Length: > 0 } watcher && watcher.Trim() != "*"
+                    && !string.Equals(watcher.Trim(), ev.Data.GetValueOrDefault(Tools.FileWatchService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
                 if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)
