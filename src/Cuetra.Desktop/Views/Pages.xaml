@@ -6892,6 +6892,108 @@
     </DataTemplate>
 
     <!-- ===================== Connections > WebSocket server ===================== -->
+    <DataTemplate DataType="{x:Type vm:CustomWebSocketsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <DockPanel Margin="0,12,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewServer}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New server" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Servers" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Overlays and tools on this PC connect to these. Their messages fire WebSocket Custom Server Message." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoServers, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No servers yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Servers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Server on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Address}" Style="{StaticResource RowText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <DockPanel Margin="0,22,0,2">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewClient}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="New client" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Clients" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <TextBlock Text="Cuetra connects to a game or app that serves a WebSocket. Its messages fire Websocket Client Message." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoClients, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No clients yet" Style="{StaticResource RowTitle}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Clients}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Client on" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Url}" Style="{StaticResource RowText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Web pages from other sites cannot connect to your servers." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WsServerDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Server name" MaxLength="40" />
+            <TextBlock Text="Port" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Port" />
+            <TextBlock Text="Endpoint" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Endpoint" />
+            <TextBlock Text="Like / or /overlay." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On, and on when Cuetra opens" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:WsClientDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Client name" MaxLength="40" />
+            <TextBlock Text="Address" Style="{StaticResource FieldLabel}" Margin="0,12,0,0" />
+            <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="WebSocket address" />
+            <TextBlock Text="Like ws://127.0.0.1:8080/." Style="{StaticResource FieldHint}" />
+            <CheckBox Content="On, and connect when Cuetra opens" IsChecked="{Binding Enabled}" Margin="0,12,0,0" />
+            <CheckBox Content="Try again when the connection drops" IsChecked="{Binding Reconnect}" Margin="0,6,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:UdpServerPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">

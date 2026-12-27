@@ -191,12 +191,12 @@ Cuetra	System	Clipboard Changed	cuetra	system.clipboard-changed		formats.count,f
 Cuetra	System	Toast Activation	cuetra	system.toast-activation	0.2.0	toast.id,toast.title,toast.message,toast.attribution,toast.iconPath,toast.localIconPath		Trigger for a Toast Activation	708	
 Cuetra	Voice control	Command	cuetra	voice-control.command	0.2.0	spokenText,spokenTextConfidence,spokenTextConfidencePercent,altPhraseText#,altPhraseConfidence#,altPhraseConfidencePercent#,spokenTextInput,spokenCommand		Trigger for a Voice Control Command	302	
 Cuetra	Voice control	Dictation	cuetra	voice-control.dictation	0.2.0	spokenText,spokenTextConfidence,spokenTextConfidencePercent,altPhraseText#,altPhraseConfidence#,altPhraseConfidencePercent#,spokenTextInput,spokenCommand		Trigger for a Voice Control Dictation	301	
-Cuetra	Websocket	WebSocket Custom Server Connection Closed	cuetra	websocket.custom-server.connection-closed	0.0.41		CustomWebsocketServer	Trigger for when a Websocket Custom Server Connection is Closed		
-Cuetra	Websocket	WebSocket Custom Server Connection Opened	cuetra	websocket.custom-server.connection-opened	0.0.41		CustomWebsocketServer	Trigger for when a Websocket Custom Server Connection is Opened		
-Cuetra	Websocket	WebSocket Custom Server Message	cuetra	websocket.custom-server.message	0.0.41	data	CustomWebsocketServer	Trigger for a Websocket Custom Server Connection Message	2003	
-Cuetra	Websocket	Websocket Client Closed	cuetra	websocket.client.websocket-client-closed	0.0.41		WebsocketClient	Trigger for when the Websocket Client connection is Closed		
-Cuetra	Websocket	Websocket Client Message	cuetra	websocket.client.websocket-client-message	0.0.41	message	WebsocketClient	Trigger for a the Websocket Client Message	805	
-Cuetra	Websocket	Websocket Client Open	cuetra	websocket.client.websocket-client-opened	0.0.41		WebsocketClient	Trigger for when the Websocket Client connection is Opened	803	
+Cuetra	Websocket	WebSocket Custom Server Connection Closed	cuetra	websocket.custom-server.connection-closed	0.0.41	wsServerName,wsSessionId	CustomWebsocketServer	Trigger for when a Websocket Custom Server Connection is Closed		cuetra
+Cuetra	Websocket	WebSocket Custom Server Connection Opened	cuetra	websocket.custom-server.connection-opened	0.0.41	wsServerName,wsSessionId	CustomWebsocketServer	Trigger for when a Websocket Custom Server Connection is Opened		cuetra
+Cuetra	Websocket	WebSocket Custom Server Message	cuetra	websocket.custom-server.message	0.0.41	wsServerName,wsSessionId,data,message	CustomWebsocketServer	Trigger for a Websocket Custom Server Connection Message	2003	cuetra
+Cuetra	Websocket	Websocket Client Closed	cuetra	websocket.client.websocket-client-closed	0.0.41	wsClientName	WebsocketClient	Trigger for when the Websocket Client connection is Closed		cuetra
+Cuetra	Websocket	Websocket Client Message	cuetra	websocket.client.websocket-client-message	0.0.41	wsClientName,message	WebsocketClient	Trigger for a the Websocket Client Message	805	cuetra
+Cuetra	Websocket	Websocket Client Open	cuetra	websocket.client.websocket-client-opened	0.0.41	wsClientName	WebsocketClient	Trigger for when the Websocket Client connection is Opened	803	cuetra
 OBS Studio	General	OBS Connected	obs	connected	0.2.0	obs.id,obs.name,obs.host,obs.studioVersion,obs.websocketVersion		Trigger for when OBS is Connected	14001	obs-websocket
 OBS Studio	General	OBS Disconnected	obs	disconnected	0.2.0	obs.id,obs.name,obs.host		Trigger for when OBS is Disconnected	14002	obs-websocket
 OBS Studio	General	OBS Event	obs	event	0.2.0	obs.id,obs.name,obs.host,obsEvent.eventType,obsEvent.eventData,obsEvent.*		Trigger for an OBS Event	14003	obs-websocket

@@ -1474,11 +1474,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
     /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
     public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher);
     /// <summary>File watcher, file tail and process triggers pick one watcher or program by name, in the same box.</summary>
-    public bool IsWatcher => IsEvent && (Type.Trim().StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(Type.Trim(), Cuetra.Core.Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase) || IsProcess);
+    public bool IsWatcher => IsEvent && (Type.Trim().StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(Type.Trim(), Cuetra.Core.Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase) || IsProcess || IsSocket);
     bool IsProcess => Type.Trim().StartsWith("processes.", StringComparison.OrdinalIgnoreCase);
+    bool IsSocket => Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || Type.Trim().StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase);
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
     public string EventNameLabel => IsWebhook ? "Which webhook, by its name on Connections > Webhooks (empty for any)"
+        : IsSocket && IsEvent ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? "Which client, by its name on Connections > Custom WebSockets (empty for any)" : "Which server, by its name on Connections > Custom WebSockets (empty for any)")
         : IsProcess && IsEvent ? "Which program, like obs64.exe (empty for any on Recipes > Watchers)"
         : IsWatcher ? (Type.Trim().StartsWith("file-io.", StringComparison.OrdinalIgnoreCase) ? "Which file tail, by its name on Recipes > Watchers (empty for any)" : "Which watcher, by its name on Recipes > Watchers (empty for any)")
         : "Event name, from Fire custom event (empty for any)";

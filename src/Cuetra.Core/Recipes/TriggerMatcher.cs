@@ -51,6 +51,13 @@ internal static class TriggerMatcher
                 if ((trigger.Type.StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(trigger.Type, Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase))
                     && trigger.EventName is { Length: > 0 } watcher && watcher.Trim() != "*"
                     && !string.Equals(watcher.Trim(), ev.Data.GetValueOrDefault(Tools.FileWatchService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // WebSocket client and custom server triggers can pick one client or server by name.
+                if (trigger.Type.StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || trigger.Type.StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase))
+                {
+                    var key = trigger.Type.StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? Tools.CustomWebSockets.ClientKey : Tools.CustomWebSockets.ServerKey;
+                    if (trigger.EventName is { Length: > 0 } ws && ws.Trim() != "*"
+                        && !string.Equals(ws.Trim(), ev.Data.GetValueOrDefault(key)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                }
                 // Process Started and Stopped can pick one program on the list: obs64, obs64.exe or OBS64 all match.
                 if (trigger.Type.StartsWith("processes.", StringComparison.OrdinalIgnoreCase)
                     && trigger.EventName is { Length: > 0 } program && program.Trim() != "*"
