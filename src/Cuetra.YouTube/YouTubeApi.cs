@@ -14,7 +14,8 @@ public sealed class YouTubeApiException(HttpStatusCode status, string reason, st
     public bool ChatGone => Reason is "liveChatEnded" or "liveChatNotFound" or "liveChatDisabled" || Status == HttpStatusCode.NotFound;
 }
 
-public sealed record YouTubeChannel(string Id, string Title);
+public sealed record YouTubeChannel(string Id, string Title, string Description = "", string Handle = "", string ProfileImage = "");
+public sealed record YouTubePollResult(string Id, string Title, string Status, string Results);
 public sealed record YouTubeBroadcast(string Id, string Title, string LiveChatId);
 
 /// <summary>One page of live chat: what came in, where to read on from, and how long YouTube asks to wait.</summary>
@@ -41,7 +42,14 @@ public sealed class YouTubeApi
         var item = doc.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 ? items[0] : default;
         if (item.ValueKind != JsonValueKind.Object)
             throw new YouTubeApiException(HttpStatusCode.NotFound, "noChannel", "This Google account has no YouTube channel. Sign in with the account your channel is on (pick the channel, not the person, if Google asks).");
-        return new YouTubeChannel(item.GetProperty("id").GetString() ?? "", Str(item, "snippet", "title"));
+        var image = Str(item, "snippet", "thumbnails", "high", "url");
+        if (image.Length == 0) image = Str(item, "snippet", "thumbnails", "default", "url");
+        return new YouTubeChannel(
+            item.GetProperty("id").GetString() ?? "",
+            Str(item, "snippet", "title"),
+            Str(item, "snippet", "description"),
+            Str(item, "snippet", "customUrl").TrimStart('@'),
+            image);
     }
 
     /// <summary>Your broadcast that is live right now, or null when nothing is live.</summary>
@@ -111,6 +119,48 @@ public sealed class YouTubeApi
         using var _ = await SendAsync(HttpMethod.Delete, "/liveChat/messages?id=" + Uri.EscapeDataString(messageId), null, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Starts a poll in live chat. YouTube allows one open poll at a time. Question up to 100
+    /// characters, 2 to 4 options each up to 35. Costs 20 quota units.
+    /// </summary>
+    public async Task<string> CreatePollAsync(string liveChatId, string question, IReadOnlyList<string> options, CancellationToken ct)
+    {
+        var body = JsonSerializer.Serialize(new
+        {
+            snippet = new
+            {
+                liveChatId,
+                type = "pollEvent",
+                pollDetails = new { metadata = new { questionText = question, options = options.Select(o => new { optionText = o }).ToArray() } },
+            },
+        });
+        using var doc = await SendAsync(HttpMethod.Post, "/liveChat/messages?part=snippet", body, ct).ConfigureAwait(false);
+        return doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "";
+    }
+
+    /// <summary>Closes a live chat poll. Costs 20 quota units. Returns the question and votes when YouTube sends them.</summary>
+    public async Task<YouTubePollResult> EndPollAsync(string messageId, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Post, "/liveChat/messages/transition?id=" + Uri.EscapeDataString(messageId) + "&status=closed&part=snippet", null, ct).ConfigureAwait(false);
+        var root = doc.RootElement;
+        var id = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? messageId : messageId;
+        var question = Str(root, "snippet", "pollDetails", "metadata", "questionText");
+        var status = Str(root, "snippet", "pollDetails", "metadata", "status");
+        if (status.Length == 0) status = "closed";
+        var results = "";
+        if (root.TryGetProperty("snippet", out var snippet) && snippet.TryGetProperty("pollDetails", out var details)
+            && details.TryGetProperty("metadata", out var meta) && meta.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
+        {
+            results = string.Join(", ", opts.EnumerateArray().Select(o =>
+            {
+                var text = o.TryGetProperty("optionText", out var t) ? t.GetString() ?? "" : "";
+                var tally = o.TryGetProperty("tally", out var n) ? (n.ValueKind == JsonValueKind.String ? n.GetString() ?? "0" : n.ToString()) : "0";
+                return $"{text}: {tally}";
+            }));
+        }
+        return new YouTubePollResult(id, question, status, results);
+    }
+
     async Task<JsonDocument> SendAsync(HttpMethod method, string path, string? body, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -147,6 +197,7 @@ public sealed class YouTubeApi
             "liveChatNotFound" => "YouTube can't find this live chat any more.",
             "liveChatDisabled" => "Live chat is turned off for this broadcast.",
             "forbidden" or "insufficientPermissions" => "YouTube does not let this account do that. " + message,
+            "preconditionCheckFailed" => "YouTube already has a poll open in this chat. End it first.",
             _ when status == HttpStatusCode.Unauthorized => "YouTube no longer accepts the sign-in. Sign in again on Connections > YouTube.",
             _ => $"YouTube refused ({(int)status}{(message.Length > 0 ? ": " + message : "")}).",
         };
