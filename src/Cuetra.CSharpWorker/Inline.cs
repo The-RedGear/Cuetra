@@ -470,6 +470,61 @@ public sealed class CphMethods
     public int TtsSpeak(string voiceAlias, string message, bool badWordFilter = false) =>
         (int)Call("tts.speak", new JsonObject { ["voice"] = voiceAlias ?? "", ["message"] = message ?? "", ["filter"] = badWordFilter })!;
 
+    // ------------------------------------------------------------------ viewer stats (Cuetra names: Streamer.bot has no CPH for the Leaderboard history)
+
+    /// <summary>
+    /// What the Leaderboard knows about a viewer, the same numbers Get viewer stats sets. Empty
+    /// userName is the viewer who started the recipe. period is All time, This stream, Today, This
+    /// week, This month or This year. usesName is an optional command, reward or recipe for Count.
+    /// </summary>
+    public ViewerStatsInfo GetViewerStats(string userName = "", string period = "All time", string usesName = "")
+    {
+        _cuetra.Step("viewer.stats", new Dictionary<string, object?>
+        {
+            ["user"] = userName ?? "", ["period"] = string.IsNullOrWhiteSpace(period) ? "All time" : period, ["name"] = usesName ?? "",
+        });
+        long N(string key) => _cuetra.Get(key, 0L);
+        return new ViewerStatsInfo
+        {
+            Found = _cuetra.Get("statsFound", false),
+            User = _cuetra.Get("statsUser", ""),
+            Messages = N("statsMessages"), Words = N("statsWords"), Commands = N("statsCommands"), Rewards = N("statsRewards"),
+            Recipes = N("statsRecipes"), Bits = N("statsBits"), Cheers = N("statsCheers"), Subs = N("statsSubs"),
+            SubMonths = N("statsSubMonths"), GiftedSubs = N("statsGiftedSubs"), Raids = N("statsRaids"),
+            RaidViewers = N("statsRaidViewers"), ChannelPoints = N("statsChannelPoints"),
+            PointsEarned = N("statsPointsEarned"), PointsSpent = N("statsPointsSpent"), DaysActive = N("statsDaysActive"),
+            FirstSeen = _cuetra.Get("statsFirstSeen", ""), FirstSeenAgo = _cuetra.Get("statsFirstSeenAgo", ""),
+            LastSeen = _cuetra.Get("statsLastSeen", ""), LastSeenAgo = _cuetra.Get("statsLastSeenAgo", ""),
+            Followed = _cuetra.Get("statsFollowed", ""),
+            TopCommand = _cuetra.Get("statsTopCommand", ""), TopReward = _cuetra.Get("statsTopReward", ""),
+            TopRecipe = _cuetra.Get("statsTopRecipe", ""), Count = N("statsCount"),
+        };
+    }
+
+    /// <summary>
+    /// Top viewers by a Leaderboard stat, the same ranking Top viewers by a stat sets. stat is
+    /// Messages, Bits, Watch time, and so on (the step's Rank by names, or their keys). count is 1
+    /// to 25. presentOnly keeps who is in chat now. usesName is required when ranking by uses of one
+    /// command, reward or recipe.
+    /// </summary>
+    public List<ViewerRankInfo> GetTopViewers(string stat, int count = 5, string period = "All time", bool presentOnly = false, string usesName = "")
+    {
+        _cuetra.Step("viewer.top", new Dictionary<string, object?>
+        {
+            ["stat"] = stat ?? "", ["count"] = count, ["period"] = string.IsNullOrWhiteSpace(period) ? "All time" : period,
+            ["present"] = presentOnly, ["name"] = usesName ?? "", ["into"] = "top",
+        });
+        var n = (int)Math.Min(int.MaxValue, _cuetra.Get("topCount", 0L));
+        var list = new List<ViewerRankInfo>(n);
+        for (var i = 1; i <= n; i++)
+        {
+            var value = _cuetra.Get($"top{i}Value", "");
+            long.TryParse(value.Replace(",", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var amount);
+            list.Add(new ViewerRankInfo { Rank = i, User = _cuetra.Get($"top{i}User", ""), Value = value, Amount = amount });
+        }
+        return list;
+    }
+
     // ------------------------------------------------------------------ talking to Cuetra
 
     /// <summary>Asks Cuetra for something that gives an answer back, like a global variable.</summary>
@@ -623,4 +678,48 @@ public class GroupUser
     public string Type { get; set; } = "";
     public string Login { get; set; } = "";
     public string Username { get; set; } = "";
+}
+
+/// <summary>One viewer's Leaderboard totals, as CPH.GetViewerStats returns them. Cuetra's own: Streamer.bot has no CPH for this.</summary>
+public class ViewerStatsInfo
+{
+    public bool Found { get; set; }
+    public string User { get; set; } = "";
+    public long Messages { get; set; }
+    public long Words { get; set; }
+    public long Commands { get; set; }
+    public long Rewards { get; set; }
+    public long Recipes { get; set; }
+    public long Bits { get; set; }
+    public long Cheers { get; set; }
+    public long Subs { get; set; }
+    public long SubMonths { get; set; }
+    public long GiftedSubs { get; set; }
+    public long Raids { get; set; }
+    public long RaidViewers { get; set; }
+    public long ChannelPoints { get; set; }
+    public long PointsEarned { get; set; }
+    public long PointsSpent { get; set; }
+    public long DaysActive { get; set; }
+    public string FirstSeen { get; set; } = "";
+    public string FirstSeenAgo { get; set; } = "";
+    public string LastSeen { get; set; } = "";
+    public string LastSeenAgo { get; set; } = "";
+    public string Followed { get; set; } = "";
+    public string TopCommand { get; set; } = "";
+    public string TopReward { get; set; } = "";
+    public string TopRecipe { get; set; } = "";
+    /// <summary>How many times they used the command, reward or recipe passed as usesName.</summary>
+    public long Count { get; set; }
+}
+
+/// <summary>One place on a ranked list, as CPH.GetTopViewers returns it. Cuetra's own.</summary>
+public class ViewerRankInfo
+{
+    public int Rank { get; set; }
+    public string User { get; set; } = "";
+    /// <summary>The value as the Top viewers step shows it, like 1,200 or 1h 2m.</summary>
+    public string Value { get; set; } = "";
+    /// <summary>The raw number when Value is a whole number. 0 for watch time (use Value).</summary>
+    public long Amount { get; set; }
 }

@@ -47,6 +47,7 @@ A page only gets events sent after it opened. If OBS reloads the page, it starts
 | your name | Send to overlay (`overlay.send`) | what you wrote in Data |
 | `vote` | Open vote, every vote counted, Close vote | `name`, `open`, `total`, `endsAt` (milliseconds, or null), `options`: a list of `number`, `text`, `votes`, `percent` |
 | `score` | Add to score, Reset scores | `board`, `top`: the first 10 as `rank`, `name`, `score` |
+| `leaderboard` | Viewer history changes | the default ranking (messages, top 10, all time): `stat`, `statTitle`, `period`, `periodTitle`, `count`, `presentOnly`, `name`, `entries` (`rank`, `user`, `login`, `platform`, `userId`, `value`, `display`). A page with its own `?stat=` should re-read `/leaderboard.json` |
 
 Simulated runs never send to overlays. Activity says what they would have sent.
 
@@ -209,6 +210,37 @@ A page that just opened reads the same data from `/credits.json`.
 ```
 
 **In recipes.** Get credits puts a section's names in `%credits%` (Between names `\n` gives one a line, ready for a Set text step) and the count in `%creditsCount%`. Add to credits makes your own sections.
+
+## Leaderboard on stream
+
+Viewers > Leaderboard already lists everyone. Show a ranking on stream any of these ways. Nothing is on stream until you pick one: add the Browser source, point OBS Text at the file, or listen from your own page. Recipes already have Get viewer stats and Top viewers by a stat.
+
+**The ready page.** Add a Browser Source with `http://127.0.0.1:18764/leaderboard`. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?stat=bits` | What to rank by: `messages` (the default), `words`, `commands`, `rewards`, `recipes`, `bits`, `subs`, `subMonths`, `gifts`, `raids`, `raidViewers`, `channelPoints`, `earned`, `spent`, `daysActive`, `watch`, or `uses`. Titles like Bits work too |
+| `&count=5` | How many places, 1 to 25, 10 if left out |
+| `&period=today` | `all` (the default), `stream`, `today`, `week`, `month` or `year` |
+| `&present=1` | Only who is in chat now |
+| `&name=!hydrate` | For `stat=uses`: the command, reward or recipe |
+| `&title=Top bits` | The heading (the stat's name if left out) |
+| `&size=32`, `&color=ff5e00`, `&font=Bebas Neue`, `&align=center` | Look |
+
+**OBS Text sources.** `UserData/Overlays/Text/leaderboard.txt` is the top 10 by messages, one place a line (`1. Ava (12)`). `leaderboard-line.txt` is the same on one line for a ticker. Rewritten a moment after a change, so they are there to pick in OBS. For another stat, use the Browser source, or a Top viewers step plus Write to file.
+
+**Your own page.** `Cuetra.on('leaderboard', data => ...)` runs after each change with the default ranking. A page that just opened, or one that picked `?stat=` in its address, reads `/leaderboard.json` (the same query as `/leaderboard`).
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  const show = d => document.body.textContent = (d.entries || []).map(e => e.rank + '. ' + e.user + ' (' + e.display + ')').join('\n');
+  fetch('/leaderboard.json?stat=bits&count=5').then(r => r.json()).then(show);
+  Cuetra.on('leaderboard', () => fetch('/leaderboard.json?stat=bits&count=5').then(r => r.json()).then(show));
+</script>
+```
+
+**In recipes.** Get viewer stats and Top viewers by a stat. C# scripts use `CPH.GetViewerStats` and `CPH.GetTopViewers`. Python and JavaScript use `cuetra.step("viewer.stats")` and `cuetra.step("viewer.top")`.
 
 ## Speech on stream
 
