@@ -379,6 +379,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var aiServicesNode = new NavNode("AI services", Glyphs.Ai, session.AiServices) { TabFor = integrationsNode };
         var aiNode = new NavNode("AI apps", Glyphs.AiApps, session.Ai) { TabFor = integrationsNode };
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { TabFor = integrationsNode };
+        var midiPage = new MidiPage(session.Host, ui);
+        var midiNode = new NavNode("MIDI", Glyphs.Music, midiPage) { TabFor = integrationsNode };
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
         var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
@@ -434,7 +436,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
+            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
@@ -442,6 +444,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var integrations = new ConnectionGroup(IntegrationsTitle, IntegrationsText, new[]
         {
             Card(Glyphs.Gamepad, "Post to your Discord server from recipes.", discordNode, DiscordStatus, canHide: true),
+            Card(Glyphs.Music, "Pads, knobs and keys start recipes; recipes light pads.", midiNode, null, canHide: true),
             Card(Glyphs.Ai, "Claude, ChatGPT or OpenRouter: the AI that answers your AI steps.", aiServicesNode, session.AiServices.Summary, canHide: true),
             Card(Glyphs.AiApps, "Let an AI app on this PC build and test recipes.", aiNode, session.Ai.Summary, canHide: true),
             new ConnectionCard(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more, for Voice.", voiceServicesNode, VoiceServicesStatus, Layout, canHide: true),
@@ -490,6 +493,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        midiPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         socketsPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         udpPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)

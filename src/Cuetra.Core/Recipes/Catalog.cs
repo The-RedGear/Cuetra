@@ -379,6 +379,9 @@ public static class Catalog
         ("websocket-client.state", "Files and web", null),
         ("websocket-server.send", "Files and web", null),
         ("websocket-server.state", "Files and web", null),
+        ("midi.note-on", "This PC", null),
+        ("midi.control-change", "This PC", null),
+        ("midi.send", "This PC", null),
 
         ("keys.press", "This PC", null),
         ("notify.show", "This PC", null),
@@ -909,6 +912,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.WatcherStep.Definitions)
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.CustomWebSocketSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.MidiSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))

@@ -22,7 +22,7 @@ public sealed class ShowHost : IAsyncDisposable
     readonly IDisposable _runtimeSubscription;
     readonly IDisposable _historySubscription;
 
-    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true)
+    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null)
     {
         Paths = paths.EnsureCreated();
         Time = time ?? TimeProvider.System;
@@ -46,6 +46,7 @@ public sealed class ShowHost : IAsyncDisposable
         Files = new Tools.FileWatchService(Paths.Services, Bus, Activity);
         Processes = new Tools.ProcessWatchService(Paths.Services, Bus, Activity);
         Sockets = new Tools.CustomWebSockets(Paths.Connections, Bus, Activity);
+        Midi = new Tools.MidiService(Paths.Connections, Bus, Activity, midi);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
@@ -62,7 +63,7 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, sockets: Sockets);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, sockets: Sockets, midi: Midi);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -284,6 +285,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ProcessWatchService Processes { get; }
     /// <summary>Your own WebSocket servers and the WebSocket clients Cuetra connects with.</summary>
     public Tools.CustomWebSockets Sockets { get; }
+    /// <summary>MIDI In and Out devices on Connections > MIDI.</summary>
+    public Tools.MidiService Midi { get; }
 
     /// <summary>The credits as text files for OBS Text sources and as live events for your own browser sources.</summary>
     public Tools.CreditsOutputs CreditsOutputs { get; }
@@ -506,6 +509,7 @@ public sealed class ShowHost : IAsyncDisposable
         Files.Dispose();
         Processes.Dispose();
         Sockets.Dispose();
+        Midi.Dispose();
         ChatOverlay.Dispose();
         Dock?.Dispose();
         Overlay.Dispose();

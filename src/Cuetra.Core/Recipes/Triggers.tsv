@@ -182,7 +182,7 @@ Cuetra	Groups	Users Added	cuetra	groups.users-added	0.2.5	group.id,group.name,gr
 Cuetra	Groups	Users Removed	cuetra	groups.users-removed	0.2.5	group.id,group.name,group.bots,group.user.count,group.user#.userId,group.user#.user,group.user#.userName,group.user#.userType,group.user#.isSubscribed		Triggers when a user gets removed from a group.		cuetra
 Cuetra	Inputs	Key Press	cuetra	inputs.key-press	1.0.0	modifier,hasCtrl,hasAlt,hasShift,key,hotkey		Use Ctrl, Alt or Shift plus A-Z, 0-9 or F1-F11, even outside Cuetra.		windows-hotkey
 Cuetra	Inputs	Mouse Click	cuetra	inputs.mouse-click	1.0.0	mouse.button,mouse.clicks,mouse.x,mouse.y		Triggered when a mouse button is clicked		
-Cuetra	Midi	MIDI Message	cuetra	midi.message	0.1.15	name,deviceName,timestamp,commandCode,commandCodeNum,channel,rawMessage,noteName,noteNumber,velocity,velocityNormal,controllerName,controllerNumber,value,valueNormal		Trigger for incoming MIDI events	15001	
+Cuetra	Midi	MIDI Message	cuetra	midi.message	0.1.15	name,deviceName,timestamp,commandCode,commandCodeNum,channel,rawMessage,noteName,noteNumber,velocity,velocityNormal,controllerName,controllerNumber,value,valueNormal		Trigger for incoming MIDI events	15001	cuetra
 Cuetra	Processes	Process Started	cuetra	processes.process-started	0.2.0	watcherName,name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Started	703	cuetra
 Cuetra	Processes	Process Stopped	cuetra	processes.process-stopped	0.2.0	watcherName,name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Stopped	704	cuetra
 Cuetra	Quotes	Added	cuetra	quotes.quote-added		quote,quoteId,quoteUser,quoteGame,quoteTime		Trigger for when a Quote is Added		cuetra

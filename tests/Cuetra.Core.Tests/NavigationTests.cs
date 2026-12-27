@@ -24,7 +24,7 @@ public class NavigationTests
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
             Assert.Equal(new[] { "Platforms", "Stream apps", "Integrations", "Webhooks and servers" }, overview.Groups.Select(g => g.Title));
-            Assert.Equal(new[] { "Discord", "AI services", "AI apps", "Voice services" }, overview.Groups[2].Cards.Select(x => x.Title));
+            Assert.Equal(new[] { "Discord", "MIDI", "AI services", "AI apps", "Voice services" }, overview.Groups[2].Cards.Select(x => x.Title));
             Assert.All(overview.Groups[2].Cards, x => Assert.True(x.CanHide));
             Assert.All(overview.Groups[0].Cards, x => Assert.False(x.CanHide));
             Assert.Same(shell.TwitchStatus, overview.Card("Twitch").Status);
