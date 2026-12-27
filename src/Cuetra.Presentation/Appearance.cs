@@ -23,6 +23,23 @@ public sealed class Preferences
     /// <summary>Settings > Recipes: open recipes in the node view instead of the list, until a recipe is switched.</summary>
     public bool RecipesInNodes { get; set; }
 
+    /// <summary>Settings > Windows: open the Chat window when Cuetra starts.</summary>
+    public bool OpenChatAtStart { get; set; }
+    /// <summary>Settings > Windows: open the Event Feed window when Cuetra starts.</summary>
+    public bool OpenEventFeedAtStart { get; set; }
+    /// <summary>Settings > Windows: the Variables window shows black in OBS, Discord and screenshots.</summary>
+    public bool HideVariablesFromCapture { get; set; }
+
+    /// <summary>Settings > Recipes: the color a Comment step's text is drawn in when the step has none of its own. Empty: the usual text color.</summary>
+    public string? CommentColor { get; set; }
+    /// <summary>Settings > Recipes: the color of a step that is turned off. Empty: faded instead.</summary>
+    public string? DisabledStepColor { get; set; }
+    /// <summary>Settings > Recipes: Duplicate puts the copy at the end of its list instead of right after the original.</summary>
+    public bool DuplicateStepAtEnd { get; set; }
+
+    /// <summary>Event Feed chips that are off: "kind:follow", "platform:kick".</summary>
+    public List<string> EventFeedHidden { get; set; } = new();
+
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
 

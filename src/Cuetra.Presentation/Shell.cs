@@ -329,6 +329,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Layout.Load(_prefs.HiddenNav, hidden => { _prefs.HiddenNav = hidden.ToList(); _prefs.Save(PrefsPath); });
 
         Chat = new ChatViewModel(session, ui);
+        EventFeed = new EventFeedViewModel(session, ui);
+        EventFeed.LoadHidden(_prefs.EventFeedHidden, hidden => { _prefs.EventFeedHidden = hidden.ToList(); _prefs.Save(PrefsPath); });
         Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
         Twitch = new TwitchViewModel(session, ui);
         Recipes = new RecipesViewModel(session, ui);
@@ -520,6 +522,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Recipes.ExportRequested = ids => { Export.Refresh(); Export.PickOnly(ids); Show(Export); };
         Recipes.ShowRecipe = OpenRecipe;
         OpenChat = new RelayCommand(() => ui.ShowWindow(Chat, "Cuetra Chat", 460, 720));
+        OpenEventFeed = new RelayCommand(() => ui.ShowWindow(EventFeed, EventFeedViewModel.WindowTitle, 480, 720));
+        Recipes.StepLook = new StepLooks(() => _prefs.CommentColor, () => _prefs.DisabledStepColor, () => _prefs.DuplicateStepAtEnd);
         OpenActivity = new RelayCommand(() => ActivityOpen = true);
         OpenSimulate = new RelayCommand(() => Go(simulateNode));
         OpenConnections = new RelayCommand(() => Go(overviewNode));
@@ -725,6 +729,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (edit) Recipes.EditRecipe(row);
     }
     public ChatViewModel Chat { get; }
+    /// <summary>The Event Feed window: subs, raids, cheers, follows and redemptions, with filters.</summary>
+    public EventFeedViewModel EventFeed { get; }
     public ActivityViewModel Activity { get; }
     public TwitchViewModel Twitch { get; }
     public RecipesViewModel Recipes { get; }
@@ -824,6 +830,76 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             Raise();
             Recipes.BuildNodes();
         }
+    }
+
+    // ---- Settings > Windows and Settings > Recipes ----
+
+    /// <summary>Settings > Windows: the Chat window opens with Cuetra.</summary>
+    public bool OpenChatAtStart { get => _prefs.OpenChatAtStart; set => SetPref(_prefs.OpenChatAtStart, value, v => _prefs.OpenChatAtStart = v); }
+    /// <summary>Settings > Windows: the Event Feed window opens with Cuetra.</summary>
+    public bool OpenEventFeedAtStart { get => _prefs.OpenEventFeedAtStart; set => SetPref(_prefs.OpenEventFeedAtStart, value, v => _prefs.OpenEventFeedAtStart = v); }
+
+    /// <summary>Settings > Windows: the Variables window is left out of screen capture (OBS, Discord, screenshots), so no values leak on stream.</summary>
+    public bool HideVariablesFromCapture
+    {
+        get => _prefs.HideVariablesFromCapture;
+        set { if (SetPref(_prefs.HideVariablesFromCapture, value, v => _prefs.HideVariablesFromCapture = v)) CaptureChanged?.Invoke(); }
+    }
+
+    /// <summary>The window applies the capture setting again when this fires.</summary>
+    public event Action? CaptureChanged;
+
+    /// <summary>True for a window that must stay out of screen capture now.</summary>
+    public bool HidesFromCapture(PageViewModel page) => ReferenceEquals(page, Variables) && _prefs.HideVariablesFromCapture;
+
+    /// <summary>Windows refused to keep a window out of capture: say so, as it may be on stream.</summary>
+    public void CaptureNotHidden(string window, string why) =>
+        _s.Host.Activity.Error("app", $"Could not keep the {window} window out of screen capture: {why} It may show on stream. Close it, or update Windows 10 to version 2004 or later.");
+
+    /// <summary>Settings > Recipes: the default color of Comment steps, as #RRGGBB, or empty for the usual text color.</summary>
+    public string CommentColor
+    {
+        get => _prefs.CommentColor ?? "";
+        set => SetStepColor(value, _prefs.CommentColor, v => _prefs.CommentColor = v);
+    }
+
+    /// <summary>Settings > Recipes: the color of steps that are turned off, or empty to fade them.</summary>
+    public string DisabledStepColor
+    {
+        get => _prefs.DisabledStepColor ?? "";
+        set => SetStepColor(value, _prefs.DisabledStepColor, v => _prefs.DisabledStepColor = v);
+    }
+
+    /// <summary>Settings > Recipes: Duplicate puts the copy at the end of its list (true) or right after the original (false).</summary>
+    public bool DuplicateStepAtEnd { get => _prefs.DuplicateStepAtEnd; set => SetPref(_prefs.DuplicateStepAtEnd, value, v => _prefs.DuplicateStepAtEnd = v); }
+
+    /// <summary>Empty clears the color; anything else must be a full #RRGGBB, or nothing changes.</summary>
+    void SetStepColor(string? value, string? now, Action<string?> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        var text = (value ?? "").Trim();
+        string? hex = text.Length == 0 ? null : Appearance.NormalizeHex(text);
+        if (text.Length > 0 && hex is null) return;
+        if (hex == now) return;
+        store(hex);
+        _prefs.Save(PrefsPath);
+        Raise(name);
+        Recipes.RestyleSteps();
+    }
+
+    bool SetPref(bool now, bool value, Action<bool> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (now == value) return false;
+        store(value);
+        _prefs.Save(PrefsPath);
+        Raise(name);
+        return true;
+    }
+
+    /// <summary>Called once the main window is up: opens the windows Settings > Windows asks for.</summary>
+    public void OpenStartupWindows()
+    {
+        if (_prefs.OpenChatAtStart) OpenChat.Execute(null);
+        if (_prefs.OpenEventFeedAtStart) OpenEventFeed.Execute(null);
     }
 
     /// <summary>The menu on the left: open with names and each place's pages, or folded to icons. Remembered.</summary>
@@ -926,6 +1002,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public RelayCommand OpenUserData { get; }
     public RelayCommand OpenVariables { get; }
     public RelayCommand OpenChat { get; }
+    /// <summary>The top bar's Event Feed button: subs, raids, cheers, follows and redemptions in their own window.</summary>
+    public RelayCommand OpenEventFeed { get; }
     public RelayCommand OpenActivity { get; }
     public RelayCommand OpenSimulate { get; }
     public RelayCommand OpenConnections { get; }
@@ -1096,6 +1174,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         yield return new PaletteItem("Export", "Action", Glyphs.Export, () => { Export.Refresh(); Show(Export); });
         yield return new PaletteItem(ActivityOpen ? "Hide Activity" : "Show Activity", "Action", Glyphs.Activity, () => ActivityOpen = !ActivityOpen);
         yield return new PaletteItem("Open chat window", "Action", Glyphs.Chat, () => OpenChat.Execute(null));
+        yield return new PaletteItem("Open event feed window", "Action", Glyphs.Star, () => OpenEventFeed.Execute(null));
         yield return new PaletteItem("Open variables window", "Action", Glyphs.Variables, () => OpenVariables.Execute(null));
         yield return new PaletteItem("Open trigger viewer", "Action", Glyphs.Triggers, Recipes.OpenTriggerViewer);
         yield return new PaletteItem(IsDark ? "Switch to light theme" : "Switch to dark theme", "Action", Glyphs.Settings, () => IsDark = !IsDark);

@@ -97,6 +97,14 @@ public sealed class StepItem : IHasMenu
     public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step);
     public bool Enabled => Step?.Enabled ?? Owner?.Enabled ?? true;
 
+    /// <summary>Settings > Recipes colors: a Comment's color, or the turned-off color. Null: the usual text color.</summary>
+    public string? TextColor => IsPlaceholder ? null : _page.StepLook.TextColor(Step, Enabled);
+    public bool HasTextColor => TextColor is not null;
+    /// <summary>Off, with no turned-off color set: the line fades.</summary>
+    public bool Faded => _page.StepLook.Fades(Enabled);
+    /// <summary>Off, with a turned-off color set: the step's name takes the color too.</summary>
+    public bool TitleColored => !IsPlaceholder && _page.StepLook.ColorsTitle(Enabled);
+
     /// <summary>This is the step the recipe's last failed run stopped at: the outline draws it in red.</summary>
     public bool IsFailed => Step is not null && _page.IsFailedStep(Step);
     public string FailureText => IsFailed && _page.SelectedFailure is { } f ? RecipesViewModel.FailureLine(f) : "";

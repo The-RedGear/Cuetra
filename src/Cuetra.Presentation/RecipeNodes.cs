@@ -64,6 +64,10 @@ public sealed class NodeBox : IHasMenu
     public string Summary { get; internal init; } = "";
     public string Category { get; internal init; } = "";
     public bool Enabled { get; internal init; } = true;
+    /// <summary>Settings > Recipes: a Comment's color or the turned-off color for the summary. Null: the usual color.</summary>
+    public string? TextColor { get; internal init; }
+    /// <summary>Off with no turned-off color: the box fades.</summary>
+    public bool Faded { get; internal init; }
     public bool IsFailed { get; internal init; }
 
     /// <summary>For a group: one of its steps runs, picked at random.</summary>
@@ -158,7 +162,7 @@ public sealed class NodeGraph
             var item = new TriggerItem(t, _page);
             var box = new NodeBox(_page, NodeKind.Trigger, "t" + i)
             {
-                Trigger = t, Title = item.Type, Summary = item.What.Length > 0 ? item.What : item.Criteria, Category = item.Category, Enabled = t.Enabled,
+                Trigger = t, Title = item.Type, Summary = item.What.Length > 0 ? item.What : item.Criteria, Category = item.Category, Enabled = t.Enabled, Faded = !t.Enabled,
                 Width = TriggerWidth, Height = TriggerHeight,
             };
             var spot = SpotOf(t, t.Node);
@@ -206,7 +210,7 @@ public sealed class NodeGraph
             {
                 Step = step, Parent = list, Container = container, OriginX = ox, OriginY = oy,
                 Title = info?.Title ?? step.Kind, Summary = RecipesViewModel.Summarize(step), Category = info?.Category ?? "Other",
-                Enabled = step.Enabled, IsFailed = _page.IsFailedStep(step), IsRandom = kind == NodeKind.Group && GroupStep.IsRandom(step),
+                Enabled = step.Enabled, TextColor = _page.StepLook.TextColor(step, step.Enabled), Faded = _page.StepLook.Fades(step.Enabled), IsFailed = _page.IsFailedStep(step), IsRandom = kind == NodeKind.Group && GroupStep.IsRandom(step),
             };
             box.X = spot is not null ? ox + spot.X : cx;
             box.Y = spot is not null ? oy + spot.Y : cy;

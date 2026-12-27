@@ -720,7 +720,7 @@
                     </Button.Template>
                 </Button>
                 <Border x:Name="Chip" DockPanel.Dock="Left" Background="{DynamicResource ChipBrush}" CornerRadius="3" Padding="7,1" VerticalAlignment="Center" Margin="2,0,10,0">
-                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock x:Name="ChipText" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                 </Border>
                 <StackPanel x:Name="BranchHead" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0" Visibility="Collapsed">
                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
@@ -739,8 +739,15 @@
                 <Setter TargetName="FailBox" Property="Visibility" Value="Visible" />
                 <Setter TargetName="FailText" Property="Visibility" Value="Visible" />
             </DataTrigger>
-            <DataTrigger Binding="{Binding Enabled}" Value="False">
+            <DataTrigger Binding="{Binding Faded}" Value="True">
                 <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+            </DataTrigger>
+            <!-- Settings > Recipes: a Comment's color, or the color for steps that are off -->
+            <DataTrigger Binding="{Binding HasTextColor}" Value="True">
+                <Setter TargetName="SummaryText" Property="Foreground" Value="{Binding TextColor, Converter={StaticResource HexToBrush}}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding TitleColored}" Value="True">
+                <Setter TargetName="ChipText" Property="Foreground" Value="{Binding TextColor, Converter={StaticResource HexToBrush}}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsBranch}" Value="True">
                 <Setter TargetName="Chip" Property="Visibility" Value="Collapsed" />
@@ -3070,6 +3077,140 @@
     <!-- ===================== Chat (own window) ===================== -->
     <!-- A slim icon rail (All, each platform, Events, the gear), flat lines, and a message box with Send to,
          emotes and the menu inside it. The gear swaps the rail to settings pages inside the same window. -->
+    <!-- ===================== Event Feed window ===================== -->
+    <!-- One event: time, platform, what happened and what they said, a colored edge by kind, its buttons on hover. -->
+    <DataTemplate x:Key="FeedRow" DataType="{x:Type vm:FeedLine}">
+        <Border x:Name="Card" Padding="10,6" BorderThickness="3,0,0,0" BorderBrush="#9146FF" Background="{DynamicResource TwitchSoftBrush}" Margin="0,0,0,2">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource MutedBrush}" Margin="8,2,0,0" VerticalAlignment="Top" />
+                <Canvas DockPanel.Dock="Right" VerticalAlignment="Top" Panel.ZIndex="1">
+                    <Border x:Name="CardHover" Canvas.Right="4" Canvas.Top="-4" Visibility="Collapsed"
+                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
+                        <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource IconButton}" Command="{Binding Run}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" Width="28" Height="24"
+                                            Background="{Binding Color, Converter={StaticResource Tint}}">
+                                        <views:IconView Icon="{Binding Icon}" Size="14" Style="{StaticResource QuickIcon}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </Canvas>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,1,8,0" VerticalAlignment="Top" MinWidth="38" />
+                <Border DockPanel.Dock="Left" Width="16" Height="16" CornerRadius="4" Margin="0,1,8,0" VerticalAlignment="Top" ToolTip="{Binding Platform}"
+                        Background="{Binding PlatformLetter, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}">
+                    <Image Source="{Binding PlatformLetter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="3" Stretch="Uniform" />
+                </Border>
+                <TextBlock x:Name="Words" TextWrapping="Wrap" FontSize="13.5">
+                    <Run Text="{Binding Headline, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding Detail, Mode=OneWay, StringFormat='{}   {0}'}" Foreground="{DynamicResource MutedBrush}" />
+                </TextBlock>
+            </DockPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, ElementName=Card}" Value="True">
+                <Setter TargetName="CardHover" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Actions.Count}" Value="0">
+                <Setter TargetName="CardHover" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="raid">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="#FF8A3D" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="money">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource WarnSoftBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="#E0A030" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="membership">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource OkSoftBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="#2EA44F" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="reward">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="#8B5CF6" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="follow">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="#E0399F" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="other">
+                <Setter TargetName="Card" Property="Background" Value="{DynamicResource RowBrush}" />
+                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsSimulated}" Value="True">
+                <Setter TargetName="Words" Property="Opacity" Value="0.7" />
+                <Setter TargetName="Words" Property="FontStyle" Value="Italic" />
+                <Setter TargetName="Card" Property="ToolTip" Value="Simulated: only Cuetra saw this" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:EventFeedViewModel}">
+        <DockPanel Margin="12,10,12,8">
+            <!-- Search and count -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBox Style="{StaticResource SearchBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="Search names, rewards and messages"
+                         AutomationProperties.Name="Search the event feed" />
+            </DockPanel>
+            <!-- Kind chips, then platform chips -->
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding KindFilters}" Focusable="False" AutomationProperties.Name="Kinds of events">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <CheckBox Style="{StaticResource Chip}" Content="{Binding Title}" IsChecked="{Binding IsOn}" FontSize="12" ToolTip="Show or hide these events" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding ShownPlatformFilters}" Focusable="False" AutomationProperties.Name="Platforms"
+                          Visibility="{Binding HasPlatformChips, Converter={StaticResource BoolToVisible}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <CheckBox Style="{StaticResource Chip}" Content="{Binding Title}" IsChecked="{Binding IsOn}" FontSize="12" ToolTip="Show or hide this platform's events" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notice}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}" />
+            <Grid Margin="0,4,0,0">
+                <ListBox ItemsSource="{Binding Lines}" Style="{StaticResource PlainList}" ItemTemplate="{StaticResource FeedRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Events">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="views:RowMenu.Enabled" Value="True" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="&#xEA8F;" FontFamily="{StaticResource IconFont}" FontSize="26" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource MutedBrush}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
+                    <Button Content="Show everything" Command="{Binding ShowAll}" HorizontalAlignment="Center" Margin="0,12,0,0"
+                            Visibility="{Binding AnyHidden, Converter={StaticResource BoolToVisible}}" />
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ChatViewModel}">
         <DataTemplate.Resources>
             <!-- A rail of 34px icons: the selected one gets a soft tile and an accent bar on its left. -->
@@ -10313,6 +10454,84 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Accent color" Style="{StaticResource RowTitle}" />
                             <TextBlock Text="Buttons, switches, selection and highlights all follow it. Text on buttons turns black or white to stay readable." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Windows" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OpenChatAtStart}" VerticalAlignment="Center" AutomationProperties.Name="Open Chat when Cuetra starts" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Open Chat when Cuetra starts" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="The Chat window opens next to Cuetra." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OpenEventFeedAtStart}" VerticalAlignment="Center" AutomationProperties.Name="Open Event Feed when Cuetra starts" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Open Event Feed when Cuetra starts" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="The Event Feed window opens next to Cuetra." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding HideVariablesFromCapture}" VerticalAlignment="Center" AutomationProperties.Name="Keep Variables off stream" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Keep Variables off stream" Style="{StaticResource RowTitle}" />
+                                <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding CaptureHelp}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="OBS and screenshots cannot see the Variables window." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Steps" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="34" Height="34" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" VerticalAlignment="Center"
+                                    Background="{Binding CommentSwatch, Converter={StaticResource HexToBrush}}" ToolTip="The color in use" />
+                            <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding CommentColor, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
+                                     VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB. Empty: the usual text color" AutomationProperties.Name="Comment color" />
+                            <Button Style="{StaticResource IconButton}" Command="{Binding ResetCommentColor}" ToolTip="Back to the usual text color" Margin="4,0,0,0" AutomationProperties.Name="Reset Comment color">
+                                <TextBlock Text="&#xE777;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Comment color" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Comment steps are written in this color, unless a comment has its own." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="34" Height="34" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" VerticalAlignment="Center"
+                                    Background="{Binding DisabledSwatch, Converter={StaticResource HexToBrush}}" ToolTip="The color in use" />
+                            <TextBox Width="100" Height="34" MinHeight="0" Padding="10,0" Margin="8,0,0,0" Text="{Binding DisabledStepColor, UpdateSourceTrigger=PropertyChanged}" Tag="#RRGGBB"
+                                     VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="Any color as #RRGGBB. Empty: faded" AutomationProperties.Name="Turned-off step color" />
+                            <Button Style="{StaticResource IconButton}" Command="{Binding ResetDisabledColor}" ToolTip="Back to faded" Margin="4,0,0,0" AutomationProperties.Name="Reset Turned-off step color">
+                                <TextBlock Text="&#xE777;" Style="{StaticResource Glyph}" FontSize="13" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Turned-off step color" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Steps that are off are written in this color instead of fading." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentList}" ItemsSource="{Binding DuplicatePlaces}" SelectedItem="{Binding DuplicatePlace}"
+                                 VerticalAlignment="Center" AutomationProperties.Name="Where a duplicated step goes" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Duplicated steps go" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Where Duplicate (Ctrl+D) puts the copy: right after the step, or at the end of its list." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

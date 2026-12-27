@@ -135,7 +135,8 @@ public sealed class NodeCanvas : Grid
         var title = new TextBlock { Text = box.IsRandom ? box.Title + ": one at random" : box.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var summary = new TextBlock { Text = box.Summary, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
-        summary.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        if (box.TextColor is { } ink) summary.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(ink));
+        else summary.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var stack = new StackPanel { VerticalAlignment = box.IsGroup ? VerticalAlignment.Top : VerticalAlignment.Center };
         if (box.IsTrigger)
         {
@@ -157,7 +158,7 @@ public sealed class NodeCanvas : Grid
             CornerRadius = new CornerRadius(box.IsTrigger ? box.Height / 2 : 8),
             Padding = box.IsTrigger ? new Thickness(16, 0, 16, 0) : new Thickness(12, box.IsGroup ? 8 : 0, 12, 0),
             BorderThickness = new Thickness(box.IsSelected || box.IsFailed ? 2 : 1),
-            Opacity = box.Enabled ? 1 : 0.5,
+            Opacity = box.Faded ? 0.5 : 1,
             ToolTip = box.IsGroup ? null : (box.Summary.Length > 0 ? box.Title + "\n" + box.Summary : box.Title) + "\nDouble-click to edit. Right-click for more.",
             Cursor = Cursors.SizeAll,
         };
