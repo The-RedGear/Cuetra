@@ -230,6 +230,13 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     /// <summary>Reloads the preview when a file in the page's folder is saved.</summary>
     public bool AutoReload { get => _autoReload; set { if (Set(ref _autoReload, value)) Watch(); } }
 
+    /// <summary>The list's selection: picking a page opens it in the preview, like Recipes. Group headers are ignored.</summary>
+    public object? SelectedRow
+    {
+        get => _open;
+        set { if (value is OverlayRow r && !ReferenceEquals(r, _open)) OpenPage(r); else Raise(); }
+    }
+
     public void OpenPage(OverlayRow row)
     {
         Message = null;
@@ -248,7 +255,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
             ?? new CanvasSize($"{row.Entry.Width} x {row.Entry.Height}", row.Entry.Width, row.Entry.Height);
         PreviewAddress = Address(row);
         _server.DisconnectAll();
-        foreach (var n in new[] { nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(PreviewScript), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) }) Raise(n);
+        foreach (var n in new[] { nameof(SelectedRow), nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(PreviewScript), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) }) Raise(n);
         Reload.NotifyCanExecuteChanged();
         DevTools.NotifyCanExecuteChanged();
         Add(new(DateTimeOffset.Now, OverlayLineKind.Note, $"Opened {row.Name}.", null, PreviewAddress));

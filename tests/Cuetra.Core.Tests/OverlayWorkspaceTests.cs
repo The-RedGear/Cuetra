@@ -35,6 +35,10 @@ public class OverlayWorkspaceTests
         File.WriteAllText(Path.Combine(d.Paths.Overlays, "vote", "index.html"), "<p>vote</p>");
         var reloaded = new OverlayLibrary(d.Paths.Overlays, new ActivityLog());
         Assert.Contains(reloaded.All, e => e.Path == "vote/index.html" && e.Name == "vote");
+        Directory.CreateDirectory(Path.Combine(d.Paths.Overlays, "Gearworks", "Timer"));
+        File.WriteAllText(Path.Combine(d.Paths.Overlays, "Gearworks", "Timer", "Timer.html"), "<p>t</p>");
+        Assert.Contains(new OverlayLibrary(d.Paths.Overlays, new ActivityLog()).All, e => e.Name == "Timer" && e.Group == "Gearworks");
+        Assert.Null(reloaded.All.Single(e => e.Name == "vote").Group);
         Assert.Equal("Games", reloaded.Find(wheel.Id)!.Group);
         Assert.Throws<ArgumentException>(() => lib.New("  ", "x"));
     }
@@ -214,6 +218,10 @@ public class OverlayWorkspaceTests
         var custom = await page.Next();
         Assert.Equal("Custom", custom["event"]!["type"]!.ToString());
         Assert.Equal("AlertCogGW", custom["data"]!["context"]!.ToString());
+
+        var events = await page.Ask("GetEvents");
+        Assert.Contains("Custom", events["events"]!["General"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Contains("Follow", events["events"]!["Twitch"]!.AsArray().Select(x => x!.ToString()));
 
         var actions = await page.Ask("GetActions");
         Assert.Equal("Timer ended", actions["actions"]![0]!["name"]!.ToString());
@@ -453,7 +461,12 @@ public class OverlayWorkspaceTests
         var timer = ws.Items.Single(i => i.Name == "Timer");
         Assert.Equal("Gearworks", timer.Group);
         Assert.Contains(ws.List.Rows, r => r is ListHeaderRow h && h.Key == "Gearworks");
-        ws.OpenPage(timer);
+        // Picking a header opens nothing; picking a page opens it, like Recipes.
+        ws.SelectedRow = ws.List.Rows.OfType<ListHeaderRow>().First();
+        Assert.False(ws.HasPage);
+        ws.SelectedRow = timer;
+        Assert.Same(timer, ws.SelectedRow);
+        Assert.True(timer.IsOpen);
         Assert.StartsWith("file:///", ws.PreviewAddress);
         // A page outside UserData/Overlays that loads /cuetra.js gets a warning: OBS would not find it.
         Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("/cuetra.js"));

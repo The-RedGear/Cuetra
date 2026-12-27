@@ -5564,7 +5564,7 @@
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
                     <Border Style="{StaticResource Panel}" Padding="0">
                         <Grid>
-                            <ListBox ItemsSource="{Binding List.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="overlays" views:DragRows.List="True" />
+                            <ListBox ItemsSource="{Binding List.Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="overlays" views:DragRows.List="True" />
                             <TextBlock Text="No overlays yet. New makes a page, Open adds yours." Style="{StaticResource Muted}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="18" TextAlignment="Center"
                                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />

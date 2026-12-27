@@ -110,7 +110,9 @@ public sealed class OverlayLibrary
         {
             var rel = Relative(file);
             if (rel is null || _entries.Any(e => Same(e.Path, rel))) continue;
-            _entries.Add(new OverlayEntry { Name = NameFrom(rel), Path = rel });
+            // A page two folders down (Gearworks/Timer/Timer.html) goes in a category named after the top folder.
+            var group = rel.Count(c => c == '/') >= 2 ? rel[..rel.IndexOf('/')] : null;
+            _entries.Add(new OverlayEntry { Name = NameFrom(rel), Path = rel, Group = group });
         }
     }
 

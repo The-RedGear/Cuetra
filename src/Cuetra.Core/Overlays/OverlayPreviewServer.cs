@@ -325,7 +325,13 @@ public sealed class OverlayPreviewServer : IAsyncDisposable
                         foreach (var t in (types as JsonArray ?? new JsonArray()).Select(x => x?.ToString() ?? ""))
                             p.Subscribe(source, t, name == "Subscribe");
                 return Ok(("events", p.SubscriptionsJson()));
-            case "GetEvents": return Ok(("events", new JsonObject { ["general"] = new JsonArray("Custom"), ["twitch"] = new JsonArray(OverlayTestEvents.Kinds.Select(k => (JsonNode)OverlayTestEvents.Build(k, null, 1, null).Type).ToArray()) }));
+            // Source names as Streamer.bot writes them (General, Twitch): its client refuses to subscribe to a source it does not find here.
+            case "GetEvents": return Ok(("events", new JsonObject
+            {
+                ["General"] = new JsonArray("Custom"),
+                ["Twitch"] = new JsonArray(OverlayTestEvents.Kinds.Select(k => (JsonNode)OverlayTestEvents.Build(k, null, 1, null).Type).ToArray()),
+                ["Overlay"] = new JsonArray("*"),
+            }));
             case "GetActions":
                 var actions = new JsonArray(_host.Runtime.Recipes.OrderBy(r => r.Name).Select(r => (JsonNode)new JsonObject
                 {

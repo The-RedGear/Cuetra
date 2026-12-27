@@ -26,7 +26,7 @@ public sealed class OverlayPreview : Border
         TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24), TextAlignment = TextAlignment.Center,
     };
     readonly Border _frame = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1) };
-    WebView2CompositionControl? _web;
+    WebView2? _web;
     OverlaysWorkspace? _vm;
     string? _scriptId;
     bool _starting, _broken;
@@ -84,9 +84,11 @@ public sealed class OverlayPreview : Border
             Fit();
             if (vm.PreviewAddress is { } address) core.Navigate(address);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            vm.Note($"The preview could not open the page: {ex.Message}", problem: true);
+            // Never a crash dialog over the page: anything the browser throws is shown on the preview and in the console.
+            if (_web is null) Fail(vm, ex);
+            else vm.Note($"The preview could not open the page: {ex.Message}", problem: true);
         }
     }
 
@@ -108,8 +110,12 @@ public sealed class OverlayPreview : Border
             // and two Cuetras (a test copy and the real one) never share a browser.
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(vm.Library.Folder.ToLowerInvariant())))[..12];
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "OverlayPreview", key);
-            var env = await CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
-            var web = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+            var env = await CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
+            {
+                // OBS has no tracking prevention, so the preview should not either (it fills the console with warnings about CDN scripts).
+                EnableTrackingPrevention = false,
+            });
+            var web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.Transparent };
             _frame.Child = web;
             await web.EnsureCoreWebView2Async(env);
             var core = web.CoreWebView2;
@@ -134,14 +140,21 @@ public sealed class OverlayPreview : Border
             core.ProcessFailed += (_, a) => _vm?.Note($"The preview's browser stopped ({a.ProcessFailedKind}). Press Reload.", problem: true);
             _web = web;
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or IOException or UnauthorizedAccessException or WebView2RuntimeNotFoundException)
-        {
-            _broken = true;
-            _empty.Text = $"The preview could not start: {ex.Message}";
-            _empty.Visibility = Visibility.Visible;
-            vm.Note($"The preview could not start: {ex.Message}", problem: true);
-        }
+        catch (Exception ex) { Fail(vm, ex); }
         finally { _starting = false; }
+    }
+
+    /// <summary>The browser could not start: say so on the preview itself and in the console, and stop trying until Cuetra reopens.</summary>
+    void Fail(OverlaysWorkspace vm, Exception ex)
+    {
+        _broken = true;
+        if (_web is not null) { _frame.Child = null; _web = null; }
+        var why = ex is FileNotFoundException or FileLoadException or BadImageFormatException
+            ? "a part of the browser is missing from this copy of Cuetra. Reinstall Cuetra, then try again."
+            : ex.Message;
+        _empty.Text = $"The preview could not start: {why}";
+        _empty.Visibility = Visibility.Visible;
+        vm.Note($"The preview could not start: {why} ({ex.GetType().Name}: {ex.Message})", problem: true);
     }
 
     /// <summary>Sizes the browser so the page sees the full canvas (1920 wide, say), scaled down to fit this space.</summary>

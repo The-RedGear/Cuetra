@@ -106,7 +106,8 @@ public class WebSocketTests
 
         // Events reach only apps that asked, named the way the docs name them.
         var events = await app.Ask("GetEvents");
-        Assert.Contains("ChatMessage", events["events"]!["twitch"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Contains("ChatMessage", events["events"]!["Twitch"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Contains("Custom", events["events"]!["General"]!.AsArray().Select(x => x!.ToString()));   // the Streamer.bot client needs these exact names
         var sub = await app.Ask("Subscribe", new JsonObject { ["events"] = new JsonObject { ["Twitch"] = new JsonArray("ChatMessage"), ["Overlay"] = new JsonArray("*") } });
         Assert.Equal("ChatMessage", sub["events"]!["Twitch"]![0]!.ToString());
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = EventTypes.ChatMessage, Actor = Make.Viewer("ava"), Text = "hello there" });
