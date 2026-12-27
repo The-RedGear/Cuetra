@@ -152,6 +152,23 @@ public class NavigationTests
     }
 
     [Fact]
+    public async Task The_UI_audit_page_filter_reports_a_title_that_matches_nothing()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var (pages, problem) = shell.AuditPages("Integrations");
+            Assert.Null(problem);
+            Assert.Equal("Integrations", Assert.Single(pages).Title);
+            (pages, problem) = shell.AuditPages("Nothing like this");
+            Assert.Empty(pages);
+            Assert.Contains("no page title contains \"Nothing like this\"", problem);
+            Assert.Contains("Overview", problem);
+            Assert.True(shell.AuditPages(null).Pages.Count > 20);
+        }
+    }
+
+    [Fact]
     public void A_broken_or_odd_saved_list_is_cleaned_up()
     {
         var layout = new NavigationLayout(new VisiblePlatforms());

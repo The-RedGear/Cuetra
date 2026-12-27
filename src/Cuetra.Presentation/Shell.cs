@@ -889,6 +889,18 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     IEnumerable<NavNode> AllNodes => Nav.Concat(BottomNav).SelectMany(n => n.Children.Prepend(n));
 
+    /// <summary>
+    /// The pages the UI audit opens: every page, or those whose title contains <paramref name="only"/>.
+    /// With none matching, says so and names the titles there are.
+    /// </summary>
+    public (IReadOnlyList<NavNode> Pages, string? Problem) AuditPages(string? only)
+    {
+        var all = Nav.Concat(BottomNav).SelectMany(n => n.Children.Count > 0 ? n.Children : new[] { n }).Where(n => n.Page is not null).ToList();
+        var picked = all.Where(n => string.IsNullOrWhiteSpace(only) || n.Title.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
+        return picked.Count > 0 ? (picked, null)
+            : (picked, $"UI audit stopped: no page title contains \"{only}\". Pages: {string.Join(", ", all.Select(n => n.Title).Distinct())}.");
+    }
+
     /// <summary>The sidebar entry with this title, wherever it sits: a place or one of its pages.</summary>
     public NavNode Find(string title) => AllNodes.First(n => n.Title == title);
 
