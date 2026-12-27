@@ -33,7 +33,7 @@ public class PersonalityTests
     {
         var fake = new FakeClaude();
         host.Replies.Redirect(new HttpClient(fake), "https://claude.test/v1/messages");
-        host.Replies.SetKey("sk-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-test");
         host.Chat.Register(new FakeConnection());
         return fake;
     }
@@ -106,7 +106,7 @@ public class PersonalityTests
         Assert.Contains("voice of this personality:\nYou are GromitGPT", await Asked("recap"));
 
         var missing = await host.Runtime.RunAsync("missing", new() { ["rawInput"] = "hi" });
-        Assert.Equal("AI reply: there is no saved personality called \"Nobody\". Saved ones: Friendly host, GromitGPT. Add it in Connections > AI assistants, or pick another.", missing.Error);
+        Assert.Equal("AI reply: there is no saved personality called \"Nobody\". Saved ones: Friendly host, GromitGPT. Add it in Connections > AI services, or pick another.", missing.Error);
 
         // Making GromitGPT the default changes what an AI reply with no pick uses.
         host.Replies.MakeDefault("GromitGPT");
@@ -163,7 +163,7 @@ public class PersonalityTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        await using var page = new AiAssistantsPage(host);
+        await using var page = new AiServicesPage(host);
         var first = Assert.Single(page.Personalities);
         Assert.True(first.IsDefault);
         Assert.Equal("Not used yet", first.UsedText);

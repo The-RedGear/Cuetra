@@ -8,7 +8,7 @@ using Cuetra.Mcp;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Connections > AI assistants, driven over real HTTP the way Claude Code or Cursor talks MCP.</summary>
+/// <summary>Connections > AI apps, driven over real HTTP the way Claude Code or Cursor talks MCP.</summary>
 public class AiAssistantsTests
 {
     const string Key = "test-key-123";

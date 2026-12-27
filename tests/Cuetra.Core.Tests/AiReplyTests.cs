@@ -48,7 +48,7 @@ public class AiReplyTests
         await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
         var fake = new FakeClaude();
         host.Replies.Redirect(new HttpClient(fake), "https://claude.test/v1/messages");
-        host.Replies.SetKey("sk-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-test");
         host.Replies.Save(new AiReplySettings { Personality = "You are Gromit, %user%'s pal. Mood: %mood%.", Longest = 300 });
         var chat = new FakeConnection();
         host.Chat.Register(chat);
@@ -88,9 +88,9 @@ public class AiReplyTests
 
         // No key yet.
         var noKey = await host.Runtime.RunAsync("ask", new() { ["rawInput"] = "hi" });
-        Assert.Contains("need a Claude API key. Paste one on Connections > AI assistants > AI replies", noKey.Error);
+        Assert.Contains("need a Claude API key. Paste one on Connections > AI services", noKey.Error);
 
-        host.Replies.SetKey("sk-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-test");
         var simulated = await host.Runtime.RunAsync("ask", new() { ["rawInput"] = "hi" }, simulated: true);
         Assert.True(simulated.Success, simulated.Error);
         Assert.Empty(fake.Calls);
@@ -100,7 +100,7 @@ public class AiReplyTests
 
         fake.Status = HttpStatusCode.Unauthorized;
         var bad = await host.Runtime.RunAsync("ask", new() { ["rawInput"] = "hi" });
-        Assert.Equal("AI reply: Claude did not accept the API key. Paste a new one on Connections > AI assistants > AI replies.", bad.Error);
+        Assert.Equal("AI reply: Claude did not accept the API key. Paste a new one on Connections > AI services.", bad.Error);
 
         fake.Status = HttpStatusCode.OK;
         fake.StopReason = "refusal";
@@ -127,7 +127,7 @@ public class AiReplyTests
         await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
         var fake = new FakeClaude { Answer = "Sure thing. **Bold** words\nhere. And then it keeps going far too long for chat." };
         host.Replies.Redirect(new HttpClient(fake), "https://claude.test/v1/messages");
-        host.Replies.SetKey("sk-test");
+        host.Replies.SetKeyFor(AiService.Claude, "sk-test");
         var chat = new FakeConnection();
         host.Chat.Register(chat);
         host.Runtime.Load([AskRecipe(("longest", "%len%"))]);
@@ -163,17 +163,18 @@ public class AiReplyTests
         Assert.True(dlg.Accepted);
         Assert.Equal("You are Gromit. Greet %user%.", AiReplySettings.Load(temp.Paths).DefaultPersonality.Text);
 
-        var key = new AiKeyDialog(host.Replies, AiService.Claude) { Secret = "hello" };
-        key.Ok.Execute(null);
-        Assert.Contains("start with sk-ant-", key.Error);
-        key.Secret = " sk-ant-test ";
-        key.Ok.Execute(null);
+        await using var page = new AiServicesPage(host);
+        page.Secret = "hello";                                            // not a key: nothing is added
+        await page.AddPastedAsync();
+        Assert.Equal("That does not look like a Claude, ChatGPT or OpenRouter key. Copy the whole key and paste it again.", page.AddNote);
+        Assert.False(host.Replies.HasKey);
+        host.Replies.AddService(AiService.Claude, " sk-ant-test ");
         Assert.True(host.Replies.HasKey);
         Assert.DoesNotContain("sk-ant-test", File.ReadAllText(Path.Combine(temp.Paths.Connections, AiReplySettings.FileName)));
 
-        await using var page = new AiAssistantsPage(host);
-        Assert.Equal("Saved, encrypted on this PC.", page.KeyStatus);
-        page.Model = page.Models.Single(m => m.Id == "claude-haiku-5-5");
+        var claude = Assert.Single(page.Services);
+        Assert.Equal(("Claude", "AI steps use this"), (claude.Label, claude.Status));
+        claude.Model = claude.Models.Single(m => m.Id == "claude-haiku-5-5");
         Assert.Equal("claude-haiku-5-5", AiReplySettings.Load(temp.Paths).Model);
         Assert.Equal("You are Gromit. Greet %user%.", AiReplySettings.Load(temp.Paths).DefaultPersonality.Text);   // changing the model keeps the personality
     }

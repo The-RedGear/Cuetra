@@ -5514,234 +5514,125 @@
             <Button Content="Test alert" Command="{Binding Test}" HorizontalAlignment="Left" />
         </StackPanel>
     </DataTemplate>
-    <!-- Connections > AI assistants: off switch, what AI apps may do, and how to connect one. -->
-    <DataTemplate DataType="{x:Type vm:AiAssistantsPage}">
+    <!-- Connections > AI services: the one place for the AI that answers AI steps. One list, one Add. -->
+    <DataTemplate DataType="{x:Type vm:AiServicesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
-                                  AutomationProperties.Name="Allow AI assistants" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Allow AI assistants" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Only apps on this PC that have your key can connect. Everything they do shows in Activity under AI." Style="{StaticResource RowText}" />
+                <DockPanel Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding StartAdding}" VerticalAlignment="Bottom"
+                            Visibility="{Binding IsAdding, Converter={StaticResource InverseBoolToVisible}}" AutomationProperties.Name="Add AI service">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="Add AI service" VerticalAlignment="Center" />
                         </StackPanel>
-                    </DockPanel>
+                    </Button>
+                    <TextBlock Text="Your AI services" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                </DockPanel>
+
+                <!-- Nothing added yet -->
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoServices, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No AI service yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Add one so AI steps can answer. It only answers when a recipe reaches an AI step, so plain chat costs nothing." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
                 </Border>
 
-                <TextBlock Text="What they may do" Style="{StaticResource SectionTitle}" Margin="0,18,0,6" />
-                <ItemsControl ItemsSource="{Binding Permissions}">
+                <!-- One row per added service -->
+                <ItemsControl ItemsSource="{Binding Services}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Style="{StaticResource SettingRow}">
-                                <DockPanel>
-                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
-                                              AutomationProperties.Name="{Binding Label}" />
-                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="{Binding Help}" Style="{StaticResource RowText}" />
-                                    </StackPanel>
-                                </DockPanel>
+                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Use for AI steps" Command="{Binding MakeDefault}" Margin="0,0,8,0"
+                                                    Visibility="{Binding IsNotDefault, Converter={StaticResource BoolToVisible}}"
+                                                    AutomationProperties.Name="{Binding Label, StringFormat=Use {0} for AI steps}" />
+                                            <Button Command="{Binding ReloadModels}" Margin="0,0,8,0" ToolTip="Load the models again" MinWidth="0" Padding="9,5"
+                                                    Visibility="{Binding CanReload, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Label, StringFormat=Load {0} models again}">
+                                                <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
+                                            </Button>
+                                            <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Width="260"
+                                                      AutomationProperties.Name="{Binding Label, StringFormat={}{0} model}" ToolTip="The model that answers. Smarter models cost more per answer." />
+                                        </StackPanel>
+                                        <Grid Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <Image Source="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Stretch="Uniform" />
+                                            <TextBlock Text="&#xE99A;" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
+                                        </Grid>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisible}}" ToolTip="AI steps that do not pick a service ask this one">
+                                                    <TextBlock Text="Default" FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource FieldHint}" Margin="0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Note}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="32,6,0,0"
+                                               Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Text="Connect an app" Style="{StaticResource SectionTitle}" Margin="0,18,0,6" />
-                <Border Style="{StaticResource SettingRow}">
+                <!-- Add AI service: sign in, or paste any key -->
+                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="18,14" Margin="0,4,0,8"
+                        Visibility="{Binding IsAdding, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Port" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged, Delay=500}" Width="70" AutomationProperties.Name="Port" />
-                            </StackPanel>
-                            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Margin="0,0,16,0" AutomationProperties.Name="Address" />
+                            <Button DockPanel.Dock="Right" Content="Close" Command="{Binding StopAdding}" VerticalAlignment="Top" />
+                            <TextBlock Text="Add AI service" Style="{StaticResource RowTitle}" FontSize="15" VerticalAlignment="Center" />
                         </DockPanel>
-                        <!-- One click for the AI apps found on this PC -->
-                        <TextBlock Text="Connect your AI app" Style="{StaticResource RowTitle}" Margin="0,14,0,2" />
-                        <TextBlock Text="Cuetra found these on this PC. Connect sets them up with your address and key, nothing to copy."
-                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,6"
-                                   Visibility="{Binding NoAppsFound, Converter={StaticResource InverseBoolToVisible}}" />
-                        <TextBlock Text="No Claude Code, Cursor or VS Code found on this PC. Copy setup below works with any app that speaks MCP."
-                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,6"
-                                   Visibility="{Binding NoAppsFound, Converter={StaticResource BoolToVisible}}" />
-                        <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Connect" Command="{Binding Connect}"
-                                                    AutomationProperties.Name="{Binding Label, StringFormat=Connect {0}}"
-                                                    Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVisible}}" />
-                                            <Button DockPanel.Dock="Right" Content="Connect again" Command="{Binding Connect}"
-                                                    AutomationProperties.Name="{Binding Label, StringFormat=Connect {0} again}"
-                                                    Visibility="{Binding IsConnected, Converter={StaticResource BoolToVisible}}" />
-                                            <Grid Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
-                                                <Image Source="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Stretch="Uniform" />
-                                                <TextBlock Text="&#xE943;" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
-                                            </Grid>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
-                                                <TextBlock Text="{Binding Status}" Style="{StaticResource FieldHint}" Margin="0" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="Or copy the setup into any other MCP app:" Style="{StaticResource RowText}" Margin="0,10,0,0" />
-                        <WrapPanel Margin="0,6,0,0">
-                            <Button Content="Copy setup for Claude Code" Command="{Binding CopyClaudeCode}" Margin="0,0,8,0"
-                                    ToolTip="A command for a terminal: adds Cuetra to Claude Code, in every folder." />
-                            <Button Content="Copy JSON setup" Command="{Binding CopyJson}" Margin="0,0,8,0"
-                                    ToolTip="The mcpServers block that Cursor, VS Code and other MCP apps read." />
-                            <Button Content="New key" Command="{Binding NewKey}" ToolTip="Apps set up with the old key stop working until you copy the setup again." />
-                        </WrapPanel>
-                        <TextBlock Text="Turn AI assistants on first. The setup holds your key, so paste it only into your own AI app." Style="{StaticResource RowText}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                        <TextBlock Style="{StaticResource RowText}" Margin="0,6,0,0" TextWrapping="Wrap">
-                            <Run Text="Claude Code asks before every Cuetra tool until you trust Cuetra once: type /permissions in Claude Code, pick Allow, and add" />
-                            <Run Text="mcp__cuetra" FontFamily="{StaticResource MonoFont}" /><Run Text=". The switches above still decide what it may do." />
-                        </TextBlock>
-                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
 
-                <!-- AI replies: what the AI steps use. -->
-                <TextBlock Text="AI replies" Style="{StaticResource SectionTitle}" Margin="0,24,0,2" />
-                <TextBlock Text="For the AI steps, like AI reply on a !ask command. The AI only answers when a recipe reaches one, so plain chat costs nothing."
-                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton Style="{StaticResource Segment}" Content="Claude" IsChecked="{Binding IsClaude}" GroupName="AiService" />
-                            <RadioButton Style="{StaticResource Segment}" Content="ChatGPT" IsChecked="{Binding IsChatGpt}" GroupName="AiService" />
-                            <RadioButton Style="{StaticResource Segment}" Content="OpenRouter" IsChecked="{Binding IsOpenRouter}" GroupName="AiService" />
-                        </StackPanel>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="AI service" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Which AI answers in AI steps. A step can pick another one." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <!-- OpenRouter: the easy way in. One sign-in, no key to copy, Claude, GPT and hundreds more. -->
-                <Border Style="{StaticResource SettingRow}">
-                    <StackPanel>
-                        <DockPanel>
+                        <DockPanel Margin="0,12,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="Sign out" Command="{Binding SignOutOpenRouter}" Margin="0,0,8,0"
-                                        Visibility="{Binding HasOpenRouter, Converter={StaticResource BoolToVisible}}" />
                                 <Button Content="Cancel" Command="{Binding CancelOpenRouter}" Margin="0,0,8,0"
                                         Visibility="{Binding IsSigningIn, Converter={StaticResource BoolToVisible}}" />
-                                <Button Style="{StaticResource PrimaryButton}" Content="Sign in with OpenRouter" Command="{Binding SignInOpenRouter}"
-                                        Visibility="{Binding HasOpenRouter, Converter={StaticResource InverseBoolToVisible}}" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="Sign in with OpenRouter" Command="{Binding SignInOpenRouter}" />
                             </StackPanel>
-                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                            <Image Source="{Binding Source=openrouter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                                 <StackPanel Orientation="Horizontal">
-                                    <Image Source="{Binding Source=openrouter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <TextBlock Text="OpenRouter" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                     <Border Background="{DynamicResource OkSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="Easiest" FontSize="11" Foreground="{DynamicResource OkTextBrush}" FontWeight="SemiBold" />
                                     </Border>
-                                    <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                            Visibility="{Binding OpenRouterTag, Converter={StaticResource NullToCollapsed}}">
-                                        <TextBlock Text="{Binding OpenRouterTag}" FontSize="11" Foreground="{DynamicResource TextBrush}" />
-                                    </Border>
-                                    <TextBlock Text="{Binding OpenRouterMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock Text="Sign in once and use Claude, GPT, Gemini and hundreds more. No key to copy." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding OpenRouterStatus}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
+                                <TextBlock Text="Sign in once, no key to copy. Claude, GPT and more, paid from your OpenRouter credits." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
-                        <StackPanel Margin="0,10,0,0" Visibility="{Binding HasOpenRouter, Converter={StaticResource BoolToVisible}}">
-                            <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
-                            <DockPanel Margin="0,2,0,0">
-                                <Button DockPanel.Dock="Right" Command="{Binding LoadOpenRouterModels}" Margin="8,0,0,0" ToolTip="Load OpenRouter's models" AutomationProperties.Name="Refresh OpenRouter models">
-                                    <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
-                                </Button>
-                                <ComboBox ItemsSource="{Binding OpenRouterModels}" SelectedItem="{Binding OpenRouterModel}" DisplayMemberPath="Label"
-                                          IsEnabled="{Binding CanPickOpenRouterModel}" AutomationProperties.Name="OpenRouter model" />
-                            </DockPanel>
-                        </StackPanel>
-                        <TextBlock Text="{Binding OpenRouterNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Foreground="{DynamicResource AccentTextBrush}"
-                                   Visibility="{Binding OpenRouterNote, Converter={StaticResource NullToCollapsed}}" />
+
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Or paste a Claude, ChatGPT or OpenRouter key" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Cuetra sees whose key it is, checks it and adds it." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddPasted}" Margin="8,0,0,0" MinWidth="70" />
+                                    <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="Paste an AI key" />
+                                </DockPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBlock Text="No key yet?" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Button Content="Get a Claude key" Command="{Binding GetClaudeKey}" Margin="0,0,8,0"
+                                            ToolTip="Opens console.anthropic.com. Copy the key there and Cuetra picks it up." />
+                                    <Button Content="Get a ChatGPT key" Command="{Binding GetOpenAiKey}" Margin="0,0,8,0"
+                                            ToolTip="Opens platform.openai.com. Billed to that account, not a ChatGPT Plus plan." />
+                                    <Button Content="Stop watching" Command="{Binding StopKeyWatch}"
+                                            Visibility="{Binding IsWatching, Converter={StaticResource BoolToVisible}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{Binding AddNote}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,10,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding AddNote, Converter={StaticResource NullToCollapsed}}" />
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Or use your own key from Anthropic or OpenAI:" Style="{StaticResource RowText}" Margin="0,8,0,6" />
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <!-- Claude -->
-                    <Border Style="{StaticResource SettingRow}" Margin="0">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Image Source="{Binding Source=claude, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                <TextBlock Text="Claude" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                        Visibility="{Binding ClaudeTag, Converter={StaticResource NullToCollapsed}}">
-                                    <TextBlock Text="{Binding ClaudeTag}" FontSize="11" Foreground="{DynamicResource TextBrush}" />
-                                </Border>
-                                <TextBlock Text="{Binding ClaudeMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
-                            <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,8" />
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Button Style="{StaticResource PrimaryButton}" Content="Get a key" Command="{Binding GetClaudeKey}" Margin="0,0,8,0"
-                                        Visibility="{Binding IsWatchingClaude, Converter={StaticResource InverseBoolToVisible}}" />
-                                <Button Content="Stop watching" Command="{Binding StopKeyWatch}" Margin="0,0,8,0"
-                                        Visibility="{Binding IsWatchingClaude, Converter={StaticResource BoolToVisible}}" />
-                                <Button Content="Paste key..." Command="{Binding SetClaudeKey}" Margin="0,0,8,0" />
-                                <Button Content="Remove" Command="{Binding RemoveClaudeKey}" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding ClaudeKeyNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,-4,0,10"
-                                       Visibility="{Binding ClaudeKeyNote, Converter={StaticResource NullToCollapsed}}" />
-                            <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
-                            <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Label" Margin="0,2,0,0" AutomationProperties.Name="Claude model" />
-                            <TextBlock Text="Smarter models cost more per answer." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                    <!-- ChatGPT -->
-                    <Border Grid.Column="2" Style="{StaticResource SettingRow}" Margin="0">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <TextBlock Text="ChatGPT" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                        Visibility="{Binding ChatGptTag, Converter={StaticResource NullToCollapsed}}">
-                                    <TextBlock Text="{Binding ChatGptTag}" FontSize="11" Foreground="{DynamicResource TextBrush}" />
-                                </Border>
-                                <TextBlock Text="{Binding ChatGptMissing}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="API key" Style="{StaticResource Muted}" FontSize="12" />
-                            <TextBlock Text="{Binding OpenAiKeyStatus}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,8" />
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Button Style="{StaticResource PrimaryButton}" Content="Get a key" Command="{Binding GetOpenAiKey}" Margin="0,0,8,0"
-                                        Visibility="{Binding IsWatchingOpenAi, Converter={StaticResource InverseBoolToVisible}}" />
-                                <Button Content="Stop watching" Command="{Binding StopKeyWatch}" Margin="0,0,8,0"
-                                        Visibility="{Binding IsWatchingOpenAi, Converter={StaticResource BoolToVisible}}" />
-                                <Button Content="Paste key..." Command="{Binding SetOpenAiKey}" Margin="0,0,8,0" />
-                                <Button Content="Remove" Command="{Binding RemoveOpenAiKey}" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding OpenAiKeyNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,-4,0,10"
-                                       Visibility="{Binding OpenAiKeyNote, Converter={StaticResource NullToCollapsed}}" />
-                            <TextBlock Text="Model" Style="{StaticResource Muted}" FontSize="12" />
-                            <DockPanel Margin="0,2,0,0">
-                                <Button DockPanel.Dock="Right" Command="{Binding LoadModels}" Margin="8,0,0,0" ToolTip="Load the models your OpenAI account offers" AutomationProperties.Name="Refresh models">
-                                    <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
-                                </Button>
-                                <ComboBox ItemsSource="{Binding OpenAiModels}" SelectedItem="{Binding OpenAiModel}" IsEnabled="{Binding CanPickOpenAiModel}" AutomationProperties.Name="ChatGPT model" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding ModelsNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap"
-                                       Visibility="{Binding ModelsNote, Converter={StaticResource NullToCollapsed}}" />
-                            <TextBlock Text="Loaded from your OpenAI account once a key is saved. Billed to platform.openai.com, not a ChatGPT Plus plan." Style="{StaticResource FieldHint}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
-                <Border Style="{StaticResource SettingRow}">
+
+                <Border Style="{StaticResource SettingRow}" Margin="0,16,0,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBox Text="{Binding Longest, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Longest reply" />
@@ -5749,7 +5640,7 @@
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Longest reply" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="AI reply answers are cut to this, at the last full sentence. A step can set its own." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBlock Text="Answers are cut here, at the last full sentence. A step can set its own." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding LongestNote}" Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
                                        Visibility="{Binding LongestNote, Converter={StaticResource NullToCollapsed}}" />
                         </StackPanel>
@@ -5766,8 +5657,7 @@
                     </Button>
                     <TextBlock Text="Personalities" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
                 </DockPanel>
-                <TextBlock Text="Who the AI is and how it talks. Each AI step picks one from its Personality setting; AI reply uses the default unless it picks another. Right-click one for more."
-                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="Who the AI is and how it talks. AI steps use the default unless they pick another." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <ItemsControl ItemsSource="{Binding Personalities}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -5794,6 +5684,131 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Connections > AI apps: pick the app, press Connect, see it connected. -->
+    <DataTemplate DataType="{x:Type vm:AiAssistantsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <TextBlock Text="Connect your AI app" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="{DynamicResource OkSoftBrush}" CornerRadius="3" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                Visibility="{Binding IsConnected, Converter={StaticResource BoolToVisible}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="11" Foreground="{DynamicResource OkTextBrush}" Margin="0,0,6,0" />
+                                                <TextBlock Text="Connected" FontSize="12" Foreground="{DynamicResource OkTextBrush}" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button Style="{StaticResource PrimaryButton}" Content="Connect" Command="{Binding Connect}" MinWidth="96"
+                                                AutomationProperties.Name="{Binding Label, StringFormat=Connect {0}}"
+                                                Visibility="{Binding ShowConnect, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Content="Connect again" Command="{Binding Connect}"
+                                                AutomationProperties.Name="{Binding Label, StringFormat=Connect {0} again}"
+                                                Visibility="{Binding ShowConnectAgain, Converter={StaticResource BoolToVisible}}" />
+                                    </StackPanel>
+                                    <Grid Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Image Source="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Stretch="Uniform" />
+                                        <TextBlock Text="&#xE943;" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
+                                    </Grid>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Status}" Style="{StaticResource FieldHint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Any other MCP app -->
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Copy setup" Command="{Binding CopyJson}" Margin="0,0,8,0"
+                                    ToolTip="The mcpServers block most MCP apps read. Paste it into the app's MCP settings." />
+                            <Button Content="Copy command" Command="{Binding CopyClaudeCode}"
+                                    ToolTip="A line for a terminal that adds Cuetra to Claude Code, in every folder." />
+                        </StackPanel>
+                        <Grid Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE71B;" Style="{StaticResource Glyph}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Other app" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Copy the setup and paste it into the app's MCP settings. It holds your key, so paste it only into your own app." Style="{StaticResource FieldHint}" Margin="0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding OtherHeard}" Style="{StaticResource FieldHint}" Foreground="{DynamicResource OkTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding HasOtherHeard, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
+
+                <!-- What they may do -->
+                <DockPanel Margin="0,22,0,6">
+                    <ToggleButton DockPanel.Dock="Right" Style="{StaticResource HelpButton}" Width="16" Height="16" VerticalAlignment="Center"
+                                  Tag="Claude Code asks before each Cuetra tool until you trust it once: type /permissions in Claude Code, pick Allow and add mcp__cuetra. These switches still decide what it may do. New recipes an AI makes start turned off, and an AI can never delete a recipe." />
+                    <TextBlock Text="What AI apps may do" Style="{StaticResource SectionTitle}" Margin="0" />
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Permissions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Label}" />
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Help}" Style="{StaticResource RowText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- On, off and the address -->
+                <TextBlock Text="More" Style="{StaticResource SectionTitle}" Margin="0,22,0,6" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Allow AI apps" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Allow AI apps" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Connect turns this on. Off closes the door at once. Only apps on this PC with your key get in." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Port" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged, Delay=500}" Width="70" AutomationProperties.Name="Port" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Address" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding Url}" Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Disconnect every app" Command="{Binding NewKey}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Disconnect every app" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Makes a new key. Apps set up before need Connect again." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -8493,14 +8508,6 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-    </DataTemplate>
-
-    <DataTemplate DataType="{x:Type vm:AiKeyDialog}">
-        <StackPanel>
-            <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
-            <PasswordBox views:SecretInput.Enabled="True" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="{Binding Label}" />
-            <TextBlock Text="{Binding Hint}" Style="{StaticResource FieldHint}" />
-        </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:PersonalityDialog}">

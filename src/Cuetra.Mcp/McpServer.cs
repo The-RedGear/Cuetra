@@ -11,7 +11,7 @@ using Cuetra.Core.Ai;
 namespace Cuetra.Mcp;
 
 /// <summary>
-/// Connections > AI assistants: a Model Context Protocol server (Streamable HTTP, JSON replies) at
+/// Connections > AI apps: a Model Context Protocol server (Streamable HTTP, JSON replies) at
 /// http://127.0.0.1:port/mcp. It listens on this PC only, needs the key as a Bearer token, turns away
 /// pages in a browser (Origin and Host are checked), and runs one tool call at a time. What the
 /// tools do lives in Cuetra.Core.Ai.AiTools; this class only carries calls there.
@@ -45,6 +45,9 @@ public sealed class McpServer : IAsyncDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public string Url => $"http://127.0.0.1:{Port}{Path}";
+
+    /// <summary>An app with the key started a session, with the name it gave (like claude-code). The AI apps page shows it as connected.</summary>
+    public event Action<string>? Hello;
 
     /// <summary>Starts listening. Throws SocketException when the port is taken.</summary>
     public void Start()
@@ -173,7 +176,7 @@ public sealed class McpServer : IAsyncDisposable
         if (!KeyMatches(req.Headers.GetValueOrDefault("authorization")))
         {
             WarnWrongKey();
-            return Plain(401, "Wrong or missing key. Copy the setup again from Cuetra's Connections > AI assistants.");
+            return Plain(401, "Wrong or missing key. Press Connect again on Cuetra's Connections > AI apps.");
         }
         if (req.Headers.ContainsKey("transfer-encoding")) return Plain(411, "Send the body with a Content-Length.");
 
@@ -197,7 +200,9 @@ public sealed class McpServer : IAsyncDisposable
         if (message is JsonObject { } init && (string?)init["method"] == "initialize")
         {
             newSession = Guid.NewGuid().ToString("n");
-            _sessions[newSession] = CallerName(init["params"]?["clientInfo"]);
+            var clientInfo = init["params"]?["clientInfo"];
+            _sessions[newSession] = CallerName(clientInfo);
+            try { Hello?.Invoke(((string?)clientInfo?["name"] ?? (string?)clientInfo?["title"] ?? "").Trim()); } catch (Exception ex) { _activity.Warn("ai", $"Could not show which AI app connected: {ex.Message}"); }
             sessionId = newSession;
         }
         else if (sessionId is not null && !_sessions.ContainsKey(sessionId))
@@ -235,7 +240,7 @@ public sealed class McpServer : IAsyncDisposable
         var last = Interlocked.Read(ref _lastWrongKeyWarning);
         if (last != 0 && now - last < 30_000) return;
         Interlocked.Exchange(ref _lastWrongKeyWarning, now);
-        _activity.Warn("ai", "An app tried to use AI assistants with a wrong or missing key and was turned away. If that was you, copy the setup again on Connections > AI assistants.");
+        _activity.Warn("ai", "An app tried to reach Cuetra with a wrong or missing key and was turned away. If that was you, press Connect again on Connections > AI apps.");
     }
 
     /// <summary>Null for notifications and replies, which get no answer.</summary>

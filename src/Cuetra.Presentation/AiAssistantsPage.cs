@@ -7,15 +7,20 @@ using Cuetra.Mcp;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > AI assistants. Lets Claude, ChatGPT, Cursor and other AI apps on this PC use Cuetra
-/// through MCP. Off until turned on; each kind of action has its own switch; the key lives in
-/// SecretStore and only leaves it when the streamer presses a Copy button.
+/// Connections > AI apps. Lets Claude Code, Claude Desktop, Cursor, VS Code and other AI apps on this
+/// PC work in Cuetra through MCP. Pick the app and press Connect: Cuetra turns the door on, sets the
+/// app up with the address and key, and shows Connected once the app says hello. Each kind of action
+/// has its own switch. The key lives in SecretStore and only leaves through Connect or Copy setup.
+/// AI services (the AI that answers AI steps) are on <see cref="AiServicesPage"/>.
 /// </summary>
 public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMenu
 {
     readonly ShowHost _host;
     readonly AiSettings _settings;
     readonly AiTools _tools;
+    readonly AiApps _apps;
+    readonly Dictionary<AiAppKind, DateTimeOffset> _heard = new();
+    readonly List<(string Name, DateTimeOffset At)> _otherHeard = new();
     IShellServices? _ui;
     McpServer? _server;
     string _port;
@@ -28,447 +33,21 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         try { _settings = AiSettings.Load(host.Paths); }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
-            host.Activity.Error("ai", $"Connections/{AiSettings.FileName} could not be read ({ex.Message}). AI assistants stay off until it is fixed or deleted.");
+            host.Activity.Error("ai", $"Connections/{AiSettings.FileName} could not be read ({ex.Message}). AI apps stay off until it is fixed or deleted.");
             _settings = new AiSettings();
         }
         _port = _settings.Port.ToString();
         _tools = new AiTools(host, () => _settings);
         Permissions = Enum.GetValues<AiPermission>().Select(p => new AiPermissionRow(p, _settings.Allows(p), on => SetAllowed(p, on))).ToList();
-        CopyClaudeCode = new RelayCommand(() => Copy(ClaudeCodeSetup()), () => IsOn);
-        CopyJson = new RelayCommand(() => Copy(JsonSetup()), () => IsOn);
+        Apps = Enum.GetValues<AiAppKind>().Select(a => new AiAppRow(a, this)).ToList();
+        CopyClaudeCode = new RelayCommand(() => CopySetup(ClaudeCodeSetup()));
+        CopyJson = new RelayCommand(() => CopySetup(JsonSetup()));
         NewKey = new RelayCommand(MakeNewKey, () => IsOn);
-        SetClaudeKey = new RelayCommand(() => Show(new AiKeyDialog(host.Replies, AiService.Claude), RaiseReplies));
-        RemoveClaudeKey = new RelayCommand(() => { host.Replies.SetKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the Claude API key. AI steps that use Claude stop until a new one is pasted."); }, () => host.Replies.HasKey);
-        SetOpenAiKey = new RelayCommand(() => Show(new AiKeyDialog(host.Replies, AiService.ChatGpt), () => { RaiseReplies(); LoadModels.Execute(null); }));
-        RemoveOpenAiKey = new RelayCommand(() => { host.Replies.SetOpenAiKey(""); RaiseReplies(); host.Activity.Info("ai", "Removed the OpenAI API key. AI steps that use ChatGPT stop until a new one is pasted."); }, () => host.Replies.HasOpenAiKey);
-        LoadModels = new AsyncCommand(_ => LoadModelsAsync(), ex => ModelsNote = "Could not load the models: " + ex.Message, _ => host.Replies.HasOpenAiKey && !_loadingModels);
-        _openAiModels = host.Replies.Settings.OpenAiModel is { Length: > 0 } m ? new[] { m } : Array.Empty<string>();
-        _openRouterModels = host.Replies.Settings.OpenRouterModel is { Length: > 0 } om ? new[] { new ChoiceItem(om, om) } : Array.Empty<ChoiceItem>();
-        SignInOpenRouter = new AsyncCommand(_ => SignInOpenRouterAsync(), ex => OpenRouterNote = ex.Message, _ => !_signingIn);
-        CancelOpenRouter = new RelayCommand(() => _signInStop?.Cancel(), () => _signingIn);
-        SignOutOpenRouter = new RelayCommand(() =>
-        {
-            host.Replies.SetOpenRouterKey("");
-            RaiseReplies();
-            host.Activity.Info("ai", "Signed out of OpenRouter. AI steps that use OpenRouter stop until you sign in again.");
-        }, () => host.Replies.HasOpenRouterKey);
-        GetClaudeKey = new RelayCommand(() => WatchForKey(AiService.Claude));
-        GetOpenAiKey = new RelayCommand(() => WatchForKey(AiService.ChatGpt));
-        StopKeyWatch = new RelayCommand(() => StopWatching("Stopped watching for a copied key."), () => _watching is not null);
-        LoadOpenRouterModels = new AsyncCommand(_ => LoadOpenRouterModelsAsync(), ex => OpenRouterNote = "Could not load the models: " + ex.Message, _ => !_loadingOpenRouter);
-        NewPersonality = new RelayCommand(() => Show(new PersonalityDialog(host), RaiseReplies));
-        Models = AiReplySettings.Models.Select(m => new ChoiceItem(m.Id, m.Label)).ToList();
-        _longest = host.Replies.Settings.Longest.ToString();
-        host.Replies.Changed += RaiseReplies;
-        host.RecipesReloaded += _ => RaiseReplies();
     }
 
-    // ---- AI replies: the AI reply step's Claude key, model and default personality
-
-    public RelayCommand SetClaudeKey { get; }
-    public RelayCommand RemoveClaudeKey { get; }
-    public RelayCommand NewPersonality { get; }
-
-    // ---- which AI answers: Claude or ChatGPT, each with its own key and model
-
-    public RelayCommand SetOpenAiKey { get; }
-    public RelayCommand RemoveOpenAiKey { get; }
-    public AsyncCommand LoadModels { get; }
-
-    bool UsesChatGpt => _host.Replies.Settings.Service == AiService.ChatGpt;
-    bool UsesOpenRouter => _host.Replies.Settings.Service == AiService.OpenRouter;
-    bool UsesClaude => !UsesChatGpt && !UsesOpenRouter;
-    public bool IsClaude { get => UsesClaude; set { if (value) SetService(AiService.Claude); } }
-    public bool IsChatGpt { get => UsesChatGpt; set { if (value) SetService(AiService.ChatGpt); } }
-    public bool IsOpenRouter { get => UsesOpenRouter; set { if (value) SetService(AiService.OpenRouter); } }
-    public string ClaudeTag => UsesClaude ? "In use" : "";
-    public string ChatGptTag => UsesChatGpt ? "In use" : "";
-    public string OpenRouterTag => UsesOpenRouter ? "In use" : "";
-    public string OpenRouterMissing => _host.Replies.HasOpenRouterKey && _host.Replies.Settings.OpenRouterModel.Length > 0 ? "" : "Not set up";
-    /// <summary>Beside the service's name when it can't answer yet, in muted text rather than a tag.</summary>
-    public string ClaudeMissing => _host.Replies.HasKey ? "" : "Not set up";
-    public string ChatGptMissing => _host.Replies.HasOpenAiKey && _host.Replies.Settings.OpenAiModel.Length > 0 ? "" : "Not set up";
-
-    void SetService(string service)
-    {
-        if (_host.Replies.Settings.Service == service) return;
-        var s = _host.Replies.Settings.Copy();
-        s.Service = service;
-        _host.Replies.Save(s);
-        var label = AiService.Label(service);
-        var ready = _host.Replies.HasKeyFor(service) && service switch
-        {
-            AiService.ChatGpt => s.OpenAiModel.Length > 0,
-            AiService.OpenRouter => s.OpenRouterModel.Length > 0,
-            _ => true,
-        };
-        var todo = service switch
-        {
-            AiService.ChatGpt => "Paste an OpenAI key and pick a model",
-            AiService.OpenRouter => "Sign in with OpenRouter and pick a model",
-            _ => "Paste a Claude key",
-        };
-        _host.Activity.Info("ai", ready
-            ? $"AI steps now ask {label}, unless a step picks another one."
-            : $"AI steps now ask {label}, unless a step picks another one. {todo} first, or they stop with a message.");
-    }
-
-    // ---- Get a key: opens the service's key page, then picks up the key the moment it is copied
-
-    public RelayCommand GetClaudeKey { get; }
-    public RelayCommand GetOpenAiKey { get; }
-    public RelayCommand StopKeyWatch { get; }
-
-    /// <summary>How long Get a key waits for a copied key before it stops looking.</summary>
-    public static readonly TimeSpan KeyWatchTime = TimeSpan.FromMinutes(10);
-
-    string? _watching;
-    IDisposable? _watch;
-    string? _clipboardSeen;
-    DateTimeOffset _watchEnds;
-    string _claudeKeyNote = "", _openAiKeyNote = "";
-
-    public bool IsWatchingClaude => _watching == AiService.Claude;
-    public bool IsWatchingOpenAi => _watching == AiService.ChatGpt;
-    /// <summary>Under the Claude key row: watching, checking, or how the picked-up key went.</summary>
-    public string ClaudeKeyNote { get => _claudeKeyNote; private set => Set(ref _claudeKeyNote, value); }
-    public string OpenAiKeyNote { get => _openAiKeyNote; private set => Set(ref _openAiKeyNote, value); }
-
-    void KeyNote(string service, string text) { if (service == AiService.ChatGpt) OpenAiKeyNote = text; else ClaudeKeyNote = text; }
-
-    internal void WatchForKey(string service)
-    {
-        if (_ui is null) return;
-        StopWatching(null);
-        ClaudeKeyNote = OpenAiKeyNote = "";
-        // Whatever is on the clipboard now was there before, so only a new copy counts.
-        _clipboardSeen = _ui.ReadClipboardText();
-        _watching = service;
-        _watchEnds = _host.Time.GetUtcNow() + KeyWatchTime;
-        KeyNote(service, $"Make a key on the page that just opened and press its Copy button. Cuetra picks it up from here, nothing to paste.");
-        _ui.OpenUrl(AiService.KeyPage(service));
-        _watch = _ui.Every(TimeSpan.FromSeconds(1), LookAtClipboard);
-        RaiseWatching();
-    }
-
-    void StopWatching(string? why)
-    {
-        var was = _watching;
-        _watch?.Dispose();
-        _watch = null;
-        _watching = null;
-        if (was is not null && why is not null) KeyNote(was, why);
-        RaiseWatching();
-    }
-
-    void RaiseWatching()
-    {
-        Raise(nameof(IsWatchingClaude));
-        Raise(nameof(IsWatchingOpenAi));
-        StopKeyWatch.NotifyCanExecuteChanged();
-    }
-
-    /// <summary>Once a second while watching. The clipboard text is never logged or shown, only checked for a key shape.</summary>
-    internal void LookAtClipboard()
-    {
-        if (_watching is not { } service || _ui is null) return;
-        if (_host.Time.GetUtcNow() >= _watchEnds)
-        {
-            StopWatching("Stopped watching after 10 minutes. Press Get a key to try again, or Paste key.");
-            return;
-        }
-        string? text;
-        try { text = _ui.ReadClipboardText(); } catch (Exception) { return; }   // another app holds the clipboard; try next second
-        if (text == _clipboardSeen) return;
-        _clipboardSeen = text;
-        if (AiService.SpotKey(text) is not { } kind) return;
-        StopWatching(null);
-        _ = TakeKeyAsync(kind, text!.Trim(), asked: service);
-    }
-
-    internal async Task TakeKeyAsync(string service, string key, string asked)
-    {
-        var label = service == AiService.ChatGpt ? "OpenAI" : "Claude";
-        var where = service == asked ? "" : $" That was a{(service == AiService.ChatGpt ? "n" : "")} {label} key, so it went under {label}.";
-        if (service != asked) KeyNote(asked, "");
-        KeyNote(service, $"Got a key. Checking it with {label}...");
-        try
-        {
-            await _host.Replies.CheckKeyAsync(service, key);
-        }
-        catch (AiReplyException ex) when (ex.KeyRejected)
-        {
-            KeyNote(service, $"{label} did not accept the key you copied, so it was not saved. Make a new one and copy it, or press Paste key.");
-            return;
-        }
-        catch (AiReplyException ex)
-        {
-            Save();
-            KeyNote(service, $"Saved the key, but Cuetra could not check it just now: {ex.Message}{where}");
-            return;
-        }
-        Save();
-        KeyNote(service, $"Got your {label} key and it works. Saved, encrypted on this PC.{where}");
-        _host.Activity.Info("ai", $"Picked up a copied {label} API key and checked it. AI steps can use {(service == AiService.ChatGpt ? "ChatGPT" : "Claude")}.");
-
-        void Save()
-        {
-            if (service == AiService.ChatGpt) _host.Replies.SetOpenAiKey(key); else _host.Replies.SetKey(key);
-            RaiseReplies();
-            if (service == AiService.ChatGpt) LoadModels.Execute(null);
-        }
-    }
-
-    // ---- OpenRouter: one sign-in, no key to copy, hundreds of models paid from the streamer's own credits
-
-    public AsyncCommand SignInOpenRouter { get; }
-    public RelayCommand CancelOpenRouter { get; }
-    public RelayCommand SignOutOpenRouter { get; }
-    public AsyncCommand LoadOpenRouterModels { get; }
-
-    bool _signingIn, _loadingOpenRouter;
-    CancellationTokenSource? _signInStop;
-    string _openRouterNote = "";
-    IReadOnlyList<ChoiceItem> _openRouterModels;
-
-    public bool IsSigningIn => _signingIn;
-    public bool HasOpenRouter => _host.Replies.HasOpenRouterKey;
-    public string OpenRouterStatus => _signingIn
-        ? "Waiting for you to finish on OpenRouter's page in your browser..."
-        : _host.Replies.HasOpenRouterKey ? "Signed in. The key is saved, encrypted on this PC." : "Not signed in. Free to make an account; you add credits there and pay only for what you use.";
-    public string OpenRouterNote { get => _openRouterNote; private set => Set(ref _openRouterNote, value); }
-    public IReadOnlyList<ChoiceItem> OpenRouterModels { get => _openRouterModels; private set => Set(ref _openRouterModels, value); }
-    public bool CanPickOpenRouterModel => _host.Replies.HasOpenRouterKey && _openRouterModels.Count > 0;
-
-    public ChoiceItem? OpenRouterModel
-    {
-        get => _openRouterModels.FirstOrDefault(m => m.Id == _host.Replies.Settings.OpenRouterModel);
-        set
-        {
-            if (value is null || value.Id == _host.Replies.Settings.OpenRouterModel) return;
-            var s = _host.Replies.Settings.Copy();
-            s.OpenRouterModel = value.Id;
-            _host.Replies.Save(s);
-            Raise();
-        }
-    }
-
-    /// <summary>A sensible first pick when nothing is chosen yet: a Claude Sonnet if OpenRouter lists one, else the first.</summary>
-    internal static ChoiceItem FirstPick(IReadOnlyList<ChoiceItem> models) =>
-        models.Where(m => m.Id.StartsWith("anthropic/claude-sonnet", StringComparison.Ordinal)).OrderByDescending(m => m.Id, StringComparer.Ordinal).FirstOrDefault() ?? models[0];
-
-    internal async Task SignInOpenRouterAsync()
-    {
-        OpenRouterNote = "";
-        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-        _signInStop = stop;
-        SetSigningIn(true);
-        try
-        {
-            var signIn = _host.Replies.BeginOpenRouterSignIn();
-            _ui?.OpenUrl(signIn.Url);
-            await _host.Replies.CompleteOpenRouterSignInAsync(signIn, stop.Token);
-            _host.Activity.Info("ai", "Signed in to OpenRouter. AI steps can use any model it offers, paid from your OpenRouter credits.");
-            if (!UsesOpenRouter && !_host.Replies.HasKey && !_host.Replies.HasOpenAiKey) SetService(AiService.OpenRouter);
-            await LoadOpenRouterModelsAsync();
-        }
-        catch (OperationCanceledException) { OpenRouterNote = "Sign-in stopped. Press Sign in with OpenRouter to try again."; }
-        catch (AiReplyException ex) { OpenRouterNote = ex.Message; }
-        finally
-        {
-            _signInStop = null;
-            SetSigningIn(false);
-            RaiseReplies();
-        }
-    }
-
-    void SetSigningIn(bool on)
-    {
-        _signingIn = on;
-        Raise(nameof(IsSigningIn));
-        Raise(nameof(OpenRouterStatus));
-        SignInOpenRouter.NotifyCanExecuteChanged();
-        CancelOpenRouter.NotifyCanExecuteChanged();
-    }
-
-    internal async Task LoadOpenRouterModelsAsync()
-    {
-        _loadingOpenRouter = true;
-        LoadOpenRouterModels.NotifyCanExecuteChanged();
-        OpenRouterNote = "Loading OpenRouter's models...";
-        try
-        {
-            var models = (await _host.Replies.OpenRouterModelsAsync()).Select(m => new ChoiceItem(m.Id, m.Name)).ToList();
-            OpenRouterModels = models;
-            if (models.Count == 0) { OpenRouterNote = "OpenRouter listed no models right now. Try again in a moment."; return; }
-            if (OpenRouterModel is null && _host.Replies.Settings.OpenRouterModel.Length == 0) OpenRouterModel = FirstPick(models);
-            var saved = _host.Replies.Settings.OpenRouterModel;
-            OpenRouterNote = saved.Length > 0 && models.All(m => m.Id != saved) ? $"{saved} is not offered any more. Pick another." : "";
-        }
-        catch (AiReplyException ex) { OpenRouterNote = ex.Message; }
-        finally
-        {
-            _loadingOpenRouter = false;
-            LoadOpenRouterModels.NotifyCanExecuteChanged();
-            Raise(nameof(CanPickOpenRouterModel));
-            Raise(nameof(OpenRouterModel));
-            Raise(nameof(OpenRouterMissing));
-        }
-    }
-
-    public string OpenAiKeyStatus => _host.Replies.HasOpenAiKey ? "Saved, encrypted on this PC." : "Not set. Press Get a key, or make one at platform.openai.com.";
-
-    IReadOnlyList<string> _openAiModels;
-    bool _loadingModels;
-    string _modelsNote = "";
-
-    /// <summary>The OpenAI models this key can chat with, newest first, from the account itself.</summary>
-    public IReadOnlyList<string> OpenAiModels { get => _openAiModels; private set => Set(ref _openAiModels, value); }
-    public string ModelsNote { get => _modelsNote; private set => Set(ref _modelsNote, value); }
-    public bool CanPickOpenAiModel => _host.Replies.HasOpenAiKey && _openAiModels.Count > 0;
-
-    public string? OpenAiModel
-    {
-        get => _host.Replies.Settings.OpenAiModel is { Length: > 0 } m ? m : null;
-        set
-        {
-            if (string.IsNullOrWhiteSpace(value) || value == _host.Replies.Settings.OpenAiModel) return;
-            var s = _host.Replies.Settings.Copy();
-            s.OpenAiModel = value;
-            _host.Replies.Save(s);
-            Raise();
-        }
-    }
-
-    internal async Task LoadModelsAsync()
-    {
-        _loadingModels = true;
-        LoadModels.NotifyCanExecuteChanged();
-        ModelsNote = "Loading the models your OpenAI account offers...";
-        try
-        {
-            var models = await _host.Replies.OpenAiModelsAsync();
-            OpenAiModels = models;
-            if (models.Count == 0) { ModelsNote = "This OpenAI key offers no chat models. Check the key's project at platform.openai.com."; return; }
-            // A new key: start on the newest model. A saved pick stays, even if it is not listed any more.
-            if (OpenAiModel is null) OpenAiModel = models[0];
-            ModelsNote = OpenAiModel is { } m && !models.Contains(m) ? $"{m} is not offered to this key any more. Pick another." : "";
-        }
-        catch (AiReplyException ex) { ModelsNote = ex.Message; }
-        finally
-        {
-            _loadingModels = false;
-            LoadModels.NotifyCanExecuteChanged();
-            Raise(nameof(CanPickOpenAiModel));
-            Raise(nameof(OpenAiModel));
-        }
-    }
-    public IReadOnlyList<ChoiceItem> Models { get; }
-
-    /// <summary>The saved personalities, the default first, then by name.</summary>
-    public IReadOnlyList<PersonalityRow> Personalities
-    {
-        get
-        {
-            var s = _host.Replies.Settings;
-            return s.Personalities
-                .OrderByDescending(p => p.Name.Equals(s.Default, StringComparison.OrdinalIgnoreCase)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(p => new PersonalityRow(this, p.Name, p.Text, p.Name.Equals(s.Default, StringComparison.OrdinalIgnoreCase), _host.PersonalityUses(p.Name)))
-                .ToList();
-        }
-    }
-
-    internal void EditPersonality(string name) => Show(new PersonalityDialog(_host, name), RaiseReplies);
-    internal void CopyPersonality(string name) => Show(new PersonalityDialog(_host, null, name), RaiseReplies);
-
-    internal void MakeDefault(string name)
-    {
-        _host.Replies.MakeDefault(name);
-        _host.Activity.Info("ai", $"{name} is now your default personality. AI reply steps that do not pick one use it.");
-    }
-
-    internal void DeletePersonality(PersonalityRow row)
-    {
-        if (_ui is null) return;
-        if (row.IsDefault) { _ui.ShowDialog(new ConfirmDialog("Delete personality", $"{row.Name} is your default personality. Make another one the default first, then delete it.", "OK")); return; }
-        var warn = row.Uses == 0 ? "No steps use it." : $"{row.Uses} step{(row.Uses == 1 ? " uses" : "s use")} it. They stop with a message until you pick another personality.";
-        var c = new ConfirmDialog("Delete personality", $"Delete {row.Name}? {warn}", "Delete");
-        _ui.ShowDialog(c);
-        if (!c.Accepted) return;
-        _host.Replies.DeletePersonality(row.Name);
-        _host.Activity.Info("ai", $"Deleted the personality {row.Name}.");
-    }
-
-    string _longest;
-    string _longestNote = "";
-
-    /// <summary>The longest AI reply in characters, saved when it is 50 to 500.</summary>
-    public string Longest
-    {
-        get => _longest;
-        set
-        {
-            if (!Set(ref _longest, value)) return;
-            if (int.TryParse(value, out var n) && n is >= AiReplySettings.MinLongest and <= AiReplySettings.MaxLongest)
-            {
-                var s = _host.Replies.Settings.Copy();
-                s.Longest = n;
-                _host.Replies.Save(s);
-                LongestNote = "";
-            }
-            else LongestNote = $"Use {AiReplySettings.MinLongest} to {AiReplySettings.MaxLongest} characters (Twitch takes 500 a message).";
-        }
-    }
-
-    public string LongestNote { get => _longestNote; private set => Set(ref _longestNote, value); }
-
-    public string KeyStatus => _host.Replies.HasKey ? "Saved, encrypted on this PC." : "Not set. Press Get a key, or make one at console.anthropic.com.";
-
-    public ChoiceItem? Model
-    {
-        get => Models.FirstOrDefault(m => m.Id == _host.Replies.Settings.Model) ?? Models[0];
-        set
-        {
-            if (value is null || value.Id == _host.Replies.Settings.Model) return;
-            var s = _host.Replies.Settings.Copy();
-            s.Model = value.Id;
-            _host.Replies.Save(s);
-            Raise();
-        }
-    }
-
-    void Show(DialogViewModel dialog, Action after)
-    {
-        if (_ui is null) return;
-        dialog.CloseRequested += () => { if (dialog.Accepted) after(); };
-        _ui.ShowDialog(dialog);
-    }
-
-    void RaiseReplies()
-    {
-        foreach (var n in new[] { nameof(KeyStatus), nameof(Personalities), nameof(Model), nameof(OpenAiKeyStatus), nameof(IsClaude), nameof(IsChatGpt),
-                                  nameof(ClaudeTag), nameof(ChatGptTag), nameof(ClaudeMissing), nameof(ChatGptMissing), nameof(CanPickOpenAiModel), nameof(OpenAiModel),
-                                  nameof(IsOpenRouter), nameof(OpenRouterTag), nameof(OpenRouterMissing), nameof(OpenRouterStatus), nameof(HasOpenRouter), nameof(CanPickOpenRouterModel), nameof(OpenRouterModel) }) Raise(n);
-        SignOutOpenRouter.NotifyCanExecuteChanged();
-        RemoveClaudeKey.NotifyCanExecuteChanged();
-        RemoveOpenAiKey.NotifyCanExecuteChanged();
-        LoadModels.NotifyCanExecuteChanged();
-    }
-
-    public override string Title => "AI assistants";
-
-    /// <summary>The right-click menu: the personality, and the setup text for AI apps.</summary>
-    public IReadOnlyList<MenuEntry> PageMenu() => new[]
-    {
-        MenuEntry.Do("New personality...", () => NewPersonality.Execute(null), Glyphs.Add),
-        MenuEntry.Do("Edit the default personality", () => EditPersonality(_host.Replies.Settings.Default), Glyphs.Edit),
-        MenuEntry.Separator,
-        MenuEntry.Do("Copy the setup for Claude Code", () => CopyClaudeCode.Execute(null), Glyphs.Copy, IsOn),
-        MenuEntry.Do("Copy the setup as JSON", () => CopyJson.Execute(null), Glyphs.Copy, IsOn),
-    };
-    public override string? Subtitle => "Let Claude Code, Cursor or another AI app on this PC work with Cuetra through MCP.";
-
-    public PlatformStatus Summary { get; } = new("AI assistants");
+    public override string Title => "AI apps";
+    public override string? Subtitle => "Let Claude, Cursor or another AI app on this PC read and build your recipes.";
+    public PlatformStatus Summary { get; } = new("AI apps");
     public AiTools Tools => _tools;
     public IReadOnlyList<AiPermissionRow> Permissions { get; }
 
@@ -480,6 +59,103 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         if (_settings.Enabled) TurnOn(quiet: true);
         else Summary.SetOff();
     }
+
+    // ---- Pick an app, press Connect, see it connected
+
+    /// <summary>Claude Code, Claude Desktop, Cursor and VS Code, found on this PC or not. Other apps use Copy setup.</summary>
+    public IReadOnlyList<AiAppRow> Apps { get; }
+
+    internal bool IsInstalled(AiAppKind app) => _apps.IsInstalled(app);
+    internal bool IsSetUp(AiAppKind app) => _apps.IsConnected(app, Url, Key);
+    internal DateTimeOffset? HeardFrom(AiAppKind app) => _heard.TryGetValue(app, out var t) ? t : null;
+
+    /// <summary>Other apps that connected with the key since Cuetra started, like "Codex at 6:04 PM".</summary>
+    public string OtherHeard => _otherHeard.Count == 0 ? "" : "Connected: " + string.Join(", ", _otherHeard.Select(o => $"{o.Name} at {Clock(o.At)}"));
+    public bool HasOtherHeard => _otherHeard.Count > 0;
+
+    internal string Clock(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, _host.Time.LocalTimeZone).ToString("h:mm tt");
+
+    /// <summary>
+    /// One press: turns AI apps on when they are off, then sets the app up. The row shows Connected
+    /// once the app starts a session with Cuetra.
+    /// </summary>
+    internal async Task ConnectAppAsync(AiAppRow row)
+    {
+        var label = AiApps.Label(row.App);
+        if (!IsOn) TurnOn(quiet: false);
+        if (!IsOn) { row.Refresh(); return; }   // the port was taken: Note says what to do
+        try
+        {
+            await _apps.ConnectAsync(row.App, Url, Key);
+            Note = "";
+            _host.Activity.Info("ai", $"Connected {label} to Cuetra. {AiAppRow.Finish(row.App)}");
+        }
+        catch (AiAppException ex)
+        {
+            Note = ex.Message;
+            _host.Activity.Warn("ai", $"Could not connect {label}: {ex.Message}");
+        }
+        row.Refresh();
+    }
+
+    /// <summary>The server heard an app start a session. Off the window's thread, so the row updates through Post.</summary>
+    void OnHello(string client)
+    {
+        var at = _host.Time.GetUtcNow();
+        void Apply()
+        {
+            if (AiApps.FromClient(client) is { } app)
+            {
+                var first = !_heard.ContainsKey(app);
+                _heard[app] = at;
+                Apps.First(a => a.App == app).Refresh();
+                if (first) _host.Activity.Info("ai", $"{AiApps.Label(app)} is connected to Cuetra.");
+            }
+            else
+            {
+                var name = client.Length == 0 ? "An AI app" : client.Length <= 40 ? client : client[..40];
+                _otherHeard.RemoveAll(o => o.Name == name);
+                _otherHeard.Add((name, at));
+                Raise(nameof(OtherHeard));
+                Raise(nameof(HasOtherHeard));
+            }
+        }
+        if (_ui is { } ui) ui.Post(Apply); else Apply();
+    }
+
+    // ---- Other apps: copy the setup and paste it into the app's MCP settings
+
+    public RelayCommand CopyClaudeCode { get; }
+    public RelayCommand CopyJson { get; }
+
+    void CopySetup(string text)
+    {
+        if (!IsOn) TurnOn(quiet: false);
+        if (!IsOn) return;
+        _ui?.CopyText(text);
+        Note = "Copied. It holds your key, so paste it only into your own AI app.";
+    }
+
+    string Key => _host.Secrets.Load(AiSettings.KeyName) ?? "";
+
+    /// <summary>One line for a terminal: adds Cuetra to Claude Code, for every folder (user scope).</summary>
+    internal string ClaudeCodeSetup() => $"claude mcp add --scope user --transport http cuetra {Url} --header \"Authorization: Bearer {Key}\"";
+
+    /// <summary>The mcpServers block that Cursor, VS Code and most other MCP apps read.</summary>
+    internal string JsonSetup() => new JsonObject
+    {
+        ["mcpServers"] = new JsonObject
+        {
+            ["cuetra"] = new JsonObject
+            {
+                ["type"] = "http",
+                ["url"] = Url,
+                ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {Key}" },
+            },
+        },
+    }.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+    // ---- On and off, port, permissions, new key
 
     public bool Enabled
     {
@@ -495,7 +171,7 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     public string Url => _server?.Url ?? $"http://127.0.0.1:{_settings.Port}{McpServer.Path}";
     public string Note { get => _note; private set => Set(ref _note, value); }
 
-    /// <summary>The port, saved when it is a number from 1024 to 65535. Takes effect the next time AI assistants turn on.</summary>
+    /// <summary>The port, saved when it is a number from 1024 to 65535. Takes effect the next time AI apps turn on.</summary>
     public string Port
     {
         get => _port;
@@ -506,14 +182,13 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
             {
                 _settings.Port = n;
                 Save();
-                Note = IsOn ? "The new port is used after you turn AI assistants off and on again." : "";
+                Note = IsOn ? "The new port is used after you turn AI apps off and on again. Then press Connect again for each app." : "";
             }
             else Note = "The port is a number from 1024 to 65535.";
         }
     }
 
-    public RelayCommand CopyClaudeCode { get; }
-    public RelayCommand CopyJson { get; }
+    /// <summary>"Disconnect every app": a new key, so apps set up with the old one can no longer get in.</summary>
     public RelayCommand NewKey { get; }
 
     void TurnOn(bool quiet)
@@ -526,21 +201,22 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         {
             _ = server.DisposeAsync();
             var why = ex.SocketErrorCode == SocketError.AddressAlreadyInUse
-                ? $"Port {_settings.Port} is in use by another program. Pick another port below and turn AI assistants on again."
+                ? $"Port {_settings.Port} is in use by another program. Pick another port under More and press Connect again."
                 : $"Cuetra could not listen on port {_settings.Port}: {ex.Message}";
             Summary.SetProblem(why, Url);
-            _host.Activity.Error("ai", $"AI assistants did not start. {why}");
+            _host.Activity.Error("ai", $"AI apps did not start. {why}");
             Note = why;
             _settings.Enabled = false;
             Save();
             RaiseAll();
             return;
         }
+        server.Hello += OnHello;
         _server = server;
         _settings.Enabled = true;
         Save();
         Summary.SetConnected($"Waiting at {server.Url}");
-        if (!quiet) _host.Activity.Info("ai", $"AI assistants turned on at {server.Url}. Only apps on this PC with the key can connect.");
+        if (!quiet) _host.Activity.Info("ai", $"AI apps turned on at {server.Url}. Only apps on this PC with the key can connect.");
         Note = "";
         RaiseAll();
     }
@@ -550,9 +226,10 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
     {
         if (_server is not { } old) return false;
         _server = null;
+        old.Hello -= OnHello;
         await old.DisposeAsync().ConfigureAwait(false);
         TurnOn(quiet: true);
-        if (IsOn) _host.Activity.Info("ai", $"AI assistants restarted at {Url}.");
+        if (IsOn) _host.Activity.Info("ai", $"AI apps restarted at {Url}.");
         return true;
     }
 
@@ -563,9 +240,11 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         _settings.Enabled = false;
         Save();
         Summary.SetOff();
+        _heard.Clear();
+        _otherHeard.Clear();
         RaiseAll();
-        if (server is not null) await server.DisposeAsync().ConfigureAwait(false);
-        _host.Activity.Info("ai", "AI assistants turned off. No AI app can reach Cuetra now.");
+        if (server is not null) { server.Hello -= OnHello; await server.DisposeAsync().ConfigureAwait(false); }
+        _host.Activity.Info("ai", "AI apps turned off. No AI app can reach Cuetra now.");
     }
 
     void SetAllowed(AiPermission p, bool on)
@@ -581,41 +260,28 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
             case AiPermission.Variables: _settings.AllowVariables = on; break;
         }
         Save();
-        _host.Activity.Info("ai", $"AI assistants: \"{AiSettings.Label(p)}\" is now {(on ? "allowed" : "not allowed")}.");
+        Raise(nameof(AllowedSummary));
+        _host.Activity.Info("ai", $"AI apps: \"{AiSettings.Label(p)}\" is now {(on ? "allowed" : "not allowed")}.");
+    }
+
+    /// <summary>One line for the switches when they are folded away, like "Read, Simulate, Create and edit".</summary>
+    public string AllowedSummary
+    {
+        get
+        {
+            var on = Permissions.Where(p => p.On).Select(p => p.Short).ToList();
+            return on.Count == 0 ? "Nothing yet" : string.Join(", ", on);
+        }
     }
 
     void MakeNewKey()
     {
         _host.Secrets.Save(AiSettings.KeyName, AiSettings.NewKey());
-        _host.Activity.Info("ai", "AI assistants have a new key. Apps set up with the old one can no longer connect until you copy the setup again.");
-        Note = "New key made. Press Connect again for your apps, or copy the setup again.";
-        RefreshApps();
-    }
-
-    string Key => _host.Secrets.Load(AiSettings.KeyName) ?? "";
-
-    /// <summary>One line for a terminal: adds Cuetra to Claude Code.</summary>
-    /// <summary>User scope, so Claude Code has Cuetra in every folder, not only the one the command ran in.</summary>
-    internal string ClaudeCodeSetup() => $"claude mcp add --scope user --transport http cuetra {Url} --header \"Authorization: Bearer {Key}\"";
-
-    /// <summary>The mcpServers block that Claude Desktop (through mcp-remote), Cursor, VS Code and others read.</summary>
-    internal string JsonSetup() => new JsonObject
-    {
-        ["mcpServers"] = new JsonObject
-        {
-            ["cuetra"] = new JsonObject
-            {
-                ["type"] = "http",
-                ["url"] = Url,
-                ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {Key}" },
-            },
-        },
-    }.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-
-    void Copy(string text)
-    {
-        _ui?.CopyText(text);
-        Note = "Copied. It holds your key, so paste it only into your own AI app.";
+        _heard.Clear();
+        _otherHeard.Clear();
+        _host.Activity.Info("ai", "AI apps have a new key. Every app set up with the old one is disconnected until you press Connect again.");
+        Note = "Every app is disconnected. Press Connect for the ones you still use.";
+        RaiseAll();
     }
 
     void Save()
@@ -624,63 +290,32 @@ public sealed class AiAssistantsPage : PageViewModel, IAsyncDisposable, IPageMen
         catch (IOException ex) { _host.Activity.Error("ai", $"Could not save Connections/{AiSettings.FileName}: {ex.Message}"); }
     }
 
-    // ---- Connect: set up Claude Code, Cursor and VS Code found on this PC in one click
-
-    readonly AiApps _apps;
-    IReadOnlyList<AiAppRow>? _appRows;
-
-    /// <summary>The AI apps on this PC, each with Connect. Looked for once, when the page first shows them.</summary>
-    public IReadOnlyList<AiAppRow> Apps => _appRows ??= Enum.GetValues<AiAppKind>()
-        .Where(_apps.IsInstalled)
-        .Select(a => new AiAppRow(a, this))
-        .ToList();
-    public bool NoAppsFound => Apps.Count == 0;
-
-    internal bool AppConnected(AiAppKind app) => IsOn && _apps.IsConnected(app, Url, Key);
-
-    internal async Task ConnectAppAsync(AiAppRow row)
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        var label = AiApps.Label(row.App);
-        try
-        {
-            await _apps.ConnectAsync(row.App, Url, Key);
-            row.Refresh();
-            Note = row.App == AiAppKind.ClaudeCode
-                ? "Claude Code has Cuetra now. Start a new Claude Code session to use it."
-                : $"{label} has Cuetra now. If {label} is open, restart it so it loads Cuetra.";
-            _host.Activity.Info("ai", $"Connected {label} to Cuetra's AI assistant server.");
-        }
-        catch (AiAppException ex)
-        {
-            Note = ex.Message;
-            _host.Activity.Warn("ai", $"Could not connect {label}: {ex.Message}");
-        }
-    }
-
-    void RefreshApps() { if (_appRows is { } rows) foreach (var r in rows) r.Refresh(); }
+        MenuEntry.Do("Copy the setup for Claude Code", () => CopyClaudeCode.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Copy the setup as JSON", () => CopyJson.Execute(null), Glyphs.Copy),
+        MenuEntry.Separator,
+        MenuEntry.Do("Disconnect every app (new key)", () => NewKey.Execute(null), Glyphs.Lock, IsOn),
+    };
 
     void RaiseAll()
     {
-        RefreshApps();
+        foreach (var r in Apps) r.Refresh();
         Raise(nameof(Enabled));
         Raise(nameof(IsOn));
         Raise(nameof(Url));
-        CopyClaudeCode.NotifyCanExecuteChanged();
-        CopyJson.NotifyCanExecuteChanged();
+        Raise(nameof(OtherHeard));
+        Raise(nameof(HasOtherHeard));
         NewKey.NotifyCanExecuteChanged();
     }
 
     public async ValueTask DisposeAsync()
     {
-        // Closing can run off the window's thread: stop the watch without touching anything on screen.
-        _watch?.Dispose();
-        _watch = null;
-        _watching = null;
-        if (_server is { } s) { _server = null; await s.DisposeAsync().ConfigureAwait(false); }
+        if (_server is { } s) { _server = null; s.Hello -= OnHello; await s.DisposeAsync().ConfigureAwait(false); }
     }
 }
 
-/// <summary>One AI app found on this PC: its name, whether it has Cuetra, and Connect.</summary>
+/// <summary>One AI app: found on this PC or not, set up or not, and Connected once it says hello.</summary>
 public sealed class AiAppRow : ObservableObject
 {
     readonly AiAssistantsPage _page;
@@ -689,32 +324,61 @@ public sealed class AiAppRow : ObservableObject
     {
         App = app;
         _page = page;
-        Connect = new AsyncCommand(() => page.ConnectAppAsync(this), _ => { }, () => page.IsOn);
+        Connect = new AsyncCommand(() => page.ConnectAppAsync(this), _ => { }, () => IsInstalled);
     }
 
     public AiAppKind App { get; }
     public string Label => AiApps.Label(App);
     /// <summary>"claude", "cursor" or "vscode": the logo to show, when there is one.</summary>
-    public string Logo => App switch { AiAppKind.ClaudeCode => "claude", AiAppKind.Cursor => "cursor", _ => "vscode" };
+    public string Logo => App switch { AiAppKind.ClaudeCode or AiAppKind.ClaudeDesktop => "claude", AiAppKind.Cursor => "cursor", _ => "vscode" };
     public AsyncCommand Connect { get; }
-    public bool IsConnected => _page.AppConnected(App);
-    public string Status => IsConnected ? "Connected" : _page.IsOn ? "Found on this PC" : "Found. Turn AI assistants on to connect";
 
+    public bool IsInstalled => _page.IsInstalled(App);
+    public bool IsSetUp => _page.IsOn && _page.IsSetUp(App);
+    /// <summary>The app started a session with Cuetra since AI apps turned on.</summary>
+    public bool IsConnected => IsSetUp && _page.HeardFrom(App) is not null;
+    public bool ShowConnect => IsInstalled && !IsSetUp;
+    public bool ShowConnectAgain => IsSetUp;
+
+    /// <summary>What to do after Connect so the app loads Cuetra.</summary>
+    internal static string Finish(AiAppKind app) => app switch
+    {
+        AiAppKind.ClaudeCode => "Start a new Claude Code session.",
+        AiAppKind.ClaudeDesktop => "Quit Claude Desktop (from the tray too) and open it again.",
+        _ => $"Restart {AiApps.Label(app)} if it is open.",
+    };
+
+    public string Status =>
+        !IsInstalled ? "Not found on this PC"
+        : IsConnected ? $"Connected at {_page.Clock(_page.HeardFrom(App)!.Value)}"
+        : IsSetUp ? $"Set up. {Finish(App)}"
+        : "Found on this PC";
 
     public void Refresh()
     {
-        Raise(nameof(IsConnected));
-        Raise(nameof(Status));
+        foreach (var n in new[] { nameof(IsInstalled), nameof(IsSetUp), nameof(IsConnected), nameof(ShowConnect), nameof(ShowConnectAgain), nameof(Status) }) Raise(n);
         Connect.NotifyCanExecuteChanged();
     }
 }
 
-/// <summary>One switch on the AI assistants page, like "Run recipes for real".</summary>
+/// <summary>One switch on the AI apps page, like "Run recipes for real".</summary>
 public sealed class AiPermissionRow(AiPermission permission, bool on, Action<bool> changed) : ObservableObject
 {
     bool _on = on;
     public AiPermission Permission { get; } = permission;
     public string Label => AiSettings.Label(Permission);
+    /// <summary>The word for the folded summary line.</summary>
+    public string Short => Permission switch
+    {
+        AiPermission.Read => "Read",
+        AiPermission.Simulate => "Simulate",
+        AiPermission.Edit => "Create and edit",
+        AiPermission.TestCode => "Test code",
+        AiPermission.Run => "Run for real",
+        AiPermission.Chat => "Send chat",
+        AiPermission.Variables => "Change variables",
+        _ => Permission.ToString(),
+    };
     public string Help => Permission switch
     {
         AiPermission.Read => "Recipes, steps, triggers, variables and Activity. Changes nothing.",
@@ -729,12 +393,12 @@ public sealed class AiPermissionRow(AiPermission permission, bool on, Action<boo
     public bool On { get => _on; set { if (Set(ref _on, value)) changed(value); } }
 }
 
-/// <summary>One saved personality on the AI assistants page.</summary>
+/// <summary>One saved personality on the AI services page.</summary>
 public sealed class PersonalityRow : IHasMenu
 {
-    readonly AiAssistantsPage _page;
+    readonly AiServicesPage _page;
 
-    internal PersonalityRow(AiAssistantsPage page, string name, string text, bool isDefault, int uses)
+    internal PersonalityRow(AiServicesPage page, string name, string text, bool isDefault, int uses)
     {
         _page = page;
         Name = name;
@@ -743,7 +407,7 @@ public sealed class PersonalityRow : IHasMenu
         var flat = text.Replace("\r", " ").Replace("\n", " ");
         Preview = flat.Length > 160 ? flat[..160].TrimEnd() + "..." : flat;
         Edit = new RelayCommand(() => _page.EditPersonality(Name));
-        MakeDefault = new RelayCommand(() => _page.MakeDefault(Name));
+        MakeDefault = new RelayCommand(() => _page.MakeDefaultPersonality(Name));
     }
 
     public string Name { get; }
@@ -758,7 +422,7 @@ public sealed class PersonalityRow : IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do("Edit...", () => _page.EditPersonality(Name), Glyphs.Edit),
-        MenuEntry.Do("Make default", () => _page.MakeDefault(Name), null, !IsDefault),
+        MenuEntry.Do("Make default", () => _page.MakeDefaultPersonality(Name), null, !IsDefault),
         MenuEntry.Do("Duplicate...", () => _page.CopyPersonality(Name), Glyphs.Copy),
         MenuEntry.Separator,
         MenuEntry.Do("Delete", () => _page.DeletePersonality(this), Glyphs.Delete, !IsDefault),
