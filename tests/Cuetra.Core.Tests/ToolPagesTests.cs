@@ -7,56 +7,6 @@ namespace Cuetra.Core.Tests;
 public class ToolPagesTests
 {
     [Fact]
-    public async Task Simulate_reports_what_ran_what_skipped_and_what_it_did()
-    {
-        var (session, shell, _, d) = await Open();
-        await using (session) using (d)
-        {
-            var sim = shell.Simulate;
-            sim.Presets.Single(p => p.Title == "!hello from a viewer").Apply();
-            await sim.Fire.ExecuteAsync();
-
-            var hello = sim.Results.Single(r => r.Recipe == "Say hello");
-            Assert.Equal("Completed", hello.Outcome);
-            Assert.Contains(hello.Output, o => o.Contains("Hi Tester, welcome in!"));
-            Assert.Contains(sim.Results, r => r.Recipe == "Earn Cog Coins for chatting");
-            Assert.Contains("Simulated: nothing was posted", sim.Summary);
-            Assert.Contains(shell.Chat.Messages, m => m.Text == "!hello" && m.IsSimulated);
-
-            sim.Kind = "Chat message";
-            sim.User = "Rando";
-            sim.Message = "!brb";
-            sim.IsMod = false;
-            await sim.Fire.ExecuteAsync();
-            var skip = sim.Results.Single(r => r.Recipe == "Start the BRB countdown");
-            Assert.Equal("Skipped", skip.Outcome);
-            Assert.Contains("needs role moderator", skip.Detail);
-
-            sim.Presets.Single(p => p.Title == "BRB countdown finished").Apply();
-            Assert.True(sim.IsTimer);
-            await sim.Fire.ExecuteAsync();
-            Assert.Contains(sim.Results.Single(r => r.Recipe == "BRB countdown finished").Output, o => o.Contains("And we're back!"));
-
-            sim.Kind = "Gift sub";
-            await sim.Fire.ExecuteAsync();
-            Assert.Contains("no recipe reacts to this", sim.Summary);
-        }
-    }
-
-    [Fact]
-    public async Task Simulate_raid_carries_the_viewer_count()
-    {
-        var (session, shell, _, d) = await Open();
-        await using (session) using (d)
-        {
-            var sim = shell.Simulate;
-            sim.Presets.Single(p => p.Title == "Raid with 25 viewers").Apply();
-            await sim.Fire.ExecuteAsync();
-            Assert.Contains(sim.Results.Single(r => r.Recipe == "Thank raiders").Output, o => o.Contains("with 25 viewers"));
-        }
-    }
-
-    [Fact]
     public async Task User_data_page_shows_files_and_never_secrets()
     {
         var (session, shell, _, d) = await Open();

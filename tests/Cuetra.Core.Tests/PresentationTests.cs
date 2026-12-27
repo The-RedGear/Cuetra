@@ -158,7 +158,7 @@ public class PresentationTests
             Assert.Equal(new[] { "Live", "Recipes", "Commands", "Timers", "Rewards", "Viewers", "Overlays", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
-            Assert.Equal(new[] { "Recipes", "Run History", "Simulate", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
             Assert.False(shell.Find("Commands").HasChildren);
             Assert.Equal(new[] { "Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
@@ -200,7 +200,7 @@ public class PresentationTests
     }
 
     [Fact]
-    public async Task Ctrl_K_finds_pages_actions_recipes_and_tests()
+    public async Task Ctrl_K_finds_pages_actions_and_recipes()
     {
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
@@ -210,6 +210,7 @@ public class PresentationTests
             Assert.True(search.IsOpen);
             Assert.Equal("", search.Query);
             Assert.DoesNotContain(search.Results, i => i.Kind == "Recipe"); // an empty box shows places and actions, not every recipe
+            Assert.DoesNotContain(search.Results, i => i.Title == "Simulate");
             Assert.Equal(0, search.SelectedIndex);
 
             search.Query = "run hist";
