@@ -34,7 +34,8 @@ public sealed record CommandRow(string RecipeId, int TriggerIndex, Trigger Trigg
 public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IPageMenu, IDragRows
 {
     /// <summary>The default command icon: the speech bubble the Recipes icon set calls "chat", clear at 13 pixels.</summary>
-    static readonly string CommandGlyph = Glyphs.ForIcon("chat");
+    /// <summary>Commands have no icon until the streamer picks one.</summary>
+    const string CommandGlyph = "";
     readonly AppSession _s;
     readonly IShellServices _ui;
     readonly ShellViewModel _shell;

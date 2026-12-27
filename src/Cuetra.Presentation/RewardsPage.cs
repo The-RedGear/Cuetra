@@ -229,6 +229,19 @@ public sealed class RewardsPage : PageViewModel, IPageMenu
         catch (RewardException ex) { row.Note = ex.Message; }
     }
 
+    /// <summary>Icon and color for one reward, from its right-click menu. The color goes to Twitch too.</summary>
+    internal void EditLook(RewardRow row)
+    {
+        if (_ui is null) return;
+        var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Reward.Icon, row.Reward.Color, Glyphs.ForIcon("star"), _host.Icons, _host.Iconify, _ui);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var r = row.Reward.Copy();
+        (r.Icon, r.Color) = dialog.Result;
+        try { _ = PushAsync(_host.Rewards.Save(r)); }
+        catch (RewardException ex) { Note = ex.Message; }
+    }
+
     internal void Toggle(RewardRow row, bool pause) => Set(row, pause, pause ? !row.Reward.Paused : !row.Reward.Enabled);
 
     /// <summary>The On and Paused switches on a row.</summary>
@@ -351,6 +364,7 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do("Edit...", () => _page.Edit(Reward), Glyphs.Edit),
+        MenuEntry.Look(IconImage, Color, () => _page.EditLook(this)),
         MenuEntry.Do("Start its counts over", () => _page.ResetOne(this), null),
         MenuEntry.Do(Reward.Paused ? "Resume" : "Pause", () => _page.Toggle(this, pause: true), null),
         MenuEntry.Do(Reward.Enabled ? "Turn off" : "Turn on", () => _page.Toggle(this, pause: false), null),
@@ -548,7 +562,11 @@ public sealed class RewardEditorDialog : IconColorDialog
     /// <summary>The reward as saved, once Save worked.</summary>
     public Reward? Saved { get; private set; }
 
-    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(ChatExample)); Raise(nameof(NameCount)); Raise(nameof(NameTooLong)); } } }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(ChatExample)); Raise(nameof(NameCount)); Raise(nameof(NameTooLong)); Raise(nameof(PreviewName)); } } }
+    public override string PreviewName => _name.Trim().Length == 0 ? "New reward" : _name.Trim();
+    /// <summary>A reward on Twitch always shows an icon, so Clear puts the star back.</summary>
+    protected override bool AllowNoIcon => false;
+    protected override string FallbackIcon => "star";
     public string Prompt { get => _prompt; set { if (Set(ref _prompt, value)) { Raise(nameof(PromptCount)); Raise(nameof(PromptTooLong)); } } }
     /// <summary>Like 22/45: Twitch's limit on a reward name.</summary>
     public string NameCount => $"{_name.Trim().Length}/{RewardService.TwitchNameLimit}";

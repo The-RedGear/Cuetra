@@ -148,13 +148,20 @@ public class RecipeMenuTests
             Header("Points").BuildMenu().Click("Rename...");
             Assert.Equal("Economy", session.Host.Runtime.Find("coins")!.Group);
 
-            // Colors have names people can read, and the current one is checked.
-            Header("Economy").BuildMenu().Click("Color", "Green");
+            // One Icon and color line, no separate Color submenu; it shows the current look.
+            Assert.Null(Header("Economy").BuildMenu().Find("Color"));
+            ui.Answers.Enqueue(dlg =>
+            {
+                var look = (LookDialog)dlg;
+                look.PickColor.Execute("#4CC38A");
+                Assert.True(look.ColorChoices.Single(c => c.Name == "Green").IsSelected);
+                look.Ok.Execute(null);
+            });
+            Header("Economy").BuildMenu().Click("Icon and color...");
             Assert.Equal("#4CC38A", Header("Economy").Color);
-            var color = Header("Economy").BuildMenu().Find("Color")!.Children!;
-            Assert.True(color.Find("Green")!.IsChecked);
-            Assert.Equal("#4CC38A", color.Find("Green")!.Swatch);
-            Assert.DoesNotContain(color, m => m.Header.StartsWith('#'));
+            var line = Header("Economy").BuildMenu().Find("Icon and color...")!;
+            Assert.True(line.IsLook);
+            Assert.Equal("#4CC38A", line.LookColor);
 
             // Only the switch that would change something is offered.
             Assert.Null(Header("Economy").BuildMenu().Find("Turn all on"));

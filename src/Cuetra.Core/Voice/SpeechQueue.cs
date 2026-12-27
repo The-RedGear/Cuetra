@@ -700,7 +700,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ?? throw new InvalidOperationException(list.Count == 0
                 ? $"{engine.Title} has no voices loaded. Check it on Voice > Services."
                 : $"{engine.Title} has no voice called {voiceName}.");
-        return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id, Color = "#5A5A63", Icon = "chat" };
+        return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id };
     }
 
     /// <summary>A Windows voice, not saved on the Voice page: the first whose name contains the text, or the first of all.</summary>
@@ -711,7 +711,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         IReadOnlyList<EngineVoice> list;
         try { list = engine.Voices(); } catch (InvalidOperationException) { return null; }
         var v = contains is null ? list.FirstOrDefault() : list.FirstOrDefault(x => x.Name.Contains(contains, StringComparison.OrdinalIgnoreCase));
-        return v is null ? null : new VoiceAlias { Id = "windows:" + v.Id, Name = v.Name, EngineVoice = v.Id, Color = "#5A5A63", Icon = "chat" };
+        return v is null ? null : new VoiceAlias { Id = "windows:" + v.Id, Name = v.Name, EngineVoice = v.Id };
     }
 
     static VoiceAlias Adjust(VoiceAlias v, SpeechAsk ask)

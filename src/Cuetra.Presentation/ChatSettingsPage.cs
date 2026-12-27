@@ -88,6 +88,13 @@ public sealed class QuickActionPlace : ObservableObject
     public RelayCommand Remove { get; }
     /// <summary>Opens the icon and color picker every recipe uses, with icones.js and .svg import.</summary>
     public RelayCommand ChangeLook { get; }
+
+    /// <summary>The Icon and color line on a button's right-click menu: picks that button, then opens the picker.</summary>
+    internal void EditLook(QuickActionRow row)
+    {
+        Select(row);
+        ChangeLook.Execute(null);
+    }
     public RelayCommand NewRecipe { get; }
     /// <summary>Kept for the main Chat settings page's "New button": a new recipe with this trigger.</summary>
     public RelayCommand New => NewRecipe;
@@ -230,7 +237,11 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
     public RelayCommand Open => new(() => { if (RecipeId.Length > 0) OpenRecipe?.Invoke(RecipeId); });
     public IReadOnlyList<MenuEntry> BuildMenu() => RecipeId.Length == 0 || OpenRecipe is null
         ? Array.Empty<MenuEntry>()
-        : new[] { MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit) };
+        : new[]
+        {
+            MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit),
+            MenuEntry.Look(IconImage, Color, () => _place.EditLook(this)),
+        };
 }
 
 /// <summary>A line in Chat settings' overlay preview, drawn the way the browser source draws it.</summary>

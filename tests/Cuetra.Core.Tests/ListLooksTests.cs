@@ -48,13 +48,14 @@ public class ListLooksTests
     [Fact]
     public async Task A_running_timer_keeps_running_when_its_look_changes()
     {
-        var (session, shell, _, d) = await PresentationTests.Open();
+        var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var page = (TimersViewModel)Page(shell, "Timers");
             session.Host.Timers.Start("brb");
             var brb = page.Items.Single(r => r.Id == "brb");
-            Click(page.MenuFor(brb), "Color", NamedColor.Presets[0].Name);
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PickColor.Execute(NamedColor.Presets[0].Hex); dlg.Ok.Execute(null); });
+            Click(page.MenuFor(brb), "Icon and color...");
             await PresentationTests.Until(() => page.Items.Single(r => r.Id == "brb").Color == NamedColor.Presets[0].Hex);
             Assert.Equal(TimerState.Running, session.Host.Timers.Get("brb")!.State);
 
@@ -77,7 +78,8 @@ public class ListLooksTests
             var page = (QueuesViewModel)Page(shell, "Queues");
             await PresentationTests.Until(() => page.Items.Any(q => q.Name == "alerts"));
 
-            Click(page.MenuFor(page.Items.Single(q => q.Name == "alerts")), "Color", NamedColor.Presets[1].Name);
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PickColor.Execute(NamedColor.Presets[1].Hex); dlg.Ok.Execute(null); });
+            Click(page.MenuFor(page.Items.Single(q => q.Name == "alerts")), "Icon and color...");
             await PresentationTests.Until(() => page.Items.Single(q => q.Name == "alerts").Color == NamedColor.Presets[1].Hex);
 
             ui.Answers.Enqueue(dlg => { ((QueueEditorDialog)dlg).Blocking = false; dlg.Ok.Execute(null); });

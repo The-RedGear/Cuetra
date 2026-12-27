@@ -12,10 +12,10 @@ public sealed class VoiceAlias
     public string Engine { get; set; } = WindowsEngineId;
     /// <summary>The engine's own voice, like "Microsoft David Desktop".</summary>
     public string EngineVoice { get; set; } = "";
-    /// <summary>#RRGGBB.</summary>
-    public string Color { get; set; } = "#3FA36B";
-    /// <summary>An icon name from RecipeIcons, or custom:name.</summary>
-    public string Icon { get; set; } = "chat";
+    /// <summary>#RRGGBB, or null for no color. New voices start with none: the look is up to the streamer.</summary>
+    public string? Color { get; set; }
+    /// <summary>An icon name from RecipeIcons, or custom:name. Null for no icon, which is how new voices start.</summary>
+    public string? Icon { get; set; }
     /// <summary>-10 (slow) to 10 (fast).</summary>
     public int Speed { get; set; }
     /// <summary>-10 (low) to 10 (high).</summary>
@@ -75,7 +75,10 @@ public sealed class VoiceSound
     public int Volume { get; set; } = 100;
     /// <summary>Off: [tags] stay as text and spam rules play the bleep tone instead.</summary>
     public bool Enabled { get; set; } = true;
-    public string Color { get; set; } = "#B6A3FF";
+    /// <summary>#RRGGBB, or null for no color. New sounds start with none.</summary>
+    public string? Color { get; set; }
+    /// <summary>An icon name from RecipeIcons, or custom:name. Null for no icon, which is how new sounds start.</summary>
+    public string? Icon { get; set; }
     /// <summary>Play a file, or keep quiet for PauseSeconds. The viewer ones depend on whether a viewer's message is being read.</summary>
     public SoundMode Mode { get; set; } = SoundMode.Sound;
     /// <summary>0.1 to 60, for the pause modes.</summary>

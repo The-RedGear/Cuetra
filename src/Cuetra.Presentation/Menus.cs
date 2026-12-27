@@ -43,6 +43,20 @@ public sealed class MenuEntry
     public static MenuEntry Color(NamedColor color, bool isChecked, Action action) =>
         new(color.Name, new RelayCommand(action), null, isChecked) { Swatch = color.Hex };
 
+    /// <summary>
+    /// The one "Icon and color" line every row with a look gets: it shows the row's own icon on its own
+    /// color, so people see what it is and what it does before they open it.
+    /// </summary>
+    public static MenuEntry Look(IconImage? icon, string? color, Action open) =>
+        new(LookHeader, new RelayCommand(open), Glyphs.Color) { IsLook = true, LookIcon = icon, LookColor = string.IsNullOrWhiteSpace(color) ? null : color };
+
+    public const string LookHeader = "Icon and color...";
+
+    /// <summary>Set on the Icon and color line: drawn as a small tile in the row's color with its icon.</summary>
+    public bool IsLook { get; private init; }
+    public IconImage? LookIcon { get; private init; }
+    public string? LookColor { get; private init; }
+
     /// <summary>A submenu.</summary>
     public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
         new(header, null, glyph, null, children);

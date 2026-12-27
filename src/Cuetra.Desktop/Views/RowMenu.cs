@@ -258,7 +258,12 @@ public static class RowMenu
                 Command = e.Command,
                 IsChecked = e.IsChecked == true,
             };
-            if (e.Swatch is { } hex)
+            if (e.IsLook)
+            {
+                item.Icon = LookTile(e);
+                item.Header = LookHeader(e.Header);
+            }
+            else if (e.Swatch is { } hex)
                 item.Icon = new System.Windows.Shapes.Ellipse
                 {
                     Width = 12, Height = 12,
@@ -275,6 +280,60 @@ public static class RowMenu
                 AddItems(item.Items, kids);
             return item;
         }
+    }
+
+    /// <summary>
+    /// The Icon and color line's own icon: the row's icon on the row's color, so it reads as "this is how
+    /// it looks". With no color yet it shows the palette on a band of the preset colors, to invite a pick.
+    /// </summary>
+    static FrameworkElement LookTile(MenuEntry e)
+    {
+        var tile = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), SnapsToDevicePixels = true };
+        UIElement inner = e.LookIcon is { IsNone: false } icon
+            ? new IconView { Icon = icon, Size = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            : new TextBlock
+            {
+                Text = Glyphs.Color, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
+            };
+        tile.Child = inner;
+        if (e.LookColor is { } color && Appearance.NormalizeHex(color) is not null)
+            Tile.SetColor(tile, color);
+        else
+        {
+            tile.Background = PresetBand();
+            tile.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.White);
+        }
+        return tile;
+    }
+
+    /// <summary>The name, then a few preset color dots, so the line stands out in a long menu.</summary>
+    static object LookHeader(string header)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center });
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        foreach (var c in NamedColor.Presets.Take(6))
+            dots.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 7, Height = 7, Margin = new Thickness(0, 0, 3, 0),
+                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Hex)),
+            });
+        row.Children.Add(dots);
+        return row;
+    }
+
+    static Brush? _band;
+    static Brush PresetBand()
+    {
+        if (_band is not null) return _band;
+        var stops = new GradientStopCollection();
+        var presets = NamedColor.Presets.Where(c => c.Name != "Gray").ToList();
+        for (var i = 0; i < presets.Count; i++)
+            stops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(presets[i].Hex), presets.Count == 1 ? 0 : (double)i / (presets.Count - 1)));
+        var band = new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 1));
+        band.Freeze();
+        return _band = band;
     }
 
     static IRowMenus? FindPage(DependencyObject start)
