@@ -32,6 +32,7 @@ public sealed class VoiceStore
         _file.Settings ??= new();
         _file.Viewers ??= new();
         _file.Sounds ??= new();
+        foreach (var s in _file.Sounds.Where(s => string.Equals(s.Color, VoiceSound.OldDefaultColor, StringComparison.OrdinalIgnoreCase))) s.Color = null;
         _file.RoleVoices = new Dictionary<string, string>(_file.RoleVoices ?? new(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -187,6 +188,8 @@ public sealed class VoiceStore
         if (name.Length > 40) return "Keep the name to 40 characters or fewer.";
         if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
         if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
+        if (s.Color is { Length: > 0 } color && !Colors.IsMatch(color)) return "The color must look like #3FA36B.";
+        if ((s.Group?.Length ?? 0) > 60 || (s.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
         if (s.Files.FirstOrDefault(f => !f.Folder && !VoiceSound.Extensions.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)) is { } odd)
             return $"{Path.GetFileName(odd.Path)} is not a sound Cuetra can play. Use WAV, MP3, FLAC, OGG, M4A or WMA.";
@@ -227,6 +230,11 @@ public sealed class VoiceStore
             .DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         s.CensorWords = s.CensorWords.Select(w => w.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         s.Device = string.IsNullOrWhiteSpace(s.Device) ? null : s.Device.Trim();
+        s.Color = string.IsNullOrWhiteSpace(s.Color) ? null : s.Color.Trim();
+        s.Icon = string.IsNullOrWhiteSpace(s.Icon) ? null : s.Icon.Trim();
+        s.Group = string.IsNullOrWhiteSpace(s.Group) ? null : s.Group.Trim();
+        // A folder belongs to a category: no category, no folder.
+        s.Folder = s.Group is null || string.IsNullOrWhiteSpace(s.Folder) ? null : s.Folder.Trim();
         if (Problem(s) is { } problem) throw new InvalidOperationException(problem);
         lock (_gate)
         {
@@ -237,6 +245,29 @@ public sealed class VoiceStore
         }
         Changed?.Invoke();
         return s.Copy();
+    }
+
+    /// <summary>
+    /// Drag to reorder on Voice > Sounds: puts a sound just before or after another one, in that
+    /// sound's category and folder. Saves once. False when either sound is gone.
+    /// </summary>
+    public bool MoveSound(string id, string nextTo, bool after)
+    {
+        lock (_gate)
+        {
+            NotBroken();
+            var s = _file.Sounds.FirstOrDefault(o => o.Id == id);
+            var target = _file.Sounds.FirstOrDefault(o => o.Id == nextTo);
+            if (s is null || target is null) return false;
+            if (ReferenceEquals(s, target)) return true;
+            (s.Group, s.Folder) = (target.Group, target.Folder);
+            _file.Sounds.Remove(s);
+            var at = _file.Sounds.IndexOf(target);
+            _file.Sounds.Insert(after ? at + 1 : at, s);
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     public bool DeleteSound(string id)

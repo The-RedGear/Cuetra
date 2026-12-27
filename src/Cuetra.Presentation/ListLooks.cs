@@ -33,14 +33,18 @@ public static class ListLooks
     /// readable message when it cannot; the message is then shown on the page and in Activity.
     /// </summary>
     public static IEnumerable<MenuEntry> Entries(string name, ListLook look, IEnumerable<string?> groupsInUse, string defaultGlyph,
-        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem, bool groupMenus = true)
+        AppSession s, IShellServices ui, Action<ListLook> save, Action<string> problem, bool groupMenus = true) =>
+        Entries(name, look, groupsInUse, defaultGlyph, s.Host, ui, save, problem, groupMenus);
+
+    public static IEnumerable<MenuEntry> Entries(string name, ListLook look, IEnumerable<string?> groupsInUse, string defaultGlyph,
+        Cuetra.Core.Hosting.ShowHost host, IShellServices ui, Action<ListLook> save, Action<string> problem, bool groupMenus = true)
     {
         void Try(ListLook next)
         {
             try { save(next); }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                s.Host.Activity.Error("ui", $"Could not change how {name} is listed: {ex.Message}");
+                host.Activity.Error("ui", $"Could not change how {name} is listed: {ex.Message}");
                 problem(ex.Message);
             }
         }
@@ -62,7 +66,7 @@ public static class ListLooks
 
         void Picker()
         {
-            var dialog = new LookDialog($"Icon and color: {name}", name, look.Icon, look.Color, defaultGlyph, s.Host.Icons, s.Host.Iconify, ui);
+            var dialog = new LookDialog($"Icon and color: {name}", name, look.Icon, look.Color, defaultGlyph, host.Icons, host.Iconify, ui);
             ui.ShowDialog(dialog);
             if (dialog.Accepted) Try(look with { Icon = dialog.Result.Icon, Color = dialog.Result.Color });
         }
@@ -75,6 +79,8 @@ public static class ListLooks
     }
 
     /// <summary>The icon a row shows: its own, or the page's default glyph.</summary>
-    public static IconImage Image(string? icon, string defaultGlyph, AppSession s) =>
-        string.IsNullOrEmpty(icon) ? new IconImage("", defaultGlyph, null) : IconImage.Resolve(icon, s.Host.Icons);
+    public static IconImage Image(string? icon, string defaultGlyph, AppSession s) => Image(icon, defaultGlyph, s.Host);
+
+    public static IconImage Image(string? icon, string defaultGlyph, Cuetra.Core.Hosting.ShowHost host) =>
+        string.IsNullOrEmpty(icon) ? new IconImage("", defaultGlyph, null) : IconImage.Resolve(icon, host.Icons);
 }

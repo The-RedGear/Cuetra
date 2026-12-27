@@ -75,7 +75,19 @@ public sealed class VoiceSound
     public int Volume { get; set; } = 100;
     /// <summary>Off: [tags] stay as text and spam rules play the bleep tone instead.</summary>
     public bool Enabled { get; set; } = true;
-    public string Color { get; set; } = "#B6A3FF";
+    /// <summary>The tile color on Voice > Sounds, like #3FA36B. None by default.</summary>
+    public string? Color { get; set; }
+    /// <summary>The icon on Voice > Sounds (a glyph or an imported icon id). None by default: the sound glyph shows.</summary>
+    public string? Icon { get; set; }
+    /// <summary>The category on Voice > Sounds, or none.</summary>
+    public string? Group { get; set; }
+    /// <summary>The folder inside the category, or none.</summary>
+    public string? Folder { get; set; }
+    /// <summary>
+    /// Every sound used to be saved with this color, before sounds had a color you could pick. A sound
+    /// saved with it loads with no color.
+    /// </summary>
+    public const string OldDefaultColor = "#B6A3FF";
     /// <summary>Play a file, or keep quiet for PauseSeconds. The viewer ones depend on whether a viewer's message is being read.</summary>
     public SoundMode Mode { get; set; } = SoundMode.Sound;
     /// <summary>0.1 to 60, for the pause modes.</summary>

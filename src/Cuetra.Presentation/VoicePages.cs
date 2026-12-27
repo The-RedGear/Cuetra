@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Storage;
 using Cuetra.Core.Voice;
 using Cuetra.Core.Voice.Services;
 
@@ -245,7 +246,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         var keep = _voice?.Key;
         VoiceChoices = Choices(withWindows: true);
         Tags = Store.All.Where(v => v.Enabled).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Select(v => new TagChip("[" + v.Name + "]", v.Color, false))
-            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color, true))).ToList();
+            .Concat(Store.Sounds.Where(s => s.Enabled).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s => new TagChip("[" + s.Name + "]", s.Color ?? VoiceSound.OldDefaultColor, true))).ToList();
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));
     }
@@ -1070,15 +1071,23 @@ public sealed class ViewerVoiceDialog : DialogViewModel
 
 // ---- Voice > Sounds
 
-public sealed class SoundRow : ObservableObject
+public sealed class SoundRow : ObservableObject, IGroupedItem
 {
     readonly VoiceSoundsPage _page;
     bool _enabled;
-    internal SoundRow(VoiceSoundsPage page, VoiceSound s) { _page = page; Sound = s; _enabled = s.Enabled; }
+    internal SoundRow(VoiceSoundsPage page, VoiceSound s, IconImage image) { _page = page; Sound = s; _enabled = s.Enabled; Image = image; }
     public VoiceSound Sound { get; }
     public string Name => Sound.Name;
     public string Tag => "[" + Sound.Name + "]";
-    public string Color => Sound.Color;
+    /// <summary>None until the streamer picks one: the tile stays neutral.</summary>
+    public string? Color => Sound.Color;
+    public IconImage Image { get; }
+    public ListLook Look => ListLook.Of(Sound.Group, Sound.Icon, Sound.Color, Sound.Folder);
+    public string Group => Look.Group ?? "";
+    public string Folder => Look.Folder ?? "";
+    public double Indent { get; set; }
+    /// <summary>Double-click: Edit.</summary>
+    public RelayCommand EditCommand => _page.EditSound;
     public string FilesText => Sound.Mode == SoundMode.Pause ? $"A {Sound.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture)} second pause"
         : Sound.Files.Count(f => f.Enabled) switch
         {
@@ -1107,8 +1116,11 @@ public sealed class SoundRow : ObservableObject
 /// Voice > Sounds, Yaploq's Audio Stims: a sound effect by name. [boom] in anything read aloud plays
 /// it right there, and spam rules can play one instead of the bleep tone.
 /// </summary>
-public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
+public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows
 {
+    /// <summary>The categories and folders file, beside voices.json.</summary>
+    public const string GroupsFile = "_sound-groups.json";
+
     SoundRow? _selected;
     CancellationTokenSource? _preview;
 
@@ -1117,10 +1129,28 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
         Add = new RelayCommand(() => Edit(null));
         EditSound = new RelayCommand(p => { if ((p as SoundRow ?? Selected) is { } r) Edit(r.Sound); }, p => (p as SoundRow ?? Selected) is not null);
         RemoveSound = new RelayCommand(() => { if (Selected is { } r) Delete(r); }, () => Selected is not null);
-        Play = new AsyncCommand(p => (p as SoundRow ?? Selected) is { } r ? PlayAsync(r.Sound) : Task.CompletedTask, ex => ui.Post(() => Note.Error(ex.Message)), p => (p as SoundRow ?? Selected) is not null);
+        // Test sound can be pressed again at once: each press starts the sound over.
+        Play = new AsyncCommand(p => (p as SoundRow ?? Selected) is { } r ? PlayAsync(r.Sound) : Task.CompletedTask, ex => ui.Post(() => Note.Error(ex.Message)), p => (p as SoundRow ?? Selected) is not null)
+            { Restartable = true };
+        List = new GroupedList<SoundRow>(new ListGroups(Path.Combine(host.Paths.Voice, GroupsFile), host.Activity), "sound", "sounds", host, ui,
+            (row, group, folder) => { var s = row.Sound.Copy(); (s.Group, s.Folder) = (group, folder); Store.SaveSound(s); },
+            m => { if (m is null) Note.Clear(); else Note.Error(m); }, Refresh)
+        {
+            AddHere = (group, folder) => new[] { MenuEntry.Do("Add a sound here", () => Edit(null, group, folder), Glyphs.Add) },
+            Reorder = (row, other, after) => Store.MoveSound(row.Sound.Id, other.Sound.Id, after),
+        };
         Store.Changed += () => ui.Post(Refresh);
         Refresh();
     }
+
+    /// <summary>The list as shown: category bars, folders and sounds, like Recipes.</summary>
+    public GroupedList<SoundRow> List { get; }
+    public bool CanDrag(object row) => List.CanDrag(row);
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => List.DropAt(dragged, target, wanted);
+    public void Drop(object dragged, object target, DropPlace place) => List.Drop(dragged, target, place);
+
+    /// <summary>What the list has picked. Category and folder lines pick nothing.</summary>
+    public object? SelectedRow { get => _selected; set => Selected = value as SoundRow; }
 
     public override string Title => "Sounds";
     public override string? Subtitle => "Put a sound's tag in any message, like Nice shot [boom], and it plays right there.";
@@ -1130,7 +1160,7 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     public SoundRow? Selected
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) { EditSound.NotifyCanExecuteChanged(); RemoveSound.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
+        set { if (Set(ref _selected, value)) { Raise(nameof(SelectedRow)); EditSound.NotifyCanExecuteChanged(); RemoveSound.NotifyCanExecuteChanged(); Play.NotifyCanExecuteChanged(); } }
     }
 
     public RelayCommand Add { get; }
@@ -1138,15 +1168,25 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand RemoveSound { get; }
     public AsyncCommand Play { get; }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a sound", () => Add.Execute(null), Glyphs.Add) };
+    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Add a sound", () => Add.Execute(null), Glyphs.Add), MenuEntry.Separator }
+        .Concat(List.ListEntries()).ToList();
 
-    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SoundRow r ? null : new[]
+    public IReadOnlyList<MenuEntry>? MenuFor(object row)
     {
-        MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
-        MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
-        MenuEntry.Separator,
-        MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
-    };
+        if (row is not SoundRow r) return null;
+        var lines = new List<MenuEntry>
+        {
+            MenuEntry.Do("Edit...", () => Edit(r.Sound), Glyphs.Edit),
+            MenuEntry.Do("Test sound", () => Play.Execute(r), Glyphs.Play),
+            MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
+            MenuEntry.Separator,
+            MenuEntry.Do("Delete...", () => Delete(r), Glyphs.Delete),
+        };
+        lines.AddRange(List.ItemEntries(r));
+        lines.AddRange(ListLooks.Entries(r.Name, r.Look, Rows.Select(i => i.Look.Group), Glyphs.Sound, _host, _ui,
+            look => { var s = r.Sound.Copy(); (s.Icon, s.Color) = (look.Icon, look.Color); Store.SaveSound(s); }, m => Note.Error(m), groupMenus: false).Skip(1));
+        return lines;
+    }
 
     internal void SetEnabled(SoundRow row, bool on)
     {
@@ -1155,9 +1195,9 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
         Try(() => Store.SaveSound(s));
     }
 
-    public void Edit(VoiceSound? s)
+    public void Edit(VoiceSound? s, string? group = null, string? folder = null)
     {
-        var dialog = new SoundEditorDialog(_host, s, _ui);
+        var dialog = new SoundEditorDialog(_host, s ?? new VoiceSound { Group = group, Folder = folder }, _ui, isNew: s is null);
         _ui.ShowDialog(dialog);
         if (dialog.Saved is { } saved) Note.Ok($"Saved. [{saved.Name}] in any message plays it.");
     }
@@ -1181,7 +1221,9 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus
     {
         var keep = _selected?.Sound.Id;
         Rows.Clear();
-        foreach (var s in Store.Sounds.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)) Rows.Add(new SoundRow(this, s));
+        // In their saved order: drag a sound to move it.
+        foreach (var s in Store.Sounds) Rows.Add(new SoundRow(this, s, ListLooks.Image(s.Icon, Glyphs.Sound, _host)));
+        List.Build(Rows.ToList());
         Selected = Rows.FirstOrDefault(r => r.Sound.Id == keep);
         Raise(nameof(HasNone));
     }
@@ -1247,11 +1289,13 @@ public sealed class SoundEditorDialog : DialogViewModel
     public static IReadOnlyList<string> ModeChoices { get; } = new[] { "Play a file", "Pause", "Play for viewers, pause for the rest", "Pause for viewers, play for the rest" };
     public const string SameAsSpeech = "Where speech plays";
 
-    public SoundEditorDialog(ShowHost host, VoiceSound? sound, IShellServices ui)
+    CancellationTokenSource? _preview;
+
+    public SoundEditorDialog(ShowHost host, VoiceSound? sound, IShellServices ui, bool? isNew = null)
     {
         _host = host;
         _ui = ui;
-        _isNew = sound is null;
+        _isNew = isNew ?? sound is null;
         _original = sound?.Copy() ?? new VoiceSound();
         _name = _original.Name;
         _volume = _original.Volume;
@@ -1278,7 +1322,8 @@ public sealed class SoundEditorDialog : DialogViewModel
         AddFile = new RelayCommand(DoAddFile);
         AddFolder = new RelayCommand(DoAddFolder);
         RemoveFile = new RelayCommand(p => { if ((p as SoundFileRow ?? SelectedFile) is { } f) { Files.Remove(f); Raise(nameof(HasFiles)); Raise(nameof(HasFolders)); } });
-        Preview = new AsyncCommand(_ => _host.Speech.PreviewSoundAsync(Build()), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0 && PlaysFiles);
+        // Test can be pressed again at once: each press starts the sound over.
+        Preview = new AsyncCommand(_ => PreviewAsync(), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0 && PlaysFiles) { Restartable = true };
         Files.CollectionChanged += (_, _) => Preview.NotifyCanExecuteChanged();
     }
 
@@ -1361,6 +1406,13 @@ public sealed class SoundEditorDialog : DialogViewModel
         Raise(nameof(HasFiles));
     }
 
+    Task PreviewAsync()
+    {
+        _preview?.Cancel();
+        _preview = new CancellationTokenSource();
+        return _host.Speech.PreviewSoundAsync(Build(), _preview.Token);
+    }
+
     VoiceSound Build()
     {
         var s = _original.Copy();
@@ -1388,3 +1440,39 @@ public sealed class SoundEditorDialog : DialogViewModel
     }
 }
 
+
+/// <summary>
+/// "Make it a sound" on a Play sound step that plays a file or a folder: asks for a name, saves a
+/// sound on Voice > Sounds that plays the same thing, and points the step at it. A step stays a plain
+/// file or folder step unless the streamer picks this.
+/// </summary>
+public static class SoundFromStep
+{
+    public const string MenuText = "Make it a sound...";
+
+    /// <summary>Saves the new sound and changes <paramref name="step"/> to play it. Returns its name, or null when cancelled.</summary>
+    public static string? Make(ShowHost host, IShellServices ui, Core.Recipes.Step step)
+    {
+        if (!Core.Recipes.Steps.PlaySound.CanBecomeSound(step)) return null;
+        var start = Unique(host, Core.Recipes.Steps.PlaySound.SuggestedName(step));
+        var ask = new PromptDialog("Make it a sound", "Name. Chat and recipes type it in brackets, like [boom].", start, "Make sound",
+            t => host.Voices.Problem(Core.Recipes.Steps.PlaySound.ToSound(step, t.Trim())));
+        ui.ShowDialog(ask);
+        if (!ask.Accepted) return null;
+        var saved = host.Voices.SaveSound(Core.Recipes.Steps.PlaySound.ToSound(step, ask.Text.Trim()));
+        Core.Recipes.Steps.PlaySound.UseSound(step, saved.Name);
+        host.Activity.Info("voice", $"Made the sound {saved.Name} from a Play sound step. It is on Voice > Sounds, and the step plays it now.");
+        return saved.Name;
+    }
+
+    /// <summary>The name, or the name with 2, 3 and so on after it when a sound or voice has it already.</summary>
+    static string Unique(ShowHost host, string name)
+    {
+        if (name.Length == 0) name = "sound";
+        bool Taken(string n) => host.Voices.Sounds.Any(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))
+            || host.Voices.All.Any(v => string.Equals(v.Name, n, StringComparison.OrdinalIgnoreCase));
+        if (!Taken(name)) return name;
+        for (var i = 2; ; i++)
+            if (!Taken($"{name} {i}")) return $"{name} {i}";
+    }
+}
