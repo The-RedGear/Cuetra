@@ -7715,7 +7715,7 @@
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Grid Width="200" Margin="0,0,8,0" Visibility="{Binding HasVoiceTags, Converter={StaticResource BoolToVisible}}">
                                 <ComboBox ItemsSource="{Binding VoiceTags}" SelectedItem="{Binding PickedTag}" MinHeight="32" Style="{StaticResource SearchCombo}"
-                                          views:ComboSearch.Show="{Binding ManyVoiceTags}" AutomationProperties.Name="Voices" ToolTip="Pick one to add its tag where the message ends"
+                                          views:ComboSearch.Show="{Binding ManyVoiceTags}" views:ComboSearch.ClearPick="True" AutomationProperties.Name="Voices" ToolTip="Pick one to add its tag where the message ends"
                                           ItemContainerStyle="{StaticResource TagPickItem}" ItemTemplate="{StaticResource TagPickTemplate}" />
                                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                                     <TextBlock Text="&#xE720;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -7724,7 +7724,7 @@
                             </Grid>
                             <Grid Width="200" Margin="0,0,8,0" Visibility="{Binding HasSoundTags, Converter={StaticResource BoolToVisible}}">
                                 <ComboBox ItemsSource="{Binding SoundTags}" SelectedItem="{Binding PickedTag}" MinHeight="32" Style="{StaticResource SearchCombo}"
-                                          views:ComboSearch.Show="{Binding ManySoundTags}" AutomationProperties.Name="Sounds" ToolTip="Pick one to add its tag where the message ends"
+                                          views:ComboSearch.Show="{Binding ManySoundTags}" views:ComboSearch.ClearPick="True" AutomationProperties.Name="Sounds" ToolTip="Pick one to add its tag where the message ends"
                                           ItemContainerStyle="{StaticResource TagPickItem}" ItemTemplate="{StaticResource TagPickTemplate}" />
                                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                                     <TextBlock Text="&#xE767;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
