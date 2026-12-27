@@ -1,0 +1,544 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Updates;
+using Cuetra.Presentation;
+using static Cuetra.Core.Tests.PresentationTests;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>
+/// The version in the title bar, and in-app updates: checked against a local fake of the GitHub
+/// Releases API over a real socket, and installed by the real ApplyUpdate.ps1 on throwaway folders.
+/// </summary>
+public class UpdateTests
+{
+    // ---------- the version ----------
+
+    [Fact]
+    public void Window_title_shows_the_version_beside_the_name()
+    {
+        Assert.Equal("Cuetra (v1.10.0)", AppVersion.WindowTitle("1.10.0"));
+        Assert.Equal(AppVersion.WindowTitle(AppVersion.Current), AppVersion.WindowTitle(AppSession.Version));
+    }
+
+    [Fact]
+    public void Shown_version_is_the_one_the_release_script_sets()
+    {
+        var props = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Build.props"));
+        var set = System.Text.RegularExpressions.Regex.Match(props, "<Version>([^<]+)</Version>").Groups[1].Value;
+        Assert.Equal(set, AppVersion.Current);
+        Assert.Matches(@"^\d+\.\d+\.\d+$", AppVersion.Current);
+    }
+
+    [Fact]
+    public async Task Shell_window_title_carries_the_version()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            Assert.Equal($"Cuetra (v{AppVersion.Current})", shell.WindowTitle);
+            Assert.Equal($"Cuetra v{AppVersion.Current}", shell.Settings.Updates.VersionText);
+            Assert.False(shell.Updates.ShowBadge);
+        }
+    }
+
+    [Fact]
+    public void Release_versions_compare_by_number_and_previews_do_not_parse()
+    {
+        Assert.True(ReleaseVersion.TryParse("v1.10.0", out var ten));
+        Assert.True(ReleaseVersion.TryParse("1.9.3", out var nine));
+        Assert.True(ten > nine);
+        Assert.False(ReleaseVersion.TryParse("v1.2.0-beta.1", out _));
+        Assert.False(ReleaseVersion.TryParse("latest", out _));
+    }
+
+    // ---------- checking GitHub ----------
+
+    [Fact]
+    public async Task Check_finds_the_newest_published_release_and_its_verified_file()
+    {
+        using var gh = new FakeGitHub();
+        var zip = MakePackage("1.2.0");
+        gh.Releases.Add(gh.Release("v1.1.0", zip));
+        gh.Releases.Add(gh.Release("v1.2.0", zip, notes: "New: Profile page."));
+        gh.Releases.Add(gh.Release("v9.0.0", zip, draft: true));
+        gh.Releases.Add(gh.Release("v8.0.0", zip, prerelease: true));
+        gh.Releases.Add(gh.Release("nightly", zip));
+
+        var result = await gh.Client().CheckAsync("1.0.0");
+
+        Assert.True(result.Available);
+        Assert.True(result.CanInstall);
+        Assert.Equal("1.2.0", result.Version);
+        Assert.Equal("New: Profile page.", result.Notes);
+        Assert.Equal(zip.Length, result.Asset!.Size);
+        Assert.Equal("Cuetra v1.2.0 is ready to install.", result.Message);
+        Assert.Contains(gh.Requests, r => r.StartsWith("GET /repos/The-RedGear/Cuetra/releases", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Check_says_up_to_date_and_handles_no_releases()
+    {
+        using var gh = new FakeGitHub();
+        Assert.Equal("No Cuetra release is on GitHub yet.", (await gh.Client().CheckAsync("1.0.0")).Message);
+        gh.Releases.Add(gh.Release("v1.0.0", MakePackage("1.0.0")));
+        var same = await gh.Client().CheckAsync("1.0.0");
+        Assert.False(same.Available);
+        Assert.Equal("Cuetra is up to date (v1.0.0).", same.Message);
+    }
+
+    [Fact]
+    public async Task A_release_without_a_checkable_file_is_shown_but_not_installable()
+    {
+        using var gh = new FakeGitHub();
+        var zip = MakePackage("1.2.0");
+        var release = gh.Release("v1.2.0", zip);
+        release["assets"]![0]!.AsObject().Remove("digest");
+        gh.Releases.Add(release);
+        var noDigest = await gh.Client().CheckAsync("1.0.0");
+        Assert.True(noDigest.Available);
+        Assert.False(noDigest.CanInstall);
+        Assert.Contains("cannot install it here", noDigest.Message);
+
+        // A file that lives somewhere other than the Cuetra releases is never trusted.
+        gh.Releases.Clear();
+        var elsewhere = gh.Release("v1.2.0", zip);
+        elsewhere["assets"]![0]!["browser_download_url"] = "https://example.com/Cuetra-Windows-x64.zip";
+        gh.Releases.Add(elsewhere);
+        Assert.False((await gh.Client().CheckAsync("1.0.0")).CanInstall);
+    }
+
+    [Fact]
+    public async Task Check_problems_are_readable()
+    {
+        using var gh = new FakeGitHub { Status = HttpStatusCode.NotFound };
+        var missing = await Assert.ThrowsAsync<UpdateException>(() => gh.Client().CheckAsync("1.0.0"));
+        Assert.Contains("could not find its releases on GitHub", missing.Message);
+        gh.Status = HttpStatusCode.Forbidden;
+        Assert.Contains("limiting update checks", (await Assert.ThrowsAsync<UpdateException>(() => gh.Client().CheckAsync("1.0.0"))).Message);
+        gh.Status = HttpStatusCode.OK;
+        gh.RawBody = "<html>not json</html>";
+        Assert.Contains("could not read", (await Assert.ThrowsAsync<UpdateException>(() => gh.Client().CheckAsync("1.0.0"))).Message);
+
+        var nobody = new UpdateClient(new HttpClient(), new UpdateSource($"http://127.0.0.1:{FreePort()}/releases", "http://127.0.0.1/", "x"));
+        Assert.Contains("could not reach GitHub", (await Assert.ThrowsAsync<UpdateException>(() => nobody.CheckAsync("1.0.0"))).Message);
+    }
+
+    // ---------- downloading ----------
+
+    [Fact]
+    public async Task Download_follows_the_storage_redirect_and_checks_the_hash()
+    {
+        using var gh = new FakeGitHub();
+        using var dir = new TempFolder();
+        var zip = MakePackage("1.2.0");
+        gh.Releases.Add(gh.Release("v1.2.0", zip));
+        var result = await gh.Client().CheckAsync("1.0.0");
+        var target = Path.Combine(dir.Path, "package.zip");
+        var seen = new List<int>();
+
+        await gh.Client().DownloadAsync(result.Asset!, target, new Sync(seen.Add));
+
+        Assert.Equal(zip, File.ReadAllBytes(target));
+        Assert.Equal(100, seen.Last());
+        Assert.Contains(gh.Requests, r => r.Contains("/storage/", StringComparison.Ordinal));
+
+        // A file that does not match the hash GitHub lists is thrown away.
+        gh.Files["Cuetra-Windows-x64.zip"] = zip.Select(b => (byte)(b ^ 1)).ToArray();
+        var bad = await Assert.ThrowsAsync<UpdateException>(() => gh.Client().DownloadAsync(result.Asset!, target));
+        Assert.Contains("does not match", bad.Message);
+        Assert.False(File.Exists(target));
+    }
+
+    // ---------- the update file ----------
+
+    [Fact]
+    public void Package_never_writes_into_UserData_or_outside_its_folder()
+    {
+        using var dir = new TempFolder();
+        foreach (var bad in new[] { "UserData/Recipes/ungrouped.json", "../evil.dll", "sub/../../evil.dll", "C:/Windows/evil.dll", "con.txt" })
+        {
+            var zip = Path.Combine(dir.Path, Guid.NewGuid().ToString("N") + ".zip");
+            File.WriteAllBytes(zip, MakePackage("1.2.0", extra: (bad, "x")));
+            var ex = Assert.Throws<UpdateException>(() => UpdatePackage.Unpack(zip, Path.Combine(dir.Path, Guid.NewGuid().ToString("N")), "1.2.0"));
+            Assert.Contains("did not use it", ex.Message);
+        }
+    }
+
+    [Fact]
+    public void Package_must_match_its_release()
+    {
+        using var dir = new TempFolder();
+        var zip = Path.Combine(dir.Path, "p.zip");
+        File.WriteAllBytes(zip, MakePackage("1.1.0"));
+        Assert.Contains("does not match release v1.2.0", Assert.Throws<UpdateException>(() => UpdatePackage.Unpack(zip, Path.Combine(dir.Path, "s1"), "1.2.0")).Message);
+
+        File.WriteAllBytes(zip, MakePackage("1.2.0"));
+        var files = UpdatePackage.Unpack(zip, Path.Combine(dir.Path, "s2"), "1.2.0");
+        Assert.Contains(files, f => f.Path == "Cuetra.exe");
+        Assert.Contains(files, f => f.Path == "lib/new.dll" && f.Sha256 == UpdatePackage.Sha256Of(Path.Combine(dir.Path, "s2", "lib", "new.dll")));
+    }
+
+    [Fact]
+    public void A_copy_built_from_source_does_not_update_itself()
+    {
+        using var dir = new TempFolder();
+        Assert.Contains("built from its source code", UpdateInstaller.WhyCannotInstall(dir.Path));
+        File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.ManifestName), UpdatePackage.ManifestJson("1.0.0"));
+        File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.HelperName), "#");
+        Assert.Null(UpdateInstaller.WhyCannotInstall(dir.Path));
+    }
+
+    // ---------- the whole flow ----------
+
+    [Fact]
+    public async Task Service_checks_downloads_backs_up_the_show_and_hands_over_to_the_helper()
+    {
+        using var gh = new FakeGitHub();
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = InstallFolder(dir.Path, "1.0.0");
+        File.WriteAllText(Path.Combine(data.Paths.Recipes, "ungrouped.json"), "[]");
+        gh.Releases.Add(gh.Release("v1.2.0", MakePackage("1.2.0"), notes: "Faster chat."));
+        var activity = new ActivityLog();
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), install, activity, data.Paths, "1.0.0");
+
+        await service.CheckAsync(quiet: true);
+        Assert.Equal(UpdateState.Available, service.State);
+        await service.DownloadAsync();
+        Assert.Equal(UpdateState.Ready, service.State);
+        Assert.False(service.LaunchHelper(1, []));   // nothing happens until Restart now
+        Assert.True(service.RequestRestart());
+
+        ProcessStartInfo? started = null;
+        Assert.True(service.LaunchHelper(4242, ["--userdata", data.Paths.Root], s => { started = s; return true; }));
+
+        Assert.Equal("powershell.exe", started!.FileName);
+        var planPath = started.ArgumentList[started.ArgumentList.IndexOf("-Plan") + 1];
+        var plan = JsonSerializer.Deserialize<UpdatePlan>(File.ReadAllText(planPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal(4242, plan.ProcessId);
+        Assert.Equal(["--userdata", data.Paths.Root], plan.Arguments);
+        Assert.Equal("1.2.0", plan.Version);
+        Assert.Equal(Path.GetFullPath(install), plan.Install);
+        Assert.Contains(plan.Files, f => f.Path == "lib/new.dll");
+        Assert.DoesNotContain(plan.Files, f => f.Path.StartsWith("UserData", StringComparison.OrdinalIgnoreCase));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(planPath)!, UpdatePackage.HelperName)));
+        var backup = Assert.Single(Directory.GetFiles(Path.Combine(data.Paths.Backups, "Auto"), "*before-update-to-1-2-0*.zip"));
+        using (var z = ZipFile.OpenRead(backup)) Assert.Contains(z.Entries, e => e.FullName == "Recipes/ungrouped.json");
+        Assert.Contains(activity.Snapshot(), e => e.Category == "Updates" && e.Message.Contains("Backed up your show"));
+    }
+
+    [Fact]
+    public async Task Service_failures_are_Activity_entries()
+    {
+        using var gh = new FakeGitHub();
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = InstallFolder(dir.Path, "1.0.0");
+        var zip = MakePackage("1.2.0");
+        gh.Releases.Add(gh.Release("v1.2.0", zip));
+        var activity = new ActivityLog();
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), install, activity, data.Paths, "1.0.0");
+
+        await service.CheckAsync();
+        gh.Files["Cuetra-Windows-x64.zip"] = new byte[zip.Length];
+        await service.DownloadAsync();
+        Assert.Equal(UpdateState.Failed, service.State);
+        Assert.Contains(activity.Snapshot(), e => e.Level == ActivityLevel.Error && e.Category == "Updates" && e.Message.Contains("does not match"));
+
+        gh.Status = HttpStatusCode.InternalServerError;
+        await service.CheckAsync();
+        Assert.Contains(activity.Snapshot(), e => e.Level == ActivityLevel.Warning && e.Message.Contains("500"));
+    }
+
+    [Fact]
+    public async Task Outcome_of_the_last_update_is_reported_once()
+    {
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var activity = new ActivityLog();
+        var service = new UpdateService(new UpdateClient(new HttpClient(), UpdateSource.GitHub), Path.Combine(dir.Path, "work"), dir.Path, activity, data.Paths, "1.0.0");
+        Directory.CreateDirectory(Path.Combine(dir.Path, "work"));
+        File.WriteAllText(service.OutcomePath, """{"state":"rolled-back","message":"The new Cuetra closed while starting.","version":"1.2.0","previousVersion":"1.0.0"}""");
+
+        Assert.Equal("rolled-back", service.ReportOutcome()!.State);
+        Assert.Null(service.ReportOutcome());
+        var entry = Assert.Single(activity.Snapshot(), e => e.Category == "Updates");
+        Assert.Equal(ActivityLevel.Error, entry.Level);
+        Assert.Contains("went back to v1.0.0", entry.Message);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Update_window_goes_from_Update_to_Restart_now_and_closes_Cuetra()
+    {
+        using var gh = new FakeGitHub();
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = InstallFolder(dir.Path, "1.0.0");
+        gh.Releases.Add(gh.Release("v1.2.0", MakePackage("1.2.0"), notes: "What changed."));
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), install, new ActivityLog(), data.Paths, "1.0.0");
+        var ui = new FakeShell();
+        var check = true;
+        var updates = new UpdatesViewModel(service, ui, () => check, on => check = on);
+        var restarts = 0;
+        updates.RestartRequested += () => restarts++;
+
+        await updates.StartAsync(startedByUpdate: false);
+        Assert.True(updates.ShowBadge);
+        Assert.Equal("Update to v1.2.0", updates.BadgeText);
+
+        UpdateDialog? seen = null;
+        ui.Answers.Enqueue(d =>
+        {
+            seen = (UpdateDialog)d;
+            Assert.Equal("Update", seen.OkText);
+            Assert.Equal("What changed.", seen.Notes);
+            seen.Ok.Execute(null);                       // starts the download, the window stays open
+            Until(() => service.State == UpdateState.Ready).GetAwaiter().GetResult();
+            Assert.Equal("Restart now", seen.OkText);
+            seen.Ok.Execute(null);
+        });
+        updates.Open.Execute(null);
+
+        Assert.True(seen!.Accepted);
+        Assert.Equal(1, restarts);
+        Assert.True(service.RestartPending);
+        Assert.Equal("Restart to update", updates.BadgeText);
+
+        updates.CheckOnStart = false;
+        Assert.False(check);
+    }
+
+    // ---------- the real helper ----------
+
+    [Fact]
+    public async Task Helper_installs_the_update_and_leaves_UserData_alone()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine: true);
+
+        var outcome = await RunHelper(plan, job);
+
+        Assert.Equal("success", outcome.State);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
+        Assert.Equal("added", File.ReadAllText(Path.Combine(plan.Install, "lib", "added.dll")));
+        Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Rollback, "lib", "core.dll")));
+    }
+
+    [Fact]
+    public async Task Helper_puts_the_old_version_back_when_the_new_one_does_not_start()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine: false);
+
+        var outcome = await RunHelper(plan, job);
+
+        Assert.Equal("rolled-back", outcome.State);
+        Assert.Contains("closed while starting", outcome.Message);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
+        Assert.False(File.Exists(Path.Combine(plan.Install, "lib", "added.dll")));
+        Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
+    }
+
+    /// <summary>
+    /// A throwaway install whose Cuetra.exe is a copy of cmd.exe, so the helper really starts a
+    /// program: the "new Cuetra" writes its version to the health file, or exits without it.
+    /// </summary>
+    static (UpdatePlan Plan, string Job) HelperSetup(string root, bool startsFine)
+    {
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var install = Path.Combine(root, "Cuetra");
+        Directory.CreateDirectory(Path.Combine(install, "lib"));
+        Directory.CreateDirectory(Path.Combine(install, "UserData", "Recipes"));
+        File.Copy(cmd, Path.Combine(install, "Cuetra.exe"));
+        File.WriteAllText(Path.Combine(install, "lib", "core.dll"), "old");
+        File.WriteAllText(Path.Combine(install, "UserData", "Recipes", "ungrouped.json"), "my show");
+        File.Copy(HelperScript(), Path.Combine(install, UpdatePackage.HelperName));
+
+        var job = Path.Combine(root, "work", "job");
+        var stage = Path.Combine(job, "stage");
+        Directory.CreateDirectory(Path.Combine(stage, "lib"));
+        File.Copy(cmd, Path.Combine(stage, "Cuetra.exe"));
+        File.WriteAllText(Path.Combine(stage, "lib", "core.dll"), "new");
+        File.WriteAllText(Path.Combine(stage, "lib", "added.dll"), "added");
+        var files = new[] { "Cuetra.exe", "lib/core.dll", "lib/added.dll" }
+            .Select(f => new StagedFile(f, UpdatePackage.Sha256Of(Path.Combine(stage, f.Replace('/', '\\'))))).ToList();
+        var plan = new UpdatePlan
+        {
+            Install = install,
+            Stage = stage,
+            Rollback = Path.Combine(job, "rollback"),
+            Version = "1.2.0",
+            PreviousVersion = "1.0.0",
+            Files = files,
+            ProcessId = 0,
+            Arguments = startsFine ? ["/d", "/c", "echo 1.2.0>%CUETRA_UPDATE_HEALTH%"] : ["/d", "/c", "exit 3"],
+            StartSeconds = 20,
+            Outcome = Path.Combine(root, "work", "outcome.json"),
+            Health = Path.Combine(job, "started.txt"),
+        };
+        return (plan, job);
+    }
+
+    static async Task<UpdateOutcome> RunHelper(UpdatePlan plan, string job)
+    {
+        var start = UpdateInstaller.Prepare(plan, job);
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        using var helper = Process.Start(start)!;
+        var output = helper.StandardOutput.ReadToEndAsync();
+        var errors = helper.StandardError.ReadToEndAsync();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await helper.WaitForExitAsync(cts.Token);
+        var log = Path.Combine(job, "update-error.log");
+        var outcome = UpdateInstaller.ReadOutcome(plan.Outcome);
+        Assert.True(outcome is not null, $"No outcome. Output: {await output} {await errors} {(File.Exists(log) ? File.ReadAllText(log) : "")}");
+        return outcome!;
+    }
+
+    // ---------- helpers ----------
+
+    static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cuetra.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("Cuetra.sln not found above the test folder.");
+    }
+
+    static string HelperScript() => Path.Combine(RepoRoot(), "src", "Cuetra.Desktop", UpdatePackage.HelperName);
+
+    /// <summary>A folder that looks like Cuetra installed from a release.</summary>
+    static string InstallFolder(string root, string version)
+    {
+        var install = Path.Combine(root, "install");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, UpdatePackage.ManifestName), UpdatePackage.ManifestJson(version));
+        File.Copy(HelperScript(), Path.Combine(install, UpdatePackage.HelperName));
+        File.WriteAllText(Path.Combine(install, "Cuetra.exe"), "old exe");
+        return install;
+    }
+
+    /// <summary>An update file as tools\release.ps1 makes it.</summary>
+    static byte[] MakePackage(string version, (string Name, string Text)? extra = null)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, string text) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(text); }
+            Add("Cuetra.exe", "exe " + version);
+            Add("lib/new.dll", "dll " + version);
+            Add(UpdatePackage.HelperName, "# helper");
+            Add(UpdatePackage.ManifestName, UpdatePackage.ManifestJson(version));
+            if (extra is { } e) Add(e.Name, e.Text);
+        }
+        return ms.ToArray();
+    }
+
+    static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    sealed class Sync(Action<int> report) : IProgress<int> { public void Report(int value) => report(value); }
+
+    sealed class TempFolder : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cuetra-update-tests", Guid.NewGuid().ToString("N"));
+        public TempFolder() => Directory.CreateDirectory(Path);
+        public void Dispose() { try { Directory.Delete(Path, recursive: true); } catch { } }
+    }
+
+    /// <summary>
+    /// The parts of the GitHub Releases API Cuetra uses: the release list, and a release file that
+    /// redirects to storage like github.com does.
+    /// </summary>
+    sealed class FakeGitHub : IDisposable
+    {
+        readonly HttpListener _listener = new();
+        public string Base { get; }
+        public List<JsonObject> Releases { get; } = new();
+        public Dictionary<string, byte[]> Files { get; } = new();
+        public List<string> Requests { get; } = new();
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+        public string? RawBody { get; set; }
+
+        public FakeGitHub()
+        {
+            Base = $"http://127.0.0.1:{FreePort()}/";
+            _listener.Prefixes.Add(Base);
+            _listener.Start();
+            _ = Task.Run(LoopAsync);
+        }
+
+        public UpdateClient Client() => new(new HttpClient(), new UpdateSource(
+            Base + "repos/The-RedGear/Cuetra/releases?per_page=30", Base + "The-RedGear/Cuetra/releases/download/", Base + "The-RedGear/Cuetra/releases"));
+
+        public JsonObject Release(string tag, byte[] zip, string notes = "", bool draft = false, bool prerelease = false)
+        {
+            Files[UpdateSource.Asset] = zip;
+            return new JsonObject
+            {
+                ["tag_name"] = tag,
+                ["draft"] = draft,
+                ["prerelease"] = prerelease,
+                ["body"] = notes,
+                ["published_at"] = "2026-12-27T12:00:00Z",
+                ["assets"] = new JsonArray(new JsonObject
+                {
+                    ["name"] = UpdateSource.Asset,
+                    ["size"] = zip.Length,
+                    ["digest"] = "sha256:" + Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant(),
+                    ["browser_download_url"] = $"{Base}The-RedGear/Cuetra/releases/download/{tag}/{UpdateSource.Asset}",
+                }),
+            };
+        }
+
+        async Task LoopAsync()
+        {
+            while (_listener.IsListening)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await _listener.GetContextAsync(); } catch { return; }
+                var path = ctx.Request.Url!.AbsolutePath;
+                lock (Requests) Requests.Add($"{ctx.Request.HttpMethod} {ctx.Request.Url.PathAndQuery}");
+                byte[] body;
+                if (path.StartsWith("/repos/", StringComparison.Ordinal))
+                {
+                    ctx.Response.StatusCode = (int)Status;
+                    body = Encoding.UTF8.GetBytes(RawBody ?? new JsonArray(Releases.Select(r => (JsonNode)r.DeepClone()).ToArray()).ToJsonString());
+                    ctx.Response.ContentType = "application/json";
+                }
+                else if (path.Contains("/releases/download/", StringComparison.Ordinal))
+                {
+                    ctx.Response.StatusCode = 302;
+                    ctx.Response.RedirectLocation = Base + "storage/" + System.IO.Path.GetFileName(path);
+                    body = [];
+                }
+                else if (path.StartsWith("/storage/", StringComparison.Ordinal) && Files.TryGetValue(System.IO.Path.GetFileName(path), out var file))
+                {
+                    body = file;
+                    ctx.Response.ContentType = "application/octet-stream";
+                }
+                else { ctx.Response.StatusCode = 404; body = []; }
+                try { await ctx.Response.OutputStream.WriteAsync(body); ctx.Response.Close(); } catch { }
+            }
+        }
+
+        public void Dispose() { try { _listener.Stop(); _listener.Close(); } catch { } }
+    }
+}

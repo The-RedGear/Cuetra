@@ -16,6 +16,7 @@ public partial class App : Application
 {
     AppSession? _session;
     WpfShellServices? _services;
+    string[] _args = [];
 
     public static bool IsDark { get; private set; } = true;
 
@@ -68,7 +69,15 @@ public partial class App : Application
             Shutdown(0);
             return;
         }
-        _session = new AppSession(host);
+        _args = e.Args;
+        _session = new AppSession(host)
+        {
+            // In-app updates from GitHub Releases. Downloads go to LocalAppData, never into UserData.
+            Updates = new Cuetra.Core.Updates.UpdateService(
+                new Cuetra.Core.Updates.UpdateClient(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) }, Cuetra.Core.Updates.UpdateSource.GitHub),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "Updates"),
+                AppContext.BaseDirectory, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
+        };
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
         shell.ThemeChanged += SetTheme;
@@ -135,6 +144,9 @@ public partial class App : Application
         // Settings > Windows: Chat and Event Feed open with Cuetra when asked (never in the audits above).
         shell.OpenStartupWindows();
         await _session.StartAsync();
+        // Started by the update helper: tell it this version runs, so it keeps the update.
+        var updated = Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current);
+        await shell.Updates.StartAsync(updated);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -144,6 +156,9 @@ public partial class App : Application
             // Run off the UI thread so nothing can deadlock waiting for the dispatcher we are blocking.
             var session = _session;
             Task.Run(async () => await session.DisposeAsync()).Wait(TimeSpan.FromSeconds(5));
+            // Restart now was pressed: everything is saved, so hand over to the update helper, which
+            // waits for this process to end, installs the update and opens Cuetra again.
+            session.Updates?.LaunchHelper(Environment.ProcessId, _args);
         }
         base.OnExit(e);
     }
@@ -279,8 +294,11 @@ sealed class DialogWindow : Window
         footer.SetResourceReference(Border.BackgroundProperty, "ChromeBrush");
         var footerRow = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = new Button { Content = "Cancel", Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
-        var ok = new Button { Content = dialog.OkText, Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        var cancel = new Button { Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.CancelText)));
+        // Bound, so a dialog can change its main button as it goes (Update, then Restart now).
+        var ok = new Button { Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        ok.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.OkText)));
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);

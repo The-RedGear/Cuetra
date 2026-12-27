@@ -46,6 +46,9 @@ public sealed class Preferences
     /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
     public List<string> HiddenNav { get; set; } = new();
 
+    /// <summary>Settings > Updates: look for a new version on GitHub each time Cuetra starts.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     public static Preferences Load(string path)
     {
         try { return AtomicFile.ReadJson<Preferences>(path) ?? new(); }

@@ -21,6 +21,10 @@
     <Resource Include="Assets\Fonts\*.ttf" />
     <None Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The update helper: Cuetra starts it as it closes to install a downloaded update (docs/updates.md). -->
+  <ItemGroup>
+    <None Include="ApplyUpdate.ps1" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

@@ -4870,6 +4870,28 @@
         </DockPanel>
     </DataTemplate>
 
+    <!-- Update Cuetra: the versions, what is new (the release notes, as plain text), progress, one button. -->
+    <DataTemplate DataType="{x:Type vm:UpdateDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
+            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,12,0,0"
+                         Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}" />
+            <StackPanel Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}" Padding="8,2" />
+                    <TextBlock Text="What's new" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,8,0,0">
+                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                        <TextBox Text="{Binding Notes, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                                 Foreground="{DynamicResource TextBrush}" FontSize="13" Padding="12,10" />
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ConfirmDialog}">
         <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
     </DataTemplate>
@@ -10847,6 +10869,35 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <TextBlock Text="Updates" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding Updates.BadgeText}" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                                    Visibility="{Binding Updates.ShowBadge, Converter={StaticResource BoolToVisible}}" />
+                            <Button Content="Check now" Command="{Binding Updates.Check}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Updates.VersionText}" Style="{StaticResource RowTitle}" />
+                                <ToggleButton Style="{StaticResource HelpButton}" Margin="8,0,0,0" Width="18" Height="18" ToolTip="What this does"
+                                              Tag="Cuetra looks for new versions on GitHub. Update downloads and checks the new version, then Restart now installs it. Your show in UserData is backed up first and never replaced. If the new version does not start, Cuetra puts the old one back." />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Updates.Message}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Updates.CheckOnStart}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Check for updates when Cuetra starts" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Check when Cuetra starts" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Nothing installs until you press Update." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
 
                 <TextBlock Text="Your data" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource SettingRow}">
