@@ -382,6 +382,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
         var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
+        var udpPage = new UdpServerPage(session.Host, ui);
+        var udpNode = new NavNode("UDP server", Glyphs.Lines, udpPage) { Section = ServersTitle };
         YouTube = new YouTubePage(session, ui);
         var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y", Section = PlatformsTitle, PlatformId = "youtube" };
         Kick = new KickPage(session, ui);
@@ -429,7 +431,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode, httpNode) { Caption = "Set up" };
+            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode, httpNode, udpNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
@@ -461,6 +463,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 Card(Glyphs.Link, "Stream Deck, Ko-fi, IFTTT or scripts start recipes.", webhooksNode, WebhooksStatus),
                 Card(Glyphs.Network, "A live link for Stream Deck, Touch Portal and bots.", webSocketNode, WebSocketStatus),
                 Card(Glyphs.Globe, "Run recipes with a web request, and share a folder.", httpNode, null),
+                Card(Glyphs.Lines, "Games, lighting and VoiceAttack start recipes over UDP.", udpNode, null),
             }),
         });
         integrationsPage.Fill(new[] { integrations });
@@ -483,6 +486,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        udpPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it

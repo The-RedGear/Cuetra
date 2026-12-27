@@ -98,9 +98,11 @@ public sealed class ShowHost : IAsyncDisposable
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
         WebSocket = new WebSocketApi(this);
         Http = new HttpApi(this);
+        Udp = new UdpApi(this);
         if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
         if (writeLogFiles) _ = WebSocket.StartAsync();
         if (writeLogFiles) Http.Start();
+        if (writeLogFiles) Udp.Start();
         _ = PublishCuetraAsync("cuetra-started", null);
     }
 
@@ -196,6 +198,8 @@ public sealed class ShowHost : IAsyncDisposable
     public WebSocketApi WebSocket { get; }
     /// <summary>Streamer.bot's HTTP server: DoAction, GetActions, credits and shared folders.</summary>
     public HttpApi Http { get; }
+    /// <summary>Streamer.bot's UDP server: DoAction, and UDP message received for anything else.</summary>
+    public UdpApi Udp { get; }
 
     /// <summary>The clock everything uses; a test clock in tests.</summary>
     public TimeProvider Time { get; }
@@ -461,6 +465,7 @@ public sealed class ShowHost : IAsyncDisposable
         await Speech.DisposeAsync().ConfigureAwait(false);
         await WebSocket.DisposeAsync().ConfigureAwait(false);
         Http.Dispose();
+        Udp.Dispose();
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
