@@ -5,6 +5,7 @@ using Cuetra.Core.Activity;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Overlays;
 using Cuetra.Core.Recipes;
+using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
@@ -375,5 +376,86 @@ public class OverlayWorkspaceTests
         Assert.Equal(OverlayLineKind.Warning, OverlayConsole.FromDevTools("Runtime.exceptionThrown", "{oops", At)!.Kind);
         Assert.Equal("Alert Cog", OverlayConsole.FileOf("file:///R:/a/Alert%20Cog/"));
         Assert.StartsWith("12:00:00 ERROR alert-cog.js:351 TypeError", OverlayConsole.Format(ex with { At = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 26))) }));
+    }
+
+    // ------------------------------------------------------------------ the page itself
+
+    [Fact]
+    public async Task The_workspace_opens_a_page_sends_tests_fills_variables_and_filters_its_console()
+    {
+        using var d = new TempUserData();
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        session.Host.Variables.SetGlobal("spins", "3");
+        var ui = new PresentationTests.FakeShell();
+        using var ws = new OverlaysWorkspace(session, ui);
+
+        // New asks for a name, writes the file and opens it.
+        ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Spin Wheel"; dlg.Ok.Execute(null); });
+        ws.ListMenu("overlays.new")!.Single(m => m.Header == "Blank page").Command!.Execute(null);
+        Assert.True(File.Exists(Path.Combine(d.Paths.Overlays, "spin-wheel.html")));
+        Assert.Equal("Spin Wheel", ws.PageTitle);
+        Assert.EndsWith("/o/spin-wheel.html", ws.PreviewAddress);
+        Assert.Contains("__cuetraPreview", ws.PreviewScript);
+        var opened = 0;
+        ws.PreviewChanged += () => opened++;
+
+        // The size is saved for the page.
+        ws.Size = OverlaysWorkspace.Sizes.Single(z => z.Height == 1920);
+        Assert.Equal(1920, new OverlayLibrary(d.Paths.Overlays, new ActivityLog()).All.Single(e => e.Name == "Spin Wheel").Height);
+
+        // Nothing is listening yet: the console says so instead of failing quietly.
+        ws.SendEvent = "wheel";
+        ws.SendData = "spins: %spins%\nwho: %user%\nodd: %nope%";
+        ws.TestUser = "Pal";
+        await ws.SendDataAsync();
+        Assert.Contains(ws.Lines, l => l.Text.Contains("%nope% has no value"));
+        Assert.Contains(ws.Lines, l => l.Text.Contains("no cuetra.js connection"));
+
+        ws.TestAmount = "lots";
+        await ws.SendTestAsync(OverlayTestKind.Cheer);
+        Assert.Contains("bits", ws.Message);
+        ws.TestAmount = "50";
+        await ws.SendTestAsync(OverlayTestKind.Follow);
+        Assert.Contains(ws.Lines, l => l.Text.Contains("No recipe reacts to a follow"));
+
+        ws.FromBrowser("Runtime.exceptionThrown", """{"exceptionDetails":{"text":"Uncaught","lineNumber":4,"url":"http://127.0.0.1/o/spin-wheel.html","exception":{"description":"ReferenceError: spinTo is not defined"}}}""");
+        Assert.Equal(1, ws.ErrorCount);
+        Assert.Contains("1 error", ws.ProblemText);
+        ws.ConsoleFilter = "Problems";
+        Assert.All(ws.Lines, l => Assert.True(l.Line.IsProblem));
+        Assert.Contains(ws.Lines, l => l.Where == "spin-wheel.html:5");
+        ws.CopyConsole.Execute(null);
+        Assert.Contains("ReferenceError: spinTo is not defined", ui.Clipboard);
+        ws.ConsoleFilter = "All";
+        ws.ClearConsole.Execute(null);
+        Assert.Empty(ws.Lines);
+        Assert.Equal(0, ws.ErrorCount);
+
+        ws.Reload.Execute(null);
+        Assert.Equal(1, opened);
+        ws.CopyAddress.Execute(null);
+        Assert.EndsWith("/o/spin-wheel.html", ui.Clipboard);
+    }
+
+    [Fact]
+    public async Task The_workspace_opens_a_folder_of_pages_as_a_category()
+    {
+        using var d = new TempUserData();
+        using var outside = new TempUserData();
+        var root = Path.Combine(outside.Paths.Root, "Gearworks");
+        Directory.CreateDirectory(Path.Combine(root, "Timer"));
+        File.WriteAllText(Path.Combine(root, "Timer", "Timer.html"), "<script src=\"/cuetra.js\"></script>");
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        var ui = new PresentationTests.FakeShell { NextFolderPath = root };
+        using var ws = new OverlaysWorkspace(session, ui);
+        ws.ListMenu("overlays.open")!.Single(m => m.Header.StartsWith("A folder")).Command!.Execute(null);
+        Assert.Contains("Gearworks", ws.Message);
+        var timer = ws.Items.Single(i => i.Name == "Timer");
+        Assert.Equal("Gearworks", timer.Group);
+        Assert.Contains(ws.List.Rows, r => r is ListHeaderRow h && h.Key == "Gearworks");
+        ws.OpenPage(timer);
+        Assert.StartsWith("file:///", ws.PreviewAddress);
+        // A page outside UserData/Overlays that loads /cuetra.js gets a warning: OBS would not find it.
+        Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("/cuetra.js"));
     }
 }

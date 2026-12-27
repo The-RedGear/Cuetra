@@ -65,6 +65,9 @@ public static class OverlayTestEvents
         return new(ev, WebSocketApi.SourceName(ev.Source), WebSocketApi.TypeName(ev.Source, ev.Type), WebSocketApi.EventData(ev));
     }
 
+    /// <summary>Send to overlay's data, read the way the step reads it: key: value lines, JSON, or plain text.</summary>
+    public static object? ParseData(string text) => Recipes.Steps.OverlaySendStep.Data(text);
+
     static Dictionary<string, object?> Data(params (string Key, object? Value)[] values)
     {
         var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);

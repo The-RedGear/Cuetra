@@ -129,23 +129,6 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
     }
 }
 
-public sealed class OverlayPage(AppSession session, IShellServices? ui = null) : PageViewModel, IPageMenu
-{
-    public override string Title => "Browser alerts";
-
-    /// <summary>The right-click menu: a test alert, and the address to paste into OBS.</summary>
-    public IReadOnlyList<MenuEntry> PageMenu() => new[]
-    {
-        MenuEntry.Do("Show a test alert", () => Test.Execute(null), Glyphs.Play),
-        MenuEntry.Do("Copy the browser source address", () => ui?.CopyText(Url), Glyphs.Copy, ui is not null),
-    };
-    public string Url => session.Host.Overlay.Url;
-    public RelayCommand Test => new(() => {
-        session.Host.Overlay.Show("Cuetra test alert");
-        session.Host.Activity.Info("overlay", "Test alert shown for five seconds.");
-    });
-}
-
 public sealed class FirstWordsRuleRow : ObservableObject
 {
     string _group;

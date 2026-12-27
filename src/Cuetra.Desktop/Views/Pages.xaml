@@ -5507,12 +5507,174 @@
         </DockPanel>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:OverlayPage}">
-        <StackPanel Margin="24">
-            <TextBlock Text="Paste this URL into an OBS Browser Source on this computer. Use overlay.alert with a message in recipes." TextWrapping="Wrap" />
-            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" Margin="0,12" />
-            <Button Content="Test alert" Command="{Binding Test}" HorizontalAlignment="Left" />
-        </StackPanel>
+    <!-- ===================== Overlays > Workspace ===================== -->
+
+    <DataTemplate DataType="{x:Type vm:OverlayRow}">
+        <Grid Height="40" Margin="8,0,8,0" Background="Transparent">
+            <DockPanel>
+                <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
+                <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="5" VerticalAlignment="Center" views:Tile.Color="{Binding Color}">
+                    <views:IconView Icon="{Binding Image}" Size="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Ellipse DockPanel.Dock="Right" Tag="ok" Style="{StaticResource LevelDot}" Margin="6,0,2,0" ToolTip="In the preview now"
+                         Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}" />
+                <StackPanel VerticalAlignment="Center" Margin="9,0,4,0">
+                    <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullPath}" />
+                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:OverlaysWorkspace}">
+        <DockPanel Margin="24,18,24,18">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280" MinWidth="200" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
+                </Grid.ColumnDefinitions>
+
+                <!-- The pages -->
+                <DockPanel Grid.Column="0">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="overlays.new" Padding="11,3" MinHeight="30" FontSize="13" Margin="0,0,6,4"
+                                ToolTip="A new page in UserData/Overlays">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                                <TextBlock Text="New" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" Foreground="{DynamicResource OnAccentBrush}" />
+                            </StackPanel>
+                        </Button>
+                        <Button views:RowMenu.DropDown="overlays.open" Padding="10,3" MinHeight="30" FontSize="13" Margin="0,0,6,4"
+                                ToolTip="Add a page or a whole folder from anywhere on this PC. Your files are never changed.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8E5;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" />
+                                <TextBlock Text="Open" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding NewCategoryCommand}" Style="{StaticResource IconButton}" Content="&#xE8EC;" ToolTip="New category" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="Filter overlays"
+                             MinHeight="30" Margin="0,0,0,8" AutomationProperties.Name="Filter overlays" />
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
+                    <Border Style="{StaticResource Panel}" Padding="0">
+                        <Grid>
+                            <ListBox ItemsSource="{Binding List.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="overlays" views:DragRows.List="True" />
+                            <TextBlock Text="No overlays yet. New makes a page, Open adds yours." Style="{StaticResource Muted}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="18" TextAlignment="Center"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
+
+                <!-- Preview, tests and console -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="3*" MinHeight="160" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="2*" MinHeight="110" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding PageTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" Margin="0,0,12,0" ToolTip="{Binding PreviewAddress}" />
+                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding CanvasSizes}" SelectedItem="{Binding Size}" Width="170" MinHeight="30" Margin="0,0,10,0"
+                                  IsEnabled="{Binding HasPage}" ToolTip="The OBS canvas size. Saved for this page." AutomationProperties.Name="Canvas size" />
+                        <Button DockPanel.Dock="Right" Command="{Binding DevTools}" Content="DevTools" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
+                                ToolTip="The browser's own inspector for this page: elements, network, sources" />
+                        <Button DockPanel.Dock="Right" Command="{Binding Reload}" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Reload" Margin="6,0,0,0" />
+                        <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy the OBS address"
+                                IsEnabled="{Binding HasPage}" />
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoReload}" Content="Reload on save" Margin="10,0,4,0" VerticalAlignment="Center"
+                                  ToolTip="Reloads the preview when a file in the page's folder is saved" />
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Live}" Content="Live" Margin="10,0,4,0" VerticalAlignment="Center"
+                                  ToolTip="On: the page also gets real events and real Send to overlay steps. Off: only tests." />
+                    </DockPanel>
+
+                    <views:OverlayPreview Grid.Row="1" CornerRadius="6" Background="{DynamicResource ChromeBrush}" />
+
+                    <!-- Tests: only the preview gets these -->
+                    <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="12,10" Margin="0,8,0,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RunRecipes}" Content="Also run my recipes" VerticalAlignment="Center"
+                                          ToolTip="Your recipes react too, simulated: nothing reaches chat or OBS, and what they send to overlays goes to this page." />
+                                <TextBlock Text="Test" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding TestButtons}" Margin="0,0,0,4">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Title}" ToolTip="{Binding Tip}" Padding="10,2" MinHeight="28" FontSize="12.5" Margin="0,0,6,6"
+                                                Command="{Binding DataContext.Test, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Kind}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock Text="User" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox Text="{Binding TestUser, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,12,4" AutomationProperties.Name="Test user" />
+                                <TextBlock Text="Amount" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox Text="{Binding TestAmount, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="0,0,12,4" AutomationProperties.Name="Test amount"
+                                         ToolTip="Months for a resub, gifts for a gift bomb, bits, raid viewers, or the reward's cost" />
+                                <TextBlock Text="Message" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox Text="{Binding TestMessage, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,0,4" Tag="Chat, cheer or reward text" AutomationProperties.Name="Test message" />
+                            </WrapPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding Send}" Content="Send" Style="{StaticResource PrimaryButton}" Padding="14,2" MinHeight="30" Margin="8,0,0,0" VerticalAlignment="Top" />
+                                <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding SendKindList}" SelectedItem="{Binding SendKind}" Width="190" MinHeight="30" Margin="0,0,8,0" VerticalAlignment="Top"
+                                          AutomationProperties.Name="Send as" ToolTip="cuetra.js pages listen with Cuetra.on. Streamer.bot style pages listen for General.Custom." />
+                                <TextBox DockPanel.Dock="Left" Text="{Binding SendEvent, UpdateSourceTrigger=PropertyChanged}" Width="110" MinHeight="30" Margin="0,0,8,0" VerticalAlignment="Top"
+                                         Tag="Event" AutomationProperties.Name="Event name" ToolTip="The name the page listens for, like wheel"
+                                         Visibility="{Binding SendsBroadcast, Converter={StaticResource InverseBoolToVisible}}" />
+                                <TextBox Text="{Binding SendData, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="30" MaxHeight="90"
+                                         VerticalScrollBarVisibility="Auto" Tag="key: value lines, or JSON" AutomationProperties.Name="Data"
+                                         ToolTip="key: value lines or JSON, like Send to overlay. %variables% are filled from your global variables, and %user% is the test user." />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeDirection="Rows" />
+
+                    <!-- Console -->
+                    <Border Grid.Row="4" Style="{StaticResource Panel}" Padding="0">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0">
+                                <DockPanel Margin="10,4,6,4">
+                                    <Button DockPanel.Dock="Right" Command="{Binding ClearConsole}" Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Clear" />
+                                    <Button DockPanel.Dock="Right" Command="{Binding CopyConsole}" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy what is shown" />
+                                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding ConsoleFilterList}" SelectedItem="{Binding ConsoleFilter}" Width="110" Margin="0,0,6,0"
+                                              AutomationProperties.Name="Show" ToolTip="Problems: errors and warnings. Messages: what Cuetra sent the page and what the page asked." />
+                                    <TextBlock DockPanel.Dock="Left" Text="Console" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding ProblemText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <ListBox ItemsSource="{Binding Lines}" views:AutoScroll.Enabled="True" BorderThickness="0" Background="Transparent"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="4,1" ToolTip="{Binding Detail}" ToolTipService.ShowDuration="60000">
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Width="58" VerticalAlignment="Top" />
+                                            <Ellipse DockPanel.Dock="Left" Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,4,6,0" VerticalAlignment="Top" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Kind}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Width="52" VerticalAlignment="Top" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Where}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Top"
+                                                       Visibility="{Binding HasWhere, Converter={StaticResource BoolToVisible}}" />
+                                            <TextBlock Text="{Binding Text}" FontSize="12" FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </DockPanel>
     </DataTemplate>
     <!-- Connections > AI assistants: off switch, what AI apps may do, and how to connect one. -->
     <DataTemplate DataType="{x:Type vm:AiAssistantsPage}">

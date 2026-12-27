@@ -317,7 +317,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
-        var overlayNode = new NavNode("Browser alerts", Glyphs.Megaphone, new OverlayPage(session, ui));
+        Overlays = new OverlaysWorkspace(session, ui);
+        var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
@@ -635,6 +636,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
     public WatchTimeViewModel WatchTime { get; private set; } = null!;
     public RewardsPage Rewards { get; private set; } = null!;
+    /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
+    public OverlaysWorkspace Overlays { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }

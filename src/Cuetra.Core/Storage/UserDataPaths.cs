@@ -72,7 +72,7 @@ public sealed class UserDataPaths
     }
 
     /// <summary>A starting point for your own page: shows every event it gets. Written once, never overwritten.</summary>
-    const string ExamplePage = """
+    public const string ExamplePage = """
         <!doctype html>
         <meta charset="utf-8">
         <title>Cuetra example overlay</title>
