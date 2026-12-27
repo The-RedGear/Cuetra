@@ -115,9 +115,15 @@ public class PresentationTests
         await using (session) using (d)
         {
             var kick = shell.Kick;
+            session.Kick.BuiltInApp = null;   // a build without Cuetra's Kick app
             Assert.Equal("Off", kick.Status.Headline);
             Assert.Contains(kick.PageMenu(), m => m.Header == "Sign in to send");
-            Assert.False(kick.CanSignIn);   // no Kick app yet
+            Assert.False(kick.CanSignIn);   // no Kick app at all
+            Assert.Contains("not set up in this build", kick.AccountDetail);
+            session.Kick.BuiltInApp = new Cuetra.Core.Net.OAuthApp("cuetra-kick", "s", true);
+            Assert.True(kick.CanSignIn);   // with Cuetra's app: just press Sign in
+            Assert.False(kick.UsesOwnApp);
+            session.Kick.BuiltInApp = null;
             Assert.Equal("http://localhost:53140/callback", kick.RedirectUri);
             kick.CopyRedirect.Execute(null);
             Assert.Equal("http://localhost:53140/callback", ui.Clipboard);
@@ -134,6 +140,7 @@ public class PresentationTests
             kick.Secret = "shh";
             kick.SaveApp.Execute(null);
             Assert.True(kick.CanSignIn);
+            Assert.True(kick.UsesOwnApp);
             Assert.Equal("kick-client", session.Kick.Settings.ClientId);
             Assert.True(kick.HasSecret);
             var file = File.ReadAllText(Path.Combine(session.Host.Paths.Connections, "kick.json"));

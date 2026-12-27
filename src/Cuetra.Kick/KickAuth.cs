@@ -15,9 +15,11 @@ public sealed class KickAccount
     public string Name { get; set; } = "";
     public string Slug { get; set; } = "";
     public string BroadcasterId { get; set; } = "";
+    /// <summary>The app this sign-in belongs to. Empty in sign-ins from before the built-in app: those used the streamer's own.</summary>
+    public string ClientId { get; set; } = "";
 }
 
-/// <summary>A sign-in in progress: open Url in the browser; Kick comes back to the address in your Kick app.</summary>
+/// <summary>A sign-in in progress: open Url in the browser; Kick comes back to the address registered in the app.</summary>
 public sealed class KickSignIn : IDisposable
 {
     internal KickSignIn(OAuthLoopback loop, string url) { Loop = loop; Url = url; }
@@ -28,8 +30,9 @@ public sealed class KickSignIn : IDisposable
 }
 
 /// <summary>
-/// Kick sign-in (OAuth 2.1 with PKCE) with the streamer's own Kick app. Kick wants the exact return
-/// address registered in the app, so Cuetra always uses http://localhost:53140/callback.
+/// Kick sign-in (OAuth 2.1 with PKCE) through Cuetra's built-in Kick app or the streamer's own. Kick
+/// wants the exact return address registered in the app, so Cuetra always uses
+/// http://localhost:53140/callback, and Kick always wants the client secret too.
 /// </summary>
 public sealed class KickAuth
 {
@@ -67,45 +70,49 @@ public sealed class KickAuth
     public void SaveAccount(KickAccount account) => _secrets.Save(AccountSecret, JsonSerializer.Serialize(account, Json.Compact));
     public void SignOut() => _secrets.Delete(AccountSecret);
 
+    /// <summary>The secret of the streamer's own app (Advanced), kept in SecretStore.</summary>
     public string? ClientSecret
     {
         get => _secrets.Load(ClientSecretName);
         set { if (string.IsNullOrWhiteSpace(value)) _secrets.Delete(ClientSecretName); else _secrets.Save(ClientSecretName, value.Trim()); }
     }
 
-    public KickSignIn Begin(string clientId)
+    public const string NoApp = "Kick sign-in is not set up in this build of Cuetra yet. Open Advanced on this page to sign in with your own Kick app.";
+
+    public KickSignIn Begin(OAuthApp? app)
     {
-        if (string.IsNullOrWhiteSpace(clientId)) throw new KickException("Paste your Kick app's Client ID first (see the steps on this page).");
-        if (string.IsNullOrEmpty(ClientSecret)) throw new KickException("Paste your Kick app's Client secret first. Kick needs both to sign in.");
+        if (app is null) throw new KickException(NoApp);
+        if (app.ClientSecret.Length == 0) throw new KickException("Paste your Kick app's client secret under Advanced first. Kick needs both the Client ID and the secret to sign in.");
         var loop = OAuthLoopback.Start("Kick", why => new KickException(why), Port, "localhost");
-        var url = $"{_authorizeUrl}?client_id={Uri.EscapeDataString(clientId.Trim())}&response_type=code&redirect_uri={Uri.EscapeDataString(loop.RedirectUri)}"
+        var url = $"{_authorizeUrl}?client_id={Uri.EscapeDataString(app.ClientId)}&response_type=code&redirect_uri={Uri.EscapeDataString(loop.RedirectUri)}"
                   + $"&state={loop.State}&scope={Uri.EscapeDataString(Scopes)}&code_challenge={loop.Challenge}&code_challenge_method=S256";
         return new KickSignIn(loop, url);
     }
 
-    public async Task<KickAccount> CompleteAsync(string clientId, KickSignIn signIn, CancellationToken ct)
+    public async Task<KickAccount> CompleteAsync(OAuthApp app, KickSignIn signIn, CancellationToken ct)
     {
         var code = await signIn.Loop.WaitForCodeAsync(ct).ConfigureAwait(false);
-        var token = await PostAsync(new Dictionary<string, string>
+        var token = await PostAsync(app, new Dictionary<string, string>
         {
-            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = clientId.Trim(), ["client_secret"] = ClientSecret ?? "",
+            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = app.ClientId, ["client_secret"] = app.ClientSecret,
             ["redirect_uri"] = signIn.RedirectUri, ["code_verifier"] = signIn.Loop.Verifier,
         }, ct).ConfigureAwait(false);
-        return new KickAccount { AccessToken = token.AccessToken!, RefreshToken = token.RefreshToken ?? "", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn > 0 ? token.ExpiresIn : 3600) };
+        return new KickAccount { AccessToken = token.AccessToken!, RefreshToken = token.RefreshToken ?? "", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn > 0 ? token.ExpiresIn : 3600), ClientId = app.ClientId };
     }
 
     /// <summary>Renews the access token when it ends within 5 minutes (or always with force). One renewal at a time.</summary>
-    public async Task<KickAccount> EnsureValidAsync(string clientId, KickAccount account, CancellationToken ct, bool force = false)
+    public async Task<KickAccount> EnsureValidAsync(OAuthApp app, KickAccount account, CancellationToken ct, bool force = false)
     {
         if (!force && account.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5)) return account;
         if (account.RefreshToken.Length == 0) throw new KickException("Kick's sign-in ran out. Sign in again on Connections > Kick.", needsSignIn: true);
         await _renewing.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var token = await PostAsync(new Dictionary<string, string>
+            var token = await PostAsync(app, new Dictionary<string, string>
             {
-                ["grant_type"] = "refresh_token", ["refresh_token"] = account.RefreshToken, ["client_id"] = clientId.Trim(), ["client_secret"] = ClientSecret ?? "",
+                ["grant_type"] = "refresh_token", ["refresh_token"] = account.RefreshToken, ["client_id"] = app.ClientId, ["client_secret"] = app.ClientSecret,
             }, ct).ConfigureAwait(false);
+            account.ClientId = app.ClientId;
             account.AccessToken = token.AccessToken!;
             account.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn > 0 ? token.ExpiresIn : 3600);
             if (!string.IsNullOrEmpty(token.RefreshToken)) account.RefreshToken = token.RefreshToken;
@@ -115,7 +122,7 @@ public sealed class KickAuth
         finally { _renewing.Release(); }
     }
 
-    async Task<TokenDto> PostAsync(Dictionary<string, string> form, CancellationToken ct)
+    async Task<TokenDto> PostAsync(OAuthApp app, Dictionary<string, string> form, CancellationToken ct)
     {
         HttpResponseMessage response;
         try { response = await _http.PostAsync(_tokenUrl, new FormUrlEncodedContent(form), ct).ConfigureAwait(false); }
@@ -128,7 +135,9 @@ public sealed class KickAuth
             if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(dto?.AccessToken)) return dto!;
             if (dto?.Error == "invalid_grant") throw new KickException("Kick no longer accepts this sign-in. Sign in again on Connections > Kick.", needsSignIn: true);
             if (dto?.Error is "invalid_client" or "unauthorized_client")
-                throw new KickException("Kick does not accept this Client ID and secret. Check both on Connections > Kick: they come from the same Kick app.", needsSignIn: true);
+                throw new KickException(app.BuiltIn
+                    ? "Kick does not accept Cuetra's Kick app right now. Update Cuetra, or sign in with your own Kick app under Advanced on Connections > Kick."
+                    : "Kick does not accept your app's Client ID and secret. Check both under Advanced on Connections > Kick: they come from the same Kick app.", needsSignIn: true);
             throw new KickException($"Kick refused the sign-in ({(int)response.StatusCode}{(dto?.ErrorDescription is { } d ? ": " + d : "")}).");
         }
     }

@@ -25,7 +25,7 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 - Dark theme by default, orange accent `#FF6B4A` (users can pick any accent in Settings). Avoid a page that is mostly black and orange ("Halloween"); keep panels on the panel color and use neutral chips.
 - The UI must not overlap or clip when the window is not full screen.
 - Asked once to decompile Streamer.bot and copy it. That was declined: Streamer.bot is closed source and its license forbids it. Cuetra uses only Streamer.bot's **public docs** (trigger names, variable names) and the open-source description of its export format. Keep it that way, and say so kindly if it comes up again.
-- The **Twitch app Client ID** is set in `src/Cuetra.Twitch/TwitchApp.cs`: the owner registered the "Cuetra" app (Public client) on 24 December 2026. Streamers just press Sign in.
+- The **Twitch app Client ID** is set in `src/Cuetra.Twitch/TwitchApp.cs`: the owner registered the "Cuetra" app (Public client) on 24 December 2026. Streamers just press Sign in. YouTube and Kick work the same way through `src/Cuetra.YouTube/YouTubeApp.cs` and `src/Cuetra.Kick/KickApp.cs`, which stay empty until the owner registers those apps (docs/platform-apps.md).
 
 ## Hard rules (from AGENTS.md, enforced)
 

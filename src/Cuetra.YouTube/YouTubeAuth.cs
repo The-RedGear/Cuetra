@@ -13,6 +13,8 @@ public sealed class YouTubeAccount
     public DateTimeOffset ExpiresAt { get; set; }
     public string ChannelId { get; set; } = "";
     public string ChannelTitle { get; set; } = "";
+    /// <summary>The app this sign-in belongs to. Empty in sign-ins from before the built-in app: those used the streamer's own.</summary>
+    public string ClientId { get; set; } = "";
 }
 
 public sealed class YouTubeAuthException(string message, bool needsSignIn = false) : Exception(message)
@@ -32,7 +34,7 @@ public sealed class YouTubeSignIn : IDisposable
     public void Dispose() => Loop.Dispose();
 }
 
-/// <summary>Google sign-in for YouTube: the streamer's own Google Cloud app (a Desktop app client), PKCE, a loopback address.</summary>
+/// <summary>Google sign-in for YouTube: Cuetra's built-in Google app or the streamer's own (a Desktop app client), PKCE, a loopback address.</summary>
 public sealed class YouTubeAuth
 {
     public const string Scope = "https://www.googleapis.com/auth/youtube.force-ssl";
@@ -63,39 +65,41 @@ public sealed class YouTubeAuth
     public void SaveAccount(YouTubeAccount account) => _secrets.Save(AccountSecret, JsonSerializer.Serialize(account, Json.Compact));
     public void SignOut() => _secrets.Delete(AccountSecret);
 
-    /// <summary>Google calls it a client secret, but for a desktop app it is not truly secret. Kept in SecretStore anyway.</summary>
+    /// <summary>The secret of the streamer's own app (Advanced). Google calls it a client secret, but for a desktop app it is not truly secret. Kept in SecretStore anyway.</summary>
     public string? ClientSecret
     {
         get => _secrets.Load(ClientSecretName);
         set { if (string.IsNullOrWhiteSpace(value)) _secrets.Delete(ClientSecretName); else _secrets.Save(ClientSecretName, value.Trim()); }
     }
 
-    public YouTubeSignIn Begin(string clientId)
+    public const string NoApp = "YouTube sign-in is not set up in this build of Cuetra yet. Open Advanced on this page to sign in with your own Google app.";
+
+    public YouTubeSignIn Begin(OAuthApp? app)
     {
-        if (string.IsNullOrWhiteSpace(clientId)) throw new YouTubeAuthException("Paste your Google app's Client ID first (see the steps on this page).");
+        if (app is null) throw new YouTubeAuthException(NoApp);
         var loop = OAuthLoopback.Start("YouTube", why => new YouTubeAuthException(why));
-        var url = $"{_authorizeUrl}?client_id={Uri.EscapeDataString(clientId.Trim())}&redirect_uri={Uri.EscapeDataString(loop.RedirectUri)}&response_type=code"
+        var url = $"{_authorizeUrl}?client_id={Uri.EscapeDataString(app.ClientId)}&redirect_uri={Uri.EscapeDataString(loop.RedirectUri)}&response_type=code"
                   + $"&scope={Uri.EscapeDataString(Scope)}&code_challenge={loop.Challenge}&code_challenge_method=S256&state={loop.State}&access_type=offline&prompt=consent";
         return new YouTubeSignIn(loop, url);
     }
 
     /// <summary>Waits for the browser, trades the code for tokens. The channel is filled in by the caller.</summary>
-    public async Task<YouTubeAccount> CompleteAsync(string clientId, YouTubeSignIn signIn, CancellationToken ct)
+    public async Task<YouTubeAccount> CompleteAsync(OAuthApp app, YouTubeSignIn signIn, CancellationToken ct)
     {
         var code = await signIn.Loop.WaitForCodeAsync(ct).ConfigureAwait(false);
         var form = new Dictionary<string, string>
         {
-            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = clientId.Trim(),
+            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = app.ClientId,
             ["redirect_uri"] = signIn.RedirectUri, ["code_verifier"] = signIn.Loop.Verifier,
         };
-        if (ClientSecret is { Length: > 0 } secret) form["client_secret"] = secret;
-        var token = await PostAsync(form, ct).ConfigureAwait(false);
+        if (app.ClientSecret.Length > 0) form["client_secret"] = app.ClientSecret;
+        var token = await PostAsync(app, form, ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(token.RefreshToken)) throw new YouTubeAuthException("Google signed you in but gave no lasting sign-in. Press Sign in again.");
-        return new YouTubeAccount { AccessToken = token.AccessToken!, RefreshToken = token.RefreshToken, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn) };
+        return new YouTubeAccount { AccessToken = token.AccessToken!, RefreshToken = token.RefreshToken, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn), ClientId = app.ClientId };
     }
 
     /// <summary>Renews the access token when it ends within 5 minutes (or always with force). One renewal at a time.</summary>
-    public async Task<YouTubeAccount> EnsureValidAsync(string clientId, YouTubeAccount account, CancellationToken ct, bool force = false)
+    public async Task<YouTubeAccount> EnsureValidAsync(OAuthApp app, YouTubeAccount account, CancellationToken ct, bool force = false)
     {
         if (!force && account.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5)) return account;
         await _renewing.WaitAsync(ct).ConfigureAwait(false);
@@ -103,9 +107,10 @@ public sealed class YouTubeAuth
         {
             var saved = LoadAccount();
             if (!force && saved is not null && saved.RefreshToken == account.RefreshToken && saved.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5)) return saved;
-            var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = account.RefreshToken, ["client_id"] = clientId.Trim() };
-            if (ClientSecret is { Length: > 0 } secret) form["client_secret"] = secret;
-            var token = await PostAsync(form, ct).ConfigureAwait(false);
+            var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = account.RefreshToken, ["client_id"] = app.ClientId };
+            if (app.ClientSecret.Length > 0) form["client_secret"] = app.ClientSecret;
+            var token = await PostAsync(app, form, ct).ConfigureAwait(false);
+            account.ClientId = app.ClientId;
             account.AccessToken = token.AccessToken!;
             account.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn);
             if (!string.IsNullOrEmpty(token.RefreshToken)) account.RefreshToken = token.RefreshToken;
@@ -115,7 +120,7 @@ public sealed class YouTubeAuth
         finally { _renewing.Release(); }
     }
 
-    async Task<TokenDto> PostAsync(Dictionary<string, string> form, CancellationToken ct)
+    async Task<TokenDto> PostAsync(OAuthApp app, Dictionary<string, string> form, CancellationToken ct)
     {
         HttpResponseMessage response;
         try { response = await _http.PostAsync(_tokenUrl, new FormUrlEncodedContent(form), ct).ConfigureAwait(false); }
@@ -128,7 +133,9 @@ public sealed class YouTubeAuth
             if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(dto?.AccessToken)) return dto!;
             if (dto?.Error == "invalid_grant") throw new YouTubeAuthException("YouTube no longer accepts this sign-in (it was removed in your Google account, or ran out). Sign in again on Connections > YouTube.", needsSignIn: true);
             if (dto?.Error is "invalid_client" or "unauthorized_client")
-                throw new YouTubeAuthException("Google does not accept this Client ID and secret. Check both on Connections > YouTube: they come from the same Desktop app client.", needsSignIn: true);
+                throw new YouTubeAuthException(app.BuiltIn
+                    ? "Google does not accept Cuetra's YouTube app right now. Update Cuetra, or sign in with your own Google app under Advanced on Connections > YouTube."
+                    : "Google does not accept your app's Client ID and secret. Check both under Advanced on Connections > YouTube: they come from the same Desktop app client.", needsSignIn: true);
             throw new YouTubeAuthException($"Google refused the sign-in ({(int)response.StatusCode}{(dto?.ErrorDescription is { } d ? ": " + d : "")}).");
         }
     }
