@@ -19,6 +19,13 @@ public sealed record KickChatroom(long ChatroomId, string Slug, string UserId);
 
 public sealed record KickMe(string UserId, string Name, string Slug, string BroadcasterId);
 
+public sealed record KickUserInfo(string UserId, string Name, string ProfilePicture);
+
+public sealed record KickChannelInfo(
+    string BroadcasterId, string Slug, string Title, string Description,
+    string CategoryName, string CategoryId, bool Live, string ViewerCount,
+    string StartedAt, string Language, string Tags, string Banner, string SubscriberCount);
+
 /// <summary>
 /// The Kick calls Cuetra makes. Signing in, the signed-in user and sending chat are Kick's official
 /// public API. Finding a channel's chat room and the chat feed's key are what kick.com itself uses:
@@ -182,9 +189,41 @@ public sealed class KickApi
     /// <summary>A viewer's user id from their Kick name: every Kick account has a channel with the same name.</summary>
     public async Task<string?> FindUserIdAsync(string name, CancellationToken ct)
     {
-        using var doc = await AuthorizedAsync(HttpMethod.Get, "/public/v1/channels?slug=" + Uri.EscapeDataString(Slug(name)), null, ct).ConfigureAwait(false);
-        var id = Str(First(doc.RootElement), "broadcaster_user_id");
-        return id.Length > 0 ? id : null;
+        var channel = await GetChannelAsync(name, null, ct).ConfigureAwait(false);
+        return channel?.BroadcasterId;
+    }
+
+    /// <summary>A Kick user by id, or the signed-in account when id is empty. Null when Kick has no such user. Never returns email.</summary>
+    public async Task<KickUserInfo?> GetUserAsync(string? userId, CancellationToken ct)
+    {
+        var path = userId is { Length: > 0 } ? "/public/v1/users?id=" + Uri.EscapeDataString(userId) : "/public/v1/users";
+        using var doc = await AuthorizedAsync(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+        var user = First(doc.RootElement);
+        var id = Str(user, "user_id");
+        return id.Length > 0 ? new KickUserInfo(id, Str(user, "name"), Str(user, "profile_picture")) : null;
+    }
+
+    /// <summary>A Kick channel by slug, by broadcaster id, or the signed-in channel when both are empty. Null when Kick has none.</summary>
+    public async Task<KickChannelInfo?> GetChannelAsync(string? slug, string? broadcasterId, CancellationToken ct)
+    {
+        var path = "/public/v1/channels";
+        if (slug is { Length: > 0 }) path += "?slug=" + Uri.EscapeDataString(Slug(slug));
+        else if (broadcasterId is { Length: > 0 }) path += "?broadcaster_user_id=" + Uri.EscapeDataString(broadcasterId);
+        using var doc = await AuthorizedAsync(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+        var ch = First(doc.RootElement);
+        var id = Str(ch, "broadcaster_user_id");
+        if (id.Length == 0) return null;
+        var cat = Prop(ch, "category");
+        var stream = Prop(ch, "stream");
+        var tags = "";
+        if (stream.ValueKind == JsonValueKind.Object && stream.TryGetProperty("custom_tags", out var t) && t.ValueKind == JsonValueKind.Array)
+            tags = string.Join(",", t.EnumerateArray().Select(x => x.GetString()).Where(s => !string.IsNullOrEmpty(s)));
+        return new KickChannelInfo(
+            id, Str(ch, "slug"), Str(ch, "stream_title"), Str(ch, "channel_description"),
+            Str(cat, "name"), Str(cat, "id"),
+            string.Equals(Str(stream, "is_live"), "true", StringComparison.OrdinalIgnoreCase),
+            Str(stream, "viewer_count"), Str(stream, "start_time"), Str(stream, "language"), tags,
+            Str(ch, "banner_picture"), Str(ch, "active_subscribers_count"));
     }
 
     async Task<JsonDocument> AuthorizedAsync(HttpMethod method, string path, string? body, CancellationToken ct)
@@ -234,6 +273,9 @@ public sealed class KickApi
 
     static JsonElement First(JsonElement root) =>
         root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 ? d[0] : default;
+
+    static JsonElement Prop(JsonElement e, string key) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) ? v : default;
 
     internal static string Str(JsonElement e, string key) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)

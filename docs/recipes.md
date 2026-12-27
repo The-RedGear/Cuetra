@@ -214,7 +214,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 
 | Kind | Args | Sets |
 |---|---|---|
-| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
+| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true` (Twitch, YouTube and Kick: shows as a reply to the message that started the recipe), `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
 | `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI services > AI replies | `%aiReply%`, `%sent%` |
 | `ai.ask` | `prompt`, optional `personality` (empty: none; `default`: your default), `instructions` (added after the personality), `longest` (20 to 4000, default 500), `saveAs` (a variable name, default `aiReply`). Sends nothing; use the answer in a later step. Line breaks are kept | `%aiReply%` (or your name) |
 | `ai.summarize` | optional `last` (messages, 5 to 300, default 50), `focus`, `personality` (write the summary in its voice; empty: plain), `longest`, `send: true` (to chat, up to 500 characters). Reads what Cuetra has seen in chat since it started, leaving out its own messages. Fails when chat has been quiet | `%aiSummary%`, `%aiMessages%`, `%sent%` |
@@ -270,7 +270,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
 | `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
 | `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
-| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
+| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create`. The viewer's platform is the one that started the run (Twitch, YouTube or Kick) | `%added%`, `%groupName%`, `%groupUser%` |
 | `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
 | `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
@@ -369,6 +369,24 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+
+### Kick
+
+These act through Kick's official API as the account you signed in with on Connections > Kick, except Pick random viewers, which uses people who have chatted since Cuetra connected. Simulated runs send nothing. A viewer can be written with or without `@`.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `kick.title` | `title` | |
+| `kick.category` | `category`, its name as Kick shows it, at least 3 letters | `%kickCategory%`, `%kickCategoryId%` |
+| `kick.ban` | `user` (default `%userName%`), optional `reason` (up to 100 characters) | |
+| `kick.timeout` | `user`, `minutes` (1 to 10080), optional `reason` | |
+| `kick.unban` | `user`. Also ends a timeout | |
+| `kick.delete-message` | `message` (default `%msgId%`) | |
+| `kick.broadcaster` | none | `%broadcastUser%`, `%broadcastUserName%`, `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%`, `%broadcastTitle%`, `%broadcastGame%`, `%isLive%`, `%viewerCount%`, `%subscriberCount%` |
+| `kick.user-info` | `user` (default `%userName%`), `by`: `name` or `id` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetProfileImage%`, `%targetGame%`, `%targetGameId%`, `%targetTitle%`, `%targetTags%`, `%targetNotChecked%` (following, moderator, VIP, subscription: Kick's official API does not return those) |
+| `kick.random-viewers` | `count` (1 to 100) | `%randomUsers%`, `%randomUserCount%`, `%randomUser0%`, `%randomUserName0%`, `%randomUserId0%` and on. Kick has no chatters list in its official API, so this is people who have chatted since Cuetra connected, never you |
+
+Chat reply on Kick is `chat.send` with `reply: true`: it replies to `%msgId%`, the message that started the recipe. Viewer groups for a Kick viewer are `group.add`, `group.remove` and `group.if` (the run's platform is Kick).
 
 ### Files and web
 

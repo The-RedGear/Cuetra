@@ -14,6 +14,8 @@ public sealed class KickFeedRefused(int code, string message) : Exception(messag
     public int Code { get; } = code;
 }
 
+public sealed record KickChatter(string Id, string Login, string Name);
+
 /// <summary>
 /// Kick chat. Reads the channel's chat room from the same live feed kick.com's own page uses, which
 /// needs no sign-in; sends through Kick's official API, which does. Kick changes the feed's key now
@@ -265,9 +267,10 @@ public sealed class KickChat : IChatConnection
         if (userId.Length > 0)
             lock (_gate)
             {
-                if (_viewers.Count > 20000) _viewers.Clear();
+                if (_viewers.Count > 20000) { _viewers.Clear(); _people.Clear(); }
                 _viewers[name] = userId;
                 _viewers[login] = userId;
+                _people[userId] = new KickChatter(userId, login, name);
             }
         var at = DateTimeOffset.TryParse(KickApi.Str(data, "created_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : DateTimeOffset.UtcNow;
         var color = sender.ValueKind == JsonValueKind.Object && sender.TryGetProperty("identity", out var idn) ? KickApi.Str(idn, "color") : "";
@@ -288,11 +291,18 @@ public sealed class KickChat : IChatConnection
     }
 
     readonly Dictionary<string, string> _viewers = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, KickChatter> _people = new(StringComparer.Ordinal);
 
     /// <summary>A viewer's user id by the name they showed in chat (with or without @), or null if not seen since Cuetra started.</summary>
     public string? FindViewer(string name)
     {
         lock (_gate) return _viewers.GetValueOrDefault(name.Trim().TrimStart('@'));
+    }
+
+    /// <summary>Everyone who has chatted since Cuetra connected, one row per Kick user id.</summary>
+    public IReadOnlyList<KickChatter> Chatters()
+    {
+        lock (_gate) return _people.Values.ToArray();
     }
 
     public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct)

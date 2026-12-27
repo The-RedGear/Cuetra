@@ -72,15 +72,35 @@ public class KickTests : IAsyncLifetime
                 }
                 case "api.test":
                     if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { message = "Unauthorized" });
-                    if (url.AbsolutePath == "/public/v1/users") return Json(200, new { data = new[] { new { user_id = 42, name = "GearStream" } } });
                     Calls.Enqueue($"{request.Method} {url.PathAndQuery} {body}");
+                    if (url.AbsolutePath == "/public/v1/users")
+                    {
+                        var id = Query(url, "id");
+                        object[] users = id switch
+                        {
+                            "" or "42" => [User(42, "GearStream")],
+                            "7" => [User(7, "Robo_Fan")],
+                            "8" => [User(8, "Lurker")],
+                            _ => [],
+                        };
+                        return Json(200, new { data = users });
+                    }
                     if (url.AbsolutePath == "/public/v1/moderation/bans" || url.AbsolutePath.StartsWith("/public/v1/chat/")) return Json(200, new { message = "OK", data = new { } });
                     if (url.AbsolutePath == "/public/v1/channels" && request.Method.Method == "PATCH") return new HttpResponseMessage(HttpStatusCode.NoContent);
-                    if (url.AbsolutePath == "/public/v1/channels" && url.Query.Contains("slug="))
-                        return url.Query.Contains("slug=lurker") ? Json(200, new { data = new[] { new { broadcaster_user_id = 8, slug = "lurker" } } }) : Json(200, new { data = Array.Empty<object>() });
+                    if (url.AbsolutePath == "/public/v1/channels")
+                    {
+                        var slug = Query(url, "slug");
+                        var broadcaster = Query(url, "broadcaster_user_id");
+                        object[] channels =
+                            slug == "lurker" || broadcaster == "8" ? [Channel(8, "lurker", "Lurking", "Just hanging around", "Just Chatting", 3, false, 0)]
+                            : slug == "robo-fan" || broadcaster == "7" ? [Channel(7, "robo-fan", "Fan cam", "I like robots", "Slots", 22, true, 4)]
+                            : slug.Length > 0 && slug != "gear-stream" ? []
+                            : broadcaster.Length > 0 && broadcaster != "42" ? []
+                            : [Channel(42, "gear-stream", "Robots all day", "Building Cuetra", "Just Chatting", 3, true, 67)];
+                        return Json(200, new { data = channels });
+                    }
                     if (url.AbsolutePath == "/public/v2/categories")
                         return Json(200, new { data = new[] { new { id = 15, name = "Just Chatting Extra" }, new { id = 3, name = "Just Chatting" } }, pagination = new { next_cursor = "" } });
-                    if (url.AbsolutePath == "/public/v1/channels") return Json(200, new { data = new[] { new { broadcaster_user_id = 42, slug = "gear-stream" } } });
                     if (url.AbsolutePath == "/public/v1/chat")
                     {
                         var sent = JsonNode.Parse(body)!;
@@ -95,6 +115,33 @@ public class KickTests : IAsyncLifetime
 
         static HttpResponseMessage Json(int status, object body) =>
             new((HttpStatusCode)status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+        static string Query(Uri url, string key)
+        {
+            foreach (var part in url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = part.IndexOf('=');
+                var k = Uri.UnescapeDataString(i < 0 ? part : part[..i]);
+                if (k.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return i < 0 ? "" : Uri.UnescapeDataString(part[(i + 1)..].Replace('+', ' '));
+            }
+            return "";
+        }
+
+        static object User(long id, string name) =>
+            new { user_id = id, name, profile_picture = $"https://kick.test/{id}.png", email = "secret@example.com" };
+
+        static object Channel(long id, string slug, string title, string desc, string cat, int catId, bool live, int viewers) => new
+        {
+            broadcaster_user_id = id,
+            slug,
+            stream_title = title,
+            channel_description = desc,
+            banner_picture = "https://kick.test/banner.png",
+            category = new { id = catId, name = cat },
+            stream = new { is_live = live, viewer_count = viewers, start_time = "2026-12-27T12:00:00Z", language = "en", custom_tags = new[] { "robots" }, key = "stream-secret" },
+            active_subscribers_count = 12,
+        };
     }
 
     /// <summary>A chat feed server: only the current key gets in, the rest are refused with 4001 like Pusher does.</summary>
@@ -498,5 +545,154 @@ public class KickTests : IAsyncLifetime
         if (KickApp.ClientId.Length == 0) { Assert.Null(KickApp.BuiltIn); return; }
         Assert.NotEmpty(KickApp.ClientSecret);   // Kick signs in only with both
         Assert.True(KickApp.BuiltIn!.BuiltIn);
+    }
+
+    [Fact]
+    public async Task Chat_send_replies_to_the_Kick_message_that_started_the_recipe()
+    {
+        await SignInAsync();
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.Connected);
+
+        _host.Runtime.Load([new Recipe
+        {
+            Id = "kick-reply",
+            Name = "Kick reply",
+            Steps = { new Step { Kind = "chat.send", Args = { ["text"] = "hey there", ["reply"] = "true" } } },
+        }]);
+        var ev = new ShowEvent
+        {
+            Id = "m-reply",
+            Source = "kick",
+            Type = EventTypes.ChatMessage,
+            Actor = new Actor("kick", "8", "lurker", "Lurker", Array.Empty<string>()),
+            Channel = "gear-stream",
+            Text = "hello bot",
+        };
+        var result = await _host.Runtime.RunAsync("kick-reply", null, ev);
+        Assert.True(result.Success, result.Error);
+        var sent = Assert.Single(_web.Sent);
+        Assert.Equal("hey there", sent["content"]!.GetValue<string>());
+        Assert.Equal("m-reply", sent["reply_to_message_id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Look_up_steps_fill_variables_from_Kicks_official_API()
+    {
+        var (ok, log) = await RunLogged("kick.broadcaster", new(), "ME=%broadcastUser%/%broadcastUserName%/%broadcastUserId% pic=%broadcastUserProfileImage% desc=%broadcastDescription% title=%broadcastTitle% game=%broadcastGame% live=%isLive% viewers=%viewerCount% subs=%subscriberCount%");
+        Assert.False(ok);
+        Assert.Contains("Sign in to Kick on Connections > Kick first", log);
+
+        await SignInAsync();
+        (ok, log) = await RunLogged("kick.broadcaster", new(), "ME=%broadcastUser%/%broadcastUserName%/%broadcastUserId% pic=%broadcastUserProfileImage% desc=%broadcastDescription% title=%broadcastTitle% game=%broadcastGame% live=%isLive% viewers=%viewerCount% subs=%subscriberCount%");
+        Assert.True(ok, log);
+        Assert.Contains("ME=GearStream/gear-stream/42 pic=https://kick.test/42.png desc=Building Cuetra title=Robots all day game=Just Chatting live=true viewers=67 subs=12", log);
+        Assert.DoesNotContain("secret@example.com", log);
+        Assert.DoesNotContain("stream-secret", log);
+
+        (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "Lurker" }, "U=%targetUser%/%targetUserName%/%targetUserId% pic=%targetProfileImage% desc=%targetDescription% title=%targetTitle% game=%targetGame%/%targetGameId% tags=%targetTags% skip=%targetNotChecked%");
+        Assert.True(ok, log);
+        Assert.Contains("U=Lurker/lurker/8 pic=https://kick.test/8.png desc=Just hanging around title=Lurking game=Just Chatting/3 tags=robots skip=following, moderator, VIP, subscription", log);
+
+        (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "7", ["by"] = "id" }, "U=%targetUser%/%targetUserName%/%targetUserId%");
+        Assert.True(ok, log);
+        Assert.Contains("U=Robo_Fan/robo-fan/7", log);
+
+        (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "nobody-here" }, "U=%targetUser%");
+        Assert.False(ok);
+        Assert.Contains("Kick has no user called nobody-here", log);
+
+        (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "bob", ["by"] = "id" }, "U=%targetUser%");
+        Assert.False(ok);
+        Assert.Contains("Viewer must be a Kick user id", log);
+        Assert.Contains("bob", log);
+
+        (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "" }, "U=%targetUser%");
+        Assert.False(ok);
+        Assert.Contains("Viewer is empty", log);
+    }
+
+    [Fact]
+    public async Task Random_viewers_come_from_people_who_have_chatted_never_you()
+    {
+        var (ok, log) = await RunLogged("kick.random-viewers", new() { ["count"] = "2" }, "R=%randomUserCount%:%randomUsers%");
+        Assert.False(ok);
+        Assert.Contains("connect Kick on Connections > Kick first", log);
+
+        await SignInAsync();
+        await _kick.ConnectAsync();
+        await Until(() => _kick.Chat.Status.State == ConnectionState.Connected);
+        _feed.Chat("m-you", 42, "GearStream", "host line", "broadcaster");
+        _feed.Chat("m-a", 7, "Robo_Fan", "hi");
+        _feed.Chat("m-b", 8, "Lurker", "yo");
+        await Until(() => _kick.Chat.Chatters().Count >= 3);
+
+        (ok, log) = await RunLogged("kick.random-viewers", new() { ["count"] = "10" }, "R=%randomUserCount%:%randomUsers% ids=%randomUserId0%,%randomUserId1%");
+        Assert.True(ok, log);
+        Assert.Contains("R=2:", log);
+        Assert.Contains("Robo_Fan", log);
+        Assert.Contains("Lurker", log);
+        Assert.DoesNotContain("GearStream", log.Split('\n').First(l => l.StartsWith("R=")));
+
+        (ok, log) = await RunLogged("kick.random-viewers", new() { ["count"] = "0" }, "R=%randomUserCount%");
+        Assert.False(ok);
+        Assert.Contains("How many must be from 1 to 100", log);
+        (ok, log) = await RunLogged("kick.random-viewers", new() { ["count"] = "101" }, "R=%randomUserCount%");
+        Assert.False(ok);
+        Assert.Contains("How many must be from 1 to 100", log);
+    }
+
+    [Fact]
+    public async Task Viewer_groups_work_for_a_Kick_viewer_on_the_run()
+    {
+        _host.Groups.Create("KickFans");
+        var ev = new ShowEvent
+        {
+            Id = "m-group",
+            Source = "kick",
+            Type = EventTypes.ChatMessage,
+            Actor = new Actor("kick", "7", "robo-fan", "Robo_Fan", Array.Empty<string>()),
+            Channel = "gear-stream",
+            Text = "hi",
+        };
+        _host.Runtime.Load([new Recipe
+        {
+            Id = "kick-group",
+            Name = "Kick group",
+            Steps =
+            {
+                new Step { Kind = "group.add", Args = { ["group"] = "KickFans" } },
+                new Step { Kind = "group.if", Args = { ["group"] = "KickFans" }, Then = [new Step { Kind = "log", Args = { ["message"] = "IN" } }], Else = [new Step { Kind = "log", Args = { ["message"] = "OUT" } }] },
+            },
+        }]);
+        var result = await _host.Runtime.RunAsync("kick-group", null, ev);
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("IN", string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        var member = Assert.Single(_host.Groups.MembersOf("KickFans"));
+        Assert.Equal(("kick", "7", "robo-fan"), (member.Platform, member.UserId, member.Login));
+
+        _host.Runtime.Load([new Recipe
+        {
+            Id = "kick-group-out",
+            Name = "Kick group out",
+            Steps =
+            {
+                new Step { Kind = "group.remove", Args = { ["group"] = "KickFans" } },
+                new Step { Kind = "group.if", Args = { ["group"] = "KickFans" }, Then = [new Step { Kind = "log", Args = { ["message"] = "STILL" } }], Else = [new Step { Kind = "log", Args = { ["message"] = "GONE" } }] },
+            },
+        }]);
+        result = await _host.Runtime.RunAsync("kick-group-out", null, ev);
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("GONE", string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        Assert.Empty(_host.Groups.MembersOf("KickFans"));
+    }
+
+    async Task<(bool Ok, string Log)> RunLogged(string kind, Dictionary<string, string> args, string message)
+    {
+        var step = new Step { Kind = kind };
+        foreach (var (k, v) in args) step.Args[k] = v;
+        _host.Runtime.Load([new Recipe { Id = "kick-step", Name = "Kick step", Steps = [step, new Step { Kind = "log", Args = { ["message"] = message } }] }]);
+        var result = await _host.Runtime.RunAsync("kick-step");
+        return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
     }
 }
