@@ -163,7 +163,7 @@ public class PresentationTests
             Assert.Equal(new[] { "Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Viewers", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Workspace", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Discord", "AI services", "AI apps", "Webhooks", "WebSocket server", "HTTP server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Discord", "AI services", "AI apps", "Webhooks", "WebSocket server", "HTTP server", "UDP server" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 

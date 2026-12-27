@@ -30,3 +30,10 @@ Example:
 ```
 curl -X POST http://127.0.0.1:7474/DoAction -H "Content-Type: application/json" -d "{\"action\":{\"name\":\"Hello\"},\"args\":{\"who\":\"Bo\"}}"
 ```
+
+## UDP server
+
+Connections > UDP server listens on port 4242 (Streamer.bot's default) on every network card, because UDP tools often broadcast. Anything on your network can send to it, so turn it off when you do not use it.
+
+- `{"request": "DoAction", "action": {"name": "Hello"}, "args": {"who": "Bo"}}` runs a recipe, like the HTTP DoAction. Give `action.id` or `action.name`. `%udpFrom%` is the sender's address. Nothing is sent back; a missing or turned-off recipe shows in Activity.
+- Any other message fires the UDP message received trigger: `%udpMessage%` is the text, `%udpFrom%` and `%udpFromPort%` the sender, and a JSON message also gives its fields, like `%score%` or `%player.name%`.
