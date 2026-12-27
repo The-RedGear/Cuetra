@@ -3182,6 +3182,15 @@
                             <TextBlock Text="{Binding Notice}" Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}"
                                        Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="2,0,0,6" TextWrapping="Wrap" />
 
+                            <!-- Simulate chat: fake lines from viewers you know, while it is on (the menu in the box turns it on). -->
+                            <Border Visibility="{Binding FakeChat, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource WarnSoftBrush}" CornerRadius="7" Padding="10,4,4,4" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Stop" Command="{Binding StopFakeChat}" Padding="10,0" Height="24" FontSize="12" ToolTip="Stop and take the fake lines away"
+                                            AutomationProperties.Name="Stop simulated chat" />
+                                    <TextBlock Text="Simulated chat is playing, here and on your chat overlay." FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                </DockPanel>
+                            </Border>
+
                             <!-- Simulate as a viewer: only while it is on, from the menu in the box. -->
                             <Border Visibility="{Binding Simulate, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource WarnSoftBrush}" CornerRadius="7" Padding="10,4,4,4" Margin="0,0,0,6">
                                 <DockPanel>

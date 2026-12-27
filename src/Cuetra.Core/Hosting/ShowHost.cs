@@ -51,6 +51,7 @@ public sealed class ShowHost : IAsyncDisposable
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
+        FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
         VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
@@ -166,6 +167,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatLook Look { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
+    /// <summary>Simulate chat: fake lines from viewers you know, for the Chat window, the OBS dock and the chat browser source only.</summary>
+    public ChatSimulator FakeChat { get; }
 
     /// <summary>The chat window as an OBS dock, at /dock on the overlay server with its own key.</summary>
     public ChatDock Dock { get; private set; } = null!;
@@ -440,6 +443,7 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
         Rewards.Dispose();
+        FakeChat.Dispose();
         WatchTime.Dispose();
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();

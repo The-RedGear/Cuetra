@@ -49,6 +49,8 @@ public sealed class ChatDock : IDisposable
         host.Runtime.RecipesLoaded += () => Push(new { t = "state" });
         host.Look.Changed += OnLook;
         host.Speech.Changed += OnSpeech;
+        host.Chat.SimulatedRemoved += OnSimulatedRemoved;
+        host.FakeChat.Changed += OnFakeChat;
         _events = host.Bus.Subscribe("chat-dock", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         _overlay.Dock = HandleAsync;
         // So "Open in OBS now" turns off by itself when OBS closes the dock.
@@ -258,6 +260,7 @@ public sealed class ChatDock : IDisposable
                 inputTiming = ChatInputMotion.For(s.InputMotionSpeed) is var t ? new { focusMs = t.FocusMs, typeMs = t.TypeMs, sendMs = t.SendMs } : null,
             },
             player = Player(),
+            fakeChat = _host.FakeChat.Running,
             allow = new { moderation = s.DockModeration, quick = s.DockQuickActions },
             targets,
             quick = new { message = Slots(QuickActions.Message), global = Slots(QuickActions.Global), viewer = Slots(QuickActions.Viewer), @event = Slots(QuickActions.Event) },
@@ -291,6 +294,31 @@ public sealed class ChatDock : IDisposable
     Voice.SpeechMessage? LastPlayed() => _host.Speech.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
 
     void OnSpeech() => Push(new { t = "player", player = Player() });
+
+    void OnFakeChat() => Push(new { t = "state" });
+
+    /// <summary>Simulate chat went off: the dock drops every simulated line too.</summary>
+    void OnSimulatedRemoved(IReadOnlyCollection<string> ids)
+    {
+        var gone = ids.ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            for (var n = _lines.First; n is not null;)
+            {
+                var next = n.Next;
+                if (gone.Contains(n.Value.Id) || n.Value.Simulated) _lines.Remove(n);
+                n = next;
+            }
+            foreach (var id in gone) { _messages.Remove(id); _cards.Remove(id); }
+        }
+        Push(new { t = "gone", ids, remove = true });
+    }
+
+    object FakeChat(bool on)
+    {
+        _host.FakeChat.Set(on);
+        return Done(on ? "Simulate chat is on. Fake lines show here, in the Chat window and on the chat browser source." : "Simulate chat is off. Only real chat shows.");
+    }
 
     /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip and stop.</summary>
     object PlayerAction(string action)
@@ -363,6 +391,7 @@ public sealed class ChatDock : IDisposable
                 ("POST", "/dock/quick-edit") => Ok(EditQuick(body)),
                 ("POST", "/dock/emote-used") => Ok(UsedEmote(Str(body, "code"))),
                 ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"))),
+                ("POST", "/dock/fake-chat") => Ok(FakeChat(Bool(body, "on"))),
                 _ => Problem("404 Not Found", "Not found"),
             };
         }
@@ -586,6 +615,8 @@ public sealed class ChatDock : IDisposable
         _events.Dispose();
         _watch.Dispose();
         _host.Speech.Changed -= OnSpeech;
+        _host.Chat.SimulatedRemoved -= OnSimulatedRemoved;
+        _host.FakeChat.Changed -= OnFakeChat;
         if (_overlay.Dock == HandleAsync) _overlay.Dock = null;
     }
 }

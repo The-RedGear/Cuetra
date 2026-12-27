@@ -230,6 +230,10 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
         s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; });
+        // Simulate chat went off: only real chat stays.
+        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); });
+        s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
+        StopFakeChat = new RelayCommand(() => FakeChat = false);
         s.Host.Chat.ConnectionChanged += _ => ui.Post(RefreshTargets);
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
@@ -391,6 +395,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     /// <summary>When on, what you type goes through recipes as a fake viewer instead of to chat.</summary>
     public bool Simulate { get => _simulate; set { if (Set(ref _simulate, value)) Raise(nameof(Target)); } }
+    /// <summary>Simulate chat: fake lines from viewers you know play here, in the OBS dock and on the chat browser source. Off takes them away.</summary>
+    public bool FakeChat { get => _s.Host.FakeChat.Running; set { if (value != FakeChat) _s.Host.FakeChat.Set(value); Raise(); } }
+    public RelayCommand StopFakeChat { get; }
     public string SimulateAs { get => _simulateAs; set => Set(ref _simulateAs, value); }
     public string? Error { get => _error; private set => Set(ref _error, value); }
     /// <summary>A quiet line after a slash command or quick action worked.</summary>
@@ -998,6 +1005,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             MenuEntry.Check("Send as bot", AsBot, () => AsBot = !AsBot),
             MenuEntry.Check("Simulate as a viewer", Simulate, () => Simulate = !Simulate),
+            MenuEntry.Check("Simulate chat", FakeChat, () => FakeChat = !FakeChat),
             MenuEntry.Check("Enter sends to every chat", _settings.EnterSendsToAll, () => { var x = look.Settings; x.EnterSendsToAll = !x.EnterSendsToAll; look.Save(x); }),
             MenuEntry.Separator,
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),

@@ -94,6 +94,9 @@ svg.i { width:16px; height:16px; display:block; }
 .composer { flex:none; border-top:1px solid var(--line); padding:7px 8px; position:relative; }
 .note { font-size:12px; padding:0 2px 6px; color:var(--muted); }
 .note.bad { color:var(--bad); }
+.simbar { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text); background:rgba(224,160,48,.16); border-radius:7px; padding:4px 4px 4px 9px; margin-bottom:6px; }
+.simbar span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.simbar button { padding:3px 9px; border-radius:6px; background:var(--raised); }
 .box { display:flex; align-items:flex-end; gap:2px; background:var(--input); border:1px solid var(--line2); border-radius:9px; padding:3px; }
 .box:focus-within { border-color:var(--accent); }
 /* the box's animation (Chat settings, Message box): glow, lift or pulse; times come from Cuetra */
@@ -233,6 +236,7 @@ input[type=range] { width:100%; accent-color:var(--accent); }
     <div class="list" id="list"></div>
     <div class="composer" id="composer">
       <div class="note hidden" id="note"></div>
+      <div class="simbar hidden" id="simbar"><span>Simulated chat is playing, here and on your chat overlay.</span><button id="simStop">Stop</button></div>
       <div class="box">
         <button class="ib" id="menuBtn" title="Menu"><svg class="i"><use href="#menu"/></svg></button>
         <div class="fieldwrap">
@@ -332,6 +336,7 @@ async function loadState() {
   for (const p of have) if (!(p in S.on)) S.on[p] = true;
   if (S.tab !== 'all' && S.tab !== 'events' && !have.includes(S.tab)) S.tab = 'all';
   S.player = st.player;
+  $('simbar').classList.toggle('hidden', !st.fakeChat);
   drawMotion(); drawTabs(); drawPlat(); drawUnder(); drawAll();
   if (S.page) drawSettings();
 }
@@ -546,6 +551,7 @@ $('menuBtn').onclick = e => {
   if (hidden.length) items.push('-');
   items.push({ text: 'Send as bot', check: look.sendAsBot, run: () => setLook('sendAsBot', !look.sendAsBot) });
   items.push({ text: 'Enter sends to every chat', check: look.enterSendsToAll, run: () => setLook('enterSendsToAll', !look.enterSendsToAll) });
+  items.push({ text: 'Simulate chat', check: !!S.state.fakeChat, run: () => fakeChat(!S.state.fakeChat) });
   items.push('-');
   items.push({ text: 'Clear the view', icon: el('i', 'g', '\uE894'), run: () => { S.lines = []; drawAll(); } });
   items.push({ text: 'Chat settings', icon: svgUse('gear'), run: () => openSettings(null) });
@@ -803,6 +809,10 @@ $('emoteBtn').onclick = async () => {
   search.oninput = draw; draw();
   panel.appendChild(search); panel.appendChild(grid); $('composer').appendChild(panel); search.focus();
 };
+
+// Simulate chat: fake lines from viewers you know, here, in Cuetra and on the chat browser source.
+function fakeChat(on) { return api('fake-chat', { on }).then(r => { result(r); stateSoon(); }); }
+$('simStop').onclick = () => fakeChat(false);
 
 // ---------- settings: one column, a list then a page, with a back arrow ----------
 function setLook(name, value) { return api('look', { name, value }).then(r => { result(r); stateSoon(); return r; }); }
