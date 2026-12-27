@@ -40,7 +40,7 @@ public static class RowMenu
     /// <summary>True when something between the right-clicked element and the page host has its own menu.</summary>
     static bool HasOwnMenu(DependencyObject start, DependencyObject host)
     {
-        for (DependencyObject? d = start; d is not null && !ReferenceEquals(d, host); d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null && !ReferenceEquals(d, host); d = Tree.Parent(d))
             if (d is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || d is FrameworkElement { ContextMenu: not null }) return true;
         return false;
     }
@@ -48,7 +48,7 @@ public static class RowMenu
     /// <summary>The page around a row, for the "This page" lines under the row's own.</summary>
     static IPageMenu? PageAround(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is ContentControl c && GetPage(c)) return c.Content as IPageMenu;
         return null;
     }
@@ -120,14 +120,14 @@ public static class RowMenu
     /// <summary>The nearest element, from <paramref name="start"/> up, that has a list menu key.</summary>
     static FrameworkElement? NearestList(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is FrameworkElement fe && GetList(fe) is not null) return fe;
         return null;
     }
 
     static IListMenus? FindMenus(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is FrameworkElement { DataContext: IListMenus menus }) return menus;
         return null;
     }
@@ -245,7 +245,7 @@ public static class RowMenu
 
     static void CloseMenus(DependencyObject from)
     {
-        for (DependencyObject? d = from; d is not null; d = LogicalTreeHelper.GetParent(d) ?? VisualTreeHelper.GetParent(d))
+        for (DependencyObject? d = from; d is not null; d = Tree.LogicalFirst(d))
             if (d is ContextMenu cm) { cm.IsOpen = false; return; }
     }
 
@@ -346,16 +346,23 @@ public static class RowMenu
         return _band = band;
     }
 
+    /// <summary>For the UI audit: everything right-click, double-click and drag look up from where a click lands. Throws if any of it would.</summary>
+    internal static void Probe(DependencyObject start, DependencyObject top)
+    {
+        HasOwnMenu(start, top); PageAround(start); NearestList(start); FindMenus(start); FindPage(start); FindRowElement(start);
+        DragRows.PageFor(start);
+    }
+
     static IRowMenus? FindPage(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = VisualTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is FrameworkElement { DataContext: IRowMenus page }) return page;
         return null;
     }
 
     static FrameworkElement? FindRowElement(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
             if (d is FrameworkElement f && GetEnabled(f)) return f;
         return null;
     }
