@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
@@ -140,5 +141,178 @@ public class ChatMessageBoxTests
         Assert.False((await Get("state")).GetProperty("look").GetProperty("showPlayer").GetBoolean());
         Assert.Contains("turned off", (await Post("player", new { action = "pause" })).GetProperty("error").GetString());
         Assert.False(host.Speech.IsPaused);
+    }
+    [Fact]
+    public async Task Picking_from_the_emote_panel_only_redraws_Used_lately_and_sending_closes_the_panel()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var chat = shell.Chat;
+            host.Look.SetPlatformEmotes("twitch", Enumerable.Range(0, 500).Select(i => ($"Emo{i}", "https://example.test/e.png", i < 20)));
+            chat.EmotePanelOpen = true;
+            var groups = chat.EmoteGroups.ToList();
+            Assert.DoesNotContain(groups, g => g.Title == "Used lately");
+            var changes = 0;
+            chat.EmoteGroups.CollectionChanged += (_, _) => changes++;
+
+            chat.InsertEmote.Execute(host.Look.Emotes().First(e => e.Code == "Emo7"));
+            Assert.Equal(1, changes);   // one row added, nothing else drawn again
+            Assert.Equal("Used lately", chat.EmoteGroups[0].Title);
+            Assert.Equal(groups, chat.EmoteGroups.Skip(1));
+            chat.InsertEmote.Execute(host.Look.Emotes().First(e => e.Code == "Emo300"));
+            Assert.Equal(new[] { "Emo300", "Emo7" }, chat.EmoteGroups[0].Emotes.Select(e => e.Code));
+            Assert.Equal(groups, chat.EmoteGroups.Skip(1));
+            Assert.Equal("Emo7 Emo300 ", chat.Draft);
+
+            chat.Simulate = true;
+            chat.Send.Execute(null);
+            await PresentationTests.Until(() => chat.Sent == 1);
+            Assert.False(chat.EmotePanelOpen);
+        }
+    }
+    [Fact]
+    public async Task The_chat_bar_counts_the_voice_queue_and_any_queued_message_can_be_taken_out()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var player = shell.Chat.Player!;
+            host.Speech.AddEngine(new FakeVoices());
+            host.Speech.Output = new FakeOutput();
+            host.Speech.Pause();   // nothing plays, so everything waits
+            var a = host.Speech.Speak(new Voice.SpeechAsk("first one", Who: "Mia"));
+            var b = host.Speech.Speak(new Voice.SpeechAsk("second one", Who: "Bo"));
+            var c = host.Speech.Speak(new Voice.SpeechAsk("third one"));
+            await PresentationTests.Until(() => player.WaitingCount == 3);
+            Assert.True(player.HasWaiting);
+            Assert.Equal("3", player.WaitingCountText);
+            Assert.Equal(new[] { a.Id, b.Id, c.Id }, player.Queued.Select(q => q.Id));   // play order
+            Assert.EndsWith("Mia", player.Queued[0].Who);
+            Assert.Equal("second one", player.Queued[1].Text);
+
+            player.ToggleQueueList.Execute(null);
+            Assert.True(player.QueueListOpen);
+            player.RemoveQueued.Execute(player.Queued[1]);
+            await PresentationTests.Until(() => player.WaitingCount == 2);
+            Assert.Equal(Voice.SpeechStatus.Cleared, b.Status);
+            Assert.Equal(new[] { a.Id, c.Id }, player.Queued.Select(q => q.Id));
+
+            // The OBS dock shows the same list and can take one out too.
+            using var http = new HttpClient { BaseAddress = new Uri(host.Overlay.Url) };
+            http.DefaultRequestHeaders.Add("X-Dock-Key", host.Dock.Key);
+            var state = JsonDocument.Parse(await http.GetStringAsync("dock/state")).RootElement.GetProperty("player");
+            Assert.Equal(2, state.GetProperty("waiting").GetInt32());
+            Assert.Equal(new[] { "first one", "third one" }, state.GetProperty("queue").EnumerateArray().Select(q => q.GetProperty("text").GetString()));
+            var r = JsonDocument.Parse(await (await http.PostAsJsonAsync("dock/player", new { action = "remove", id = c.Id })).Content.ReadAsStringAsync()).RootElement;
+            Assert.True(r.GetProperty("ok").GetBoolean());
+            Assert.Equal(Voice.SpeechStatus.Cleared, c.Status);
+            r = JsonDocument.Parse(await (await http.PostAsJsonAsync("dock/player", new { action = "remove", id = c.Id })).Content.ReadAsStringAsync()).RootElement;
+            Assert.Contains("already played or was taken out", r.GetProperty("error").GetString());
+
+            host.Speech.Remove(a.Id);
+            await PresentationTests.Until(() => !player.HasWaiting);
+            Assert.False(player.QueueListOpen);   // the list closes once nothing waits
+        }
+    }
+    [Fact]
+    public async Task Always_on_top_is_a_menu_check_and_a_setting_that_comes_back_after_a_restart()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var chat = shell.Chat;
+            Assert.False(chat.AlwaysOnTop);
+            var item = chat.ListMenu("composer")!.Single(m => m.Header == "Always on top");
+            Assert.False(item.IsChecked);
+            item.Command!.Execute(null);
+            await PresentationTests.Until(() => chat.AlwaysOnTop);
+            Assert.True(session.Host.Look.Settings.AlwaysOnTop);
+            Assert.True(chat.ListMenu("composer")!.Single(m => m.Header == "Always on top").IsChecked);
+
+            var again = new ChatLook(d.Paths.Services, new Activity.ActivityLog());   // as after a restart
+            Assert.True(again.Settings.AlwaysOnTop);
+
+            var settings = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            Assert.True(settings.AlwaysOnTop);
+            settings.AlwaysOnTop = false;
+            await PresentationTests.Until(() => !chat.AlwaysOnTop);
+        }
+    }
+    [Fact]
+    public async Task Collapsed_quick_actions_show_their_own_icon_and_color_in_the_menus()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe
+            {
+                Id = "hype", Name = "Hype",
+                Triggers =
+                {
+                    new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "Hype train", Icon = "heart", Color = "#E0399F", Collapse = true },
+                    new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Clip it", Icon = "star", Collapse = true },
+                    new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Event, Name = "Thank them", Icon = "trophy", Collapse = true },
+                },
+                Steps = { Make.Step("log", ("message", "x")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+
+            var hype = chat.ListMenu("composer")!.Single(m => m.Header == "Hype train");
+            Assert.Equal("heart", hype.Image!.Id);
+            Assert.Equal("#E0399F", hype.ImageColor);
+
+            await host.Chat.IngestAsync(Make.Chat("mia", "hello"));
+            await host.Bus.PublishAsync(new Events.ShowEvent { Source = "twitch", Type = "raid", Actor = Make.Viewer("ava"), Data = new Dictionary<string, object?> { ["viewers"] = 5 } });
+            await PresentationTests.Until(() => chat.Messages.Any(l => l.IsEvent) && chat.Messages.Any(l => l.Message is not null));
+            var onMessage = chat.MenuFor(chat.Messages.First(l => l.Message is not null))!;
+            Assert.Equal("star", onMessage.Single(m => m.Header == "Clip it").Image!.Id);
+            var onEvent = chat.MenuFor(chat.Messages.First(l => l.IsEvent))!;   // events had no quick actions in this menu before
+            Assert.Equal("trophy", onEvent.Single(m => m.Header == "Thank them").Image!.Id);
+        }
+    }
+    [Fact]
+    public async Task A_quick_action_that_works_shows_in_Activity_not_as_a_notice_over_the_box()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe
+            {
+                Id = "brb-quick", Name = "BRB quick",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "BRB scene" } },
+                Steps = { Make.Step("log", ("message", "going brb")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+            await PresentationTests.Until(() => chat.QuickActions.Any(q => q.Label == "BRB scene"));
+
+            chat.QuickActions.Single(q => q.Label == "BRB scene").Run.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("going brb")));
+            await Task.Delay(100);
+            Assert.Null(chat.Notice);
+            Assert.Null(chat.Error);
+
+            var runs = host.Activity.Snapshot().Count(e => e.Message.StartsWith("Done BRB quick"));
+            chat.Draft = "/brbscene";   // the same quick action as a slash command
+            chat.Send.Execute(null);
+            await PresentationTests.Until(() => chat.Draft == "" || chat.Error is not null);
+            Assert.Null(chat.Error);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Count(e => e.Message.StartsWith("Done BRB quick")) > runs);
+            await Task.Delay(100);
+            Assert.Null(chat.Notice);
+
+            // The OBS dock: no notice on success either.
+            using var http = new HttpClient { BaseAddress = new Uri(host.Overlay.Url) };
+            http.DefaultRequestHeaders.Add("X-Dock-Key", host.Dock.Key);
+            var r = JsonDocument.Parse(await (await http.PostAsJsonAsync("dock/send", new { text = "/brbscene", platforms = Array.Empty<string>() })).Content.ReadAsStringAsync()).RootElement;
+            Assert.True(r.GetProperty("ok").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, r.GetProperty("notice").ValueKind);
+        }
     }
 }

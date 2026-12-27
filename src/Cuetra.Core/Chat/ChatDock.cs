@@ -288,8 +288,13 @@ public sealed class ChatDock : IDisposable
             canBack = LastPlayed() is not null,
             canSkip = m is not null,
             canStop = m is not null || waiting > 0 || q.IsPaused,
+            queue = q.Queued.Take(30).Select(x => new { id = x.Id, who = QueuedWho(x), text = Voice.SpeechQueue.Readable(x.Text) }).ToList(),
         };
     }
+
+    /// <summary>The voice and the viewer of a queued message, for the queue list.</summary>
+    public static string QueuedWho(Voice.SpeechMessage m) =>
+        string.Join(" \u00b7 ", new[] { m.Parts.FirstOrDefault()?.Voice.Name, m.Who }.Where(w => !string.IsNullOrEmpty(w)));
 
     Voice.SpeechMessage? LastPlayed() => _host.Speech.Messages.FirstOrDefault(m => !m.IsOpen && m.CanReplay);
 
@@ -320,8 +325,8 @@ public sealed class ChatDock : IDisposable
         return Done(on ? "Simulate chat is on. Fake lines show here, in the Chat window and on the chat browser source." : "Simulate chat is off. Only real chat shows.");
     }
 
-    /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip and stop.</summary>
-    object PlayerAction(string action)
+    /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip, stop, and remove one queued message.</summary>
+    object PlayerAction(string action, string id = "")
     {
         if (!_host.Look.Settings.ShowPlayer) return Failed("Player buttons are turned off in Cuetra (Chat settings, Message box).");
         var q = _host.Speech;
@@ -330,6 +335,10 @@ public sealed class ChatDock : IDisposable
             case "pause": if (q.IsPaused) q.Resume(); else q.Pause(); break;
             case "skip": q.Skip(); break;
             case "stop": q.StopAll(); break;
+            case "remove":
+                if (q.Queued.All(x => x.Id != id)) return Failed("That message already played or was taken out.");
+                q.Remove(id);
+                break;
             case "back":
                 if (LastPlayed() is not { } m) return Failed("Nothing has played yet to play again.");
                 try { q.Replay(m.Id); } catch (InvalidOperationException ex) { return Failed(ex.Message); }
@@ -390,7 +399,7 @@ public sealed class ChatDock : IDisposable
                 ("POST", "/dock/look") => Ok(ChangeLook(Str(body, "name"), body.TryGetProperty("value", out var v) ? v : default)),
                 ("POST", "/dock/quick-edit") => Ok(EditQuick(body)),
                 ("POST", "/dock/emote-used") => Ok(UsedEmote(Str(body, "code"))),
-                ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"))),
+                ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"), Str(body, "id"))),
                 ("POST", "/dock/fake-chat") => Ok(FakeChat(Bool(body, "on"))),
                 _ => Problem("404 Not Found", "Not found"),
             };
@@ -460,7 +469,7 @@ public sealed class ChatDock : IDisposable
         var connected = _host.Chat.Connections.Where(c => c.State == ConnectionState.Connected).Select(c => c.Platform).ToList();
         var chosen = all ? connected : connected.Where(p => platforms.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
         var slash = await _host.Slash.RunAsync(text, all ? connected : chosen).ConfigureAwait(false);
-        if (slash.Handled) return slash.Ok ? Done(slash.Message) : Failed(slash.Message);
+        if (slash.Handled) return slash.Ok ? Done(slash.Quiet ? null : slash.Message) : Failed(slash.Message);
         if (text.StartsWith("//")) text = text[1..];
         if (chosen.Count == 0)
             return Failed(connected.Count == 0 ? "Not connected to any chat. Sign in under Connections in Cuetra." : "Pick at least one chat to send to: click its logo in the message box.");
@@ -484,7 +493,7 @@ public sealed class ChatDock : IDisposable
         if (lineId.Length > 0 && message is null && card is null) return Failed("That line is too old for the dock to remember. Use a newer one.");
         var viewer = where == QuickActions.Viewer ? message?.Author : null;
         var r = await QuickActions.RunAsync(_host.Runtime, slot.Action, where == QuickActions.Message ? message : null, viewer, card).ConfigureAwait(false);
-        return r.Success ? Done($"Ran {slot.Label}.") : Failed($"{slot.Label} failed: {r.Error}");
+        return r.Success ? Done() : Failed($"{slot.Label} failed: {r.Error}");   // a success shows in Activity, not as a notice
     }
 
     async Task<object> ModerateAsync(string action, string lineId, int seconds)

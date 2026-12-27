@@ -2018,7 +2018,9 @@
                     <TextBlock x:Name="Tag" Visibility="Collapsed" />
                     <!-- Hover bar, like Streamer.bot: floats over the top right of the line, so the text never moves.
                          Your quick actions first as colored buttons, then reply and moderation, then ⋮ for the rest. -->
-                    <Border x:Name="Hover" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,4,0" Panel.ZIndex="1" Visibility="Collapsed"
+                    <!-- In a Canvas, which takes no room: showing the bar never makes a line taller or moves the lines around it. -->
+                    <Canvas HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="1">
+                    <Border x:Name="Hover" Canvas.Right="4" Canvas.Top="-8" Visibility="Collapsed"
                             Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="7" Padding="2">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.3" Color="{DynamicResource ShadowColor}" />
@@ -2043,6 +2045,7 @@
                             </Button>
                         </StackPanel>
                     </Border>
+                    </Canvas>
                     <!-- Time, platform logo, badges, name, words and the MENTIONS YOU tag all flow as one line, so a long message wraps back to the left edge. -->
                     <TextBlock x:Name="Line" views:ChatInlines.Line="{Binding}" TextWrapping="Wrap" FontSize="{Binding Look.TextSize}" LineHeight="{Binding Look.LineHeight}" Foreground="{DynamicResource TextBrush}"
                                FontFamily="{Binding Look.Font, TargetNullValue={StaticResource UiFont}}" />
@@ -2054,8 +2057,9 @@
                     Visibility="{Binding IsEvent, Converter={StaticResource BoolToVisible}}">
                 <DockPanel>
                     <TextBlock x:Name="CardIcon" DockPanel.Dock="Right" Text="{Binding EventGlyph}" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource MutedBrush}" Margin="8,2,0,0" VerticalAlignment="Top" />
-                    <Border DockPanel.Dock="Right">
-                        <Border x:Name="CardHover" VerticalAlignment="Top" Margin="8,0,0,0" Visibility="Collapsed"
+                    <!-- Floats over the end of the line, like a message's hover bar, so the card never changes size. -->
+                    <Canvas DockPanel.Dock="Right" VerticalAlignment="Top" Panel.ZIndex="1">
+                        <Border x:Name="CardHover" Canvas.Right="4" Canvas.Top="-4" Visibility="Collapsed"
                             Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
                         <ItemsControl ItemsSource="{Binding Actions}">
                             <ItemsControl.ItemsPanel>
@@ -2070,7 +2074,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Border>
-                    </Border>
+                    </Canvas>
                     <Border DockPanel.Dock="Left" Width="16" Height="16" CornerRadius="4" Margin="{Binding Look.TileMargin}" VerticalAlignment="Top" ToolTip="{Binding Platform}"
                             Background="{Binding PlatformLetter, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}"
                             Visibility="{Binding Look.ShowPlatform, Converter={StaticResource BoolToVisible}}">
@@ -2899,6 +2903,15 @@
             <StackPanel>
                 <TextBlock Text="Message box" Style="{StaticResource CsTitle}" Margin="0,0,0,8" />
                 <Border Style="{StaticResource CsFirst}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding AlwaysOnTop}" AutomationProperties.Name="Always on top" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Always on top" Style="{StaticResource CsName}" />
+                            <TextBlock Text="The Chat window stays above your game and OBS. Also in the &#x2630; menu." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
                     <DockPanel>
                         <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding ShowPlayer}" AutomationProperties.Name="Player buttons" />
                         <StackPanel VerticalAlignment="Center">
@@ -6896,6 +6909,63 @@
             <Button Style="{StaticResource IconButton}" Command="{Binding PopOut}" Width="26" Height="26" ToolTip="Open the player in its own window" AutomationProperties.Name="Pop out the player">
                 <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="11" />
             </Button>
+            <!-- How many voice messages wait; click for a list where any of them can be taken out -->
+            <ToggleButton x:Name="QueueCount" IsChecked="{Binding QueueListOpen, Mode=TwoWay}" Height="22" MinWidth="22" Margin="3,0,0,0" Cursor="Hand"
+                          ToolTip="{Binding WaitingCountTip}" AutomationProperties.Name="{Binding WaitingCountTip}" FocusVisualStyle="{StaticResource FocusRing}"
+                          Visibility="{Binding HasWaiting, Converter={StaticResource BoolToVisible}}">
+                <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" CornerRadius="11" Padding="7,0" Background="{DynamicResource RaisedBrush}">
+                            <TextBlock x:Name="Tx" Text="{Binding WaitingCountText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Tx" Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Tx" Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </ToggleButton.Template>
+            </ToggleButton>
+            <Popup IsOpen="{Binding QueueListOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=QueueCount}" Placement="Top"
+                   HorizontalOffset="-250" VerticalOffset="4" AllowsTransparency="True" PopupAnimation="Fade">
+                <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="260" MaxHeight="260" Padding="6" Margin="12,4,12,16">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Up next" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="6,2,6,6" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Queued}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Row" CornerRadius="6" Padding="6,4" Background="Transparent">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="22" Height="22" Margin="6,0,0,0" ToolTip="Take this one out"
+                                                        Command="{Binding DataContext.RemoveQueued, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{Binding Text, StringFormat=Take out: {0}}">
+                                                    <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="9" />
+                                                </Button>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Who}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource RaisedBrush}" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Popup>
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Speaking}" Value="True">

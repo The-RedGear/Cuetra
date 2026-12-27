@@ -265,6 +265,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         PickSuggestion = new RelayCommand(o => { if (o is SlashCommand c) { Suggestion = c; CompleteSuggestion(); } });
         RefreshTargets();
         RefreshQuickActions();
+        // A quick action added, changed or taken off in Chat settings or the recipe editor shows under the box at once.
+        _s.Host.RecipesReloaded += _ => ui.Post(RefreshQuickActions);
     }
 
     public override string Title => "Chat";
@@ -528,6 +530,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Raise(nameof(NewestFirst));
         Raise(nameof(AlternationCount));
         Raise(nameof(ShowPlayer));
+        Raise(nameof(AlwaysOnTop));
         Raise(nameof(PlayerVisible));
         RaiseInputMotion();
         if (_emotePanel) RefreshEmotePanel();
@@ -674,7 +677,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var slash = await _s.Host.Slash.RunAsync(text, platforms);
         if (slash.Handled)
         {
-            if (slash.Ok) { MessageLeft(); Notice = slash.Message; }
+            if (slash.Ok) { MessageLeft(); Notice = slash.Quiet ? null : slash.Message; }
             else Error = slash.Message;
             return;
         }
@@ -844,8 +847,30 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Draft = _draft + gap + e.Code + " ";
         PutCaret(Draft.Length);
         _s.Host.Look.UseEmote(e.Code);
-        if (_emotePanel && _emoteSearch.Length == 0) RefreshEmotePanel();
+        if (_emotePanel && _emoteSearch.Trim().Length == 0) RefreshUsedLately();
     }
+
+    /// <summary>
+    /// After a pick only the Used lately row changes. Rebuilding the whole panel made every emote
+    /// picture draw again, which took half a second with a big channel's emotes.
+    /// </summary>
+    void RefreshUsedLately()
+    {
+        var all = _s.Host.Look.Emotes();
+        var byCode = new Dictionary<string, EmoteInfo>(StringComparer.Ordinal);
+        foreach (var x in all) if (_emoteSource == AllEmotes || x.Source == _emoteSource) byCode.TryAdd(x.Code, x);
+        var recent = _s.Host.Look.Recent.Where(byCode.ContainsKey).Select(c => byCode[c]).ToList();
+        var at = EmoteGroups.Count > 0 && EmoteGroups[0].Title == UsedLately ? 0 : -1;
+        if (recent.Count == 0) { if (at == 0) EmoteGroups.RemoveAt(0); }
+        else if (at == 0)
+        {
+            if (!EmoteGroups[0].Emotes.SequenceEqual(recent)) EmoteGroups[0] = new EmoteGroup(UsedLately, recent);
+        }
+        else EmoteGroups.Insert(0, new EmoteGroup(UsedLately, recent));
+        Raise(nameof(HasEmotes));
+    }
+
+    const string UsedLately = "Used lately";
 
     bool _emotePanel;
     public bool EmotePanelOpen
@@ -895,7 +920,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             var byCode = shown.ToDictionary(e => e.Code, StringComparer.Ordinal);
             var recent = _s.Host.Look.Recent.Where(byCode.ContainsKey).Select(c => byCode[c]).ToList();
-            if (recent.Count > 0) EmoteGroups.Add(new EmoteGroup("Used lately", recent));
+            if (recent.Count > 0) EmoteGroups.Add(new EmoteGroup(UsedLately, recent));
             var channel = shown.Where(e => e.Channel).Take(PerGroup).ToList();
             if (channel.Count > 0) EmoteGroups.Add(new EmoteGroup("Channel emotes", channel));
             foreach (var src in SourceOrder)
@@ -911,6 +936,21 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     /// <summary>Chat settings, Message box, Player buttons: always shown under the box, or not at all.</summary>
     public bool ShowPlayer => _settings.ShowPlayer;
+
+    /// <summary>Chat settings, Always on top: the Chat window's own window stays above other windows. Saved, so it comes back after a restart.</summary>
+    public bool AlwaysOnTop
+    {
+        get => _settings.AlwaysOnTop;
+        set
+        {
+            if (value == _settings.AlwaysOnTop) return;
+            var look = _s.Host.Look;
+            var x = look.Settings;
+            x.AlwaysOnTop = value;
+            look.Save(x);
+            Raise();
+        }
+    }
 
     public bool PlayerVisible => ShowPlayer && _player is not null;
 
@@ -928,7 +968,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     /// <summary>Goes up by one each time a message leaves the box, so the box can play its send animation.</summary>
     public int Sent { get => _sentCount; private set => Set(ref _sentCount, value); }
 
-    void MessageLeft() { Draft = ""; Sent++; }
+    /// <summary>A message left the box: empty it, close the emote panel and play the send animation.</summary>
+    void MessageLeft() { Draft = ""; EmotePanelOpen = false; Sent++; }
 
     void RaiseInputMotion()
     {
@@ -1007,6 +1048,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             MenuEntry.Check("Simulate as a viewer", Simulate, () => Simulate = !Simulate),
             MenuEntry.Check("Simulate chat", FakeChat, () => FakeChat = !FakeChat),
             MenuEntry.Check("Enter sends to every chat", _settings.EnterSendsToAll, () => { var x = look.Settings; x.EnterSendsToAll = !x.EnterSendsToAll; look.Save(x); }),
+            MenuEntry.Check("Always on top", AlwaysOnTop, () => AlwaysOnTop = !AlwaysOnTop),
             MenuEntry.Separator,
             MenuEntry.Do("Clear the view", () => Clear.Execute(null), Glyphs.Clear),
             MenuEntry.Do("Chat settings", () => SettingsOpen = true, Glyphs.Settings, CanOpenSettings),
@@ -1019,7 +1061,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var hidden = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Global).Where(q => q.Collapsed).ToList();
         if (hidden.Count == 0) yield break;
         yield return MenuEntry.Separator;
-        foreach (var q in hidden) yield return MenuEntry.Do(q.Label, () => Button(q, null, null).Run.Execute(null), Glyphs.Recipes);
+        foreach (var q in hidden) yield return MenuEntry.Quick(q.Label, () => Button(q, null, null).Run.Execute(null), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color);
     }
 
     // ---- Quick actions ----
@@ -1040,7 +1082,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         Error = null;
         var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, message, clicked: ev);
-        if (r.Success) Notice = $"Ran {q.Label}.";
+        // A quick action that worked shows in Activity only; no "Ran" notice over the message box.
+        if (r.Success) Notice = null;
         else Error = $"{q.Label} failed: {r.Error}";
     };
 
@@ -1118,11 +1161,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             if (quick.Count > 0)
             {
                 foreach (var q in quick)
-                    list.Add(MenuEntry.Do(q.Label, () => _ = Run(async () =>
+                    list.Add(MenuEntry.Quick(q.Label, () => _ = Run(async () =>
                     {
                         var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author);
-                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}");
-                    }), Glyphs.Recipes));
+                        return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}", Quiet: r.Success);
+                    }), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
                 list.Add(MenuEntry.Separator);
             }
             if (!m.IsSelf && !m.Simulated)
@@ -1149,6 +1192,14 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             }
             list.Add(MenuEntry.Separator);
         }
+        else if (c.Event is { } ev)
+        {
+            // An event's quick actions, the collapsed ones first, as on a message.
+            var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source)).OrderBy(q => !q.Collapsed).ToList();
+            foreach (var q in quick)
+                list.Add(MenuEntry.Quick(q.Label, () => Button(q, null, ev).Run.Execute(null), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
+            if (quick.Count > 0) list.Add(MenuEntry.Separator);
+        }
         list.Add(MenuEntry.Do("Copy message", () => _ui.CopyText(c.Text), Glyphs.Copy));
         list.Add(MenuEntry.Do("Copy name", () => _ui.CopyText(c.Author), Glyphs.Copy));
         list.Add(MenuEntry.Separator);
@@ -1163,7 +1214,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         try
         {
             var r = await action();
-            _ui.Post(() => { if (r.Ok) { Error = null; Notice = r.Message; } else Error = r.Message; });
+            _ui.Post(() => { if (r.Ok) { Error = null; Notice = r.Quiet ? null : r.Message; } else Error = r.Message; });
         }
         catch (Exception ex) { _ui.Post(() => Error = ex.Message); }
     }

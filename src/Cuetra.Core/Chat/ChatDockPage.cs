@@ -129,7 +129,18 @@ svg.i { width:16px; height:16px; display:block; }
 .under.none { display:none; }
 .qas { display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex:1; min-width:0; }
 /* the speech player's buttons, on the right under the box */
-.player { display:flex; align-items:center; gap:1px; flex:none; margin-left:auto; }
+.player { display:flex; align-items:center; gap:1px; flex:none; margin-left:auto; position:relative; }
+.player .qc { height:22px; min-width:22px; padding:0 7px; border-radius:11px; background:var(--raised); color:var(--text); font-size:11.5px; font-weight:600; margin-left:3px; }
+.player .qc:hover, .player .qc.open { background:var(--accent); color:#fff; }
+.qlist { position:absolute; right:0; bottom:calc(100% + 6px); width:260px; max-height:240px; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.35); padding:6px; z-index:30; }
+.qlist .qh { font-size:11px; font-weight:600; color:var(--muted); padding:2px 6px 6px; }
+.qlist .qi { display:flex; align-items:center; gap:6px; padding:5px 6px; border-radius:6px; }
+.qlist .qi:hover { background:var(--raised); }
+.qlist .qt { flex:1; min-width:0; }
+.qlist .qt b { display:block; font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.qlist .qt span { display:block; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.qlist .qx { width:22px; height:22px; border-radius:6px; display:grid; place-items:center; color:var(--muted); flex:none; }
+.qlist .qx:hover { background:var(--bad, #e5484d); color:#fff; }
 .player .now { color:var(--muted); font-size:12px; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-right:4px; }
 .player .pb { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; color:var(--muted); }
 .player .pb:hover:not(:disabled) { background:var(--raised); color:var(--text); }
@@ -676,7 +687,7 @@ async function send(all) {
   const text = S.draft.trim(); if (!text) return;
   remember(text);
   const r = await api('send', { text, platforms: targets(), all: !!all, asBot: S.state ? S.state.look.sendAsBot : true });
-  if (r.ok) { setDraft(''); field.replaceChildren(); ph.classList.remove('hidden'); boxMoment('sent', S.state ? S.state.look.inputTiming.sendMs : 360); }
+  if (r.ok) { closePops(); setDraft(''); field.replaceChildren(); ph.classList.remove('hidden'); boxMoment('sent', S.state ? S.state.look.inputTiming.sendMs : 360); }
   result(r);
 }
 $('sendBtn').onclick = () => send(false);
@@ -715,6 +726,26 @@ function drawPlayer() {
   btn('pp', pl.speaking && !pl.paused ? '\uE769' : '\uE768', pl.paused ? 'Resume' : 'Pause', 'pause', true);
   btn('pb', '\uE893', 'Skip this message', 'skip', pl.canSkip);
   btn('pb', '\uE71A', 'Stop and clear everything', 'stop', pl.canStop);
+  // How many voice messages wait, and a list where any of them can be taken out.
+  const queue = pl.queue || [];
+  if (!queue.length) S.qOpen = false;
+  if (pl.waiting > 0) {
+    const c = el('button', 'qc' + (S.qOpen ? ' open' : ''), pl.waiting > 99 ? '99+' : String(pl.waiting));
+    c.title = pl.waiting + ' waiting to be said'; c.setAttribute('aria-label', c.title);
+    c.onclick = () => { S.qOpen = !S.qOpen; drawPlayer(); };
+    p.appendChild(c);
+  }
+  if (S.qOpen && queue.length) {
+    const box = el('div', 'qlist'); box.appendChild(el('div', 'qh', 'Up next'));
+    for (const q of queue) {
+      const row = el('div', 'qi'), t = el('div', 'qt');
+      t.appendChild(el('b', null, q.who || 'Voice')); t.appendChild(el('span', null, q.text)); t.title = q.text;
+      const x = el('button', 'qx'); x.title = 'Take this one out'; x.setAttribute('aria-label', 'Take out: ' + q.text); x.appendChild(el('i', 'g', '\uE711'));
+      x.onclick = () => api('player', { action: 'remove', id: q.id }).then(result);
+      row.appendChild(t); row.appendChild(x); box.appendChild(row);
+    }
+    p.appendChild(box);
+  }
 }
 // The box's animation: its style as a class, its times as variables.
 function drawMotion() {

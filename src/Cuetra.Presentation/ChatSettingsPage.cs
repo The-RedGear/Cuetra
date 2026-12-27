@@ -584,6 +584,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
 
     // Message box
     public bool ShowPlayer { get => _x.ShowPlayer; set => Change(x => x.ShowPlayer = value); }
+    public bool AlwaysOnTop { get => _x.AlwaysOnTop; set => Change(x => x.AlwaysOnTop = value); }
     public bool MotionOff { get => Motion == ChatInputMotion.Off; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Off); } }
     public bool MotionGlow { get => Motion == ChatInputMotion.Glow; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Glow); } }
     public bool MotionLift { get => Motion == ChatInputMotion.Lift; set { if (value) Change(x => x.InputMotion = ChatInputMotion.Lift); } }
@@ -680,7 +681,7 @@ public sealed class ChatSettingsViewModel : PageViewModel
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
-            nameof(ShowPlayer), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
+            nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
         }) Raise(name);
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();

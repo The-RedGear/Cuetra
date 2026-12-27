@@ -304,6 +304,10 @@ static class UiAudit
             shell.IsDark = dark;
             await Settle();
             await Task.Delay(400);
+            // Where every chat line sits now: showing hover buttons must not move or resize any of them.
+            var rows = Walk(window).OfType<ListBoxItem>().Where(i => i.DataContext is ChatLine && i.IsVisible).ToList();
+            Rect Spot(FrameworkElement e) => new(e.TranslatePoint(new Point(0, 0), window), new Size(e.ActualWidth, e.ActualHeight));
+            var before = rows.Select(Spot).ToList();
             // Show the hover buttons on one message, as when the mouse is over it, so they get checked too.
             if (Walk(window).OfType<Border>().Where(b => b.Name == "Hover" && b.DataContext is ChatLine { Actions.Count: > 0 }).Skip(2).FirstOrDefault() is { } hover)
                 hover.Visibility = Visibility.Visible;
@@ -312,6 +316,14 @@ static class UiAudit
                 card.Visibility = Visibility.Visible;
             else report.AppendLine($"[NOTE] {(dark ? "dark" : "light")} Chat: {cards.Count} event cards, none with hover actions to show.");
             await Settle();
+            var moved = rows.Select((r, n) => (r, was: before[n], at: Spot(r)))
+                .Where(x => Math.Abs(x.was.Top - x.at.Top) > 0.5 || Math.Abs(x.was.Height - x.at.Height) > 0.5).ToList();
+            foreach (var (r, was, at) in moved)
+            {
+                report.AppendLine($"[SHIFT] {(dark ? "dark" : "light")} Chat: showing hover buttons moved \"{(r.DataContext as ChatLine)?.Text}\" from y {was.Top:0.#} h {was.Height:0.#} to y {at.Top:0.#} h {at.Height:0.#}.");
+                total++;
+            }
+            if (moved.Count == 0) report.AppendLine($"{(dark ? "Dark" : "Light")} Chat: hover buttons on a message and an event moved none of the {rows.Count} lines.");
             foreach (var f in Check(window, dark ? "dark Chat" : "light Chat").Distinct())
             {
                 report.AppendLine($"[{f.Kind}] {(dark ? "dark" : "light")} Chat: {f.Where}\n    {f.Detail}");
@@ -352,6 +364,32 @@ static class UiAudit
             chat.Draft = "";
             chat.EmotePanelOpen = true;
             await Shot("emote panel");
+            // Picking from the panel must feel instant, even with a big emote list like a 7TV channel has.
+            if (host.Look.Emotes().FirstOrDefault(e => e.Code == "Kappa") is { } pic)
+            {
+                host.Look.SetPlatformEmotes("youtube", Enumerable.Range(0, 900).Select(i => ($"Audit{i}", pic.Url, i < 40)));
+                chat.EmotePanelOpen = false;
+                chat.EmotePanelOpen = true;
+                await Settle();
+                var picks = new List<double>();
+                foreach (var code in new[] { "Audit5", "Audit300", "Audit5" })
+                {
+                    var hit = host.Look.Emotes().First(e => e.Code == code);
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    chat.InsertEmote.Execute(hit);
+                    var vm = clock.Elapsed.TotalMilliseconds;
+                    await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    picks.Add(clock.Elapsed.TotalMilliseconds);
+                    report.AppendLine($"    {code}: {vm:0} ms in the view model, {clock.Elapsed.TotalMilliseconds:0} ms until drawn");
+                }
+                var worst = picks.Max();   // the first pick also pays for first-time drawing
+                report.AppendLine(worst < 100
+                    ? $"Emote panel: picking an emote with 900 in the panel takes {string.Join(", ", picks.Select(ms => $"{ms:0} ms"))}."
+                    : $"[SLOW] Emote panel: picking an emote with 900 in the panel takes {string.Join(", ", picks.Select(ms => $"{ms:0} ms"))}, over 100 ms.");
+                if (worst >= 100) total++;
+                host.Look.SetPlatformEmotes("youtube", Array.Empty<(string, string, bool)>());
+                chat.Draft = "";
+            }
             chat.EmotePanelOpen = false;
             // The message box with the keyboard in it: its glow, then the lift, then back to the saved style.
             var motion = host.Look.Settings;
@@ -373,6 +411,42 @@ static class UiAudit
             window.Height = window.MinHeight + 200;
             await Shot("smallest");
             (window.Width, window.Height) = (w, h);
+            // A chat bar quick action set to Collapse lives in the menu: its own icon and color must show there.
+            var scratch = new Recipe
+            {
+                Id = "audit-collapsed", Name = "Hype train",
+                Triggers = { new Cuetra.Core.Recipes.Trigger { Kind = TriggerKind.Event, Type = Cuetra.Core.Chat.QuickActions.Global, Name = "Hype train", Icon = "heart", Color = "#E0399F", Collapse = true } },
+                Steps = { new Step { Kind = "log", Args = { ["message"] = "hype" } } },
+            };
+            host.Store.Save(scratch);
+            host.ReloadRecipes();
+            await Settle();
+            if (Walk(window).OfType<System.Windows.Controls.Primitives.ButtonBase>().FirstOrDefault(b => RowMenu.GetDropDown(b) == "composer") is { } menuButton)
+            {
+                menuButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Settle();
+                await Task.Delay(400);
+                var popup = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(x => x.RootVisual).OfType<FrameworkElement>()
+                    .FirstOrDefault(r => r.IsVisible && Walk(r).OfType<ContextMenu>().Any());
+                if (popup is not null)
+                {
+                    var menu = Walk(popup).OfType<ContextMenu>().First();
+                    var line = Walk(menu).OfType<MenuItem>().FirstOrDefault(i => (i.Header as string) == "Hype train");
+                    var drawn = line?.Icon is IconView { Icon: { Id: "heart" } };
+                    report.AppendLine(drawn ? $"{theme} Chat menu: the collapsed quick action shows its own icon." : $"[BROKEN] {theme} Chat menu: the collapsed quick action does not show its own icon.");
+                    if (!drawn) total++;
+                    var dpi = VisualTreeHelper.GetDpi(menu);
+                    var bmp = new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(menu.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                    bmp.Render(menu);
+                    var png = new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(bmp));
+                    using (var f = File.Create(Path.Combine(folder, $"{theme} Chat menu.png"))) png.Save(f);
+                    menu.IsOpen = false;
+                }
+                else report.AppendLine($"[NOTE] {theme} Chat menu: the menu did not open.");
+            }
+            host.Store.Delete(scratch);
+            host.ReloadRecipes();
             chat.OpenSettingsHere.Execute(null);
             if (chat.SettingsPages.FirstOrDefault(p => p.Key == "general") is { } general) chat.SettingsPage = general;
             await Shot("settings");

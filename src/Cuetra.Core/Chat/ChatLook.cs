@@ -96,6 +96,8 @@ public sealed class ChatLookSettings
     public bool EnterSendsToAll { get; set; }
     /// <summary>The speech player buttons beside the quick actions under the message box, in the Chat window and the OBS dock. Off hides them; speech keeps playing.</summary>
     public bool ShowPlayer { get; set; } = true;
+    /// <summary>The Chat window (opened in its own window) stays above other windows, games and OBS included.</summary>
+    public bool AlwaysOnTop { get; set; }
     /// <summary>How the message box moves: off, glow, lift or pulse. See ChatInputMotion.</summary>
     public string InputMotion { get; set; } = ChatInputMotion.Glow;
     /// <summary>slow, normal or fast.</summary>

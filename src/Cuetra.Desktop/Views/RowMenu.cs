@@ -264,6 +264,14 @@ public static class RowMenu
                     Width = 12, Height = 12,
                     Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
                 };
+            else if (e.Image is { } image)
+            {
+                var view = new IconView { Icon = image, Size = 14 };
+                if (e.ImageColor is { Length: > 0 } c)
+                    try { System.Windows.Documents.TextElement.SetForeground(view, new SolidColorBrush((Color)ColorConverter.ConvertFromString(c))); }
+                    catch (FormatException) { }
+                item.Icon = view;
+            }
             else if (e.Glyph is { } g)
                 item.Icon = new TextBlock
                 {
