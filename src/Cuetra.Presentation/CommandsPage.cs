@@ -42,9 +42,13 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     string _filter = "";
     string? _message;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public CommandsViewModel(AppSession s, IShellServices ui, ShellViewModel shell, NavNode recipesNode)
     {
         _s = s;
+        Starters = new StarterPanel(s.Host, Core.Hosting.StarterRecipes.Commands, s.Starters);
         _ui = ui;
         _shell = shell;
         _recipesNode = recipesNode;

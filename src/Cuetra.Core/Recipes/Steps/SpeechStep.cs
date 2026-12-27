@@ -329,6 +329,9 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         {
             ctx.Activity.Info("voice", $"[simulated] {viewer} would {(wanted is null ? "lose their own voice" : "talk as " + wanted)}", ctx.RunId, simulated: true);
             ctx.Vars["viewerVoice"] = wanted ?? "";
+            // So a !voice recipe's "did it work" check runs its happy path in Simulate too.
+            ctx.Vars["viewerVoiceOk"] = true;
+            ctx.Vars["viewerVoiceProblem"] = "";
             return StepOutcome.Continue;
         }
         ctx.Vars["viewerVoiceOk"] = true;

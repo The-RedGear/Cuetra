@@ -18,6 +18,9 @@ public sealed class Preferences
     /// <summary>Simulations change points, leaderboards and variables live (chat is still never posted).</summary>
     public bool SimulationsAffectStats { get; set; }
 
+    /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
+    public bool ShowStarters { get; set; } = true;
+
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
 

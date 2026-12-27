@@ -34,6 +34,9 @@ public sealed class AppSession : IAsyncDisposable
     public AiAssistantsPage Ai { get; }
     public VisiblePlatforms Platforms { get; } = new();
 
+    /// <summary>Settings > Show starter recipes, shared by every page that offers them.</summary>
+    public StarterSwitch Starters { get; } = new();
+
     public static string Version => typeof(ShowHost).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
     public async Task StartAsync()
@@ -290,6 +293,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _prefs = Preferences.Load(Path.Combine(session.Host.Paths.Root, "preferences.json"));
         _isDark = _prefs.Dark;
         session.Platforms.Load(_prefs.Platforms, on => { _prefs.Platforms = on.ToList(); _prefs.Save(PrefsPath); });
+        session.Starters.Load(_prefs.ShowStarters, on => { _prefs.ShowStarters = on; _prefs.Save(PrefsPath); });
 
         Chat = new ChatViewModel(session, ui);
         Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
@@ -312,6 +316,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
+        Rewards.Starters.Attach(session.Starters);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
@@ -377,6 +382,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
+        speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
         var voiceQueueNode = new NavNode("Queue", Glyphs.List, new VoiceQueuePage(session.Host, ui));
         var voicesPage = new VoicesPage(session.Host, ui);
@@ -385,7 +391,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceServicesNode = new NavNode("Services", Glyphs.Globe, voiceServicesPage);
         var voiceOutputNode = new NavNode("Output", Glyphs.Speaker, new VoiceOutputPage(session.Host, ui));
         var voiceViewersNode = new NavNode("Viewers", Glyphs.Person, new VoiceViewersPage(session.Host, ui));
-        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, new VoiceSoundsPage(session.Host, ui));
+        var soundsPage = new VoiceSoundsPage(session.Host, ui);
+        soundsPage.Starters.Attach(session.Starters);
+        var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, soundsPage);
         // Yaploq's order: Speak (its Dashboard), Voices, then who uses them and the sounds, Queue, Services, then where it plays.
         var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voicesNode, voiceViewersNode, voiceSoundsNode, voiceQueueNode, voiceServicesNode, voiceOutputNode);
         speakPage.GoServices = () => Go(voiceServicesNode);
