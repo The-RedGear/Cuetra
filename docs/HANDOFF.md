@@ -25,7 +25,7 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 - Dark theme by default, orange accent `#FF6B4A` (users can pick any accent in Settings). Avoid a page that is mostly black and orange ("Halloween"); keep panels on the panel color and use neutral chips.
 - The UI must not overlap or clip when the window is not full screen.
 - Asked once to decompile Streamer.bot and copy it. That was declined: Streamer.bot is closed source and its license forbids it. Cuetra uses only Streamer.bot's **public docs** (trigger names, variable names) and the open-source description of its export format. Keep it that way, and say so kindly if it comes up again.
-- The **Twitch app Client ID** is set in `src/Cuetra.Twitch/TwitchApp.cs`: the owner registered the "Cuetra" app (Public client) on 24 December 2026. Streamers just press Sign in.
+- The **Twitch app Client ID** is set in `src/Cuetra.Twitch/TwitchApp.cs`: the owner registered the "Cuetra" app (Public client) on 24 December 2026. Streamers just press Sign in. YouTube and Kick work the same way through `src/Cuetra.YouTube/YouTubeApp.cs` and `src/Cuetra.Kick/KickApp.cs`, which stay empty until the owner registers those apps (docs/platform-apps.md).
 
 ## Hard rules (from AGENTS.md, enforced)
 
@@ -70,7 +70,7 @@ Commits go to `rebuild` with author `RedGear <jackhredgear@gmail.com>` and are p
 - All **439 triggers in Streamer.bot's trigger reference** are in the trigger list, plus 9 built in (448 entries). **127 of the 439 fire live** ( Twitch chat, Twitch EventSub, Cuetra's own, OBS, Streamlabs Desktop, Meld Studio). The other 312 work with Simulate only until their platform connection is built; the app labels them "simulate only".
 - Streamer.bot import: paste an export string or open `actions.json`; what maps is converted, the rest is kept as turned-off notes naming the original.
 - First Words as its own service with rules per viewer group and per platform. Viewer Groups page. Accent color setting, page transitions, Poppins, dark and light themes. Import and export of `.cuetra` packages with backups.
-- **AI assistants** (Connections > AI assistants, docs/ai-assistants.md): `src/Cuetra.Mcp` is a hand-written MCP server (no SDK package), `Cuetra.Core.Ai` has the tools. To add a tool, add it in `AiTools.Build` with the permission it needs, log what it did to Activity as "ai", and add a test in `AiAssistantsTests` that calls it over HTTP. Keep it off by default, local only, keyed, and never give AI a delete.
+- **AI apps and AI services** (Connections > AI apps and Connections > AI services, docs/ai-assistants.md). Every AI key is in SecretStore under `AiService.SecretName`, read only through `AiReplies`; add a new AI service there and in `AiService.All`: `src/Cuetra.Mcp` is a hand-written MCP server (no SDK package), `Cuetra.Core.Ai` has the tools. To add a tool, add it in `AiTools.Build` with the permission it needs, log what it did to Activity as "ai", and add a test in `AiAssistantsTests` that calls it over HTTP. Keep it off by default, local only, keyed, and never give AI a delete.
 
 ## What the owner wants (December 2026)
 

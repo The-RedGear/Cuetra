@@ -165,11 +165,11 @@ Kick	Subscriptions	Gift Subscription	kick	subscriptions.gift-subscription		recip
 Kick	Subscriptions	Mass Gift Subscription	kick	subscriptions.mass-gift-subscription		recipient.#.userName,recipient.#.userLogin,recipient.#.userId,recipient.#.profilePicture,recipient.#.platform,subscribedAt,expiresAt,count	KickBroadcaster,KickUser	Trigger for a Kick Mass Gift Subscription	35017	
 Kick	Subscriptions	Subscription	kick	subscriptions.subscription		expiresAt,duration,monthsSubscribed,badgeCount,badge	KickBroadcaster,KickUser	Trigger for a Kick Subscription	35014	
 Cuetra	Commands	Command Cooldown	cuetra	commands.command-cooldown		command,commandId,commandSource,commandType,cooldownLeft,globalCooldownLeft,userCooldownLeft	TwitchUser,TwitchBroadcaster,YouTubeUser,YouTubeBroadcaster,KickUser,KickBroadcaster	Trigger for when a Command is on Cooldown	402	cuetra
-Cuetra	File and folder watcher	Changed	cuetra	file-folder-watcher.changed		watcherFolder,watcherFilter,fullPath,fileName,fileSize,changeType,empty,lineCount,line#,lineEscaped#		Trigger for when a File/Folder Watcher is Changed	501	
-Cuetra	File and folder watcher	Created	cuetra	file-folder-watcher.created		watcherFolder,watcherFilter,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Created	502	
-Cuetra	File and folder watcher	Deleted	cuetra	file-folder-watcher.deleted		watcherFolder,watcherFilter,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Deleted	503	
-Cuetra	File and folder watcher	Renamed	cuetra	file-folder-watcher.renamed		watcherFolder,watcherFilter,oldFullPath,oldFilename,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Renamed	504	
-Cuetra	File tail	File Tail Changed	cuetra	file-io.file-tail.changed	0.2.3	filePath,fileName,line		Trigger for a Change from a File Tail	511	
+Cuetra	File and folder watcher	Changed	cuetra	file-folder-watcher.changed		watcherName,watcherFolder,watcherFilter,fullPath,fileName,fileSize,changeType,empty,lineCount,line#,lineEscaped#,fileText,changedValues,changedCount		Trigger for when a File/Folder Watcher is Changed	501	cuetra
+Cuetra	File and folder watcher	Created	cuetra	file-folder-watcher.created		watcherName,watcherFolder,watcherFilter,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Created	502	cuetra
+Cuetra	File and folder watcher	Deleted	cuetra	file-folder-watcher.deleted		watcherName,watcherFolder,watcherFilter,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Deleted	503	cuetra
+Cuetra	File and folder watcher	Renamed	cuetra	file-folder-watcher.renamed		watcherName,watcherFolder,watcherFilter,oldFullPath,oldFilename,fullPath,fileName,changeType		Trigger for when a File/Folder Watcher is Renamed	504	cuetra
+Cuetra	File tail	File Tail Changed	cuetra	file-io.file-tail.changed	0.2.3	watcherName,filePath,fileName,line		Trigger for a Change from a File Tail	511	cuetra
 Cuetra	General	Cuetra Started	cuetra	cuetra-started	0.2.0			When Cuetra starts	706	cuetra
 Cuetra	Global variables	Global Variable Created	cuetra	global-variables.global-variable-created		global.name,global.value,global.persisted,global.lastWrite		Triggered when a global variable has been created	711	cuetra
 Cuetra	Global variables	Global Variable Deleted	cuetra	global-variables.global-variable-deleted		global.name,global.persisted		Triggered when a global variable has been deleted	712	cuetra
@@ -183,8 +183,8 @@ Cuetra	Groups	Users Removed	cuetra	groups.users-removed	0.2.5	group.id,group.nam
 Cuetra	Inputs	Key Press	cuetra	inputs.key-press	1.0.0	modifier,hasCtrl,hasAlt,hasShift,key,hotkey		Use Ctrl, Alt or Shift plus A-Z, 0-9 or F1-F11, even outside Cuetra.		windows-hotkey
 Cuetra	Inputs	Mouse Click	cuetra	inputs.mouse-click	1.0.0	mouse.button,mouse.clicks,mouse.x,mouse.y		Triggered when a mouse button is clicked		
 Cuetra	Midi	MIDI Message	cuetra	midi.message	0.1.15	name,deviceName,timestamp,commandCode,commandCodeNum,channel,rawMessage,noteName,noteNumber,velocity,velocityNormal,controllerName,controllerNumber,value,valueNormal		Trigger for incoming MIDI events	15001	
-Cuetra	Processes	Process Started	cuetra	processes.process-started	0.2.0	name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Started	703	
-Cuetra	Processes	Process Stopped	cuetra	processes.process-stopped	0.2.0	name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Stopped	704	
+Cuetra	Processes	Process Started	cuetra	processes.process-started	0.2.0	watcherName,name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Started	703	cuetra
+Cuetra	Processes	Process Stopped	cuetra	processes.process-stopped	0.2.0	watcherName,name,executable,path,fullPath,processId,parentProcessId		Trigger for when a Process is Stopped	704	cuetra
 Cuetra	Quotes	Added	cuetra	quotes.quote-added		quote,quoteId,quoteUser,quoteGame,quoteTime		Trigger for when a Quote is Added		cuetra
 Cuetra	Quotes	Show	cuetra	quotes.show-quote		quote,quoteId,quoteUser,quoteGame,quoteTime		Trigger for when a Quote is Shown		cuetra
 Cuetra	System	Clipboard Changed	cuetra	system.clipboard-changed		formats.count,formats.0,formats.1,formats.2,formats.3,formats.4,containsText,containsImage,containsAudio,clipboard.text,error		Trigger for clipboard changed	42001	

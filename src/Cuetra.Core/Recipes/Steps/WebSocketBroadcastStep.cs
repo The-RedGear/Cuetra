@@ -4,8 +4,8 @@ using Cuetra.Core.Hosting;
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>
-/// websocket.broadcast: sends a message, as written, to every app connected to Cuetra's WebSocket
-/// server (after the password, when one is asked). C# scripts reach it through
+/// websocket.broadcast: sends a message to every app connected to Cuetra's WebSocket server (after
+/// the password, when one is asked): as a General.Custom event to apps subscribed to it, as written to the rest. C# scripts reach it through
 /// CPH.WebsocketBroadcastJson and CPH.WebsocketBroadcastString.
 /// </summary>
 internal sealed class WebSocketBroadcastStep : IStepHandler
@@ -13,7 +13,7 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
     public const string StepKind = "websocket.broadcast";
 
     public static readonly StepInfo Info = new(StepKind, "Overlays", "Send to WebSocket apps",
-        "Sends a message to every app connected to Connections > WebSocket server, like a Stream Deck plugin, a bot or your own page. Apps get it exactly as written, not wrapped in an event. Sets %websocketSent% to how many apps got it.",
+        "Sends a message to every app connected to Connections > WebSocket server, like a Stream Deck plugin, a bot or your own page. Apps that listen for General.Custom (Streamer.bot pages) get it as that event; other apps get the text as written. Sets %websocketSent% to how many apps got it.",
         [
             new("message", "Message", ArgKind.LongText, true, "Like {\"score\": %score%}. Any text works; with Must be JSON on, it has to be valid JSON.", "{\"event\": \"hello\"}"),
             new("json", "Must be JSON", ArgKind.Bool, false, "On: the step fails when the message is not valid JSON, so apps that read JSON never get a broken one.", "true"),
@@ -44,6 +44,7 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
         if (ctx.Simulated)
         {
             ToolSteps.Say(ctx, $"Would send to WebSocket apps (simulated: nothing was sent): {message}");
+            Server?.ReportSimulated(message);
             ctx.Vars["websocketSent"] = 0;
             return 0;
         }

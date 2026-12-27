@@ -1,3 +1,4 @@
+using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Voice;
 using Cuetra.Presentation;
@@ -21,7 +22,13 @@ public class IconColorPickerTests
             Assert.NotEmpty(all);
             Assert.All(all, r => Assert.Equal((null, null), (r.Icon, r.Color)));
             Assert.All(all.SelectMany(r => r.Triggers), t => Assert.Equal((null, null), (t.Icon, t.Color)));
-            Assert.All(VoiceRecipes.All, r => Assert.Equal((null, null), (r.Make().Icon, r.Make().Color)));
+            // Ready-made recipes a page offers, once added.
+            var added = 0;
+            foreach (var starter in StarterRecipes.All)
+                try { if (StarterRecipes.Add(session.Host, starter.Id)) added++; }
+                catch (InvalidOperationException) { } // needs something set up first
+            Assert.True(added > 0);
+            Assert.All(session.Host.Store.LoadAll().Recipes, r => Assert.Equal((null, null), (r.Icon, r.Color)));
 
             // A recipe made from New recipe, and how its row and its commands' rows look.
             var made = session.Host.Store.Create("Shout out");

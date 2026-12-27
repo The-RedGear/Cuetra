@@ -1,3 +1,4 @@
+using Cuetra.Core.Net;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
@@ -105,6 +106,7 @@ public class YouTubeTests : IAsyncLifetime
         _yt = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", "https://accounts.test/auth", "https://oauth.test/token");
         _yt.Chat.MinWait = TimeSpan.FromMilliseconds(20);
         _yt.Chat.OfflineCheck = TimeSpan.FromMilliseconds(40);
+        _yt.BuiltInApp = null;   // each test picks the app it signs in with
         return Task.CompletedTask;
     }
 
@@ -303,10 +305,72 @@ public class YouTubeTests : IAsyncLifetime
         _fake.QuotaGone = false;
         _fake.ValidToken = "token-other";
         _yt.Auth.SaveAccount(new YouTubeAccount { AccessToken = "x", RefreshToken = "revoked", ExpiresAt = DateTimeOffset.UtcNow.AddHours(1), ChannelId = "UCme", ChannelTitle = "Gear Stream" });
-        var again = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", null, "https://oauth.test/token");
+        var again = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", null, "https://oauth.test/token") { BuiltInApp = null };
         await again.ConnectAsync();
         await Until(() => again.Chat.Status.State == ConnectionState.AuthFailed);
         Assert.Contains("Sign in again", again.Chat.Status.Detail);
         await again.DisposeAsync();
+    }
+
+    async Task<YouTubeSignIn> BrowserSignInAsync(YouTubeIntegration yt)
+    {
+        var signIn = yt.BeginSignIn();
+        var state = Uri.UnescapeDataString(signIn.Url.Split("state=")[1].Split('&')[0]);
+        var done = yt.CompleteSignInAsync(signIn);
+        using (var browser = new HttpClient()) await browser.GetStringAsync($"{signIn.RedirectUri}?state={state}&code=good-code&scope=x");
+        await done;
+        return signIn;
+    }
+
+    [Fact]
+    public async Task Sign_in_needs_no_Google_app_of_your_own_when_Cuetra_has_one_built_in()
+    {
+        // No built-in app and none of your own: says so plainly instead of pretending.
+        Assert.Contains("not set up in this build", Assert.Throws<YouTubeAuthException>(() => _yt.BeginSignIn()).Message);
+        Assert.False(_yt.HasApp);
+
+        _yt.BuiltInApp = new OAuthApp("cuetra.apps.googleusercontent.com", "built-in-secret", true);
+        var signIn = await BrowserSignInAsync(_yt);
+        Assert.StartsWith("https://accounts.test/auth?client_id=cuetra.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A", signIn.Url);
+        Assert.Contains("code_challenge_method=S256", signIn.Url);
+        Assert.Equal(("cuetra.apps.googleusercontent.com", "built-in-secret"), (_fake.LastTokenForm!["client_id"], _fake.LastTokenForm["client_secret"]));
+        Assert.Equal(("Gear Stream", "cuetra.apps.googleusercontent.com"), (_yt.Account!.ChannelTitle, _yt.Account.ClientId));
+        Assert.False(File.Exists(Path.Combine(_host.Paths.Connections, "youtube.json")));   // nothing for the streamer to fill in or save
+
+        // After a restart, a renewal goes through the same built-in app.
+        _fake.ValidToken = "token-9";
+        _fake.Renewals = 0;
+        await using var again = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", "https://accounts.test/auth", "https://oauth.test/token") { BuiltInApp = _yt.BuiltInApp };
+        again.Chat.MinWait = TimeSpan.FromMilliseconds(20);
+        await again.ConnectAsync();
+        await Until(() => again.Chat.Status.Detail.Contains("Not live"));
+        Assert.Equal(1, _fake.Renewals);
+        Assert.Equal(("refresh_token", "cuetra.apps.googleusercontent.com", "built-in-secret"), (_fake.LastTokenForm!["grant_type"], _fake.LastTokenForm["client_id"], _fake.LastTokenForm["client_secret"]));
+    }
+
+    [Fact]
+    public async Task Your_own_Google_app_under_Advanced_wins_and_a_sign_in_from_another_app_asks_to_sign_in_again()
+    {
+        _yt.BuiltInApp = new OAuthApp("cuetra.apps.googleusercontent.com", "built-in-secret", true);
+        await BrowserSignInAsync(_yt);
+
+        _yt.SaveSettings(new YouTubeSettings { ClientId = "mine.apps.googleusercontent.com" });
+        _yt.Auth.ClientSecret = "mine";
+        Assert.StartsWith("https://accounts.test/auth?client_id=mine.apps.googleusercontent.com&", _yt.BeginSignIn().Url);
+
+        // The saved sign-in came from Cuetra's app, which this copy no longer has: connecting says to sign in again.
+        _fake.ValidToken = "token-9";
+        await using var again = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", null, "https://oauth.test/token") { BuiltInApp = null };
+        await again.ConnectAsync();
+        await Until(() => again.Chat.Status.State == ConnectionState.AuthFailed);
+        Assert.Contains("different app than the one set now", again.Chat.Status.Detail);
+    }
+
+    [Fact]
+    public void The_built_in_Google_app_is_complete_when_it_is_set()
+    {
+        if (YouTubeApp.ClientId.Length == 0) { Assert.Null(YouTubeApp.BuiltIn); return; }
+        Assert.EndsWith(".apps.googleusercontent.com", YouTubeApp.ClientId);
+        Assert.NotEmpty(YouTubeApp.ClientSecret);   // Google's Desktop app clients sign in with their secret
     }
 }

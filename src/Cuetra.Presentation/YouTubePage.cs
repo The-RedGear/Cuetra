@@ -4,9 +4,9 @@ using Cuetra.YouTube;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > YouTube: your own Google app (Client ID and secret), sign in through the browser,
-/// and live chat status. YouTube gives every Google app its own daily limit, so the page says how
-/// many hours of chat the chosen read speed allows.
+/// Connections > YouTube: one Sign in button through Cuetra's built-in Google app, and live chat
+/// status. Advanced holds the streamer's own Google app (Client ID and secret), for a daily limit of
+/// their own; then the page says how many hours of chat the chosen read speed allows.
 /// </summary>
 public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
 {
@@ -17,7 +17,7 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
     readonly IShellServices _ui;
     string _clientId;
     int _readSeconds;
-    bool _autoConnect;
+    bool _autoConnect, _showAdvanced;
     string? _message, _error, _signInLink;
     CancellationTokenSource? _signInCts;
 
@@ -29,6 +29,8 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
         _clientId = settings.ClientId;
         _readSeconds = settings.ReadSeconds;
         _autoConnect = settings.AutoConnect;
+        _showAdvanced = s.YouTube.OwnApp is not null || s.YouTube.BuiltInApp is null;
+        ToggleAdvanced = new RelayCommand(() => ShowAdvanced = !ShowAdvanced);
         SaveApp = new RelayCommand(DoSaveApp);
         SignIn = new AsyncCommand(_ => SignInAsync(), Fail, _ => !IsSigningIn);
         CancelSignIn = new RelayCommand(() => _signInCts?.Cancel());
@@ -46,11 +48,12 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
     }
 
     public override string Title => "YouTube";
-    public override string? Subtitle => "Live chat, Super Chats, Super Stickers and memberships, through your own Google app.";
+    public override string? Subtitle => "Live chat, Super Chats, Super Stickers and memberships.";
 
     /// <summary>One status, like the other platforms. The Connections overview and the top bar show it too.</summary>
     public PlatformStatus Status { get; } = new("YouTube");
 
+    public RelayCommand ToggleAdvanced { get; }
     public RelayCommand SaveApp { get; }
     public AsyncCommand SignIn { get; }
     public RelayCommand CancelSignIn { get; }
@@ -70,12 +73,10 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
             MenuEntry.Do("Disconnect", () => Disconnect.Execute(null)),
             MenuEntry.Separator,
             MenuEntry.Do("Sign out", () => SignOut.Execute(null)),
-            MenuEntry.Do("Open Google Cloud Console", () => OpenConsole.Execute(null)),
         }
         : new[]
         {
             MenuEntry.Do("Sign in", () => SignIn.Execute(null), Glyphs.Link),
-            MenuEntry.Do("Open Google Cloud Console", () => OpenConsole.Execute(null)),
         };
 
     public string ClientId { get => _clientId; set => Set(ref _clientId, value); }
@@ -83,14 +84,19 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
     public string Secret { private get; set; } = "";
     public bool HasSecret => _s.YouTube.Auth.ClientSecret is { Length: > 0 };
     public string SecretHint => HasSecret ? "A client secret is saved, encrypted on this PC. Paste a new one to replace it." : "Paste the client secret from the same Desktop app client.";
+    public bool ShowAdvanced { get => _showAdvanced; set => Set(ref _showAdvanced, value); }
     public bool HasApp => _s.YouTube.HasApp;
     public bool NeedsApp => !HasApp;
+    public bool UsesOwnApp => _s.YouTube.OwnApp is not null;
+    public string SignInHint => UsesOwnApp
+        ? "Pick the account your channel is on and allow your app. If Google warns the app is unverified, that is your own app: press Continue."
+        : "Pick the account your channel is on and allow Cuetra. The browser comes back here by itself.";
     public bool SignedIn => _s.YouTube.Account is not null;
     public bool CanSignIn => HasApp && !SignedIn && !IsSigningIn;
     public string AccountText => _s.YouTube.Account is { } a ? a.ChannelTitle : "Not signed in";
     public string AccountDetail => SignedIn
         ? "Cuetra reads and sends live chat as this channel."
-        : HasApp ? "Sign in with the Google account your channel is on." : "Set up your Google app below first.";
+        : HasApp ? "Sign in with the Google account your channel is on." : "Sign-in is not set up in this build yet. Use your own Google app under Advanced.";
 
     public bool IsSigningIn => _signInCts is not null;
     public string? Message { get => _message; private set { if (Set(ref _message, value) && value is not null) Error = null; } }
@@ -101,11 +107,12 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
     public int MinReadSeconds => YouTubeIntegration.MinReadSeconds;
     public int MaxReadSeconds => YouTubeIntegration.MaxReadSeconds;
 
-    /// <summary>Google's default limit is 10,000 units a day per app, and one chat read costs 5.</summary>
+    /// <summary>Google's default limit is 10,000 units a day per app, and one chat read costs 5. Only your own app's limit is yours alone.</summary>
     public string QuotaText
     {
         get
         {
+            if (!UsesOwnApp) return "How often Cuetra checks for new chat. Slower checks use less of YouTube's daily limit.";
             var secs = Math.Clamp(ReadSeconds, MinReadSeconds, MaxReadSeconds);
             var hours = 10000.0 * secs / (5 * 3600);
             return $"At one read every {secs} seconds, Google's free daily limit covers about {hours:0.#} hours of live chat. Slower reads last longer; Google can raise the limit if you ask in the Cloud Console.";
@@ -127,7 +134,7 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
         var settings = _s.YouTube.Settings;
         _s.YouTube.SaveSettings(new YouTubeSettings { ClientId = id, AutoConnect = settings.AutoConnect, ReadSeconds = settings.ReadSeconds });
         if (Secret.Trim().Length > 0) _s.YouTube.Auth.ClientSecret = Secret;
-        Message = id.Length == 0 ? "Client ID cleared." : SignedIn ? "Google app saved." : "Google app saved. Now press Sign in.";
+        Message = id.Length == 0 ? "Using Cuetra's Google app again." + (SignedIn ? " Sign out and in again to switch." : "") : SignedIn ? "Google app saved. Sign out and in again to switch to it." : "Google app saved. Now press Sign in.";
         Refresh();
     }
 
@@ -183,7 +190,7 @@ public sealed class YouTubePage : PageViewModel, ISecretField, IPageMenu
                 else Status.SetLimited("Waiting for live", AccountText, "Signed in. YouTube chat opens once your broadcast is live.");
                 break;
         }
-        Raise(nameof(HasApp)); Raise(nameof(NeedsApp)); Raise(nameof(SignedIn)); Raise(nameof(CanSignIn)); Raise(nameof(AccountText)); Raise(nameof(AccountDetail));
+        Raise(nameof(HasApp)); Raise(nameof(NeedsApp)); Raise(nameof(UsesOwnApp)); Raise(nameof(SignInHint)); Raise(nameof(QuotaText)); Raise(nameof(SignedIn)); Raise(nameof(CanSignIn)); Raise(nameof(AccountText)); Raise(nameof(AccountDetail));
         Raise(nameof(HasSecret)); Raise(nameof(SecretHint)); Raise(nameof(IsSigningIn)); Raise(nameof(ConnectionText)); Raise(nameof(ConnectionLevel)); Raise(nameof(Running));
         SignIn.NotifyCanExecuteChanged();
     }

@@ -1,25 +1,32 @@
-# AI assistants
+# AI apps and AI services
 
-Connections > AI assistants lets an AI app on your PC (Claude Code, Claude Desktop, Cursor, VS Code and other apps that speak MCP, the Model Context Protocol) work with Cuetra: read your recipes, build new ones, write and check C# and Python code, and simulate. It uses the same code the Recipes page uses, so whatever the AI makes is an ordinary recipe you can open and change.
+Cuetra works with AI in two directions, each with one page under Connections:
 
-## Turning it on
+- **AI services**: the AI that answers your AI steps (AI reply, Ask AI, Summarize chat, If AI flags a message). Claude, ChatGPT or OpenRouter. Every AI key lives here and only here.
+- **AI apps**: an AI app on your PC (Claude Code, Claude Desktop, Cursor, VS Code or any app that speaks MCP, the Model Context Protocol) works in Cuetra: reads your recipes, builds new ones, writes and checks C# and Python code, and simulates. Whatever it makes is an ordinary recipe you can open and change.
 
-1. Open Connections > AI assistants and turn on **Allow AI assistants**. Cuetra starts listening at `http://127.0.0.1:7474/mcp` (change the port on the page if 7474 is taken).
-2. Under **Connect your AI app**, Cuetra lists Claude Code, Cursor and VS Code if they are on this PC. Press **Connect** beside one and it is set up, nothing to copy:
-   - Claude Code: Cuetra runs `claude mcp add --scope user` for you (an older Cuetra entry is removed first). Start a new Claude Code session to use it.
-   - Cursor: Cuetra adds itself to `.cursor\mcp.json` in your user folder. VS Code: to `%APPDATA%\Code\User\mcp.json`. Everything else in the file stays. A file with comments or broken JSON is left alone, with a message saying so. Restart the app if it was open.
-   The row says Connected once the app has Cuetra with your current key; after **New key**, press **Connect again**.
-   Or press **Copy setup for Claude Code** and paste the line into a terminal (it adds Cuetra for every folder), or **Copy JSON setup** and paste it into the MCP settings of Cursor, VS Code or another app.
-   Claude Code asks before every Cuetra tool until you trust Cuetra once: type `/permissions` in Claude Code, pick Allow, and add `mcp__cuetra`. The switches on Cuetra's page still decide what it may do. In Claude Desktop, pick Always allow when it asks.
+## Connect an AI app
+
+Open Connections > AI apps. Every app Cuetra knows is listed, with whether it is on this PC.
+
+1. Press **Connect** beside your app. That is the only step on Cuetra's side: Connect turns AI apps on (at `http://127.0.0.1:7474/mcp`) and sets the app up with the address and key, nothing to copy.
+   - Claude Code: Cuetra runs `claude mcp add --scope user` for you (an older Cuetra entry is removed first). Start a new Claude Code session.
+   - Claude Desktop: Cuetra adds itself to `claude_desktop_config.json` (the Microsoft Store version's file too), through `npx mcp-remote`, because Claude Desktop only starts programs on your PC. The key goes in through a variable, never on the command line. Needs Node.js; Connect says so when it is missing. Quit Claude Desktop from the tray and open it again.
+   - Cursor: `.cursor\mcp.json` in your user folder. VS Code: `%APPDATA%\Code\User\mcp.json`. Everything else in the file stays. A file with comments or broken JSON is left alone, with a message saying so. Restart the app if it was open.
+2. The row says **Set up** until the app reaches Cuetra, then **Connected at** the time it did, and Activity says "Cursor is connected to Cuetra."
 3. Ask your AI app something like "List my Cuetra recipes" or "Make a !wheel command in Cuetra that picks a random prize in C#".
 
-Claude Desktop and ChatGPT's own app only connect to MCP servers on the internet, not on your PC. For Claude Desktop, run the JSON setup through `npx mcp-remote` (its readme shows how). Cuetra does not open itself to the internet.
+**Other app:** press **Copy setup** (the JSON most MCP apps read) or **Copy command** (a terminal line for Claude Code) and paste it into the app. Apps Cuetra has no row for show under Other app once they connect.
+
+Claude Code asks before every Cuetra tool until you trust Cuetra once: type `/permissions` in Claude Code, pick Allow, and add `mcp__cuetra` (the ? beside What AI apps may do says the same). ChatGPT's own app only connects to MCP servers on the internet, not on your PC; Cuetra does not open itself to the internet.
+
+Under **More**: the Allow AI apps switch (off closes the door at once), the port (change it if 7474 is taken), and **Disconnect every app**, which makes a new key so every app set up before needs Connect again.
 
 ## What keeps it safe
 
 - Off until you turn it on. Turning it off closes the door at once.
 - Only apps on this PC can reach it (127.0.0.1). Web pages in a browser are turned away, even on this PC.
-- Apps need your key. It is kept in UserData/Secrets, never in the settings file or the logs, and only leaves when you press a Copy button or Connect. **New key** locks out every app set up with the old one.
+- Apps need your key. It is kept in UserData/Secrets, never in the settings file or the logs, and only leaves when you press Connect or a Copy button. **Disconnect every app** locks out every app set up with the old key.
 - Each kind of action has its own switch. Read, Simulate and check code, and Create and edit recipes start on. Test code (it runs code on this PC), Run recipes for real, Send chat messages and Change variables start off.
 - New recipes an AI makes start turned off. Turning one on is its own step that you can see.
 - Every call shows in Activity under the AI tab, with the app's name: "Claude created the recipe "Wheel spin" with 1 code step(s). It starts turned off." Refused calls show too, with the switch that refused them.
@@ -40,18 +47,22 @@ Claude Desktop and ChatGPT's own app only connect to MCP servers on the internet
 | send_chat | Send chat | Sends a message to your chat |
 | set_variable | Change variables | Sets a global variable |
 
-The server speaks MCP over Streamable HTTP with JSON replies (protocol versions 2024-11-05 to 2025-11-25). Code: `src/Cuetra.Mcp` (the server) and `src/Cuetra.Core/Ai` (the tools and switches). Tests: `AiAssistantsTests`.
+The server speaks MCP over Streamable HTTP with JSON replies (protocol versions 2024-11-05 to 2025-11-25). Code: `src/Cuetra.Mcp` (the server and one-click setup) and `src/Cuetra.Core/Ai` (the tools, switches and the one AI key store). Tests: `AiAssistantsTests`, `AiAppsTests`, `AiServiceTests`, `OpenRouterTests`.
 
-## AI replies
+## AI services
 
-The same page has an AI replies section for the steps under Add > AI (AI reply, Ask AI, Summarize chat and If AI flags a message). Those steps are the other way round from the assistants above: Cuetra asks Claude or ChatGPT, and it only answers when a recipe reaches the step, like on a `!ask` command. Plain chat messages never reach either, so they cost nothing.
+Connections > AI services is the one place to add the AI that answers AI steps. It only answers when a recipe reaches an AI step, like on a `!ask` command, so plain chat costs nothing.
 
-- **AI service:** Claude, ChatGPT or OpenRouter answers AI steps that do not pick one. Every AI step has an AI service setting (Default, Claude, ChatGPT or OpenRouter, or a `%variable%`), so one recipe can use ChatGPT while another stays on Claude.
-- **OpenRouter (easiest):** press Sign in with OpenRouter. Your browser opens OpenRouter's page; sign in or make a free account and press Authorize. That's it: there is no key to copy. OpenRouter sends a key straight back to Cuetra on this PC (PKCE, so nothing else can catch it), and the Model list loads with a Claude Sonnet picked. Answers are paid from the credits on your OpenRouter account, so add some at openrouter.ai first. If nothing else is set up, OpenRouter becomes the AI service. Sign out deletes the key from this PC; you can also remove it at openrouter.ai under Keys, where it is named Cuetra.
-- **Claude:** press Paste key and paste a key from console.anthropic.com (API keys). Model: Claude Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost less per reply.
-- **ChatGPT:** press Paste key and paste a key from platform.openai.com (API keys). Answers are billed to that OpenAI API account; a ChatGPT Plus plan does not cover them. Once a key is saved, the Model list loads the chat models that key may use, newest first (the refresh button loads it again), and starts on the newest. Cuetra asks OpenAI's Chat Completions API.
-- **Get a key (Claude and ChatGPT):** opens the key page (console.anthropic.com or platform.openai.com) and watches for 10 minutes. Make a key there and press its Copy button: Cuetra spots it on the clipboard by its shape (sk-ant-api for Claude, sk- for OpenAI), checks it by listing the models it can use (free), and saves it. A key the service turns down is not saved. A key copied for the other service goes under that service. Only a new copy counts, the clipboard is only looked at while watching, and its text is never logged. Stop ends the watch; Paste key still works too.
-- All three keys are saved in SecretStore, encrypted on this PC, never in a file under Connections.
+Press **Add AI service**. One panel, three ways in:
+
+- **Sign in with OpenRouter (easiest):** your browser opens OpenRouter's page; sign in or make a free account and press Authorize. No key to copy: OpenRouter sends a key straight back to Cuetra on this PC (PKCE, so nothing else can catch it), and a Claude Sonnet model is picked. Answers are paid from your OpenRouter credits, so add some at openrouter.ai first. You can remove the key at openrouter.ai under Keys, where it is named Cuetra.
+- **Paste a key:** paste a Claude key (console.anthropic.com), a ChatGPT key (platform.openai.com; billed to that API account, not a ChatGPT Plus plan) or an OpenRouter key. Cuetra knows whose key it is by its shape (sk-ant-api, sk-or-, other sk-), checks it with that service for free, and adds it the moment it lands. A key the service turns down is not saved.
+- **Get a Claude key / Get a ChatGPT key:** opens the key page and watches the clipboard for 10 minutes. Make a key there and press its Copy button: Cuetra picks it up, checks it and adds it. Only a new copy counts, the clipboard is only looked at while watching, and its text is never logged. Stop watching ends it.
+
+Each added service is one row: its name, **Default** on the one AI steps ask, and its model (ChatGPT and OpenRouter load the models your account offers, newest first; the refresh button loads them again). The first service you add becomes the default. **Use for AI steps** makes another one the default. Right-click a row to change its key, sign in again or remove it; removing the default hands AI steps to the next one added.
+
+Every AI step also has an AI service setting (Default, Claude, ChatGPT or OpenRouter, or a `%variable%`), so one recipe can use ChatGPT while another stays on Claude. All keys are saved in SecretStore under `ai-service-<name>`, encrypted on this PC, never in a file under Connections. Keys saved by older Cuetra versions (claude-api-key, openai-api-key, openrouter-api-key) move there on the first start, with nothing to redo; Activity says which moved. An older copy that differs from the one in use is kept, never deleted, and Activity names it.
+
 - **Personalities:** saved personalities, one of them the default. New personality or Edit opens a big window to name it and write who the AI is and how it talks. Click a variable on the right to put it where the cursor is: `%user%`, `%game%`, your global variables and the rest are filled in each time it answers. Try it asks Claude once, with Tester as `%user%`. Right-click one to duplicate or delete it.
 - **Longest reply:** 50 to 500 characters.
 
@@ -64,5 +75,5 @@ Add trigger > AI has three triggers, so a recipe can react when an AI app works 
 | Trigger | Fires when | Variables |
 |---|---|---|
 | AI app did something | an AI app used any tool and it worked | `%aiApp%`, `%aiTool%`, `%aiAction%` |
-| AI app was turned away | it asked for something switched off on this page | `%aiApp%`, `%aiTool%`, `%aiAction%`, `%aiSwitch%` |
+| AI app was turned away | it asked for something switched off on Connections > AI apps | `%aiApp%`, `%aiTool%`, `%aiAction%`, `%aiSwitch%` |
 | AI app saved a recipe | it created or changed a recipe | `%aiApp%`, `%aiRecipeId%`, `%aiRecipeName%`, `%isNew%` |

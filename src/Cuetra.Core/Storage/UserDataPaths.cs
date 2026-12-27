@@ -65,14 +65,14 @@ public sealed class UserDataPaths
         Ensure(Chat, "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         var newOverlays = !Directory.Exists(Overlays);
-        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the Browser alerts address plus /o/, so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\") and scoreboards (\"score\"). See docs/overlays.md.");
+        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (test them in Overlays > Workspace), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\") and scoreboards (\"score\"). See docs/overlays.md.");
         var example = Path.Combine(Overlays, "example.html");
         if (newOverlays && !File.Exists(example)) AtomicFile.WriteAllText(example, ExamplePage);
         return this;
     }
 
     /// <summary>A starting point for your own page: shows every event it gets. Written once, never overwritten.</summary>
-    const string ExamplePage = """
+    public const string ExamplePage = """
         <!doctype html>
         <meta charset="utf-8">
         <title>Cuetra example overlay</title>

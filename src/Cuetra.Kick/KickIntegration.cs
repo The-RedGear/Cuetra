@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Net;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
@@ -13,7 +14,7 @@ public sealed class KickSettings
     public string Channel { get; set; } = "";
     /// <summary>The channel's chat room number, when kick.com won't look it up. Usually empty.</summary>
     public long? ChatroomId { get; set; }
-    /// <summary>Your Kick app's Client ID, for sending. Public, not a secret.</summary>
+    /// <summary>Your own Kick app's Client ID, set under Advanced. Empty uses Cuetra's built-in app. Public, not a secret.</summary>
     public string ClientId { get; set; } = "";
     public bool AutoConnect { get; set; } = true;
     /// <summary>The chat feed key that last worked. Public: kick.com's own page uses it.</summary>
@@ -22,8 +23,8 @@ public sealed class KickSettings
 }
 
 /// <summary>
-/// Plugs Kick into a ShowHost. Reading chat needs only the channel name. Sending needs a sign-in
-/// with the streamer's own Kick app, since Kick gives out no shared app for desktop programs.
+/// Plugs Kick into a ShowHost. Reading chat needs only the channel name. Sending needs a sign-in,
+/// through Cuetra's built-in Kick app (KickApp) or the streamer's own app set under Advanced.
 /// </summary>
 public sealed class KickIntegration : IAsyncDisposable
 {
@@ -92,7 +93,22 @@ public sealed class KickIntegration : IAsyncDisposable
     public KickChat Chat { get; }
     public KickAccount? Account { get; private set; }
     public string ClientId => Settings.ClientId.Trim();
-    public bool HasApp => ClientId.Length > 0;
+    /// <summary>Cuetra's own Kick app. Tests swap it for a fake one; null when this build has none.</summary>
+    public OAuthApp? BuiltInApp { get; set; } = KickApp.BuiltIn;
+    /// <summary>The streamer's own Kick app from Advanced, or null.</summary>
+    public OAuthApp? OwnApp => ClientId.Length > 0 ? new OAuthApp(ClientId, Auth.ClientSecret ?? "", false) : null;
+    /// <summary>The app a new sign-in uses: the streamer's own when set, else the built-in one.</summary>
+    public OAuthApp? App => OwnApp ?? BuiltInApp;
+    public bool HasApp => App is not null;
+
+    /// <summary>The app a saved sign-in belongs to: renewing it needs that same app.</summary>
+    OAuthApp AppFor(KickAccount account)
+    {
+        if (account.ClientId.Length == 0) return OwnApp ?? BuiltInApp ?? throw new KickException(KickAuth.NoApp, needsSignIn: true);
+        if (OwnApp is { } own && own.ClientId == account.ClientId) return own;
+        if (BuiltInApp is { } builtIn && builtIn.ClientId == account.ClientId) return builtIn;
+        throw new KickException("You signed in to Kick through a different app than the one set now. Sign in again on Connections > Kick.", needsSignIn: true);
+    }
     public bool HasChannel => KickApi.Slug(Settings.Channel).Length > 0 || Account is { Slug.Length: > 0 };
     /// <summary>The channel Cuetra reads: the one typed in, or the signed-in account's own.</summary>
     public string ChannelToRead => KickApi.Slug(Settings.Channel) is { Length: > 0 } typed ? typed : Account?.Slug ?? "";
@@ -102,7 +118,7 @@ public sealed class KickIntegration : IAsyncDisposable
     async Task<string> TokenAsync(bool renew, CancellationToken ct)
     {
         var account = Account ?? throw new KickException("Not signed in to Kick. Sign in on Connections > Kick to let recipes send.", needsSignIn: true);
-        account = await Auth.EnsureValidAsync(ClientId, account, ct, renew).ConfigureAwait(false);
+        account = await Auth.EnsureValidAsync(AppFor(account), account, ct, renew).ConfigureAwait(false);
         Account = account;
         return account.AccessToken;
     }
@@ -148,13 +164,13 @@ public sealed class KickIntegration : IAsyncDisposable
     public void ReloadSettings() { Settings = LoadSettings(); Apply(); }
 
     /// <summary>Starts a sign-in: open the returned Url in the browser, then call CompleteSignInAsync.</summary>
-    public KickSignIn BeginSignIn() => Auth.Begin(ClientId);
+    public KickSignIn BeginSignIn() => Auth.Begin(App);
 
     public async Task<KickAccount> CompleteSignInAsync(KickSignIn signIn, CancellationToken ct = default)
     {
         using (signIn)
         {
-            var account = await Auth.CompleteAsync(ClientId, signIn, ct).ConfigureAwait(false);
+            var account = await Auth.CompleteAsync(App ?? throw new KickException(KickAuth.NoApp), signIn, ct).ConfigureAwait(false);
             var before = Account;
             Account = account;
             try
@@ -182,7 +198,7 @@ public sealed class KickIntegration : IAsyncDisposable
     {
         Auth.SignOut();
         Account = null;
-        _host.Activity.Info("kick", "Signed out of Kick. Cuetra still reads chat but can't send. To take away Cuetra's access completely, remove your app at kick.com > Settings > Developer.");
+        _host.Activity.Info("kick", "Signed out of Kick. Cuetra still reads chat but can't send.");
         Chat.RefreshStatus();
         AccountsChanged?.Invoke();
     }

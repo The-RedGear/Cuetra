@@ -26,9 +26,13 @@ public sealed class QuotesPage : PageViewModel, IRowMenus, IPageMenu
     string _filter = "", _newText = "", _newGame = "", _summary = "";
     string? _message;
 
+    /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
+    public StarterPanel Starters { get; }
+
     public QuotesPage(AppSession s, IShellServices ui)
     {
         _s = s;
+        Starters = new StarterPanel(s.Host, Core.Hosting.StarterRecipes.Quotes, s.Starters);
         _ui = ui;
         Add = new RelayCommand(AddQuote);
         Edit = new RelayCommand(p => { if (p is QuoteRow r) EditQuote(r); });

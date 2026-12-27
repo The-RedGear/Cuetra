@@ -15,10 +15,10 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 421 | 181 | 5 | 235 |
-| Triggers that fire from the real platform | 439 | 153 | | 286 (simulate only) |
+| Sub-actions (steps) | 421 | 182 | 5 | 234 |
+| Triggers that fire from the real platform | 439 | 160 | | 279 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
-| Servers (WebSocket, HTTP, UDP) | 3 | 0 | 2 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format; local HTTP server for browser alerts, overlay pages and webhooks) | 1 (UDP) |
+| Servers (WebSocket, HTTP, UDP) | 3 | 1 (HTTP server: every documented request and shared folders) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 1 (UDP) |
 | C# methods for scripts | about 690 | 61 | | about 629. The 61: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak (scripting.md). Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
 
 The docs' sidebar badges give higher sub-action counts (622 in all) than the 421 titles the index lists. Recheck when the docs fill in their "Documentation Needed" pages.
@@ -29,7 +29,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 
 ## Sub-actions
 
-### Core (75): Yes 61, Part 2, No 12
+### Core (75): Yes 62, Part 2, No 11
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
@@ -63,7 +63,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the 421
 | | Read Random Line From File | Yes, `file.read` random line |
 | | Read Specific Line From File | Yes, `file.read` line number |
 | | Write To File | Yes, `file.write` (add a line, add text, replace) |
-| File Tail | Set File Tail State | No (no file tails at all yet) |
+| File Tail | Set File Tail State | Yes, `file-tail.state` on, off or toggle, saved (FileWatcherTests). Cuetra also has `file-watcher.state` |
 | Globals | Clear Non-Persisted Globals | Yes, `global.clear-temp` |
 | | Clear Non-Persisted User Globals | No (Cuetra always remembers viewer variables, so there is nothing temporary to clear yet) |
 | | Global (Get) | Yes, `global.get` with a fallback, and `%global.name%` in any text |
@@ -246,13 +246,13 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
-| Cuetra (core) | 14 | 33 |
+| Cuetra (core) | 21 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
 | Elgato | 0 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **153** | **439** |
+| **All** | **160** | **439** |
 
 ## Features and settings
 
@@ -276,19 +276,19 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Users and points | Viewers, groups, points with admin and bulk | Yes (viewers, groups, multi-currency). No: bulk and admin tools |
 | First Words | Auto reset, reset step | Yes (service page). No: auto reset after hours, step |
 | Pronouns | Lookup and variables | No |
-| File watchers, file tails, process watcher | Triggers on file and process changes | No |
+| File watchers, file tails, process watcher | Triggers on file and process changes | Part: Recipes > Watchers has file and folder watchers (Changed, Created, Deleted, Renamed, filter, subfolders, read the file, read as JSON, only values that changed) and file tails, all five triggers live (FileWatcherTests). Its Programs section is the process watcher: Process Started and Process Stopped live with Streamer.bot's variables, Start, Stop and start when Cuetra opens (ProcessWatcherTests). Missing: Streamer.bot imports fire for any watcher, and Set File Tail State is not mapped on import |
 | Speech to text | Whisper, push to talk | No |
 | Chat window | Multi-platform tabs, send to selected or all, slash commands, emotes, quick actions, highlights, OBS dock, overlay mode, custom CSS | Part (Twitch, YouTube and Kick in one window with All and per-platform tabs; Send to chips with As bot, Ctrl+Enter sends to every chat; slash commands that run on every chosen platform, like /title on all three, with a list as you type / or !; badge pictures from Twitch and drawn badges for YouTube and Kick; Twitch and Kick emotes, BTTV, FFZ and 7TV each with its own switch; quick actions on the chat bar, a viewer, a message or an event, as icons; first chat and mention highlights; subs, raids, cheers, follows and Super Chats in the feed; an Events tab like the Event Feed; chat pauses when you scroll up and counts the new messages until you jump back; hover and right-click moderation; tabs along the top with the cog opening settings and their side menu, like Streamer.bot; only connected platforms get a tab; quick actions made in Chat settings by picking a recipe (or New recipe), with title, icon, color and platform; quick actions on your own messages too; your badges and emotes on your own messages; animated GIF emotes with an Animate emotes switch; emotes drawn inside the message box as you type; Send to as platform logos inside the message box; an emote panel with search, sources, Used lately and channel emotes; typing :name lists matching emotes, your channel's first, and :name: becomes the emote; Twitch's own badge pictures even before sign-in; newest at the top or at the bottom; a Player switch under the box; Chat settings inside the window behind the gear; the whole chat window as an OBS dock (Custom Browser Docks) with its quick actions, moderation, emotes in the box, history and settings, behind a key you can replace; chat history kept across restarts, the last 2000 lines, until /clear). A Chat settings page: highlights per message type with their own colors (first chat, mention, keywords, returning, reply, cheer, reward, mod, VIP, sub), events per kind and one by one per platform (in chat, in the Events tab, or both), Quick actions by place with New button, a Chat overlay for OBS (a /chat browser source with lines on screen, fade out, text size, box, platform dot, badges and events, and a live preview), text size, spacing, time stamps, name colors, deleted messages, emote size, hide bots or commands. No: animated WebP emotes (they show their first frame), a viewer card, overlay mode, custom CSS |
 | Decks | Web-based button deck | No |
-| HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`; a chat overlay at /chat; your own pages in UserData/Overlays get events from `overlay.send`, votes and scoreboards. No modules or editor) |
-| WebSocket server | Requests and events, authentication | Part: Connections > WebSocket server on port 8080 answers Hello, the documented password challenge, GetInfo, GetActions, DoAction, ExecuteCodeTrigger, GetCodeTriggers, GetCommands, Subscribe, UnSubscribe, GetEvents, GetGlobals, GetGlobal, GetActiveViewers, GetBroadcaster, SendMessage, GetCredits, ClearCredits and TestCredits, with recipes as actions (WebSocketTests, a real WebSocket client). Event data fields are Cuetra's own. Send to WebSocket apps step and CPH.WebsocketBroadcastJson and WebsocketBroadcastString send to every app. No WebSocket clients, other requests answer with an error (docs/websocket.md) |
-| HTTP server | Run actions, serve files, credits | Part: the browser alerts server serves your overlay files and the rolling credits, and the webhook server (port 18765) runs recipes through the Webhook received trigger, from this PC or through a tunnel (WebhookTests). No Streamer.bot-style action endpoints |
+| HTML overlay | Overlay app with modules | Part (browser alerts page with `overlay.alert`; a chat overlay at /chat; your own pages in UserData/Overlays get events from `overlay.send`, votes and scoreboards; Overlays > Workspace previews and tests pages with a console. No modules or editor) |
+| WebSocket server | Requests and events, authentication | Part: Connections > WebSocket server on port 8080 answers Hello, the documented password challenge, GetInfo, GetActions, DoAction, ExecuteCodeTrigger, GetCodeTriggers, GetCommands, Subscribe, UnSubscribe, GetEvents, GetGlobals, GetGlobal, GetActiveViewers, GetBroadcaster, SendMessage, GetCredits, ClearCredits and TestCredits, with recipes as actions (WebSocketTests, a real WebSocket client). Event data fields are Cuetra's own. Send to WebSocket apps step and CPH.WebsocketBroadcastJson and WebsocketBroadcastString send to every app, as a General.Custom event (JSON parsed into data) to apps subscribed to it, as Streamer.bot does, and as written to the rest. No WebSocket clients, other requests answer with an error (docs/websocket.md) |
+| HTTP server | Run actions, serve files, credits | Yes: Connections > HTTP server (port 7474, Host, start when Cuetra opens) answers DoAction, GetActions, GetCredits, TestCredits, ClearCredits and ClearFirstWordsCache, and shares folders at an address (Mappings). Pages from other sites are turned away (HttpServerTests, a real socket; docs/http.md). The webhook server (port 18765) also runs recipes through the Webhook received trigger |
 | UDP server | Run actions | No |
 | Startup switches | No login, headless, reset window, shutdown | Part (headless runner, `--userdata`) |
-| App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent). Most missing |
+| App settings | Tray, close confirmation, splash, hidden tabs, colors, defaults for actions and commands, log level, backup folder, update channel, masked variables, audio device, code editor font | Part (theme, accent, and hidden tabs as Settings > Navigation: hide places and pages, hide integration cards, Reset; NavigationTests). Most missing |
 | Twitch platform | Broadcaster and bot accounts, rewards page, polls, predictions, pyramids, sub counter, emote handlers (BTTV, 7TV, FFZ), present viewers | Part (accounts, events, present viewers from Twitch's chatters list, used for watch time, and a Rewards place: rewards in groups with price, limits, this stream's count and On and Paused switches on each row, an editor with Twitch's 45 and 200 character counts, groups, and Persist Counter and Persist User Counter as Keep the count between streams and Keep each viewer's count (%rewardCounter%, %rewardViewerCounter%), a Redemptions page and a Redeem in chat page; Cuetra points work from any chat). Polls and predictions are steps, with their triggers live. The Present Viewers trigger fires on each live check. No: a polls and predictions page, pyramids, sub counter or the Add Present User step. Emote handlers: BTTV, 7TV and FFZ emotes show in the Chat window |
-| YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel through your own Google app, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
-| Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API with your own Kick app; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
+| YouTube platform | Accounts, stream info, first words, present viewers | Part (one signed-in channel with one Sign in button through Cuetra's built-in Google app, or your own under Advanced, live chat in and out, Super Chats, Super Stickers, memberships, bans, timeouts and members-only mode as triggers). No: stream info, first words, present viewers, a bot account |
+| Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API after one Sign in button through Cuetra's built-in Kick app, or your own under Advanced; the Chat Message trigger live). No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
 
 **Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
