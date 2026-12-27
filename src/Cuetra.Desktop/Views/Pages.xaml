@@ -7503,6 +7503,100 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- Voice > Pronunciation: words said another way, like Yaploq's list. -->
+    <DataTemplate DataType="{x:Type vm:VoicePronunciationPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentControl Content="{Binding Note}" Focusable="False" />
+                <WrapPanel Margin="0,0,0,12">
+                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" MinHeight="34" Padding="14,0" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="Add pronunciation" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding EditRule}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Edit" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding RemoveRule}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Remove" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding Test}" ToolTip="Says the word on your preview output">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                            <TextBlock Text="Test" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+                <TextBox Style="{StaticResource SearchBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="Search pronunciations..." MinHeight="36" Margin="0,0,0,12"
+                         AutomationProperties.Name="Search pronunciations" Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}" />
+                <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="No pronunciations yet. Add one, like RG said Red Gear." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </Border>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
+                        Visibility="{Binding HasNone, Converter={StaticResource InverseBoolToVisible}}">
+                    <StackPanel>
+                        <Border Background="{DynamicResource RowBrush}" CornerRadius="10,10,0,0" Padding="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.6*" />
+                                    <ColumnDefinition Width="2.4*" />
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="60" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="WRITTEN" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="1" Text="SAID" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="2" Text="VOICE" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="3" Text="ON" Style="{StaticResource TableHeader}" />
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="Nothing matches." Style="{StaticResource Muted}" Margin="16,12" Visibility="{Binding NoMatches, Converter={StaticResource BoolToVisible}}" />
+                        <ListBox Style="{StaticResource TableList}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Pronunciations"
+                                 views:DoubleClick.Command="{Binding EditRule}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.6*" />
+                                            <ColumnDefinition Width="2.4*" />
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="60" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Written}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Spoken}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Voice}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <CheckBox Grid.Column="3" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="On" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PronunciationDialog}">
+        <StackPanel MinWidth="420">
+            <TextBlock Text="Written" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Written, UpdateSourceTrigger=PropertyChanged}" Tag="RG" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Written" MaxLength="60" Margin="0,0,0,12" />
+            <TextBlock Text="Said" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Spoken, UpdateSourceTrigger=PropertyChanged}" Tag="Red Gear" AutomationProperties.Name="Said" MaxLength="200" />
+            <TextBlock Text="Commas give choices, one picked each time." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,12" />
+            <TextBlock Text="Voice" Style="{StaticResource FieldLabel}" />
+            <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" MinHeight="32" AutomationProperties.Name="Voice" Margin="0,0,0,12" />
+            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Hidden}" Content="Hide the word in the list" AutomationProperties.Name="Hide the word in the list" Margin="0,0,0,8" />
+            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" Content="On" AutomationProperties.Name="On" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- A sound on Voice > Sounds. Columns match the header strip above the list. -->
     <DataTemplate DataType="{x:Type vm:SoundRow}">
         <Grid Height="40" Margin="8,0,8,0" Background="Transparent">

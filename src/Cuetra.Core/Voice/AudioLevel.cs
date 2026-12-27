@@ -138,6 +138,7 @@ public static class AudioLevel
     public static SpeechAudio TrimSilence(SpeechAudio audio, TimeSpan keep)
     {
         var (lead, tail) = Silence(audio);
+        if (lead >= audio.Duration) return audio;   // all silence, like a pause: keep it
         var pad = TimeSpan.FromTicks(Math.Max(0, keep.Ticks));
         var cutLead = lead > pad ? lead - pad : TimeSpan.Zero;
         var cutTail = tail > pad ? tail - pad : TimeSpan.Zero;

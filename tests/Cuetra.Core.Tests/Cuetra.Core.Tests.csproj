@@ -20,6 +20,10 @@
     <ProjectReference Include="..\..\src\Cuetra.Mcp\Cuetra.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Real speech from Windows voices, for the loudness tests. -->
+    <None Include="Audio\*.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
