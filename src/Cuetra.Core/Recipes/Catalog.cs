@@ -372,6 +372,9 @@ public static class Catalog
         ("file.read", "Files and web", null),
         ("file.write", "Files and web", null),
         ("file.exists", "Files and web", null),
+        ("file-tail.state", "Files and web", null),
+        ("file-watcher.state", "Files and web", null),
+        ("process-watcher.state", "Files and web", null),
 
         ("keys.press", "This PC", null),
         ("notify.show", "This PC", null),
@@ -899,6 +902,8 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.QuoteStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CreditsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.WatcherStep.Definitions)
+     .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))

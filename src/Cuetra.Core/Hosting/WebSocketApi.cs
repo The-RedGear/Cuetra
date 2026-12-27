@@ -412,7 +412,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         return Ok(id);
     }
 
-    static Dictionary<string, object?> Args(JsonNode? args)
+    internal static Dictionary<string, object?> Args(JsonNode? args)
     {
         var vars = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         if (args is not JsonObject o) return vars;

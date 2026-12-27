@@ -17,9 +17,9 @@ public class NavigationTests
             session.Platforms.Set("kick", true);
             var c = shell.ConnectionsPlace;
             // Discord and the AI pages open from the Integrations cards, so they have no tab of their own.
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Webhooks", "WebSocket server" },
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Webhooks", "WebSocket server", "HTTP server" },
                 c.Tabs.Select(t => t.Title));
-            Assert.Equal(new string?[] { null, "Platforms", null, null, "Stream apps", null, null, "", "Webhooks and servers", null }, Headings(c));
+            Assert.Equal(new string?[] { null, "Platforms", null, null, "Stream apps", null, null, "", "Webhooks and servers", null, null }, Headings(c));
 
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
@@ -94,7 +94,7 @@ public class NavigationTests
             recipes.Pages.Single(p => p.Node.Title == "Queues").On = false;
             var recipesPlace = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.DoesNotContain(recipesPlace.Tabs, t => t.Title == "Queues");
-            Assert.Equal("3 of 4 pages", recipes.Line);
+            Assert.Equal("4 of 5 pages", recipes.Line);
             // Hidden still opens from Ctrl+K and links.
             shell.Go(recipesPlace.Children.Single(t => t.Title == "Queues"));
             Assert.IsType<QueuesViewModel>(shell.Current);

@@ -182,6 +182,10 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 
 A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
 
+`file-folder-watcher.changed`, `.created`, `.deleted` and `.renamed` (source `cuetra`) come from the watchers on Recipes > Watchers, and `file-io.file-tail.changed` from its file tails, once per new line. Put a watcher's or tail's name in `eventName` to listen to that one; empty or `*` is any. Changed carries `%watcherName%`, `%watcherFolder%`, `%watcherFilter%`, `%fullPath%`, `%fileName%`, `%fileSize%`, `%changeType%`, and when the watcher reads the file `%fileText%`, `%lineCount%`, `%empty%`, `%line0%` and on (the first line is 0) and `%lineEscaped0%` and on. A watcher set to read JSON adds each value by its path, like `%score%` or `%player.name%`, with `%changedValues%` and `%changedCount%`; with Only values that changed, values that stayed the same are left out. Renamed adds `%oldFullPath%` and `%oldFilename%`. File Tail Changed carries `%line%`, `%filePath%`, `%fileName%` and `%watcherName%`.
+
+`processes.process-started` and `processes.process-stopped` (source `cuetra`) come from the Programs on Recipes > Watchers while the process watcher runs. Put a program in `eventName`, like `obs64.exe` or `obs64`, to listen to that one; empty or `*` is any program on the list. Both carry `%name%` (obs64), `%executable%` (obs64.exe), `%path%` (its folder), `%fullPath%`, `%processId%`, `%parentProcessId%` and `%watcherName%` (the name on the list). Programs already running when the watcher starts do not fire.
+
 `chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
 
 `spam.caught` comes from the spam filter (Viewers > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
@@ -346,6 +350,9 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `file.read` | `path`, `read` (`whole file`, `every line`, `random line` (skips empty lines) or `line number` with `line`). Up to 10 MB; read even while another program has it open | `%fileText%`, `%fileLineCount%`, `%fileLine%` and `%fileLineNumber%` for one line, `%fileLine1%` and on for every line (up to 1000) |
 | `file.write` | `path`, `text`, `mode` (`add a line`, the default, `add text` or `replace`, which writes through a temporary file so the file is never half written), `createFolders` (default true). Simulated runs write nothing | `%filePath%` |
 | `file.exists` | `path`, `kind` (`file or folder`, `file`, `folder`), `then` and `else` | `%fileExists%`, `%folderExists%` |
+| `file-tail.state` | `tail` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved, so it lasts after a restart. Simulated runs change nothing | `%fileTailEnabled%` |
+| `file-watcher.state` | `watcher` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved | `%fileWatcherEnabled%` |
+| `process-watcher.state` | `program` (on the list on Recipes > Watchers; empty starts or stops the whole process watcher), `turn` (`on`, `off`, `toggle`). Turning a program on or off is saved | `%processWatcherEnabled%` |
 
 ### On and off
 

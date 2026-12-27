@@ -344,6 +344,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var queuesNode = new NavNode("Queues", Glyphs.List, new QueuesViewModel(session, ui));
         var historyNode = new NavNode("Run History", Glyphs.RunHistory, new RunHistoryViewModel(session, ui));
         var simulateNode = new NavNode("Simulate", Glyphs.Simulate, Simulate);
+        var watchersPage = new WatchersPage(session.Host, ui);
+        var watchersNode = new NavNode("Watchers", Glyphs.Folder, watchersPage);
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Section = StreamAppsTitle };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
@@ -378,6 +380,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { TabFor = integrationsNode };
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
+        var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
         YouTube = new YouTubePage(session, ui);
         var youTubeNode = new NavNode("YouTube", Glyphs.Live, YouTube) { Mark = "Y", Section = PlatformsTitle, PlatformId = "youtube" };
         Kick = new KickPage(session, ui);
@@ -399,7 +402,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
-        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode) { Caption = "Automate" };
+        var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, simulateNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
@@ -425,7 +428,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode) { Caption = "Set up" };
+            integrationsNode, discordNode, aiServicesNode, aiNode, webhooksNode, webSocketNode, httpNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
@@ -456,6 +459,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             {
                 Card(Glyphs.Link, "Stream Deck, Ko-fi, IFTTT or scripts start recipes.", webhooksNode, WebhooksStatus),
                 Card(Glyphs.Network, "A live link for Stream Deck, Touch Portal and bots.", webSocketNode, WebSocketStatus),
+                Card(Glyphs.Globe, "Run recipes with a web request, and share a folder.", httpNode, null),
             }),
         });
         integrationsPage.Fill(new[] { integrations });
@@ -477,6 +481,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
