@@ -159,10 +159,10 @@ public static class StarterRecipes
             });
 
         // ---------------------------------------------------------------- Points
-        yield return new("earn-for-chatting", Points, "Earn points for chatting",
+        yield return new("earn-for-chatting", Points, "Points for chatting",
             "Viewers get 5 points for chatting, at most once a minute.", "coin", "Points", host => new Recipe
             {
-                Name = "Earn points for chatting", LogSkips = false,
+                Name = "Points for chatting", LogSkips = false,
                 Triggers = { new Trigger { Kind = TriggerKind.Event, Type = EventTypes.ChatMessage } },
                 Cooldown = new Cooldown { UserSeconds = 60, ModsBypass = false },
                 Steps = { S("points.add", ("currency", Currency(host)), ("amount", "5")) },
