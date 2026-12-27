@@ -300,6 +300,7 @@ public static class Catalog
         ("twitch.warn", "Twitch", "Moderation"),
         ("twitch.vip", "Twitch", "Moderation"),
         ("twitch.mod", "Twitch", "Moderation"),
+        ("twitch.suspicious", "Twitch", "Moderation"),
         ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
         ("twitch.raid", "Twitch", "Raids and shoutouts"),
         ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),

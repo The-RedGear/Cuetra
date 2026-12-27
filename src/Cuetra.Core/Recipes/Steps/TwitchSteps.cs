@@ -62,6 +62,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         new("twitch.warn", Cat, "Warn viewer", "Send a viewer a warning they must acknowledge before chatting again.", [User, Text("reason", "Reason")]),
         new("twitch.vip", Cat, "Add or remove VIP", "Give or take away VIP.", [User, Choice("action", "Action", "add", "add", "remove")]),
         new("twitch.mod", Cat, "Add or remove moderator", "Make a viewer a moderator, or stop them being one.", [User, Choice("action", "Action", "add", "add", "remove")]),
+        new("twitch.suspicious", Cat, "Mark viewer suspicious", "Twitch's suspicious viewer tools. Monitor watches their messages. Restrict holds them back for your mods to approve. Clear takes the mark off. Sets %suspiciousStatus% and %targetUser%.",
+            [User, Choice("action", "Do", "monitor", "monitor", "restrict", "clear")]),
         new("twitch.shoutout", Cat, "Send shoutout", "Twitch's own shoutout card for another channel.", [Text("channel", "Channel", def: "%targetUser%")]),
         // Raids and ads
         new("twitch.raid", Cat, "Start raid", "This sends your viewers to another channel. Twitch shows the raid countdown.", [Text("channel", "Channel")]),

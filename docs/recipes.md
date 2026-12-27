@@ -374,6 +374,7 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.unban` | `user`. Also ends a timeout | |
 | `twitch.warn` | `user`, `reason` | |
 | `twitch.vip`, `twitch.mod` | `user`, `action`: `add` or `remove` | |
+| `twitch.suspicious` | `user`, `action`: `monitor`, `restrict` or `clear`. Needs a permission added on 27 December 2026: sign out and sign in again once | `%suspiciousStatus%` (ACTIVE_MONITORING, RESTRICTED or NO_TREATMENT), `%targetUser%` |
 | `twitch.shoutout` | `channel` (default `%targetUser%`) | |
 | `twitch.raid` | `channel` | `%raidTarget%` |
 | `twitch.raid-cancel` | none | |

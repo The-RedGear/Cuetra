@@ -44,6 +44,7 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.warn"] = "moderator:manage:warnings",
         ["twitch.vip"] = "channel:manage:vips",
         ["twitch.mod"] = "channel:manage:moderators",
+        ["twitch.suspicious"] = "moderator:manage:suspicious_users",
         ["twitch.shoutout"] = "moderator:manage:shoutouts",
         ["twitch.raid"] = "channel:manage:raids",
         ["twitch.raid-cancel"] = "channel:manage:raids",
@@ -217,6 +218,18 @@ public sealed class TwitchApi : ITwitchRewards
                 var path = kind == "twitch.vip" ? "channels/vips" : "moderation/moderators";
                 await Send(a["action"] == "add" ? HttpMethod.Post : HttpMethod.Delete, $"{path}?broadcaster_id={id}&user_id={Uri.EscapeDataString(user.Id)}", null, ct);
                 return Nothing;
+            }
+            case "twitch.suspicious":
+            {
+                var user = await FindUser(a["user"], ct);
+                if (a["action"] == "clear")
+                {
+                    var cleared = First(await Send(HttpMethod.Delete, $"moderation/suspicious_users?{mod}&user_id={Uri.EscapeDataString(user.Id)}", null, ct));
+                    return new Dictionary<string, string> { ["suspiciousStatus"] = Str(cleared, "status") is { Length: > 0 } gone ? gone : "NO_TREATMENT", ["targetUser"] = user.DisplayName };
+                }
+                var status = a["action"] == "restrict" ? "RESTRICTED" : "ACTIVE_MONITORING";
+                var set = First(await Send(HttpMethod.Post, $"moderation/suspicious_users?{mod}", new { user_id = user.Id, status }, ct));
+                return new Dictionary<string, string> { ["suspiciousStatus"] = Str(set, "status") is { Length: > 0 } now ? now : status, ["targetUser"] = user.DisplayName };
             }
             case "twitch.shoutout":
             {

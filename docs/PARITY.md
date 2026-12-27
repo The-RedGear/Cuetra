@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 236 | 5 | 193 |
+| Sub-actions (steps) | 434 | 238 | 5 | 191 |
 | Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -114,7 +114,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | Voice Control | Set Voice Control Command State | Yes, `voice-control.command-state` (VoiceControlTests). Cuetra also has `voice-control.listen` to start or stop listening |
 | | Set Voice Control Command | No (its docs page only describes the Commands dialog) |
 
-### Twitch (102): Yes 75, Part 3, No 24
+### Twitch (102): Yes 77, Part 3, No 22
 
 **Yes** (tests in `TwitchStepTests`, against a fake Twitch API):
 
@@ -136,6 +136,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Warn User | `twitch.warn` |
 | | Add VIP, Remove VIP | `twitch.vip` |
 | | Add Moderator, Remove Moderator | `twitch.mod` |
+| | Add Suspicious Status, Remove Suspicious Status (2) | `twitch.suspicious`: monitor, restrict or clear. Needs a fresh Twitch sign-in for its permission |
 | | Send Shoutout | `twitch.shoutout` |
 | Raid | Start Raid, Cancel Raid | `twitch.raid`, `twitch.raid-cancel` |
 | Ads | Run Commercial | `twitch.ad` |
@@ -182,7 +183,6 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring
 
 - **Custom Power-Ups (8):** Get Info, Reset Counter, Reset User Counters, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Update
 - **Guest Star (12):** Assign Slot, Create Session, Delete Invite, Delete Slot, End Session, Get Settings, Get Invites, Get Session, Send Invite, Update Settings, Update Slot, Update Slot Settings
-- **Moderation (2):** Add Suspicious Status, Remove Suspicious Status
 - **Rewards (2):** Configure Rewards, Update (the Rewards page edits every setting by hand; steps change one setting at a time)
 
 ### OBS Studio (29): Yes 29
