@@ -51,12 +51,16 @@ public sealed class YouTubeIntegration : IAsyncDisposable
     }
 
     static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
+    string? _lastPollId;
 
-    /// <summary>Runs one YouTube step. Ban, timeout and delete need a live chat; title and description a live broadcast.</summary>
+    /// <summary>
+    /// Runs one YouTube step. Ban, timeout, delete, title, description and polls need a live
+    /// broadcast. Get my channel info only needs the sign-in.
+    /// </summary>
     async Task<IReadOnlyDictionary<string, string>> RunStepAsync(string kind, Dictionary<string, string> args, CancellationToken ct)
     {
         if (Account is null) throw new StepException("Sign in to YouTube on Connections > YouTube first.");
-        if (Chat.Live is not { } live) throw new StepException("You are not live on YouTube right now, so there is no live chat or broadcast to change.");
+        YouTubeBroadcast Live() => Chat.Live ?? throw new StepException("You are not live on YouTube right now, so there is no live chat or broadcast to change.");
         string Viewer()
         {
             var who = args["user"];
@@ -66,16 +70,58 @@ public sealed class YouTubeIntegration : IAsyncDisposable
         {
             switch (kind)
             {
-                case "youtube.ban": await Api.BanAsync(live.LiveChatId, Viewer(), null, ct).ConfigureAwait(false); break;
-                case "youtube.timeout": await Api.BanAsync(live.LiveChatId, Viewer(), int.Parse(args["seconds"]), ct).ConfigureAwait(false); break;
+                case "youtube.broadcaster":
+                {
+                    var me = await Api.MyChannelAsync(ct).ConfigureAwait(false);
+                    return new Dictionary<string, string>
+                    {
+                        ["broadcastUser"] = me.Title,
+                        ["broadcastUserName"] = me.Handle.Length > 0 ? me.Handle : me.Title,
+                        ["broadcastUserId"] = me.Id,
+                        ["broadcastUserProfileImage"] = me.ProfileImage,
+                        ["broadcastDescription"] = me.Description,
+                    };
+                }
+                case "youtube.poll-create":
+                {
+                    var live = Live();
+                    var question = args["title"];
+                    if (question.Length > 100)
+                        throw new StepException($"Start poll: Question can be 100 characters at most; this one is {question.Length}.");
+                    var choices = args["choices"].Split(new[] { ',', '\n', '\r' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                    if (choices.Length is < 2 or > 4)
+                        throw new StepException($"Start poll: Choices needs 2 to 4 entries, separated by commas or one per line. This has {choices.Length}.");
+                    foreach (var choice in choices)
+                        if (choice.Length > 35)
+                            throw new StepException($"Start poll: Choices entries can be 35 characters at most; \"{choice}\" is {choice.Length}.");
+                    var id = await Api.CreatePollAsync(live.LiveChatId, question, choices, ct).ConfigureAwait(false);
+                    _lastPollId = id;
+                    return new Dictionary<string, string> { ["pollId"] = id, ["pollTitle"] = question };
+                }
+                case "youtube.poll-end":
+                {
+                    Live();
+                    var id = args.GetValueOrDefault("id");
+                    if (string.IsNullOrWhiteSpace(id)) id = _lastPollId;
+                    if (string.IsNullOrWhiteSpace(id))
+                        throw new StepException("End poll: Cuetra has not started a YouTube poll this session. Start one first, or put the poll's message id in Which poll.");
+                    var ended = await Api.EndPollAsync(id, ct).ConfigureAwait(false);
+                    if (string.Equals(_lastPollId, id, StringComparison.Ordinal)) _lastPollId = null;
+                    return new Dictionary<string, string>
+                    {
+                        ["pollId"] = ended.Id, ["pollTitle"] = ended.Title, ["pollStatus"] = ended.Status, ["pollResults"] = ended.Results,
+                    };
+                }
+                case "youtube.ban": await Api.BanAsync(Live().LiveChatId, Viewer(), null, ct).ConfigureAwait(false); break;
+                case "youtube.timeout": await Api.BanAsync(Live().LiveChatId, Viewer(), int.Parse(args["seconds"]), ct).ConfigureAwait(false); break;
                 case "youtube.delete-message": await Api.DeleteMessageAsync(args["message"], ct).ConfigureAwait(false); break;
                 case "youtube.title":
                     if (args["title"].Length > 100) throw new StepException($"YouTube titles can be 100 characters at most; this one is {args["title"].Length}.");
-                    await Api.UpdateBroadcastAsync(live.Id, args["title"], null, ct).ConfigureAwait(false);
+                    await Api.UpdateBroadcastAsync(Live().Id, args["title"], null, ct).ConfigureAwait(false);
                     break;
                 case "youtube.description":
                     if (args["description"].Length > 5000) throw new StepException($"YouTube descriptions can be 5000 characters at most; this one is {args["description"].Length}.");
-                    await Api.UpdateBroadcastAsync(live.Id, null, args["description"], ct).ConfigureAwait(false);
+                    await Api.UpdateBroadcastAsync(Live().Id, null, args["description"], ct).ConfigureAwait(false);
                     break;
                 default: throw new StepException($"Cuetra does not know the YouTube step {kind}.");
             }

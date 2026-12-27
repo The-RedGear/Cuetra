@@ -26,8 +26,11 @@ public class YouTubeTests : IAsyncLifetime
         public readonly ConcurrentQueue<string> Bans = new();
         public readonly ConcurrentQueue<string> Updates = new();
         public readonly ConcurrentQueue<string> Deleted = new();
+        public readonly ConcurrentQueue<string> Polls = new();
+        public readonly ConcurrentQueue<string> PollEnds = new();
+        public string? ActivePoll;
         public Dictionary<string, string>? LastTokenForm;
-        int _sentIds;
+        int _sentIds, _pollIds;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -50,7 +53,7 @@ public class YouTubeTests : IAsyncLifetime
             if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { error = new { code = 401, message = "Invalid Credentials", errors = new[] { new { reason = "authError" } } } });
             if (QuotaGone) return Json(403, new { error = new { code = 403, message = "quota", errors = new[] { new { reason = "quotaExceeded" } } } });
             var path = url.AbsolutePath;
-            if (path.EndsWith("/channels")) return Json(200, new { items = new[] { new { id = "UCme", snippet = new { title = "Gear Stream" } } } });
+            if (path.EndsWith("/channels")) return Json(200, new { items = new[] { new { id = "UCme", snippet = new { title = "Gear Stream", description = "Robots and gears", customUrl = "@gearstream", thumbnails = new { high = new { url = "https://yt.test/me.jpg" } } } } } });
             if (path.EndsWith("/liveBroadcasts") && request.Method == HttpMethod.Put) { Updates.Enqueue(body); return Json(200, new { id = "b1" }); }
             if (path.EndsWith("/liveBroadcasts") && url.Query.Contains("id=b1"))
                 return Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", description = "Old words", scheduledStartTime = "2026-12-25T10:00:00Z", liveChatId = "chat-1" } } } });
@@ -62,9 +65,27 @@ public class YouTubeTests : IAsyncLifetime
                 while (Chat.TryDequeue(out var item)) items.Add(item);
                 return Json(200, new JsonObject { ["items"] = items, ["nextPageToken"] = "p" + Guid.NewGuid().ToString("n")[..4], ["pollingIntervalMillis"] = 10 });
             }
+            if (path.EndsWith("/liveChat/messages/transition") && request.Method == HttpMethod.Post)
+            {
+                var pollId = url.Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "id") is { Length: 2 } pair
+                    ? Uri.UnescapeDataString(pair[1]) : "";
+                if (ActivePoll != pollId) return Json(400, new { error = new { code = 400, message = "not active", errors = new[] { new { reason = "invalidValue" } } } });
+                PollEnds.Enqueue(pollId);
+                ActivePoll = null;
+                return Json(200, new { id = pollId, snippet = new { type = "pollEvent", pollDetails = new { metadata = new { questionText = "Snack?", status = "closed", options = new[] { new { optionText = "Pizza", tally = "3" }, new { optionText = "Tacos", tally = "1" } } } } } });
+            }
             if (path.EndsWith("/liveChat/messages") && request.Method == HttpMethod.Post)
             {
-                var text = JsonNode.Parse(body)!["snippet"]!["textMessageDetails"]!["messageText"]!.GetValue<string>();
+                var snippet = JsonNode.Parse(body)!["snippet"]!;
+                if (snippet["type"]?.GetValue<string>() == "pollEvent")
+                {
+                    if (ActivePoll is not null) return Json(403, new { error = new { code = 403, message = "poll open", errors = new[] { new { reason = "preconditionCheckFailed" } } } });
+                    Polls.Enqueue(body);
+                    var pollId = "poll" + Interlocked.Increment(ref _pollIds);
+                    ActivePoll = pollId;
+                    return Json(200, new { id = pollId });
+                }
+                var text = snippet["textMessageDetails"]!["messageText"]!.GetValue<string>();
                 Sent.Enqueue(text);
                 var id = "sent" + Interlocked.Increment(ref _sentIds);
                 Chat.Enqueue(Text(id, "UCme", "Gear Stream", text, owner: true));   // YouTube shows it in chat like any message
@@ -372,5 +393,120 @@ public class YouTubeTests : IAsyncLifetime
         if (YouTubeApp.ClientId.Length == 0) { Assert.Null(YouTubeApp.BuiltIn); return; }
         Assert.EndsWith(".apps.googleusercontent.com", YouTubeApp.ClientId);
         Assert.NotEmpty(YouTubeApp.ClientSecret);   // Google's Desktop app clients sign in with their secret
+    }
+
+    [Fact]
+    public async Task Broadcaster_info_fills_channel_id_title_and_name_without_being_live()
+    {
+        var (ok, log) = await RunStep("youtube.broadcaster", new());
+        Assert.False(ok);
+        Assert.Contains("sign in to YouTube", log, StringComparison.OrdinalIgnoreCase);
+
+        await SignInAsync();
+        _host.Runtime.Load([new Recipe { Id = "yt-bc", Name = "YouTube channel", Steps =
+        {
+            new Step { Kind = "youtube.broadcaster" },
+            Make.Step("log", ("message", "bc=%broadcastUser%|%broadcastUserName%|%broadcastUserId%|%broadcastDescription%|%broadcastUserProfileImage%")),
+        } }]);
+        var result = await _host.Runtime.RunAsync("yt-bc");
+        Assert.True(result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        Assert.Contains("bc=Gear Stream|gearstream|UCme|Robots and gears|https://yt.test/me.jpg",
+            string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    [Fact]
+    public async Task Poll_steps_start_and_end_a_live_chat_poll_on_the_fake()
+    {
+        await SignInAsync();
+        var (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = "Snack?", ["choices"] = "Pizza, Tacos" });
+        Assert.False(ok);
+        Assert.Contains("You are not live on YouTube right now", log);
+
+        await _yt.ConnectAsync();
+        _fake.Live = true;
+        await Until(() => _yt.Chat.Live is not null);
+
+        (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = new string('q', 101), ["choices"] = "A, B" });
+        Assert.False(ok);
+        Assert.Contains("Question can be 100 characters at most", log);
+
+        (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = "Snack?", ["choices"] = "Only one" });
+        Assert.False(ok);
+        Assert.Contains("Choices needs 2 to 4 entries", log);
+
+        (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = "Snack?", ["choices"] = "A, B, C, D, E" });
+        Assert.False(ok);
+        Assert.Contains("Choices needs 2 to 4 entries", log);
+
+        (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = "Snack?", ["choices"] = "Pizza, " + new string('t', 36) });
+        Assert.False(ok);
+        Assert.Contains("Choices entries can be 35 characters at most", log);
+
+        _host.Runtime.Load([new Recipe { Id = "yt-poll", Name = "YouTube poll", Steps =
+        {
+            Make.Step("youtube.poll-create", ("title", "Snack?"), ("choices", "Pizza\nTacos")),
+            Make.Step("log", ("message", "opened=%pollId% %pollTitle%")),
+            Make.Step("youtube.poll-end"),
+            Make.Step("log", ("message", "closed=%pollId% %pollStatus% %pollResults%")),
+        } }]);
+        var result = await _host.Runtime.RunAsync("yt-poll");
+        Assert.True(result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        var activity = string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message));
+        Assert.Contains("opened=poll1 Snack?", activity);
+        Assert.Contains("closed=poll1 closed Pizza: 3, Tacos: 1", activity);
+        var started = JsonNode.Parse(Assert.Single(_fake.Polls))!["snippet"]!;
+        Assert.Equal("pollEvent", started["type"]!.GetValue<string>());
+        Assert.Equal("chat-1", started["liveChatId"]!.GetValue<string>());
+        Assert.Equal("Snack?", started["pollDetails"]!["metadata"]!["questionText"]!.GetValue<string>());
+        Assert.Equal("poll1", Assert.Single(_fake.PollEnds));
+
+        (ok, log) = await RunStep("youtube.poll-end", new());
+        Assert.False(ok);
+        Assert.Contains("Cuetra has not started a YouTube poll this session", log);
+
+        (ok, _) = await RunStep("youtube.poll-create", new() { ["title"] = "Again?", ["choices"] = "Yes, No" });
+        Assert.True(ok);
+        (ok, log) = await RunStep("youtube.poll-create", new() { ["title"] = "Too many", ["choices"] = "A, B" });
+        Assert.False(ok);
+        Assert.Contains("already has a poll open", log);
+        (ok, _) = await RunStep("youtube.poll-end", new() { ["id"] = "poll2" });
+        Assert.True(ok);
+    }
+
+    [Fact]
+    public async Task Group_steps_keep_a_YouTube_channel_id_and_the_viewer_who_chatted()
+    {
+        _host.Groups.Create("Regulars");
+        var (ok, log) = await RunStep("group.add", new() { ["group"] = "Regulars", ["user"] = "UCzzzzzzzzzzzzzzzzzzzzzz" });
+        Assert.True(ok, log);
+        var byId = Assert.Single(_host.Groups.MembersOf("Regulars"));
+        Assert.Equal(("youtube", "UCzzzzzzzzzzzzzzzzzzzzzz"), (byId.Platform, byId.UserId));
+
+        var check = Make.Step("group.if", ("group", "Regulars"), ("user", "UCzzzzzzzzzzzzzzzzzzzzzz"));
+        check.Then = [Make.Step("log", ("message", "id is in"))];
+        check.Else = [Make.Step("log", ("message", "id is out"))];
+        _host.Runtime.Load([new Recipe { Id = "yt-id-if", Name = "YouTube id if", Steps = [check] }]);
+        Assert.True((await _host.Runtime.RunAsync("yt-id-if")).Success);
+        Assert.Contains("id is in", string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+
+        await SignInAsync();
+        await _yt.ConnectAsync();
+        _fake.Live = true;
+        await Until(() => _yt.Chat.Live is not null);
+        _fake.Chat.Enqueue(Text("m-g", "UCmiaxxxxxxxxxxxxxxxxxxx", "Mia", "put me in"));
+        await Until(() => _events.Any(e => e.Text == "put me in"));
+        var ev = _events.First(e => e.Text == "put me in");
+
+        var add = Make.Step("group.add", ("group", "Regulars"));
+        var ifMia = Make.Step("group.if", ("group", "Regulars"));
+        ifMia.Then = [Make.Step("log", ("message", "mia is in"))];
+        ifMia.Else = [Make.Step("log", ("message", "mia is out"))];
+        var take = Make.Step("group.remove", ("group", "Regulars"));
+        _host.Runtime.Load([new Recipe { Id = "yt-group", Name = "YouTube group", Steps = [add, ifMia, take] }]);
+        Assert.True((await _host.Runtime.RunAsync("yt-group", ev: ev)).Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        Assert.Contains("mia is in", string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+        var left = _host.Groups.MembersOf("Regulars");
+        Assert.DoesNotContain(left, m => m.UserId == "UCmiaxxxxxxxxxxxxxxxxxxx");
+        Assert.Contains(left, m => m.UserId == "UCzzzzzzzzzzzzzzzzzzzzzz");
     }
 }

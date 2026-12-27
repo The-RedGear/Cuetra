@@ -270,7 +270,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
 | `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
 | `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
-| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
+| `group.add` | `group`, `user` (empty: the viewer who ran the recipe; a YouTube channel id that starts with UC is kept as YouTube), `create` | `%added%`, `%groupName%`, `%groupUser%` |
 | `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
 | `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
@@ -369,6 +369,25 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+
+### YouTube
+
+These act on the signed-in channel from Connections > YouTube. Simulated runs send nothing. Ban, timeout, delete, title, description and polls need a live broadcast. Get my channel info works whenever you are signed in. A viewer can be their name as it last showed in chat, or their channel id (it starts with UC). YouTube's own reason is shown when it says no (a used-up daily limit, a poll already open). Starting or ending a poll costs 20 quota units on the Google app.
+
+Set title and set description are two steps. There is no combined "Set Title and Description" step: put one after the other.
+
+Viewer groups for a YouTube viewer are the same `group.add`, `group.remove` and `group.if` steps as for Twitch. A recipe started by YouTube chat already has `%platform%` = `youtube`. A channel id that starts with UC is stored as YouTube even when the run started somewhere else.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `youtube.title` | `title` (up to 100 characters) | |
+| `youtube.description` | `description` (up to 5000 characters) | |
+| `youtube.broadcaster` | none | `%broadcastUser%` (channel title), `%broadcastUserName%` (handle, without @), `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%` |
+| `youtube.poll-create` | `title` (the question, up to 100 characters), `choices` (2 to 4, commas or one per line, each up to 35 characters). YouTube allows one open poll at a time. There is no duration in YouTube's public API: End poll closes it | `%pollId%`, `%pollTitle%` |
+| `youtube.poll-end` | optional `id` (a poll message id, like `%pollId%`; empty is the last poll Cuetra started this session) | `%pollId%`, `%pollTitle%`, `%pollStatus%`, `%pollResults%` like `Pizza: 3, Tacos: 1` |
+| `youtube.delete-message` | `message` (default `%msgId%`) | |
+| `youtube.timeout` | `user` (default `%userName%`), `seconds` (1 to 86400) | |
+| `youtube.ban` | `user` | |
 
 ### Files and web
 

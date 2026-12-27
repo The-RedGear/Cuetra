@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 204 | 5 | 225 |
+| Sub-actions (steps) | 434 | 210 | 5 | 219 |
 | Triggers that fire from the real platform | 439 | 169 | | 270 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -223,10 +223,10 @@ No: Set State of a Random Filter, Hide Group's Sources, Set Random Group Source 
 Yes: Recording (`meld.record`), Streaming (`meld.stream`), Show Scene (`meld.scene`), Set Layer Visibility State (`meld.layer`), Set Track Muted State (`meld.mute`).
 No: Get Current Scene, Get Status, Record Clip, Take Screenshot, Take Vertical Screenshot, Set Effect Enabled State, Set Browser Layer URL, Set Media Layer Source, Set Text, Set Layer Track Muted State.
 
-### YouTube (12): Yes 5, No 7
+### YouTube (12): Yes 11, No 1
 
-Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`), Set Title (`youtube.title`), Set Description (`youtube.description`), Ban User (`youtube.ban`), Timeout User (`youtube.timeout`). Also `youtube.delete-message`. Viewers are found by channel id or by the name they last showed in chat. Tests in `YouTubeTests`, against a fake YouTube.
-No: Set Title and Description (use the two steps one after the other), Create Poll, End Poll, Add Broadcaster Information, Add User To Group, Remove User From Group, User In Group.
+Yes: Send Message to Channel (`chat.send` answers in YouTube chat when YouTube started the recipe, or with platform `youtube`), Set Title (`youtube.title`), Set Description (`youtube.description`), Ban User (`youtube.ban`), Timeout User (`youtube.timeout`). Also `youtube.delete-message`. Viewers are found by channel id or by the name they last showed in chat. Create Poll (`youtube.poll-create`: question up to 100 characters, 2 to 4 choices up to 35, one open poll at a time, 20 quota units; YouTube's public API has no poll timer, so End poll closes it), End Poll (`youtube.poll-end`, 20 quota units), Add Broadcaster Information (`youtube.broadcaster`: channel id, title, handle, description and picture). User Groups: Add User To Group (`group.add`), Remove User From Group (`group.remove`), User In Group (`group.if`): a YouTube viewer on the run, or a channel id that starts with UC. Tests in `YouTubeTests`, against a fake YouTube. Polls are fake-tested only; a live poll needs quota on the Google app, which the owner may not have yet.
+No: Set Title and Description (use the two steps one after the other).
 
 ### Kick (27): Yes 7, No 20
 
