@@ -108,3 +108,20 @@ public interface IShellServices
     /// <summary>Opens a code file in VS Code, or the app Windows uses for it. Returns what was used, for the status line.</summary>
     string OpenCodeFile(string path) => throw new NotSupportedException("Opening files is not available here.");
 }
+
+/// <summary>
+/// A list the views watch, that can also swap everything in it as one change. Lists draw a reset
+/// once, where clearing and adding a line at a time redraws for every line.
+/// </summary>
+public sealed class ResettableCollection<T> : System.Collections.ObjectModel.ObservableCollection<T>
+{
+    public void Reset(IEnumerable<T> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        foreach (var item in items) Items.Add(item);
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+}

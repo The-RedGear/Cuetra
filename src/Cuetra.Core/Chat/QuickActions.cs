@@ -40,8 +40,11 @@ public static class QuickActions
     /// <summary>
     /// Runs the recipe for a click. The viewer, message and event become the run's variables, as if
     /// the recipe had been set off by them: %user%, %message%, %msgId%, and the event's own.
+    /// With <paramref name="simulateAs"/> (Simulate as a viewer is on) it runs as a simulation, set
+    /// off by that fake viewer: nothing reaches real chat, OBS or a platform. The clicked line's
+    /// viewer stays the target.
     /// </summary>
-    public static Task<RunResult> RunAsync(RecipeRuntime runtime, QuickAction action, ChatMessage? message = null, Actor? viewer = null, ShowEvent? clicked = null)
+    public static Task<RunResult> RunAsync(RecipeRuntime runtime, QuickAction action, ChatMessage? message = null, Actor? viewer = null, ShowEvent? clicked = null, Actor? simulateAs = null)
     {
         var data = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["quickAction"] = action.Label };
         if (clicked is not null)
@@ -52,19 +55,20 @@ public static class QuickActions
         }
         var who = viewer ?? message?.Author ?? clicked?.Actor;
         // A button on a simulated line runs as a simulation: nothing reaches real chat, OBS or a platform.
-        var simulated = message?.Simulated == true || clicked?.Simulated == true;
+        var simulated = simulateAs is not null || message?.Simulated == true || clicked?.Simulated == true;
         var ev = new ShowEvent
         {
             Simulated = simulated,
             Source = Source,
             Type = action.Where,
-            Actor = who,
+            Actor = simulateAs ?? who,
             Channel = message?.Channel ?? clicked?.Channel,
             Text = message?.Text ?? clicked?.Text,
             Data = data,
         };
         var vars = new Dictionary<string, object?>(data, StringComparer.OrdinalIgnoreCase);
         if (message is not null) { vars["message"] = message.Text; vars["msgId"] = message.Id; vars["rawInput"] = message.Text; }
+        if (simulateAs is not null && who is null) who = simulateAs;
         if (who is not null) { vars["targetUser"] = who.DisplayName; vars["targetUserName"] = who.Login; vars["targetUserId"] = who.UserId; vars["targetPlatform"] = who.Platform; }
         return runtime.RunAsync(action.RecipeId, vars, ev, simulated);
     }

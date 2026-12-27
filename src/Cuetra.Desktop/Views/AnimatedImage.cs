@@ -35,6 +35,26 @@ public static class AnimatedImage
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     static readonly Dictionary<string, Frames> Cache = new();
 
+    /// <summary>
+    /// The thread that unpacks GIF frames, away from the windows. WPF drawing needs a single-threaded
+    /// apartment with its own dispatcher; what it makes is frozen, so the windows can show it.
+    /// </summary>
+    static readonly Lazy<System.Windows.Threading.Dispatcher> Unpacker = new(() =>
+    {
+        System.Windows.Threading.Dispatcher? made = null;
+        using var ready = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            made = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            ready.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        }) { IsBackground = true, Name = "Emote frames" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        return made!;
+    });
+
     static void OnUrlChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not Image image) return;
@@ -67,21 +87,31 @@ public static class AnimatedImage
         byte[]? bytes = null;
         try { bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { }
+        // Not a GIF, or it could not be read: the still picture already showing stays.
+        // The frames are put together on a thread of their own: a big emote takes tens of
+        // milliseconds, and on the window's thread that held up typing and scrolling every time one arrived.
+        var animation = bytes is { Length: > 6 } && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' ? await UnpackAsync(bytes) : null;
         await ui.InvokeAsync(() =>
         {
-            // Not a GIF, or it could not be read: the still picture already showing stays.
-            if (bytes is { Length: > 6 } && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F')
-                try { frames.Animation = Build(bytes); }
-                catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException) { }
+            frames.Animation = animation;
             frames.Done = true;
             foreach (var w in frames.Waiting) w();
             frames.Waiting.Clear();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
+    /// <summary>A GIF's frames (see <see cref="Build"/>), put together on the unpacking thread. Null when it is still or unreadable.</summary>
+    internal static async Task<ObjectAnimationUsingKeyFrames?> UnpackAsync(byte[] bytes) =>
+        await Unpacker.Value.InvokeAsync(() =>
+        {
+            try { return Build(bytes); }
+            catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException) { return null; }
+        }, System.Windows.Threading.DispatcherPriority.Background);
+
     /// <summary>
     /// A GIF's frames, each drawn over the ones before it the way the file says (its position, and
     /// whether the area is cleared after), with each frame's own delay. Null for a still picture.
+    /// The frames are put together pixel by pixel, without WPF drawing, so it runs on any thread.
     /// </summary>
     internal static ObjectAnimationUsingKeyFrames? Build(byte[] bytes)
     {
@@ -89,10 +119,11 @@ public static class AnimatedImage
         if (decoder.Frames.Count < 2) return null;
         int width = Read<ushort>(decoder.Metadata, "/logscrdesc/Width", 0), height = Read<ushort>(decoder.Metadata, "/logscrdesc/Height", 0);
         if (width == 0 || height == 0) { width = decoder.Frames[0].PixelWidth; height = decoder.Frames[0].PixelHeight; }
+        var stride = width * 4;
+        var canvas = new byte[stride * height];   // what is on screen: BGRA, see-through where nothing is drawn yet
 
         var anim = new ObjectAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
         var at = TimeSpan.Zero;
-        BitmapSource? previous = null;   // what is on screen before the current frame
         foreach (var frame in decoder.Frames)
         {
             var meta = frame.Metadata as BitmapMetadata;
@@ -102,37 +133,34 @@ public static class AnimatedImage
             var delay = Read<ushort>(meta, "/grctlext/Delay", 10);
             if (delay <= 1) delay = 10;
 
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
+            int fw = frame.PixelWidth, fh = frame.PixelHeight;
+            var pixels = new byte[fw * fh * 4];
+            new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, fw * 4, 0);
+            var before = disposal == 3 ? (byte[])canvas.Clone() : null;   // 3 puts back what was there before
+            for (var y = 0; y < fh; y++)
             {
-                if (previous is not null) dc.DrawImage(previous, new Rect(0, 0, width, height));
-                dc.DrawImage(frame, new Rect(left, top, frame.PixelWidth, frame.PixelHeight));
+                var cy = top + y;
+                if (cy < 0 || cy >= height) continue;
+                for (var x = 0; x < fw; x++)
+                {
+                    var cx = left + x;
+                    if (cx < 0 || cx >= width) continue;
+                    var from = (y * fw + x) * 4;
+                    if (pixels[from + 3] == 0) continue;   // see-through: what is under it shows
+                    Buffer.BlockCopy(pixels, from, canvas, cy * stride + cx * 4, 4);
+                }
             }
-            var shown = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            shown.Render(visual);
+            var shown = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, canvas, stride);
             shown.Freeze();
             anim.KeyFrames.Add(new DiscreteObjectKeyFrame(shown, KeyTime.FromTimeSpan(at)));
             at += TimeSpan.FromMilliseconds(delay * 10);
 
             // What the next frame draws over: 2 clears this frame's area, 3 puts back what was there before.
-            if (disposal == 2)
-            {
-                var keep = new DrawingVisual();
-                using (var dc = keep.RenderOpen())
-                {
-                    if (previous is not null)
-                    {
-                        dc.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, width, height)), new RectangleGeometry(new Rect(left, top, frame.PixelWidth, frame.PixelHeight))));
-                        dc.DrawImage(previous, new Rect(0, 0, width, height));
-                        dc.Pop();
-                    }
-                }
-                var b = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                b.Render(keep);
-                b.Freeze();
-                previous = b;
-            }
-            else if (disposal != 3) previous = shown;
+            var across = Math.Min(width, left + fw) - Math.Max(0, left);
+            if (disposal == 2 && across > 0)
+                for (var y = Math.Max(0, top); y < Math.Min(height, top + fh); y++)
+                    Array.Clear(canvas, y * stride + Math.Max(0, left) * 4, across * 4);
+            else if (before is not null) canvas = before;
         }
         // The last frame stays up for its own delay before the loop starts again.
         anim.Duration = at;
