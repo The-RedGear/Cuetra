@@ -1,7 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
 /// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag, Goal }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -257,6 +257,15 @@ public static class Catalog
         ("subathon.happy", "Points and timers", "Subathon"),
         ("subathon.rule", "Points and timers", "Subathon"),
         ("subathon.get", "Points and timers", "Subathon"),
+        ("goals.add", "Points and timers", "Goals"),
+        ("goals.subtract", "Points and timers", "Goals"),
+        ("goals.set", "Points and timers", "Goals"),
+        ("goals.target", "Points and timers", "Goals"),
+        ("goals.start", "Points and timers", "Goals"),
+        ("goals.pause", "Points and timers", "Goals"),
+        ("goals.finish", "Points and timers", "Goals"),
+        ("goals.reset", "Points and timers", "Goals"),
+        ("goals.get", "Points and timers", "Goals"),
 
         ("giveaway.open", "Giveaways and lists", "Giveaways"),
         ("giveaway.enter", "Giveaways and lists", "Giveaways"),
@@ -999,6 +1008,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.StreamDeckSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.VoiceControlSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.GoalSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)
      .Append(global::Cuetra.Core.Recipes.Steps.ProfileImageStep.Definition)
@@ -1057,6 +1067,7 @@ public static class Catalog
         yield return new(global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "Core", "WebSocket app left", "An app disconnected from Cuetra's WebSocket server.", TriggerKind.Event, global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "cuetra")
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         foreach (var t in SubathonTriggers()) yield return t;
+        foreach (var t in GoalTriggers()) yield return t;
         foreach (var t in SpeechTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
@@ -1158,6 +1169,20 @@ public static class Catalog
         yield return S(Voice.SpeechQueue.SoundFailedType, "Sound failed", "A sound could not play its file: it was moved, too big or too long. %soundError% says why. The message carried on without it.");
         yield return S(Voice.SpeechQueue.SoundCancelledType, "Sound cut off", "A sound was skipped or stopped before it ended.");
         yield return Q(Voice.SpeechQueue.ServiceProblemType, "Voice service problem", "An online voice service failed: a key that stopped working, no credits left, or the service is down. %voiceService% is which, %speechError% says why.", "voiceService", "voiceServiceId", "speechError");
+    }
+
+    /// <summary>True for Goal milestone, which fires at a percentage it names in At.</summary>
+    public static bool NeedsPercent(string? type) => string.Equals(type, Goals.GoalService.MilestoneType, StringComparison.OrdinalIgnoreCase);
+
+    static IEnumerable<TriggerInfo> GoalTriggers()
+    {
+        string[] common = { "goalId", "goalName", "goalType", "goalValue", "goalTarget", "goalLeft", "goalPercent", "goalDisplay", "goalState", "goalReached", "goalTimesReached" };
+        TriggerInfo T(string type, string title, string description, params string[] more) =>
+            new(type, "Core", title, description, TriggerKind.Event, type, Goals.GoalService.Source) { Group = "Goals", Variables = more.Concat(common).ToArray(), Shared = new[] { "TwitchUser" } };
+        yield return T(Goals.GoalService.ProgressType, "Goal progress", "A goal moved. %goalAdded% is by how much. %user% is who did it, when it was a viewer. Pick one goal, or any.", "goalAdded", "goalReason");
+        yield return T(Goals.GoalService.MilestoneType, "Goal milestone", "A goal got to a percentage you pick, like 50. Once per target.", "goalMilestone");
+        yield return T(Goals.GoalService.ReachedType, "Goal reached", "A goal got to its target. %goalNextTarget% is what comes next, empty when nothing does.", "goalNextTarget");
+        yield return T(Goals.GoalService.ResetType, "Goal reset", "A goal started over: a new day, week or stream, or by hand. %goalLastValue% is what it got to.", "goalLastValue", "goalLastTarget", "goalLastReached", "goalReason");
     }
 
     static IEnumerable<TriggerInfo> SubathonTriggers()

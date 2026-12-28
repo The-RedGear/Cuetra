@@ -59,6 +59,15 @@ public sealed class YouTubeApi
         return item.ValueKind == JsonValueKind.Object ? ChannelFrom(item) : null;
     }
 
+    /// <summary>Your channel's subscriber count. YouTube rounds it down to three digits above 1,000. Null when the channel hides it.</summary>
+    public async Task<long?> SubscribersAsync(CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, "/channels?part=statistics&mine=true", null, ct).ConfigureAwait(false);
+        var item = doc.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 ? items[0] : default;
+        if (item.ValueKind != JsonValueKind.Object || Str(item, "statistics", "hiddenSubscriberCount") == "true") return null;
+        return long.TryParse(Str(item, "statistics", "subscriberCount"), out var n) ? n : null;
+    }
+
     static YouTubeChannel ChannelFrom(JsonElement item)
     {
         var image = Str(item, "snippet", "thumbnails", "high", "url");

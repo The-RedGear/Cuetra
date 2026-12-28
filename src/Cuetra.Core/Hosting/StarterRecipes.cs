@@ -1,5 +1,6 @@
 using Cuetra.Core.Events;
 using Cuetra.Core.Points;
+using Cuetra.Core.Goals;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Rewards;
 using Cuetra.Core.Timers;
@@ -16,13 +17,13 @@ namespace Cuetra.Core.Hosting;
 public sealed record StarterRecipe(string Id, string Page, string Title, string Blurb, string Icon, string Group, Func<ShowHost, Recipe> Make);
 
 /// <summary>
-/// Starter recipes for beginners, by page: Voice, Sounds, Points, Timers, Quotes, Rewards and Commands.
+/// Starter recipes for beginners, by page: Voice, Sounds, Points, Timers, Quotes, Rewards, Commands and Goals.
 /// Each one is an ordinary recipe once added. Adding never overwrites a recipe that is already there,
 /// and Settings > Show starter recipes hides them all.
 /// </summary>
 public static class StarterRecipes
 {
-    public const string Voice = "voice", Sounds = "sounds", Points = "points", Timers = "timers", Quotes = "quotes", Rewards = "rewards", Commands = "commands";
+    public const string Voice = "voice", Sounds = "sounds", Points = "points", Timers = "timers", Quotes = "quotes", Rewards = "rewards", Commands = "commands", Goals = "goals";
 
     /// <summary>The currency points starters use: Cog Coins when it is there, else your first currency.</summary>
     public const string DefaultCurrency = "cogCoins";
@@ -238,6 +239,32 @@ public static class StarterRecipes
                 Triggers = { new Trigger { Kind = TriggerKind.Timer, Timer = BrbTimer } },
                 Steps = { S("chat.send", ("text", "And we're back!")) },
             };
+        });
+
+        // ---------------------------------------------------------------- Goals
+        yield return new("goal-reached", Goals, "Cheer when a goal is reached", "Posts in chat when any of your goals reaches its target.", "flag", "Goals", _ => new Recipe
+        {
+            Name = "Goal reached",
+            Triggers = { new Trigger { Kind = TriggerKind.Event, Source = GoalService.Source, Type = GoalService.ReachedType, Timer = "*" } },
+            Steps = { S("chat.send", ("text", "We did it! %goalName%: %goalDisplay%. Thank you all!")) },
+        });
+
+        yield return new("goal-halfway", Goals, "Say when a goal is halfway", "Posts in chat when any of your goals passes 50%.", "flag", "Goals", _ => new Recipe
+        {
+            Name = "Goal halfway",
+            Triggers = { new Trigger { Kind = TriggerKind.Event, Source = GoalService.Source, Type = GoalService.MilestoneType, Timer = "*", At = "50" } },
+            Steps = { S("chat.send", ("text", "%goalName% is past halfway: %goalDisplay%, %goalLeft% to go!")) },
+        });
+
+        yield return new("goal-command", Goals, "!goal", "Viewers type !goal to see how far your first goal is.", "chat", "Goals", host => new Recipe
+        {
+            Name = "!goal",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!goal" } },
+            Steps =
+            {
+                S("goals.get", ("goal", host.Goals.All().FirstOrDefault()?.Id ?? throw new InvalidOperationException("Make a goal first, then add this."))),
+                Reply("%goalName%: %goalDisplay%, %goalPercent%%"),
+            },
         });
 
         // ---------------------------------------------------------------- Quotes

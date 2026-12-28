@@ -61,6 +61,8 @@
     <Color x:Key="ShadowColor">#000000</Color>
     <!-- Laid over anything you can press while the pointer is on it: lightens any color the same way -->
     <SolidColorBrush x:Key="HoverOverlayBrush" Color="#16FFFFFF" />
+    <!-- The empty part of a goal's bar. See-through, so it shows on a selected row too. -->
+    <SolidColorBrush x:Key="GoalTrackBrush" Color="#1CFFFFFF" />
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#3A2330" Offset="0" />

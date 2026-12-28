@@ -3081,95 +3081,16 @@
                 </Border>
                 <Border Style="{StaticResource CsRow}">
                     <DockPanel>
-                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderGoal}" AutomationProperties.Name="Show the goal" />
+                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding HeaderGoalNames}" SelectedIndex="{Binding HeaderGoalIndex}" Width="200" Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Goal">
+                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Goal" Style="{StaticResource CsName}" />
-                            <TextBlock Text="Simple counts Twitch subs. Advanced adds set amounts toward a combined target, like the Gearworks Goal Bar." Style="{StaticResource CsNote}" />
+                            <TextBlock Text="{Binding HeaderGoalLine}" Style="{StaticResource CsNote}" />
+                            <Button Content="Open the Goals page" Command="{Binding GoToGoals}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
                         </StackPanel>
                     </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGoalMode" Content="Simple" IsChecked="{Binding HeaderSimple}" />
-                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGoalMode" Content="Advanced" IsChecked="{Binding HeaderAdvanced}" Margin="0" />
-                        </StackPanel>
-                        <TextBlock Text="Goal mode" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowSimple, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderSimpleGoal, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Sub goal" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Sub goal" Style="{StaticResource CsName}" />
-                            <TextBlock Text="How many Twitch subs this stream is aiming for" Style="{StaticResource CsNote}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderCombinedGoal, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Combined target" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Combined target" Style="{StaticResource CsName}" />
-                            <TextBlock Text="The daily goal. Gearworks starts at 3500." Style="{StaticResource CsNote}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderBitPoints, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Each bit" />
-                        <TextBlock Text="Each bit" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier1, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 1 sub" />
-                        <TextBlock Text="Tier 1 sub, and each gift at that tier" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier2, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 2 sub" />
-                        <TextBlock Text="Tier 2 sub" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier3, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 3 sub" />
-                        <TextBlock Text="Tier 3 sub" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderPrime, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Prime sub" />
-                        <TextBlock Text="Prime sub" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderDollar, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Each dollar" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Each dollar" Style="{StaticResource CsName}" />
-                            <TextBlock Text="Super Chats, Super Stickers and other tips" Style="{StaticResource CsNote}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderReward, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Channel Point reward" />
-                        <TextBlock Text="Channel Point reward" Style="{StaticResource CsName}" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Start over" Command="{Binding ResetCombined}" Padding="10,4" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Combined score now" Style="{StaticResource CsName}" />
-                            <TextBlock Text="{Binding HeaderScore}" Style="{StaticResource CsNote}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource CsRow}">
+                </Border>                <Border Style="{StaticResource CsRow}">
                     <DockPanel>
                         <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderViewers}" AutomationProperties.Name="Show viewers" />
                         <StackPanel VerticalAlignment="Center">
@@ -4148,8 +4069,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Header.GoalValue}" FontWeight="SemiBold" FontSize="13" />
                                     <TextBlock Text="{Binding Header.GoalLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
                                 </DockPanel>
-                                <ProgressBar Value="{Binding Header.GoalFill, Mode=OneWay}" Maximum="1" Height="6" Margin="0,6,0,0" BorderThickness="0"
-                                             Background="{DynamicResource RowHoverBrush}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="Goal progress" />
+                                <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Header.GoalFill, Mode=OneWay}" Height="8" Margin="0,6,0,0" AutomationProperties.Name="Goal progress" />
                             </StackPanel>
                             <DockPanel Visibility="{Binding Header.ShowViewers, Converter={StaticResource BoolToVisible}}" ToolTip="{Binding Header.ViewerHint}">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -6190,6 +6110,11 @@
                 </StackPanel>
             </Grid>
 
+            <StackPanel Visibility="{Binding IsGoal, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <TextBlock Text="Which goal" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <ComboBox ItemsSource="{Binding GoalNames}" SelectedItem="{Binding Goal}" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Which goal" />
+            </StackPanel>
+
             <StackPanel Visibility="{Binding IsSubathon, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="Which subathon (* for any)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <ComboBox ItemsSource="{Binding Subathons}" SelectedItem="{Binding Subathon}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Which subathon" />
@@ -6202,7 +6127,7 @@
 
             <StackPanel Visibility="{Binding HasAt, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="{Binding AtLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Tag="1:00:00, 30m or 1h30m" Width="200" HorizontalAlignment="Left" />
+                <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding AtHint}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="{Binding AtLabel}" />
             </StackPanel>
 
             <StackPanel Visibility="{Binding IsHotkey, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
@@ -10760,6 +10685,429 @@
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
 
+    <!-- ===================== Goals ===================== -->
+    <!-- A goal in the list: picture, name and numbers, its bar, then what it counts and its state. -->
+    <DataTemplate DataType="{x:Type vm:GoalRow}">
+        <Grid Margin="2,6,8,6" Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <views:DragGrip Width="14" Margin="0,0,4,0" />
+            <Border Grid.Column="1" Width="40" Height="40" CornerRadius="9" Margin="0,0,14,0" VerticalAlignment="Center" views:Tile.Color="{Binding Color}">
+                <views:IconView Icon="{Binding Image}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="12,0,0,0" Typography.NumeralAlignment="Tabular">
+                        <Run Text="{Binding ValueText, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding TargetText, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" ToolTip="{Binding Name}" />
+                </DockPanel>
+                <DockPanel Margin="0,3,0,3">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"
+                               Typography.NumeralAlignment="Tabular" />
+                    <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Fill, Mode=OneWay}"
+                                 Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="{Binding Name}" />
+                </DockPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                        <TextBlock Text="&#xE8BD;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,9,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" ToolTip="On the Chat window's bar"
+                                   Visibility="{Binding OnChat, Converter={StaticResource BoolToVisible}}" />
+                        <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,7,0" />
+                        <TextBlock Text="{Binding State}" FontSize="12" MinWidth="54" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                </DockPanel>
+                <TextBlock Text="{Binding Problem}" FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,3,0,0"
+                           Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                <Button Style="{StaticResource IconButton}" Content="&#xE768;" ToolTip="{Binding StartTip}" AutomationProperties.Name="Start"
+                        Visibility="{Binding CanStart, Converter={StaticResource BoolToVisible}}"
+                        Command="{Binding DataContext.Start, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE769;" ToolTip="Pause" AutomationProperties.Name="Pause"
+                        Visibility="{Binding CanPause, Converter={StaticResource BoolToVisible}}"
+                        Command="{Binding DataContext.Pause, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE70F;" ToolTip="Edit" AutomationProperties.Name="Edit goal"
+                        Command="{Binding EditCommand}" CommandParameter="{Binding}" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <Style x:Key="GoalSection" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="Margin" Value="0,16,0,6" />
+    </Style>
+
+    <DataTemplate x:Key="GoalSourceLine">
+        <DockPanel Margin="0,3">
+            <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,5,9,0" VerticalAlignment="Top" />
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Added}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" />
+            <TextBlock TextWrapping="Wrap" FontSize="12.5">
+                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" />
+            </TextBlock>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- What one thing adds, as a small pill: Tier 3 sub +1,250 -->
+    <DataTemplate x:Key="GoalWorthPill" DataType="{x:Type vm:GoalWorthRow}">
+        <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" Padding="8,3" Margin="0,0,6,6">
+            <TextBlock FontSize="12">
+                <Run Text="{Binding What, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run Text="  " /><Run Text="{Binding Adds, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+            </TextBlock>
+        </Border>
+    </DataTemplate>
+
+    <!-- The selected goal: its numbers, what moves it, when it starts over, where viewers see it, and its past. -->
+    <DataTemplate x:Key="GoalPanel">
+        <StackPanel Margin="18,16,18,16">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" views:RowMenu.DropDown="goals.more" Content="&#xE712;" ToolTip="More" AutomationProperties.Name="More" />
+                <Button DockPanel.Dock="Right" Content="Edit" Command="{Binding Edit}" Padding="12,2" MinHeight="28" FontSize="12.5" Margin="10,0,4,0" />
+                <Border Width="32" Height="32" CornerRadius="8" Margin="0,0,12,0" views:Tile.Color="{Binding Selected.Color}">
+                    <views:IconView Icon="{Binding Selected.Image}" Size="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding Selected.Name}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Selected.Name}" />
+            </DockPanel>
+
+            <DockPanel Margin="0,12,0,6">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Selected.Percent}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Bottom" Margin="8,0,0,3" />
+                <TextBlock TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular">
+                    <Run Text="{Binding Selected.ValueText, Mode=OneWay}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding Selected.TargetText, Mode=OneWay}" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+                </TextBlock>
+            </DockPanel>
+            <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Selected.Fill, Mode=OneWay}" Height="12"
+                         Foreground="{Binding Selected.Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="Goal progress" />
+            <DockPanel Margin="0,7,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                    <Ellipse Tag="{Binding Selected.Level}" Style="{StaticResource LevelDot}" Margin="0,0,7,0" />
+                    <TextBlock Text="{Binding Selected.State}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Selected.Left}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+
+            <WrapPanel Margin="0,12,0,0">
+                <Button Command="{Binding Pause}" Content="Pause" Padding="12,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,6" Visibility="{Binding Selected.CanPause, Converter={StaticResource BoolToVisible}}" />
+                <Button Command="{Binding Start}" Content="Start" Style="{StaticResource PrimaryButton}" Padding="14,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,6" ToolTip="{Binding Selected.StartTip}" Visibility="{Binding Selected.CanStart, Converter={StaticResource BoolToVisible}}" />
+                <Button Command="{Binding Finish}" Content="Finish" Padding="12,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,6" ToolTip="Stop counting and keep this result in its history" Visibility="{Binding Selected.CanFinish, Converter={StaticResource BoolToVisible}}" />
+                <Button Command="{Binding Reset}" Content="Reset" Padding="12,2" MinHeight="30" FontSize="12.5" Margin="0,0,14,6" ToolTip="Back to 0. This result is kept in its history" Visibility="{Binding Selected.CanReset, Converter={StaticResource BoolToVisible}}" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding Selected.CanCount, Converter={StaticResource BoolToVisible}}">
+                    <Button Command="{Binding SubtractAmount}" Style="{StaticResource IconButton}" Content="&#xE738;" ToolTip="Take this many away" AutomationProperties.Name="Take away" />
+                    <TextBox Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Width="62" MinHeight="30" Padding="6,0" TextAlignment="Center" VerticalContentAlignment="Center" Margin="2,0" AutomationProperties.Name="How many" />
+                    <Button Command="{Binding AddAmount}" Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="Add this many" AutomationProperties.Name="Add" />
+                    <Button Command="{Binding SetAmount}" Content="Set" Padding="10,2" MinHeight="30" FontSize="12.5" Margin="4,0,0,0" ToolTip="Make the count exactly this" />
+                </StackPanel>
+            </WrapPanel>
+
+            <DockPanel Margin="0,6,0,4">
+                <Button DockPanel.Dock="Right" Command="{Binding EditValues}" Padding="12,2" MinHeight="28" FontSize="12.5" Margin="10,0,0,0" ToolTip="{Binding Selected.ValuesTip}"
+                        Visibility="{Binding Selected.HasSources, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9E9;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" /><TextBlock Text="{Binding Selected.ValuesText}" /></StackPanel>
+                </Button>
+                <TextBlock Text="What moves it" Style="{StaticResource GoalSection}" Margin="0" VerticalAlignment="Center" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Selected.Worths}" ItemTemplate="{StaticResource GoalWorthPill}" Focusable="False" Margin="0,2,0,0">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="{Binding Selected.CounterLine}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"
+                       Visibility="{Binding Selected.HasSources, Converter={StaticResource InverseBoolToVisible}}" />
+            <ItemsControl ItemsSource="{Binding Selected.Sources}" ItemTemplate="{StaticResource GoalSourceLine}" Focusable="False" />
+            <TextBlock Text="{Binding Selected.Skipped}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Visibility="{Binding Selected.Skipped, Converter={StaticResource NullToCollapsed}}" />
+
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Started" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2" />
+                <TextBlock Grid.Column="1" Text="{Binding Selected.Since}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" Margin="0,2" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Text="Starts over" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Selected.NextReset}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" Margin="0,2" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="2" Text="At its target" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Selected.AtTarget}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" Margin="0,2" TextWrapping="Wrap" />
+            </Grid>
+
+            <TextBlock Text="Show it and use it" Style="{StaticResource GoalSection}" />
+            <DockPanel Margin="0,0,0,8">
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OnChatBar}" VerticalAlignment="Center" AutomationProperties.Name="On the Chat window's bar" />
+                <TextBlock Text="On the Chat window's bar" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <WrapPanel>
+                <Button Command="{Binding CopyUrl}" Padding="10,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,6" ToolTip="Paste it into an OBS browser source to show a bar on stream">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" /><TextBlock Text="OBS browser source" /></StackPanel>
+                </Button>
+                <Button Command="{Binding CopyTextPath}" Padding="10,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,6" ToolTip="For an OBS text source with Read from file on">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" /><TextBlock Text="OBS text file" /></StackPanel>
+                </Button>
+                <Button views:RowMenu.DropDown="goals.recipe" Padding="10,2" MinHeight="30" FontSize="12.5" Margin="0,0,0,6" ToolTip="Make a recipe that runs when this goal moves, passes a percentage, is reached or starts over">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,7,0" /><TextBlock Text="New recipe" /><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" /></StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Earlier" Style="{StaticResource GoalSection}" Margin="0,10,0,4" />
+                <ItemsControl ItemsSource="{Binding History}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,5">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding When}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Width="96" TextWrapping="Wrap" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                        <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,7,0" />
+                                        <TextBlock Text="{Binding Outcome}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Display}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:GoalsViewModel}">
+        <DockPanel Margin="24,18,24,18">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <ContentControl DockPanel.Dock="Bottom" Content="{Binding Starters}" Focusable="False" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="goals.new" Padding="11,3" MinHeight="30" FontSize="13" Margin="0,0,10,0"
+                        ToolTip="Followers, subs, bits, tips, charity, a counter, or several together">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                        <TextBlock Text="New goal" VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" Foreground="{DynamicResource OnAccentBrush}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="0.72*" MinWidth="310" MaxWidth="412" />
+                </Grid.ColumnDefinitions>
+                <Border Padding="0">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Panel}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelected}" Value="False"><Setter Property="Grid.ColumnSpan" Value="2" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Style="{StaticResource GoalList}" Margin="0,4" views:RowMenu.List="goals" views:DragRows.List="True" views:ScrollSelected.Enabled="True" AutomationProperties.Name="Goals" />
+                        <TextBlock Text="No goals yet. New goal makes one for followers, subs, bits, tips, charity, or anything you count yourself." Style="{StaticResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+                </Border>
+                <Border x:Name="Side" Grid.Column="1" Style="{StaticResource Panel}" Padding="0" Margin="12,0,0,0"
+                        Visibility="{Binding HasSelected, Converter={StaticResource BoolToVisible}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GoalPanel}" />
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
+    <Style x:Key="WorthBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- New subs, resubs or gift subs with a value for each tier -->
+    <DataTemplate DataType="{x:Type vm:GoalSubRow}">
+        <StackPanel Orientation="Horizontal" Margin="0,3">
+            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" />
+            <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" Width="98" Margin="12,0,0,0" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" IsEnabled="{Binding On}">
+                <TextBox Style="{StaticResource WorthBox}" Text="{Binding Tier1, UpdateSourceTrigger=PropertyChanged}" Width="84" Margin="0,0,10,0" AutomationProperties.Name="Tier 1" />
+                <TextBox Style="{StaticResource WorthBox}" Text="{Binding Tier2, UpdateSourceTrigger=PropertyChanged}" Width="84" Margin="0,0,10,0" AutomationProperties.Name="Tier 2" />
+                <TextBox Style="{StaticResource WorthBox}" Text="{Binding Tier3, UpdateSourceTrigger=PropertyChanged}" Width="84" Margin="0,0,10,0" AutomationProperties.Name="Tier 3" />
+                <TextBox Style="{StaticResource WorthBox}" Text="{Binding Prime, UpdateSourceTrigger=PropertyChanged}" Width="84" AutomationProperties.Name="Prime" Visibility="{Binding HasPrime, Converter={StaticResource BoolToVisible}}" />
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- One thing a goal can count, in the values window: on or off, what it adds, and which platforms -->
+    <DataTemplate DataType="{x:Type vm:GoalPartEdit}">
+        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+            <StackPanel>
+                <DockPanel MinHeight="32">
+                    <CheckBox DockPanel.Dock="Left" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="{Binding Title}"
+                              Visibility="{Binding CanSwitch, Converter={StaticResource BoolToVisible}}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowWeight, Converter={StaticResource BoolToVisible}}">
+                            <TextBlock Text="adds" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox Style="{StaticResource WorthBox}" Text="{Binding Weight, UpdateSourceTrigger=PropertyChanged}" Width="84" AutomationProperties.Name="What it adds" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowPer, Converter={StaticResource BoolToVisible}}">
+                            <TextBlock Text="for every" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="8,0" />
+                            <TextBox Style="{StaticResource WorthBox}" Text="{Binding Per, UpdateSourceTrigger=PropertyChanged}" Width="66" AutomationProperties.Name="For every" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Unit}" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="52" Visibility="{Binding ShowUnit, Converter={StaticResource BoolToVisible}}" />
+                        <ComboBox IsEditable="True" ItemsSource="{Binding CurrencyChoices}" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}" Width="84" Margin="8,0,0,0" AutomationProperties.Name="Currency"
+                                  ToolTip="{Binding CurrencyTip}" Visibility="{Binding ShowCurrency, Converter={StaticResource BoolToVisible}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <StackPanel Margin="0,4,0,0" Visibility="{Binding ShowSubs, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel Orientation="Horizontal" Margin="150,0,0,0">
+                        <TextBlock Text="Tier 1" Style="{StaticResource OptionText}" Width="84" TextAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="Tier 2" Style="{StaticResource OptionText}" Width="84" TextAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="Tier 3" Style="{StaticResource OptionText}" Width="84" TextAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="Prime" Style="{StaticResource OptionText}" Width="84" TextAlignment="Center" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding SubRows}" Focusable="False" />
+                </StackPanel>
+                <WrapPanel>
+                    <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" Margin="0,6,0,0" Visibility="{Binding ShowChips, Converter={StaticResource BoolToVisible}}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding Ticked}" ToolTip="{Binding Text}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <CheckBox Style="{StaticResource Chip}" Content="Custom Power-ups count too" IsChecked="{Binding PowerUps}" Margin="0,6,0,0" Visibility="{Binding ShowPowerUps, Converter={StaticResource BoolToVisible}}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Note}" Style="{StaticResource OptionText}" Margin="0,4,0,0" Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
+                <!-- Outside a combined goal: every platform on its own line, with whether it works -->
+                <ItemsControl ItemsSource="{Binding Platforms}" Focusable="False" Visibility="{Binding ShowLines, Converter={StaticResource BoolToVisible}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,5">
+                                <Border Width="52" MinHeight="20" VerticalAlignment="Center">
+                                    <CheckBox IsChecked="{Binding Ticked}" Visibility="{Binding Possible, Converter={StaticResource BoolToVisible}}" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
+                                </Border>
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource OptionTitle}" Width="126" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource OptionText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Problem}" FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,5,0,0"
+                           Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- What everything is worth to one goal -->
+    <DataTemplate DataType="{x:Type vm:GoalValuesDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Intro}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,0,0,8" />
+            <Border Style="{StaticResource EditorCard}" Padding="14,0">
+                <!-- The last line's border sits on the card's own edge. -->
+                <ItemsControl ItemsSource="{Binding Parts}" Focusable="False" Margin="0,0,0,-1" />
+            </Border>
+            <Border Style="{StaticResource EditorCard}" Padding="14,10" Margin="0,10,0,0" Visibility="{Binding HasValues, Converter={StaticResource BoolToVisible}}">
+                <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextBrush}">
+                    <Run Text="For example:" FontWeight="SemiBold" /><Run Text=" " /><Run Text="{Binding Example, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+            <DockPanel Margin="2,10,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasValues, Converter={StaticResource BoolToVisible}}">
+                    <Button Content="Twitch sub points" Command="{Binding TwitchPoints}" Padding="10,2" MinHeight="30" FontSize="12.5" Margin="0,0,6,0" ToolTip="Tier 1 and Prime add 1, Tier 2 adds 2 and Tier 3 adds 6"
+                            Visibility="{Binding HasTwitchPoints, Converter={StaticResource BoolToVisible}}" />
+                    <Button Content="Usual values" Command="{Binding Restore}" Padding="10,2" MinHeight="30" FontSize="12.5" ToolTip="Puts every number back to what a new goal has. What is on or off stays." />
+                </StackPanel>
+                <TextBlock Text="{Binding KeepNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="{Binding KeepNote, Converter={StaticResource NullToCollapsed}}" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:GoalEditorDialog}">
+        <StackPanel>
+            <DockPanel>
+                <Button Width="44" Height="44" Padding="0" Margin="0,0,12,0" VerticalAlignment="Bottom" Command="{Binding ToggleLook}"
+                        ToolTip="Icon and color" AutomationProperties.Name="Icon and color" views:Tile.Color="{Binding Color}">
+                    <views:IconView Icon="{Binding IconImage}" Size="21" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+                <StackPanel DockPanel.Dock="Right" Width="108" Margin="10,0,0,0">
+                    <TextBlock Text="Unit" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding UnitHint}" Height="44" MinHeight="0" Padding="10,0" VerticalContentAlignment="Center" AutomationProperties.Name="Word after the numbers" ToolTip="The word after the numbers, like subs. Leave it empty for the usual one." />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Width="108" Margin="10,0,0,0">
+                    <TextBlock Text="Target" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Height="44" MinHeight="0" Padding="10,0" FontSize="15" VerticalContentAlignment="Center" AutomationProperties.Name="Target" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" Height="44" MinHeight="0" Padding="12,0" FontSize="15" VerticalContentAlignment="Center" AutomationProperties.Name="Goal name" />
+                </StackPanel>
+            </DockPanel>
+            <Border Style="{StaticResource EditorCard}" Padding="14,12" Margin="0,12,0,0" Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisible}}">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
+            </Border>
+
+            <TextBlock Text="What it counts" Style="{StaticResource EditorSection}" />
+            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TypeNames}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" AutomationProperties.Name="What it counts" />
+            <TextBlock Text="{Binding TypeHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,7,0,0" Visibility="{Binding HasTypeHint, Converter={StaticResource BoolToVisible}}" />
+            <WrapPanel Margin="0,8,0,0">
+                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding CountNames}" SelectedIndex="{Binding CountIndex}" Margin="0,0,16,0" AutomationProperties.Name="Count new ones or the total"
+                         Visibility="{Binding CanTotal, Converter={StaticResource BoolToVisible}}" />
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowStartAt, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="Starts at" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="0,0,9,0" />
+                    <TextBox Text="{Binding StartAt, UpdateSourceTrigger=PropertyChanged}" Width="80" AutomationProperties.Name="Starts at" ToolTip="What you already have, if it counts" />
+                </StackPanel>
+            </WrapPanel>
+            <Border Style="{StaticResource EditorCard}" Padding="14,10,10,10" Margin="0,8,0,0" Visibility="{Binding HasParts, Converter={StaticResource BoolToVisible}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{Binding ValuesText}" Command="{Binding EditValues}" Padding="12,2" MinHeight="30" FontSize="12.5" Margin="12,0,0,0" VerticalAlignment="Top" />
+                    <StackPanel VerticalAlignment="Center">
+                        <ItemsControl ItemsSource="{Binding Worths}" ItemTemplate="{StaticResource GoalWorthPill}" Focusable="False" Margin="0,2,0,-3">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource GoalSourceLine}" Focusable="False" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Text="Starts over" Style="{StaticResource EditorSection}" />
+            <WrapPanel IsEnabled="{Binding CanReset}">
+                <ComboBox ItemsSource="{Binding EveryNames}" SelectedIndex="{Binding EveryIndex}" Width="136" Margin="0,0,10,4" AutomationProperties.Name="Starts over" />
+                <ComboBox ItemsSource="{Binding WeekNames}" SelectedIndex="{Binding WeekIndex}" Width="126" Margin="0,0,10,4" AutomationProperties.Name="Week starts on" ToolTip="The day a new week starts" Visibility="{Binding ShowWeek, Converter={StaticResource BoolToVisible}}" />
+                <ComboBox ItemsSource="{Binding MonthNames}" SelectedIndex="{Binding MonthIndex}" Width="126" Margin="0,0,10,4" AutomationProperties.Name="Month" Visibility="{Binding ShowMonth, Converter={StaticResource BoolToVisible}}" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" Visibility="{Binding ShowDay, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="on day" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox Text="{Binding Day, UpdateSourceTrigger=PropertyChanged}" Width="52" AutomationProperties.Name="Day of the month" ToolTip="In a shorter month, its last day" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding ShowTime, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="at" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Width="96" AutomationProperties.Name="Time of day" />
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock Text="{Binding ResetHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,3,0,0" />
+
+            <TextBlock Text="When it is reached" Style="{StaticResource EditorSection}" />
+            <WrapPanel>
+                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding AfterNames}" SelectedIndex="{Binding AfterIndex}" Margin="0,0,14,4" AutomationProperties.Name="When it is reached" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Visibility="{Binding ShowNext, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Next targets" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="2,0,9,0" />
+                <TextBox Text="{Binding NextTargets, UpdateSourceTrigger=PropertyChanged}" Tag="200, 300, 500" Width="220" AutomationProperties.Name="Next targets" />
+                <TextBlock Text="then up by" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="12,0,9,0" />
+                <TextBox Text="{Binding NextStep, UpdateSourceTrigger=PropertyChanged}" Tag="250" Width="80" AutomationProperties.Name="Then up by" />
+            </StackPanel>
+            <TextBlock Text="{Binding AfterHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,5,0,0" />
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:RewardEditorDialog}">
         <StackPanel>
             <!-- Name with its icon, and Twitch's length limit -->

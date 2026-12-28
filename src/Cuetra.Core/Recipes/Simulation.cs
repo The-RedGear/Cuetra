@@ -72,6 +72,13 @@ public static class Simulation
         // A subathon trigger that watches one subathon gets that one's id, so the simulated run matches it.
         if (t.Type!.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && t.Timer is { Length: > 0 } which && which != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Timers.Subathon.IdKey] = which } };
+        if (t.Type!.StartsWith("goals.", StringComparison.OrdinalIgnoreCase))
+        {
+            var data = new Dictionary<string, object?>(ev.Data);
+            if (t.Timer is { Length: > 0 } goal && goal != "*") data[Goals.GoalService.IdKey] = goal;
+            if (Goals.GoalMath.Mark(t.At) is { } percent) data[Goals.GoalService.MarkKey] = Goals.GoalMath.Plain(percent);
+            ev = ev with { Data = data };
+        }
         return ev;
     }
 
@@ -116,6 +123,15 @@ public static class Simulation
         EventTypes.Subscription => new (string, object?)[] { ("months", 1), ("tier", "1000") },
         EventTypes.Resubscription => new (string, object?)[] { ("months", 6), ("tier", "1000") },
         EventTypes.GiftSubscription => new (string, object?)[] { ("recipient", "Lucky"), ("recipientUserName", "lucky"), ("tier", "1000") },
+        _ when type.StartsWith("goals.", StringComparison.OrdinalIgnoreCase) => new (string, object?)[]
+        {
+            ("goalId", "test-goal"), ("goalName", "Test goal"), ("goalType", "subs"), ("goalValue", type == Goals.GoalService.ReachedType ? "50" : type == Goals.GoalService.ResetType ? "0" : "25"),
+            ("goalTarget", "50"), ("goalLeft", type == Goals.GoalService.ReachedType ? "0" : type == Goals.GoalService.ResetType ? "50" : "25"),
+            ("goalPercent", type == Goals.GoalService.ReachedType ? 100 : type == Goals.GoalService.ResetType ? 0 : 50),
+            ("goalDisplay", type == Goals.GoalService.ReachedType ? "50 / 50 subs" : type == Goals.GoalService.ResetType ? "0 / 50 subs" : "25 / 50 subs"),
+            ("goalState", "running"), ("goalReached", type == Goals.GoalService.ReachedType), ("goalTimesReached", type == Goals.GoalService.ReachedType ? 1 : 0),
+            ("goalAdded", "1"), ("goalMilestone", "50"), ("goalNextTarget", "100"), ("goalLastValue", "42"), ("goalLastTarget", "50"), ("goalLastReached", false), ("goalReason", type == Goals.GoalService.ResetType ? "day" : "twitch:subs"),
+        },
         _ => Array.Empty<(string, object?)>(),
     };
 
