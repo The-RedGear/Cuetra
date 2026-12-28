@@ -411,8 +411,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           #top { display: flex; gap: .6em; align-items: baseline; margin-bottom: .3em; }
           #n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           #v { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-          #bar { height: .7em; border-radius: .35em; background: rgba(10,12,18,.65); overflow: hidden; }
-          #fill { height: 100%; width: 0; border-radius: inherit; background: var(--bar, #ff6b4a); transition: width .6s ease-out; }
+          #bar { height: .7em; border-radius: 1em; background: rgba(10,12,18,.65); overflow: hidden; }
+          #fill { height: 100%; width: 0; min-width: .7em; border-radius: inherit; background: var(--bar, #ff6b4a); transition: width .6s ease-out; }
+          #g.empty #fill { min-width: 0; }
           #g.center #top { justify-content: center; } #g.center #v { margin-left: 0; }
           #g.paused #fill { opacity: .55; }
           #g.done #bar { box-shadow: 0 0 .5em var(--bar, #ff6b4a); }
@@ -437,6 +438,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             $("n").textContent = q.get("title") === "0" ? "" : q.get("title") || s.name;
             $("v").textContent = [q.get("numbers") === "0" ? "" : s.display, q.get("percent") === "1" ? s.percent + "%" : ""].filter(Boolean).join("  ");
             $("fill").style.width = Math.max(0, Math.min(100, s.target > 0 ? s.value / s.target * 100 : 0)) + "%";
+            g.classList.toggle("empty", !(s.value > 0));
             g.classList.toggle("paused", s.state === "paused");
             g.classList.toggle("done", s.reached);
           }

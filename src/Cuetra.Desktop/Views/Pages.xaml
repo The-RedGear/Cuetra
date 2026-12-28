@@ -3091,8 +3091,10 @@
                 <Border Style="{StaticResource CsRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <ComboBox ItemsSource="{Binding HeaderGoalNames}" SelectedIndex="{Binding HeaderGoalIndex}" Width="150" Margin="0,0,8,0" AutomationProperties.Name="Which goal"
-                                      Visibility="{Binding HasGoals, Converter={StaticResource BoolToVisible}}" />
+                            <ComboBox ItemsSource="{Binding HeaderGoalNames}" SelectedIndex="{Binding HeaderGoalIndex}" Width="180" Margin="0,0,8,0" AutomationProperties.Name="Which goal"
+                                      Visibility="{Binding HasGoals, Converter={StaticResource BoolToVisible}}">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
                             <Button Content="Goals" Command="{Binding GoToGoals}" Padding="10,4" ToolTip="Open the Goals page" />
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
@@ -4080,8 +4082,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Header.GoalValue}" FontWeight="SemiBold" FontSize="13" />
                                     <TextBlock Text="{Binding Header.GoalLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
                                 </DockPanel>
-                                <ProgressBar Value="{Binding Header.GoalFill, Mode=OneWay}" Maximum="1" Height="6" Margin="0,6,0,0" BorderThickness="0"
-                                             Background="{DynamicResource RowHoverBrush}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="Goal progress" />
+                                <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Header.GoalFill, Mode=OneWay}" Height="8" Margin="0,6,0,0" AutomationProperties.Name="Goal progress" />
                             </StackPanel>
                             <DockPanel Visibility="{Binding Header.ShowViewers, Converter={StaticResource BoolToVisible}}" ToolTip="{Binding Header.ViewerHint}">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -10700,7 +10701,7 @@
     <!-- ===================== Goals ===================== -->
     <!-- A goal in the list: picture, name and numbers, its bar, then what it counts and its state. -->
     <DataTemplate DataType="{x:Type vm:GoalRow}">
-        <Grid Margin="2,7,10,7" Background="Transparent">
+        <Grid Margin="2,6,8,6" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -10721,15 +10722,15 @@
                 <DockPanel Margin="0,3,0,3">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" />
-                    <ProgressBar Value="{Binding Fill, Mode=OneWay}" Maximum="1" Height="8" BorderThickness="0" VerticalAlignment="Center"
-                                 Background="{DynamicResource RowHoverBrush}" Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="{Binding Name}" />
+                    <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Fill, Mode=OneWay}"
+                                 Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="{Binding Name}" />
                 </DockPanel>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
                         <TextBlock Text="&#xE8BD;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,9,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" ToolTip="On the Chat window's bar"
                                    Visibility="{Binding OnChat, Converter={StaticResource BoolToVisible}}" />
                         <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,7,0" />
-                        <TextBlock Text="{Binding State}" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding State}" FontSize="12" MinWidth="54" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
                 </DockPanel>
@@ -10774,7 +10775,7 @@
                     <Run Text="{Binding Selected.ValueText, Mode=OneWay}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding Selected.TargetText, Mode=OneWay}" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
                 </TextBlock>
             </DockPanel>
-            <ProgressBar Value="{Binding Selected.Fill, Mode=OneWay}" Maximum="1" Height="12" BorderThickness="0" Background="{DynamicResource RowHoverBrush}"
+            <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Selected.Fill, Mode=OneWay}" Height="12"
                          Foreground="{Binding Selected.Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="Goal progress" />
             <DockPanel Margin="0,7,0,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
@@ -10903,7 +10904,7 @@
                         </Style>
                     </Border.Style>
                     <Grid>
-                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Style="{StaticResource GroupedList}" views:RowMenu.List="goals" views:DragRows.List="True" views:ScrollSelected.Enabled="True" AutomationProperties.Name="Goals" />
+                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Style="{StaticResource GoalList}" Margin="0,4" views:RowMenu.List="goals" views:DragRows.List="True" views:ScrollSelected.Enabled="True" AutomationProperties.Name="Goals" />
                         <TextBlock Text="No goals yet. New goal makes one for followers, subs, bits, tips, charity, or anything you count yourself." Style="{StaticResource Muted}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
                                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />

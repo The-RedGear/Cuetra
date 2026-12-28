@@ -193,27 +193,27 @@ public class GoalPageTests
         Assert.Contains("number above 0", editor.Error);
         editor.At = "50%";
         editor.Ok.Execute(null);
-        Assert.Equal(("bits", "50"), (editor.Result.Timer, editor.Result.At));
+        Assert.Equal(("bits", "50"), (editor.Result!.Timer, editor.Result.At));
 
         editor = new TriggerEditorDialog(editor.Result, Catalog.TriggerFor(editor.Result), choices, isNew: false);
         Assert.Equal("Bit rain", editor.Goal);
         editor.Goal = "Any goal";
         editor.Ok.Execute(null);
-        Assert.Null(editor.Result.Timer);
+        Assert.Null(editor.Result!.Timer);
 
         // A goal that was deleted stays in the recipe as it is.
         var gone = new Trigger { Kind = TriggerKind.Event, Source = "cuetra", Type = GoalService.ReachedType, Timer = "old-goal" };
         editor = new TriggerEditorDialog(gone, Catalog.TriggerFor(gone), choices, isNew: false);
         Assert.Equal("old-goal", editor.Goal);
         editor.Ok.Execute(null);
-        Assert.Equal("old-goal", editor.Result.Timer);
+        Assert.Equal("old-goal", editor.Result!.Timer);
 
         var step = new StepEditorDialog(Catalog.Step("goals.add")!, new Step { Kind = "goals.add", Args = { ["goal"] = "bits", ["amount"] = "5" } }, choices, Core.Recipes.Steps.StepRegistry.CreateDefault(), isNew: false);
         var field = step.Fields.Single(f => f.Spec.Name == "goal");
         Assert.Equal("Bit rain", field.Value);
         field.Value = "Sub goal";
         step.Ok.Execute(null);
-        Assert.Equal("sub-goal", step.Result.Arg("goal"));
+        Assert.Equal("sub-goal", step.Result!.Arg("goal"));
         await Task.CompletedTask;
     }
 

@@ -39,7 +39,7 @@ public class GoalHostTests
         ]);
         await Cheer(host, 120);
         await Until(() => Logged(host, "moved Bit goal +120 by Bo") && Logged(host, "half Bit goal 50 120 / 200 bits"), "progress and halfway");
-        Assert.False(host.Activity.Snapshot().Any(e => e.Message.StartsWith("most ")));
+        Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.StartsWith("most "));
         await Cheer(host, 100);
         await Until(() => Logged(host, "done Bit goal 220 of 200, other is at 22") && Logged(host, "most 110"), "reached");
         host.Goals.Reset(bits);
@@ -94,6 +94,7 @@ public class GoalHostTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.Contains("\"events\":[]", host.Overlay.EventsAfter(0));   // starting up, with the old header goal moving over, tells OBS nothing
         var id = host.Goals.Save(new GoalDefinition { Name = "Bit goal", Type = GoalType.Bits, Target = 200 });
         await Cheer(host, 50);
         var file = host.GoalOutputs.TextPath(id);
