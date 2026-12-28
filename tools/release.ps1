@@ -31,6 +31,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $props = [IO.Path]::Combine($root, 'Directory.Build.props')
 $asset = 'Cuetra-Windows-x64.zip'
+$helperRelative = 'update\ApplyUpdate.ps1'
+
+# Windows PowerShell treats [ and ] as a wildcard when it passes an argument to a program
+# such as git, dotnet or gh. The owner's checkout is under a folder named [1] Applications,
+# and the first GitHub upload failed because of that. PowerShell 7 does not glob native args.
+function ConvertTo-NativePath([string]$path) {
+    if ([string]::IsNullOrEmpty($path)) { return $path }
+    if ($PSVersionTable.PSVersion.Major -ge 6) { return $path }
+    return [Management.Automation.WildcardPattern]::Escape($path)
+}
 
 if ($Version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta)\.[1-9]\d*)?$') { throw "Version must look like 1.2.0, 1.2.0-alpha.1 or 1.2.0-beta.1. Got: $Version" }
 $channel = if ($Version -match '-alpha\.') { 'alpha' } elseif ($Version -match '-beta\.') { 'beta' } else { 'release' }
@@ -84,7 +94,7 @@ function Format-ReleaseNotes([string]$path) {
 }
 
 function Invoke-Git { param([Parameter(ValueFromRemainingArguments = $true)]$GitArgs)
-    & git -C $root @GitArgs
+    & git -C (ConvertTo-NativePath $root) @GitArgs
     if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') failed." }
 }
 
@@ -94,8 +104,8 @@ $current = [regex]::Match($propsText, '<Version>([^<]+)</Version>').Groups[1].Va
 $sameAsCurrent = $Version -eq $current
 if (-not $DryRun) {
     if (-not $sameAsCurrent -and -not (Test-Newer $Version $current)) { throw "Version $Version is not newer than the current $current." }
-    if ((& git -C $root status --porcelain).Length -gt 0) { throw 'There are uncommitted changes. Commit or put them aside first, so the release is exactly what is in git.' }
-    if (& git -C $root tag --list "v$Version") { throw "Tag v$Version already exists." }
+    if ((& git -C (ConvertTo-NativePath $root) status --porcelain).Length -gt 0) { throw 'There are uncommitted changes. Commit or put them aside first, so the release is exactly what is in git.' }
+    if (& git -C (ConvertTo-NativePath $root) tag --list "v$Version") { throw "Tag v$Version already exists." }
 }
 
 $out = [IO.Path]::Combine($root, 'artifacts', 'release', $Version)
@@ -115,18 +125,21 @@ if (-not $DryRun -and -not $sameAsCurrent) {
 try {
     if (-not $SkipTests) {
         Write-Host 'Building and running every test.'
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ([IO.Path]::Combine($PSScriptRoot, 'build.ps1'))
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (ConvertTo-NativePath ([IO.Path]::Combine($PSScriptRoot, 'build.ps1')))
         if ($LASTEXITCODE -ne 0) { throw 'The build or a test failed. Nothing was released.' }
     }
 
     # Self-contained: streamers do not need to install .NET. The win-x64 folder is apart from the
     # bin\Release folder Run Cuetra.cmd uses, so a Cuetra you have open is not touched.
     Write-Host 'Publishing Cuetra for Windows.'
-    dotnet publish ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj')) -c Release -r win-x64 --self-contained true -p:Version=$Version -o $app -nologo -v q -clp:ErrorsOnly
+    dotnet publish (ConvertTo-NativePath ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj'))) -c Release -r win-x64 --self-contained true -p:Version=$Version -o (ConvertTo-NativePath $app) -nologo -v q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed. Nothing was released.' }
 
-    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1')) {
+    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe', $helperRelative)) {
         if (-not [IO.File]::Exists([IO.Path]::Combine($app, $needed))) { throw "$needed is missing from the published folder." }
+    }
+    if ([IO.File]::Exists([IO.Path]::Combine($app, 'ApplyUpdate.ps1'))) {
+        throw 'ApplyUpdate.ps1 is at the root of the published folder. The release zip must keep the update helper in the update folder, not beside Cuetra.exe.'
     }
     foreach ($never in @('UserData', 'Updates', 'Backups')) {
         if ([IO.Directory]::Exists([IO.Path]::Combine($app, $never))) { throw "The published folder has a $never folder. A release must never carry show data." }
@@ -171,7 +184,7 @@ if (-not $sameAsCurrent) {
 Invoke-Git tag -a "v$Version" -m "Cuetra $Version"
 Write-Host "Tagged v$Version."
 
-$branch = (& git -C $root rev-parse --abbrev-ref HEAD).Trim()
+$branch = (& git -C (ConvertTo-NativePath $root) rev-parse --abbrev-ref HEAD).Trim()
 $notesFile = $null
 if ($Notes) {
     $notesFile = [IO.Path]::Combine($out, 'notes.md')
@@ -195,8 +208,10 @@ if (-not $Publish) {
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The gh command is not installed (https://cli.github.com). Run the commands above by hand, or upload the zip on the GitHub releases page.' }
 Invoke-Git push origin $branch
 Invoke-Git push origin "v$Version"
-$ghArgs = @('release', 'create', "v$Version", $zip, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $notesFile)
+$ghArgs = @('release', 'create', "v$Version", '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', (ConvertTo-NativePath $notesFile))
 if ($prerelease) { $ghArgs += '--prerelease' }
+$ghArgs += '--'
+$ghArgs += (ConvertTo-NativePath $zip)
 & gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw 'gh could not create the release. The tag is pushed; create the release on GitHub and attach the zip.' }
 Write-Host "Published Cuetra $Version. Copies installed from a release will offer it the next time they check."

@@ -27,6 +27,10 @@ public static class UpdatePackage
 {
     public const string ManifestName = "update-manifest.json";
     public const string HelperName = "ApplyUpdate.ps1";
+    /// <summary>Folder inside the install and the zip that holds the update helper. Not the zip root.</summary>
+    public const string HelperFolder = "update";
+    /// <summary>Zip entry and install path of the helper, with a forward slash.</summary>
+    public const string HelperRelative = HelperFolder + "/" + HelperName;
     public const string Executable = "Cuetra.exe";
     public const string Platform = "windows-x64";
     const int MaxEntries = 20_000;
@@ -87,7 +91,7 @@ public static class UpdatePackage
             if (manifest is null || manifest.Schema != 1 || manifest.Platform != Platform || manifest.Executable != Executable
                 || !ReleaseVersion.TryParse(manifest.Version, out var mv) || !ReleaseVersion.TryParse(version, out var rv) || mv != rv
                 || !ChannelMatches(manifest, mv)
-                || !seen.Contains(Executable) || !seen.Contains(HelperName))
+                || !seen.Contains(Executable) || !HasHelper(seen))
                 throw new UpdateException($"The update file does not match release v{version} or this copy of Cuetra, so Cuetra did not use it.");
 
             Directory.CreateDirectory(stage);
@@ -113,6 +117,22 @@ public static class UpdatePackage
     {
         if (string.IsNullOrWhiteSpace(manifest.Channel)) return true;
         return string.Equals(manifest.Channel, AppVersion.NameOf(version.Channel), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>True when the zip has the nested helper, or the older copy that sat beside Cuetra.exe.</summary>
+    public static bool HasHelper(IEnumerable<string> names) =>
+        names.Contains(HelperRelative, StringComparer.OrdinalIgnoreCase)
+        || names.Contains(HelperName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The helper on disk: update\ApplyUpdate.ps1, or ApplyUpdate.ps1 beside Cuetra.exe from the first alpha zip.</summary>
+    public static string? FindHelper(string folder)
+    {
+        foreach (var relative in new[] { Path.Combine(HelperFolder, HelperName), HelperName })
+        {
+            var path = Path.Combine(folder, relative);
+            if (File.Exists(path)) return path;
+        }
+        return null;
     }
 
     public static string Sha256Of(string path)

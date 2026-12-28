@@ -50,8 +50,8 @@ public static class UpdateInstaller
     {
         if (!File.Exists(Path.Combine(installFolder, UpdatePackage.ManifestName)))
             return "This copy of Cuetra was built from its source code, so it updates by building again (Run Cuetra.cmd). In-app updates work in a copy installed from a GitHub release.";
-        if (!File.Exists(Path.Combine(installFolder, UpdatePackage.HelperName)))
-            return $"{UpdatePackage.HelperName} is missing from Cuetra's folder, so Cuetra cannot update itself. Download the new version from the Releases page.";
+        if (UpdatePackage.FindHelper(installFolder) is null)
+            return $"{UpdatePackage.HelperRelative} is missing from Cuetra's folder, so Cuetra cannot update itself. Download the new version from the Releases page.";
         var probe = Path.Combine(installFolder, $".update-check-{Guid.NewGuid():N}");
         try { File.WriteAllBytes(probe, []); File.Delete(probe); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -66,8 +66,8 @@ public static class UpdateInstaller
     {
         var helper = Path.Combine(jobFolder, UpdatePackage.HelperName);
         // The helper runs from the job folder, never from the folder it replaces files in.
-        var source = Path.Combine(plan.Install, UpdatePackage.HelperName);
-        if (!File.Exists(source)) source = Path.Combine(plan.Stage, UpdatePackage.HelperName);
+        var source = UpdatePackage.FindHelper(plan.Install) ?? UpdatePackage.FindHelper(plan.Stage)
+            ?? throw new InvalidOperationException($"{UpdatePackage.HelperRelative} is missing, so Cuetra cannot start the update.");
         File.Copy(source, helper, overwrite: true);
         var planPath = Path.Combine(jobFolder, "plan.json");
         AtomicFile.WriteAllText(planPath, JsonSerializer.Serialize(plan, Json));
