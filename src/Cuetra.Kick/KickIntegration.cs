@@ -30,6 +30,9 @@ public sealed class KickIntegration : IAsyncDisposable
 {
     readonly ShowHost _host;
     readonly string _settingsPath;
+    CancellationTokenSource? _viewers;
+    Task? _viewerLoop;
+    bool _saidKickSignIn;
 
     public KickIntegration(ShowHost host, HttpClient? http = null, string? webBase = null, string? siteBase = null, string? apiBase = null, string? idBase = null)
     {
@@ -284,12 +287,68 @@ public sealed class KickIntegration : IAsyncDisposable
         AccountsChanged?.Invoke();
     }
 
+    /// <summary>How often to ask Kick how many people are watching.</summary>
+    public TimeSpan ViewerPoll { get; set; } = TimeSpan.FromMinutes(1);
+
     public Task ConnectAsync()
     {
         if (!HasChannel) throw new KickException("Type your Kick channel name on Connections > Kick first.");
         Chat.Start(ChannelToRead, Settings.ChatroomId);
         _ = LoadEmotesAsync(ChannelToRead);
+        StartViewerPoll();
         return Task.CompletedTask;
+    }
+
+    void StartViewerPoll()
+    {
+        StopViewerPoll();
+        _viewers = new CancellationTokenSource();
+        _viewerLoop = Task.Run(() => PollViewersAsync(_viewers.Token));
+    }
+
+    void StopViewerPoll()
+    {
+        _viewers?.Cancel();
+        _viewers?.Dispose();
+        _viewers = null;
+    }
+
+    async Task PollViewersAsync(CancellationToken ct)
+    {
+        var first = true;
+        while (!ct.IsCancellationRequested)
+        {
+            if (!first)
+            {
+                try { await Task.Delay(ViewerPoll, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+            }
+            first = false;
+            if (Account is null)
+            {
+                if (!_saidKickSignIn)
+                {
+                    _saidKickSignIn = true;
+                    _host.Activity.Info("kick", "Kick viewer count needs a Kick sign-in on Connections > Kick. Chat can still be read without it.");
+                }
+                continue;
+            }
+            try
+            {
+                var channel = await Api.GetChannelAsync(ChannelToRead, null, ct).ConfigureAwait(false);
+                var count = channel is { Live: true } && int.TryParse(channel.ViewerCount, out var n) ? n : 0;
+                await _host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent
+                {
+                    Source = "kick", Type = "kick.viewer-count-update",
+                    Data = new Dictionary<string, object?> { ["viewerCount"] = count },
+                }, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                _host.Activity.Warn("kick", $"Kick viewer count could not be read: {ex.Message}. The Chat window keeps the last count it had.");
+            }
+        }
     }
 
     /// <summary>Kick emotes for the emote panel and :name in the Chat window. Chat works without them.</summary>
@@ -302,7 +361,15 @@ public sealed class KickIntegration : IAsyncDisposable
         }
     }
 
-    public Task DisconnectAsync() => Chat.StopAsync();
+    public async Task DisconnectAsync()
+    {
+        StopViewerPoll();
+        if (_viewerLoop is { } loop) { try { await loop.ConfigureAwait(false); } catch (OperationCanceledException) { } }
+        await Chat.StopAsync().ConfigureAwait(false);
+    }
 
-    public async ValueTask DisposeAsync() => await Chat.StopAsync().ConfigureAwait(false);
+    public async ValueTask DisposeAsync()
+    {
+        await DisconnectAsync().ConfigureAwait(false);
+    }
 }

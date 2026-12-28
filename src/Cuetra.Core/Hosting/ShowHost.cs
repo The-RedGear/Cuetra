@@ -52,6 +52,7 @@ public sealed class ShowHost : IAsyncDisposable
         VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
+        Header = new ChatHeader(Paths.Services, Bus, Look, SubCounter, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
@@ -195,6 +196,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
     public ChatLook Look { get; }
+    /// <summary>The Chat window header strip: sub goal or combined daily goal, and live viewer counts.</summary>
+    public ChatHeader Header { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
     /// <summary>Simulate chat: fake lines from viewers you know, for the Chat window, the OBS dock and the chat browser source only.</summary>
@@ -539,6 +542,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
+        Header.Dispose();
         SubCounter.Dispose();
         Files.Dispose();
         Processes.Dispose();

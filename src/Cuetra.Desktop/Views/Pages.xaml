@@ -3008,6 +3008,138 @@
         </Border>
     </DataTemplate>
 
+    <!-- Header strip under the chat tabs -->
+    <DataTemplate x:Key="CsHeader">
+        <Border Style="{StaticResource CsCard}">
+            <StackPanel>
+                <TextBlock Text="Header strip" Style="{StaticResource CsTitle}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource CsFirst}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderOn}" AutomationProperties.Name="Show the header strip" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Show the header strip" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Off hides the space under the chat tabs completely" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderGoal}" AutomationProperties.Name="Show the goal" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Goal" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Simple counts Twitch subs. Advanced adds set amounts toward a combined target, like the Gearworks Goal Bar." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGoalMode" Content="Simple" IsChecked="{Binding HeaderSimple}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGoalMode" Content="Advanced" IsChecked="{Binding HeaderAdvanced}" Margin="0" />
+                        </StackPanel>
+                        <TextBlock Text="Goal mode" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowSimple, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderSimpleGoal, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Sub goal" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Sub goal" Style="{StaticResource CsName}" />
+                            <TextBlock Text="How many Twitch subs this stream is aiming for" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderCombinedGoal, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Combined target" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Combined target" Style="{StaticResource CsName}" />
+                            <TextBlock Text="The daily goal. Gearworks starts at 3500." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderBitPoints, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Each bit" />
+                        <TextBlock Text="Each bit" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier1, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 1 sub" />
+                        <TextBlock Text="Tier 1 sub, and each gift at that tier" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier2, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 2 sub" />
+                        <TextBlock Text="Tier 2 sub" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderTier3, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Tier 3 sub" />
+                        <TextBlock Text="Tier 3 sub" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderPrime, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Prime sub" />
+                        <TextBlock Text="Prime sub" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderDollar, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Each dollar" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Each dollar" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Super Chats, Super Stickers and other tips" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding HeaderReward, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Channel Point reward" />
+                        <TextBlock Text="Channel Point reward" Style="{StaticResource CsName}" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}" Visibility="{Binding HeaderShowAdvanced, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Start over" Command="{Binding ResetCombined}" Padding="10,4" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Combined score now" Style="{StaticResource CsName}" />
+                            <TextBlock Text="{Binding HeaderScore}" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderViewers}" AutomationProperties.Name="Show viewers" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Viewers" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Total watching, plus Twitch, YouTube and Kick. A dash means that platform has not sent a live count yet." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding HeaderCustom}" AutomationProperties.Name="Show custom text" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Custom text" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Your own line in the strip" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <StackPanel>
+                        <TextBlock Text="Text" Style="{StaticResource CsName}" />
+                        <TextBox Text="{Binding HeaderCustomText, UpdateSourceTrigger=LostFocus}" Margin="0,6,0,0" AutomationProperties.Name="Custom strip text" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- Look -->
     <DataTemplate x:Key="CsLook">
         <Border Style="{StaticResource CsCard}">
@@ -3850,6 +3982,9 @@
                 </Setter>
             </Style>
             <!-- Settings inside the window: each page is one or two of the cards from the Chat settings page. -->
+            <DataTemplate x:Key="ChatSetHeader">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsHeader}" />
+            </DataTemplate>
             <DataTemplate x:Key="ChatSetGeneral">
                 <StackPanel>
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsLook}" />
@@ -3947,6 +4082,46 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                         </DockPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="12,8,12,10"
+                            Visibility="{Binding HeaderShown, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Content="Change" Command="{Binding OpenHeaderSettings}" Padding="8,2"
+                                        ToolTip="Choose what sits in this strip" AutomationProperties.Name="Change the header strip" />
+                                <TextBlock Text="THIS STREAM" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel Visibility="{Binding Header.ShowGoal, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Header.GoalValue}" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock Text="{Binding Header.GoalLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ProgressBar Value="{Binding Header.GoalFill, Mode=OneWay}" Maximum="1" Height="6" Margin="0,6,0,0" BorderThickness="0"
+                                             Background="{DynamicResource RowHoverBrush}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="Goal progress" />
+                            </StackPanel>
+                            <DockPanel Visibility="{Binding Header.ShowViewers, Converter={StaticResource BoolToVisible}}" ToolTip="{Binding Header.ViewerHint}">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Border Background="#9146FF" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
+                                        <Image Source="{Binding Header.TwitchPlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Header.TwitchViewers}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Twitch viewers" />
+                                    <Border Background="#FF0000" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
+                                        <Image Source="{Binding Header.YouTubePlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Header.YouTubeViewers}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="YouTube viewers" />
+                                    <Border Background="#0B0E0F" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
+                                        <Image Source="{Binding Header.KickPlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Header.KickViewers}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Kick viewers" />
+                                </StackPanel>
+                                <TextBlock VerticalAlignment="Center">
+                                    <Run Text="{Binding Header.Watching}" FontWeight="Bold" FontSize="16" />
+                                    <Run Text=" watching" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                                </TextBlock>
+                            </DockPanel>
+                            <TextBlock Text="{Binding Header.CustomText}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding Header.ShowCustom, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
                     </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="10,8,10,8">
                         <StackPanel>
@@ -4367,7 +4542,8 @@
                                 <Style TargetType="ContentControl">
                                     <Setter Property="ContentTemplate" Value="{StaticResource ChatSetGeneral}" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SettingsSection}" Value="events"><Setter Property="ContentTemplate" Value="{StaticResource ChatSetEvents}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding SettingsSection}" Value="header"><Setter Property="ContentTemplate" Value="{StaticResource ChatSetHeader}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding SettingsSection}" Value="events"><Setter Property="ContentTemplate" Value="{StaticResource ChatSetEvents}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="quick"><Setter Property="ContentTemplate" Value="{StaticResource CsQuick}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="emotes"><Setter Property="ContentTemplate" Value="{StaticResource CsEmotes}" /></DataTrigger>
                                         <DataTrigger Binding="{Binding SettingsSection}" Value="highlights"><Setter Property="ContentTemplate" Value="{StaticResource CsHighlights}" /></DataTrigger>
@@ -4418,6 +4594,8 @@
 
 
                     <StackPanel>
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsHeader}" />
+
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsHighlights}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsEventGroups}" />

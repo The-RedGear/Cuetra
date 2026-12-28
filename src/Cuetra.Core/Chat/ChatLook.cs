@@ -111,6 +111,8 @@ public sealed class ChatLookSettings
     /// <summary>The Chat window's left icon rail folded away, so chat gets the whole width. The gear in the message box brings it back.</summary>
     /// <summary>Old setting from when the side menu could fold away. Kept so older files still read; not used.</summary>
     public bool RailFolded { get; set; }
+    /// <summary>The strip under the chat tabs: goal, viewers, custom text, or off.</summary>
+    public ChatHeaderSettings Header { get; set; } = new();
 
     /// <summary>A copy, so a page can change one without touching what the Chat window draws.</summary>
     public ChatLookSettings Copy()
@@ -120,6 +122,7 @@ public sealed class ChatLookSettings
         c.Keywords = Keywords.ToList();
         c.BotNames = BotNames.ToList();
         c.Overlay = (Overlay ?? new()).Copy();
+        c.Header = (Header ?? new()).Copy();
         c.Events = new Dictionary<string, EventShow>(Events ?? new(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(p => p.Key, p => new EventShow { Chat = p.Value?.Chat ?? false, Feed = p.Value?.Feed ?? true }, StringComparer.OrdinalIgnoreCase);
         return c;
@@ -142,6 +145,7 @@ public sealed class ChatLookSettings
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
         c.InputMotion = ChatInputMotion.NormalStyle(c.InputMotion);
         c.InputMotionSpeed = ChatInputMotion.NormalSpeed(c.InputMotionSpeed);
+        c.Header = (c.Header ?? new()).Normalized();
         return c;
     }
 }

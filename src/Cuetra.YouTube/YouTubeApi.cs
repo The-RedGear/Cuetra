@@ -54,6 +54,15 @@ public sealed class YouTubeApi
             image);
     }
 
+    /// <summary>How many people YouTube says are watching this broadcast. 0 when YouTube hides the count.</summary>
+    public async Task<int> ConcurrentViewersAsync(string broadcastId, CancellationToken ct)
+    {
+        using var doc = await SendAsync(HttpMethod.Get, "/videos?part=liveStreamingDetails&id=" + Uri.EscapeDataString(broadcastId), null, ct).ConfigureAwait(false);
+        if (!doc.RootElement.TryGetProperty("items", out var items) || items.GetArrayLength() == 0) return 0;
+        var details = items[0].TryGetProperty("liveStreamingDetails", out var d) ? d : default;
+        return int.TryParse(Str(details, "concurrentViewers"), out var n) ? Math.Max(0, n) : 0;
+    }
+
     /// <summary>Your broadcast that is live right now, or null when nothing is live.</summary>
     public async Task<YouTubeBroadcast?> LiveBroadcastAsync(CancellationToken ct)
     {
