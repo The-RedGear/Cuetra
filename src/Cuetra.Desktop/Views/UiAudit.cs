@@ -165,6 +165,17 @@ static class UiAudit
                 SaveWhole(ask, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
                 ask.Close();
             }
+            // The rules of each of your viewer groups, with their preview.
+            foreach (var group in session.Host.Groups.Custom)
+            {
+                var name = $"Rules for {group.Name}";
+                var rules = new DialogWindow(new GroupRulesDialog(session.Host, group.Name)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                rules.Show();
+                await Settle();
+                foreach (var f in Check(rules, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(rules, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                rules.Close();
+            }
             // A long step, the way the owner saw it: its description and hints wait behind ? icons.
             {
                 const string name = "Edit step Speak text";
@@ -211,6 +222,27 @@ static class UiAudit
                 Save(page, Path.Combine(folder, $"{theme} Step search voice.png"));
                 page.Close();
                 recipesPage.StepSearch = "";
+            }
+            // The goal editor for each type, and for every goal there is.
+            foreach (var (name, goal, type) in Enum.GetValues<Core.Goals.GoalType>().Select(t => ($"New goal {t}", (Core.Goals.GoalDefinition?)null, t))
+                         .Concat(session.Host.Goals.All().Select(g => ($"{g.Name} Edit goal", (Core.Goals.GoalDefinition?)g.Definition, g.Definition.Type))))
+            {
+                var editor = new DialogWindow(new GoalEditorDialog(session.Host, goal, type, ui)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                editor.Show();
+                await Settle();
+                foreach (var f in Check(editor, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(editor, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                editor.Close();
+            }
+            foreach (var g in session.Host.Goals.All().Where(g => g.Definition.Type != Core.Goals.GoalType.Counter))
+            {
+                var name = $"{g.Name} Values";
+                var values = new DialogWindow(new GoalValuesDialog(session.Host.Goals, g.Definition, counting: true)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                values.Show();
+                await Settle();
+                foreach (var f in Check(values, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(values, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                values.Close();
             }
             // Every reward's editor, and a new one, alongside the recipes with tabs.
             var units = recipes.Select(r => (Recipe: (Recipe?)r, Reward: (Core.Rewards.Reward?)null))
@@ -1182,7 +1214,8 @@ static class UiAudit
     static double Measure(TextBlock t)
     {
         var ft = new FormattedText(t.Text, System.Globalization.CultureInfo.CurrentUICulture, t.FlowDirection,
-            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(t).PixelsPerDip);
+            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, null,
+            TextOptions.GetTextFormattingMode(t), VisualTreeHelper.GetDpi(t).PixelsPerDip);   // measured the way it is drawn, or whole-pixel text looks cut off
         return ft.WidthIncludingTrailingWhitespace + t.Padding.Left + t.Padding.Right;
     }
 

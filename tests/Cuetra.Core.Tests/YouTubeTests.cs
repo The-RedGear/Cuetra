@@ -20,7 +20,7 @@ public class YouTubeTests : IAsyncLifetime
     {
         public string ValidToken = "token-1";
         public int Renewals;
-        public bool Live, QuotaGone;
+        public bool Live, QuotaGone, HidesSubscribers;
         public int Viewers = 188;
         public readonly ConcurrentQueue<JsonObject> Chat = new();
         public readonly ConcurrentQueue<string> Sent = new();
@@ -54,6 +54,8 @@ public class YouTubeTests : IAsyncLifetime
             if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { error = new { code = 401, message = "Invalid Credentials", errors = new[] { new { reason = "authError" } } } });
             if (QuotaGone) return Json(403, new { error = new { code = 403, message = "quota", errors = new[] { new { reason = "quotaExceeded" } } } });
             var path = url.AbsolutePath;
+            if (path.EndsWith("/channels") && url.Query.Contains("part=statistics"))
+                return Json(200, new { items = new[] { new { id = "UCme", statistics = new { subscriberCount = "12300", hiddenSubscriberCount = HidesSubscribers } } } });
             if (path.EndsWith("/channels"))
             {
                 var id = Query(url, "id");
@@ -213,6 +215,26 @@ public class YouTubeTests : IAsyncLifetime
         Assert.DoesNotContain("token-1", connections);
         Assert.DoesNotContain("shh", connections);
         Assert.Equal("Gear Stream", new YouTubeIntegration(_host, new HttpClient(_fake)).Account!.ChannelTitle);   // kept in SecretStore
+    }
+
+    [Fact]
+    public async Task A_follower_goal_can_show_the_subscriber_total_and_says_when_the_channel_hides_it()
+    {
+        var id = _host.Goals.Save(new Core.Goals.GoalDefinition
+        {
+            Name = "Subscribers", Type = Core.Goals.GoalType.Followers, Target = 15000, ChannelTotal = true,
+            Parts = { new Core.Goals.GoalPart { Kind = Core.Goals.GoalKind.Followers, Platforms = ["youtube"] } },
+        });
+        Core.Goals.GoalSourceLine Line() => _host.Goals.Get(id)!.Sources.Single(s => s.Platform == "youtube");
+        Assert.Contains("Sign in to YouTube", Line().Status.Text);
+        await SignInAsync();
+        await _host.Goals.RefreshTotalsAsync();
+        Assert.Equal((12300m, true, "12,300 / 15,000 followers"), (_host.Goals.Get(id)!.Value, _host.Goals.Get(id)!.TotalKnown, _host.Goals.Get(id)!.Display));
+
+        _fake.HidesSubscribers = true;
+        await _host.Goals.RefreshTotalsAsync();
+        Assert.Contains("hides its subscriber count", Line().Status.Text);
+        Assert.Equal(12300, _host.Goals.Get(id)!.Value);   // the last total stays
     }
 
     async Task<(bool Ok, string Log)> RunStep(string kind, Dictionary<string, string> args)

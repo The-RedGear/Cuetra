@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Cuetra.Core.Events;
+using Cuetra.Core.Goals;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
 using Cuetra.Presentation;
@@ -588,5 +589,82 @@ public class TipTests
         Assert.True(Make.HasActivity(host.Activity, "no Socket API Token is saved on this PC"));
         Assert.True(Make.HasActivity(host.Activity, "Connections/streamelements-tips.json could not be read"));
         Assert.Equal(TipState.Off, tips.StreamElements.State);
+    }
+
+    // ------------------------------------------------------------------ goals
+
+    [Fact]
+    public async Task Tips_from_both_services_move_goals_once_in_the_goals_own_currency()
+    {
+        using var d = new TempUserData();
+        using var server = new FakeServer();
+        string dollars, euros;
+        await using (var host = Show(d))
+        {
+            await using var tips = Services(host, server);
+            dollars = host.Goals.Save(new() { Name = "New mic", Type = GoalType.Tips, Target = 100 });
+            euros = host.Goals.Save(new() { Name = "Trip", Type = GoalType.Tips, Target = 100, Parts = [new GoalPart { Kind = GoalKind.Tips, Currency = "EUR" }] });
+            GoalSourceLine Line(string platform) => host.Goals.Get(dollars)!.Sources.Single(s => s.Platform == platform);
+            Assert.Equal(GoalSourceLevel.NeedsSetup, Line("streamelements").Status.Level);
+            Assert.Contains("Connections > StreamElements tips", Line("streamelements").Status.Text);
+            Assert.DoesNotContain(host.Goals.Lines(GoalKind.Tips, false), l => l.Name.Contains("fi", StringComparison.OrdinalIgnoreCase));
+            var told = 0;
+            host.Goals.Changed += () => told++;
+
+            await tips.StreamElements.ConnectAsync(Jwt);
+            var se = await server.AcceptAsync();
+            await se.Welcome();
+            await Until(() => Line("streamelements").Status.Level == GoalSourceLevel.Works);
+            Assert.True(told > 0);   // the page hears of it right away
+            await tips.Streamlabs.ConnectAsync(SocketToken);
+            var sl = await server.AcceptAsync();
+            await sl.Open();
+            await Until(() => Line("streamlabs").Status.Level == GoalSourceLevel.Works);
+
+            await se.Send(SeTip("a1", "5.10"));
+            await se.Send(SeTip("a1", "5.10"));   // sent again
+            await se.Send(SeTip("a2", "20", currency: "EUR"));
+            await se.Send(SeTip("a3", "7", currency: ""));
+            await sl.Send(SlTip("11"));
+            await sl.Send(SlTip("11"));
+            await sl.Send(SlTip("12", "\"50\"", ",\"isTest\":true"));
+            await Until(() => host.Goals.Get(dollars)!.Value == 18.47m && Count(host, "[test] would add $50 to New mic") == 1 && host.Goals.Get(dollars)!.Skipped.Count == 2);
+            Assert.Equal(20, host.Goals.Get(euros)!.Value);
+            Assert.Equal(5.10m, host.Goals.Get(dollars)!.By["streamelements:tips"]);
+
+            await tips.StreamElements.DisconnectAsync();
+            Assert.Equal(GoalSourceLevel.NeedsSetup, Line("streamelements").Status.Level);
+        }
+        await using (var host = Show(d))
+        {
+            await using var tips = Services(host, server);
+            await tips.StreamElements.ConnectAsync(Jwt);
+            var se = await server.AcceptAsync();
+            await se.Welcome();
+            await se.Send(SeTip("a1", "5.10"));   // the same tip after a restart
+            await se.Send(SeTip("a9", "1"));
+            await Until(() => host.Goals.Get(dollars)!.Value == 19.47m);
+        }
+    }
+
+    [Fact]
+    public async Task A_simulated_tip_says_what_it_would_add_and_reads_an_amount_someone_typed()
+    {
+        using var d = new TempUserData();
+        await using var host = Show(d);
+        await using var tips = new TipServices(host);
+        var id = host.Goals.Save(new() { Name = "New mic", Type = GoalType.Tips, Target = 100 });
+        Task Try(string amount, string currency = "USD") => host.Bus.PublishAsync(new ShowEvent
+        {
+            Source = "streamelements", Type = "tip", Simulated = true, Data = new Dictionary<string, object?> { ["user"] = "Ava", ["tipAmount"] = amount, ["tipCurrency"] = currency },
+        });
+        await Try("12.50");
+        Assert.Equal(1, Count(host, "[simulated] would add $12.50 to New mic, making it $12.50 / $100"));
+        await Try("9", "JPY");
+        Assert.Equal(1, Count(host, "[simulated] New mic counts USD, so 9 JPY would not count"));
+        await Try("a lot");
+        Assert.Equal(1, Count(host, "\"a lot\" is not an amount of money"));
+        Assert.Equal(0, host.Goals.Get(id)!.Value);
+        Assert.Empty(host.Goals.Get(id)!.Skipped);
     }
 }

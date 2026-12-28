@@ -160,7 +160,13 @@ public sealed class TwitchEventSub : IAsyncDisposable
     public string? SessionId { get; private set; }
 
     /// <summary>EventSub types that were accepted by Twitch in the last session.</summary>
-    public IReadOnlyCollection<string> Subscribed => _subscribed;
+    public IReadOnlyCollection<string> Subscribed { get { lock (_subscribed) return _subscribed.ToArray(); } }
+
+    /// <summary>Twitch agreed to send this kind of event, like channel.follow.</summary>
+    public bool IsListening(string type) { lock (_subscribed) return _subscribed.Contains(type); }
+
+    /// <summary>The sign-in is from before Cuetra asked for what this kind of event needs.</summary>
+    public bool LacksPermission(string type) => Subscriptions.Any(s => s.Type == type && s.Needs.Any(MissingScopes.Contains));
     readonly HashSet<string> _subscribed = new(StringComparer.Ordinal);
 
     /// <summary>Remembers the title and game already read, so the next channel update can tell what changed.</summary>
@@ -287,14 +293,23 @@ public sealed class TwitchEventSub : IAsyncDisposable
                     return Uri.TryCreate(Str(root, "payload.session.reconnect_url"), UriKind.Absolute, out var u) ? u : null;
                 case "revocation":
                     var revoked = Str(root, "payload.subscription.type");
-                    _subscribed.Remove(revoked);
+                    lock (_subscribed) _subscribed.Remove(revoked);
                     _activity.Warn("twitch", $"Twitch stopped sending {revoked} ({Str(root, "payload.subscription.status")}). Sign in again if you changed permissions.");
                     break;
                 case "notification":
                     var type = Str(root, "metadata.subscription_type");
                     if (root.TryGetProperty("payload", out var p) && p.TryGetProperty("event", out var e))
-                        foreach (var ev in Map(type, e))
+                    {
+                        // Twitch may send a notification again with the same id. The event keeps it, so nothing counts twice.
+                        var messageId = Str(root, "metadata.message_id");
+                        var n = 0;
+                        foreach (var mapped in Map(type, e))
+                        {
+                            var ev = messageId.Length == 0 ? mapped : mapped with { Id = n == 0 ? messageId : $"{messageId}:{n}" };
+                            n++;
                             if (EventReceived is { } handler) await handler(ev).ConfigureAwait(false);
+                        }
+                    }
                     break;
             }
         }
@@ -316,7 +331,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
 
     async Task SubscribeAllAsync(CancellationToken ct)
     {
-        _subscribed.Clear();
+        lock (_subscribed) _subscribed.Clear();
         var account = _account!;
         var have = new HashSet<string>(account.Scopes, StringComparer.OrdinalIgnoreCase);
         var missing = Subscriptions.SelectMany(s => s.Needs).Where(n => !have.Contains(n)).Distinct().ToList();
@@ -352,10 +367,10 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 renewTried = true;
                 if (await renew(ct).ConfigureAwait(false)) status = await Post().ConfigureAwait(false);
             }
-            if ((int)status is >= 200 and < 300 || status == HttpStatusCode.Conflict) _subscribed.Add(sub.Type);
+            if ((int)status is >= 200 and < 300 || status == HttpStatusCode.Conflict) lock (_subscribed) _subscribed.Add(sub.Type);
             else failed.Add($"{sub.Type} ({(int)status})");
         }
-        _activity.Info("twitch", $"Twitch EventSub is listening for {_subscribed.Count} kinds of event.");
+        _activity.Info("twitch", $"Twitch EventSub is listening for {Subscribed.Count} kinds of event.");
         if (missing.Count > 0)
             _activity.Warn("twitch", $"Some Twitch events are off because your sign-in is from before Cuetra asked for them: {string.Join(", ", EventsOff(have))}. Everything else keeps working. Sign in again on Connections > Twitch to turn them on (new permissions: {string.Join(", ", missing)}).");
         if (failed.Count > 0)

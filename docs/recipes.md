@@ -53,7 +53,7 @@ Right-click a recipe, a folder or a category header for everything you can do wi
 
 ## Sorting viewers into groups
 
-Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them.
+Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them. Your own groups can fill themselves too: press **Rules...** on the group, no recipe needed. A viewer a recipe adds or removes counts as moved by hand, so the rules leave them alone.
 
 ## Watch time and your own drops
 
@@ -187,6 +187,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
+| `timer` and `at` on `goals.*` | Goal triggers: `timer` is the goal's id, empty or `*` for any. `at` is the percentage for `goals.milestone`, like `50`. See Goals below |
 | `reward` | `rewards.redeemed` triggers: the reward's id from Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
@@ -267,6 +268,11 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
 | `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Timers, Edit on its row) | the subathon variables |
 | `subathon.get` | Reads it | `%subathonId%`, `%subathonName%`, `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
+| `goals.add`, `goals.subtract` | optional `goal` (id or name; empty: your only one), `amount`. Never goes under 0 | the goal variables below |
+| `goals.set` | optional `goal`, `amount` | the goal variables |
+| `goals.target` | optional `goal`, `how` (`set to`, `raise by` or `lower by`), `amount` | the goal variables |
+| `goals.start`, `goals.pause`, `goals.finish`, `goals.reset` | optional `goal`. Start goes on with a paused goal and starts a finished one over. Finish and Reset keep the count in the goal's history | the goal variables |
+| `goals.get` | optional `goal`. Reads it | `%goalId%`, `%goalName%`, `%goalType%`, `%goalValue%`, `%goalTarget%`, `%goalLeft%`, `%goalPercent%`, `%goalDisplay%` (like `12 / 15 subs`), `%goalState%` (`running`, `paused`, `finished`), `%goalReached%`, `%goalTimesReached%` |
 | `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
 | `points.top` | `currency`, optional `count` (default 5, up to 25), `offset` (skip the first places, for a second page), `into` | `%top%` like `1. alice (120), 2. bob (90)`, `%topCount%`, and `%topName1%`, `%topPoints1%`, `%topRank1%` and so on |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
@@ -590,6 +596,32 @@ Running countdowns and stopwatches do not survive closing Cuetra.
 { "id": "drop", "name": "Nightly drop", "mode": "schedule", "at": "18:00", "days": [ "monday", "friday" ] }   // in timers.json
 { "kind": "timer", "timer": "brb" }        // trigger: the BRB countdown finished
 { "kind": "timer.start", "args": { "timer": "brb" } }   // step
+```
+
+## Goals
+
+Make goals on the Goals page. They are saved in `UserData/Goals/goals.json`, how far they are in `progress.json`, and finished periods in `history.jsonl`. Backups hold all three.
+
+| Trigger (source `cuetra`) | Fires | Also sets |
+|---|---|---|
+| `goals.progress` | Each time the goal moves. `%user%` is who did it, when it was a viewer | `%goalAdded%`, `%goalReason%` |
+| `goals.milestone` | When it passes the percentage in `at` on the way up, once per target | `%goalMilestone%` |
+| `goals.reached` | At its target, and again at each next target | `%goalNextTarget%` (empty when nothing comes next) |
+| `goals.reset` | When it starts over, on time or by hand | `%goalLastValue%`, `%goalLastTarget%`, `%goalLastReached%`, `%goalReason%` |
+
+All four carry the goal variables listed under the `goals.get` step. Any recipe can also read a goal without a step: `%goals.sub-goal.value%`, with the goal's id and one of `value`, `target`, `percent`, `left`, `display`, `name`, `state`, `reached` or `timesReached`.
+
+- **An event counts once**, also when a platform sends it again. A viewer who unfollows and follows again counts once per period.
+- **Starting over** uses this PC's time zone. If Cuetra was closed at that time, the goal starts over once when Cuetra opens. A daily goal keeps counting past midnight until its own time of day. Each stream starts over when you go live after being offline for more than 30 minutes, so a dropped connection does not reset it.
+- **Money** counts in the goal's own currency only. Cuetra does not convert: tips in another currency, or without one, are left out and the Goals page says how many. Picking another currency starts the goal over.
+- **Values** say what each thing adds: Goals > Values. A sub goal and a combined goal have them; other goals count one for one. In `goals.json` each part has `weight` points for every `per` (`"weight": 100, "per": 100` is 100 points for every 100 bits, and 50 bits add 50), and subs have `tier1`, `tier2`, `tier3` and `prime`, with `resubWorth` and `giftWorth` when those differ from a new sub. A new value counts from then on and leaves the count so far alone.
+- **Channel totals** follow the platform, so they never start over and the add, set and reset steps say so.
+- **Simulated** events and runs change no goal, unless Simulations change stats is on. Test tips from Streamlabs never do.
+- **Recipes that move their own goal** (Goal progress that runs Add to goal) are held to 20 times a second.
+
+```jsonc
+{ "kind": "event", "source": "cuetra", "type": "goals.milestone", "timer": "sub-goal", "at": "50" }   // trigger: halfway
+{ "kind": "goals.add", "args": { "goal": "pushups", "amount": "5" } }   // step
 ```
 
 ## Queues
