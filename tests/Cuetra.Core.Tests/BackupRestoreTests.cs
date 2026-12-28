@@ -49,7 +49,7 @@ public class BackupRestoreTests
         show.Put("UserData/preferences.json", "changed");
 
         show.Drag(zip);
-        Assert.Equal(new[] { "Backups", "Cuetra.exe", "UserData", UpdatePackage.ManifestName }, show.Top());
+        Assert.Equal(new[] { "Backups", "Cuetra.exe", UpdatePackage.ManifestName, "UserData" }, show.Top());
         var log = new ActivityLog();
         BackupRestore.Finish(show.Paths, log);
 
@@ -143,7 +143,7 @@ public class BackupRestoreTests
         Assert.Contains("Recipes", show.Top());
         await using var again = show.Start();
 
-        Assert.Equal(new[] { "Backups", "Cuetra.exe", "UserData", UpdatePackage.ManifestName }, show.Top());
+        Assert.Equal(new[] { "Backups", "Cuetra.exe", UpdatePackage.ManifestName, "UserData" }, show.Top());
         Assert.Empty(again.LastLoad.Problems);
         Assert.Equal("print('backup')", again.Runtime.Find("code")!.Steps[0].Args["code"]);   // not the newer script file
         Assert.Equal("Alerts", again.Runtime.Find("code")!.Group);
@@ -189,6 +189,7 @@ public class BackupRestoreTests
         {
             host.Store.Save(Make.Command("mine", "!mine"));
             zip = Backups.Create(paths, "manual-save", automatic: false);
+            host.ReloadRecipes();
             host.Store.Delete(host.Runtime.Find("mine")!);
         }
 
@@ -207,7 +208,10 @@ public class BackupRestoreTests
         using var show = new Install();
         await using (var host = show.Start())
         {
-            show.Drag(Backups.Create(show.Paths, "manual-save", automatic: false));
+            var zip = Backups.Create(show.Paths, "manual-save", automatic: false);
+            // Windows itself refuses to replace the files Cuetra holds open. The rest, and the note, do land.
+            if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => show.Drag(zip));
+            using (var dropped = ZipFile.OpenRead(zip)) dropped.GetEntry($"UserData/{BackupList.FileName}")!.ExtractToFile(Path.Combine(show.Paths.Root, BackupList.FileName), overwrite: true);
             Assert.ThrowsAny<IOException>(() => show.Start());
             Assert.True(File.Exists(Path.Combine(show.Paths.Root, BackupList.FileName)));
 
@@ -235,20 +239,30 @@ public class BackupRestoreTests
         Assert.Equal(Path.Combine(now.Paths.Files, "horn.wav"), again.Runtime.Find("horn")!.Steps[0].Args["path"]);
     }
 
-    [Fact]
-    public void A_first_version_recipe_in_a_backup_does_not_push_out_a_recipe_that_works()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_first_version_recipe_in_a_backup_is_set_aside_and_does_not_push_out_one_that_works(bool olderBackup)
     {
         using var show = new Install();
         show.Paths.EnsureCreated();
-        show.Put("UserData/Recipes/cog-alert.json", """{ "Id": "cog-alert", "Triggers": [], "Steps": [] }""");
-        var zip = Backups.Create(show.Paths, "manual-save", automatic: false);
-        show.Put("UserData/Recipes/alerts.json", """{ "group": "Alerts", "recipes": [ { "id": "cog-alert", "name": "Works" } ] }""");
+        show.Put("UserData/Recipes/mine.json", """{ "group": "Mine", "recipes": [ { "id": "mine", "name": "Mine" } ] }""");
+        show.Put("UserData/Recipes/starter-cog-alert.json", RecipeProblemTests.FirstVersion);
+        var zip = olderBackup ? show.OldBackup() : Backups.Create(show.Paths, "manual-save", automatic: false);
+        File.Delete(Path.Combine(show.Paths.Recipes, "starter-cog-alert.json"));
+        File.Delete(Path.Combine(show.Paths.Recipes, "mine.json"));
+        show.Put("UserData/Recipes/alerts.json", """{ "group": "Alerts", "recipes": [ { "id": "starter-cog-alert", "name": "Works" } ] }""");
 
         show.Drag(zip);
-        BackupRestore.Finish(show.Paths, new ActivityLog());
+        await using var host = show.Start();
 
-        Assert.Contains("Works", File.ReadAllText(Path.Combine(show.Paths.Recipes, "alerts.json")));
+        Assert.Empty(host.LastLoad.Problems);
+        Assert.NotNull(host.Runtime.Find("mine"));
+        Assert.Equal("Works", host.Runtime.Find("starter-cog-alert")!.Name);
+        Assert.Equal(RecipeProblemTests.FirstVersion, File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(show.Folder, "Backups", "Old recipes")))));
+        Assert.False(File.Exists(Path.Combine(show.Paths.Recipes, "starter-cog-alert.json")));
         Assert.False(Directory.Exists(Path.Combine(show.Paths.Backups, "Deleted")));
+        Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Level != ActivityLevel.Info);
     }
 
     [Fact]

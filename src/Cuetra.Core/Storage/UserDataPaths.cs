@@ -49,7 +49,7 @@ public sealed class UserDataPaths
         Ensure(Connections, "Connections: platform settings like which Twitch channel to join. No passwords or tokens are stored here.");
         Ensure(Logs, "Logs: one Activity file per day. Useful for support. Safe to delete old files.");
         Ensure(Secrets, "Secrets: sign-in tokens, encrypted for your Windows account. Never share this folder. Delete a file here to sign out of that account.");
-        Ensure(Backups, $"Backups: zips of your whole show. Manual holds the ones Save makes, Auto the ones Cuetra makes before an update, an import or a restore. Deleted and Converted hold recipes taken out of your show. To put a backup back, read {RestoreHelpName}.");
+        Ensure(Backups, $"Backups: zips of your whole show. Manual holds the ones Save makes, Auto the ones Cuetra makes before an update, an import or a restore. Deleted, Converted and Old recipes hold recipe files taken out of your show. To put a backup back, read {RestoreHelpName}.");
         var help = Path.Combine(Backups, RestoreHelpName);
         if (!File.Exists(help) || File.ReadAllText(help) != RestoreHelp) AtomicFile.WriteAllText(help, RestoreHelp);
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");

@@ -186,11 +186,11 @@ public static class BackupRestore
         try
         {
             var content = GroupFiles.Read(file);
-            // "Id" with a capital is from the first version of Cuetra and cannot run, so it must not push out one that can.
-            if (!content.IsGroupFile && content.Root.ContainsKey("Id")) return found;
+            // Set aside when the recipes load: it cannot run, so it must not push out one that can.
+            if (!content.IsGroupFile && FirstVersionRecipe.Is(content.Root)) return found;
             foreach (var recipe in (content.Recipes?.ToList() ?? [content.Root]).OfType<JsonObject>())
             {
-                var id = Text(recipe, "id") ?? (content.IsGroupFile ? null : Path.GetFileNameWithoutExtension(file));
+                var id = Text(recipe, "id") ?? (content.IsGroupFile ? null : Text(recipe, "Id") ?? Path.GetFileNameWithoutExtension(file));
                 if (id is null || !RecipeStore.IsId(id)) continue;
                 if (content.Group is { } group && recipe["group"] is null) recipe["group"] = group;
                 found.Add((id, Text(recipe, "name") ?? id, recipe));

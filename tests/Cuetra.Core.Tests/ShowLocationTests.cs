@@ -75,6 +75,27 @@ public class ShowLocationTests
     }
 
     [Fact]
+    public async Task A_first_version_recipe_in_the_old_show_is_set_aside_in_the_new_Backups_only()
+    {
+        using var pc = new FakePc();
+        pc.Put(pc.LocalShow, "Recipes/starter-cog-alert.json", RecipeProblemTests.FirstVersion);
+        pc.Put(pc.LocalShow, "Backups/Old recipes/2026-12-01_120000_other.json", "kept before");
+        var original = pc.Snapshot(pc.LocalShow);
+        var install = pc.Release("Cuetra");
+
+        await using (var host = new ShowHost(pc.Open(install).Paths, writeLogFiles: false))
+            Assert.Empty(host.LastLoad.Problems);
+
+        var kept = Directory.GetFiles(Path.Combine(install, "Backups", "Old recipes")).Order().ToList();
+        Assert.Equal(2, kept.Count);
+        Assert.Equal("kept before", File.ReadAllText(kept[0]));
+        Assert.Equal(RecipeProblemTests.FirstVersion, File.ReadAllText(kept[1]));
+        Assert.False(File.Exists(Path.Combine(install, "UserData", "Recipes", "starter-cog-alert.json")));
+        Assert.False(Directory.Exists(Path.Combine(install, "UserData", "Backups")));
+        Assert.Equal(original, pc.Snapshot(pc.LocalShow));
+    }
+
+    [Fact]
     public void A_copy_that_was_interrupted_is_thrown_away_and_done_again()
     {
         using var pc = new FakePc();
