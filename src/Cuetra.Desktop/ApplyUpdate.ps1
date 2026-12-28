@@ -5,7 +5,7 @@
 
   1. Waits for Cuetra to close.
   2. Checks every new file against the SHA-256 Cuetra wrote in plan.json.
-  3. Backs up every file it will replace, then copies the new files in. UserData is never touched.
+  3. Backs up every file it will replace, then copies the new files in. UserData and Backups are never touched.
   4. Starts the new Cuetra with the same command line and waits for it to say it started.
   5. If anything fails, puts the old files back and starts the old Cuetra again.
   The result goes to outcome.json, which Cuetra shows in Activity the next time it opens.
@@ -34,10 +34,11 @@ function Write-Outcome([string]$state, [string]$message) {
 
 function Get-ChildPath([string]$root, [string]$relative) {
     if ($relative -match '(^|/)\.\.?(/|$)' -or $relative.Contains(':') -or $relative.Contains('\') -or $relative.StartsWith('/')) { throw "Unsafe file name in the update: $relative" }
-    $top = ($relative -split '/')[0]
-    if ($top -in @('UserData', 'Updates', 'Backups')) { throw "The update tried to write into $top." }
     $full = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $relative.Replace('/', '\')))
     if (-not $full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "A file in the update points outside its folder: $relative" }
+    # Checked on the finished path: Windows reads "UserData." and "USERDA~1" as UserData too.
+    $top = $full.Substring($root.Length + 1).Split('\')[0].TrimEnd('.', ' ')
+    if ($top -in @('UserData', 'Updates', 'Backups') -or $top -match '~\d') { throw "The update tried to write into $top." }
     return $full
 }
 

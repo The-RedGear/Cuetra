@@ -137,7 +137,7 @@ public sealed class OverlayPreview : Border
             // Its own browser profile per UserData folder, outside UserData, so the show data stays clean
             // and two Cuetras (a test copy and the real one) never share a browser.
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(vm.Library.Folder.ToLowerInvariant())))[..12];
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "OverlayPreview", key);
+            var profile = Path.Combine(Cuetra.Core.Storage.LocalData.Root, "OverlayPreview", key);
             var env = await CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
             {
                 // OBS has no tracking prevention, so the preview should not either (it fills the console with warnings about CDN scripts).

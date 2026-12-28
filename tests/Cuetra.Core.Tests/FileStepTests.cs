@@ -1,5 +1,6 @@
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
 using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
@@ -77,6 +78,19 @@ public class FileStepTests
         Assert.Contains("Secrets folder is off limits", secret.Error);
         var (missing, _) = await Run(host, twitch, false, Make.Step("file.read", ("path", "nope.txt")));
         Assert.Contains("Files\\nope.txt does not exist", missing.Error);
+    }
+
+    [Fact]
+    public async Task Backups_beside_UserData_are_protected_too()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(new UserDataPaths(Path.Combine(d.Paths.Root, "UserData"), Path.Combine(d.Paths.Root, "Backups")), writeLogFiles: false);
+        var twitch = new FakeConnection();
+        host.Chat.Register(twitch);
+        var target = Path.Combine(d.Paths.Root, "Backups", "Manual", "one.zip");
+        var (run, _) = await Run(host, twitch, false, Make.Step("file.write", ("path", target), ("text", "x")));
+        Assert.Contains("cannot write to the Backups folder", run.Error);
+        Assert.False(File.Exists(target));
     }
 
     [Fact]

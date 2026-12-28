@@ -37,7 +37,7 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
             new DataFolder("Currencies", Glyphs.Coin, "Currencies and the ledger of every point change", p.Currencies, false),
             new DataFolder("Timers", Glyphs.Timer, "Countdowns, stopwatches and schedules", p.Timers, false),
             new DataFolder("Connections", Glyphs.Plug, "Platform settings, no tokens", p.Connections, false),
-            new DataFolder("Backups", Glyphs.Archive, "Made by Save and before imports", p.Backups, false),
+            new DataFolder("Backups", Glyphs.Archive, "Zips of your whole show. To put one back, close Cuetra first", p.Backups, false),
             new DataFolder("Logs", Glyphs.Activity, "One Activity file per day", p.Logs, false),
             new DataFolder("Secrets", Glyphs.Lock, "Encrypted sign-ins. Never shown", p.Secrets, true),
         };
@@ -103,7 +103,8 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
             {
                 using var zip = ZipFile.OpenRead(_file.FullPath);
                 Preview = string.Join(Environment.NewLine, zip.Entries.Select(e => $"{e.FullName,-48} {Size(e.Length),10}"));
-                PreviewNote = $"Backup with {zip.Entries.Count} file(s).";
+                var paths = _s.Host.Paths;
+                PreviewNote = $"Backup with {zip.Entries.Count(e => e.Name != BackupList.FileName)} files. To put it back: close Cuetra first, open the zip, drag everything in it into {paths.RestoreFolder}, choose Replace, then open Cuetra.";
                 return;
             }
             if (_file.Name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase))

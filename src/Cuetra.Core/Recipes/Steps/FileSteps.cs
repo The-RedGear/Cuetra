@@ -40,6 +40,8 @@ static class FilePaths
             if (writing && !Inside(full, paths.Files) && !Inside(full, paths.Overlays))
                 throw new StepException($"{title}: inside Cuetra's UserData, recipes can only write to the Files and Overlays folders, so Cuetra's own data stays safe.");
         }
+        if (writing && paths is not null && Inside(full, paths.Backups))
+            throw new StepException($"{title}: recipes cannot write to the Backups folder, so your backups stay safe.");
         return full;
     }
 

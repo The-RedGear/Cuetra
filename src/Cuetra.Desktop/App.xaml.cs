@@ -38,7 +38,9 @@ public partial class App : Application
         ShowHost host;
         try
         {
-            host = new ShowHost(UserDataPaths.Resolve(ArgValue(e.Args, "--userdata")));
+            var show = ShowLocation.Open(ArgValue(e.Args, "--userdata"));
+            host = new ShowHost(show.Paths);
+            show.Report(host.Activity);
         }
         catch (Exception ex)
         {
@@ -76,7 +78,7 @@ public partial class App : Application
             // In-app updates from GitHub Releases. Downloads go to LocalAppData, never into UserData.
             Updates = new Cuetra.Core.Updates.UpdateService(
                 new Cuetra.Core.Updates.UpdateClient(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) }, Cuetra.Core.Updates.UpdateSource.GitHub),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "Updates"),
+                Path.Combine(LocalData.Root, "Updates"),
                 InstallLayout.Root, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
         };
         _services = new WpfShellServices(Dispatcher);

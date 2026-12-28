@@ -27,6 +27,7 @@ public sealed class ShowHost : IAsyncDisposable
         Paths = paths.EnsureCreated();
         Time = time ?? TimeProvider.System;
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
+        BackupRestore.Finish(Paths, Activity);   // before anything reads the show
         Bus = new EventBus(Activity);
         Chat = new ChatHub(Bus, Activity, store: new ChatHistoryStore(Path.Combine(Paths.Chat, "history.jsonl"), Activity));
         Points = new PointsLedger(Paths.Currencies, Activity);
@@ -119,7 +120,7 @@ public sealed class ShowHost : IAsyncDisposable
         WatchScripts();
         WireCuetraEvents();
         Dock = new ChatDock(this);
-        Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
+        Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}. Backups: {Paths.Backups}");
         WebSocket = new WebSocketApi(this);
         Http = new HttpApi(this);
         Udp = new UdpApi(this);

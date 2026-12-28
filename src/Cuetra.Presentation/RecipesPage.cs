@@ -624,7 +624,7 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     void DeleteRecipe(RecipeRow row)
     {
-        var confirm = new ConfirmDialog("Delete recipe", $"Delete \"{row.Name}\"? Its file moves to UserData/Backups/Deleted, so you can put it back later.", "Delete");
+        var confirm = new ConfirmDialog("Delete recipe", $"Delete \"{row.Name}\"? Its file moves to Deleted in the Backups folder, so you can put it back later.", "Delete");
         _ui.ShowDialog(confirm);
         if (!confirm.Accepted) return;
         Act(() =>

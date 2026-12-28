@@ -205,8 +205,8 @@ public class PackageTests
         host.Secrets.Save("twitch", "token");
         var file = Backups.Create(a.Paths, "manual save", automatic: false);
         using var zip = System.IO.Compression.ZipFile.OpenRead(file);
-        Assert.Contains(zip.Entries, e => e.FullName == "Recipes/chat-commands.json");
-        Assert.Contains(zip.Entries, e => e.FullName == "Timers/timers.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "UserData/Recipes/chat-commands.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "UserData/Timers/timers.json");
         Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains("Secrets") || e.FullName.EndsWith(".secret"));
     }
 }

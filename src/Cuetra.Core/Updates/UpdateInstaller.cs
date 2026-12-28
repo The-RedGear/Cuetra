@@ -103,8 +103,9 @@ public static class UpdateInstaller
             if (file is marker or UpdatePackage.Executable || UpdatePackage.Protected.Contains(top, StringComparer.OrdinalIgnoreCase)) continue;
             Remove(file);
         }
-        foreach (var folder in Directory.GetDirectories(program, "*", SearchOption.AllDirectories)
-            .Select(d => Path.Combine(installFolder, Path.GetRelativePath(program, d))).OrderByDescending(d => d.Length))
+        foreach (var folder in Directory.GetDirectories(program, "*", SearchOption.AllDirectories).Select(d => Path.GetRelativePath(program, d))
+            .Where(d => !UpdatePackage.Protected.Contains(d.Split(Path.DirectorySeparatorChar)[0], StringComparer.OrdinalIgnoreCase))
+            .Select(d => Path.Combine(installFolder, d)).OrderByDescending(d => d.Length))
         {
             try { if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

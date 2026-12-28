@@ -63,6 +63,7 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         _shell = shell;
         _s = s;
         OpenUserData = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Root));
+        OpenBackups = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Backups));
         BrowseUserData = new RelayCommand(() => shell.OpenUserData.Execute(null));
         OpenVariables = new RelayCommand(() => shell.OpenVariables.Execute(null));
         OpenLogs = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Logs));
@@ -200,11 +201,14 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         }
     }
     public string UserDataPath => _s.Host.Paths.Root;
+    /// <summary>Where backups are and how to put one back, with the real folders.</summary>
+    public string BackupsText => $"{_s.Host.Paths.Backups}\nTo put a backup back: close Cuetra first, open the zip, drag everything in it into {_s.Host.Paths.RestoreFolder}, choose Replace, then open Cuetra. Sign-ins are not in a backup.";
     public string LogsPath => _s.Host.Paths.Logs;
     public string Version => AppSession.VersionLabel;
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
     public RelayCommand OpenUserData { get; }
+    public RelayCommand OpenBackups { get; }
     public RelayCommand OpenLogs { get; }
     public RelayCommand RestoreStarter { get; }
 

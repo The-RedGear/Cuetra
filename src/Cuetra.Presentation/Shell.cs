@@ -1090,7 +1090,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     /// <summary>
     /// Save: writes any edits still sitting in a page (like Twitch settings you typed but did not
-    /// save), then makes a backup of your show in UserData/Backups/Manual. Everything else in
+    /// save), then makes a backup of your show in Backups/Manual. Everything else in
     /// Cuetra already saves the moment you change it.
     /// </summary>
     public void SaveAll()
@@ -1099,7 +1099,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         {
             foreach (var p in AllPages.OfType<ISavesEdits>().Distinct()) p.SaveEdits();
             var backup = Backups.Create(_s.Host.Paths, "manual-save", automatic: false);
-            _s.Host.Activity.Info("host", $"Saved. Backup: Backups/Manual/{Path.GetFileName(backup)}");
+            _s.Host.Activity.Info("host", $"Saved. Backup: {Backups.Describe(_s.Host.Paths, backup)}.");
             ShowToast($"Saved at {DateTime.Now:h:mm tt}. Backup made.");
             Raise(nameof(HasUnsaved));
         }

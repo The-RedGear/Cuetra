@@ -14,7 +14,10 @@ public sealed class UserDataPaths
     public string Connections => Path.Combine(Root, "Connections");
     public string Logs => Path.Combine(Root, "Logs");
     public string Secrets => Path.Combine(Root, "Secrets");
-    public string Backups => Path.Combine(Root, "Backups");
+    /// <summary>Beside UserData in a copy installed from a release, otherwise inside it (see ShowLocation).</summary>
+    public string Backups { get; }
+    /// <summary>Where everything in a backup zip is dragged: the folder that holds UserData, or the show folder itself when it has another name.</summary>
+    public string RestoreFolder => Path.GetFileName(Root).Equals(ShowLocation.FolderName, StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Root) ?? Root : Root;
     public string Variables => Path.Combine(Root, "Variables");
     public string Icons => Path.Combine(Root, "Icons");
     public string Groups => Path.Combine(Root, "Groups");
@@ -29,21 +32,11 @@ public sealed class UserDataPaths
     /// <summary>The Voice page: your voices and the Output tab in voices.json.</summary>
     public string Voice => Path.Combine(Root, "Voice");
 
-    public UserDataPaths(string root) => Root = Path.GetFullPath(root);
-
-    /// <summary>
-    /// Resolution order: explicit path, CUETRA_USERDATA env var, a UserData folder beside
-    /// Cuetra.exe (portable install), then %LocalAppData%\Cuetra\UserData.
-    /// </summary>
-    public static UserDataPaths Resolve(string? explicitPath = null, string? installFolder = null)
+    /// <param name="backups">Where backups go. Null keeps them inside the show folder.</param>
+    public UserDataPaths(string root, string? backups = null)
     {
-        if (!string.IsNullOrWhiteSpace(explicitPath)) return new UserDataPaths(explicitPath);
-        var env = Environment.GetEnvironmentVariable("CUETRA_USERDATA");
-        if (!string.IsNullOrWhiteSpace(env)) return new UserDataPaths(env);
-        var portable = Path.Combine(installFolder ?? InstallLayout.Root, "UserData");
-        if (Directory.Exists(portable)) return new UserDataPaths(portable);
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new UserDataPaths(Path.Combine(local, "Cuetra", "UserData"));
+        Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        Backups = backups is null ? Path.Combine(Root, "Backups") : Path.GetFullPath(backups);
     }
 
     public UserDataPaths EnsureCreated()
@@ -56,7 +49,9 @@ public sealed class UserDataPaths
         Ensure(Connections, "Connections: platform settings like which Twitch channel to join. No passwords or tokens are stored here.");
         Ensure(Logs, "Logs: one Activity file per day. Useful for support. Safe to delete old files.");
         Ensure(Secrets, "Secrets: sign-in tokens, encrypted for your Windows account. Never share this folder. Delete a file here to sign out of that account.");
-        Ensure(Backups, "Backups: copies Cuetra makes before risky changes.");
+        Ensure(Backups, $"Backups: zips of your whole show. Manual holds the ones Save makes, Auto the ones Cuetra makes before an update, an import or a restore. Deleted and Converted hold recipes taken out of your show. To put a backup back, read {RestoreHelpName}.");
+        var help = Path.Combine(Backups, RestoreHelpName);
+        if (!File.Exists(help) || File.ReadAllText(help) != RestoreHelp) AtomicFile.WriteAllText(help, RestoreHelp);
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
         Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip. chat-header.json holds the combined daily goal score.");
@@ -91,6 +86,32 @@ public sealed class UserDataPaths
           Cuetra.on('wheel', data => console.log('The wheel should land on', data.picked));
         </script>
         """;
+
+    public const string RestoreHelpName = "HOW TO RESTORE.txt";
+
+    /// <summary>Names the real folder, so it is written again when the show has moved.</summary>
+    string RestoreHelp => $"""
+        How to put a backup back
+
+        1. CLOSE CUETRA FIRST. An open Cuetra can save your current show over the restored files.
+        2. Open a backup zip. Manual holds the ones Save makes. Auto holds the ones Cuetra makes before
+           an update, an import or a restore.
+        3. Drag everything in the zip into this folder:
+           {RestoreFolder}
+        4. When Windows asks, choose "Replace the files in the destination".
+        5. Open Cuetra. Activity says what came back.
+
+        Good to know
+        - Sign-ins are not in a backup, so a zip is safe to keep anywhere. Restoring keeps the sign-ins you
+          have now. On a new PC, sign in again.
+        - A backup does have your chat history, viewers and notes in it. Think about that before you share one.
+        - Things you made after the backup stay. If a recipe ends up in two files, Cuetra keeps the one from
+          the backup and moves the other to Deleted, in this Backups folder.
+        - Backups from Cuetra 0.1.0-alpha.3 and older have folders like Recipes and Timers at the top. Drag
+          those into the same folder, all of them together. Cuetra puts them in the right place when it opens.
+        - Logs are not in a backup.
+
+        """.ReplaceLineEndings();
 
     static void Ensure(string dir, string readme)
     {

@@ -387,16 +387,6 @@ public class UpdateTests
     }
 
     [Fact]
-    public void Portable_UserData_is_found_beside_Cuetra_exe()
-    {
-        if (Environment.GetEnvironmentVariable("CUETRA_USERDATA") is { Length: > 0 }) return;
-        using var dir = new TempFolder();
-        Assert.NotEqual(Path.Combine(dir.Path, "UserData"), UserDataPaths.Resolve(installFolder: dir.Path).Root);
-        Directory.CreateDirectory(Path.Combine(dir.Path, "UserData"));
-        Assert.Equal(Path.Combine(dir.Path, "UserData"), UserDataPaths.Resolve(installFolder: dir.Path).Root);
-    }
-
-    [Fact]
     public async Task Old_program_files_are_removed_after_an_update_to_the_app_folder()
     {
         using var data = new TempUserData();
@@ -409,9 +399,11 @@ public class UpdateTests
 
         foreach (var gone in new[] { "Cuetra.dll", "System.Text.Json.dll", "de" })
             Assert.False(Path.Exists(Path.Combine(install, gone)), gone);
-        foreach (var kept in new[] { "Cuetra.exe", "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "update/ApplyUpdate.ps1",
+        foreach (var kept in new[] { "Cuetra.exe", "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "Backups/Manual/one.zip", "update/ApplyUpdate.ps1",
             "app/Cuetra.dll", "app/System.Text.Json.dll", "app/de/words.dll", "app/fr/words.dll" })
             Assert.True(File.Exists(Path.Combine(install, kept)), kept);
+        Assert.True(Directory.Exists(Path.Combine(install, "UserData", "Overlays")));
+        Assert.True(Directory.Exists(Path.Combine(install, "Backups", "Auto")));
         Assert.Contains(activity.Snapshot(), e => e.Category == "Updates" && e.Message.Contains("removed 4 old program files"));
 
         await updates.StartAsync(startedByUpdate: false);
@@ -484,7 +476,9 @@ public class UpdateTests
             File.WriteAllText(path, name);
         }
         foreach (var name in new[] { "Cuetra.dll", "System.Text.Json.dll", "de/words.dll", "fr/words.dll" }) { Put(name); Put("app/" + name); }
-        foreach (var name in new[] { "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "app/UserData/same.json" }) Put(name);
+        foreach (var name in new[] { "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "app/UserData/same.json", "Backups/Manual/one.zip", "app/Backups/Manual/one.zip" }) Put(name);
+        // Empty folders of the show are the show too.
+        foreach (var name in new[] { "UserData/Overlays", "app/UserData/Overlays", "Backups/Auto", "app/Backups/Auto" }) Directory.CreateDirectory(Path.Combine(install, name));
         Directory.CreateDirectory(Path.Combine(root, "work"));
         return install;
     }
@@ -528,7 +522,7 @@ public class UpdateTests
         Assert.DoesNotContain(plan.Files, f => f.Path.StartsWith("UserData", StringComparison.OrdinalIgnoreCase));
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(planPath)!, UpdatePackage.HelperName)));
         var backup = Assert.Single(Directory.GetFiles(Path.Combine(data.Paths.Backups, "Auto"), "*before-update-to-1-2-0*.zip"));
-        using (var z = ZipFile.OpenRead(backup)) Assert.Contains(z.Entries, e => e.FullName == "Recipes/ungrouped.json");
+        using (var z = ZipFile.OpenRead(backup)) Assert.Contains(z.Entries, e => e.FullName == "UserData/Recipes/ungrouped.json");
         Assert.Contains(activity.Snapshot(), e => e.Category == "Updates" && e.Message.Contains("Backed up your show"));
     }
 
@@ -676,6 +670,7 @@ public class UpdateTests
         Assert.Equal("new", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
         Assert.Equal("added", File.ReadAllText(Path.Combine(plan.Install, "lib", "added.dll")));
         Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
+        Assert.Equal("my backup", File.ReadAllText(Path.Combine(plan.Install, "Backups", "Manual", "one.zip")));
         Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Rollback, "lib", "core.dll")));
     }
 
@@ -693,6 +688,29 @@ public class UpdateTests
         Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
         Assert.False(File.Exists(Path.Combine(plan.Install, "lib", "added.dll")));
         Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
+        Assert.Equal("my backup", File.ReadAllText(Path.Combine(plan.Install, "Backups", "Manual", "one.zip")));
+    }
+
+    [Theory]
+    [InlineData("UserData/Recipes/ungrouped.json")]
+    [InlineData("Backups/Manual/one.zip")]
+    [InlineData("UserData./Recipes/ungrouped.json")]   // Windows drops the dot and the space
+    [InlineData("Backups /Manual/one.zip")]
+    [InlineData("USERDA~1/Recipes/ungrouped.json")]
+    public async Task Helper_refuses_a_plan_that_names_the_show_or_its_backups(string name)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Throws<UpdateException>(() => UpdatePackage.SafeRelative(name));
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine: true);
+        plan.Files.Insert(0, new StagedFile(name, new string('0', 64)));
+
+        var outcome = await RunHelper(plan, job);
+
+        Assert.Equal("rolled-back", outcome.State);
+        Assert.Contains("tried to write into", outcome.Message);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
+        Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
     }
 
     /// <summary>
@@ -705,6 +723,8 @@ public class UpdateTests
         var install = Path.Combine(root, "Cuetra");
         Directory.CreateDirectory(Path.Combine(install, "lib"));
         Directory.CreateDirectory(Path.Combine(install, "UserData", "Recipes"));
+        Directory.CreateDirectory(Path.Combine(install, "Backups", "Manual"));
+        File.WriteAllText(Path.Combine(install, "Backups", "Manual", "one.zip"), "my backup");
         File.Copy(cmd, Path.Combine(install, "Cuetra.exe"));
         File.WriteAllText(Path.Combine(install, "lib", "core.dll"), "old");
         File.WriteAllText(Path.Combine(install, "UserData", "Recipes", "ungrouped.json"), "my show");
