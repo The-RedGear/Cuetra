@@ -27,7 +27,7 @@ public sealed class GoalOutputs : IDisposable
         TextFolder = textFolder;
         overlay.GoalsState = () => _goals.All().Select(State).ToArray();
         goals.Changed += OnChanged;
-        Update();
+        Update(send: false);   // a page reads /goals when it opens
     }
 
     public string TextFolder { get; }
@@ -53,7 +53,7 @@ public sealed class GoalOutputs : IDisposable
     }
 
     /// <summary>Sends and writes the goals that look different from last time.</summary>
-    public void Update()
+    public void Update(bool send = true)
     {
         lock (_gate)
         {
@@ -73,7 +73,7 @@ public sealed class GoalOutputs : IDisposable
                 if (!_sent.TryGetValue(g.Id, out var last) || !last.Equals(state))
                 {
                     _sent[g.Id] = state;
-                    _overlay.Send("goal", state);
+                    if (send) _overlay.Send("goal", state);
                 }
                 if (_written.GetValueOrDefault(g.Id) != g.Display) Write(g.Id, g.Display);
             }

@@ -57,7 +57,6 @@ public sealed class ShowHost : IAsyncDisposable
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
-        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
@@ -68,6 +67,7 @@ public sealed class ShowHost : IAsyncDisposable
         WatchTime.LiveChanged += Goals.SetLive;
         SubCounter.CountSet += Goals.OnSubCounterSet;
         HeaderGoals.Move(Look, Goals, SubCounter, Paths.Services, Activity);
+        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);   // after the move, which saves the look: nothing is sent to OBS at startup
         GoalOutputs = new GoalOutputs(Goals, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Header = new ChatHeader(Bus, Look, Chat, Goals);
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);

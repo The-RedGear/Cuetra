@@ -211,6 +211,23 @@ A page that just opened reads the same data from `/credits.json`.
 
 **In recipes.** Get credits puts a section's names in `%credits%` (Between names `\n` gives one a line, ready for a Set text step) and the count in `%creditsCount%`. Add to credits makes your own sections.
 
+## Goals on stream
+
+Pick a goal on the Goals page and press OBS browser source or OBS text file to copy its address or path.
+
+**The ready goal bar.** Add a Browser Source with `http://127.0.0.1:18764/goal?id=sub-goal`, using the goal's id. It moves as the goal does and goes empty when the goal is deleted. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `&title=Road to 100` | Its own title. `&title=0` hides it |
+| `&numbers=0`, `&percent=1` | Hides the numbers, shows the percentage |
+| `&bar=2EC4C4` | The bar's color, instead of the goal's own |
+| `&size=32`, `&color=ff5e00`, `&font=Bebas Neue`, `&align=center` | Look |
+
+**OBS Text sources.** Each goal has a file, like `UserData/Overlays/Text/goal-sub-goal.txt`, with `12 / 15 subs` in it.
+
+**Your own page.** `Cuetra.on('goal', g => ...)` runs when a goal changes, with `id`, `name`, `type`, `state`, `value`, `target`, `left`, `percent`, `reached`, `display` and `color`. A deleted goal sends `id` and the state `deleted`. A page that just opened reads them all from `/goals`.
+
 ## Leaderboard on stream
 
 Viewers > Leaderboard already lists everyone. Show a ranking on stream any of these ways. Nothing is on stream until you pick one: add the Browser source, point OBS Text at the file, or listen from your own page. Recipes already have Get viewer stats and Top viewers by a stat.

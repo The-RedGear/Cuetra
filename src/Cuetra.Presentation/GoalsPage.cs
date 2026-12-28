@@ -103,6 +103,7 @@ public sealed class GoalRow : ObservableObject
                     GoalType.Combined => "Combined: " + string.Join(", ", d.Parts.Select(p => GoalLooks.KindWord(p.Kind))),
                     GoalType.Counter => "Counter",
                     _ when d.ChannelTotal => $"{GoalLooks.Title(d.Type)}, channel total",
+                    GoalType.Charity => "New donations",
                     _ => $"New {GoalLooks.Title(d.Type).ToLowerInvariant()}",
                 },
             };

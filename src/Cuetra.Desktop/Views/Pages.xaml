@@ -10903,7 +10903,7 @@
                         </Style>
                     </Border.Style>
                     <Grid>
-                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Style="{StaticResource GroupedList}" views:RowMenu.List="goals" views:DragRows.List="True" AutomationProperties.Name="Goals" />
+                        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Style="{StaticResource GroupedList}" views:RowMenu.List="goals" views:DragRows.List="True" views:ScrollSelected.Enabled="True" AutomationProperties.Name="Goals" />
                         <TextBlock Text="No goals yet. New goal makes one for followers, subs, bits, tips, charity, or anything you count yourself." Style="{StaticResource Muted}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
                                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />

@@ -49,3 +49,7 @@ Implement `IStepHandler` (Kind, Summary, Validate, ExecuteAsync) and register it
 ## Adding a platform
 
 Implement `IChatConnection`, push incoming messages into `ChatHub.IngestAsync`, publish other events on the `EventBus`, register the connection with `ChatHub.Register`. Test it against a local fake server the way `TwitchConnectionTests` does.
+
+## Adding something goals can count
+
+Implement `IGoalSource` (platform, name, kind, whether it works now, what an event is worth) and hand it to `GoalService.AddSource`. A tip service publishes its tips as `ShowEvent`s and reads them in `Read` as a `GoalGain` with the amount and currency. Set `Key` to the service's own tip id, so a tip it sends again counts once. Goals that count every platform pick the new source up by themselves. `GoalTests` has a fake tip service to copy.

@@ -440,7 +440,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             g.classList.toggle("paused", s.state === "paused");
             g.classList.toggle("done", s.reached);
           }
-          fetch("/goals", { cache: "no-store" }).then(r => r.json()).then(all => { all.forEach(take); if (g.hidden) $("help").textContent = id ? "Cuetra has no goal called " + id : "Add ?id=your-goal to the address"; }).catch(() => {});
+          const read = help => fetch("/goals", { cache: "no-store" }).then(r => r.json()).then(all => { all.forEach(take); if (help && g.hidden) $("help").textContent = id ? "Cuetra has no goal called " + id : "Add ?id=your-goal to the address"; }).catch(() => {});
+          read(true);
+          setInterval(read, 15000);   // OBS keeps the page open while Cuetra restarts, and a goal can start over then
           Cuetra.on("goal", take);
         </script>
         """;
