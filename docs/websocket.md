@@ -2,7 +2,7 @@
 
 Cuetra's WebSocket server is a live two-way link for Stream Deck, Touch Portal, scripts, bots and your own browser pages. An app can list and run your recipes, fire custom events, hear what happens on stream as it happens, read variables and credits, and send chat.
 
-It is off until you turn it on in Connections > WebSocket server. The address is `ws://127.0.0.1:8080/`, the same port Streamer.bot uses by default. If both run at once, pick another port on that page.
+It is off until you turn it on in Dev tools > WebSocket server. The address is `ws://127.0.0.1:8080/`, the same port Streamer.bot uses by default. If both run at once, pick another port on that page.
 
 ## The format
 
@@ -88,4 +88,4 @@ Three wrong answers close the connection, and each one shows in Activity. The pa
 
 ## Custom WebSockets
 
-Connections > Custom WebSockets is separate from this server. It holds your own WebSocket servers, for overlays and tools that speak their own messages, and WebSocket clients that connect Cuetra to a game or app. Messages arrive as triggers (WebSocket Custom Server Message with `%data%` and `%wsSessionId%`, Websocket Client Message with `%message%`), and the Send to WebSocket server and Send to WebSocket client steps answer. Custom servers listen on this PC only and refuse pages from other sites.
+Dev tools > Custom WebSockets is separate from this server. It holds your own WebSocket servers, for overlays and tools that speak their own messages, and WebSocket clients that connect Cuetra to a game or app. Messages arrive as triggers (WebSocket Custom Server Message with `%data%` and `%wsSessionId%`, Websocket Client Message with `%message%`), and the Send to WebSocket server and Send to WebSocket client steps answer. Custom servers listen on this PC only and refuse pages from other sites.

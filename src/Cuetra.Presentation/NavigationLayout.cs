@@ -134,6 +134,7 @@ public sealed class NavPlaceSwitch : ObservableObject
     public NavNode Node => _node;
     public string Title => _node.Title;
     public string Glyph => _node.Glyph;
+    public string? Drawing => _node.Drawing;
     public bool CanHide => !_node.Pinned;
     /// <summary>A place with one page has one switch, not two that do the same.</summary>
     public bool HasPages => Pages.Count > 1;

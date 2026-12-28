@@ -555,7 +555,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Chat for a browser source: /chat. Follows Chat settings > Chat overlay; the address can override
+    /// Chat for a browser source: /chat. Follows Overlays > Chat overlay; the address can override
     /// max (lines), fade (seconds, 0 never), size (pixels), bg (0 for no box) and align (left or right).
     /// </summary>
     const string ChatPage = """

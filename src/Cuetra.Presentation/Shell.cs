@@ -139,8 +139,11 @@ public sealed class NavNode : ObservableObject
 
     public string Title { get; }
 
-    /// <summary>A Segoe Fluent Icons code point.</summary>
+    /// <summary>A Segoe Fluent Icons code point. Empty for a place with a Drawing.</summary>
     public string Glyph { get; }
+
+    /// <summary>An icon the Windows icon font does not have, as path data on a 24 by 24 grid drawn with a line. Null for a glyph.</summary>
+    public string? Drawing { get; init; }
 
     public PageViewModel Page { get; }
     public IReadOnlyList<NavNode> Children { get; }
@@ -298,8 +301,6 @@ public static class Glyphs
     public const string Shield = "\uEA18";
     public const string Letters = "\uE8D2";      // the letter A: the Word filter
     public const string Keypad = "\uE75F";       // buttons: the Controls place
-    public const string Hand = "\uE9D0";         // raised hand: the Activities place
-    public const string Code = "\uEC7A";         // the Dev tools place
     public const string Megaphone = "\uE789";
     public const string Lines = "\uEA37";
     public const string Microphone = "\uE720";
@@ -318,6 +319,16 @@ public static class Glyphs
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
     public static string ForIcon(string? name) => Core.Recipes.RecipeIcons.Glyph(name);
+}
+
+/// <summary>Menu icons that neither Segoe MDL2 Assets nor Segoe Fluent Icons has.</summary>
+public static class Drawings
+{
+    /// <summary>A raised hand: the Activities place.</summary>
+    public const string Hand = "M18,11 V6 A2,2 0 0 0 14,6 V11 M14,10 V4 A2,2 0 0 0 10,4 V10 M10,10.5 V6 A2,2 0 0 0 6,6 V14 "
+        + "M18,8 A2,2 0 1 1 22,8 V14 A8,8 0 0 1 14,22 H12 C9.2,22 7.5,21.14 6,19.66 L2.4,16.06 A2,2 0 0 1 5.23,13.24 L7,15";
+    /// <summary>Code brackets: the Dev tools place.</summary>
+    public const string Code = "M8,7 L3,12 L8,17 M16,7 L21,12 L16,17 M13.5,4.5 L10.5,19.5";
 }
 
 public sealed class ShellViewModel : ObservableObject, IListMenus
@@ -474,7 +485,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceControlNode = new NavNode("Voice control", Glyphs.Megaphone, voiceControlPage);
         var controlsPlace = new NavNode("Controls", Glyphs.Keypad, streamDeckPage, streamDeckNode, midiNode, voiceControlNode) { Group = AutomateGroup };
         // What chat takes part in together.
-        var activitiesPlace = new NavNode("Activities", Glyphs.Hand, pollsPage, pollsNode) { Group = CommunityGroup };
+        var activitiesPlace = new NavNode("Activities", "", pollsPage, pollsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
@@ -504,7 +515,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
             streamElementsNode, streamlabsTipsNode, discordNode, voiceServicesNode, aiServicesNode, aiNode) { IsHub = true, Group = SetUpGroup };
         // Links for your own scripts and tools, and the place to look when something is wrong.
-        var devToolsPlace = new NavNode("Dev tools", Glyphs.Code, webhooksNode.Page, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode, consoleNode) { Group = SetUpGroup };
+        var devToolsPlace = new NavNode("Dev tools", "", webhooksNode.Page, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode, consoleNode) { Drawing = Drawings.Code, Group = SetUpGroup };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus status, bool canHide = false) => new(glyph, line, node, status, Layout, canHide);

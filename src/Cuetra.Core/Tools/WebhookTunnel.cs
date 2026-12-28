@@ -62,7 +62,7 @@ public sealed partial class WebhookTunnel : IDisposable
             if (exe is null)
             {
                 Set("cloudflared is not installed. Install it with: winget install Cloudflare.cloudflared, then press Start again.");
-                _activity.Warn("webhooks", "Could not start the tunnel: cloudflared is not installed. Install it with winget install Cloudflare.cloudflared, or paste your own tunnel's address on Connections > Webhooks.");
+                _activity.Warn("webhooks", "Could not start the tunnel: cloudflared is not installed. Install it with winget install Cloudflare.cloudflared, or paste your own tunnel's address on Dev tools > Webhooks.");
                 return false;
             }
             _stopping = false;
@@ -109,7 +109,7 @@ public sealed partial class WebhookTunnel : IDisposable
         else
         {
             Set("The tunnel stopped by itself. Press Start to try again.");
-            _activity.Warn("webhooks", "The webhook tunnel stopped by itself, so online services cannot reach your webhooks. Press Start on Connections > Webhooks.");
+            _activity.Warn("webhooks", "The webhook tunnel stopped by itself, so online services cannot reach your webhooks. Press Start on Dev tools > Webhooks.");
         }
     }
 

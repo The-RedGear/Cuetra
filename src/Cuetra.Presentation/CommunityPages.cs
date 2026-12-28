@@ -8,8 +8,8 @@ public sealed record GroupRow(string Name, bool IsAutomatic, string Members, str
 public sealed record MemberRow(string Login, string Platform, string UserId, string Status, string Added);
 
 /// <summary>
-/// Viewers > Groups: the automatic role groups and your own. Custom groups hold viewers you add by
-/// name (or from the Viewers page); First Words and other features can treat each group differently.
+/// Viewers > Viewer Groups: the automatic role groups and your own. Custom groups hold viewers you add by
+/// name (or from the Leaderboard); First Words and other features can treat each group differently.
 /// </summary>
 public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
 {
@@ -50,7 +50,7 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         MenuEntry.Do("New viewer group", () => NewGroup.Execute(null), Glyphs.Add),
     };
-    public override string? Subtitle => "Role groups fill themselves. Make your own, like Regulars, and add viewers by name, from the Viewers page or with rules.";
+    public override string? Subtitle => "Role groups fill themselves. Make your own, like Regulars, and add viewers by name, from the Leaderboard or with rules.";
 
     public ObservableCollection<GroupRow> Groups { get; } = new();
     public ObservableCollection<MemberRow> Members { get; } = new();

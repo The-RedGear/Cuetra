@@ -1237,7 +1237,7 @@ public sealed class RewardEditorDialog : IconColorDialog
         string? error = null;
         var twitch = Price(OnTwitch, TwitchCost, "Twitch Channel Points", ref error);
         var points = Price(WithPoints, PointsCost, "Cuetra points", ref error);
-        if (WithPoints && Currencies.Count == 0) error ??= "Make a currency on Viewers > Currencies first, or turn off Cuetra points.";
+        if (WithPoints && Currencies.Count == 0) error ??= "Make a currency on Rewards > Currencies first, or turn off Cuetra points.";
         if (!Whole(Cooldown, "The cooldown", out var cooldown, out var e1)) error ??= e1;
         if (!Whole(MaxPerStream, "Max per stream", out var maxStream, out var e2)) error ??= e2;
         if (!Whole(MaxPerViewer, "Max per viewer", out var maxViewer, out var e3)) error ??= e3;

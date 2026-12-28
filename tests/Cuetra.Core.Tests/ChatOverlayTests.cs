@@ -57,12 +57,15 @@ public class ChatOverlayTests
     }
 
     [Fact]
-    public async Task Chat_settings_shows_the_overlay_address_a_preview_and_saves_its_settings()
+    public async Task The_overlay_page_shows_the_address_a_preview_and_saves_its_settings()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            var overlay = Assert.IsType<ChatOverlayPage>(shell.Find("Chat overlay").Page);
+            Assert.Equal("Overlays", shell.Nav.Single(n => n.Children.Any(c => c.Page == overlay)).Title);
+            var page = overlay.Settings;
+            Assert.Same(shell.Find("Chat settings").Page, page);   // the gear in the Chat window changes the same settings
             Assert.EndsWith("/chat", page.OverlayUrl);
             Assert.True(page.OverlayPreviewIsSample);
             Assert.Contains(page.OverlayPreview, l => l.IsEvent);

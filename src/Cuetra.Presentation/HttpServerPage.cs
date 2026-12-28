@@ -4,7 +4,7 @@ using Cuetra.Core.Hosting;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > HTTP server: Streamer.bot's HTTP server. On/off (start when Cuetra opens), host,
+/// Dev tools > HTTP server: Streamer.bot's HTTP server. On/off (start when Cuetra opens), host,
 /// port, the address to give apps, and shared folders.
 /// </summary>
 public sealed class HttpServerPage : PageViewModel, IPageMenu

@@ -4,7 +4,7 @@ using Cuetra.Core.Hosting;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > WebSocket server: on/off, the address to give apps, port, network and password,
+/// Dev tools > WebSocket server: on/off, the address to give apps, port, network and password,
 /// and which apps are connected now.
 /// </summary>
 public sealed class WebSocketPage : PageViewModel, IPageMenu

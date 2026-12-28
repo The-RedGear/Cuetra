@@ -1619,7 +1619,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         { Via: "meld-webchannel" } => "Connect Meld Studio under Platforms on this computer.",
         { Via: "obs-websocket" } => "Connect OBS Studio in Settings to receive this live.",
         { Live: false } i => $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built.",
-        { Via: "streamelements-astro" } => "Arrives while Cuetra is connected on Connections > StreamElements tips.",
+        { Via: "streamelements-astro" } => "Arrives while Cuetra is connected on Connections > StreamElements.",
         { Via: "streamlabs-socket" } => "Arrives while Cuetra is connected on Connections > Streamlabs tips.",
         { Via: "kick-chat" } => "Arrives while Cuetra reads your Kick chat on Connections > Kick. No sign-in needed to read.",
         { Via: "youtube-api" } => "Arrives while Cuetra is signed in to YouTube on Connections > YouTube and you are live. Cuetra reads YouTube chat every few seconds, so it can arrive a little after it shows on YouTube.",
@@ -1665,8 +1665,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool IsSocket => Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || Type.Trim().StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase);
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
-    public string EventNameLabel => IsWebhook ? "Which webhook, by its name on Connections > Webhooks (empty for any)"
-        : IsSocket && IsEvent ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? "Which client, by its name on Connections > Custom WebSockets (empty for any)" : "Which server, by its name on Connections > Custom WebSockets (empty for any)")
+    public string EventNameLabel => IsWebhook ? "Which webhook, by its name on Dev tools > Webhooks (empty for any)"
+        : IsSocket && IsEvent ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? "Which client, by its name on Dev tools > Custom WebSockets (empty for any)" : "Which server, by its name on Dev tools > Custom WebSockets (empty for any)")
         : IsProcess && IsEvent ? "Which program, like obs64.exe (empty for any on Recipes > Watchers)"
         : IsWatcher ? (Type.Trim().StartsWith("file-io.", StringComparison.OrdinalIgnoreCase) ? "Which file tail, by its name on Recipes > Watchers (empty for any)" : "Which watcher, by its name on Recipes > Watchers (empty for any)")
         : "Event name, from Fire custom event (empty for any)";

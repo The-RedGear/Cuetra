@@ -42,6 +42,29 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 **Nothing fails silently.** Unknown step kinds and missing args are caught at load. Unknown variables are left visible in the output and warned about. Every failure is an Activity error naming the recipe and the reason.
 
+## Where a page goes
+
+The left menu is a list of places in groups (`ShellViewModel.Nav`). Each has one rule, so a streamer can guess where something is:
+
+| Group | Place | A page goes here when |
+|---|---|---|
+| During the show | Live, Goals | You need it within reach while live. Nothing else goes in this group |
+| Automate | Recipes | It makes recipes, or shows what they did |
+| Automate | Commands | Chat types something and gets an answer |
+| Automate | Timers | Time starts it |
+| Automate | Controls | You press, turn or say it, and a recipe runs |
+| Community | Viewers | It is about who is in your chat |
+| Community | Activities | Chat takes part in it together |
+| Community | Rewards | Viewers earn it or spend it |
+| Community | Moderation | It decides what is not allowed |
+| Look and sound | Overlays | Viewers see it. What only you see, like the OBS dock, stays in Chat settings |
+| Look and sound | Voice | Cuetra says or plays it |
+| Set up | Connections | It asks for an account, a key or an app to link to |
+| Set up | Dev tools | It is for your own scripts and programs, or for finding a problem |
+| Bottom | Settings | It changes how Cuetra itself looks and behaves |
+
+Connections is one page of cards (`NavNode.IsHub`), and each card opens its own page. Page titles are unique, because Ctrl+K, links and the UI audit find a page by its title. When a page moves or gets a new name: add its old key to `NavigationMoves`, so a page someone hid stays hidden, add its old name to `PageNames`, so Ctrl+K still finds it, and change the texts that name it. `PageNamesTests` fails on a text that names a page that is not there.
+
 ## Adding a step
 
 Implement `IStepHandler` (Kind, Summary, Validate, ExecuteAsync) and register it in `BuiltInSteps.All()` or at runtime with `StepRegistry.Register`. Validate catches mistakes at load time. Throw `StepException` with a message a streamer can act on. Check `ctx.Simulated` before any side effect outside Cuetra. Add tests.

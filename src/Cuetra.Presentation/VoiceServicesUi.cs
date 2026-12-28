@@ -37,7 +37,7 @@ public sealed record ServiceBrand(string Id, string Color, string Monogram)
     };
 }
 
-/// <summary>One service tile on Voice > Services.</summary>
+/// <summary>One service tile on Connections > Voice services.</summary>
 public sealed class ServiceRow : ObservableObject
 {
     bool _selected;
@@ -69,7 +69,7 @@ public sealed class ServiceRow : ObservableObject
 }
 
 /// <summary>
-/// Voice > Services: a tile per online voice service from Yaploq. Picking one shows its setup right
+/// Connections > Voice services: a tile per online voice service from Yaploq. Picking one shows its setup right
 /// on the page in three steps: get a key, paste it, save and check. Its voices then show in Voices.
 /// </summary>
 public sealed class VoiceServicesPage : PageViewModel, IPageMenu, IRowMenus
@@ -89,7 +89,7 @@ public sealed class VoiceServicesPage : PageViewModel, IPageMenu, IRowMenus
         Refresh();
     }
 
-    public override string Title => "Services";
+    public override string Title => "Voice services";
     public override string? Subtitle => "Online voices. Add a key and their voices show up in Voices.";
 
     public ObservableCollection<ServiceRow> Rows { get; } = new();

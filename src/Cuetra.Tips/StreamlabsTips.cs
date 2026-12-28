@@ -16,6 +16,7 @@ public sealed class StreamlabsTips(ShowHost host, Uri? endpoint = null) : TipCon
     public static readonly Uri DefaultEndpoint = new("wss://sockets.streamlabs.com/socket.io/");
 
     public override string Name => "Streamlabs";
+    public override string PageName => "Streamlabs tips";
     public override string TokenName => "Socket API Token";
 
     protected override ShowEvent ToEvent(Tip tip) => TipEvents.ForStreamlabs(tip.From, tip.Amount, tip.Currency, tip.Formatted, tip.Message, tip.IsTest);

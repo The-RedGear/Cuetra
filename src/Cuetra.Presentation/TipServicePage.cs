@@ -7,7 +7,7 @@ using Cuetra.Tips;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > StreamElements tips and Connections > Streamlabs tips: paste the token from the service's
+/// Connections > StreamElements and Connections > Streamlabs tips: paste the token from the service's
 /// website, press Connect, and every tip starts the recipes with that service's tip trigger.
 /// </summary>
 public abstract class TipServicePage : PageViewModel, ISecretField, IPageMenu, IConnectionPage

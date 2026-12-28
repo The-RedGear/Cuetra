@@ -361,9 +361,9 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ProcessWatchService Processes { get; }
     /// <summary>Your own WebSocket servers and the WebSocket clients Cuetra connects with.</summary>
     public Tools.CustomWebSockets Sockets { get; }
-    /// <summary>MIDI In and Out devices on Connections > MIDI.</summary>
+    /// <summary>MIDI In and Out devices on Controls > MIDI.</summary>
     public Tools.MidiService Midi { get; }
-    /// <summary>Spoken commands on Voice > Voice control.</summary>
+    /// <summary>Spoken commands on Controls > Voice control.</summary>
     public Tools.VoiceControl VoiceControl { get; }
 
     /// <summary>The credits as text files for OBS Text sources and as live events for your own browser sources.</summary>

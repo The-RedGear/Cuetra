@@ -1057,7 +1057,7 @@ public sealed record TagChip(string Tag, string? Color, bool IsSound, string? He
     }
 }
 
-// ---- Voice > Viewers
+// ---- Voice > Viewer voices
 
 public sealed class ViewerVoiceRow(ViewerVoice v, VoiceAlias? voice)
 {
@@ -1086,7 +1086,7 @@ public sealed class VoicePickRow : ObservableObject
     internal void Show(bool allowed) => Set(ref _allowed, allowed, nameof(Allowed));
 }
 
-/// <summary>One role's voice on Voice > Viewers. Changing the pick saves it.</summary>
+/// <summary>One role's voice on Voice > Viewer voices. Changing the pick saves it.</summary>
 public sealed class RoleVoiceRow : ObservableObject
 {
     readonly VoiceViewersPage _page;
@@ -1107,7 +1107,7 @@ public sealed class SwapRow(VoiceSwap s, DateTimeOffset now)
 }
 
 /// <summary>
-/// Voice > Viewers, like Yaploq's Assignments: viewers who always talk in one voice, a voice per role
+/// Voice > Viewer voices, like Yaploq's Assignments: viewers who always talk in one voice, a voice per role
 /// for everyone else, and the voices in use for a while. Only what is read as a viewer (Read chat
 /// message, or Speak text with Read as viewer) uses these.
 /// </summary>
@@ -1220,12 +1220,12 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
         if (!dialog.Accepted) return;
         Try(() =>
         {
-            var got = Queue.SetViewerVoice(dialog.Viewer, dialog.Voice, "the Viewers page");
+            var got = Queue.SetViewerVoice(dialog.Viewer, dialog.Voice, "the Viewer voices page");
             Note.Ok($"{dialog.Viewer.Trim().TrimStart('@')} now talks as {got?.Name}.");
         });
     }
 
-    void Clear(ViewerVoiceRow r) => Try(() => { Queue.SetViewerVoice(r.Viewer, null, "the Viewers page"); Note.Ok($"{r.Viewer} uses the usual voice again."); });
+    void Clear(ViewerVoiceRow r) => Try(() => { Queue.SetViewerVoice(r.Viewer, null, "the Viewer voices page"); Note.Ok($"{r.Viewer} uses the usual voice again."); });
 
     internal void SetRole(RoleVoiceRow row) => Try(() =>
         Store.SetRoleVoice(row.Role, row.Picked == NoRoleVoice ? null : Store.Find(row.Picked)?.Id ?? throw new InvalidOperationException("That voice is gone. Pick another.")));

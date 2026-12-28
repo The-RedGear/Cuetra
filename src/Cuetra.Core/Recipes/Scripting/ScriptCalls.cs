@@ -192,7 +192,7 @@ internal static class ScriptCalls
                 var filter = Flag("filter", false);
                 if (filter && queue.FiltersWords?.Invoke() != true)
                 {
-                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak was asked to filter bad words, but no word rule on the Spam filter page is on for Voice, so it was not read aloud. Turn one on, or pass false to read it.", ctx.RunId, simulated: ctx.Simulated);
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak was asked to filter bad words, but no word rule in Moderation is on for Voice, so it was not read aloud. Turn one on, or pass false to read it.", ctx.RunId, simulated: ctx.Simulated);
                     return 1;
                 }
                 if (ctx.Simulated)

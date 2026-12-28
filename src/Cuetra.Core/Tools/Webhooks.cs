@@ -156,7 +156,7 @@ public sealed class WebhookInbox
         var hook = new IncomingWebhook { Id = Token(8), Name = name.Trim(), Public = isPublic };
         _secrets.Save(SecretPrefix + hook.Id, Token(24));
         lock (_gate) { _file.Hooks.Add(hook); Write(); }
-        _activity.Info("webhooks", $"Added the webhook {hook.Name}. Copy its address from Connections > Webhooks.");
+        _activity.Info("webhooks", $"Added the webhook {hook.Name}. Copy its address from Dev tools > Webhooks.");
         return Copy(hook);
     }
 
@@ -235,7 +235,7 @@ public sealed class WebhookInbox
         var local = IsLocalHost(req.Host);
         if (!local && !hook.Public)
         {
-            WarnRejected($"the public address for {hook.Name}, which only answers on this PC. Turn on Public for it on Connections > Webhooks if that was you");
+            WarnRejected($"the public address for {hook.Name}, which only answers on this PC. Turn on Public for it on Dev tools > Webhooks if that was you");
             return (404, Reply("Not found."));
         }
         if (!hook.Enabled)

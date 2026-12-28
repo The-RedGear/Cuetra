@@ -3,10 +3,10 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Core.Recipes.Steps;
 
-/// <summary>Streamer.bot's MIDI sub-actions: Note On, Control Change and Generic Event, to a MIDI output on Connections > MIDI.</summary>
+/// <summary>Streamer.bot's MIDI sub-actions: Note On, Control Change and Generic Event, to a MIDI output on Controls > MIDI.</summary>
 internal sealed class MidiSteps(StepInfo info, MidiService? midi) : IStepHandler
 {
-    const string Where = "Its name on Connections > MIDI, under MIDI Out.";
+    const string Where = "Its name on Controls > MIDI, under MIDI Out.";
 
     public static readonly StepInfo[] Definitions =
     [
@@ -35,7 +35,7 @@ internal sealed class MidiSteps(StepInfo info, MidiService? midi) : IStepHandler
 
     public IEnumerable<string> Validate(Step step)
     {
-        if (string.IsNullOrWhiteSpace(step.Arg("device"))) yield return "say which MIDI output, by its name on Connections > MIDI.";
+        if (string.IsNullOrWhiteSpace(step.Arg("device"))) yield return "say which MIDI output, by its name on Controls > MIDI.";
     }
 
     int Number(RunContext ctx, Step step, string key, int fallback, int min, int max, string label)

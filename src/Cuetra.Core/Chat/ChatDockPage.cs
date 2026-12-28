@@ -876,7 +876,7 @@ function drawSettings() {
     item('emotes', '\uE76E', 'Emotes', 'Twitch and Kick, 7TV, BTTV, FFZ');
     item('chat', '\uE8BD', 'What shows', 'Bots, commands, deleted messages');
     item('box', '\uE765', 'Message box', 'Player buttons, animation');
-    l.appendChild(el('div', 'hint', 'Highlights, event cards and the chat overlay are set in Cuetra under Chat settings.')).style.padding = '10px 8px';
+    l.appendChild(el('div', 'hint', 'Highlights and event cards are set in Cuetra under Chat settings, the chat overlay under Overlays.')).style.padding = '10px 8px';
     const s = el('div', 'scroll'); s.appendChild(l); v.appendChild(s);
     return;
   }

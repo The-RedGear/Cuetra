@@ -7728,7 +7728,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- ===================== Connections > Webhooks ===================== -->
+    <!-- ===================== Dev tools > Webhooks ===================== -->
     <DataTemplate DataType="{x:Type vm:WebhooksPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
@@ -7839,7 +7839,7 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- ===================== Connections > WebSocket server ===================== -->
+    <!-- ===================== Dev tools > WebSocket server ===================== -->
     <DataTemplate DataType="{x:Type vm:VoiceControlPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
@@ -8482,7 +8482,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- ===================== Viewers > Quotes ===================== -->
+    <!-- ===================== Commands > Quotes ===================== -->
     <DataTemplate DataType="{x:Type vm:QuotesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
@@ -10978,7 +10978,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- Rewards > Polls and predictions: one card each, the running one or the form for a new one, with the saved ones below -->
+    <!-- Activities > Polls and predictions: one card each, the running one or the form for a new one, with the saved ones below -->
     <DataTemplate DataType="{x:Type vm:PollsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -11926,7 +11926,7 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Voice > Services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->
+    <!-- Connections > Voice services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->
     <DataTemplate DataType="{x:Type vm:VoiceServicesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -13061,7 +13061,10 @@
                                         </Border>
                                         <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
                                                   Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Title, StringFormat=Show {0}}" />
-                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Width="22" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <Grid Width="22" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                            <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{DynamicResource MutedBrush}" HorizontalAlignment="Left" />
+                                        </Grid>
                                         <StackPanel VerticalAlignment="Center" Margin="14,0,16,0">
                                             <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
                                             <TextBlock Text="{Binding Line}" Style="{StaticResource RowText}" />

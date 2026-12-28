@@ -52,7 +52,7 @@ public abstract class VoiceService : ISpeechEngine
         var v = Value(key);
         if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
         if (field.Default is { } d) return d;
-        throw new InvalidOperationException($"{Title} is not set up. Add your {Lower(field.Label)} on Voice > Services.");
+        throw new InvalidOperationException($"{Title} is not set up. Add your {Lower(field.Label)} on Connections > Voice services.");
     }
 
     /// <summary>"API key" stays, "Username" becomes "username".</summary>
@@ -85,7 +85,7 @@ public abstract class VoiceService : ISpeechEngine
             if (response.IsSuccessStatusCode) return body;
             throw new InvalidOperationException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => $"{Title} turned down your key. Check it on Voice > Services.",
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => $"{Title} turned down your key. Check it on Connections > Voice services.",
                 HttpStatusCode.PaymentRequired or HttpStatusCode.TooManyRequests => $"{Title} said you are out of credit or sending too fast ({Said(body)}).",
                 HttpStatusCode.NotFound => $"{Title} does not know that voice. Pick it again on Voice > Voices.",
                 _ => $"{Title} said no ({(int)response.StatusCode}: {Said(body)}).",
@@ -155,7 +155,7 @@ public sealed class VoiceServices
         catch (Exception ex) when (ex is JsonException or IOException)
         {
             _values = new();
-            activity.Error("voice", $"Voice/{FileName} could not be read ({ex.Message}). Set your voice services up again on Voice > Services.");
+            activity.Error("voice", $"Voice/{FileName} could not be read ({ex.Message}). Set your voice services up again on Connections > Voice services.");
         }
         All = new VoiceService[]
         {

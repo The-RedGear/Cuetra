@@ -7,7 +7,7 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Tools;
 
-/// <summary>A MIDI device you added on Connections > MIDI, by the name recipes use.</summary>
+/// <summary>A MIDI device you added on Controls > MIDI, by the name recipes use.</summary>
 public sealed class MidiDeviceSetup
 {
     /// <summary>Your name for it, like My MPK mini. Triggers and steps pick it by this.</summary>
@@ -43,7 +43,7 @@ public interface IMidiBackend
 }
 
 /// <summary>
-/// Connections > MIDI: MIDI In devices fire MIDI Message with Streamer.bot's variables, and MIDI
+/// Controls > MIDI: MIDI In devices fire MIDI Message with Streamer.bot's variables, and MIDI
 /// Out devices take the Note On, Control Change and Generic Event steps. Saved in Connections/midi.json.
 /// </summary>
 public sealed class MidiService : IDisposable
@@ -230,7 +230,7 @@ public sealed class MidiService : IDisposable
             _problems[key] = "Not found";
             if (retry && _retry is null && !_disposed) _retry = new Timer(_ => Retry(), null, RetryInterval, RetryInterval);
         }
-        if (first) _activity.Warn("midi", message + (retry ? " Cuetra tries again every few seconds." : " Plug it in, then open it on Connections > MIDI."));
+        if (first) _activity.Warn("midi", message + (retry ? " Cuetra tries again every few seconds." : " Plug it in, then open it on Controls > MIDI."));
         Raise();
     }
 
@@ -364,7 +364,7 @@ public sealed class MidiService : IDisposable
         lock (_gate)
         {
             found = _saved.Outputs.FirstOrDefault(x => Same(x.Name, output))?.Name;
-            if (found is null) throw new ArgumentException($"There is no MIDI output called {output}. Add it on Connections > MIDI.");
+            if (found is null) throw new ArgumentException($"There is no MIDI output called {output}. Add it on Controls > MIDI.");
             _outputs.TryGetValue(found, out o);
         }
         if (o is null && OpenOutput(found)) lock (_gate) _outputs.TryGetValue(found, out o);

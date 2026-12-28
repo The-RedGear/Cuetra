@@ -4,7 +4,7 @@ using Cuetra.Core.Hosting;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > Stream Deck: the server Streamer.bot documents for its Stream Deck plugin.
+/// Controls > Stream Deck: the server Streamer.bot documents for its Stream Deck plugin.
 /// Host, port 8059, on when Cuetra opens. The Cuetra Stream Deck plugin connects here.
 /// </summary>
 public sealed class StreamDeckPage : PageViewModel, IPageMenu

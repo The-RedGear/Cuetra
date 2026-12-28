@@ -8,7 +8,7 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Tools;
 
-/// <summary>A spoken command on Voice > Voice control: one or more phrases that fire the Command trigger.</summary>
+/// <summary>A spoken command on Controls > Voice control: one or more phrases that fire the Command trigger.</summary>
 public sealed class VoiceCommand
 {
     public string Name { get; set; } = "";
@@ -41,7 +41,7 @@ public sealed class VoiceControlSettings
 }
 
 /// <summary>
-/// Voice > Voice control: Windows speech recognition (the engine Streamer.bot uses too) listens to the
+/// Controls > Voice control: Windows speech recognition (the engine Streamer.bot uses too) listens to the
 /// default microphone and fires Command and Dictation with Streamer.bot's variables. Saved in Services/voice-control.json.
 /// </summary>
 public sealed class VoiceControl : IDisposable

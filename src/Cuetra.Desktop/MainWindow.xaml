@@ -84,7 +84,10 @@
                     <Grid Margin="0,1">
                         <Button x:Name="Btn" Style="{StaticResource MenuLine}">
                             <DockPanel>
-                                <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Width="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                <Grid Width="20" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                    <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{Binding Foreground, ElementName=Icon}" HorizontalAlignment="Left" />
+                                </Grid>
                                 <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13.5" Margin="12,0,30,0" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </Button>
@@ -124,8 +127,11 @@
                 <Grid x:Name="Hover" Background="Transparent">
                 <Button Style="{StaticResource RailButton}">
                     <StackPanel>
-                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource MutedBrush}" />
+                        <Grid HorizontalAlignment="Center">
+                            <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                            <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{Binding Foreground, ElementName=Icon}" />
+                        </Grid>
                         <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
                                    Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>

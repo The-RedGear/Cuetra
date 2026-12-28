@@ -7,7 +7,7 @@ using FakeShell = Cuetra.Core.Tests.PresentationTests.FakeShell;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Rewards > Polls and predictions, from the buttons down to a local Helix.</summary>
+/// <summary>Activities > Polls and predictions, from the buttons down to a local Helix.</summary>
 public class PollsPageTests
 {
     sealed class Rig : IAsyncDisposable

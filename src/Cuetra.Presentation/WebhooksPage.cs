@@ -5,7 +5,7 @@ using Cuetra.Core.Tools;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > Webhooks: addresses other apps and services call to run recipes. Each webhook has
+/// Dev tools > Webhooks: addresses other apps and services call to run recipes. Each webhook has
 /// a local address (Stream Deck, scripts, anything on this PC) and, when public, an internet
 /// address through a tunnel (Ko-fi, Patreon, IFTTT, Zapier). The page also runs the tunnel.
 /// </summary>

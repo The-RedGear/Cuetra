@@ -2,10 +2,10 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Core.Recipes.Steps;
 
-/// <summary>Send to and switch the WebSocket clients and servers on Connections > Custom WebSockets.</summary>
+/// <summary>Send to and switch the WebSocket clients and servers on Dev tools > Custom WebSockets.</summary>
 internal sealed class CustomWebSocketSteps(StepInfo info, CustomWebSockets? sockets) : IStepHandler
 {
-    const string Where = "Connections > Custom WebSockets";
+    const string Where = "Dev tools > Custom WebSockets";
 
     public static readonly StepInfo[] Definitions =
     [

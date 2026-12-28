@@ -155,21 +155,27 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Recipes", "Commands", "Timers", "Goals", "Rewards", "Viewers", "Overlays", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Live", "Goals", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
-            Assert.False(shell.Find("Commands").HasChildren);
-            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Polls and predictions" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
+            string[] Pages(string place) => shell.Nav.Concat(shell.BottomNav).Single(n => n.Title == place).Children.Select(c => c.Title).ToArray();
+            Assert.Equal(new[] { "Commands", "Quotes" }, Pages("Commands"));
+            Assert.Empty(Pages("Timers"));
+            Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
+            Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
+            Assert.Equal(new[] { "Polls and predictions" }, Pages("Activities"));
+            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
-            Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Workspace", "Themes", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "StreamElements tips", "Streamlabs tips", "Discord", "AI services", "AI apps", "MIDI", "Stream Deck", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Spam filter", "Word filter" }, Pages("Moderation"));
+            Assert.Equal(new[] { "Workspace", "Themes", "Chat overlay", "Credits" }, Pages("Overlays"));
+            Assert.Equal(new[] { "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "StreamElements", "Streamlabs tips", "Discord", "Voice services", "AI services", "AI apps" }, Pages("Connections"));
+            Assert.Equal(new[] { "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets", "Console" }, Pages("Dev tools"));
+            Assert.Equal(new[] { "Settings", "Chat settings", "About" }, Pages("Settings"));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 
-            // Connections come in groups, labelled the same in the tabs and on the overview (grouping is tested in NavigationTests).
+            // Connections come in groups (tested in NavigationTests).
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
             Assert.Contains("Where you stream", overview.Groups[0].Text);
