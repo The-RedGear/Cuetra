@@ -10687,6 +10687,160 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- Rewards > Polls and predictions: one card each, the running one or the form for a new one, with the saved ones below -->
+    <DataTemplate DataType="{x:Type vm:PollsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}" MinHeight="0" Margin="0,0,0,12" Visibility="{Binding NotConnected, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open Twitch" Command="{Binding OpenTwitch}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="You are not signed in to Twitch" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Sign in as the streamer to start polls and predictions. You can already write some and save them for later." Style="{StaticResource RowText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <views:TwoColumns FirstShare="0.5" StackBelow="700" Gap="16">
+                    <ContentPresenter Content="{Binding Poll}" Margin="0,0,0,16" />
+                    <ContentPresenter Content="{Binding Prediction}" />
+                </views:TwoColumns>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Rounded result bar. Any share above zero is at least a full dot, so a tiny one still has round ends. -->
+    <Style x:Key="PollBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TwitchTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" />
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left" MinWidth="8" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Value" Value="0">
+                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate DataType="{x:Type vm:PollCard}">
+        <StackPanel>
+            <Border Style="{StaticResource Panel}">
+                <StackPanel>
+                    <DockPanel MinHeight="24">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLeft}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular"
+                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                        <TextBlock Text="{Binding Heading}" Style="{StaticResource PanelTitle}" />
+                        <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisible}}">
+                            <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" />
+                            <TextBlock Text="{Binding State}" Style="{StaticResource Muted}" TextWrapping="NoWrap" Margin="7,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+                    <TextBlock Text="{Binding Note}" Foreground="{DynamicResource OkTextBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+
+                    <!-- Running now -->
+                    <StackPanel Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="{Binding RunningTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,5">
+                                        <Button DockPanel.Dock="Right" Content="Won" Command="{Binding Card.PickWinner}" CommandParameter="{Binding}" Margin="12,0,0,0" Padding="12,3" MinHeight="30" VerticalAlignment="Center"
+                                                ToolTip="Pick this outcome as the winner. Cuetra asks first." AutomationProperties.Name="{Binding Title, StringFormat='{}{0} won'}"
+                                                Visibility="{Binding CanWin, Converter={StaticResource BoolToVisible}}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinWidth="42" TextAlignment="Right"
+                                                           Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                            </DockPanel>
+                                            <ProgressBar Value="{Binding Share, Mode=OneWay}" Maximum="1" Style="{StaticResource PollBar}" Margin="0,4,0,0" AutomationProperties.Name="{Binding Title}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding TotalLine}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="End poll" Command="{Binding End}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" ToolTip="Closes voting now and shows viewers the result"
+                                    Visibility="{Binding IsPoll, Converter={StaticResource BoolToVisible}}" />
+                            <Button Content="Lock" Command="{Binding Lock}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" ToolTip="Closes betting now. Pick the winner when you know it."
+                                    Visibility="{Binding IsPrediction, Converter={StaticResource BoolToVisible}}" />
+                            <Button Content="{Binding CancelText}" Command="{Binding CancelRunning}" ToolTip="{Binding CancelTip}" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- A new one -->
+                    <StackPanel Visibility="{Binding ShowForm, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="{Binding LastLine}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding HasLastLine, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding QuestionLabel}" Style="{StaticResource FieldLabel}" Margin="0,10,0,5" />
+                        <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" MaxLength="{Binding QuestionMax}" Tag="{Binding QuestionHint}" AutomationProperties.Name="{Binding QuestionLabel}" />
+                        <TextBlock Text="{Binding OptionsLabel}" Style="{StaticResource FieldLabel}" Margin="0,10,0,5" />
+                        <ItemsControl ItemsSource="{Binding Options}" Focusable="False" Margin="0,0,-8,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MaxLength="{Binding Max}" Tag="{Binding Hint}" Margin="0,0,8,6" AutomationProperties.Name="{Binding Hint}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Columns="2" Margin="0,4,-8,0">
+                            <StackPanel Margin="0,0,8,0">
+                                <TextBlock Text="{Binding LengthLabel}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox ItemsSource="{Binding LengthChoices}" SelectedItem="{Binding Length}" DisplayMemberPath="Text" AutomationProperties.Name="{Binding LengthLabel}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,0" Visibility="{Binding IsPoll, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Points for an extra vote" Style="{StaticResource FieldLabel}" />
+                                <TextBox Text="{Binding ExtraVotes, UpdateSourceTrigger=PropertyChanged}" Tag="Off, one vote each" MaxLength="9" AutomationProperties.Name="Points for an extra vote" />
+                            </StackPanel>
+                        </UniformGrid>
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button Content="{Binding StartText}" Command="{Binding Start}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                            <Button Content="Save for later" Command="{Binding SaveForLater}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Visibility="{Binding HasSaved, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding SavedTitle}" Style="{StaticResource SectionTitle}" FontSize="14" Margin="0,14,0,6" />
+                <ItemsControl ItemsSource="{Binding Saved}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}" MinHeight="0" Padding="14,7,8,7" Margin="0,0,0,4" views:RowMenu.Enabled="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                        <Button Content="Start" Command="{Binding Card.StartSaved}" CommandParameter="{Binding}" Padding="12,3" MinHeight="30" Margin="0,0,4,0" ToolTip="Start it on Twitch now" AutomationProperties.Name="{Binding Title, StringFormat='Start {0}'}" />
+                                        <Button Content="&#xE70F;" Command="{Binding Card.EditSaved}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" ToolTip="Put it in the form to change it"
+                                                Visibility="{Binding Card.ShowForm, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Content="&#xE74D;" Command="{Binding Card.DeleteSaved}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" ToolTip="Delete it from the saved list" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
     <!-- Rewards > Redeem in chat: the two commands, and starting counts over -->
     <DataTemplate DataType="{x:Type vm:RewardChatPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

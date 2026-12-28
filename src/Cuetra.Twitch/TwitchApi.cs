@@ -12,7 +12,7 @@ namespace Cuetra.Twitch;
 /// becomes a StepException in words a streamer can act on: a missing permission, a name Twitch does
 /// not know, or Twitch's own reason.
 /// </summary>
-public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
+public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitchPolls
 {
     readonly HttpClient _http;
     readonly string _helix;
@@ -105,11 +105,18 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
 
     static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
 
-    public async Task<IReadOnlyDictionary<string, string>> RunAsync(string kind, Dictionary<string, string> a, CancellationToken ct)
+    /// <summary>The signed-in streamer, when the sign-in has the permission this step needs.</summary>
+    async Task<TwitchAccount> AllowedAsync(string kind, CancellationToken ct)
     {
         var me = await _account(false, ct).ConfigureAwait(false);
         if (ScopeFor.TryGetValue(kind, out var scope) && !me.Scopes.Contains(scope, StringComparer.OrdinalIgnoreCase))
             throw new StepException($"Cuetra does not have Twitch's permission for this step yet ({scope}). It was added after you signed in. Sign out and sign in again on Connections > Twitch.");
+        return me;
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> RunAsync(string kind, Dictionary<string, string> a, CancellationToken ct)
+    {
+        var me = await AllowedAsync(kind, ct).ConfigureAwait(false);
         var id = Uri.EscapeDataString(me.UserId);
         var mod = $"broadcaster_id={id}&moderator_id={id}";
         if (kind.StartsWith("twitch.guest-", StringComparison.Ordinal))
@@ -434,7 +441,7 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
                     body["channel_points_voting_enabled"] = true;
                     body["channel_points_per_vote"] = points;
                 }
-                var poll = First(await Send(HttpMethod.Post, "polls", body, ct));
+                var poll = await StartAsync(PollKind.Poll, body, me, ct);
                 return new Dictionary<string, string> { ["pollId"] = Str(poll, "id") };
             }
             case "twitch.poll-end":
@@ -442,7 +449,7 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
                 var which = a.TryGetValue("id", out var pid) ? $"&id={Uri.EscapeDataString(pid)}" : "&first=1";
                 var poll = First(await Send(HttpMethod.Get, $"polls?broadcaster_id={id}{which}", null, ct));
                 if (pid is not null && poll.ValueKind != JsonValueKind.Object) throw new StepException($"End poll: Twitch has no poll {pid} on your channel.");
-                if (Str(poll, "status") != "ACTIVE") throw new StepException(pid is null ? "End poll: no poll is open right now." : $"End poll: poll {pid} is not open any more.");
+                if (Str(poll, "status") != "ACTIVE") throw new StepException(pid is null ? "End poll: no poll is open right now." : $"End poll: \"{Str(poll, "title")}\" is not open any more.");
                 await Send(HttpMethod.Patch, "polls", new { broadcaster_id = me.UserId, id = Str(poll, "id"), status = a["show"] == "hide" ? "ARCHIVED" : "TERMINATED" }, ct);
                 return PollVars(poll);
             }
@@ -454,8 +461,8 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
                 var outcomes = List(a["outcomes"], 2, 10, 25, "Start prediction", "outcomes");
                 var seconds = int.Parse(a["seconds"]);
                 if (seconds is < 30 or > 1800) throw new StepException("Start prediction: betting stays open for 30 to 1800 seconds.");
-                var made = First(await Send(HttpMethod.Post, "predictions",
-                    new { broadcaster_id = me.UserId, title, outcomes = outcomes.Select(o => new { title = o }).ToArray(), prediction_window = seconds }, ct));
+                var made = await StartAsync(PollKind.Prediction,
+                    new { broadcaster_id = me.UserId, title, outcomes = outcomes.Select(o => new { title = o }).ToArray(), prediction_window = seconds }, me, ct);
                 return new Dictionary<string, string> { ["predictionId"] = Str(made, "id") };
             }
             case "twitch.prediction-lock":
@@ -851,6 +858,7 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
                     "Cuetra does not have Twitch's permission for this step. Sign out and sign in again on Connections > Twitch.",
                 HttpStatusCode.Unauthorized => "Twitch did not accept your sign-in. Sign in again on Connections > Twitch.",
                 HttpStatusCode.TooManyRequests => "Twitch says too many requests right now. Wait a minute and try again.",
+                HttpStatusCode.Forbidden when PollsRefused(method, path, me, message) is { } refused => refused,
                 HttpStatusCode.Forbidden => $"Twitch said this account may not do that here: {message}",
                 _ => $"Twitch said no: {message}",
             });
