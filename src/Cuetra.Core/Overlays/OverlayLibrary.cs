@@ -58,10 +58,19 @@ public sealed class OverlayConnection
     /// <summary>On: your overlay theme's font and text color go on this page too. Off unless you turn it on.</summary>
     public bool UseTheme { get; set; }
 
+    /// <summary>The recipes a Streamer.bot page may run: the action's id or name as the page asks for it, and the recipe it runs.</summary>
+    public Dictionary<string, string> Runs { get; set; } = new();
+
+    /// <summary>What else you let it do, by Streamer.bot request name, like SendMessage or GetGlobals. Empty: it only listens.</summary>
+    public List<string> Allows { get; set; } = new();
+
+    /// <summary>Set: the page talks to the real Streamer.bot at this address instead of Cuetra. The address in OBS stays the same.</summary>
+    public string? StreamerBotAddress { get; set; }
+
     public OverlayConnection Copy() => new()
     {
         Kind = Kind, Root = Root, Copied = Copied, SingleFile = SingleFile, Css = Css, Js = Js, Fields = Fields, IsFragment = IsFragment,
-        WebAddress = WebAddress, WebIsSecret = WebIsSecret, UseTheme = UseTheme, Values = Values.ToDictionary(v => v.Key, v => v.Value?.DeepClone()),
+        WebAddress = WebAddress, WebIsSecret = WebIsSecret, UseTheme = UseTheme, StreamerBotAddress = StreamerBotAddress, Runs = new(Runs, StringComparer.OrdinalIgnoreCase), Allows = Allows.ToList(), Values = Values.ToDictionary(v => v.Key, v => v.Value?.DeepClone()),
     };
 }
 
@@ -131,7 +140,7 @@ public sealed class OverlayLibrary
                 if (e.Width is < 16 or > 8192) e.Width = DefaultWidth;
                 if (e.Height is < 16 or > 8192) e.Height = DefaultHeight;
                 if (string.IsNullOrWhiteSpace(e.Name)) e.Name = NameFrom(e.Path);
-                if (e.Connected is { } c) { c.Root ??= ""; c.Values ??= new(); }
+                if (e.Connected is { } c) { c.Root ??= ""; c.Values ??= new(); c.Runs ??= new(); c.Allows ??= new(); }
             }
             AddFolderPages();
         }
@@ -242,10 +251,16 @@ public sealed class OverlayLibrary
                 else
                 {
                     var values = had.Connected?.Values;
-                    var theme = had.Connected?.UseTheme == true;
+                    var was = had.Connected;
                     had.Hidden = false;
                     had.Connected = e.Connected!.Copy();
-                    had.Connected.UseTheme = theme;
+                    if (was is not null)
+                    {
+                        had.Connected.UseTheme = was.UseTheme;
+                        had.Connected.StreamerBotAddress = was.StreamerBotAddress;
+                        foreach (var (asked, recipe) in was.Runs) had.Connected.Runs[asked] = recipe;
+                        had.Connected.Allows = had.Connected.Allows.Union(was.Allows).ToList();
+                    }
                     if (values is not null) had.Connected.Values = values;
                 }
                 added.Add(Copy(had));

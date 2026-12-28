@@ -361,15 +361,40 @@ public sealed class WebSocketApi : IAsyncDisposable
                 "GetCommands" => GetCommands(id),
                 "GetGlobals" => GetGlobals(id),
                 "GetGlobal" => GetGlobal(id, req),
-                "SendMessage" => await SendMessageAsync(id, req, c).ConfigureAwait(false),
+                "SendMessage" => await SendMessageAsync(id, req, $"An app ({c.From})").ConfigureAwait(false),
                 "GetBroadcaster" => GetBroadcaster(id),
                 "GetCredits" => GetCredits(id),
                 "ClearCredits" => ClearCredits(id),
                 "TestCredits" => TestCredits(id),
                 "GetCodeTriggers" => GetCodeTriggers(id),
-                "ExecuteCodeTrigger" => await ExecuteCodeTriggerAsync(id, req, c).ConfigureAwait(false),
+                "ExecuteCodeTrigger" => await ExecuteCodeTriggerAsync(id, req, c.Id).ConfigureAwait(false),
                 "" => Error(id, "Say which request, like {\"request\":\"GetActions\",\"id\":\"1\"}."),
                 _ => Error(id, $"Cuetra does not have the {name} request. See docs/websocket.md for the ones it has."),
+            };
+        }
+        catch (ArgumentException ex) { return Error(id, ex.Message); }
+    }
+
+    /// <summary>
+    /// A request from an overlay added with Add your own, which has its own server and has already checked
+    /// that the page may ask this. Recipes are run there, because each page may only run the ones you picked.
+    /// </summary>
+    internal async Task<JsonObject> AnswerPageAsync(string name, JsonObject req, string overlay)
+    {
+        var id = req["id"]?.ToString();
+        try
+        {
+            return name switch
+            {
+                "GetActions" => GetActions(id),
+                "GetActiveViewers" => GetActiveViewers(id),
+                "GetBroadcaster" => GetBroadcaster(id),
+                "GetCredits" => GetCredits(id),
+                "GetGlobals" => GetGlobals(id),
+                "GetGlobal" => GetGlobal(id, req),
+                "SendMessage" => await SendMessageAsync(id, req, overlay).ConfigureAwait(false),
+                "ExecuteCodeTrigger" => await ExecuteCodeTriggerAsync(id, req, overlay).ConfigureAwait(false),
+                _ => Error(id, $"Cuetra does not have the {name} request."),
             };
         }
         catch (ArgumentException ex) { return Error(id, ex.Message); }
@@ -403,8 +428,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         var action = req["action"] as JsonObject ?? throw new ArgumentException("Say which recipe: \"action\": {\"id\": \"...\"} or {\"name\": \"...\"}.");
         var wantId = action["id"]?.ToString();
         var wantName = action["name"]?.ToString();
-        var recipe = _host.Runtime.Recipes.FirstOrDefault(r => wantId is { Length: > 0 } && string.Equals(r.Id, wantId, StringComparison.OrdinalIgnoreCase))
-            ?? _host.Runtime.Recipes.FirstOrDefault(r => wantName is { Length: > 0 } && string.Equals(r.Name, wantName, StringComparison.OrdinalIgnoreCase))
+        var recipe = _host.Runtime.FindAction(wantId, wantName)
             ?? throw new ArgumentException($"There is no recipe {(wantName ?? wantId ?? "")}. GetActions lists them.");
         if (!recipe.Enabled) throw new ArgumentException($"{recipe.Name} is turned off.");
         var vars = Args(req["args"]);
@@ -639,7 +663,7 @@ public sealed class WebSocketApi : IAsyncDisposable
         return Ok(id, ("variable", new JsonObject { ["name"] = g.Name, ["value"] = g.Value, ["lastWrite"] = g.UpdatedAt.ToString("o", CultureInfo.InvariantCulture) }));
     }
 
-    async Task<JsonObject> SendMessageAsync(string? id, JsonObject req, Client c)
+    async Task<JsonObject> SendMessageAsync(string? id, JsonObject req, string who)
     {
         var text = req["message"]?.ToString() ?? "";
         if (text.Trim().Length == 0) throw new ArgumentException("There is no message to send.");
@@ -653,7 +677,7 @@ public sealed class WebSocketApi : IAsyncDisposable
             var r = await _host.Chat.SendAsync(plat, channel, text, options: new Chat.SendOptions(AsBot: asBot)).ConfigureAwait(false);
             if (!r.Ok) throw new ArgumentException(r.Error ?? "The message was not sent.");
         }
-        _host.Activity.Info("websocket", $"An app ({c.From}) sent a chat message over WebSocket.");
+        _host.Activity.Info("websocket", $"{who} sent a chat message over WebSocket.");
         return Ok(id);
     }
 
@@ -711,13 +735,13 @@ public sealed class WebSocketApi : IAsyncDisposable
         return Ok(id, ("count", list.Count), ("triggers", list));
     }
 
-    async Task<JsonObject> ExecuteCodeTriggerAsync(string? id, JsonObject req, Client c)
+    async Task<JsonObject> ExecuteCodeTriggerAsync(string? id, JsonObject req, string client)
     {
         var name = req["triggerName"]?.ToString();
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Say which custom event: \"triggerName\": \"round-won\".");
         var data = Args(req["args"]);
         data[Recipes.Steps.CustomEventStep.NameKey] = name;
-        data["websocketClient"] = c.Id;
+        data["websocketClient"] = client;
         await _host.Bus.PublishAsync(new ShowEvent { Source = Recipes.Steps.CustomEventStep.Source, Type = Recipes.Steps.CustomEventStep.Type, Data = data }).ConfigureAwait(false);
         return Ok(id);
     }

@@ -82,6 +82,12 @@ public sealed class Recipe
     /// <summary>Highlight color as #RRGGBB. Display only.</summary>
     public string? Color { get; set; }
 
+    /// <summary>
+    /// Recipes brought in from Streamer.bot: that action's id there, so pages, scripts and Stream Decks
+    /// that run it by id still find it. Empty for recipes made in Cuetra.
+    /// </summary>
+    public string? StreamerBotId { get; set; }
+
     [JsonIgnore] public string? SourceFile { get; set; }
 }
 

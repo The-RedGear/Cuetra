@@ -49,13 +49,10 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
             return 0;
         }
         var server = Server ?? throw new StepException($"{who}: the WebSocket server is not available here.");
-        if (!server.IsRunning)
-        {
-            ctx.Activity.Warn("websocket", $"{ctx.Recipe.Name}: {who} sent nothing, because the WebSocket server is off. Turn it on in Connections > WebSocket server.", ctx.RunId);
-            ctx.Vars["websocketSent"] = 0;
-            return 0;
-        }
+        // Overlays added with Add your own hear it even when the server is off, or Streamer.bot has its port.
         var sent = await server.BroadcastAsync(message).ConfigureAwait(false);
+        if (sent == 0 && !server.IsRunning)
+            ctx.Activity.Warn("websocket", $"{ctx.Recipe.Name}: {who} sent nothing, because the WebSocket server is off and no overlay you added is open. Turn it on in Connections > WebSocket server.", ctx.RunId);
         ctx.Vars["websocketSent"] = sent;
         return sent;
     }

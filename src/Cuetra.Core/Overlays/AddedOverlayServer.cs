@@ -15,8 +15,9 @@ namespace Cuetra.Core.Overlays;
 /// <summary>
 /// Serves overlays added with Add your own and sends them live chat and events, each in the language the
 /// page was made for. These pages are other people's code, so every one has an address of its own
-/// (http://ID.localhost:18765/), can read only its own files, cannot reach Cuetra's other servers, and can
-/// only listen: it cannot run recipes, send chat or read variables. Starts with the first added overlay.
+/// (http://ID.localhost:18765/), can read only its own files and cannot reach Cuetra's other servers. It
+/// listens, and does nothing else until you let it: run the recipes you pick, send chat or read variables,
+/// each switched on per overlay. Starts with the first added overlay.
 /// </summary>
 public sealed class AddedOverlayServer : IAsyncDisposable
 {
@@ -34,6 +35,8 @@ public sealed class AddedOverlayServer : IAsyncDisposable
     readonly ConcurrentDictionary<string, Timer> _reloads = new();
     readonly ConcurrentDictionary<string, byte> _told = new();
     readonly Dictionary<string, string> _known = new();
+    readonly ConcurrentDictionary<string, string> _wants = new();
+    readonly ConcurrentDictionary<(string Id, string Request, string Key), OverlayAsk> _asks = new();
     readonly StreamElementsTotals _totals = new();
     readonly GiftBombs _bombs = new();
     readonly IDisposable _bus;
@@ -56,6 +59,12 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
     /// <summary>Messages between Cuetra and a page open in the Workspace preview: the overlay's id and the line. Any thread.</summary>
     public event Action<string, OverlayConsoleLine>? Line;
+
+    /// <summary>A page asked for something you have not allowed. The overlay's id. Any thread.</summary>
+    public event Action<string>? Asked;
+
+    /// <summary>What a page asked to do and may not, since Cuetra opened.</summary>
+    public IReadOnlyList<OverlayAsk> Asks(string id) => _asks.Where(a => a.Key.Id == id).Select(a => a.Value).OrderBy(a => a.Request).ThenBy(a => a.Name).ToList();
 
     /// <summary>On: the preview also gets what really happens. OBS always does.</summary>
     public bool PreviewLive { get; set; }
@@ -200,10 +209,14 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
     int BroadcastAsync(string? id, string text, Func<Peer, bool> to)
     {
-        bool Wanted(Peer p) => (id is null || p.Id == id) && p.Session?.Wants("General", "Custom") == true && to(p);
+        // As Streamer.bot does: an event for pages that subscribed to General.Custom, the text as written for the rest.
+        bool Mine(Peer p) => p.Session is not null && (id is null || p.Id == id) && to(p);
+        bool Subscribed(Peer p) => p.Session!.Wants("General", "Custom");
         int count;
-        lock (_gate) count = _peers.Count(Wanted);
-        if (count > 0) _ = SendAsync(Wanted, _host.WebSocket.CustomEvent(text), "General.Custom");
+        lock (_gate) count = _peers.Count(Mine);
+        if (count == 0) return 0;
+        _ = SendAsync(p => Mine(p) && Subscribed(p), _host.WebSocket.CustomEvent(text), "General.Custom");
+        _ = SendTextAsync(p => Mine(p) && !Subscribed(p), text, "Broadcast, as written", text);
         return count;
     }
 
@@ -240,12 +253,14 @@ public sealed class AddedOverlayServer : IAsyncDisposable
         }
     }
 
-    async Task<int> SendAsync(Func<Peer, bool> to, JsonObject message, string? shown = null)
+    Task<int> SendAsync(Func<Peer, bool> to, JsonObject message, string? shown = null) =>
+        SendTextAsync(to, message.ToJsonString(), shown, shown is null ? null : message.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+    async Task<int> SendTextAsync(Func<Peer, bool> to, string text, string? shown, string? detail)
     {
         List<Peer> peers;
         lock (_gate) peers = _peers.Where(to).ToList();
         if (peers.Count == 0) return 0;
-        var text = message.ToJsonString();
         var sent = 0;
         foreach (var p in peers)
         {
@@ -255,7 +270,7 @@ public sealed class AddedOverlayServer : IAsyncDisposable
                 cts.CancelAfter(TimeSpan.FromSeconds(5));
                 await p.SendAsync(text, cts.Token).ConfigureAwait(false);
                 sent++;
-                if (p.Preview && shown is not null) Say(p.Id, OverlayLineKind.Sent, shown, message.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                if (p.Preview && shown is not null) Say(p.Id, OverlayLineKind.Sent, shown, detail);
             }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
         }
@@ -480,11 +495,22 @@ public sealed class AddedOverlayServer : IAsyncDisposable
             await stream.WriteAsync("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), token).ConfigureAwait(false);
             return;
         }
+        var preview = req.Asked("preview") == "1";
+        var isStreamerBot = req.Path == "/~cuetra/sb";
+        if (isStreamerBot && req.Asked("to") is { } wants) _wants[e.Id] = wants;
+        using var real = isStreamerBot && c.StreamerBotAddress is { } address ? await StreamerBotAsync(e, address, preview, token).ConfigureAwait(false) : null;
+        if (isStreamerBot && c.StreamerBotAddress is not null && real is null)
+        {
+            // The page sees what it would without Cuetra when Streamer.bot is closed, and tries again its own way.
+            await stream.WriteAsync("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), token).ConfigureAwait(false);
+            return;
+        }
         var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + WebSocketGuid)));
         await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"), token).ConfigureAwait(false);
         using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(30) });
+        if (real is not null) { await RelayAsync(ws, real, token).ConfigureAwait(false); return; }
         var number = Interlocked.Increment(ref _next).ToString();
-        var peer = new Peer(ws, tcp, e.Id, c.Kind, req.Asked("preview") == "1", req.Path == "/~cuetra/sb" ? new StreamerBotSession(number, "Cuetra") : null);
+        var peer = new Peer(ws, tcp, e.Id, c.Kind, preview, isStreamerBot ? new StreamerBotSession(number, "Cuetra") : null);
         lock (_gate) _peers.Add(peer);
         try
         {
@@ -516,11 +542,11 @@ public sealed class AddedOverlayServer : IAsyncDisposable
             if (!r.EndOfMessage) continue;
             var text = Encoding.UTF8.GetString(message.ToArray());
             message.SetLength(0);
-            if (p.Session is not null && Answer(p, name, text) is { } reply) await p.SendAsync(reply.ToJsonString(), token).ConfigureAwait(false);
+            if (p.Session is not null && await AnswerAsync(p, name, text).ConfigureAwait(false) is { } reply) await p.SendAsync(reply.ToJsonString(), token).ConfigureAwait(false);
         }
     }
 
-    JsonObject? Answer(Peer p, string name, string text)
+    async Task<JsonObject> AnswerAsync(Peer p, string name, string text)
     {
         JsonObject? req;
         try { req = JsonNode.Parse(text) as JsonObject; } catch (JsonException) { req = null; }
@@ -528,21 +554,140 @@ public sealed class AddedOverlayServer : IAsyncDisposable
         var asked = req["request"]?.ToString() ?? "";
         if (p.Preview) Say(p.Id, OverlayLineKind.Received, asked.Length == 0 ? "A message with no request" : asked, text);
         if (p.Session!.Answer(asked, req) is { } answer) return answer;
-        if (asked == "GetBroadcaster")
+        if (_library.Find(p.Id)?.Connected is not { } c) return StreamerBotSession.Error(req["id"], "This overlay is not on Cuetra's list any more.");
+        if (asked == "DoAction") return Run(p, name, c, req);
+        // Chat and the viewers in it are what overlays hear anyway. The rest is asked for first.
+        if (asked is "GetBroadcaster" or "GetCredits" or "GetActiveViewers") return await _host.WebSocket.AnswerPageAsync(asked, req, name).ConfigureAwait(false);
+        if (!OverlayAsk.Can.TryGetValue(asked, out var what)) return Refuse(p, name, req, new(asked, "", asked, $"use {asked}, which Cuetra does not have", false));
+        if (!c.Allows.Contains(asked, StringComparer.OrdinalIgnoreCase)) return Refuse(p, name, req, new(asked, "", asked, what, true));
+        if (p.Preview && asked is "SendMessage" or "ExecuteCodeTrigger")
         {
-            var on = _host.Chat.Connections.Where(s => !string.IsNullOrEmpty(s.Channel)).ToList();
-            return StreamerBotSession.Ok(req["id"], ("platforms", new JsonObject(on.DistinctBy(s => s.Platform).Select(s => KeyValuePair.Create(s.Platform, (JsonNode?)new JsonObject { ["broadcastUser"] = s.Channel, ["broadcastUserName"] = s.Channel })))),
-                ("connected", new JsonArray(on.Select(s => (JsonNode)s.Platform).ToArray())), ("disconnected", new JsonArray()));
+            Say(p.Id, OverlayLineKind.Note, $"In OBS this would {what}. The preview does not.");
+            return StreamerBotSession.Ok(req["id"]);
         }
-        var why = asked switch
+        return await _host.WebSocket.AnswerPageAsync(asked, req, name).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs a recipe a page asked for as a Streamer.bot action, when you picked one for it. The preview only simulates.</summary>
+    JsonObject Run(Peer p, string name, OverlayConnection c, JsonObject req)
+    {
+        var action = req["action"] as JsonObject;
+        string? id = action?["id"]?.ToString(), called = action?["name"]?.ToString();
+        var key = new[] { id, called }.FirstOrDefault(k => k is { Length: > 0 } && c.Runs.ContainsKey(k));
+        if (key is null)
         {
-            "DoAction" or "ExecuteCodeTrigger" => "run recipes",
-            "SendMessage" => "send chat messages",
-            "GetGlobals" or "GetGlobal" => "read your variables",
-            _ => $"use {asked}",
-        };
-        if (_told.TryAdd($"{p.Id} {asked}", 0)) _host.Activity.Warn("overlays", $"{name} asked to {why}. Overlays you add can only listen, so Cuetra did not do it. The rest of the overlay still works.");
-        return StreamerBotSession.Error(req["id"], $"Overlays added to Cuetra can only listen. They cannot {why}.");
+            var known = _host.Runtime.FindAction(id, called);
+            var shown = known?.Name ?? (called is { Length: > 0 } ? called : id ?? "");
+            return Refuse(p, name, req, new("DoAction", id is { Length: > 0 } ? id : called ?? "", shown, $"run {(known is null ? "the action" : "the recipe")} {shown}", true) { Recipe = known?.Id });
+        }
+        if (_host.Runtime.Find(c.Runs[key]) is not { } recipe) return Refuse(p, name, req, new("DoAction", key, called is { Length: > 0 } ? called : key, $"run {called ?? key}, but its recipe is gone", true));
+        if (!recipe.Enabled) return StreamerBotSession.Error(req["id"], $"{recipe.Name} is turned off.");
+        var vars = WebSocketApi.Args(req["args"]);
+        vars["overlay"] = name;
+        if (p.Preview) Say(p.Id, OverlayLineKind.Note, $"Simulating {recipe.Name}. From OBS it runs for real.");
+        else _host.Activity.Info("overlays", $"{name} ran {recipe.Name}.");
+        _ = _host.Runtime.RunAsync(recipe.Id, vars, simulated: p.Preview);
+        return StreamerBotSession.Ok(req["id"]);
+    }
+
+    JsonObject Refuse(Peer p, string name, JsonObject req, OverlayAsk ask)
+    {
+        if (_asks.TryAdd((p.Id, ask.Request, ask.Key), ask))
+        {
+            _host.Activity.Warn("overlays", $"{name} asked to {ask.What}. {(ask.CanAllow ? "Cuetra did not do it, because you have not allowed it. Open its settings on Overlays > Workspace to choose." : "That part of it does nothing.")} The rest of the overlay still works.");
+            try { Asked?.Invoke(p.Id); } catch { }
+        }
+        if (p.Preview) Say(p.Id, OverlayLineKind.Warning, $"Not allowed: {ask.What}.");
+        return StreamerBotSession.Error(req["id"], $"Cuetra did not {ask.What}.");
+    }
+
+    // ------------------------------------------------------------------ the real Streamer.bot
+
+    /// <summary>Where a page looks for Streamer.bot, when it has said so. Otherwise Streamer.bot's own default.</summary>
+    public string StreamerBotAddressFor(string id) => _wants.GetValueOrDefault(id) ?? "ws://127.0.0.1:8080/";
+
+    /// <summary>
+    /// Where a page gets its events: from Cuetra (null), or from Streamer.bot at an address, so you can go
+    /// back and forth without touching the page or OBS. Throws with words for the streamer.
+    /// </summary>
+    public void UseStreamerBot(string id, string? address)
+    {
+        if (address is not null)
+        {
+            address = address.Trim();
+            if (!address.Contains("://")) address = "ws://" + address;
+            if (Uri.TryCreate(address, UriKind.Absolute, out var u) && Trouble(u) is { } why) throw new ArgumentException(why);
+            if (u is null) throw new ArgumentException("That is not an address. Streamer.bot's is usually ws://127.0.0.1:8080/.");
+            address = u.AbsoluteUri;
+        }
+        _library.Connect(id, c => c.StreamerBotAddress = address);
+    }
+
+    string? Trouble(Uri u)
+    {
+        if (u.Scheme is not ("ws" or "wss")) return "Streamer.bot's address starts with ws://, like ws://127.0.0.1:8080/.";
+        if (u.Port == 4455) return "Port 4455 is OBS, not Streamer.bot. Streamer.bot's is usually ws://127.0.0.1:8080/.";
+        if (_host.WebSocket.IsRunning && u.Port == _host.WebSocket.Port && IsThisPc(u.DnsSafeHost)) return $"Port {u.Port} is Cuetra's own WebSocket server right now, not Streamer.bot. Turn that off on Connections > WebSocket server, or give Streamer.bot another port.";
+        return null;
+    }
+
+    static bool IsThisPc(string host)
+    {
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) || host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!IPAddress.TryParse(host, out var ip)) return false;
+        return IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(ip));
+    }
+
+    async Task<ClientWebSocket?> StreamerBotAsync(OverlayEntry e, string address, bool preview, CancellationToken token)
+    {
+        var ws = new ClientWebSocket();
+        string why;
+        try
+        {
+            var to = new Uri(address);
+            if (Trouble(to) is { } trouble) why = trouble;
+            else
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(TimeSpan.FromSeconds(4));
+                await ws.ConnectAsync(to, limit.Token).ConfigureAwait(false);
+                if (preview) Say(e.Id, OverlayLineKind.Note, $"The page is connected to Streamer.bot at {address}.");
+                _told.TryRemove(e.Id + " streamerbot", out _);
+                return ws;
+            }
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or UriFormatException && !token.IsCancellationRequested) { why = $"Streamer.bot does not answer at {address}. Open it and check Servers/Clients > WebSocket Server, or set this overlay to get its events from Cuetra."; }
+        ws.Dispose();
+        if (preview) Say(e.Id, OverlayLineKind.Warning, why);
+        if (_told.TryAdd(e.Id + " streamerbot", 0)) _host.Activity.Warn("overlays", $"{e.Name} is set to use Streamer.bot. {why}");
+        return null;
+    }
+
+    static async Task RelayAsync(WebSocket page, WebSocket streamerBot, CancellationToken token)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(token);
+        async Task Pump(WebSocket from, WebSocket to)
+        {
+            var buffer = new byte[16384];
+            while (from.State == WebSocketState.Open && to.State == WebSocketState.Open)
+            {
+                var r = await from.ReceiveAsync(buffer, both.Token).ConfigureAwait(false);
+                if (r.MessageType == WebSocketMessageType.Close) return;
+                await to.SendAsync(buffer.AsMemory(0, r.Count), r.MessageType, r.EndOfMessage, both.Token).ConfigureAwait(false);
+            }
+        }
+        var ways = new[] { Pump(page, streamerBot), Pump(streamerBot, page) };
+        await Task.WhenAny(ways).ConfigureAwait(false);
+        foreach (var ws in new[] { page, streamerBot })
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or ObjectDisposedException) { }
+        both.Cancel();
+        try { await Task.WhenAll(ways).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or ObjectDisposedException) { }
     }
 
     public async ValueTask DisposeAsync()
@@ -586,4 +731,20 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
         public void Close() { try { Socket.Abort(); } catch { } tcp.Dispose(); }
     }
+}
+
+/// <summary>
+/// Something an added page asked to do beyond listening. Key is what the page sent, Name is for reading,
+/// and What finishes the sentence "it asked to". Recipe is the one that matches by id or name, if any.
+/// </summary>
+public sealed record OverlayAsk(string Request, string Key, string Name, string What, bool CanAllow)
+{
+    public string? Recipe { get; init; }
+
+    /// <summary>What a page can be allowed to do besides running recipes, by Streamer.bot's request name.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Can = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SendMessage"] = "send chat messages", ["GetGlobals"] = "read your global variables", ["GetGlobal"] = "read a global variable",
+        ["GetActions"] = "read the names of your recipes", ["ExecuteCodeTrigger"] = "fire custom events",
+    };
 }

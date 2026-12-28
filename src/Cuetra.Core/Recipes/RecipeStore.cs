@@ -309,6 +309,7 @@ public sealed partial class RecipeStore
         copy.Name = source.Name + " (copy)";
         copy.Enabled = false;
         copy.SourceFile = null;
+        copy.StreamerBotId = null;   // apps that use that id keep running the original
         Save(copy);
         _activity.Info("recipes", $"Duplicated {source.Name} as {copy.Name}. The copy starts turned off.");
         return copy;

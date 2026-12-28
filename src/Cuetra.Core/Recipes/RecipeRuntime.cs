@@ -331,6 +331,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return tcs.Task;
     }
 
+    /// <summary>The recipe an app or page means by an action's id or name: a Cuetra id, an id the action had in Streamer.bot, then the name.</summary>
+    public Recipe? FindAction(string? id, string? name) =>
+        (id is { Length: > 0 } ? Find(id) ?? Recipes.FirstOrDefault(r => string.Equals(r.StreamerBotId, id, StringComparison.OrdinalIgnoreCase)) : null)
+        ?? (name is { Length: > 0 } ? Recipes.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)) : null);
+
     public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)
     {
         var recipe = Find(recipeId);

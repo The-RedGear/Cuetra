@@ -139,6 +139,7 @@ public static class StreamerBotImport
                     Random = Bool(a, "randomAction"),
                     Concurrent = Bool(a, "concurrent"),
                     ExcludeFromHistory = Bool(a, "excludeFromHistory"),
+                    StreamerBotId = Str(a, "id") is { Length: > 0 } actionId ? actionId : null,
                 };
                 a.Remove("__cuetraId");
 

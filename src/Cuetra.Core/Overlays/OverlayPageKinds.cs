@@ -54,10 +54,10 @@ public static partial class OverlayPageKinds
             case OverlayPageKind.Cuetra: Say(OverlayFit.Works, "It uses Cuetra's own script, so it gets live events and your Send to overlay steps."); break;
             case OverlayPageKind.StreamerBot:
                 Say(OverlayFit.Works, "Works without changes. When it connects to Streamer.bot, Cuetra answers with your live chat and events.");
-                if (Has(code, "DoAction", "doAction", "SendMessage", "sendMessage", "ExecuteCodeTrigger"))
-                    Say(OverlayFit.Partly, "Part of it runs actions or sends chat messages. Added pages can only listen, so that part does nothing.");
-                if (Has(code, "GetGlobal", "getGlobal"))
-                    Say(OverlayFit.Partly, "It asks for global variables. Added pages do not get those. Send it what it needs with a WebSocket broadcast step.");
+                if (Has(code, "General.Custom", "'General'", "\"General\"", "General:"))
+                    Say(OverlayFit.Works, "It also listens for messages your Streamer.bot actions broadcast. Import those actions, or send the same message with a Send to WebSocket apps step.");
+                if (Has(code, ":7474", "/DoAction"))
+                    Say(OverlayFit.Partly, "It calls Streamer.bot's HTTP server, which Cuetra does not have. That part does nothing.");
                 break;
             case OverlayPageKind.StreamElements:
                 Say(OverlayFit.Works, "Works without changes. Its fields are settings here, and it gets your live chat and events.");
@@ -81,6 +81,27 @@ public static partial class OverlayPageKinds
                 break;
         }
         return notes;
+    }
+
+    [GeneratedRegex("""(?:\baction\s*:|\bdoAction\s*\()\s*\{([^}]{0,300})\}""", RegexOptions.IgnoreCase)] private static partial Regex ActionObjects();
+    [GeneratedRegex("""\bdoAction\s*\(\s*["'`]([^"'`$]{1,200})["'`]""")] private static partial Regex ActionIds();
+    [GeneratedRegex("""["']?\b(id|name)["']?\s*:\s*["'`]([^"'`$]{1,200})["'`]""")] private static partial Regex IdOrName();
+
+    /// <summary>
+    /// What a Streamer.bot page says in its code that it will ask for besides events: the actions it runs, by
+    /// id or name, and the other requests that need your permission. Names it builds while running are not here;
+    /// Cuetra tells you about those when the page asks.
+    /// </summary>
+    public static (IReadOnlyList<(string? Id, string? Name)> Actions, IReadOnlyList<string> Requests) Wants(string code)
+    {
+        var actions = ActionIds().Matches(code).Select(m => ((string?)m.Groups[1].Value, (string?)null)).ToList();
+        foreach (Match m in ActionObjects().Matches(code))
+        {
+            string? Of(string part) => IdOrName().Matches(m.Groups[1].Value).FirstOrDefault(x => x.Groups[1].Value == part)?.Groups[2].Value;
+            if (Of("id") is not null || Of("name") is not null) actions.Add((Of("id"), Of("name")));
+        }
+        var requests = OverlayAsk.Can.Keys.Where(r => Regex.IsMatch(code, $@"[""'`]{r}[""'`]|\b{char.ToLowerInvariant(r[0])}{r[1..]}\s*\(")).ToList();
+        return (actions.Distinct().ToList(), requests);
     }
 
     /// <summary>What a page with no listener needs, ready to paste.</summary>

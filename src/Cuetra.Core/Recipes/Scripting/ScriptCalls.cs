@@ -80,7 +80,7 @@ internal static class ScriptCalls
                 var byId = args["id"] is not null;
                 var key = byId ? Text("id") : Text("name");
                 var recipe = byId
-                    ? ctx.Runtime.Find(key)
+                    ? ctx.Runtime.FindAction(key, null)
                     : ctx.Runtime.Recipes.FirstOrDefault(r => string.Equals(r.Name, key, StringComparison.OrdinalIgnoreCase))
                       ?? ctx.Runtime.Find(key);
                 if (recipe is null)

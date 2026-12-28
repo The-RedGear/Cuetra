@@ -15,6 +15,10 @@ public sealed record FoundOverlay(string Name, string Page, OverlayPageKind Kind
     /// <summary>A piece of a page (as widget editors hold it) that Cuetra puts a page around.</summary>
     public bool IsFragment { get; init; }
     public string? WebAddress { get; init; }
+    /// <summary>Streamer.bot actions its code runs, by id or name.</summary>
+    public IReadOnlyList<(string? Id, string? Name)> Actions { get; init; } = Array.Empty<(string?, string?)>();
+    /// <summary>What else it asks for that needs your permission, by request name (OverlayAsk.Can says what each means).</summary>
+    public IReadOnlyList<string> Requests { get; init; } = Array.Empty<string>();
     public OverlayFit Fit => Notes.Any(n => n.Fit == OverlayFit.NeedsYou) ? OverlayFit.NeedsYou : Notes.Any(n => n.Fit == OverlayFit.Partly) ? OverlayFit.Partly : OverlayFit.Works;
 }
 
@@ -258,7 +262,8 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
             notes.Add(new(OverlayFit.Partly, "It connects with wss://, which goes to a server on the internet instead of Cuetra."));
         var name = stem.ToLowerInvariant() is "index" or "widget" or "html" or "main" or "overlay" ? Path.GetFileName(Path.GetDirectoryName(page)!) : stem;
         if (name.StartsWith("overlay-", StringComparison.Ordinal) && page.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) name = kind.Title();
-        return new(name, rel(page), kind, notes) { Css = css is null ? null : rel(css), Js = js is null ? null : rel(js), Fields = fields is null ? null : rel(fields), IsFragment = widget && fragment };
+        var wants = kind == OverlayPageKind.StreamerBot ? OverlayPageKinds.Wants(code) : (Array.Empty<(string?, string?)>(), Array.Empty<string>());
+        return new(name, rel(page), kind, notes) { Actions = wants.Actions, Requests = wants.Requests, Css = css is null ? null : rel(css), Js = js is null ? null : rel(js), Fields = fields is null ? null : rel(fields), IsFragment = widget && fragment };
     }
 
     /// <summary>html, css, js or fields for the files widget sellers pack as HTML.txt, CSS.txt, JS.txt and FIELDS.txt. Null for anything else.</summary>
@@ -280,7 +285,8 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
     /// Puts what was found on the list. Copy: the files go into UserData/Overlays, so backups have them.
     /// Otherwise Cuetra reads them where they are, and OBS follows every save.
     /// </summary>
-    public IReadOnlyList<OverlayEntry> Add(FoundOverlays found, bool copy, string? name = null)
+    /// <param name="allow">Lets Streamer.bot pages do what their code says: run the recipes findRecipe gives for their actions, and make their other requests.</param>
+    public IReadOnlyList<OverlayEntry> Add(FoundOverlays found, bool copy, string? name = null, bool allow = false, Func<string?, string?, string?>? findRecipe = null)
     {
         if (library.Broken) throw new ArgumentException($"Overlays/{OverlayLibrary.FileName} could not be read, so nothing can be added. Fix or delete that file first.");
         if (!found.CanLink) copy = true;
@@ -291,6 +297,12 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
         {
             var c = new OverlayConnection { Kind = f.Kind, Root = root ?? "", Copied = copy && root is not null, SingleFile = found.SingleFile && !copy, Css = f.Css, Js = f.Js, Fields = f.Fields, IsFragment = f.IsFragment };
             var e = new OverlayEntry { Name = found.Items.Count == 1 && !string.IsNullOrWhiteSpace(name) ? name.Trim() : f.Name, Group = group, Path = root is null ? f.Page : library.StoredPath(Path.Combine(library.RootOf(c), f.Page)), Connected = c };
+            if (allow)
+            {
+                c.Allows.AddRange(f.Requests);
+                foreach (var (id, action) in f.Actions)
+                    if (findRecipe?.Invoke(id, action) is { } recipe) c.Runs[id is { Length: > 0 } ? id : action!] = recipe;
+            }
             if (f.WebAddress is { } web)
             {
                 // An address can carry a key of its own. Those stay with the sign-ins, out of the list and its backups.
