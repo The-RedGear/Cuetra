@@ -51,6 +51,7 @@ public sealed class StepRegistry
         foreach (var h in SubathonSteps.All(subathon)) r.Register(h);
         foreach (var h in WatchTimeSteps.All(watch)) r.Register(h);
         foreach (var h in ViewerStatsSteps.All(history, watch, groups)) r.Register(h);
+        r.Register(new ProfileImageStep(twitch, youtube, kick));
         foreach (var h in PointsSteps.All(groups, watch)) r.Register(h);
         r.Register(new CustomEventStep(bus));
         r.Register(new WebSocketBroadcastStep());

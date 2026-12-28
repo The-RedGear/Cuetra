@@ -70,6 +70,21 @@ public sealed class YouTubeIntegration : IAsyncDisposable
         {
             switch (kind)
             {
+                case "viewer.profile-image":
+                {
+                    var who = (args.GetValueOrDefault("user") ?? "").Trim().TrimStart('@');
+                    var givenId = args.GetValueOrDefault("userId") ?? "";
+                    YouTubeChannel? channel = null;
+                    if (givenId.StartsWith("UC", StringComparison.Ordinal))
+                        channel = await Api.ChannelAsync(givenId, null, ct).ConfigureAwait(false);
+                    if (channel is null && who.StartsWith("UC", StringComparison.Ordinal) && who.Length == 24 && !who.Contains(' '))
+                        channel = await Api.ChannelAsync(who, null, ct).ConfigureAwait(false);
+                    if (channel is null && who.Length > 0 && Chat.FindViewer(who) is { } seen)
+                        channel = await Api.ChannelAsync(seen, null, ct).ConfigureAwait(false);
+                    if (channel is null && who.Length > 0)
+                        channel = await Api.ChannelAsync(null, who, ct).ConfigureAwait(false);
+                    return new Dictionary<string, string> { ["profileImage"] = channel?.ProfileImage ?? "" };
+                }
                 case "youtube.broadcaster":
                 {
                     var me = await Api.MyChannelAsync(ct).ConfigureAwait(false);

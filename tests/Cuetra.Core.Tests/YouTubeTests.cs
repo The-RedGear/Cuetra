@@ -54,7 +54,17 @@ public class YouTubeTests : IAsyncLifetime
             if (request.Headers.Authorization?.Parameter != ValidToken) return Json(401, new { error = new { code = 401, message = "Invalid Credentials", errors = new[] { new { reason = "authError" } } } });
             if (QuotaGone) return Json(403, new { error = new { code = 403, message = "quota", errors = new[] { new { reason = "quotaExceeded" } } } });
             var path = url.AbsolutePath;
-            if (path.EndsWith("/channels")) return Json(200, new { items = new[] { new { id = "UCme", snippet = new { title = "Gear Stream", description = "Robots and gears", customUrl = "@gearstream", thumbnails = new { high = new { url = "https://yt.test/me.jpg" } } } } } });
+            if (path.EndsWith("/channels"))
+            {
+                var id = Query(url, "id");
+                var handle = Query(url, "forHandle").TrimStart('@');
+                if (id == "UCabcdefghijklmnopqrstuv" || handle.Equals("ava", StringComparison.OrdinalIgnoreCase))
+                    return Json(200, new { items = new[] { new { id = "UCabcdefghijklmnopqrstuv", snippet = new { title = "Ava", description = "hi", customUrl = "@ava", thumbnails = new { high = new { url = "https://yt.test/ava.jpg" } } } } } });
+                if (id == "UCblankblankblankblankbl" || handle.Equals("blank", StringComparison.OrdinalIgnoreCase))
+                    return Json(200, new { items = new[] { new { id = "UCblankblankblankblankbl", snippet = new { title = "Blank", description = "", customUrl = "@blank", thumbnails = new { } } } } });
+                if (id.Length > 0 || handle.Length > 0) return Json(200, new { items = Array.Empty<object>() });
+                return Json(200, new { items = new[] { new { id = "UCme", snippet = new { title = "Gear Stream", description = "Robots and gears", customUrl = "@gearstream", thumbnails = new { high = new { url = "https://yt.test/me.jpg" } } } } } });
+            }
             if (path.EndsWith("/liveBroadcasts") && request.Method == HttpMethod.Put) { Updates.Enqueue(body); return Json(200, new { id = "b1" }); }
             if (path.EndsWith("/liveBroadcasts") && url.Query.Contains("id=b1"))
                 return Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", description = "Old words", scheduledStartTime = "2026-12-25T10:00:00Z", liveChatId = "chat-1" } } } });
@@ -101,6 +111,18 @@ public class YouTubeTests : IAsyncLifetime
 
         static HttpResponseMessage Json(int status, object body) =>
             new((HttpStatusCode)status) { Content = new StringContent(body is JsonNode n ? n.ToJsonString() : JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+        static string Query(Uri url, string key)
+        {
+            foreach (var part in url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = part.IndexOf('=');
+                var k = Uri.UnescapeDataString(i < 0 ? part : part[..i]);
+                if (k.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return i < 0 ? "" : Uri.UnescapeDataString(part[(i + 1)..].Replace('+', ' '));
+            }
+            return "";
+        }
     }
 
     static JsonObject Item(string id, string type, string channelId, string name, DateTimeOffset? at, JsonObject? details = null, string? detailsName = null, bool owner = false, bool mod = false, bool member = false)
@@ -199,6 +221,15 @@ public class YouTubeTests : IAsyncLifetime
         foreach (var (k, v) in args) step.Args[k] = v;
         _host.Runtime.Load([new Recipe { Id = "yt-step", Name = "YouTube step", Steps = [step] }]);
         var result = await _host.Runtime.RunAsync("yt-step");
+        return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    async Task<(bool Ok, string Log)> RunLogged(string kind, Dictionary<string, string> args, string message)
+    {
+        var step = new Step { Kind = kind };
+        foreach (var (k, v) in args) step.Args[k] = v;
+        _host.Runtime.Load([new Recipe { Id = "yt-pic", Name = "YouTube picture", Steps = [step, new Step { Kind = "log", Args = { ["message"] = message } }] }]);
+        var result = await _host.Runtime.RunAsync("yt-pic");
         return (result.Success, string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
     }
 
@@ -397,6 +428,31 @@ public class YouTubeTests : IAsyncLifetime
         if (YouTubeApp.ClientId.Length == 0) { Assert.Null(YouTubeApp.BuiltIn); return; }
         Assert.EndsWith(".apps.googleusercontent.com", YouTubeApp.ClientId);
         Assert.NotEmpty(YouTubeApp.ClientSecret);   // Google's Desktop app clients sign in with their secret
+    }
+
+    [Fact]
+    public async Task Get_profile_image_reads_YouTube_and_keeps_going_when_there_is_none()
+    {
+        var (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "ava", ["platform"] = "youtube" }, "PIC=%profileImage%");
+        Assert.False(ok);
+        Assert.Contains("YouTube", log, StringComparison.OrdinalIgnoreCase);
+
+        await SignInAsync();
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "ava", ["platform"] = "youtube" }, "PIC=%profileImage%");
+        Assert.True(ok, log);
+        Assert.Contains("PIC=https://yt.test/ava.jpg", log);
+
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "UCabcdefghijklmnopqrstuv", ["platform"] = "youtube" }, "PIC=%profileImage%");
+        Assert.True(ok, log);
+        Assert.Contains("PIC=https://yt.test/ava.jpg", log);
+
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "nobody", ["platform"] = "youtube" }, "MISS=[%profileImage%]");
+        Assert.True(ok, log);
+        Assert.Contains("MISS=[]", log);
+
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "blank", ["platform"] = "youtube" }, "BLANK=[%profileImage%]");
+        Assert.True(ok, log);
+        Assert.Contains("BLANK=[]", log);
     }
 
     [Fact]

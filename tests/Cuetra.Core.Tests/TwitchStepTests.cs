@@ -26,6 +26,7 @@ public class TwitchStepTests
             if (token != ValidToken) return Reply(HttpStatusCode.Unauthorized, """{"error":"Unauthorized","status":401,"message":"Invalid OAuth token"}""");
             string Data(string inner) => $$"""{"data":[{{inner}}]}""";
             if (path.StartsWith("users?login=ava")) return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png","broadcaster_type":"affiliate"}"""));
+            if (path.StartsWith("users?login=blank")) return Reply(HttpStatusCode.OK, Data("""{"id":"222","login":"blank","display_name":"Blank","profile_image_url":""}"""));
             if (path.StartsWith("users?login=")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
             if (path == "games?name=Just%20Chatting") return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
             if (path.StartsWith("games?")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
@@ -52,6 +53,7 @@ public class TwitchStepTests
             if (path == "subscriptions?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.OK, Data("""{"user_id":"111","tier":"2000"}"""));
             if (path == "moderation/moderators?broadcaster_id=999&user_id=111") return Reply(HttpStatusCode.Forbidden, """{"error":"Forbidden","status":403,"message":"Missing scope: moderation:read"}""");
             if (path == "users?id=111") return Reply(HttpStatusCode.OK, Data("""{"id":"111","login":"ava","display_name":"Ava","description":"hi","created_at":"2020-01-02T00:00:00Z","profile_image_url":"https://img/ava.png","broadcaster_type":"affiliate"}"""));
+            if (path.StartsWith("users?id=")) return Reply(HttpStatusCode.OK, """{"data":[]}""");
             if (path == "channels?broadcaster_id=111") return Reply(HttpStatusCode.OK, Data("""{"game_name":"Chess","game_id":"743","title":"Ava plays chess","tags":["Chess","English"]}"""));
             if (path == "chat/emotes/global") return Reply(HttpStatusCode.OK, Data("""{"id":"25","name":"Kappa"},{"id":"1","name":"meHype"}"""));
             if (path == "chat/emotes?broadcaster_id=999") return Reply(HttpStatusCode.OK, Data("""{"id":"emotesv2_abc","name":"meHype"}"""));
@@ -169,6 +171,35 @@ public class TwitchStepTests
         Assert.Contains("from 1 to 100", (await Run(host, new Step { Kind = "twitch.random-viewers", Args = { ["count"] = "0" } })).Error);
         account.Scopes = account.Scopes.Where(s => s != "channel:read:charity").ToList();
         Assert.Contains("Sign out and sign in again", (await Run(host, new Step { Kind = "twitch.charity" })).Error);
+    }
+
+    [Fact]
+    public async Task Get_profile_image_reads_Twitch_and_keeps_going_when_there_is_none()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        host.Twitch.Execute = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account)).RunAsync;
+
+        var found = await Run(host,
+            new Step { Kind = "viewer.profile-image", Args = { ["user"] = "ava", ["platform"] = "twitch" } },
+            new Step { Kind = "log", Args = { ["message"] = "PIC=%profileImage%" } });
+        Assert.True(found.Success, found.Error);
+        Assert.Contains("PIC=https://img/ava.png", Logged(host));
+
+        var missing = await Run(host,
+            new Step { Kind = "viewer.profile-image", Args = { ["user"] = "nobody", ["platform"] = "twitch" } },
+            new Step { Kind = "log", Args = { ["message"] = "MISS=%profileImage%" } });
+        Assert.True(missing.Success, missing.Error);
+        Assert.Contains("MISS=", Logged(host));
+        Assert.DoesNotContain("MISS=https://", Logged(host));
+
+        var blank = await Run(host,
+            new Step { Kind = "viewer.profile-image", Args = { ["user"] = "blank", ["platform"] = "twitch" } },
+            new Step { Kind = "log", Args = { ["message"] = "BLANK=[%profileImage%]" } });
+        Assert.True(blank.Success, blank.Error);
+        Assert.Contains("BLANK=[]", Logged(host));
     }
 
     [Fact]
