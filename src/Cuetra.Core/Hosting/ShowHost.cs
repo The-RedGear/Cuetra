@@ -140,6 +140,9 @@ public sealed class ShowHost : IAsyncDisposable
         Dock = new ChatDock(this);
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}. Backups: {Paths.Backups}");
         WebSocket = new WebSocketApi(this);
+        OverlayLibrary = new Overlays.OverlayLibrary(Paths.Overlays, Activity);
+        AddedOverlays = new Overlays.AddedOverlayServer(this, OverlayLibrary, writeLogFiles ? Overlays.AddedOverlayServer.DefaultPort : 0);
+        Overlay.AddedPagesOpen = () => AddedOverlays.AnyOpen;
         Http = new HttpApi(this);
         Udp = new UdpApi(this);
         StreamDeck = new StreamDeckApi(this);
@@ -321,6 +324,12 @@ public sealed class ShowHost : IAsyncDisposable
     public AlertOverlay Overlay { get; } = new();
     /// <summary>Which theme each built-in overlay wears, and the themes you saved.</summary>
     public Overlays.OverlayThemes OverlayThemes { get; }
+
+    /// <summary>Every page on Overlays > Workspace.</summary>
+    public Overlays.OverlayLibrary OverlayLibrary { get; }
+
+    /// <summary>Serves the pages added with Add your own and feeds them live chat and events.</summary>
+    public Overlays.AddedOverlayServer AddedOverlays { get; }
     public StepRegistry Steps { get; }
     readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
@@ -593,6 +602,7 @@ public sealed class ShowHost : IAsyncDisposable
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();
         await Speech.DisposeAsync().ConfigureAwait(false);
+        await AddedOverlays.DisposeAsync().ConfigureAwait(false);
         await WebSocket.DisposeAsync().ConfigureAwait(false);
         Http.Dispose();
         Udp.Dispose();

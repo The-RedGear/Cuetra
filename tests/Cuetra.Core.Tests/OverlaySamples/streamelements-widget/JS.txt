@@ -1,0 +1,35 @@
+let fieldData, hideAfter;
+window.addEventListener('onWidgetLoad', async function (obj) {
+  fieldData = obj.detail.fieldData;
+  hideAfter = fieldData.hideAfter;
+  const recent = obj.detail.session.data['follower-latest'].name;
+  if (recent) $('#latest').text(recent);
+  document.body.dataset.channel = obj.detail.channel.username;
+  document.body.dataset.token = obj.detail.channel.apiToken;
+  await SE_API.store.set('greeted', { yes: true });
+  document.body.dataset.stored = JSON.stringify(await SE_API.store.get('greeted'));
+});
+window.addEventListener('onSessionUpdate', function (obj) {
+  $('#latest').text(obj.detail.session['follower-latest'].name);
+  document.body.dataset.follows = obj.detail.session['follower-session'].count;
+});
+window.addEventListener('onEventReceived', function (obj) {
+  const listener = obj.detail.listener, event = obj.detail.event;
+  if (listener === 'widget-button') { $('#alert').text('button ' + event.field); return; }
+  if (listener === 'delete-message') { $(`.message[data-msgid=${event.msgId}]`).remove(); return; }
+  if (listener === 'delete-messages') { $(`.message[data-sender=${event.userId}]`).remove(); return; }
+  if (listener === 'message') {
+    if (fieldData.hideCommands === 'yes' && event.data.text.startsWith('!')) return;
+    $('.main-container').append(`<div class="message" data-sender="${event.data.userId}" data-msgid="${event.data.msgId}"><b style="color:${event.data.displayColor}"></b> ${event.renderedText}</div>`);
+    $('.message:last b').text(event.data.displayName + ':');
+    return;
+  }
+  if (listener === 'follower-latest') $('#alert').text(`${event.name} followed`);
+  else if (listener === 'subscriber-latest' && event.bulkGifted) $('#alert').text(`${event.sender} gifted ${event.amount} subs`);
+  else if (listener === 'subscriber-latest' && event.isCommunityGift) return;
+  else if (listener === 'subscriber-latest' && event.gifted) $('#alert').text(`${event.sender} gifted ${event.name}`);
+  else if (listener === 'subscriber-latest') $('#alert').text(`${event.name} subscribed for ${event.amount}`);
+  else if (listener === 'cheer-latest') $('#alert').text(`${event.name} cheered ${event.amount}`);
+  else if (listener === 'raid-latest') $('#alert').text(`${event.name} raided with ${event.amount}`);
+  else if (listener === 'tip-latest') $('#alert').text(`${event.name} tipped ${event.amount}`);
+});

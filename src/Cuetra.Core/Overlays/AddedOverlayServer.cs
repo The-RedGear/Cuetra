@@ -1,0 +1,589 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+
+namespace Cuetra.Core.Overlays;
+
+/// <summary>
+/// Serves overlays added with Add your own and sends them live chat and events, each in the language the
+/// page was made for. These pages are other people's code, so every one has an address of its own
+/// (http://ID.localhost:18765/), can read only its own files, cannot reach Cuetra's other servers, and can
+/// only listen: it cannot run recipes, send chat or read variables. Starts with the first added overlay.
+/// </summary>
+public sealed class AddedOverlayServer : IAsyncDisposable
+{
+    public const int DefaultPort = 18765;
+    const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+    readonly ShowHost _host;
+    readonly OverlayLibrary _library;
+    readonly int _wantedPort;
+    readonly CancellationTokenSource _stop = new();
+    readonly object _gate = new();
+    readonly List<TcpListener> _listeners = new();
+    readonly List<Peer> _peers = new();
+    readonly Dictionary<string, FileSystemWatcher> _watchers = new();
+    readonly ConcurrentDictionary<string, Timer> _reloads = new();
+    readonly ConcurrentDictionary<string, byte> _told = new();
+    readonly Dictionary<string, string> _known = new();
+    readonly StreamElementsTotals _totals = new();
+    readonly GiftBombs _bombs = new();
+    readonly IDisposable _bus;
+    readonly HttpClient _http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
+    int _next;
+    int _port;
+
+    public AddedOverlayServer(ShowHost host, OverlayLibrary library, int port = DefaultPort)
+    {
+        _host = host;
+        _library = library;
+        _wantedPort = port;
+        _bus = host.Bus.Subscribe("added-overlays", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
+        host.Chat.MessageReceived += OnChat;
+        host.Overlay.Sent += OnOverlaySent;
+        host.WebSocket.PagesHear = Broadcast;
+        library.Changed += OnLibrary;
+        OnLibrary();
+    }
+
+    /// <summary>Messages between Cuetra and a page open in the Workspace preview: the overlay's id and the line. Any thread.</summary>
+    public event Action<string, OverlayConsoleLine>? Line;
+
+    /// <summary>On: the preview also gets what really happens. OBS always does.</summary>
+    public bool PreviewLive { get; set; }
+
+    /// <summary>On: the preview reloads when a file is saved. OBS always does.</summary>
+    public bool PreviewReloads { get; set; } = true;
+
+    public int Port { get { Start(); return _port; } }
+
+    public string Origin(string id) => $"http://{id}.localhost:{Port}";
+
+    /// <summary>The address for OBS and the preview.</summary>
+    public string Address(OverlayEntry e)
+    {
+        var c = e.Connected ?? throw new ArgumentException($"{e.Name} is not connected.");
+        var page = c.WebAddress is not null ? "" : Path.GetRelativePath(_library.RootOf(c), _library.FullPathOf(e)).Replace('\\', '/');
+        return Origin(e.Id) + "/" + string.Join('/', page.Split('/').Select(Uri.EscapeDataString));
+    }
+
+    /// <summary>How many copies of a page are open: in OBS or a browser, and in the preview.</summary>
+    public (int Obs, int Preview) Open(string id)
+    {
+        lock (_gate) return (_peers.Count(p => p.Id == id && !p.Preview && p.Session is null), _peers.Count(p => p.Id == id && p.Preview && p.Session is null));
+    }
+
+    /// <summary>True while any added overlay is open in OBS or a browser.</summary>
+    public bool AnyOpen { get { lock (_gate) return _peers.Any(p => !p.Preview); } }
+
+    // ------------------------------------------------------------------ starting
+
+    void Start()
+    {
+        lock (_gate)
+        {
+            if (_listeners.Count > 0 || _stop.IsCancellationRequested) return;
+            var main = new TcpListener(IPAddress.Loopback, _wantedPort);
+            try { main.Start(); }
+            catch (SocketException) when (_wantedPort != 0)
+            {
+                main = new TcpListener(IPAddress.Loopback, 0);
+                main.Start();
+                _host.Activity.Warn("overlays", $"Another program is using port {_wantedPort}, so overlays you added have a different address until Cuetra restarts. Close that program and restart Cuetra, or OBS will not find them.");
+            }
+            _port = ((IPEndPoint)main.LocalEndpoint).Port;
+            _listeners.Add(main);
+            // Windows takes two seconds to refuse a closed port, and browsers may try the IPv6 name first.
+            try { var six = new TcpListener(IPAddress.IPv6Loopback, _port); six.Start(); _listeners.Add(six); } catch (SocketException) { }
+            foreach (var l in _listeners) _ = AcceptAsync(l, _stop.Token);
+        }
+    }
+
+    void OnLibrary()
+    {
+        var connected = _library.All.Where(e => e.Connected is not null).ToList();
+        if (connected.Count > 0) Start();
+        var changed = new List<string>();
+        lock (_gate)
+        {
+            foreach (var e in connected)
+            {
+                var now = JsonSerializer.Serialize(e.Connected) + e.Path;
+                if (_known.TryGetValue(e.Id, out var was) && was != now) changed.Add(e.Id);
+                _known[e.Id] = now;
+            }
+            var roots = connected.Where(e => e.Connected!.WebAddress is null).ToDictionary(e => e.Id, e => _library.RootOf(e.Connected!));
+            foreach (var id in _watchers.Keys.Where(k => !roots.TryGetValue(k, out var r) || !_watchers[k].Path.Equals(r, StringComparison.OrdinalIgnoreCase)).ToList()) { _watchers[id].Dispose(); _watchers.Remove(id); }
+            foreach (var (id, root) in roots) if (!_watchers.ContainsKey(id)) Watch(id, root);
+        }
+        foreach (var id in changed) _ = SendAsync(p => p.Id == id && p.Session is null, new JsonObject { ["t"] = "reload" });
+    }
+
+    void Watch(string id, string root)
+    {
+        if (!Directory.Exists(root)) return;
+        try
+        {
+            var w = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            void Changed(object _, FileSystemEventArgs e)
+            {
+                if (!OverlayFiles.IsWeb(e.FullPath) || _library.Find(id) is not { Connected: { } c } entry) return;
+                if (c.SingleFile && !Uses(entry, c).Contains(e.FullPath, StringComparer.OrdinalIgnoreCase)) return;
+                // Editors save in bursts: reload once, after a quiet moment.
+                _reloads.AddOrUpdate(id, _ => Soon(id, e.Name), (_, t) => { t.Dispose(); return Soon(id, e.Name); });
+            }
+            w.Changed += Changed; w.Created += Changed; w.Renamed += Changed;
+            w.EnableRaisingEvents = true;
+            _watchers[id] = w;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            _host.Activity.Warn("overlays", $"Cuetra cannot watch {root} for changes ({ex.Message}). Refresh the source in OBS after you save.");
+        }
+    }
+
+    Timer Soon(string id, string? file) => new(_ =>
+    {
+        if (PreviewReloads) Say(id, OverlayLineKind.Note, $"{file} changed, so the page reloaded.");
+        _ = SendAsync(p => p.Id == id && p.Session is null && (!p.Preview || PreviewReloads), new JsonObject { ["t"] = "reload" });
+    }, null, 300, Timeout.Infinite);
+
+    List<string> Uses(OverlayEntry e, OverlayConnection c)
+    {
+        try { return OverlayFiles.Used(_library.FullPathOf(e), _library.RootOf(c), new[] { c.Css, c.Js, c.Fields }); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }
+    }
+
+    // ------------------------------------------------------------------ live events
+
+    void OnEvent(ShowEvent ev)
+    {
+        if (ev.Simulated || OverlayMoment.From(ev) is not { } m) return;
+        m = _bombs.Mark(m);
+        _ = DeliverAsync(m, p => !p.Preview || PreviewLive, count: true, "(live)");
+    }
+
+    void OnChat(ChatMessage m)
+    {
+        if (m.Simulated) return;
+        lock (_gate) if (_peers.Count == 0) return;
+        _ = DeliverAsync(OverlayMoment.From(m, _host.Look), p => !p.Preview || PreviewLive, count: false, "(live)");
+    }
+
+    void OnOverlaySent(string name, object? data) => _ = SendOverlayAsync(null, name, data, p => !p.Preview || PreviewLive);
+
+    /// <summary>A test Send to overlay event, to the preview of one page.</summary>
+    public Task<int> TestOverlayAsync(string id, string name, object? data) => SendOverlayAsync(id, name, data, p => p.Preview);
+
+    async Task<int> SendOverlayAsync(string? id, string name, object? data, Func<Peer, bool> to)
+    {
+        lock (_gate) if (_peers.Count == 0) return 0;
+        var node = data as JsonNode ?? (data is null ? null : JsonSerializer.SerializeToNode(data));
+        var sent = await SendAsync(p => (id is null || p.Id == id) && p.Session is null && !p.Kind.IsWidget() && to(p),
+            new JsonObject { ["t"] = "overlay", ["event"] = name, ["data"] = node?.DeepClone(), ["at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, name).ConfigureAwait(false);
+        return sent + await SendAsync(p => (id is null || p.Id == id) && p.Session?.Wants("Overlay", name) == true && to(p), StreamerBotSession.Event("Overlay", name, node), "Overlay." + name).ConfigureAwait(false);
+    }
+
+    /// <summary>A WebSocket broadcast from a recipe, as the General.Custom event Streamer.bot pages listen for. Returns how many pages got it.</summary>
+    int Broadcast(string text) => BroadcastAsync(null, text, p => !p.Preview || PreviewLive);
+
+    /// <summary>A test broadcast to the preview of one page.</summary>
+    public int TestBroadcast(string id, string text) => BroadcastAsync(id, text, p => p.Preview);
+
+    int BroadcastAsync(string? id, string text, Func<Peer, bool> to)
+    {
+        bool Wanted(Peer p) => (id is null || p.Id == id) && p.Session?.Wants("General", "Custom") == true && to(p);
+        int count;
+        lock (_gate) count = _peers.Count(Wanted);
+        if (count > 0) _ = SendAsync(Wanted, _host.WebSocket.CustomEvent(text), "General.Custom");
+        return count;
+    }
+
+    /// <summary>
+    /// A test button: only to this overlay, in the preview, and in OBS too when asked. It changes no totals.
+    /// Returns how many open copies of the page got it.
+    /// </summary>
+    public Task<int> TestAsync(string id, OverlayMoment m, bool obsToo = false) => DeliverAsync(m with { Test = true }, p => p.Id == id && (p.Preview || obsToo), count: false, "(test)");
+
+    /// <summary>A button in a widget's settings was pressed.</summary>
+    public Task PressAsync(string id, string field, string value) => SendAsync(p => p.Id == id && p.Session is null, new JsonObject { ["t"] = "button", ["field"] = field, ["value"] = value }, "widget-button " + field);
+
+    async Task<int> DeliverAsync(OverlayMoment m, Func<Peer, bool> to, bool count, string why)
+    {
+        try
+        {
+            var sent = 0;
+            var se = StreamElementsEvents.From(m);
+            JsonObject? session = null;
+            if (se is not null && m.Kind != OverlayMomentKind.Chat) session = count ? _totals.Count(se) ? _totals.Snapshot() : null : _totals.With(se);
+            if (se is not null) sent += await SendAsync(p => p.Kind == OverlayPageKind.StreamElements && p.Session is null && to(p), new JsonObject { ["t"] = "se", ["data"] = se, ["session"] = session }, $"{se["listener"]} {why}").ConfigureAwait(false);
+            if (StreamlabsEvents.From(m) is { } sl)
+                sent += await SendAsync(p => p.Kind is OverlayPageKind.StreamlabsWidget or OverlayPageKind.StreamlabsChat or OverlayPageKind.StreamlabsAlerts && p.Session is null && to(p), new JsonObject { ["t"] = "sl", ["data"] = sl }, $"{sl["type"]} {why}").ConfigureAwait(false);
+            var (name, data) = CuetraPageEvents.From(m);
+            sent += await SendAsync(p => p.Kind is OverlayPageKind.Cuetra or OverlayPageKind.Plain && p.Session is null && to(p), new JsonObject { ["t"] = "live", ["name"] = name, ["data"] = data }, $"{name} {why}").ConfigureAwait(false);
+            if (StreamerBotEvents.From(m) is var (source, type, sb))
+                sent += await SendAsync(p => p.Session?.Wants(source, type) == true && to(p), StreamerBotSession.Event(source, type, sb), $"{source}.{type} {why}").ConfigureAwait(false);
+            return sent;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
+        {
+            _host.Activity.Error("overlays", $"A {m.Kind.ToString().ToLowerInvariant()} did not reach your added overlays: {ex.Message}");
+            return 0;
+        }
+    }
+
+    async Task<int> SendAsync(Func<Peer, bool> to, JsonObject message, string? shown = null)
+    {
+        List<Peer> peers;
+        lock (_gate) peers = _peers.Where(to).ToList();
+        if (peers.Count == 0) return 0;
+        var text = message.ToJsonString();
+        var sent = 0;
+        foreach (var p in peers)
+        {
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                cts.CancelAfter(TimeSpan.FromSeconds(5));
+                await p.SendAsync(text, cts.Token).ConfigureAwait(false);
+                sent++;
+                if (p.Preview && shown is not null) Say(p.Id, OverlayLineKind.Sent, shown, message.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
+        }
+        return sent;
+    }
+
+    void Say(string id, OverlayLineKind kind, string text, string? detail = null)
+    {
+        try { Line?.Invoke(id, new OverlayConsoleLine(DateTimeOffset.Now, kind, text, null, detail)); } catch { }
+    }
+
+    // ------------------------------------------------------------------ connections
+
+    async Task AcceptAsync(TcpListener listener, CancellationToken token)
+    {
+        try { while (!token.IsCancellationRequested) _ = ServeAsync(await listener.AcceptTcpClientAsync(token).ConfigureAwait(false), token); }
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    sealed record Request(string Method, string Path, string Query, IReadOnlyDictionary<string, string> Headers)
+    {
+        public string Header(string name) => Headers.GetValueOrDefault(name, "");
+        public string? Asked(string name) => Query.Split('&').Select(p => p.Split('=', 2)).Where(p => p.Length == 2 && p[0] == name).Select(p => Uri.UnescapeDataString(p[1])).FirstOrDefault();
+    }
+
+    async Task ServeAsync(TcpClient tcp, CancellationToken token)
+    {
+        try
+        {
+            using var _ = tcp;
+            using var stream = tcp.GetStream();
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(10));
+            if (await ReadAsync(stream, limit.Token).ConfigureAwait(false) is not { } req) return;
+            var entry = EntryFor(req.Header("host"));
+            if (entry?.Connected is not { } c) { await WriteAsync(stream, "404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Cuetra has no added overlay at this address. Copy the address again from Overlays > Workspace."), "", req, limit.Token).ConfigureAwait(false); return; }
+            if (req.Header("upgrade").Contains("websocket", StringComparison.OrdinalIgnoreCase)) { await ListenAsync(tcp, stream, req, entry, c, token).ConfigureAwait(false); return; }
+            if (req.Method is not ("GET" or "HEAD")) { await WriteAsync(stream, "405 Method Not Allowed", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Added overlays can only read."), "", req, limit.Token).ConfigureAwait(false); return; }
+            var (status, type, body) = await AnswerAsync(req, entry, c, limit.Token).ConfigureAwait(false);
+            limit.CancelAfter(TimeSpan.FromMinutes(5));   // a big video takes as long as it takes
+            await WriteAsync(stream, status, type, body, $"Content-Security-Policy: {Policy(entry.Id)}\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n", req, limit.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException or WebSocketException) { }
+        catch (Exception e) { _host.Activity.Error("overlays", $"An added overlay could not be shown: {e.Message}"); }
+    }
+
+    OverlayEntry? EntryFor(string host)
+    {
+        var tail = $".localhost:{_port}";
+        return host.EndsWith(tail, StringComparison.OrdinalIgnoreCase) ? _library.All.FirstOrDefault(e => e.Connected is not null && e.Id.Equals(host[..^tail.Length], StringComparison.OrdinalIgnoreCase)) : null;
+    }
+
+    /// <summary>
+    /// What the browser lets the page do. It may load and call https addresses, as widgets do, but nothing on
+    /// this PC except its own files: not Cuetra's other servers, not Streamer.bot, not OBS.
+    /// </summary>
+    string Policy(string id) =>
+        $"default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' ws://{id}.localhost:{_port} https: wss: data: blob:; frame-src https:; object-src 'none'; form-action 'none'";
+
+    static async Task<Request?> ReadAsync(NetworkStream stream, CancellationToken ct)
+    {
+        var buffer = new byte[16384];
+        var n = 0;
+        string text;
+        do
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(n), ct).ConfigureAwait(false);
+            if (read == 0) return null;
+            text = Encoding.ASCII.GetString(buffer, 0, n += read);
+        } while (!text.Contains("\r\n\r\n") && n < buffer.Length);
+        var lines = text.Split("\r\n");
+        var parts = lines[0].Split(' ');
+        if (parts.Length != 3) return null;
+        var headers = lines.Skip(1).Select(l => l.Split(':', 2)).Where(p => p.Length == 2).GroupBy(p => p[0].Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First()[1].Trim(), StringComparer.OrdinalIgnoreCase);
+        var q = parts[1].IndexOf('?');
+        return new(parts[0], Uri.UnescapeDataString(q < 0 ? parts[1] : parts[1][..q]), q < 0 ? "" : parts[1][(q + 1)..], headers);
+    }
+
+    /// <summary>Video and sound are asked for in pieces, so ranges are answered.</summary>
+    static async Task WriteAsync(NetworkStream stream, string status, string type, byte[] body, string extra, Request req, CancellationToken ct)
+    {
+        int from = 0, length = body.Length;
+        var range = System.Text.RegularExpressions.Regex.Match(req.Header("range"), @"^bytes=(\d+)-(\d*)$");
+        if (status.StartsWith("200") && range.Success && long.TryParse(range.Groups[1].Value, out var start) && start < body.Length)
+        {
+            var end = long.TryParse(range.Groups[2].Value, out var e) ? Math.Min(e, body.Length - 1) : body.Length - 1;
+            if (end >= start) { from = (int)start; length = (int)(end - start + 1); status = "206 Partial Content"; extra += $"Content-Range: bytes {start}-{end}/{body.Length}\r\n"; }
+        }
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nCache-Control: no-store\r\nAccept-Ranges: bytes\r\n{extra}Connection: close\r\nContent-Length: {length}\r\n\r\n"), ct).ConfigureAwait(false);
+        if (req.Method != "HEAD") await stream.WriteAsync(body.AsMemory(from, length), ct).ConfigureAwait(false);
+    }
+
+    // ------------------------------------------------------------------ files
+
+    static readonly string[] FromCuetra = { "/timers", "/goals", "/credits.json", "/leaderboard.json", "/voice.json", "/chat.json", "/theme.js", "/theme.json" };
+
+    static (string, string, byte[]) Text(string status, string type, string body) => (status, type + "; charset=utf-8", Encoding.UTF8.GetBytes(body));
+
+    async Task<(string Status, string Type, byte[] Body)> AnswerAsync(Request req, OverlayEntry e, OverlayConnection c, CancellationToken ct)
+    {
+        var path = req.Path;
+        if (path.StartsWith("/~cuetra/", StringComparison.Ordinal))
+            return AddedOverlayPages.BuiltIn(path[9..]) is var (type, body) ? ("200 OK", type, body) : Text("404 Not Found", "text/plain", "Not found");
+        if (path == "/favicon.ico") return ("204 No Content", "image/x-icon", Array.Empty<byte>());
+        if (path == "/cuetra.js") return Text("200 OK", "text/javascript", "// Cuetra already added its script to this page.");
+        if (path.StartsWith("/~picked/", StringComparison.Ordinal))
+            return Inside(Path.Combine(_library.Folder, OverlayFiles.PickedFolder, e.Id), path[9..]) is { } picked ? await FileAsync(picked, ct).ConfigureAwait(false) : Text("404 Not Found", "text/plain", "Not found");
+        if (c.WebAddress is not null) return path == "/" ? await WebPageAsync(e, c, ct).ConfigureAwait(false) : FromHost(path, req.Query);
+
+        var root = _library.RootOf(c);
+        var page = _library.FullPathOf(e);
+        var full = Inside(root, path.TrimStart('/') is { Length: > 0 } p && !p.EndsWith('/') ? p : path.TrimStart('/') + "index.html");
+        if (path == "/" && full is null) full = page;
+        if (full is null) return FromHost(path, req.Query);
+        var isPage = Path.GetExtension(full).ToLowerInvariant() is ".html" or ".htm" or ".txt" && full.Equals(page, StringComparison.OrdinalIgnoreCase);
+        if (c.SingleFile && !isPage && (OverlayFiles.IsData(full) || Path.GetExtension(full).ToLowerInvariant() is ".html" or ".htm") && !Uses(e, c).Contains(full, StringComparer.OrdinalIgnoreCase))
+            return Text("404 Not Found", "text/plain", "Only this page was added, so Cuetra serves only the files it names. Add its folder to include the rest.");
+        if (isPage) return Text("200 OK", "text/html", Page(e, c, await File.ReadAllTextAsync(full, ct).ConfigureAwait(false), null));
+        if (c.Kind.IsWidget() && Path.GetExtension(full).Equals(".css", StringComparison.OrdinalIgnoreCase))
+            return Text("200 OK", "text/css", AddedOverlayPages.Https(OverlayFields.Fill(await File.ReadAllTextAsync(full, ct).ConfigureAwait(false), Settings(e, c).Text)));
+        return await FileAsync(full, ct).ConfigureAwait(false);
+    }
+
+    static async Task<(string, string, byte[])> FileAsync(string full, CancellationToken ct) => ("200 OK", OverlayFiles.TypeOf(full), await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false));
+
+    /// <summary>Timers, goals and the rest of what overlays may read, answered on the page's own address.</summary>
+    (string, string, byte[]) FromHost(string path, string query) =>
+        FromCuetra.Contains(path) || path.StartsWith("/fonts/", StringComparison.Ordinal)
+            ? _host.Overlay.Route($"GET {path}{(query.Length > 0 ? "?" + query : "")} HTTP/1.1") : Text("404 Not Found", "text/plain", "There is no such file in this overlay's folder.");
+
+    /// <summary>A web file in the folder, or null. Never outside it, not through a link either.</summary>
+    static string? Inside(string root, string relative)
+    {
+        if (relative.Contains('\0') || relative.Contains(':')) return null;
+        var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!OverlayFiles.IsInside(root, full) || !OverlayFiles.IsWeb(full) || !File.Exists(full)) return null;
+        if (Path.GetRelativePath(root, full).Split(Path.DirectorySeparatorChar).Any(p => p.StartsWith('.'))) return null;
+        for (var at = new FileInfo(full) as FileSystemInfo; at is not null && OverlayFiles.IsInside(root, at.FullName); at = Directory.GetParent(at.FullName))
+            if (at.LinkTarget is not null) return null;
+        return full;
+    }
+
+    async Task<(string, string, byte[])> WebPageAsync(OverlayEntry e, OverlayConnection c, CancellationToken ct)
+    {
+        var address = c.WebIsSecret ? _host.Secrets.Load(OverlayWeb.SecretName(e.Id)) : c.WebAddress;
+        if (address is null) return Text("404 Not Found", "text/plain", $"Cuetra no longer has the address of {e.Name}. Add it again on Overlays > Workspace.");
+        try
+        {
+            var (html, from) = await OverlayAdder.FetchAsync(_http, new Uri(address), ct).ConfigureAwait(false);
+            return Text("200 OK", "text/html", Page(e, c, html, from.AbsoluteUri));
+        }
+        catch (ArgumentException ex)
+        {
+            if (_told.TryAdd(e.Id + " web", 0)) _host.Activity.Error("overlays", $"{e.Name} could not be loaded: {ex.Message}");
+            // Blank on stream instead of an error, and it tries again.
+            return Text("200 OK", "text/html", "<!doctype html><script>setTimeout(function(){location.reload()},15000)</script>");
+        }
+    }
+
+    /// <summary>An overlay's settings and what they are set to, as the page gets them.</summary>
+    internal (IReadOnlyList<OverlayField> Fields, JsonObject Json, IReadOnlyDictionary<string, string> Text) Settings(OverlayEntry e, OverlayConnection c)
+    {
+        var fields = FieldsOf(c, out _);
+        var json = new JsonObject();
+        var text = new Dictionary<string, string>();
+        foreach (var f in fields)
+        {
+            var v = f.IsSecret ? JsonValue.Create(_host.Secrets.Load(SecretName(e.Id, f.Key)) ?? OverlayFields.AsText(f, f.Default)) : OverlayFields.ValueOf(f, c.Values);
+            json[f.Key] = v;
+            text[f.Key] = OverlayFields.AsText(f, v);
+        }
+        return (fields, json, text);
+    }
+
+    public static string SecretName(string id, string field) => $"overlay-{id}-{OverlayFiles.SafeName(field)}";
+
+    /// <summary>The settings a widget has: its own fields, then the ones Cuetra gives Streamlabs boxes.</summary>
+    public IReadOnlyList<OverlayField> FieldsOf(OverlayConnection c, out string? problem)
+    {
+        problem = null;
+        var list = new List<OverlayField>();
+        if (OverlayFields.BuiltIn(c.Kind) is { } own) list.AddRange(OverlayFields.Read(own));
+        if (c.Fields is { } file)
+            try { list.AddRange(OverlayFields.Read(File.ReadAllText(Path.Combine(_library.RootOf(c), file))).Where(f => list.All(x => x.Key != f.Key))); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { problem = ex.Message; }
+        return list;
+    }
+
+    string Page(OverlayEntry e, OverlayConnection c, string html, string? site)
+    {
+        var (fields, json, text) = Settings(e, c);
+        string? Part(string? file) => file is null ? null : Inside(_library.RootOf(c), file) is { } full ? File.ReadAllText(full) : null;
+        var config = new JsonObject
+        {
+            ["kind"] = c.Kind.ToString(), ["rev"] = Rev(e, c), ["fields"] = json, ["names"] = new JsonArray(CuetraPageEvents.Names.Select(n => (JsonNode)n).ToArray()),
+        };
+        if (c.Kind == OverlayPageKind.StreamElements) { config["session"] = _totals.Snapshot(); config["channel"] = Channel(); }
+        var css = AddedOverlayPages.FontLinks(fields.Where(f => f.Type == "googleFont").Select(f => text[f.Key])) + (c.Kind == OverlayPageKind.StreamlabsAlerts ? AddedOverlayPages.AlertCss(text) : "") + Part(c.Css);
+        var theme = c.UseTheme ? AddedOverlayPages.ThemeCss(_host.OverlayThemes.For("added")) : "";
+        return AddedOverlayPages.Build(c, new(html, css.Length == 0 ? null : css, Part(c.Js), text, config, theme, site));
+    }
+
+    string Channel() => _host.Chat.Connections.Where(s => !string.IsNullOrEmpty(s.Channel)).OrderBy(s => s.Platform == "twitch" ? 0 : 1).Select(s => s.Channel!.TrimStart('#')).FirstOrDefault() ?? "";
+
+    /// <summary>Changes when a file or a setting does, so a page that was open while Cuetra was closed knows to reload.</summary>
+    string Rev(OverlayEntry e, OverlayConnection c)
+    {
+        var mark = new StringBuilder(JsonSerializer.Serialize(c)).Append(c.UseTheme ? _host.OverlayThemes.CssFor("added").Rev : "");
+        if (c.WebAddress is null) foreach (var f in Uses(e, c)) mark.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(mark.ToString())))[..12];
+    }
+
+    // ------------------------------------------------------------------ listening pages
+
+    async Task ListenAsync(TcpClient tcp, NetworkStream stream, Request req, OverlayEntry e, OverlayConnection c, CancellationToken token)
+    {
+        var key = req.Header("sec-websocket-key");
+        // Only the overlay's own page: another site in a browser may not listen to chat from here.
+        if (key.Length == 0 || req.Path is not ("/~cuetra/live" or "/~cuetra/sb") || !req.Header("origin").Equals($"http://{e.Id}.localhost:{_port}", StringComparison.OrdinalIgnoreCase))
+        {
+            await stream.WriteAsync("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), token).ConfigureAwait(false);
+            return;
+        }
+        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + WebSocketGuid)));
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"), token).ConfigureAwait(false);
+        using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(30) });
+        var number = Interlocked.Increment(ref _next).ToString();
+        var peer = new Peer(ws, tcp, e.Id, c.Kind, req.Asked("preview") == "1", req.Path == "/~cuetra/sb" ? new StreamerBotSession(number, "Cuetra") : null);
+        lock (_gate) _peers.Add(peer);
+        try
+        {
+            if (peer.Session is { } s)
+            {
+                if (peer.Preview) Say(e.Id, OverlayLineKind.Note, $"The page connected to Streamer.bot at {req.Asked("to")}. Cuetra answers it.");
+                await peer.SendAsync(s.Hello().ToJsonString(), token).ConfigureAwait(false);
+            }
+            else
+            {
+                if (peer.Preview) Say(e.Id, OverlayLineKind.Note, "The page is listening.");
+                await peer.SendAsync(new JsonObject { ["t"] = "hello", ["rev"] = Rev(e, c) }.ToJsonString(), token).ConfigureAwait(false);
+            }
+            await ReadLoopAsync(peer, e.Name, token).ConfigureAwait(false);
+        }
+        finally { lock (_gate) _peers.Remove(peer); }
+    }
+
+    async Task ReadLoopAsync(Peer p, string name, CancellationToken token)
+    {
+        var buffer = new byte[8192];
+        var message = new MemoryStream();
+        while (p.Socket.State == WebSocketState.Open)
+        {
+            var r = await p.Socket.ReceiveAsync(buffer, token).ConfigureAwait(false);
+            if (r.MessageType == WebSocketMessageType.Close) return;
+            message.Write(buffer, 0, r.Count);
+            if (message.Length > 256 * 1024) return;
+            if (!r.EndOfMessage) continue;
+            var text = Encoding.UTF8.GetString(message.ToArray());
+            message.SetLength(0);
+            if (p.Session is not null && Answer(p, name, text) is { } reply) await p.SendAsync(reply.ToJsonString(), token).ConfigureAwait(false);
+        }
+    }
+
+    JsonObject? Answer(Peer p, string name, string text)
+    {
+        JsonObject? req;
+        try { req = JsonNode.Parse(text) as JsonObject; } catch (JsonException) { req = null; }
+        if (req is null) return StreamerBotSession.Error(null, "That is not a request.");
+        var asked = req["request"]?.ToString() ?? "";
+        if (p.Preview) Say(p.Id, OverlayLineKind.Received, asked.Length == 0 ? "A message with no request" : asked, text);
+        if (p.Session!.Answer(asked, req) is { } answer) return answer;
+        if (asked == "GetBroadcaster")
+        {
+            var on = _host.Chat.Connections.Where(s => !string.IsNullOrEmpty(s.Channel)).ToList();
+            return StreamerBotSession.Ok(req["id"], ("platforms", new JsonObject(on.DistinctBy(s => s.Platform).Select(s => KeyValuePair.Create(s.Platform, (JsonNode?)new JsonObject { ["broadcastUser"] = s.Channel, ["broadcastUserName"] = s.Channel })))),
+                ("connected", new JsonArray(on.Select(s => (JsonNode)s.Platform).ToArray())), ("disconnected", new JsonArray()));
+        }
+        var why = asked switch
+        {
+            "DoAction" or "ExecuteCodeTrigger" => "run recipes",
+            "SendMessage" => "send chat messages",
+            "GetGlobals" or "GetGlobal" => "read your variables",
+            _ => $"use {asked}",
+        };
+        if (_told.TryAdd($"{p.Id} {asked}", 0)) _host.Activity.Warn("overlays", $"{name} asked to {why}. Overlays you add can only listen, so Cuetra did not do it. The rest of the overlay still works.");
+        return StreamerBotSession.Error(req["id"], $"Overlays added to Cuetra can only listen. They cannot {why}.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _library.Changed -= OnLibrary;
+        _host.Chat.MessageReceived -= OnChat;
+        _host.Overlay.Sent -= OnOverlaySent;
+        _host.WebSocket.PagesHear = null;
+        _bus.Dispose();
+        _stop.Cancel();
+        List<Peer> peers;
+        lock (_gate)
+        {
+            foreach (var l in _listeners) l.Stop();
+            foreach (var w in _watchers.Values) w.Dispose();
+            _watchers.Clear();
+            peers = _peers.ToList();
+        }
+        foreach (var t in _reloads.Values) t.Dispose();
+        foreach (var p in peers) p.Close();
+        _http.Dispose();
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    sealed class Peer(WebSocket socket, TcpClient tcp, string id, OverlayPageKind kind, bool preview, StreamerBotSession? session)
+    {
+        readonly SemaphoreSlim _send = new(1, 1);
+        public WebSocket Socket { get; } = socket;
+        public string Id { get; } = id;
+        public OverlayPageKind Kind { get; } = kind;
+        public bool Preview { get; } = preview;
+        /// <summary>Set when this is the page's connection to Streamer.bot instead of Cuetra's own line.</summary>
+        public StreamerBotSession? Session { get; } = session;
+
+        public async Task SendAsync(string text, CancellationToken ct)
+        {
+            await _send.WaitAsync(ct).ConfigureAwait(false);
+            try { await Socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct).ConfigureAwait(false); }
+            finally { _send.Release(); }
+        }
+
+        public void Close() { try { Socket.Abort(); } catch { } tcp.Dispose(); }
+    }
+}

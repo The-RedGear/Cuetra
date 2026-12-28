@@ -1,0 +1,3 @@
+<div class="latest">Latest follower: <span id="latest">{{none}}</span></div>
+<div id="alert"></div>
+<div class="main-container"></div>

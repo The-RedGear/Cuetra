@@ -1,0 +1,5 @@
+@import url('https://fonts.googleapis.com/css?family={{fontName}}');
+* { font-family: '{{fontName}}', sans-serif; color: {{textColor}}; font-size: {{fontSize}}px; }
+.main-container { position: absolute; bottom: 0; padding: 20px; }
+.message img { height: 1.2em; vertical-align: middle; }
+#alert { background: {accent}; display: inline-block; padding: 0 20px; border-radius: 10px; }

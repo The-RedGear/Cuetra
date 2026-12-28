@@ -1,0 +1,5 @@
+body { margin: 0; font: 600 26px 'Segoe UI', sans-serif; color: #fff; text-shadow: 0 2px 4px #000; }
+#chat { list-style: none; margin: 0; padding: 20px; position: absolute; bottom: 0; }
+#chat img { height: 1.2em; vertical-align: -.25em; }
+#alert { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); padding: 14px 30px; border-radius: 12px; background: #7b2ff7; }
+#alert:empty { display: none; }

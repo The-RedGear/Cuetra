@@ -290,7 +290,7 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
         foreach (var f in found.Items)
         {
             var c = new OverlayConnection { Kind = f.Kind, Root = root ?? "", Copied = copy && root is not null, SingleFile = found.SingleFile && !copy, Css = f.Css, Js = f.Js, Fields = f.Fields, IsFragment = f.IsFragment };
-            var e = new OverlayEntry { Name = found.Items.Count == 1 && !string.IsNullOrWhiteSpace(name) ? name.Trim() : f.Name, Group = group, Path = root is null ? f.Page : root.TrimEnd('/', '\\') + "/" + f.Page, Connected = c };
+            var e = new OverlayEntry { Name = found.Items.Count == 1 && !string.IsNullOrWhiteSpace(name) ? name.Trim() : f.Name, Group = group, Path = root is null ? f.Page : library.StoredPath(Path.Combine(library.RootOf(c), f.Page)), Connected = c };
             if (f.WebAddress is { } web)
             {
                 // An address can carry a key of its own. Those stay with the sign-ins, out of the list and its backups.

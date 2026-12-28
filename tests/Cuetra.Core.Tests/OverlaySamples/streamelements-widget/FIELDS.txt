@@ -1,0 +1,11 @@
+{
+  "fontName": { "type": "googleFont", "label": "Font", "value": "Roboto", "group": "Look" },
+  "textColor": { "type": "colorpicker", "label": "Text color", "value": "#ffffff", "group": "Look" },
+  "accent": { "type": "colorpicker", "label": "Alert color", "value": "#e0245e", "group": "Look" },
+  "fontSize": { "type": "slider", "label": "Text size", "value": 28, "min": 12, "max": 60, "step": 1, "group": "Look" },
+  "hideCommands": { "type": "dropdown", "label": "Hide commands", "value": "yes", "options": { "yes": "Yes", "no": "No" } },
+  "hideAfter": { "type": "number", "label": "Hide after (seconds)", "value": 999 },
+  "none": { "type": "text", "label": "When there is no follower yet", "value": "nobody yet" },
+  "testButton": { "type": "button", "label": "Test the alert", "value": "go" },
+  "widgetName": { "type": "hidden", "value": "Sample chat" },
+}

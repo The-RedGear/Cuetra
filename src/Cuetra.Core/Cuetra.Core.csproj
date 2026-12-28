@@ -18,6 +18,9 @@
     <!-- Fonts for overlay themes, served to OBS by Cuetra so themes need no internet. SIL Open Font License, see OFL.txt. -->
     <EmbeddedResource Include="Overlays\Fonts\*.woff2" LogicalName="Cuetra.Core.Overlays.Fonts.%(Filename)%(Extension)" />
     <None Include="Overlays\Fonts\OFL.txt" Link="Assets\Fonts\OFL-overlays.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What overlays added with Add your own get besides their own code. jQuery is there because StreamElements and Streamlabs give it to every widget; MIT license, see jquery-LICENSE.txt. -->
+    <EmbeddedResource Include="Overlays\Pages\*.js;Overlays\Pages\*.css" LogicalName="Cuetra.Core.Overlays.Pages.%(Filename)%(Extension)" />
+    <None Include="Overlays\Pages\jquery-LICENSE.txt" Link="Assets\jquery-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Ogg Vorbis sounds: Windows only reads .ogg with an optional Store add-on, so Cuetra decodes Vorbis itself.

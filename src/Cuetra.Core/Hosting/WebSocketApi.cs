@@ -259,6 +259,8 @@ public sealed class WebSocketApi : IAsyncDisposable
         if (origin is "null" or "") return true;
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
         if (u.Scheme is "file" or "chrome-extension" or "moz-extension") return true;
+        // An overlay added with Add your own is other people's code. It hears events on its own address and gets nothing from here.
+        if (u.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return false;
         return u.IsLoopback || u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -493,6 +495,9 @@ public sealed class WebSocketApi : IAsyncDisposable
         return PushAsync(SourceName(ev.Source), TypeName(ev.Source, ev.Type), EventData(ev), ev.Source, ev.Type);
     }
 
+    /// <summary>Hands a broadcast to overlays added with Add your own, and says how many took it. Works with this server off.</summary>
+    internal Func<string, int>? PagesHear { get; set; }
+
     /// <summary>A broadcast a simulated run would have sent, for the Overlays workspace preview. Any thread.</summary>
     public event Action<string>? SimulatedBroadcast;
 
@@ -503,8 +508,8 @@ public sealed class WebSocketApi : IAsyncDisposable
     {
         var data = new JsonObject();
         if (ev.Actor is { } a)
-            data["user"] = new JsonObject { ["login"] = a.Login, ["display"] = a.DisplayName, ["id"] = a.UserId, ["platform"] = a.Platform, ["roles"] = new JsonArray(a.Roles.Select(r => (JsonNode)r).ToArray()) };
-        if (ev.Text is { } t) data["message"] = t;
+            data["user"] = new JsonObject { ["login"] = a.Login, ["name"] = a.DisplayName, ["display"] = a.DisplayName, ["id"] = a.UserId, ["platform"] = a.Platform, ["roles"] = new JsonArray(a.Roles.Select(r => (JsonNode)r).ToArray()) };
+        if (ev.Text is { } t) { data["message"] = t; data["text"] = t; }
         foreach (var (k, v) in ev.Data)
         {
             if (k.StartsWith("header.", StringComparison.Ordinal) || k == "webhookBody") continue;
@@ -553,9 +558,9 @@ public sealed class WebSocketApi : IAsyncDisposable
     {
         List<Client> to;
         lock (_gate) to = _listener is null ? new() : _clients.Where(c => c.Authenticated).ToList();
-        if (to.Count == 0) return 0;
+        var sent = PagesHear?.Invoke(text) ?? 0;
+        if (to.Count == 0) return sent;
         string? wrapped = null;
-        var sent = 0;
         foreach (var c in to)
         {
             try

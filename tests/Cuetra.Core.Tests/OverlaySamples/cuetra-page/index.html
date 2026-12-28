@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Plain page with Cuetra lines</title>
+<style>body { font: 700 30px sans-serif; color: white; } .emote { height: 1em; }</style>
+<div id="alert"></div>
+<div id="chat"></div>
+<script src="/cuetra.js"></script>
+<script>
+  const say = t => document.getElementById('alert').textContent = t;
+  Cuetra.live('chat', m => {
+    const line = document.createElement('p');
+    line.innerHTML = '<b></b> ' + m.html;
+    line.firstChild.textContent = m.user + ':';
+    document.getElementById('chat').append(line);
+  });
+  Cuetra.live('follow', e => say(e.user + ' followed'));
+  Cuetra.live('tip', e => say(e.user + ' tipped ' + e.text));
+  Cuetra.live('gift', e => { if (!e.partOfBomb) say(e.user + ' gifted ' + e.count); });
+  Cuetra.on('hello', d => say('hello ' + d.user));
+</script>

@@ -59,8 +59,11 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>The newest events kept for pages that poll a little late.</summary>
     public const int Kept = 200;
 
+    /// <summary>True while an overlay added with Add your own is open. They have a server of their own. Set by the host.</summary>
+    public Func<bool>? AddedPagesOpen { get; set; }
+
     /// <summary>True when a page asked for events in the last five seconds.</summary>
-    public bool HasListeners => Environment.TickCount64 - Interlocked.Read(ref _lastPoll) < 5000 && Interlocked.Read(ref _lastPoll) != 0;
+    public bool HasListeners => AddedPagesOpen?.Invoke() == true || Environment.TickCount64 - Interlocked.Read(ref _lastPoll) < 5000 && Interlocked.Read(ref _lastPoll) != 0;
 
     /// <summary>Sends an event to every page that uses /cuetra.js. Returns its number.</summary>
     public long Send(string name, object? data)
@@ -293,7 +296,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         if (relative.Length == 0 || relative.EndsWith('/')) relative += "index.html";
         var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(full) ? full : null;
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(full)) return null;
+        // Added overlays run only on their own address, where they cannot reach this server, and their settings stay private.
+        return full[root.Length..].Split(Path.DirectorySeparatorChar)[0].ToLowerInvariant() is OverlayFiles.AddedFolder or OverlayFiles.PickedFolder or OverlayLibrary.FileName ? null : full;
     }
 
     static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant() switch
