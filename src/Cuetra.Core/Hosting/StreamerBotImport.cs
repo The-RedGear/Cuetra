@@ -263,8 +263,12 @@ public static class StreamerBotImport
                     var ms = Math.Max(0, Int(s, "value"));
                     if (Bool(s, "random") && Int(s, "maxValue") > ms)
                         _current.Add($"A random delay ({ms} to {Int(s, "maxValue")} ms) waits {ms} ms in Cuetra.");
-                    if (ms > 600000) { _current.Add($"A {ms} ms delay was shortened to 10 minutes, the longest Cuetra waits."); ms = 600000; }
-                    return Make("wait", ("ms", ms.ToString()));
+                    if (ms > Cuetra.Core.Recipes.Steps.WaitStep.MaxMs)
+                    {
+                        _current.Add($"A {ms} ms delay was shortened to 24 hours, the longest Cuetra waits.");
+                        ms = (int)Math.Min(int.MaxValue, Cuetra.Core.Recipes.Steps.WaitStep.MaxMs);
+                    }
+                    return Make("wait", ("amount", ms.ToString()), ("unit", "milliseconds"));
                 }
 
                 case 123: // Set Argument

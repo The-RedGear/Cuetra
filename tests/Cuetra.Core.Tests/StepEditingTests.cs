@@ -125,15 +125,27 @@ public class StepEditingTests
             // Areas in a set order; the small ones open straight onto steps, the big ones onto groups.
             Assert.Equal(new[] { "Chat", "AI", "Flow", "On and off", "Variables", "Viewers", "Text and math", "Points and timers", "Giveaways and lists", "Twitch", "Streaming apps", "Voice", "Sound", "Overlays", "Files and web", "This PC", "Code" },
                 add.Where(m => m.Children is not null).Select(m => m.Header).ToArray());
-            Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Raids and shoutouts", "Ads", "Polls and predictions", "Look up" },
+            foreach (var area in add.Where(m => m.Children is not null))
+                Assert.False(string.IsNullOrWhiteSpace(area.Glyph), $"{area.Header} in Add has no icon");
+            Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Guest Star", "Power-ups", "Raids and shoutouts", "Ads", "Polls and predictions", "Look up" },
                 add.Find("Twitch")!.Children!.Select(m => m.Header).ToArray());
             Assert.NotNull(add.Find("Twitch", "Moderation", "Timeout viewer"));
+            Assert.NotNull(add.Find("Points and timers", "Rewards", "Set reward mode"));
+            Assert.NotNull(add.Find("Points and timers", "Rewards", "Set reward scene"));
+            Assert.NotNull(add.Find("Points and timers", "Rewards", "Switch reward tag"));
+            Assert.NotNull(add.Find("Twitch", "Guest Star", "Start Guest Star session"));
+            Assert.NotNull(add.Find("Twitch", "Power-ups", "Get Custom Power-up info"));
             Assert.NotNull(add.Find("Streaming apps", "OBS Studio", "Switch scene"));
-            Assert.NotNull(add.Find("Flow", "Wait"));
+            Assert.NotNull(add.Find("Flow", "Delay"));
             Assert.Null(add.Find("Recent"));
             Assert.Null(add.Find("Kick"));   // only once Kick is turned on
             session.Platforms.Load(new[] { "twitch", "kick" }, _ => { });
-            Assert.NotNull(page.StepListMenu().Find("Add")!.Children!.Find("Kick", "Moderation", "Timeout viewer"));
+            var withKick = page.StepListMenu().Find("Add")!.Children!;
+            Assert.NotNull(withKick.Find("Kick", "Moderation", "Timeout viewer"));
+            Assert.False(string.IsNullOrWhiteSpace(withKick.Find("Kick")!.Glyph), "Kick in Add has no icon");
+            session.Platforms.Load(new[] { "twitch", "youtube" }, _ => { });
+            var withYouTube = page.StepListMenu().Find("Add")!.Children!;
+            Assert.False(string.IsNullOrWhiteSpace(withYouTube.Find("YouTube")!.Glyph), "YouTube in Add has no icon");
 
             // The search box finds a step by any word and says where it lives.
             var hits = add.SearchFor("timeout");
@@ -143,13 +155,13 @@ public class StepEditingTests
 
             // Picking a search result adds the step, and it shows under Recent next time.
             ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
-            add.SearchFor("wait")[0].Command!.Execute(null);
+            add.SearchFor("delay")[0].Command!.Execute(null);
             Assert.Equal("wait", session.Host.Runtime.Find("hello")!.Steps.Last().Kind);
             page.StepListMenu().Click("Add", "Flow", "Stop");
 
             var again = page.StepListMenu().Find("Add")!.Children!;
             var recent = again.SkipWhile(m => m.Header != "Recent").Skip(1).TakeWhile(m => !m.IsSeparator).Select(m => m.Header).ToArray();
-            Assert.Equal(new[] { "Stop", "Wait" }, recent);
+            Assert.Equal(new[] { "Stop", "Delay" }, recent);
             Assert.True(File.Exists(Path.Combine(session.Host.Paths.Root, "recent-steps.json")));
         }
     }

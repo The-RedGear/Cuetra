@@ -18,22 +18,39 @@ public static class DoubleClick
 
     static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not Control c) return;
-        c.MouseDoubleClick -= OnDoubleClick;
-        if (e.NewValue is not null) c.MouseDoubleClick += OnDoubleClick;
+        if (d is Control c)
+        {
+            c.MouseDoubleClick -= OnDoubleClick;
+            if (e.NewValue is not null) c.MouseDoubleClick += OnDoubleClick;
+            return;
+        }
+        if (d is not UIElement u) return;
+        u.MouseLeftButtonDown -= OnChipDoubleClick;
+        if (e.NewValue is not null) u.MouseLeftButtonDown += OnChipDoubleClick;
     }
 
     static void OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || sender is not Control c) return;
+        Run(c, e);
+    }
+
+    static void OnChipDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || sender is not UIElement u) return;
+        Run(u, e);
+    }
+
+    static void Run(UIElement host, MouseButtonEventArgs e)
+    {
         // Ignore double-clicks on the on/off switch and other buttons inside the row.
-        for (var o = e.OriginalSource as DependencyObject; o is not null && o != c; o = UiTree.Parent(o))
+        for (var o = e.OriginalSource as DependencyObject; o is not null && o != host; o = UiTree.Parent(o))
             if (o is System.Windows.Controls.Primitives.ButtonBase or TextBox) return;
         // The row's item goes along as the parameter, for page commands like "open this recipe".
-        var cmd = GetCommand(c);
-        if (cmd?.CanExecute(c.DataContext) == true)
+        var cmd = GetCommand(host);
+        if (cmd?.CanExecute(host is FrameworkElement fe ? fe.DataContext : null) == true)
         {
-            cmd.Execute(c.DataContext);
+            cmd.Execute(host is FrameworkElement item ? item.DataContext : null);
             e.Handled = true;
         }
     }

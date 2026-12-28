@@ -52,12 +52,14 @@ public sealed class ShowHost : IAsyncDisposable
         VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
+        Header = new ChatHeader(Paths.Services, Bus, Look, Chat, SubCounter, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
+        PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
@@ -194,6 +196,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
     public ChatLook Look { get; }
+    /// <summary>The Chat window header strip: sub goal or combined daily goal, and live viewer counts.</summary>
+    public ChatHeader Header { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
     /// <summary>Simulate chat: fake lines from viewers you know, for the Chat window, the OBS dock and the chat browser source only.</summary>
@@ -295,6 +299,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
+    /// <summary>Custom Power-ups on the Rewards place.</summary>
+    public Rewards.PowerUpService PowerUps { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
@@ -522,6 +528,7 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
         Rewards.Dispose();
+        PowerUps.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
         LeaderboardOutputs.Dispose();
@@ -535,6 +542,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
+        Header.Dispose();
         SubCounter.Dispose();
         Files.Dispose();
         Processes.Dispose();

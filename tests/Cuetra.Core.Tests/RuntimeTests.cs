@@ -260,7 +260,7 @@ public class RuntimeTests : IAsyncLifetime
     {
         _runtime.Load(new[] { Make.Command("bad", "!bad", Make.Step("wait", ("ms", "%input0%"))) });
         await Chat("alice", "!bad soon");
-        Assert.True(Make.HasActivity(_log, "bad failed: Wait: Milliseconds: %input0% came out as \"soon\". It needs to be a number."));
+        Assert.True(Make.HasActivity(_log, "bad failed: Delay: How long must be a number, got \"soon\"."));
     }
 
     [Fact]

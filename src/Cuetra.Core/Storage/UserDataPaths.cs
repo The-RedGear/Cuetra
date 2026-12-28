@@ -22,7 +22,7 @@ public sealed class UserDataPaths
     public string Overlays => Path.Combine(Root, "Overlays");
     /// <summary>The Chat window's history: history.jsonl, the last lines of chat, kept across restarts.</summary>
     public string Chat => Path.Combine(Root, "Chat");
-    /// <summary>The Rewards page: rewards.json and the redemption queue in redemptions.json.</summary>
+    /// <summary>The Rewards page: rewards.json, the redemption queue, categories, tag rules and Custom Power-ups.</summary>
     public string Rewards => Path.Combine(Root, "Rewards");
     /// <summary>Where the file steps read and write a path that is not a full path.</summary>
     public string Files => Path.Combine(Root, "Files");
@@ -59,7 +59,7 @@ public sealed class UserDataPaths
         Ensure(Backups, "Backups: copies Cuetra makes before risky changes.");
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
-        Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app.");
+        Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip. chat-header.json holds the combined daily goal score.");
         Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. Edit them on the Rewards page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
         Ensure(Chat, "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");

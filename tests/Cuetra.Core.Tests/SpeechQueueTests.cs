@@ -17,6 +17,8 @@ sealed class FakeVoices : ISpeechEngine
     public string Title => "Windows";
     public List<EngineVoice> Installed { get; } = [new("david", "Microsoft David Desktop", "English"), new("zira", "Microsoft Zira Desktop", "English")];
     public ConcurrentQueue<(string Text, VoiceAlias Voice)> Made { get; } = new();
+    /// <summary>Texts whose audio has started being made, even if that is still held.</summary>
+    public ConcurrentQueue<string> Started { get; } = new();
     public int MostAtOnce;
 
     public IReadOnlyList<EngineVoice> Voices() => Installed;
@@ -29,6 +31,7 @@ sealed class FakeVoices : ISpeechEngine
     {
         var now = Interlocked.Increment(ref _running);
         lock (Made) MostAtOnce = Math.Max(MostAtOnce, now);
+        Started.Enqueue(text);
         try
         {
             foreach (var (key, hold) in _holds)

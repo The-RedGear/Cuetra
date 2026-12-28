@@ -143,6 +143,34 @@ public class SoundTests
         await Until(() => s.Events.Any(e => e.Type == SpeechQueue.SoundFailedType), "sound failed");
     }
 
+    [Theory]
+    [InlineData("right now")]
+    [InlineData("after the speech queue")]
+    public async Task A_voice_after_a_waited_sound_is_made_while_the_sound_plays_and_starts_when_it_ends(string when)
+    {
+        await using var s = new Setup();
+        s.Output.AutoFinish = false;
+        var engine = (FakeVoices)s.Host.Speech.Engine(VoiceAlias.WindowsEngineId)!;
+        engine.Hold("hello there");
+        var file = s.Wav("ring.wav", "RING");
+        s.Host.Runtime.Load([new Recipe { Id = "reward", Name = "Reward voice", Steps = {
+            new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["path"] = file, ["when"] = when, ["wait"] = "true" } },
+            new Step { Kind = "tts.speak", Args = { ["text"] = "hello there", ["wait"] = "true" } },
+        } }]);
+        var run = s.Host.Runtime.RunAsync("reward", new(), simulated: false);
+        await Until(() => s.Output.Texts.Contains("RING"), "the sound to start");
+        await Until(() => engine.Started.Contains("hello there"), "the voice to start generating while the sound plays");
+        Assert.DoesNotContain("hello there", s.Output.Texts);
+        Assert.False(run.IsCompleted);
+        s.Output.Played.First(p => p.Text == "RING").Finish();
+        engine.Release("hello there");
+        await Until(() => s.Output.Texts.Contains("hello there"), "the voice to play as soon as the sound ends");
+        Assert.Equal(["RING", "hello there"], s.Output.Texts);
+        s.Output.Played.First(p => p.Text == "hello there").Finish();
+        var result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(result.Success, string.Join("\n", s.Host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
     [Fact]
     public async Task A_sound_after_the_queue_waits_its_turn_and_Stop_sound_stops_the_one_playing_now()
     {

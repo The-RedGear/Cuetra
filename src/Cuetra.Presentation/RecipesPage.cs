@@ -829,7 +829,7 @@ public sealed partial class RecipesViewModel : PageViewModel
         "log" => s.Arg("message") ?? "",
         "code.python" or "code.csharp" or "code.javascript" => CodeSummary(s.Arg("name"), s.Arg("code")),
         "code.program" => $"{s.Arg("program")} {s.Arg("arguments")}".Trim(),
-        "wait" => $"{s.Arg("ms")} ms",
+        "wait" => DelaySummary(s),
         "set" => $"{s.Arg("name")} = {s.Arg("value")}",
         "global.set" => $"global.{s.Arg("name")} = {s.Arg("value")}",
         "viewer.set" => $"viewer.{s.Arg("name")} = {s.Arg("value")}",
@@ -872,6 +872,16 @@ public sealed partial class RecipesViewModel : PageViewModel
     };
 
     static string Who(Step s) => s.Arg("user") is { Length: > 0 } u ? u : "the viewer";
+
+    static string DelaySummary(Step s)
+    {
+        if (s.Arg("amount") is { } amount)
+        {
+            var unit = s.Arg("unit") is { Length: > 0 } u ? u : "seconds";
+            return string.IsNullOrWhiteSpace(amount) ? "0 " + unit : $"{amount} {unit}";
+        }
+        return s.Arg("ms") is { Length: > 0 } ms ? $"{ms} milliseconds" : "0 seconds";
+    }
 
     async Task TestAsync(object? parameter)
     {

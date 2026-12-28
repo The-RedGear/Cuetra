@@ -115,7 +115,8 @@ public sealed class StepItem : IHasMenu
 
 /// <summary>Lists the editors offer in drop-downs.</summary>
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null);
+    IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null,
+    IReadOnlyList<string>? RewardModes = null, IReadOnlyList<string>? RewardScenes = null, IReadOnlyList<string>? RewardTags = null);
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -457,6 +458,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Sound" => Glyphs.Sound,
         "Overlays" => Glyphs.Window,
         "Code" => Glyphs.Console,
+        "On and off" => Glyphs.Sliders,
+        "Giveaways and lists" => Glyphs.List,
+        "YouTube" => Glyphs.Live,
+        "Kick" => Glyphs.Chat,
+        "Files and web" => Glyphs.Folder,
+        "This PC" => Glyphs.Platforms,
         _ => null,
     };
 
@@ -653,7 +660,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }
             .Concat(DevicesOrNone()).ToList(),
         _s.Host.Voices.All.Select(v => v.Name).ToList(),
-        _s.Host.Voices.Sounds.Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList());
+        _s.Host.Voices.Sounds.Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+        _s.Host.Rewards.ModesInUse(),
+        _s.Host.Rewards.ScenesInUse(),
+        _s.Host.Rewards.TagsInUse());
 
     IReadOnlyList<string> DevicesOrNone()
     {
@@ -1011,7 +1021,7 @@ public sealed class ArgField : ObservableObject
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -1103,7 +1113,7 @@ public sealed class ArgField : ObservableObject
     }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound && !_useVariable && !Spec.Segmented;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag && !_useVariable && !Spec.Segmented;
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -1211,6 +1221,9 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.Webhook => choices.Webhooks ?? Array.Empty<string>(),
             ArgKind.Voice => WithCurrent(choices.Voices ?? new[] { Cuetra.Core.Voice.SpeechQueue.DefaultVoiceName }, step.Arg(a.Name)),
             ArgKind.Sound => WithCurrent(choices.Sounds ?? Array.Empty<string>(), step.Arg(a.Name)),
+            ArgKind.RewardMode => WithCurrent(choices.RewardModes ?? Array.Empty<string>(), step.Arg(a.Name)),
+            ArgKind.RewardScene => WithCurrent(choices.RewardScenes ?? Array.Empty<string>(), step.Arg(a.Name)),
+            ArgKind.RewardTag => WithCurrent(choices.RewardTags ?? Array.Empty<string>(), step.Arg(a.Name)),
             ArgKind.AudioDevice => WithCurrent(choices.Devices ?? new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }, step.Arg(a.Name)),
             _ => Array.Empty<string>(),
         })).ToList();

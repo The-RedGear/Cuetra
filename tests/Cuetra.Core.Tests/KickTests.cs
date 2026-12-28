@@ -364,6 +364,17 @@ public class KickTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Connecting_and_disconnecting_Kick_chat_does_not_crash_the_viewer_poll()
+    {
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
+        for (var i = 0; i < 20; i++)
+        {
+            await _kick.ConnectAsync();
+            await _kick.DisconnectAsync();
+        }
+    }
+
+    [Fact]
     public async Task Chat_is_read_from_just_the_channel_name_with_no_sign_in()
     {
         await Assert.ThrowsAsync<KickException>(() => _kick.ConnectAsync());   // no channel yet: says what to do
@@ -685,6 +696,18 @@ public class KickTests : IAsyncLifetime
         Assert.True(result.Success, result.Error);
         Assert.Contains("GONE", string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message)));
         Assert.Empty(_host.Groups.MembersOf("KickFans"));
+    }
+
+    [Fact]
+    public async Task Signed_in_Kick_chat_publishes_the_viewer_count_for_the_Chat_header()
+    {
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
+        _kick.ViewerPoll = TimeSpan.FromMilliseconds(40);
+        await SignInAsync();
+        await _kick.ConnectAsync();
+        await Until(() => _host.Header.View().KickViewers == "67");
+        Assert.Equal("67", _host.Header.View().Watching);
+        await _kick.DisconnectAsync();
     }
 
     async Task<(bool Ok, string Log)> RunLogged(string kind, Dictionary<string, string> args, string message)

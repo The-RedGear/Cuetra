@@ -44,6 +44,8 @@ public sealed class YouTubeChat : IChatConnection
     public TimeSpan MinWait { get; set; } = TimeSpan.FromSeconds(10);
     /// <summary>How often to look for your broadcast while you are not live.</summary>
     public TimeSpan OfflineCheck { get; set; } = TimeSpan.FromMinutes(1);
+    /// <summary>How often to ask YouTube how many people are watching, while live.</summary>
+    public TimeSpan ViewerPoll { get; set; } = TimeSpan.FromMinutes(1);
     /// <summary>How long to wait after YouTube's daily limit is used up before trying again.</summary>
     public TimeSpan QuotaPause { get; set; } = TimeSpan.FromMinutes(30);
     /// <summary>The broadcast being read, or null when not live.</summary>
@@ -118,10 +120,16 @@ public sealed class YouTubeChat : IChatConnection
         SetStatus(ConnectionState.Connected, $"Reading live chat: {broadcast.Title}.", broadcast.Title);
         await PublishAsync(BroadcastEvent("broadcast.monitoring-started", broadcast)).ConfigureAwait(false);
         string? token = null;
+        var nextViewers = DateTimeOffset.MinValue;
         try
         {
             while (!ct.IsCancellationRequested)
             {
+                if (DateTimeOffset.UtcNow >= nextViewers)
+                {
+                    await PublishViewersAsync(broadcast, ct).ConfigureAwait(false);
+                    nextViewers = DateTimeOffset.UtcNow + ViewerPoll;
+                }
                 var page = await _api.ChatAsync(broadcast.LiveChatId, token, ct).ConfigureAwait(false);
                 var ended = false;
                 foreach (var item in page.Items)
@@ -289,6 +297,24 @@ public sealed class YouTubeChat : IChatConnection
 
     static DateTimeOffset Published(JsonElement item) =>
         DateTimeOffset.TryParse(YouTubeApi.Str(item, "snippet", "publishedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : DateTimeOffset.UtcNow;
+
+    async Task PublishViewersAsync(YouTubeBroadcast broadcast, CancellationToken ct)
+    {
+        try
+        {
+            var count = await _api.ConcurrentViewersAsync(broadcast.Id, ct).ConfigureAwait(false);
+            await PublishAsync(new ShowEvent
+            {
+                Source = PlatformName, Type = "youtube.viewer-count-update", Channel = broadcast.Title,
+                Data = new Dictionary<string, object?> { ["viewerCount"] = count, ["broadcastId"] = broadcast.Id },
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            _activity.Warn("youtube", $"YouTube viewer count could not be read: {ex.Message}. The Chat window keeps the last count it had.");
+        }
+    }
 
     ShowEvent BroadcastEvent(string type, YouTubeBroadcast b) => new()
     {

@@ -21,6 +21,7 @@ public class YouTubeTests : IAsyncLifetime
         public string ValidToken = "token-1";
         public int Renewals;
         public bool Live, QuotaGone;
+        public int Viewers = 188;
         public readonly ConcurrentQueue<JsonObject> Chat = new();
         public readonly ConcurrentQueue<string> Sent = new();
         public readonly ConcurrentQueue<string> Bans = new();
@@ -59,6 +60,8 @@ public class YouTubeTests : IAsyncLifetime
                 return Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", description = "Old words", scheduledStartTime = "2026-12-25T10:00:00Z", liveChatId = "chat-1" } } } });
             if (path.EndsWith("/liveBroadcasts"))
                 return Live ? Json(200, new { items = new[] { new { id = "b1", snippet = new { title = "Building a robot", liveChatId = "chat-1" } } } }) : Json(200, new { items = Array.Empty<object>() });
+            if (path.EndsWith("/videos"))
+                return Json(200, new { items = new[] { new { liveStreamingDetails = new { concurrentViewers = Viewers.ToString() } } } });
             if (path.EndsWith("/liveChat/messages") && request.Method == HttpMethod.Get)
             {
                 var items = new JsonArray();
@@ -127,6 +130,7 @@ public class YouTubeTests : IAsyncLifetime
         _yt = new YouTubeIntegration(_host, new HttpClient(_fake), "https://yt.test/youtube/v3", "https://accounts.test/auth", "https://oauth.test/token");
         _yt.Chat.MinWait = TimeSpan.FromMilliseconds(20);
         _yt.Chat.OfflineCheck = TimeSpan.FromMilliseconds(40);
+        _yt.Chat.ViewerPoll = TimeSpan.FromMilliseconds(40);
         _yt.BuiltInApp = null;   // each test picks the app it signs in with
         return Task.CompletedTask;
     }
@@ -520,5 +524,15 @@ public class YouTubeTests : IAsyncLifetime
         var left = _host.Groups.MembersOf("Regulars");
         Assert.DoesNotContain(left, m => m.UserId == "UCmiaxxxxxxxxxxxxxxxxxxx");
         Assert.Contains(left, m => m.UserId == "UCzzzzzzzzzzzzzzzzzzzzzz");
+    }
+
+    [Fact]
+    public async Task Live_chat_publishes_the_YouTube_viewer_count_for_the_Chat_header()
+    {
+        await SignInAsync();
+        await _yt.ConnectAsync();
+        _fake.Live = true;
+        await Until(() => _host.Header.View().YouTubeViewers == "188");
+        Assert.Equal("188", _host.Header.View().Watching);
     }
 }

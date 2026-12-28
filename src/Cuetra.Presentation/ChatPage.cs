@@ -266,8 +266,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
         StopFakeChat = new RelayCommand(() => FakeChat = false);
         _toasts = new ChatToastBoard(s.Host);
-        s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); _toasts.SeeChat(status); RefreshToasts(); });
+        s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); _toasts.SeeChat(status); RefreshToasts(); RaiseHeader(); });
         s.Host.Look.Changed += () => ui.Post(Redraw);
+        s.Host.Header.Changed += () => ui.Post(RaiseHeader);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
         s.Host.Timers.Changed += () => ui.Post(RefreshToasts);
         s.Host.Subathon.Changed += () => ui.Post(RefreshToasts);
@@ -364,6 +365,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool HasMentionSuggestions => MentionSuggestions.Count > 0;
     public bool HasTargets => Targets.Count > 0;
     public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
+
+    /// <summary>The strip under the tabs: goal, viewers, custom text. Off hides it.</summary>
+    public ChatHeaderView Header => _s.Host.Header.View();
+    public bool HeaderShown => Header.Shown;
+    void RaiseHeader()
+    {
+        Raise(nameof(Header));
+        Raise(nameof(HeaderShown));
+    }
 
     public string Tab
     {
@@ -604,6 +614,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         Rebuild();
         RaisePlatform();
+        RaiseHeader();
         Raise(nameof(NewestFirst));
         Raise(nameof(AlternationCount));
         Raise(nameof(ShowPlayer));
@@ -1161,6 +1172,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var key = _settingsPage?.Key;
         SettingsPages.Clear();
         SettingsPages.Add(new("general", "General", Glyphs.Settings));
+        SettingsPages.Add(new("header", "Header strip", "\uE8A5"));
         foreach (var p in _chatSettings?.EventPlatforms ?? new ObservableCollection<string>())
             SettingsPages.Add(new("events:" + p.ToLowerInvariant(), p + " events", Glyphs.Star, p.ToLowerInvariant()));
         SettingsPages.Add(new("quick", "Quick actions", "\uE945"));

@@ -50,6 +50,15 @@ public sealed class RunContext
 
     internal int StepsRun { get; set; }
 
+    /// <summary>The next enabled step in the list now running, so Play sound can start the voice that follows.</summary>
+    internal Step? NextStep { get; set; }
+
+    /// <summary>True while Play sound queues the following voice early. That queue does not wait.</summary>
+    internal bool QueueSpeechOnly { get; set; }
+
+    /// <summary>The voice Play sound already queued, so the Speak step does not queue it again.</summary>
+    internal Cuetra.Core.Voice.SpeechMessage? QueuedSpeech { get; set; }
+
     /// <summary>How many loops the current step is inside, so Break loop outside one can say so.</summary>
     internal int LoopDepth { get; set; }
 

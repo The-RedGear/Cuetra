@@ -44,6 +44,8 @@ sealed class FakeTwitchRewards : ITwitchRewards
 
     public Task SetRedemptionAsync(string twitchRewardId, string twitchRedemptionId, bool fulfilled, CancellationToken ct)
     {
+        if (!OnTwitch.ContainsKey(twitchRewardId))
+            throw new InvalidOperationException("Twitch said no: the custom reward in reward_id was not found");
         Settled.Add((twitchRedemptionId, fulfilled));
         return Task.CompletedTask;
     }
@@ -542,7 +544,7 @@ public class RewardTests : IAsyncLifetime
     [Fact]
     public void Every_reward_step_is_in_the_catalog()
     {
-        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.reset-counts" })
+        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.tag", "rewards.mode", "rewards.scene", "rewards.tag-switch", "rewards.reset-counts" })
         {
             Assert.NotNull(_host.Steps.Find(kind));
             Assert.Contains(Catalog.Steps, s => s.Kind == kind);
@@ -562,12 +564,12 @@ public class RewardTests : IAsyncLifetime
         await Saved(new Reward { Name = "Spin", PointsCost = 5, Currency = "gears", Group = "fun " });
         await Until(() => page.Rewards.Count == 3);
 
-        // Groups first (names match without case or spaces), then No group.
+        // Categories first (names match without case or spaces), then No category. A reward with only a group still sits in that category.
         var rows = page.Rows;
         var fun = Assert.IsType<RewardGroupRow>(rows[0]);
         Assert.Equal(("Fun", "2 rewards", "all on"), (fun.Name, fun.CountText, fun.LiveText));
         Assert.Equal(new[] { "Hat", "Spin" }, rows.Skip(1).Take(2).Cast<RewardRow>().Select(r => r.Name));
-        Assert.Equal("No group", Assert.IsType<RewardGroupRow>(rows[3]).Name);
+        Assert.Equal("No category", Assert.IsType<RewardGroupRow>(rows[3]).Name);
         Assert.Equal(new[] { "Fun", "fun" }.Take(1), page.Groups);
 
         // Folding hides the group's rewards; the group's menu pauses all of them.
@@ -636,12 +638,51 @@ public class RewardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_Rewards_list_searches_by_name_or_tag_and_the_editor_picks_created_names()
+    {
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Sound Effect" }, Modes = { "Default" } });
+        await Saved(new Reward { Name = "Song request", PointsCost = 5, Currency = "gears", Tags = { "TTS" } });
+        var ui = new PresentationTests.FakeShell();
+        var page = new RewardsPage(_host, ui);
+        await Until(() => page.Rewards.Count == 2);
+        page.Search = "hydrate";
+        Assert.Equal("Hydrate", Assert.Single(page.Rewards).Name);
+        page.Search = "tts";
+        Assert.Equal("Song request", Assert.Single(page.Rewards).Name);
+        page.Search = "";
+        Assert.Equal(2, page.Rewards.Count);
+
+        ui.Answers.Enqueue(d =>
+        {
+            var e = Assert.IsType<RewardEditorDialog>(d);
+            Assert.Contains("Sound Effect", e.TagPicker.Names());
+            Assert.Contains("Default", e.ModePicker.Names());
+            Assert.DoesNotContain("Default", e.ModePicker.Choices);
+            e.ModePicker.Choice = "Lobby";
+            Assert.Contains("Lobby", e.ModePicker.Names());
+            e.TagPicker.Choice = "TTS";
+            Assert.Contains("TTS", e.TagPicker.Names());
+            e.GamePicker.Typed = "Halo Infinite";
+            e.GamePicker.AddTyped.Execute(null);
+            Assert.Contains("Halo Infinite", e.GamePicker.Names());
+            e.Ok.Execute(null);
+            Assert.True(e.Accepted, e.Error);
+        });
+        page.Rewards.Single(r => r.Name == "Hydrate").Edit.Execute(null);
+        var saved = Rewards.Find("Hydrate")!;
+        Assert.Contains("Lobby", saved.Modes);
+        Assert.Contains("TTS", saved.Tags);
+        Assert.Contains("Halo Infinite", saved.Games);
+    }
+
+    [Fact]
     public async Task The_Rewards_page_adds_a_reward_for_both_kinds_of_points_and_works_the_queue()
     {
         var ui = new PresentationTests.FakeShell();
         var page = new RewardsPage(_host, ui);
         Assert.True(page.HasNone);
         Assert.Contains("not connected", page.TwitchLine);
+        Assert.Equal("Sign in to Twitch", page.GameLine);
 
         ui.Answers.Enqueue(d =>
         {
@@ -754,5 +795,333 @@ public class RewardTests : IAsyncLifetime
         editor.Ok.Execute(null);
         Assert.Equal("Highlight", editor.Result!.Reward);
         Assert.Equal("any reward redeemed", RecipesViewModel.Describe(trigger).What);
+    }
+
+    [Fact]
+    public async Task A_waiting_redemption_can_be_cleared_or_refunded_after_the_reward_was_deleted()
+    {
+        var fake = new FakeTwitchRewards();
+        Rewards.Twitch.Api = fake;
+        var reward = await Saved(Hydrate(points: null, twitch: 500));
+        reward = Rewards.Find(reward.Id)!;
+        await _host.Bus.PublishAsync(TwitchRedeem(reward.TwitchId!, "TheRedGear", "red-done", name: "Cuetra"));
+        await _host.Bus.PublishAsync(TwitchRedeem(reward.TwitchId!, "TheRedGear", "red-refund", name: "Cuetra"));
+        await Until(() => Rewards.Waiting.Count == 2);
+
+        await Rewards.DeleteAsync(reward.Id);
+        Assert.Empty(Rewards.Rewards);
+        Assert.Equal(2, Rewards.Waiting.Count);
+
+        await Rewards.DoneAsync("red-done");
+        await Rewards.RefundAsync("red-refund");
+        Assert.Empty(Rewards.Waiting);
+        Assert.Equal(RedemptionStatus.Done, Rewards.Recent.Single(r => r.TwitchRedemptionId == "red-done").Status);
+        Assert.Equal(RedemptionStatus.Refunded, Rewards.Recent.Single(r => r.TwitchRedemptionId == "red-refund").Status);
+        var said = string.Join("\n", _host.Activity.Snapshot().Select(e => e.Message));
+        Assert.Contains("Twitch marks waiting redemptions done when a reward is deleted", said);
+        Assert.Contains("Twitch cannot give the 500 Channel Points back after the reward was deleted", said);
+    }
+
+    [Fact]
+    public async Task Tags_games_and_overlapping_rewards_hold_rewards_the_way_gizmos_does()
+    {
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Sound Effect" } });
+        var duel = await Saved(new Reward { Name = "1v1", PointsCost = 5, Currency = "gears", Games = { "Halo Infinite" }, Blocks = { "Open lobby" } });
+        await Saved(new Reward { Name = "Open lobby", PointsCost = 5, Currency = "gears" });
+        Give("ana", 100);
+
+        await Rewards.SetGameAsync("Just Chatting");
+        Assert.Contains("Halo Infinite", Rewards.HoldReason(Rewards.Find(duel.Id)!));
+        await Chat("ana", "!redeem 1v1");
+        await Until(() => Said(_twitch).Any(t => t.Contains("Halo Infinite")));
+        Assert.Equal(100, Balance("ana"));
+
+        await Rewards.SetGameAsync("Halo Infinite");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(duel.Id)!));
+        Assert.Contains("overlap", Rewards.HoldReason(Rewards.Find("Open lobby")!));
+
+        await Rewards.SetTagAsync("Sound Effect", "off");
+        Assert.Contains("Sound Effect", Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+        await Rewards.SetTagAsync("Sound Effect", "on");
+        await Rewards.SetModeAsync("Lobby");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        var page = new RewardsPage(_host, new PresentationTests.FakeShell());
+        await Until(() => page.TagRows.Any(t => t.Name == "Sound Effect" && t.State == "on"));
+        var tags = new RewardsTagsPage(page);
+        Assert.Equal("Tags", tags.Title);
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetAuto.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "auto");
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetOff.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "off");
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetOn.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "on");
+    }
+
+    [Fact]
+    public async Task Rewards_sit_in_categories_and_folders()
+    {
+        var page = new RewardsPage(_host, new PresentationTests.FakeShell());
+        await Saved(new Reward { Name = "Hat", PointsCost = 5, Currency = "gears", Category = "Fun", Folder = "Hats" });
+        await Saved(new Reward { Name = "Spin", PointsCost = 5, Currency = "gears", Category = "Fun" });
+        await Until(() => page.Rewards.Count == 2);
+        var rows = page.Rows;
+        Assert.Equal("Fun", Assert.IsType<RewardGroupRow>(rows[0]).Name);
+        Assert.Equal("Spin", Assert.IsType<RewardRow>(rows[1]).Name);
+        Assert.Equal("Hats", Assert.IsType<RewardFolderRow>(rows[2]).Name);
+        Assert.Equal("Hat", Assert.IsType<RewardRow>(rows[3]).Name);
+    }
+
+    [Fact]
+    public async Task Tags_can_be_added_renamed_and_removed_and_the_starting_set_is_only_a_start()
+    {
+        Assert.Contains("Activity", Rewards.TagsInUse());
+        Assert.Contains("Combat", Rewards.TagsInUse());
+
+        Rewards.AddTag("Hydrate call");
+        Assert.Contains("Hydrate call", Rewards.TagsInUse());
+        var taken = Assert.Throws<RewardException>(() => Rewards.AddTag("hydrate call"));
+        Assert.Contains("already a tag", taken.Message);
+
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Hydrate call" } });
+        await Rewards.RenameTagAsync("Hydrate call", "Drink");
+        Assert.Contains("Drink", Rewards.Find(hydrate.Id)!.Tags);
+        Assert.DoesNotContain("Hydrate call", Rewards.TagsInUse());
+        Assert.Contains("Drink", Rewards.TagsInUse());
+
+        await Rewards.SetTagAsync("Drink", "off");
+        Assert.Contains("Drink", Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        var used = Assert.Throws<RewardException>(() => Rewards.RemoveTag("Drink"));
+        Assert.Contains("still on Hydrate", used.Message);
+
+        Rewards.RemoveTag("Combat");
+        Assert.DoesNotContain("Combat", Rewards.TagsInUse());
+
+        var ui = new PresentationTests.FakeShell();
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "Crowd";
+            dialog.Ok.Execute(null);
+        });
+        var page = new RewardsPage(_host, ui);
+        page.NewTag.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Crowd"));
+        Assert.DoesNotContain(page.TagRows, t => t.Name == "Combat");
+
+        ui.Answers.Enqueue(dialog =>
+        {
+            ((PromptDialog)dialog).Text = "Activity hour";
+            dialog.Ok.Execute(null);
+        });
+        page.TagRows.Single(t => t.Name == "Activity").BuildMenu().Single(m => m.Header == "Rename...").Command!.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Activity hour"));
+
+        await _host.DisposeAsync();
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        Assert.Contains("Crowd", Rewards.TagsInUse());
+        Assert.Contains("Drink", Rewards.TagsInUse());
+        Assert.Contains("Activity hour", Rewards.TagsInUse());
+        Assert.DoesNotContain("Combat", Rewards.TagsInUse());
+        Assert.DoesNotContain("Activity", Rewards.TagsInUse());
+    }
+
+    [Fact]
+    public async Task A_recipe_turns_rewards_with_a_tag_on_or_off_and_sets_the_tag_switch()
+    {
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Crowd" } });
+        await Saved(new Reward { Name = "Stretch", PointsCost = 5, Currency = "gears", Tags = { "Other" } });
+        _host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "tag", Name = "tag", Steps =
+            {
+                Make.Step("rewards.tag", ("tag", "crowd"), ("change", "turn off")),
+                Make.Step("rewards.tag", ("tag", "Crowd"), ("change", "tag off")),
+                Make.Step("log", ("message", "INFO %rewardCount%")),
+            } },
+            new Recipe { Id = "missing", Name = "missing", Steps = { Make.Step("rewards.tag", ("tag", "Nope"), ("change", "pause")) } },
+        });
+
+        var result = await _host.Runtime.RunAsync("tag");
+        Assert.True(result.Success, result.Error);
+        Assert.False(Rewards.Find(hydrate.Id)!.Enabled);
+        Assert.True(Rewards.Find("Stretch")!.Enabled);
+        Assert.Equal("off", Rewards.TagState("Crowd"));
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message == "INFO 1");
+
+        var missing = await _host.Runtime.RunAsync("missing");
+        Assert.False(missing.Success);
+        Assert.Contains("no rewards have the tag", missing.Error);
+    }
+
+    [Fact]
+    public async Task A_recipe_sets_the_reward_mode_and_scene_and_switches_a_tag()
+    {
+        Rewards.AddMode("Halo Ranked");
+        Rewards.AddScene("Competitive Halo");
+        Rewards.AddTag("Hydrate call");
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", ModesOff = { "Halo Ranked" }, ScenesOff = { "Competitive Halo" }, Tags = { "Hydrate call" } });
+        var before = Rewards.Rules.Mode;
+
+        _host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "show", Name = "show", Steps =
+            {
+                Make.Step("rewards.mode", ("mode", "halo ranked")),
+                Make.Step("rewards.scene", ("scene", "competitive halo")),
+                Make.Step("rewards.tag-switch", ("tag", "hydrate call"), ("state", "off")),
+                Make.Step("log", ("message", "INFO %rewardMode%|%rewardScene%|%rewardTag%|%rewardTagState%")),
+            } },
+            new Recipe { Id = "auto", Name = "auto", Steps = { Make.Step("rewards.tag-switch", ("tag", "Hydrate call"), ("state", "auto")) } },
+            new Recipe { Id = "clear", Name = "clear", Steps = { Make.Step("rewards.scene") } },
+            new Recipe { Id = "missing-mode", Name = "missing-mode", Steps = { Make.Step("rewards.mode", ("mode", "Nope")) } },
+            new Recipe { Id = "missing-tag", Name = "missing-tag", Steps = { Make.Step("rewards.tag-switch", ("tag", "Nope"), ("state", "on")) } },
+        });
+
+        var shown = await _host.Runtime.RunAsync("show");
+        Assert.True(shown.Success, shown.Error);
+        Assert.Equal("Halo Ranked", Rewards.Rules.Mode);
+        Assert.Equal("Competitive Halo", Rewards.Rules.Scene);
+        Assert.Equal("off", Rewards.TagState("Hydrate call"));
+        Assert.Contains("Hydrate call", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message == "INFO Halo Ranked|Competitive Halo|Hydrate call|off");
+
+        var sim = await _host.Runtime.RunAsync("auto", simulated: true);
+        Assert.True(sim.Success, sim.Error);
+        Assert.Equal("off", Rewards.TagState("Hydrate call"));
+
+        Assert.True((await _host.Runtime.RunAsync("auto")).Success);
+        Assert.Equal("auto", Rewards.TagState("Hydrate call"));
+        Assert.True((await _host.Runtime.RunAsync("clear")).Success);
+        Assert.Equal("", Rewards.Rules.Scene);
+
+        var missingMode = await _host.Runtime.RunAsync("missing-mode");
+        Assert.False(missingMode.Success);
+        Assert.Contains("there is no mode called Nope", missingMode.Error);
+        Assert.Equal("Halo Ranked", Rewards.Rules.Mode);
+
+        var missingTag = await _host.Runtime.RunAsync("missing-tag");
+        Assert.False(missingTag.Success);
+        Assert.Contains("there is no tag called Nope", missingTag.Error);
+
+        var choices = new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+            RewardModes: Rewards.ModesInUse(), RewardScenes: Rewards.ScenesInUse(), RewardTags: Rewards.TagsInUse());
+        var modeEditor = new StepEditorDialog(Catalog.Step("rewards.mode")!, new Step { Kind = "rewards.mode" }, choices, _host.Steps, isNew: true);
+        Assert.Contains("Halo Ranked", modeEditor.Fields.Single(f => f.Spec.Name == "mode").Choices);
+        Assert.True(modeEditor.Fields.Single(f => f.Spec.Name == "mode").IsChoice);
+        var tagEditor = new StepEditorDialog(Catalog.Step("rewards.tag-switch")!, new Step { Kind = "rewards.tag-switch" }, choices, _host.Steps, isNew: true);
+        Assert.Contains("Hydrate call", tagEditor.Fields.Single(f => f.Spec.Name == "tag").Choices);
+        Assert.Equal(new[] { "auto", "off", "on" }, tagEditor.Fields.Single(f => f.Spec.Name == "state").Choices);
+        Assert.NotEqual(before, Rewards.Rules.Mode);
+    }
+
+    [Fact]
+    public async Task Modes_and_scenes_can_be_renamed_and_a_reward_stays_off_in_the_ones_it_names()
+    {
+        Assert.Contains("Lobby", Rewards.ModesInUse());
+        Assert.Contains("Shared Chat", Rewards.ModesInUse());
+
+        Rewards.AddMode("Halo Ranked");
+        Rewards.AddScene("Competitive Halo");
+        var taken = Assert.Throws<RewardException>(() => Rewards.AddMode("halo ranked"));
+        Assert.Contains("already a mode", taken.Message);
+
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", ModesOff = { "Halo Ranked" }, ScenesOff = { "Competitive Halo" } });
+        var hydrate = await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears" });
+
+        await Rewards.SetModeAsync("Halo Ranked");
+        Assert.Contains("Halo Ranked", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        await Rewards.SetModeAsync("Default");
+        await Rewards.SetSceneAsync("Competitive Halo");
+        Assert.Contains("Competitive Halo", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Null(Rewards.HoldReason(Rewards.Find(hydrate.Id)!));
+
+        await Rewards.RenameModeAsync("Halo Ranked", "Ranked Halo");
+        Assert.Contains("Ranked Halo", Rewards.Find(shout.Id)!.ModesOff);
+        await Rewards.SetModeAsync("Ranked Halo");
+        Assert.Contains("Ranked Halo", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+
+        await Rewards.RenameSceneAsync("Competitive Halo", "Halo Ranked Scene");
+        Assert.Contains("Halo Ranked Scene", Rewards.Find(shout.Id)!.ScenesOff);
+        Assert.Equal("Halo Ranked Scene", Rewards.Rules.Scene);
+
+        var used = await Assert.ThrowsAsync<RewardException>(() => Rewards.RemoveModeAsync("Ranked Halo"));
+        Assert.Contains("still on Shout", used.Message);
+
+        await Rewards.SetModeAsync("Default");
+        await Rewards.SetSceneAsync("");
+        var shoutFree = Rewards.Find(shout.Id)!.Copy();
+        shoutFree.ModesOff.Clear();
+        shoutFree.ScenesOff.Clear();
+        await Saved(shoutFree);
+        await Rewards.RemoveModeAsync("Ranked Halo");
+        await Rewards.RemoveSceneAsync("Halo Ranked Scene");
+        Assert.DoesNotContain("Ranked Halo", Rewards.ModesInUse());
+        Assert.DoesNotContain("Halo Ranked Scene", Rewards.ScenesInUse());
+
+        await Rewards.RemoveModeAsync("Lobby");
+        Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
+
+        var ui = new PresentationTests.FakeShell();
+        var page = new RewardsPage(_host, ui);
+        var modes = new RewardsModesPage(page);
+        Assert.Equal("Modes", modes.Title);
+        Assert.Equal("Sign in to Twitch", modes.Rewards.GameLine);
+        Assert.Contains("Default", page.Modes);
+        page.NewModeText = "Just Chatting";
+        page.AddModeBox.Execute(null);
+        await Until(() => page.ModeChips.Any(c => c.Text == "Just Chatting"));
+        page.ModeChips.Single(c => c.Text == "Just Chatting").Pick.Execute(null);
+        await Until(() => Rewards.Rules.Mode == "Just Chatting");
+        Assert.True(page.ModeChips.Single(c => c.Text == "Just Chatting").Current);
+
+        page.NewSceneText = "BRB";
+        page.AddSceneBox.Execute(null);
+        await Until(() => page.SceneChips.Any(c => c.Text == "BRB"));
+        page.SceneChips.Single(c => c.Text == "BRB").Pick.Execute(null);
+        await Until(() => Rewards.Rules.Scene == "BRB");
+        page.SceneChips.Single(c => c.Text == "BRB").Pick.Execute(null);
+        await Until(() => Rewards.Rules.Scene == "");
+
+        page.ModeChips.Single(c => c.Text == "Shared Chat").Remove.Execute(null);
+        await Until(() => !page.ModeChips.Any(c => c.Text == "Shared Chat"));
+        page.NewTagText = "Crowd";
+        page.AddTagBox.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Crowd"));
+
+        await _host.DisposeAsync();
+        _host = new ShowHost(_data.Paths, writeLogFiles: false);
+        Assert.Contains("Just Chatting", Rewards.ModesInUse());
+        Assert.Contains("BRB", Rewards.ScenesInUse());
+        Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
+        Assert.DoesNotContain("Shared Chat", Rewards.ModesInUse());
+        Assert.DoesNotContain("Halo Ranked", Rewards.ModesInUse());
+        Assert.Contains("Crowd", Rewards.TagsInUse());
+    }
+
+    [Fact]
+    public async Task The_Rewards_page_shows_the_Twitch_game_and_holds_follow_a_category_change()
+    {
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", GamesOff = { "Just Chatting" } });
+        var page = new RewardsPage(_host);
+        Assert.Equal("Sign in to Twitch", page.GameLine);
+
+        Rewards.Twitch.Api = new FakeTwitchRewards();
+        Rewards.RefreshGame = async ct => await Rewards.SetGameAsync("Halo Infinite", ct);
+        await Rewards.SyncTwitchAsync();
+        await Until(() => page.GameLine == "Halo Infinite");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(shout.Id)!));
+
+        await _host.Bus.PublishAsync(new ShowEvent
+        {
+            Source = "twitch",
+            Type = "general.stream-update",
+            Data = new Dictionary<string, object?> { ["gameName"] = "Just Chatting", ["gameUpdate"] = true },
+        });
+        await Until(() => Rewards.Rules.Game == "Just Chatting");
+        Assert.Contains("Just Chatting", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        await Until(() => page.GameLine == "Just Chatting");
     }
 }

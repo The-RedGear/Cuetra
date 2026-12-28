@@ -1,7 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
 /// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -103,6 +103,7 @@ public sealed record TriggerInfo(string Id, string Category, string Title, strin
 public static class Catalog
 {
     static readonly string[] OnOff = { "on", "off", "toggle" };
+    static readonly string[] WaitUnits = { "milliseconds", "seconds", "minutes", "hours" };
 
     const string FileHelp = "A full path like C:\\Stream\\raids.txt, or a name like raids.txt for UserData\\Files. Keep viewer text out of paths.";
 
@@ -237,6 +238,10 @@ public static class Catalog
         ("rewards.change", "Points and timers", "Rewards"),
         ("rewards.get", "Points and timers", "Rewards"),
         ("rewards.group", "Points and timers", "Rewards"),
+        ("rewards.tag", "Points and timers", "Rewards"),
+        ("rewards.mode", "Points and timers", "Rewards"),
+        ("rewards.scene", "Points and timers", "Rewards"),
+        ("rewards.tag-switch", "Points and timers", "Rewards"),
         ("rewards.reset-counts", "Points and timers", "Rewards"),
         ("timer.start", "Points and timers", "Timers"),
         ("timer.pause", "Points and timers", "Timers"),
@@ -301,6 +306,24 @@ public static class Catalog
         ("twitch.vip", "Twitch", "Moderation"),
         ("twitch.mod", "Twitch", "Moderation"),
         ("twitch.suspicious", "Twitch", "Moderation"),
+        ("twitch.guest-settings-get", "Twitch", "Guest Star"),
+        ("twitch.guest-settings", "Twitch", "Guest Star"),
+        ("twitch.guest-session-get", "Twitch", "Guest Star"),
+        ("twitch.guest-session-create", "Twitch", "Guest Star"),
+        ("twitch.guest-session-end", "Twitch", "Guest Star"),
+        ("twitch.guest-invites", "Twitch", "Guest Star"),
+        ("twitch.guest-invite", "Twitch", "Guest Star"),
+        ("twitch.guest-invite-delete", "Twitch", "Guest Star"),
+        ("twitch.guest-slot", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-move", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-delete", "Twitch", "Guest Star"),
+        ("twitch.guest-slot-settings", "Twitch", "Guest Star"),
+        ("twitch.power-up-get", "Twitch", "Power-ups"),
+        ("twitch.power-up-create", "Twitch", "Power-ups"),
+        ("twitch.power-up-update", "Twitch", "Power-ups"),
+        ("twitch.power-up-enabled", "Twitch", "Power-ups"),
+        ("twitch.power-up-paused", "Twitch", "Power-ups"),
+        ("twitch.power-up-delete", "Twitch", "Power-ups"),
         ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
         ("twitch.raid", "Twitch", "Raids and shoutouts"),
         ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),
@@ -394,6 +417,15 @@ public static class Catalog
         ("meld.mute", "Streaming apps", "Meld Studio"),
         ("meld.stream", "Streaming apps", "Meld Studio"),
         ("meld.record", "Streaming apps", "Meld Studio"),
+        ("meld.get-scene", "Streaming apps", "Meld Studio"),
+        ("meld.status", "Streaming apps", "Meld Studio"),
+        ("meld.clip", "Streaming apps", "Meld Studio"),
+        ("meld.screenshot", "Streaming apps", "Meld Studio"),
+        ("meld.screenshot-vertical", "Streaming apps", "Meld Studio"),
+        ("meld.effect", "Streaming apps", "Meld Studio"),
+        ("meld.browser-url", "Streaming apps", "Meld Studio"),
+        ("meld.media", "Streaming apps", "Meld Studio"),
+        ("meld.layer-mute", "Streaming apps", "Meld Studio"),
 
         ("tts.speak", "Voice", null),
         ("tts.read-chat", "Voice", null),
@@ -515,9 +547,10 @@ public static class Catalog
         {
             new("message", "Note", ArgKind.LongText, true),
         }),
-        new("wait", "Core", "Wait", "Pauses before the next step.", new ArgSpec[]
+        new("wait", "Core", "Delay", "Pauses the recipe for a chosen time before the next step. Empty or 0 goes straight on.", new ArgSpec[]
         {
-            new("ms", "Milliseconds", ArgKind.Number, true, "1000 is one second. Up to 600000 (10 minutes).", "1000"),
+            new("amount", "How long", ArgKind.Number, Help: "A number, or a %variable%. Empty or 0: no pause. Up to 24 hours.", Default: "1"),
+            new("unit", "Unit", ArgKind.Choice, Default: "seconds", Choices: WaitUnits) { Segmented = true },
         }),
         new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on.", new ArgSpec[]
         {
@@ -611,6 +644,24 @@ public static class Catalog
         {
             new("group", "Group", ArgKind.Text, true, "The group set on the rewards."),
             new("change", "Change", ArgKind.Choice, true, Default: "pause", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.Switches),
+        }),
+        new("rewards.tag", "Rewards", "Change reward tag", "Turns on, turns off, pauses or resumes every reward with a tag, or sets that tag's switch to on, off or auto. Use your own tag names. Sets %rewardCount%.", new ArgSpec[]
+        {
+            new("tag", "Tag", ArgKind.RewardTag, true, "A tag from Rewards > Tags."),
+            new("change", "Change", ArgKind.Choice, true, Default: "tag off", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.TagChanges),
+        }),
+        new("rewards.mode", "Rewards", "Set reward mode", "Sets the current mode on Rewards > Modes, using a mode you created. Rewards follow their mode rules. Sets %rewardMode%.", new ArgSpec[]
+        {
+            new("mode", "Mode", ArgKind.RewardMode, true, "A mode from Rewards > Modes."),
+        }),
+        new("rewards.scene", "Rewards", "Set reward scene", "Sets the current scene on Rewards > Modes, using a scene you created. Empty means no scene. Rewards follow their scene rules. Sets %rewardScene%.", new ArgSpec[]
+        {
+            new("scene", "Scene", ArgKind.RewardScene, false, "A scene from Rewards > Modes. Leave empty for no scene."),
+        }),
+        new("rewards.tag-switch", "Rewards", "Switch reward tag", "Sets a tag you created to auto, off or on, the same as the tag switch on Rewards > Tags. Sets %rewardTag% and %rewardTagState%.", new ArgSpec[]
+        {
+            new("tag", "Tag", ArgKind.RewardTag, true, "A tag from Rewards > Tags."),
+            new("state", "Switch", ArgKind.Choice, true, Default: "off", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.TagStates) { Segmented = true },
         }),
         new("rewards.reset-counts", "Rewards", "Start reward counts over", "Every reward's per-stream count starts over, as if you just went live, so max per stream and max per viewer count from now. Counts a reward keeps between streams stay. Name one reward to start all of its counts over, kept ones too.", new ArgSpec[]
         {
@@ -943,6 +994,8 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchGuestStarSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.TwitchPowerUpSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.YouTubeSteps.Definitions)
@@ -1160,7 +1213,7 @@ public static class Catalog
             if (s == 0) return 0;      // every word must match somewhere
             total += s;
         }
-        // Typing a whole title puts that one first: "wait" is Wait before Wait for chat.
+        // Typing a whole title puts that one first: "delay" is Delay before Wait for chat.
         return string.Equals(t.Title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? total + 4 : total;
     }
 }

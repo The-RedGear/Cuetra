@@ -24,7 +24,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
 
     public static readonly StepInfo[] Definitions =
     [
-        new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. Fires Sound played. Sets %soundName%, %soundFile% (the file name), %soundPath%, %soundPitch% and %soundSpeed%, and %speechId% when it waits in the queue.", [
+        new("sound.play", "Sound", "Play sound", "Play one of your sounds from Voice > Sounds, a sound file, or one sound from a folder. Right now takes over from the last sound a recipe played; after the speech queue waits its turn behind what is being read. When it waits and the next step reads text aloud, that voice is made while the sound plays and starts as soon as the sound ends. Fires Sound played. Sets %soundName%, %soundFile% (the file name), %soundPath%, %soundPitch% and %soundSpeed%, and %speechId% when it waits in the queue.", [
             new("source", "Play", ArgKind.Choice, Default: YourSound, Choices: Sources) { Segmented = true },
             new("sound", "Sound", ArgKind.Sound, Help: "From Voice > Sounds.") { ShownWhen = "source=" + YourSound },
             new("path", "File", ArgKind.Text, Help: "WAV, MP3, FLAC, OGG, M4A or WMA on this PC.") { ShownWhen = "source=" + AFile, Browse = "file" },
@@ -341,7 +341,16 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             ctx.Vars["speechId"] = message.Id;
             if (wait)
             {
-                await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await ctx.Runtime.PrepareNextVoiceAsync(ctx).ConfigureAwait(false);
+                    await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    DropQueuedVoice(ctx, q);
+                    throw;
+                }
                 Picked(message.Parts.FirstOrDefault()?.SoundFile);
                 ctx.Vars["soundPitch"] = message.Parts.FirstOrDefault()?.SoundPitch ?? 0;
                 ctx.Vars["soundSpeed"] = message.Parts.FirstOrDefault()?.SoundSpeed ?? 100;
@@ -365,9 +374,33 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             _ = play.ContinueWith(t => ctx.Activity.Warn("sound", $"{title} in {recipe}: {(t.Exception?.InnerException ?? t.Exception)?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
             return StepOutcome.Continue;
         }
-        try { await play.ConfigureAwait(false); }
-        catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        // The voice that follows is made while this sound plays, and waits to speak until the sound ends.
+        var hold = ctx.NextStep?.Kind is "tts.speak" or "tts.read-chat";
+        if (hold) q.HoldSpeechPlayback();
+        try
+        {
+            if (hold) await ctx.Runtime.PrepareNextVoiceAsync(ctx).ConfigureAwait(false);
+            await play.ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            DropQueuedVoice(ctx, q);
+            throw new StepException($"{title}: {ex.Message}");
+        }
+        catch
+        {
+            DropQueuedVoice(ctx, q);
+            throw;
+        }
+        finally { if (hold) q.ReleaseSpeechPlayback(); }
         return StepOutcome.Continue;
+    }
+
+    static void DropQueuedVoice(RunContext ctx, SpeechQueue q)
+    {
+        if (ctx.QueuedSpeech is not { } ahead) return;
+        ctx.QueuedSpeech = null;
+        q.Remove(ahead.Id);
     }
 }
 

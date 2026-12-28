@@ -12,7 +12,7 @@ namespace Cuetra.Twitch;
 /// becomes a StepException in words a streamer can act on: a missing permission, a name Twitch does
 /// not know, or Twitch's own reason.
 /// </summary>
-public sealed class TwitchApi : ITwitchRewards
+public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
 {
     readonly HttpClient _http;
     readonly string _helix;
@@ -45,6 +45,24 @@ public sealed class TwitchApi : ITwitchRewards
         ["twitch.vip"] = "channel:manage:vips",
         ["twitch.mod"] = "channel:manage:moderators",
         ["twitch.suspicious"] = "moderator:manage:suspicious_users",
+        ["twitch.guest-settings-get"] = "channel:manage:guest_star",
+        ["twitch.guest-settings"] = "channel:manage:guest_star",
+        ["twitch.guest-session-get"] = "channel:manage:guest_star",
+        ["twitch.guest-session-create"] = "channel:manage:guest_star",
+        ["twitch.guest-session-end"] = "channel:manage:guest_star",
+        ["twitch.guest-invites"] = "channel:manage:guest_star",
+        ["twitch.guest-invite"] = "channel:manage:guest_star",
+        ["twitch.guest-invite-delete"] = "channel:manage:guest_star",
+        ["twitch.guest-slot"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-move"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-delete"] = "channel:manage:guest_star",
+        ["twitch.guest-slot-settings"] = "channel:manage:guest_star",
+        ["twitch.power-up-get"] = "bits:read",
+        ["twitch.power-up-create"] = "channel:manage:power_ups",
+        ["twitch.power-up-update"] = "channel:manage:power_ups",
+        ["twitch.power-up-enabled"] = "channel:manage:power_ups",
+        ["twitch.power-up-paused"] = "channel:manage:power_ups",
+        ["twitch.power-up-delete"] = "channel:manage:power_ups",
         ["twitch.shoutout"] = "moderator:manage:shoutouts",
         ["twitch.raid"] = "channel:manage:raids",
         ["twitch.raid-cancel"] = "channel:manage:raids",
@@ -91,6 +109,10 @@ public sealed class TwitchApi : ITwitchRewards
             throw new StepException($"Cuetra does not have Twitch's permission for this step yet ({scope}). It was added after you signed in. Sign out and sign in again on Connections > Twitch.");
         var id = Uri.EscapeDataString(me.UserId);
         var mod = $"broadcaster_id={id}&moderator_id={id}";
+        if (kind.StartsWith("twitch.guest-", StringComparison.Ordinal))
+            return await GuestStarAsync(kind, a, id, mod, ct).ConfigureAwait(false);
+        if (kind.StartsWith("twitch.power-up-", StringComparison.Ordinal))
+            return await PowerUpsAsync(kind, a, id, ct).ConfigureAwait(false);
         switch (kind)
         {
             case "twitch.title":
@@ -627,6 +649,14 @@ public sealed class TwitchApi : ITwitchRewards
         return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
     }
 
+    /// <summary>The channel title and game right now. Used when the streamer connects, so rewards know the game before the next category change.</summary>
+    public async Task<(string Title, string GameId, string GameName)> ReadChannelAsync(CancellationToken ct = default)
+    {
+        var me = await _account(false, ct).ConfigureAwait(false);
+        var channel = First(await Send(HttpMethod.Get, $"channels?broadcaster_id={Uri.EscapeDataString(me.UserId)}", null, ct).ConfigureAwait(false));
+        return (Str(channel, "title"), Str(channel, "game_id"), Str(channel, "game_name"));
+    }
+
     // ------------------------------------------------------------------ Channel Point rewards (the Rewards page)
 
     async Task<string> RewardsChannel(CancellationToken ct)
@@ -676,7 +706,7 @@ public sealed class TwitchApi : ITwitchRewards
     {
         var id = await RewardsChannel(ct).ConfigureAwait(false);
         await Send(HttpMethod.Patch, $"channel_points/custom_rewards/redemptions?broadcaster_id={id}&reward_id={Uri.EscapeDataString(twitchRewardId)}&id={Uri.EscapeDataString(twitchRedemptionId)}",
-            new { status = fulfilled ? "FULFILLED" : "CANCELED" }, ct).ConfigureAwait(false);
+            new { status = fulfilled ? "FULFILLED" : "CANCELED" }, ct, missingIsGone: true).ConfigureAwait(false);
     }
 
     /// <summary>What Twitch's Create and Update Custom Reward calls take. Limits of 0 turn the limit off.</summary>

@@ -415,6 +415,23 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         ctx.Vars["speechSkipped"] = false;
         if (ctx.Simulated) return StepOutcome.Continue;
         var queueNow = Need(title);
+        if (ctx.QueuedSpeech is { } ready)
+        {
+            ctx.QueuedSpeech = null;
+            // Go next and interrupt wait until this step runs, so they cannot cut the sound that came first.
+            if (priority != SpeechPriority.Normal && ready.IsOpen)
+            {
+                queueNow.Remove(ready.Id);
+            }
+            else
+            {
+                ctx.Vars["speechId"] = ready.Id;
+                if (ctx.QueueSpeechOnly || !wait) return StepOutcome.Continue;
+                try { await ready.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
+                catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+                return StepOutcome.Continue;
+            }
+        }
         if (maxWaiting is { } most && queueNow.Waiting >= most)
         {
             ctx.Vars["speechSkipped"] = true;
@@ -428,10 +445,16 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         try
         {
             message = queueNow.Speak(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice,
-                who, Var("platform"), $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, device, priority, filter, from, login, roles));
+                who, Var("platform"), $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, device,
+                ctx.QueueSpeechOnly ? SpeechPriority.Normal : priority, filter, from, login, roles));
         }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         ctx.Vars["speechId"] = message.Id;
+        if (ctx.QueueSpeechOnly)
+        {
+            ctx.QueuedSpeech = message;
+            return StepOutcome.Continue;
+        }
         if (!wait) return StepOutcome.Continue;
         try { await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }

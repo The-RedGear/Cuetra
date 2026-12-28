@@ -758,10 +758,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>Runs a list of steps in order. Used by recipes and by steps with children (if, group).</summary>
     public async Task<StepOutcome> ExecuteStepsAsync(IReadOnlyList<Step> steps, RunContext ctx)
     {
-        foreach (var step in steps)
+        for (var i = 0; i < steps.Count; i++)
         {
+            var step = steps[i];
             ctx.CancellationToken.ThrowIfCancellationRequested();
             if (!step.Enabled) continue;
+            ctx.NextStep = steps.Skip(i + 1).FirstOrDefault(s => s.Enabled);
 
             StepOutcome outcome;
             try
@@ -779,6 +781,26 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (outcome != StepOutcome.Continue) return outcome;
         }
         return StepOutcome.Continue;
+    }
+
+    /// <summary>
+    /// Queues the voice that follows a waited Play sound, so it is made while the sound plays.
+    /// A problem here is left for the Speak step, which reports it after the sound.
+    /// </summary>
+    internal async Task PrepareNextVoiceAsync(RunContext ctx)
+    {
+        var next = ctx.NextStep;
+        if (ctx.Simulated || next is null) return;
+        if (next.Kind is not ("tts.speak" or "tts.read-chat")) return;
+        var handler = _steps.Find(next.Kind);
+        if (handler is null) return;
+        ctx.QueueSpeechOnly = true;
+        try { await handler.ExecuteAsync(Cuetra.Core.Recipes.Steps.StepSettings.Resolve(next, ctx), ctx).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ctx.QueuedSpeech = null;
+        }
+        finally { ctx.QueueSpeechOnly = false; }
     }
 
     internal async Task RunInlineAsync(string recipeId, RunContext parent, string? does = null)

@@ -220,7 +220,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `ai.summarize` | optional `last` (messages, 5 to 300, default 50), `focus`, `personality` (write the summary in its voice; empty: plain), `longest`, `send: true` (to chat, up to 500 characters). Reads what Cuetra has seen in chat since it started, leaving out its own messages. Fails when chat has been quiet | `%aiSummary%`, `%aiMessages%`, `%sent%` |
 | `ai.moderate` | optional `message` (default `%rawInput%`), `rules` (default: no hate, slurs, harassment, sexual content, spam or scam links). An If / else: `then` runs for a flagged message, `else` for one that is fine. When Claude answers neither OK nor FLAG the step fails and nothing runs, so it never guesses. Cuetra takes no action itself | `%aiFlagged%`, `%aiReason%` |
 | `log` | `message` | |
-| `wait` | `ms` (up to 600000) | |
+| `wait` | `amount` (a number or `%variable%`; empty or 0: no pause) and `unit` (`milliseconds`, `seconds`, `minutes` or `hours`; default `seconds`). Up to 24 hours. Recipes saved with only `ms` still wait that many milliseconds. Cancelling the run stops the wait | |
 | `set` | `name`, `value` | `%name%` |
 | `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
 | `group` | `steps` list | |
@@ -308,7 +308,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
 | `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |
 | `score.reset` | `board` | `%scoreCleared%` |
-| `sound.play` | `source`: `your sound` (`sound`, a name from Voice > Sounds), `a file` (`path`) or `a folder` (`folder`, with `order`: `shuffle` plays each once before repeats, `random` or `in order`, and `subfolders`). `when`: `right now` (takes over from the last sound a recipe played) or `after the speech queue`. `volume`, `playOn`, `wait`. `varyPitch` (default `false`) turns on `pitch` (semitones, `2` or `-3 to 3`, -12 to 12; the length stays) and `varySpeed` (default `false`) turns on `speed` (percent, `120` or `90 to 110`, 50 to 200; the pitch stays), each for this play in place of that part of the sound's own setting; a range picks a new point each play. Steps saved with the older single `vary` switch are upgraded to these. Paths take %variables%; once filled in they must still be a WAV, MP3, FLAC, M4A or WMA on a drive inside this PC, with no links. A folder is read each time. Old `sound.folder` and `tts.sound` steps open as this step with their settings | `%soundName%`, `%soundFile%` (file name), `%soundPath%`, `%soundPitch%` (semitones), `%soundSpeed%` (percent), and `%speechId%` after the queue |
+| `sound.play` | `source`: `your sound` (`sound`, a name from Voice > Sounds), `a file` (`path`) or `a folder` (`folder`, with `order`: `shuffle` plays each once before repeats, `random` or `in order`, and `subfolders`). `when`: `right now` (takes over from the last sound a recipe played) or `after the speech queue`. `volume`, `playOn`, `wait`. When `wait` is true and the next step is Speak text or Read chat message, that voice is made while the sound plays and starts as soon as the sound ends. `varyPitch` (default `false`) turns on `pitch` (semitones, `2` or `-3 to 3`, -12 to 12; the length stays) and `varySpeed` (default `false`) turns on `speed` (percent, `120` or `90 to 110`, 50 to 200; the pitch stays), each for this play in place of that part of the sound's own setting; a range picks a new point each play. Steps saved with the older single `vary` switch are upgraded to these. Paths take %variables%; once filled in they must still be a WAV, MP3, FLAC, M4A or WMA on a drive inside this PC, with no links. A folder is read each time. Old `sound.folder` and `tts.sound` steps open as this step with their settings | `%soundName%`, `%soundFile%` (file name), `%soundPath%`, `%soundPitch%` (semitones), `%soundSpeed%` (percent), and `%speechId%` after the queue |
 | `sound.stop` | Stops the sound a recipe is playing right now. Speech goes on | |
 | `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `varyPitch`, `pitch`, `varySpeed` and `speed` like `sound.play` (with either on, the file plays through Cuetra where speech plays), `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%`, and `%soundPitch%` `%soundSpeed%` with either switch on |
 
@@ -347,6 +347,15 @@ These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are
 | `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
 | `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
 | `meld.record`, `meld.stream` | none | Toggles recording or streaming in Meld Studio |
+| `meld.get-scene` | none | Sets `%currentScene%` to the scene Meld Studio is showing |
+| `meld.status` | none | Sets `%meldStudio.isConnected%`, `%meldStudio.isRecording%` and `%meldStudio.isStreaming%`. If Meld is not connected, the step says so and stops |
+| `meld.clip` | optional `seconds` (0 to 90). Empty or 0 saves the longest clip Meld can | Saves a clip |
+| `meld.screenshot` | none | Takes a screenshot |
+| `meld.screenshot-vertical` | none | Takes a vertical screenshot |
+| `meld.effect` | `scene`, `layer`, `effect`, `action`: `enable`, `disable` or `toggle` | Turns an effect on a layer on or off |
+| `meld.browser-url` | `scene`, `layer`, `url` (must start with `http://` or `https://`) | Points a browser layer at another web address |
+| `meld.media` | `scene`, `layer`, `source` (a file path or a `file://` address) | Points a media layer at another file |
+| `meld.layer-mute` | `scene`, `layer`, `action`: `mute`, `unmute` or `toggle` | Mutes the audio of that layer, even when a mixer track has the same name |
 
 ### Twitch
 
@@ -389,6 +398,23 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.sub-counter-set` | `count` (0 or more), optional `rollover`: at that many subs the counter goes back to 0 and the Sub Counter Rollover trigger fires (0: never; empty: keeps what it was). Simulated runs change nothing | `%setResult%` and the same three |
 | `twitch.present-viewer` | `index`: a place in Twitch's list of who is in chat, counted from 0 (default 0) | `%presentUser%` (false when nobody is at that place), `%presentUserName%`, `%presentUserId%`, `%presentUserType%`, `%presentUsersCount%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+| `twitch.guest-settings-get` | none. Needs a permission added on 27 December 2026: sign out and sign in again once | `%guestSlotsAllowed%`, `%guestLayout%`, `%guestModsCanSendLive%`, `%guestBrowserAudio%` |
+| `twitch.guest-settings` | optional `slots` (1 to 6), `layout`: `keep`, `tiled` or `screenshare`; `modsLive` and `browserAudio`: `keep`, `on` or `off`; `newLinks`: `no` or `yes` (yes makes new browser source links and stops the old ones) | |
+| `twitch.guest-session-get` | optional `session` (empty is the session open now) | `%guestSession%`, `%guestSessionId%`, `%guestCount%`, `%guestSlots%`, and `%guestSlot0%`, `%guestUser0%`, `%guestUserName0%`, `%guestUserId0%`, `%guestLive0%`, `%guestVolume0%` for each guest |
+| `twitch.guest-session-create` | none. Be in the Guest Star window on Twitch, or Twitch ends the call | `%guestSessionId%` |
+| `twitch.guest-session-end` | optional `session` | `%guestSession%`, `%guestSessionId%` |
+| `twitch.guest-invites` | optional `session` | `%guestInviteCount%`, `%guestInvites%`, `%guestInvite0%`, `%guestInviteName0%`, `%guestInviteId0%` |
+| `twitch.guest-invite`, `twitch.guest-invite-delete` | `user`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot` | `user`, `slot` (1 to 6), optional `session` | `%targetUser%`, `%guestSlot%`, `%guestSessionId%` |
+| `twitch.guest-slot-move` | `from`, `to` (1 to 6), optional `session` | `%guestSessionId%` |
+| `twitch.guest-slot-delete` | `user`, `slot`, `reinvite`: `no` or `yes`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot-settings` | `slot`, `audio`, `video`, `live`: `keep`, `on` or `off`. Twitch's public settings do not change volume | `%guestSlot%`, `%guestSessionId%` |
+| `twitch.power-up-get` | optional `powerUp` (title or id). Empty lists every Custom Power-up | `%powerUpId%`, `%powerUpTitle%`, `%powerUpPrompt%`, `%powerUpBits%`, `%powerUpEnabled%`, `%powerUpPaused%`, `%powerUpInputRequired%`, `%powerUpColor%`, `%powerUpInStock%`, `%powerUpRedeemed%` (empty when the stream is not live or there is no per-stream limit), `%powerUpMaxPerStream%`, `%powerUpMaxPerUser%`, `%powerUpCooldown%`, `%powerUpCooldownExpires%`. An empty Power-up also sets `%powerUpCount%`, `%powerUps%`, and the same names with 0, 1, and so on |
+| `twitch.power-up-create` | `title` (up to 45), `bits` (10 to 10000), optional `prompt`, `enabled`: `on` or `off`, `input`: `on` or `off`, `color`, `maxPerStream`, `maxPerUser`, `cooldown`. Needs a fresh Twitch sign-in | `%powerUpId%`, `%powerUpTitle%` and the other power-up variables |
+| `twitch.power-up-update` | `powerUp`, and any of `title`, `bits`, `prompt`, `color`, `input`: `keep`, `on` or `off`, `maxPerStream`, `maxPerUser`, `cooldown` (empty keeps, 0 turns that limit off). Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-enabled` | `powerUp`, `state`: `on`, `off` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-paused` | `powerUp`, `state`: `paused`, `resumed` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-delete` | `powerUp`. Only a power-up Cuetra made | `%powerUpId%`, `%powerUpTitle%` |
 
 ### YouTube
 
@@ -584,6 +610,14 @@ Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets a
 
 Redemptions wait in the queue at the top of the page until you press Done or Refund, unless the reward has Skip the queue. Refunding a Twitch redemption gives the Channel Points back through Twitch; refunding a chat redemption gives the Cuetra points back. The queue and the last 500 settled redemptions are kept in `UserData/Rewards/redemptions.json`.
 
+If the reward was deleted, Twitch no longer knows `reward_id` and will not mark the redemption done or refund it. Done and Refund still clear it from Cuetra's queue. Twitch marks waiting redemptions done when a reward is deleted, so Channel Points cannot be given back through Twitch after that. Give them back on Twitch's Channel Points page if you still want to. To refund through Twitch, refund before you delete the reward.
+
+Rewards sit in categories and folders, saved on each reward and in `UserData/Rewards/_groups.json`. A reward with only a group still sits under that group as its category. Group stays the set a recipe turns on or off.
+
+Tags, games, scenes, modes and overlapping rewards follow the Gizmos rules. The starting tags are only a first set. Press New tag to add your own, and right-click a tag to rename or remove it. A tag a reward uses stays until you take it off that reward. A tag switch on Rewards > Tags is auto, off or on. Off holds every reward with that tag. On lets those rewards ignore game, scene and mode. A recipe can set the current mode, set the current scene, and switch a tag, using the names you created on Rewards > Modes and Rewards > Tags. A reward can list the games, scenes or modes it is for, or the ones it stays off for. While a reward is available, it can hold other rewards off because they overlap. Held rewards stay listed and are paused on Twitch. The live mode, game, scene and tag switches, and the tags you keep, are in `UserData/Rewards/rules.json`.
+
+Custom Power-ups are on Rewards > Power Up Rewards. Refresh lists them. Cuetra can make one, and can turn on, pause, change or delete a power-up it made. The editor picks the color with the same picker as recipes. Twitch refuses a change to a power-up made on Twitch's own page.
+
 The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for both ways. It sets `%rewardId%`, `%rewardName%`, `%rewardPrompt%`, `%rewardCost%`, `%rewardInput%` (and `%rawInput%`), `%redemptionId%`, `%redemptionSource%` (`twitch` or `points`), `%redeemedWith%` (`Twitch Channel Points` or the currency's name), `%currency%`, `%redemptionStatus%`, `%platform%`, `%twitchRedemptionId%` and `%twitchRewardId%`, plus the usual viewer variables. Right-click a reward on the page for a new recipe already set up for it. A simulated chat redeem checks the balance but charges nothing and keeps nothing.
 
 | Kind | Args | Sets |
@@ -591,6 +625,13 @@ The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for bo
 | `rewards.done` | `redemption` (default `%redemptionId%`) | marks it done, on Twitch too |
 | `rewards.refund` | `redemption` (default `%redemptionId%`) | gives the points back, on Twitch too |
 | `rewards.change` | `reward` (its name), `change` (`turn on`, `turn off`, `pause`, `resume`, `Twitch price`, `points price`), `value` (the price, for the two price changes) | `%rewardEnabled%`, `%rewardPaused%`; saved and sent to Twitch, and the recipe stops with Twitch's reason if Twitch refuses |
+| `rewards.group` | `group`, `change` (`turn on`, `turn off`, `pause`, `resume`) | `%rewardCount%`; every reward in that group |
+| `rewards.tag` | `tag`, `change` (`turn on`, `turn off`, `pause`, `resume`, `tag on`, `tag off`, `tag auto`) | `%rewardCount%`; every reward with that tag, or the tag switch itself |
+| `rewards.mode` | `mode` (a mode from Rewards > Modes) | `%rewardMode%`; rewards follow their mode rules |
+| `rewards.scene` | `scene` (a scene from Rewards > Modes, or empty for no scene) | `%rewardScene%`; rewards follow their scene rules |
+| `rewards.tag-switch` | `tag` (a tag from Rewards > Tags), `state` (`auto`, `off`, `on`) | `%rewardTag%`, `%rewardTagState%` |
+| `rewards.get` | `reward` | `%rewardName%`, `%rewardDescription%`, `%rewardEnabled%`, `%rewardPaused%`, prices, limits, counts, `%rewardColor%`, `%rewardGroup%` |
+| `rewards.reset-counts` | `reward` (optional) | starts this stream's counts over, for every reward or one |
 
 ## Importing from Streamer.bot
 
