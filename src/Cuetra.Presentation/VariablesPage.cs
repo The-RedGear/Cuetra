@@ -146,6 +146,7 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("recipeName", "Shout out", "The recipe that is running"),
         new RunVariableInfo("runId", "a1b2c3", "Id of this run, shown in Activity"),
         new RunVariableInfo("voices", "Plankton, Spongebob", "Your voices that are on (voiceCount, voiceTags)"),
+        new RunVariableInfo("viewerVoices", "Plankton", "Voices viewers can pick in chat (viewerVoiceCount)"),
         new RunVariableInfo("sounds", "boom, horn", "Your sounds that are on (soundCount, soundTags)"),
     };
 

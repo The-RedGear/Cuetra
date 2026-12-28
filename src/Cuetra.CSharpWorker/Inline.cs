@@ -465,7 +465,8 @@ public sealed class CphMethods
     /// <summary>
     /// Reads a message aloud in the speech queue on the Voice page. voiceAlias is a voice's name
     /// from Voice > Voices (empty uses the default voice). Returns 0 when queued, 1 when not (the
-    /// reason is in Activity). Cuetra has no bad word filter yet, so asking for one is refused.
+    /// reason is in Activity). Rules for Voice on the Spam filter page always apply; badWordFilter
+    /// true also refuses to speak when none of them is a word rule that is on.
     /// </summary>
     public int TtsSpeak(string voiceAlias, string message, bool badWordFilter = false) =>
         (int)Call("tts.speak", new JsonObject { ["voice"] = voiceAlias ?? "", ["message"] = message ?? "", ["filter"] = badWordFilter })!;

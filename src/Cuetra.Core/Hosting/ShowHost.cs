@@ -90,6 +90,8 @@ public sealed class ShowHost : IAsyncDisposable
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
         Spam = new Moderation.SpamFilter(Paths.Services, Bus, Chat, Groups, Twitch, Activity, time);
         Speech.Screen = Spam.ScreenSpeech;   // rules set to Voice or Both check everything read aloud
+        Speech.CleanName = Spam.CleanName;
+        Speech.FiltersWords = () => Spam.FiltersSpeechWords;
         Chat.Screen = Spam.ScreenAsync;
         Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables)
         {

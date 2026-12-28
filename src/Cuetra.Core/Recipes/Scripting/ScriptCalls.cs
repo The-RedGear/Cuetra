@@ -189,9 +189,10 @@ internal static class ScriptCalls
                 var queue = (ctx.Runtime.Steps.Find("tts.speak") as Steps.SpeechStep)?.Queue
                     ?? throw new StepException("CPH.TtsSpeak: speech is not available here.");
                 var message = Text("message");
-                if (Flag("filter", false))
+                var filter = Flag("filter", false);
+                if (filter && queue.FiltersWords?.Invoke() != true)
                 {
-                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak was asked to filter bad words, which Cuetra cannot do yet, so it was not read aloud. Pass false to read it as written.", ctx.RunId, simulated: ctx.Simulated);
+                    ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TtsSpeak was asked to filter bad words, but no word rule on the Spam filter page is on for Voice, so it was not read aloud. Turn one on, or pass false to read it.", ctx.RunId, simulated: ctx.Simulated);
                     return 1;
                 }
                 if (ctx.Simulated)
@@ -203,8 +204,8 @@ internal static class ScriptCalls
                 try
                 {
                     var alias = Text("voice").Trim();
-                    queue.Speak(new Voice.SpeechAsk(message, alias.Length == 0 ? null : alias, Var("user") ?? Var("userName"), Var("platform"), $"CPH.TtsSpeak in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Script));
-                    return 0;
+                    var said = queue.Speak(new Voice.SpeechAsk(message, alias.Length == 0 ? null : alias, Var("user") ?? Var("userName"), Var("platform"), $"CPH.TtsSpeak in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Script));
+                    return filter && said.Status == Voice.SpeechStatus.Skipped ? 1 : 0;
                 }
                 catch (InvalidOperationException ex)
                 {
