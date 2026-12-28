@@ -218,7 +218,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         if (recipes.Count > 0)
         {
             var what = recipes.Count == 1 ? $"\"{recipes[0].Name}\"" : $"{recipes.Count} recipes";
-            var confirm = new ConfirmDialog("Delete recipe", $"Delete {what}? Ctrl+Z puts it back, and a copy goes to UserData/Backups/Deleted.", "Delete");
+            var confirm = new ConfirmDialog("Delete recipe", $"Delete {what}? Ctrl+Z puts it back, and a copy goes to Deleted in the Backups folder.", "Delete");
             _ui.ShowDialog(confirm);
             if (!confirm.Accepted) return null;
             foreach (var r in recipes) _s.Host.Store.Delete(r.Recipe);

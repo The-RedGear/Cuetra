@@ -41,7 +41,7 @@ In the app, recipes are sorted into **categories** (the files call them groups, 
 }
 ```
 
-You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load. **Open file** beside a problem opens the file to fix.
+You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `Converted` in the Backups folder. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load. **Open file** beside a problem opens the file to fix.
 
 A recipe file from the first version of Cuetra (capitalized names like `"Steps"`, and triggers with a `"Source"` and `"Type"` but no `"Kind"`) cannot run in this version. Cuetra moves it to `Old recipes` in the Backups folder, unchanged, and Activity says where it went. To use it again, build it as a new recipe in the app.
 
@@ -49,7 +49,7 @@ Changing a recipe in the app rewrites its category's file, which drops any `//` 
 
 Right-click a recipe, a folder or a category header for everything you can do with it. Above the list, **New** adds a recipe, a category or a folder, and **Tools** has sorting, collapse and expand all, and the files underneath.
 
-**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `Deleted` in the Backups folder.
 
 ## Sorting viewers into groups
 

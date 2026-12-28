@@ -33,7 +33,9 @@ public class ToolPagesTests
             page.Folder = page.Folders.Single(f => f.Name == "Backups");
             Assert.Contains(page.Files, f => f.Name.StartsWith("Manual") && f.Name.EndsWith(".zip"));
             page.File = page.Files.First(f => f.Name.EndsWith(".zip"));
-            Assert.Contains("Recipes/chat-commands.json", page.Preview);
+            Assert.Contains("UserData/Recipes/chat-commands.json", page.Preview);
+            Assert.Contains("close Cuetra first", page.PreviewNote);
+            Assert.Contains(d.Paths.RestoreFolder, page.PreviewNote);
             Assert.DoesNotContain("Secrets", page.Preview);
             Assert.Contains("Saved at", shell.Toast);
         }

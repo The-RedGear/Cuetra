@@ -63,6 +63,8 @@ public static class UpdatePackage
         foreach (var part in parts)
             if (part is "" or "." or ".." || part.EndsWith(' ') || part.EndsWith('.') || Reserved.IsMatch(part))
                 throw new UpdateException($"The update file has an unsafe file name ({name}), so Cuetra did not use it.");
+        // Windows also knows UserData by a short name like USERDA~1.
+        if (Regex.IsMatch(parts[0], @"~\d")) throw new UpdateException($"The update file has an unsafe file name ({name}), so Cuetra did not use it.");
         if (Protected.Any(p => string.Equals(parts[0], p, StringComparison.OrdinalIgnoreCase)))
             throw new UpdateException($"The update file tries to write into {parts[0]}, which holds your show. Cuetra did not use it.");
         return Path.Combine(parts);

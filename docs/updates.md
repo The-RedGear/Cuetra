@@ -26,11 +26,11 @@ The stage is part of the version and shows in the title bar. Which updates a cop
 - The button opens **Cuetra updates**: the versions, What's new and one button.
   1. **Update** downloads the new version while Cuetra keeps running, checks its size and SHA-256 against what GitHub lists, and checks every file name inside it.
   2. **Restart now** closes Cuetra the usual way (unsaved edits still ask first).
-  3. As Cuetra closes it backs up the show to `UserData\Backups\Auto` and starts `update\ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
+  3. As Cuetra closes it backs up the show to `Backups\Auto` and starts `update\ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
   4. The new Cuetra tells the helper it started. If it does not within 90 seconds, or closes, the helper puts the old files back and opens the old Cuetra.
 - Activity (under Updates) says how it went: updated, or went back to the old version and why. A failed check or download is an Activity entry too.
 
-UserData is never part of an update. The update file may not contain anything under `UserData`, `Updates` or `Backups` (Cuetra and the helper both refuse it), and the helper only writes files the update lists. Downloads and the backups of replaced program files go to `%LocalAppData%\Cuetra\Updates` (the newest two are kept).
+UserData and Backups are never part of an update. The update file may not contain anything under `UserData`, `Updates` or `Backups` (Cuetra and the helper both refuse it), and the helper only writes files the update lists. Downloads and the backups of replaced program files go to `%LocalAppData%\Cuetra\Updates` (the newest two are kept).
 
 A copy built from source (`Run Cuetra.cmd`, `tools\build.ps1 -Run`) still checks and shows what is new, but says it updates by building again: only a copy installed from a release (it has `update-manifest.json` beside `Cuetra.exe`) updates itself. A Cuetra folder that cannot be written to says to move it somewhere that can.
 
@@ -41,12 +41,52 @@ A copy built from source (`Run Cuetra.cmd`, `tools\build.ps1 -Run`) still checks
 3. On the PC, Cuetra asks GitHub for the release list. No git pull.
 4. If a newer matching version is there, Update downloads the zip, checks it, and Restart now installs it.
 
-The first install is by hand: download the zip from the release, unzip it anywhere you can write to (like Documents), and run `Cuetra.exe`. Its show lives in `%LocalAppData%\Cuetra\UserData`, or in a `UserData` folder beside `Cuetra.exe` if you make one there. From then on Cuetra updates itself.
+The first install is by hand: download the zip from the release, unzip it anywhere you can write to (like Documents), and run `Cuetra.exe`. Cuetra makes `UserData` and `Backups` beside it when it opens. From then on Cuetra updates itself.
+
+## Where your show is
+
+Your show is in `UserData` and its backups are in `Backups`, both beside `Cuetra.exe`. Settings > User Data shows both places and opens them. The release zip never has these folders in it; Cuetra makes them.
+
+**Coming from 0.1.0-alpha.3 or older.** Those versions kept the show in `%LocalAppData%\Cuetra\UserData`. The first time a newer one opens, it copies that show beside `Cuetra.exe`, checks every file, and moves the backups to `Backups`. The old folder is not changed. Activity says where your show is now. If the copy fails, or you turn the PC off halfway, Cuetra keeps using the old folder, says so in Activity, and tries again next time. A `UserData` folder that is already beside `Cuetra.exe` is used as it is, and nothing is copied over it.
+
+**OBS.** If a source in OBS reads a file from the old folder, such as `Overlays\Text\uptime.txt`, pick the same file again in the new `UserData`. Until you do, that source stops changing. Browser sources keep working.
+
+**Unzipping a new version into a new folder.** Updating inside the app is easier and keeps everything in place. If you do unzip into another folder, Cuetra finds the show you used last on this PC, copies it in with its backups, and says where it came from. The old folder keeps its own copy. From then on the two are separate: a change in one does not show in the other, so keep using one of them.
+
+**Deleting a Cuetra folder deletes the show in it.** Before you delete an old Cuetra folder, open the new one and check that your show is there, or move `UserData` and `Backups` out first. If the show you used last is gone, Cuetra says in Activity where it was. Look in the Recycle Bin, then put `UserData` back beside `Cuetra.exe` while Cuetra is closed.
+
+**A folder Cuetra cannot write to**, like Program Files. Cuetra uses `%LocalAppData%\Cuetra\UserData` instead, with its backups in `Backups` inside it, and Activity says so. Move the Cuetra folder to somewhere like Documents to have both beside `Cuetra.exe`.
+
+**Your own place.** `--userdata <folder>` wins over everything, then the `CUETRA_USERDATA` variable. With either, the backups stay inside that folder (`<folder>\Backups`), so the show and its backups travel together and two shows never share one Backups folder. The one exception is a release pointed at its own `UserData`: its backups are beside `Cuetra.exe` as usual.
+
+**A copy built from source** (`Run Cuetra.cmd`) keeps using the `UserData` folder in the repo, with `Backups` inside it.
+
+## Backups and putting one back
+
+Save makes a zip of your show in `Backups\Manual`. Cuetra makes one in `Backups\Auto` before an update, an import or a restore. The newest 20 of each are kept. `Backups` also holds recipe files taken out of your show: `Deleted`, `Converted` and `Old recipes`.
+
+To put a backup back:
+
+1. **Close Cuetra first.** An open Cuetra can save your current show over the restored files.
+2. Open the backup zip.
+3. Drag everything in it into the folder with `Cuetra.exe`.
+4. Choose **Replace the files in the destination**.
+5. Open Cuetra. Activity says what came back.
+
+`HOW TO RESTORE.txt` in the Backups folder has the same steps and names your own folder. With `--userdata`, drag into the folder that text file names.
+
+- A backup has everything in `UserData` except sign-ins (`Secrets`), `Logs` and other backups. It does have your chat history, viewers and notes, so think before you share one.
+- Restoring keeps the sign-ins you have now. On a new PC, or for another Windows user, sign in again: sign-ins are locked to your Windows account.
+- Things you made after the backup stay. When the same recipe is then in two files, Cuetra keeps the one from the backup, moves the other to `Backups\Deleted`, and names it in Activity.
+- Backups from 0.1.0-alpha.3 and older have folders like `Recipes` and `Timers` at the top. Drag all of them into the same folder. When Cuetra opens it backs up the show you have now, then puts them inside `UserData`. Those older backups only hold recipes, currencies, timers, connection settings, variables and icons, so everything else stays as it is.
+- A backup over 200 MB still works, and Activity warns about its size, because 20 of them are kept.
 
 ## What is in the Cuetra folder
 
 | Item | What it is |
 | --- | --- |
+| `UserData` | Your show: recipes, voices, overlays, viewers, settings, sign-ins. Made by Cuetra the first time it opens. |
+| `Backups` | Backups of your show, and `HOW TO RESTORE.txt`. Made by Cuetra too. |
 | `Cuetra.exe` | Double-click this to open Cuetra. Keep it in this folder; to start it from somewhere else, make a shortcut. |
 | `app` | Cuetra's program files. Nothing to open or change in here. |
 | `streamdeck` | The Stream Deck plugin (docs/stream-deck.md). |
@@ -95,6 +135,7 @@ The release contract Cuetra checks:
 ## Code
 
 - `src/Cuetra.Core/Updates`: `AppVersion` and `ReleaseVersion` (version, stage, channel and window title), `ReleaseNotes` (GitHub markdown and the plain updates window), `UpdateClient` (GitHub Releases check and checked download), `UpdatePackage` (the zip checks), `UpdateInstaller` (plan for the helper, outcome), `UpdateService` (the flow, Activity entries).
+- `src/Cuetra.Core/Storage/ShowLocation.cs`: which UserData and Backups to open, and the copy from an older place. `src/Cuetra.Core/Hosting/Backups.cs` and `BackupRestore.cs`: the backup zips and what happens after one is dragged in. Tests: `ShowLocationTests`, `BackupRestoreTests`. `CUETRA_LOCALDATA` points Cuetra at another folder in place of `%LocalAppData%\Cuetra`, for trials.
 - `src/Cuetra.Desktop/ApplyUpdate.ps1`: the helper, Windows PowerShell 5.1. A release copies it to `update\ApplyUpdate.ps1` beside `Cuetra.exe`.
 - `src/Cuetra.Presentation/Updates.cs`: File > Updates, Settings > Updates, the top bar button and Cuetra updates.
 - Tests: `UpdateTests` checks version order, channel choice, changelog formatting and GitHub list parsing against a local fake of the GitHub Releases API (with the storage redirect), and runs the real helper on throwaway folders, once where the new version starts and once where it does not and the old files come back.

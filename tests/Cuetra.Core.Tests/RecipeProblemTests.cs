@@ -11,7 +11,7 @@ namespace Cuetra.Core.Tests;
 public class RecipeProblemTests
 {
     /// <summary>starter-cog-alert.json as the first version of Cuetra wrote it.</summary>
-    const string FirstVersion = """
+    internal const string FirstVersion = """
         {
           "Id": "starter-cog-alert",
           "Name": "Cog Coins alert",

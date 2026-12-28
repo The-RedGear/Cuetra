@@ -22,8 +22,11 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-var paths = UserDataPaths.Resolve(userData);
-await using var host = new ShowHost(paths);
+ShowLocation show;
+try { show = ShowLocation.Open(userData); }
+catch (IOException ex) { Console.WriteLine(ex.Message); return 1; }
+await using var host = new ShowHost(show.Paths);
+show.Report(host.Activity);
 host.Activity.Added += Print;
 foreach (var e in host.Activity.Snapshot()) Print(e);
 

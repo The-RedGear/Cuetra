@@ -164,7 +164,7 @@ public sealed class UpdateService
         try
         {
             var backup = Backups.Create(_paths, $"before-update-to-{version}", automatic: true);
-            _activity.Info("Updates", $"Backed up your show to {Path.GetFileName(backup)} before updating to v{version}.");
+            _activity.Info("Updates", $"Backed up your show to {Backups.Describe(_paths, backup)} before updating to v{version}.");
             var plan = new UpdatePlan
             {
                 Install = _install,
@@ -202,7 +202,7 @@ public sealed class UpdateService
         switch (outcome.State)
         {
             case "success":
-                _activity.Info("Updates", $"Cuetra was updated to v{outcome.Version}. Your show was backed up first (UserData\\Backups\\Auto).");
+                _activity.Info("Updates", $"Cuetra was updated to v{outcome.Version}. Your show was backed up first, to {Path.Combine(_paths.Backups, "Auto")}.");
                 break;
             case "rolled-back":
                 _activity.Error("Updates", $"The update to v{outcome.Version} did not work, so Cuetra went back to v{outcome.PreviousVersion}. {outcome.Message} Your show was not changed.");

@@ -340,6 +340,8 @@ public sealed partial class RecipeStore
     public void SaveGroups(IEnumerable<RecipeGroup> groups) =>
         AtomicFile.WriteJson(Path.Combine(_dir, GroupsFile), groups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).ToList());
 
+    public static bool IsId(string id) => IdPattern().IsMatch(id);
+
     public static string Slug(string name)
     {
         var chars = name.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) && c < 128 ? c : '-').ToArray();

@@ -207,7 +207,7 @@ public sealed class UpdateDialog : DialogViewModel
     public override double Width => 580;
     public override string? HelpTip =>
         "Cuetra downloads the new version from GitHub and checks it before anything changes. When you restart, it backs up your show, swaps the program files, and opens again. " +
-        "Your UserData (recipes, voices, sounds, sign-ins) is never replaced. If the new version does not start, Cuetra puts the old one back. " +
+        "Your UserData (recipes, voices, sounds, sign-ins) and Backups folders are never replaced. If the new version does not start, Cuetra puts the old one back. " +
         "Release shows only full releases. Beta also shows betas. Alpha shows alphas, betas and full releases.";
 
     UpdateState State => _updates.State;
