@@ -97,16 +97,17 @@ public sealed class ChatOverlay : IDisposable
         string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
         switch (ev.Type)
         {
+            // A simulated one is about simulated lines only.
             case "moderation.chat-cleared":
-                Remove(l => string.Equals(l.Line.Platform, ev.Source, StringComparison.OrdinalIgnoreCase), cleared: true);
+                Remove(l => (l.Simulated || !ev.Simulated) && string.Equals(l.Line.Platform, ev.Source, StringComparison.OrdinalIgnoreCase), cleared: !ev.Simulated);
                 return;
             case "moderation.chat-message-deleted":
                 var id = Data("targetMessageId");
-                if (id.Length > 0) Remove(l => l.Line.Id == id);
+                if (id.Length > 0) Remove(l => (l.Simulated || !ev.Simulated) && l.Line.Id == id);
                 return;
             case "moderation.user-timed-out" or "moderation.user-banned":
                 if (ev.Actor is { } who)
-                    Remove(l => string.Equals(l.Line.Platform, ev.Source, StringComparison.OrdinalIgnoreCase)
+                    Remove(l => (l.Simulated || !ev.Simulated) && string.Equals(l.Line.Platform, ev.Source, StringComparison.OrdinalIgnoreCase)
                         && ((who.UserId.Length > 0 && l.UserId == who.UserId) || string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase)));
                 return;
         }

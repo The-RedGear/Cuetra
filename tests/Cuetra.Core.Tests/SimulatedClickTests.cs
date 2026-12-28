@@ -310,7 +310,7 @@ public class SimulatedClickTests
         var through = route switch
         {
             "nested" => Through(Make.Step("run", ("recipe", "inner"))),
-            "waits" => Through([Make.Step("wait", ("seconds", "0.1")), .. app.Harm("inner")]),
+            "waits" => Through([Make.Step("wait", ("amount", "0.1")), .. app.Harm("inner")]),
             "side by side" => Through(app.Harm("inner").ToArray()),
             "custom event" => Through(Make.Step("event.fire", ("name", "go"))),
             _ => Through(Make.Step("vote.open", ("vote", "snack"), ("options", "Pizza, Tacos"), ("seconds", "1"))),

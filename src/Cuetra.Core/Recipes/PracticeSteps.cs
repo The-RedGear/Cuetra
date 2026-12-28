@@ -131,7 +131,8 @@ public static class PracticeSteps
     {
         var info = Catalog.Step(step.Kind);
         var said = new List<string>();
-        foreach (var spec in info?.Args ?? [])
+        var code = Code.Contains(step.Kind, StringComparer.OrdinalIgnoreCase);
+        foreach (var spec in code ? [] : info?.Args ?? [])
         {
             if (said.Count == 3) break;
             if (spec.Kind is ArgKind.Bool || Unsaid.Contains(spec.Name, StringComparer.OrdinalIgnoreCase)) continue;
@@ -141,7 +142,7 @@ public static class PracticeSteps
         }
         var what = info?.Title ?? step.Kind;
         if (said.Count > 0) what += $" ({string.Join(", ", said)})";
-        var why = Code.Contains(step.Kind, StringComparer.OrdinalIgnoreCase) ? "Your own code does not run from simulated chat, because it could reach outside Cuetra."
+        var why = code ? "Your own code does not run from simulated chat, because it could reach outside Cuetra."
             : Safe.FirstOrDefault(s => Starts(step.Kind, s.Start)).Said ?? "It does not run from simulated chat.";
         return $"{ctx.Recipe.Name} would do this for real: {what}. {why}";
     }

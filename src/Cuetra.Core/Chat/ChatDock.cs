@@ -150,16 +150,19 @@ public sealed class ChatDock : IDisposable
     void OnEvent(ShowEvent ev)
     {
         string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        // A simulated one is about simulated lines only.
+        bool About(DockLine l) => (l.Simulated || !ev.Simulated) && string.Equals(l.Platform, ev.Source, StringComparison.OrdinalIgnoreCase);
         switch (ev.Type)
         {
             case "moderation.chat-message-deleted":
-                if (Data("targetMessageId") is { Length: > 0 } id) Gone(l => l.Id == id);
+                if (Data("targetMessageId") is { Length: > 0 } id) Gone(l => (l.Simulated || !ev.Simulated) && l.Id == id);
                 return;
             case "moderation.user-timed-out" or "moderation.user-banned":
-                if (ev.Actor is { } who) Gone(l => l.Kind == "chat" && string.Equals(l.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase));
+                if (ev.Actor is { } who) Gone(l => l.Kind == "chat" && About(l) && string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase));
                 return;
             case "moderation.chat-cleared":
-                Push(new { t = "cleared", platform = ev.Source });
+                if (ev.Simulated) Gone(l => l.Kind == "chat" && About(l));
+                else Push(new { t = "cleared", platform = ev.Source });
                 return;
         }
         if (EventLine(ev, _host.Look.Settings) is { } line) Add(line, null, ev);

@@ -282,15 +282,6 @@ public sealed class ChatHub
         }
     }
 
-    /// <summary>Is this simulated line still in chat? For a view that draws a moment after it was told.</summary>
-    public bool HasSimulated(string id)
-    {
-        lock (_gate)
-            for (var n = _history.Last; n is not null; n = n.Previous)
-                if (n.Value.Simulated && n.Value.Id == id) return true;
-        return false;
-    }
-
     /// <summary>Empties the Chat window and the dock, also after a restart. Saved chat logs stay. Nothing is sent to any chat.</summary>
     public void ClearHistory()
     {

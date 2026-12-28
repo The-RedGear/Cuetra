@@ -449,6 +449,8 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// <summary>Simulate chat was turned off: what its quick actions are saying or playing stops, and what they queued goes. The rest stays.</summary>
     public void StopPractice()
     {
+        // Emptying the queue raises an event. What that would set off is over before it starts.
+        using var practice = PracticeScope.Enter(new CancellationToken(canceled: true));
         List<string> open;
         IPlayback? now = null;
         lock (_gate)

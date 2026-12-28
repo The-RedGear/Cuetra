@@ -129,7 +129,9 @@ public sealed class ChatSimulator : IDisposable
         }
         _activity.Info("chat", "Simulate chat is on. Made-up messages show in the Chat window, the OBS dock and the chat browser source. Nothing is sent or saved.");
         Changed?.Invoke();
-        return true;
+        // Went live while it was being turned on.
+        if (Live) WentLive();
+        return _running;
     }
 
     public void Stop() => Stop(null);

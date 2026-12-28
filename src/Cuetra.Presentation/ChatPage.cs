@@ -603,6 +603,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         foreach (var line in _all.Concat(open).Where(l => l.Message is { } m && string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && !l.IsDeleted))
         {
             var m = line.Message!;
+            if (ev.Simulated && !m.Simulated) continue;   // a simulated timeout is about simulated lines only
             var match = ev.Type switch
             {
                 Deleted => target.Length > 0 && m.Id == target,
@@ -1275,7 +1276,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     IReadOnlyList<QuickButton> MessageActions(ChatLine line)
     {
-        if (line.Message is not { } m) return Array.Empty<QuickButton>();
+        if (line.IsNote || line.Message is not { } m) return Array.Empty<QuickButton>();
         var on = new[] { m.Platform };
         var user = m.Author.Login;
         // Like Streamer.bot: your quick actions first, as their own colored buttons (ones you set to
