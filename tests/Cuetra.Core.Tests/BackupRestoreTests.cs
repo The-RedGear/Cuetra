@@ -68,6 +68,30 @@ public class BackupRestoreTests
     }
 
     [Fact]
+    public async Task Overlay_themes_come_back_with_the_choice_for_each_overlay()
+    {
+        using var show = new Install();
+        string zip, mine;
+        await using (var host = show.Start())
+        {
+            var look = host.OverlayThemes.Find("neon")!;
+            look.Accent = "#FF8800";
+            mine = host.OverlayThemes.SaveNew("Friday show", look).Id;
+            host.OverlayThemes.UseEverywhere(mine);
+            host.OverlayThemes.UseOn("chat", "cozy");
+            zip = Backups.Create(show.Paths, "manual-save", automatic: false);
+            host.OverlayThemes.Delete(mine);
+            host.OverlayThemes.UseOn("chat", null);
+        }
+        show.Drag(zip);
+        BackupRestore.Finish(show.Paths, new ActivityLog());
+
+        await using var again = show.Start();
+        Assert.Equal((mine, "Friday show", "#FF8800"), (again.OverlayThemes.Everywhere, again.OverlayThemes.For("alerts")!.Name, again.OverlayThemes.For("alerts")!.Accent));
+        Assert.Equal("cozy", again.OverlayThemes.For("chat")!.Id);
+    }
+
+    [Fact]
     public async Task A_recipe_that_changed_category_since_is_not_left_in_two_files()
     {
         using var show = new Install();

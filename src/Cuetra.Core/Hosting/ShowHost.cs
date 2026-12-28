@@ -57,6 +57,7 @@ public sealed class ShowHost : IAsyncDisposable
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
+        Overlay.Themes = OverlayThemes = new Overlays.OverlayThemes(Paths.Overlays, Activity);
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
@@ -291,6 +292,8 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
     public Ai.AiReplies Replies { get; }
     public AlertOverlay Overlay { get; } = new();
+    /// <summary>Which theme each built-in overlay wears, and the themes you saved.</summary>
+    public Overlays.OverlayThemes OverlayThemes { get; }
     public StepRegistry Steps { get; }
     readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }

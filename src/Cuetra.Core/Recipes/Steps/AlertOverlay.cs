@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Cuetra.Core.Overlays;
 
 namespace Cuetra.Core.Recipes.Steps;
 
@@ -24,6 +25,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
 
     /// <summary>UserData/Overlays: pages and files served under /o/. Null serves nothing.</summary>
     public string? Folder { get; set; }
+
+    /// <summary>What the built-in overlays wear. Set by the host.</summary>
+    public OverlayThemes? Themes { get; set; }
 
     /// <summary>Every countdown and stopwatch as /timers gives it, for a page that just opened. Set by TimerOutputs.</summary>
     public Func<object>? TimersState { get; set; }
@@ -228,17 +232,21 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         var query = q < 0 ? "" : target[(q + 1)..];
         switch (path)
         {
-            case "/": return Text("200 OK", "text/html", Page);
+            case "/": return Themed("alerts");
+            case "/theme.js": return Text("200 OK", "text/javascript", OverlayThemePages.Script);
+            case "/theme.json": return ThemeJson(query, preview: false);
+            case "/theme-preview": return Text("200 OK", "text/html", OverlayThemePages.Scene);
+            case "/theme-preview/theme.json": return ThemeJson(query, preview: true);
             case "/alert": return Text("200 OK", "application/json", current);
             case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
-            case "/timer": return Text("200 OK", "text/html", TimerPage);
-            case "/credits": return Text("200 OK", "text/html", CreditsPage);
-            case "/chat": return Text("200 OK", "text/html", ChatPage);
+            case "/timer": return Themed("timer");
+            case "/credits": return Themed("credits");
+            case "/chat": return Themed("chat");
             case "/chat.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(ChatState?.Invoke() ?? new { lines = Array.Empty<object>() }));
             case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
-            case "/leaderboard": return Text("200 OK", "text/html", LeaderboardPage);
+            case "/leaderboard": return Themed("leaderboard");
             case "/leaderboard.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LeaderboardState?.Invoke(query) ?? new { entries = Array.Empty<object>() }));
-            case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
+            case "/voice/captions": return Themed("captions");
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
@@ -246,9 +254,32 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
                     .Select(p => long.TryParse(p[1], out var n) ? n : -1).DefaultIfEmpty(-1).First();
                 return Text("200 OK", "application/json", EventsAfter(after));
         }
+        if (path.StartsWith("/fonts/", StringComparison.Ordinal) && OverlayFonts.Read(path[7..]) is { } font) return ("200 OK", "font/woff2", font);
+        if (path.StartsWith("/theme-preview/", StringComparison.Ordinal) && Themes is { } themes && PageOf(path[15..]) is { } sample)
+            return Text("200 OK", "text/html", OverlayThemePages.Dress(sample, path[15..], themes.PreviewCssFor(path[15..]), preview: true));
         if (path.StartsWith("/o/", StringComparison.Ordinal) && Folder is { } folder && File(folder, path[3..]) is { } file)
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
         return Text("404 Not Found", "text/plain", "Not found");
+    }
+
+    /// <summary>The page behind an overlay id from OverlayTheme.Overlays.</summary>
+    static string? PageOf(string overlay) => overlay switch
+    {
+        "alerts" => Page, "timer" => TimerPage, "credits" => CreditsPage, "chat" => ChatPage,
+        "leaderboard" => LeaderboardPage, "captions" => CaptionsPage, _ => null,
+    };
+
+    (string Status, string Type, byte[] Body) Themed(string overlay) => Text("200 OK", "text/html",
+        OverlayThemePages.Dress(PageOf(overlay)!, overlay, Themes?.CssFor(overlay) ?? ("", "")));
+
+    /// <summary>What an open page asks twice a second: the mark of its look, and the CSS only when it is not the look the page has.</summary>
+    (string Status, string Type, byte[] Body) ThemeJson(string query, bool preview)
+    {
+        string Asked(string name) => query.Split('&').Where(p => p.StartsWith(name + "=", StringComparison.Ordinal)).Select(p => Uri.UnescapeDataString(p[(name.Length + 1)..])).FirstOrDefault() ?? "";
+        var overlay = Asked("for");
+        // Cuetra is still opening: keep the look the page has.
+        var (rev, css) = Themes is not { } t ? (Asked("rev"), "") : preview ? t.PreviewCssFor(overlay) : t.CssFor(overlay);
+        return Text("200 OK", "application/json", JsonSerializer.Serialize(new { rev, css = rev == Asked("rev") ? null : css }));
     }
 
     /// <summary>A file inside the folder, never outside it (no .., no other drive).</summary>
@@ -333,20 +364,24 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         <script>
           const q = new URLSearchParams(location.search), c = document.getElementById('c'), w = document.getElementById('w'), t = document.getElementById('t');
           if (q.get('size')) c.style.setProperty('--size', q.get('size') + 'px');
-          if (q.get('color')) c.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('color')) CuetraTheme.color(c, q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
           if (q.get('font')) c.style.setProperty('--font', q.get('font'));
           if (q.get('align')) c.style.setProperty('--align', q.get('align'));
           if (q.get('box') !== '0') c.classList.add('box');
           const showName = q.get('name') !== '0';
+          const theme = window.CuetraTheme;
+          let last = null;
           function take(s) {
+            last = s;
             if (!s || !s.speaking) { c.classList.remove('on'); return; }
             t.textContent = s.part || s.text;
             w.textContent = showName ? [s.user, s.voice].filter(Boolean).join(' \u00b7 ') : '';
-            w.style.color = s.color || 'inherit';
+            w.style.color = theme.readable(s.color) || 'inherit';
             c.classList.add('on');
           }
           fetch('/voice.json', { cache: 'no-store' }).then(r => r.json()).then(take).catch(() => {});
           Cuetra.on('speech', take);
+          theme.onChange(() => take(last));
         </script>
         """;
 
@@ -365,29 +400,42 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         <script>
           const q = new URLSearchParams(location.search), el = document.getElementById('t'), id = (q.get('id') || '').toLowerCase();
           if (q.get('size')) el.style.setProperty('--size', q.get('size') + 'px');
-          if (q.get('color')) el.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('color')) CuetraTheme.color(el, q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
           if (q.get('font')) el.style.setProperty('--font', q.get('font'));
           if (q.get('align')) el.style.setProperty('--align', q.get('align'));
           let timer = null, skew = 0;
+          const theme = window.CuetraTheme;
           function fmt(s) {
             s = Math.max(0, Math.ceil(s - 0.0001));
             const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
             const p = n => String(n).padStart(2, '0');
             return d > 0 ? `${d}d ${h}:${p(m)}:${p(x)}` : h > 0 ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
           }
+          // A theme draws a box around the text, and gives digits one width so the box does not wobble.
+          function show(text) {
+            if (!theme.on) { el.textContent = text; return; }
+            if (el.firstElementChild && el.textContent === text) return;
+            const box = document.createElement('span'), clock = /^[\dd: ]+$/.test(text);
+            for (const c of text) {
+              if (clock && /\d/.test(c)) box.appendChild(document.createElement('i')).textContent = c;
+              else box.append(c);
+            }
+            el.replaceChildren(box);
+          }
           function take(t) { if ((t.id || '').toLowerCase() !== id) return; timer = t; skew = t.now - Date.now(); draw(); }
           function draw() {
-            if (!timer) { el.textContent = id ? '' : 'Add ?id=your-timer to the address'; return; }
+            if (!timer) { show(id ? '' : 'Add ?id=your-timer to the address'); return; }
             const now = Date.now() + skew;
             let text = timer.display;
             if (timer.state === 'running' && timer.endsAt) text = fmt((timer.endsAt - now) / 1000);
             else if (timer.state === 'running' && timer.startedAt) text = fmt((now - timer.startedAt) / 1000);
             if (timer.mode === 'countdown' && q.get('done') && (timer.state === 'finished' || (timer.endsAt && timer.endsAt <= now))) text = q.get('done');
-            el.textContent = text;
+            show(text);
             el.className = timer.state === 'paused' ? 'paused' : '';
           }
           fetch('/timers', { cache: 'no-store' }).then(r => r.json()).then(all => all.forEach(take)).catch(() => {});
           Cuetra.on('timer', take);
+          theme.onChange(draw);
           setInterval(draw, 200);
         </script>
         """;
@@ -416,7 +464,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           const q = new URLSearchParams(location.search), roll = document.getElementById('roll');
           const speed = Math.max(5, Number(q.get('speed')) || 50), loop = q.get('loop') !== 'false';
           if (q.get('size')) document.body.style.setProperty('--size', q.get('size') + 'px');
-          if (q.get('color')) document.body.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('color')) CuetraTheme.color(document.body, q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
           if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
           const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
           let y = 0, last = 0, running = false;
@@ -478,6 +526,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           const eventColor = { raid: '#ff8a3d', follow: '#4cc38a', money: '#f5c542', membership: '#ff5fa2', reward: '#3db8ff', sub: '#9b7bff' };
           let s = { max: 12, fade: 30, size: 22, badges: true, platform: true, background: true };
           const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          const theme = window.CuetraTheme;
           const safeUrl = u => /^https:\/\//i.test(u || '') ? esc(u) : '';
           function apply(next) {
             s = Object.assign(s, next || {});
@@ -507,7 +556,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
               if (s.platform && platformColor[l.Platform]) html += `<span class="p" style="background:${platformColor[l.Platform]}"></span>`;
               if (s.badges) for (const b of l.Badges || []) if (safeUrl(b)) html += `<img class="b" src="${safeUrl(b)}">`;
               const color = /^#[0-9a-f]{3,8}$/i.test(l.Color || '') ? l.Color : '#c8b6ff';
-              html += `<span class="n" style="color:${color}">${esc(l.Name)}</span>`;
+              html += `<span class="n" data-color="${color}" style="color:${theme.readable(color)}">${esc(l.Name)}</span>`;
               for (const p of l.Parts) html += p.Emote && safeUrl(p.Emote) ? `<img class="e" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}">` : esc(p.Text);
             }
             d.innerHTML = html;
@@ -521,6 +570,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           Cuetra.on('chat.removed', drop);
           Cuetra.on('chat.cleared', drop);
           Cuetra.on('chat.settings', apply);
+          theme.onChange(() => list.querySelectorAll('.n').forEach(n => n.style.color = theme.readable(n.dataset.color)));
         </script>
         """;
 
@@ -548,7 +598,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         <script>
           const q = new URLSearchParams(location.search), box = document.getElementById('box'), title = document.getElementById('title'), list = document.getElementById('list');
           if (q.get('size')) box.style.setProperty('--size', q.get('size') + 'px');
-          if (q.get('color')) box.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('color')) CuetraTheme.color(box, q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
           if (q.get('font')) box.style.setProperty('--font', q.get('font'));
           if (q.get('align')) box.style.setProperty('--align', q.get('align'));
           const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

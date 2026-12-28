@@ -1101,14 +1101,19 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     {
         var c = _color.Trim().TrimStart('#');
         if (c.Length != 6 || !c.All(Uri.IsHexDigit)) return;
+        (_hue, _saturation, _brightness) = HexToHsv(c, _hue);
+        Raise(nameof(Hue)); Raise(nameof(Saturation)); Raise(nameof(Brightness)); Raise(nameof(HueColor));
+    }
+
+    /// <summary>Six hex digits as hue, saturation and brightness. A gray has no hue of its own, so it keeps the one given.</summary>
+    internal static (double H, double S, double V) HexToHsv(string hex, double grayHue)
+    {
+        var c = hex.TrimStart('#');
         double r = Convert.ToInt32(c[..2], 16) / 255.0, g = Convert.ToInt32(c[2..4], 16) / 255.0, b = Convert.ToInt32(c[4..], 16) / 255.0;
         double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), d = max - min;
-        double h = d == 0 ? _hue : max == r ? 60 * (((g - b) / d) % 6) : max == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+        double h = d == 0 ? grayHue : max == r ? 60 * (((g - b) / d) % 6) : max == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
         if (h < 0) h += 360;
-        _hue = h;
-        _saturation = max == 0 ? 0 : d / max * 100;
-        _brightness = max * 100;
-        Raise(nameof(Hue)); Raise(nameof(Saturation)); Raise(nameof(Brightness)); Raise(nameof(HueColor));
+        return (h, max == 0 ? 0 : d / max * 100, max * 100);
     }
 
     internal static string HsvToHex(double h, double s, double v)
