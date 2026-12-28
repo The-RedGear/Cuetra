@@ -27,7 +27,7 @@ The stage is part of the version and shows in the title bar. Which updates a cop
   1. **Update** downloads the new version while Cuetra keeps running, checks its size and SHA-256 against what GitHub lists, and checks every file name inside it.
   2. **Restart now** closes Cuetra the usual way (unsaved edits still ask first).
   3. As Cuetra closes it backs up the show to `Backups\Auto` and starts `update\ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
-  4. The new Cuetra tells the helper it started. If it does not within 90 seconds, or closes, the helper puts the old files back and opens the old Cuetra.
+  4. The new Cuetra tells the helper it started, once its window is open and its platforms are connected, or 10 seconds later when one answers slowly. If it does not within 90 seconds, or crashes before that, the helper puts the old files back and opens the old Cuetra.
 - Activity (under Updates) says how it went: updated, or went back to the old version and why. A failed check or download is an Activity entry too.
 
 UserData and Backups are never part of an update. The update file may not contain anything under `UserData`, `Updates` or `Backups` (Cuetra and the helper both refuse it), and the helper only writes files the update lists. Downloads and the backups of replaced program files go to `%LocalAppData%\Cuetra\Updates` (the newest two are kept).
