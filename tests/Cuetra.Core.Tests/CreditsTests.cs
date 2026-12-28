@@ -141,18 +141,18 @@ public class CreditsTests
         // OBS Text sources: written a moment after the change, or now.
         var dir = host.CreditsOutputs.TextFolder;
         host.CreditsOutputs.WriteTexts();
-        var all = File.ReadAllText(Path.Combine(dir, "credits.txt"));
+        var all = LiveFile.Read(Path.Combine(dir, "credits.txt"))!;
         Assert.StartsWith("Subscribers" + Environment.NewLine + "Bo", all);
         Assert.Contains("Mia (500 bits)", all);
-        Assert.Contains("Cheers: Mia (500 bits), Dex (150 bits)   |   Super Chats and tips: Lee", File.ReadAllText(Path.Combine(dir, "credits-line.txt")));
-        Assert.Equal("Sam (48 viewers)", File.ReadAllText(Path.Combine(dir, "credits-raids.txt")));
-        Assert.Equal("Nova", File.ReadAllText(Path.Combine(dir, "credits-artists-mods.txt")));
+        Assert.Contains("Cheers: Mia (500 bits), Dex (150 bits)   |   Super Chats and tips: Lee", LiveFile.Read(Path.Combine(dir, "credits-line.txt")));
+        Assert.Equal("Sam (48 viewers)", LiveFile.Read(Path.Combine(dir, "credits-raids.txt")));
+        Assert.Equal("Nova", LiveFile.Read(Path.Combine(dir, "credits-artists-mods.txt")));
 
         // After a clear every file empties, a recipe's own section too, so OBS shows no old names.
         host.Credits.Reset("test");
         host.CreditsOutputs.WriteTexts();
-        Assert.Equal("", File.ReadAllText(Path.Combine(dir, "credits-cheers.txt")));
-        Assert.Equal("", File.ReadAllText(Path.Combine(dir, "credits-artists-mods.txt")));
+        Assert.Equal("", LiveFile.Read(Path.Combine(dir, "credits-cheers.txt")));
+        Assert.Equal("", LiveFile.Read(Path.Combine(dir, "credits-artists-mods.txt")));
 
         // Switched off: nothing is written.
         host.Credits.WriteTextFiles = false;

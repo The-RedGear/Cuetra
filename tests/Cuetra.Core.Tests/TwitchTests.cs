@@ -279,7 +279,7 @@ public class TwitchConnectionTests
         public async Task SendAsync(string lines)
         {
             var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await ws.SendAsync(Encoding.UTF8.GetBytes(lines + "\r\n"), WebSocketMessageType.Text, true, CancellationToken.None);
+            await ws.SendTextAsync(lines + "\r\n");
         }
 
         public ValueTask DisposeAsync()

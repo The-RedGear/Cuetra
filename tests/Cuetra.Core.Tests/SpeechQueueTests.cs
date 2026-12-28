@@ -98,12 +98,6 @@ public class SpeechQueueTests
     }
 
     /// <summary>A text file as OBS would read it; null while it is missing or being swapped.</summary>
-    static string? Read(string path)
-    {
-        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // being replaced right now
-    }
-
     static (ShowHost Host, FakeVoices Engine, FakeOutput Output) Make(TempUserData temp)
     {
         var host = new ShowHost(temp.Paths, writeLogFiles: false);
@@ -321,8 +315,8 @@ public class SpeechQueueTests
         var text = Path.Combine(temp.Paths.Overlays, "Text");
         var m = host.Speech.Speak(new SpeechAsk("good game everyone", Who: "Mia"));
         await Until(() => output.Played.Count == 1, "it to play");
-        await Until(() => Read(Path.Combine(text, SpeechOutputs.NowSpeakingFile)) == "good game everyone", "now-speaking.txt");
-        await Until(() => Read(Path.Combine(text, SpeechOutputs.SpeakerFile)) == "Mia", "speaker.txt");
+        await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.NowSpeakingFile)) == "good game everyone", "now-speaking.txt");
+        await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.SpeakerFile)) == "Mia", "speaker.txt");
         var json = Encoding.UTF8.GetString(host.Overlay.Route("GET /voice.json HTTP/1.1").Body);
         Assert.Contains("\"speaking\":true", json);
         Assert.Contains("\"user\":\"Mia\"", json);
@@ -331,8 +325,8 @@ public class SpeechQueueTests
 
         output.Last.Finish();
         await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
-        await Until(() => Read(Path.Combine(text, SpeechOutputs.NowSpeakingFile)) == "", "the file to empty");
-        await Until(() => Read(Path.Combine(text, SpeechOutputs.SpeakerFile)) == "", "speaker.txt to empty");
+        await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.NowSpeakingFile)) == "", "the file to empty");
+        await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.SpeakerFile)) == "", "speaker.txt to empty");
     }
 
     [Fact]

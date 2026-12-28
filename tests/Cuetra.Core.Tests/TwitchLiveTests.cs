@@ -305,7 +305,7 @@ public class EventSubTests
         public async Task SendAsync(string json)
         {
             var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await ws.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, CancellationToken.None);
+            await ws.SendTextAsync(json);
         }
 
         public ValueTask DisposeAsync()

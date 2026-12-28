@@ -169,11 +169,11 @@ public class SubathonTests : IAsyncLifetime
         Countdown("brb", 300);
         var file = Path.Combine(_data.Paths.Overlays, "Text", "brb.txt");
         _host.TimerOutputs.WriteTexts();
-        Assert.Equal("5:00", File.ReadAllText(file));
+        Assert.Equal("5:00", LiveFile.Read(file));
         Timers.Start("brb");
         Pass(TimeSpan.FromSeconds(61));
         Assert.Equal(1, _host.TimerOutputs.WriteTexts());
-        Assert.Equal("3:59", File.ReadAllText(file));
+        Assert.Equal("3:59", LiveFile.Read(file));
         Assert.Equal(0, _host.TimerOutputs.WriteTexts());                   // unchanged: not rewritten
     }
 

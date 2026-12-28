@@ -184,8 +184,7 @@ public class TwitchAccountsTests
                 }
             }
 
-            public Task SendAsync(string line) =>
-                ws.SendAsync(Encoding.UTF8.GetBytes(line + "\r\n"), WebSocketMessageType.Text, true, CancellationToken.None);
+            public Task SendAsync(string line) => ws.SendTextAsync(line + "\r\n");
         }
     }
 }
