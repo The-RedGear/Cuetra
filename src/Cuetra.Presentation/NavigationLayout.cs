@@ -4,7 +4,8 @@ namespace Cuetra.Presentation;
 /// Settings > Navigation: which places and pages the menu shows. A hidden place or page leaves the rail,
 /// the tabs and the menus, but still opens from Ctrl+K and from links, so nothing is lost. Platform pages
 /// follow Settings > Platforms, so there is one switch for each platform, not two. Saved in preferences.json
-/// as keys: a place's title ("Rewards"), or place and page ("Connections/Discord").
+/// as keys: a place's title ("Rewards"), or place and page ("Connections/Discord"). NavigationMoves carries
+/// the keys over when a page moves.
 /// </summary>
 public sealed class NavigationLayout
 {
@@ -32,8 +33,7 @@ public sealed class NavigationLayout
 
     public bool IsHidden(string key) => _hidden.Contains(key);
 
-    /// <summary>Hides or shows something that has no page of its own, like the Voice services card.</summary>
-    public void SetHidden(string key, bool hidden)
+    void SetHidden(string key, bool hidden)
     {
         if (hidden ? !_hidden.Add(key) : !_hidden.Remove(key)) return;
         _save?.Invoke(_hidden.ToList());
@@ -69,30 +69,25 @@ public sealed class NavigationLayout
 
     /// <summary>
     /// Brings the menu in line with the choices: sets IsShown on every place and page, rebuilds each place's
-    /// tabs, and puts each group's heading on its first shown page. A place with no shown page is hidden.
+    /// tabs, and puts each group's caption on its first place that shows. A place with no shown page is hidden,
+    /// except Connections, which has a page of its own.
     /// </summary>
     public void Apply(IEnumerable<NavNode> places)
     {
+        NavGroup? group = null;
         foreach (var place in places)
         {
-            var tabs = new List<NavNode>();
-            string? section = null;
-            foreach (var page in place.Children)
-            {
-                page.IsShown = IsOn(page);
-                if (!page.IsShown) continue;
-                if (page.TabFor is not null) continue;
-                var group = page.Section ?? section;
-                page.SectionBefore = page.Section is not null && page.Section != section ? page.Section : null;
-                section = group;
-                tabs.Add(page);
-            }
+            foreach (var page in place.Children) page.IsShown = IsOn(page);
+            var tabs = place.Children.Where(p => p.IsShown).ToList();
             if (!place.Tabs.SequenceEqual(tabs))
             {
                 place.Tabs.Clear();
                 foreach (var t in tabs) place.Tabs.Add(t);
             }
-            place.IsShown = IsOn(place) && (!place.HasChildren || tabs.Count > 0);
+            place.IsShown = IsOn(place) && (!place.HasChildren || place.IsHub || tabs.Count > 0);
+            place.Caption = place.IsShown && place.Group != group ? place.Group : null;
+            place.HasDivider = place.HasCaption && group is not null;
+            if (place.IsShown) group = place.Group;
         }
     }
 }
@@ -101,7 +96,7 @@ public sealed class NavigationLayout
 public sealed class NavPageSwitch(NavNode node, NavigationLayout layout, Action<string?> say) : ObservableObject
 {
     public NavNode Node => node;
-    public string Title => node.TabFor is { } tab ? $"{node.Title} ({tab.Title})" : node.Title;
+    public string Title => node.Title;
     public string Glyph => node.Glyph;
     public bool CanHide => !node.Pinned;
     public string? Note => node.Pinned ? "Always shows" : node.PlatformId is not null ? "Same as Settings > Platforms" : null;
@@ -140,16 +135,18 @@ public sealed class NavPlaceSwitch : ObservableObject
     public string Title => _node.Title;
     public string Glyph => _node.Glyph;
     public bool CanHide => !_node.Pinned;
-    public bool HasPages => Pages.Count > 0;
+    /// <summary>A place with one page has one switch, not two that do the same.</summary>
+    public bool HasPages => Pages.Count > 1;
     public IReadOnlyList<NavPageSwitch> Pages { get; }
 
-    /// <summary>"4 pages", or "2 of 4 pages" with some hidden.</summary>
+    /// <summary>"4 pages", or "2 of 4 pages" with some hidden. A place with one page names it, unless they share a name.</summary>
     public string Line
     {
         get
         {
             if (_node.Pinned) return "Always shows";
             if (Pages.Count == 0) return "One page";
+            if (Pages.Count == 1) return Pages[0].Title;
             var on = Pages.Count(p => p.On);
             return on == Pages.Count ? $"{Pages.Count} pages" : $"{on} of {Pages.Count} pages";
         }

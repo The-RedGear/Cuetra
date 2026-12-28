@@ -833,3 +833,17 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         RefreshOverlayPreview();
     }
 }
+
+/// <summary>Overlays > Chat overlay: chat on stream, as an OBS browser source. The gear in the Chat window opens the same settings.</summary>
+public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewModel, IPageMenu
+{
+    public ChatSettingsViewModel Settings => settings;
+    public override string Title => "Chat overlay";
+    public override string? Subtitle => "Show your chat on stream.";
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        new MenuEntry("Copy the address", settings.CopyOverlayUrl, Glyphs.Copy),
+        new MenuEntry("Open it in your browser", settings.OpenOverlay, Glyphs.Globe),
+    };
+}
