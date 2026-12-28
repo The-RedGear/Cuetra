@@ -7,7 +7,7 @@ using Cuetra.Core.Overlays;
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>
-/// Cuetra's local browser source server, on this PC only. / is the built-in five second alert.
+/// Cuetra's local browser source server, on this PC only (OverlayNetwork lets another PC in). / is the built-in five second alert.
 /// /o/... serves the streamer's own pages from UserData/Overlays. /events hands out what recipes sent
 /// with Send to overlay (and votes and scores), numbered, and /cuetra.js is the small script a page
 /// uses to receive them: Cuetra.on("wheel", data => ...).
@@ -16,12 +16,20 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
 {
     readonly TcpListener listener;
     readonly CancellationTokenSource stop = new();
-    volatile string current = "null";
+    volatile string? message;
+    long until;
     readonly object _gate = new();
     readonly LinkedList<(long Seq, string Json)> _events = new();
     long _seq;
     long _lastPoll;
+    /// <summary>The address on this PC.</summary>
     public string Url { get; }
+
+    /// <summary>Set by OverlayNetwork: the address to give OBS while it is on another PC, or null.</summary>
+    public Func<string?>? NetworkUrl { get; set; }
+
+    /// <summary>The address Copy gives for OBS: on this PC, or over your home network.</summary>
+    public string ObsUrl => NetworkUrl?.Invoke() ?? Url;
 
     /// <summary>UserData/Overlays: pages and files served under /o/. Null serves nothing.</summary>
     public string? Folder { get; set; }
@@ -89,8 +97,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         Interlocked.Exchange(ref _lastPoll, Environment.TickCount64);
         lock (_gate)
         {
-            if (after < 0) return $"{{\"seq\":{_seq},\"events\":[]}}";
-            return $"{{\"seq\":{_seq},\"events\":[{string.Join(",", _events.Where(e => e.Seq > after).Select(e => e.Json))}]}}";
+            if (after < 0) return $"{{\"seq\":{_seq},\"now\":{Now},\"events\":[]}}";
+            return $"{{\"seq\":{_seq},\"now\":{Now},\"events\":[{string.Join(",", _events.Where(e => e.Seq > after).Select(e => e.Json))}]}}";
         }
     }
 
@@ -107,9 +115,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         _ = Accept(stop.Token);
     }
 
-    public void Show(string message) => current = JsonSerializer.Serialize(new {
-        message, until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds()
-    });
+    static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    public void Show(string text) { Interlocked.Exchange(ref until, Now + 5000); message = text; }
 
     async Task Accept(CancellationToken token)
     {
@@ -243,7 +251,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/theme.json": return ThemeJson(query, preview: false);
             case "/theme-preview": return Text("200 OK", "text/html", OverlayThemePages.Scene);
             case "/theme-preview/theme.json": return ThemeJson(query, preview: true);
-            case "/alert": return Text("200 OK", "application/json", current);
+            case "/alert": return Text("200 OK", "application/json", message is { } m ? JsonSerializer.Serialize(new { message = m, until = Interlocked.Read(ref until), now = Now }) : "null");
             case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
             case "/timer": return Themed("timer");
             case "/credits": return Themed("credits");
@@ -328,8 +336,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     const string Script = """
         (function(){
           const handlers = {}, any = [];
-          let after = -1;
+          let after = -1, ahead = 0;
           window.Cuetra = {
+            now() { return Date.now() + ahead; },   // the time on Cuetra's PC: another PC's clock can be off
             on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
             onAny(fn) { any.push(fn); }
           };
@@ -342,6 +351,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           async function poll() {
             try {
               const r = await (await fetch('/events?after=' + after, { cache: 'no-store' })).json();
+              if (r.now) ahead = r.now - Date.now();
               if (r.seq < after) { after = r.seq; return; }   // Cuetra restarted: count again from its number
               if (after >= 0) for (const e of r.events) deliver(e);
               after = r.seq;
@@ -589,6 +599,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           const q = new URLSearchParams(location.search), list = document.getElementById('list');
           const platformColor = { twitch: '#9146ff', youtube: '#ff3b3b', kick: '#53fc18' };
           const eventColor = { raid: '#ff8a3d', follow: '#4cc38a', money: '#f5c542', membership: '#ff5fa2', reward: '#3db8ff', sub: '#9b7bff' };
+          let ahead = 0;   // how far Cuetra's clock is ahead of this PC's
           let s = { max: 12, fade: 30, size: 22, badges: true, platform: true, background: true };
           const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
           const theme = window.CuetraTheme;
@@ -608,7 +619,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           function trim() { while (list.children.length > s.max) list.firstElementChild.remove(); }
           function add(l) {
             if (!l || document.getElementById('m-' + l.Id)) return;
-            const age = (Date.now() - l.At) / 1000;
+            const age = (Date.now() + ahead - l.At) / 1000;
             if (s.fade > 0 && age > s.fade) return;
             const d = document.createElement('div');
             d.className = 'l' + (l.Kind === 'event' ? ' ev' : '');
@@ -630,7 +641,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             if (s.fade > 0) setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 700); }, Math.max(0, s.fade - age) * 1000);
           }
           function drop(r) { for (const id of (r && r.ids) || []) document.getElementById('m-' + id)?.remove(); }
-          fetch('/chat.json', { cache: 'no-store' }).then(r => r.json()).then(st => { apply(st.settings); (st.lines || []).forEach(add); }).catch(() => apply());
+          fetch('/chat.json', { cache: 'no-store' }).then(r => r.json()).then(st => { if (st.now) ahead = st.now - Date.now(); apply(st.settings); (st.lines || []).forEach(add); }).catch(() => apply());
           Cuetra.on('chat.line', add);
           Cuetra.on('chat.removed', drop);
           Cuetra.on('chat.cleared', drop);
@@ -688,9 +699,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         async function poll(){
           try {
             const a=await (await fetch('/alert')).json();
-            if(a && a.until>Date.now()){
+            if(a && a.until>a.now){
               box.textContent=a.message;
-              clearTimeout(timer); timer=setTimeout(()=>box.textContent='',a.until-Date.now());
+              clearTimeout(timer); timer=setTimeout(()=>box.textContent='',a.until-a.now);
             }
           } finally {setTimeout(poll,400)}
         } poll();</script>

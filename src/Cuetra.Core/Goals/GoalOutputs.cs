@@ -32,7 +32,7 @@ public sealed class GoalOutputs : IDisposable
 
     public string TextFolder { get; }
     public string TextPath(string id) => Path.Combine(TextFolder, $"goal-{id}.txt");
-    public string Url(string id) => $"{_overlay.Url.TrimEnd('/')}/goal?id={Uri.EscapeDataString(id)}";
+    public string Url(string id) => $"{_overlay.ObsUrl.TrimEnd('/')}/goal?id={Uri.EscapeDataString(id)}";
 
     /// <summary>A goal as browser sources get it. Names are part of the overlay format, so do not rename them.</summary>
     static object State(GoalSnapshot g) => new

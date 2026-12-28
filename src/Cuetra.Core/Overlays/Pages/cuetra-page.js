@@ -5,7 +5,7 @@
   if (window.__cuetraPageOn) return;
   window.__cuetraPageOn = true;
   var page = window.__cuetraPage || {}, kind = page.kind, fields = page.fields || {};
-  var Native = window.WebSocket, home = 'ws://' + location.host + '/~cuetra/';
+  var Native = window.WebSocket, home = 'ws://' + location.host + (page.base || '') + '/~cuetra/';
   var preview = !!window.__cuetraPreviewPage;
 
   // ---- Options the page reads from its own address. What OBS has in the address wins, and a reload starts from that again.
@@ -29,10 +29,54 @@
   Socket.CONNECTING = 0; Socket.OPEN = 1; Socket.CLOSING = 2; Socket.CLOSED = 3;
   window.WebSocket = Socket;
 
+  // ---- OBS on another PC opens the page over plain http, where browsers leave out parts of crypto that pages use.
+  if (window.crypto && !crypto.subtle) (function () {
+    var K = [], H0 = [];
+    for (var n = 2; K.length < 64; n++) {
+      var prime = true;
+      for (var d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+      if (!prime) continue;
+      if (H0.length < 8) H0.push(Math.pow(n, 1 / 2) * 4294967296 | 0);
+      K.push(Math.pow(n, 1 / 3) * 4294967296 | 0);
+    }
+    function sha256(bytes) {
+      var size = (bytes.length + 72) >> 6 << 6, all = new Uint8Array(size), view = new DataView(all.buffer), h = H0.slice(), w = new Int32Array(64);
+      all.set(bytes); all[bytes.length] = 128;
+      view.setUint32(size - 8, Math.floor(bytes.length / 536870912)); view.setUint32(size - 4, bytes.length << 3 >>> 0);
+      function r(x, by) { return x >>> by | x << 32 - by; }
+      for (var at = 0; at < size; at += 64) {
+        for (var i = 0; i < 64; i++) w[i] = i < 16 ? view.getInt32(at + i * 4)
+          : (r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ w[i - 2] >>> 10) + w[i - 7] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ w[i - 15] >>> 3) + w[i - 16];
+        var s = h.slice();
+        for (i = 0; i < 64; i++) {
+          var a = s[0], e = s[4];
+          var t = s[7] + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + (e & s[5] ^ ~e & s[6]) + K[i] + w[i] | 0;
+          var u = (r(a, 2) ^ r(a, 13) ^ r(a, 22)) + (a & s[1] ^ a & s[2] ^ s[1] & s[2]) | 0;
+          s = [t + u | 0, a, s[1], s[2], s[3] + t | 0, e, s[5], s[6]];
+        }
+        for (i = 0; i < 8; i++) h[i] = h[i] + s[i] | 0;
+      }
+      var out = new DataView(new ArrayBuffer(32));
+      h.forEach(function (x, i) { out.setInt32(i * 4, x); });
+      return out.buffer;
+    }
+    function add(name, value) { try { Object.defineProperty(crypto, name, { value: value, configurable: true }); } catch (x) { console.error(x); } }
+    add('subtle', { digest: function (how, data) {
+      if (String(how && how.name || how).toUpperCase() !== 'SHA-256') return Promise.reject(new Error('Over the home network only SHA-256 works here.'));
+      return Promise.resolve(sha256(ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)));
+    } });
+    if (!crypto.randomUUID) add('randomUUID', function () {
+      var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+      return Array.prototype.map.call(b, function (x, i) { return (i === 4 || i === 6 || i === 8 || i === 10 ? '-' : '') + (x + 256).toString(16).slice(1); }).join('');
+    });
+  })();
+
   // ---- Cuetra's own names
-  var on = {}, any = [], live = {};
+  var on = {}, any = [], live = {}, ahead = 0;
   function call(list, args) { (list || []).forEach(function (f) { try { f.apply(null, args); } catch (x) { console.error(x); } }); }
   window.Cuetra = {
+    // The time on Cuetra's PC. Another PC's clock can be off by more than an alert lasts.
+    now: function () { return Date.now() + ahead; },
     on: function (name, fn) { (on[name] = on[name] || []).push(fn); },
     onAny: function (fn) { any.push(fn); },
     live: function (name, fn) {
@@ -61,7 +105,7 @@
     if (!busy) next();
   }
 
-  var keep = 'cuetra-store:';
+  var keep = 'cuetra-store:' + (page.base || '');   // on the home network all overlays share one address
   if (kind === 'StreamElements') window.SE_API = {
     store: {
       set: function (key, value) {
@@ -166,7 +210,7 @@
   // ---- The line to Cuetra
   function hear(m) {
     switch (m.t) {
-      case 'hello': if (page.rev && m.rev !== page.rev) location.reload(); break;   // saved while Cuetra was closed
+      case 'hello': if (m.now) ahead = m.now - Date.now(); if (page.rev && m.rev !== page.rev) location.reload(); break;   // saved while Cuetra was closed
       case 'reload': location.reload(); break;
       case 'overlay': call(on[m.event], [m.data, m]); call(any, [m.event, m.data, m]); break;
       case 'live': call(live[m.name], [m.data]); break;

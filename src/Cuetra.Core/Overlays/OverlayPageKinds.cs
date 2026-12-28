@@ -140,13 +140,13 @@ public static partial class OverlayPageKinds
     /// Folders under the page that its code builds file names in, like './locale' or `lang/${code}.json`. The
     /// text has to have a slash in it: a plain word that happens to be a folder's name does not count.
     /// </summary>
-    internal static IEnumerable<string> Folders(string page, string text)
+    internal static IEnumerable<string> Folders(string page, string text, HashSet<string> seen)
     {
         var dir = Path.GetDirectoryName(page)!;
         foreach (var name in Places().Matches(text).Where(m => m.Groups[2].Success || m.Groups[1].Value.Contains('/')).Select(m => m.Groups[1].Value).Distinct())
         {
             var full = Path.GetFullPath(Path.Combine(dir, name.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
-            if (OverlayFiles.IsInside(dir, full) && Directory.Exists(full)) yield return full;
+            if (seen.Add(full + Path.DirectorySeparatorChar) && OverlayFiles.IsInside(dir, full) && Directory.Exists(full)) yield return full;
         }
     }
 

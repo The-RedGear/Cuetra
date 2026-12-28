@@ -23,7 +23,7 @@ public sealed class ShowHost : IAsyncDisposable
     readonly IDisposable _runtimeSubscription;
     readonly IDisposable _historySubscription;
 
-    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null)
+    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null, Func<IReadOnlyList<Overlays.LanAddress>>? networkAddresses = null)
     {
         Paths = paths.EnsureCreated();
         Time = time ?? TimeProvider.System;
@@ -143,12 +143,14 @@ public sealed class ShowHost : IAsyncDisposable
         OverlayLibrary = new Overlays.OverlayLibrary(Paths.Overlays, Activity);
         AddedOverlays = new Overlays.AddedOverlayServer(this, OverlayLibrary, writeLogFiles ? Overlays.AddedOverlayServer.DefaultPort : 0);
         Overlay.AddedPagesOpen = () => AddedOverlays.AnyOpen;
+        OverlayNetwork = new Overlays.OverlayNetwork(this, networkAddresses);
         Http = new HttpApi(this);
         Udp = new UdpApi(this);
         StreamDeck = new StreamDeckApi(this);
         if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
         foreach (var step in Steps.All.OfType<global::Cuetra.Core.Recipes.Steps.StreamDeckSteps>()) step.Server = StreamDeck;
         if (writeLogFiles) _ = WebSocket.StartAsync();
+        if (writeLogFiles) OverlayNetwork.Start();
         if (writeLogFiles) Http.Start();
         if (writeLogFiles) Udp.Start();
         if (writeLogFiles) StreamDeck.Start();
@@ -330,6 +332,9 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>Serves the pages added with Add your own and feeds them live chat and events.</summary>
     public Overlays.AddedOverlayServer AddedOverlays { get; }
+
+    /// <summary>OBS on another PC: every overlay over your home network, off until you turn it on.</summary>
+    public Overlays.OverlayNetwork OverlayNetwork { get; }
     public StepRegistry Steps { get; }
     readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
@@ -602,6 +607,7 @@ public sealed class ShowHost : IAsyncDisposable
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();
         await Speech.DisposeAsync().ConfigureAwait(false);
+        OverlayNetwork.Dispose();
         await AddedOverlays.DisposeAsync().ConfigureAwait(false);
         await WebSocket.DisposeAsync().ConfigureAwait(false);
         Http.Dispose();

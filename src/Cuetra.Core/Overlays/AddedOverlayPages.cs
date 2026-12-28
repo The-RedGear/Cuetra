@@ -26,7 +26,7 @@ static partial class AddedOverlayPages
         _ => null,
     };
 
-    public sealed record Parts(string Html, string? Css, string? Js, IReadOnlyDictionary<string, string> Values, JsonObject Config, string ThemeCss, string? Base);
+    public sealed record Parts(string Html, string? Css, string? Js, IReadOnlyDictionary<string, string> Values, JsonObject Config, string ThemeCss, string? Base, string Address);
 
     [GeneratedRegex("""(<(?:script|link|img|video|audio|source|iframe)\b[^>]*?\b(?:src|href)\s*=\s*["'])(?:http:)?//(?!127\.|localhost|\[)""", RegexOptions.IgnoreCase)] private static partial Regex OldAddresses();
     [GeneratedRegex("""(url\(\s*["']?|@import\s+["'])(?:http:)?//(?!127\.|localhost|\[)""", RegexOptions.IgnoreCase)] private static partial Regex OldCssAddresses();
@@ -56,9 +56,9 @@ static partial class AddedOverlayPages
             js = "";
         }
         // The default encoder writes < as \u003C, so nothing in here can close the script.
-        first.Append("<script>window.__cuetraPage=").Append(p.Config.ToJsonString()).Append(";</script><script src=\"/~cuetra/page.js\"></script>");
-        if (widget) first.Append("<script src=\"/~cuetra/jquery.js\"></script>");
-        if (c.Kind is OverlayPageKind.StreamlabsChat or OverlayPageKind.StreamlabsAlerts) first.Append("<link rel=\"stylesheet\" href=\"/~cuetra/streamlabs.css\">");
+        first.Append("<script>window.__cuetraPage=").Append(p.Config.ToJsonString()).Append(";</script><script src=\"").Append(p.Address).Append("/~cuetra/page.js\"></script>");
+        if (widget) first.Append("<script src=\"").Append(p.Address).Append("/~cuetra/jquery.js\"></script>");
+        if (c.Kind is OverlayPageKind.StreamlabsChat or OverlayPageKind.StreamlabsAlerts) first.Append("<link rel=\"stylesheet\" href=\"").Append(p.Address).Append("/~cuetra/streamlabs.css\">");
 
         var last = new StringBuilder();
         if (css.Length > 0) last.Append("<style>\n").Append(css.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase)).Append("\n</style>");

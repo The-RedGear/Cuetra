@@ -67,7 +67,7 @@ public sealed class ChatOverlay : IDisposable
     public object State()
     {
         var s = _look.Settings;
-        lock (_gate) return new { settings = Settings(s), lines = _lines.Select(l => l.Line).ToList() };
+        lock (_gate) return new { now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), settings = Settings(s), lines = _lines.Select(l => l.Line).ToList() };
     }
 
     /// <summary>The lines kept for a page that opens now, oldest first.</summary>

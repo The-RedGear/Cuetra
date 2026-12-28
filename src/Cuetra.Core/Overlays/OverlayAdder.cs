@@ -184,7 +184,7 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
     }
 
     /// <summary>A page that reaches up with ../ needs the folder above it too. At most three up.</summary>
-    static string RootFor(string page)
+    internal static string RootFor(string page)
     {
         var root = Path.GetDirectoryName(page)!;
         foreach (var (path, _, _) in OverlayPageKinds.Asks(page, Text(page), root).Where(a => a.Sure && File.Exists(a.Path)).ToList())
@@ -423,13 +423,15 @@ public static class OverlayFiles
     {
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var next = new Queue<string>(new[] { page }.Concat((also ?? Array.Empty<string?>()).OfType<string>().Select(a => Path.GetFullPath(Path.Combine(root, a)))));
+        // Each name is looked up once: on a network drive every look takes a moment, and scripts name the same files over and over.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (next.TryDequeue(out var f) && found.Count < OverlayAdder.MostFiles)
         {
-            if (!IsInside(root, f) || !File.Exists(f) || !IsWeb(f) || !found.Add(Path.GetFullPath(f))) continue;
+            if (!seen.Add(f) || !IsInside(root, f) || !File.Exists(f) || !IsWeb(f) || !found.Add(Path.GetFullPath(f))) continue;
             if (Path.GetExtension(f).ToLowerInvariant() is not (".html" or ".htm" or ".js" or ".mjs" or ".css") || new FileInfo(f).Length > 2 * 1024 * 1024) continue;
             var text = File.ReadAllText(f);
             foreach (var a in OverlayPageKinds.Asks(f, text, root)) next.Enqueue(a.Path);
-            foreach (var dir in OverlayPageKinds.Folders(page, text)) foreach (var x in Directory.GetFiles(dir)) next.Enqueue(x);
+            foreach (var dir in OverlayPageKinds.Folders(page, text, seen)) foreach (var x in Directory.GetFiles(dir)) next.Enqueue(x);
             // A script's file names are relative to the page, not to the script.
             if (!f.Equals(page, StringComparison.OrdinalIgnoreCase)) foreach (var a in OverlayPageKinds.Asks(page, text, root)) next.Enqueue(a.Path);
         }

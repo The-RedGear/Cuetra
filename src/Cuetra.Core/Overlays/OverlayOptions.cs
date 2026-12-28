@@ -17,7 +17,7 @@ public static partial class OverlayOptions
     const string Literal = """(?:"[^"\\\n]{0,200}"|'[^'\\\n]{0,200}'|-?\d+(?:\.\d+)?|true|false|null|undefined|NaN)""";
 
     // getURLParam("showTwitch", false): a function named after what it reads.
-    [GeneratedRegex("""\b[\w$]*(?:param|query|urloption)[\w$]*\(\s*["'`]([\w.\-]{1,60})["'`]\s*(?:,\s*(?<v>""" + Literal + """)\s*)?[,)]""", RegexOptions.IgnoreCase)] private static partial Regex Named();
+    [GeneratedRegex("""\b(?!querySelector)[\w$]*(?:param|query|urloption)[\w$]*\(\s*["'`]([\w.\-]{1,60})["'`]\s*(?:,\s*(?<v>""" + Literal + """)\s*)?[,)]""", RegexOptions.IgnoreCase)] private static partial Regex Named();
     [GeneratedRegex("""\b([\w$]+)\s*=\s*(?:new\s+URLSearchParams\b|[^;\n]{0,80}\.searchParams\b)""")] private static partial Regex Holders();
     [GeneratedRegex("""return\s+new\s+URLSearchParams\b""")] private static partial Regex Returned();
 
