@@ -153,7 +153,7 @@ public sealed class GoalRow : ObservableObject
     public string CounterLine => "Only the buttons here and recipes move a counter.";
 
     public string? Skipped => _g.Skipped.Count == 0 ? null
-        : $"Left out because of the currency: {string.Join(", ", _g.Skipped.Select(s => $"{s.Value} in {s.Key}"))}. Edit the goal to count any currency.";
+        : $"Left out because of the currency: {string.Join(", ", _g.Skipped.Select(s => $"{s.Value} {(s.Key.Length == 0 ? "without one" : "in " + s.Key.ToUpperInvariant())}"))}. Cuetra does not convert money.";
 
     public string NextReset => _g.Definition.ChannelTotal ? "Never: it shows your channel's total"
         : _g.NextReset is { } at ? GoalLooks.When(at, DateTimeOffset.Now)

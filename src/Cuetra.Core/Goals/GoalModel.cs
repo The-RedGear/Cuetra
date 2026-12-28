@@ -55,10 +55,8 @@ public sealed class GoalPart
     /// <summary>Bits: Custom Power-ups count too.</summary>
     public bool PowerUps { get; set; } = true;
 
-    /// <summary>Tips: the currency that counts, like USD.</summary>
+    /// <summary>Tips: the one currency that counts, like USD. Nothing is converted, so others are left out.</summary>
     public string Currency { get; set; } = "USD";
-    /// <summary>Tips: any currency counts, its number as it is. 500 JPY adds 500.</summary>
-    public bool AnyCurrency { get; set; }
 
     public bool Takes(string platform) => Platforms is null || Platforms.Contains(platform, StringComparer.OrdinalIgnoreCase);
 }
@@ -110,7 +108,7 @@ public sealed class GoalDefinition
     };
 
     /// <summary>The currency of a tip or charity goal, or null for goals that do not count money.</summary>
-    public string? Money => Type == GoalType.Tips && Parts.FirstOrDefault() is { AnyCurrency: false } p ? p.Currency : null;
+    public string? Money => Type == GoalType.Tips ? Parts.FirstOrDefault()?.Currency : null;
 }
 
 /// <summary>How far a goal is.</summary>
@@ -138,9 +136,9 @@ public sealed class GoalProgress
     public Dictionary<string, decimal> By { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Channel total goals: the last total from each platform.</summary>
     public Dictionary<string, decimal> Totals { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Tips that did not count because of their currency, by currency.</summary>
+    /// <summary>Tips and donations that did not count because of their currency, by currency. Empty is one that came without.</summary>
     public Dictionary<string, int> Skipped { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Charity goals: the campaign's currency, once known.</summary>
+    /// <summary>Charity: the currency of what was counted so far, once known.</summary>
     public string? Currency { get; set; }
 }
 
@@ -155,7 +153,7 @@ public sealed record GoalPeriod
     public decimal Target { get; init; }
     public bool Reached { get; init; }
     public int TimesReached { get; init; }
-    /// <summary>finished, reset (by hand or a step), or the schedule: stream, day, week, month, year.</summary>
+    /// <summary>finished, reset (by hand or a step), currency (another one was picked), or the schedule: stream, day, week, month, year.</summary>
     public string Why { get; init; } = "";
     /// <summary>The numbers as they were shown, like 12 / 15 subs.</summary>
     public string Display { get; init; } = "";

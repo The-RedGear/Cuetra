@@ -54,7 +54,7 @@ public static class HeaderGoals
                     [
                         new GoalPart { Kind = GoalKind.Subs, Platforms = ["twitch"], Tier1 = old.Tier1Sub, Tier2 = old.Tier2Sub, Tier3 = old.Tier3Sub, Prime = old.PrimeSub },
                         new GoalPart { Kind = GoalKind.Bits, Weight = old.BitPoints, PowerUps = false },
-                        new GoalPart { Kind = GoalKind.Tips, Weight = old.DollarPoints, AnyCurrency = true },
+                        new GoalPart { Kind = GoalKind.Tips, Weight = old.DollarPoints },   // points for each dollar, so dollars
                         new GoalPart { Kind = GoalKind.Rewards, Weight = old.RewardPoints },
                     ],
                 }, startAt: score);

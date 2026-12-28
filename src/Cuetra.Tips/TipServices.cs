@@ -10,6 +10,11 @@ public sealed class TipServices : IAsyncDisposable
         StreamElements = new StreamElementsTips(host, streamElements);
         Streamlabs = new StreamlabsTips(host, streamlabs);
         All = new TipConnection[] { StreamElements, Streamlabs };
+        foreach (var service in All)
+        {
+            host.Goals.AddSource(new TipGoalSource(service));
+            service.Changed += host.Goals.SourcesChanged;
+        }
     }
 
     public StreamElementsTips StreamElements { get; }

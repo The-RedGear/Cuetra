@@ -15,11 +15,13 @@ public sealed record GoalGain(decimal Amount)
     public GoalSubKind Sub { get; init; }
     /// <summary>Subs: 1, 2, 3 or prime.</summary>
     public string Tier { get; init; } = "1";
-    /// <summary>Money: the currency code, like USD.</summary>
+    /// <summary>Money: the currency code, like USD. Empty when the platform did not say, which never counts.</summary>
     public string? Currency { get; init; }
     /// <summary>Bits spent on a Custom Power-up.</summary>
     public bool PowerUp { get; init; }
-    /// <summary>What makes this one unique, when the event's own id does not (a tip id, for a service that sends a tip again).</summary>
+    /// <summary>Money sent only to try things out, like a test tip. Never counts.</summary>
+    public bool Test { get; init; }
+    /// <summary>What makes this one unique, when the event's own id does not (a viewer, for follows).</summary>
     public string? Key { get; init; }
 }
 

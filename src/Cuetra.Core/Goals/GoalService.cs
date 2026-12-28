@@ -107,6 +107,9 @@ public sealed class GoalService : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>A source connected, dropped or ran into a problem, so what goals say about it is out of date.</summary>
+    public void SourcesChanged() => Changed?.Invoke();
+
     public IReadOnlyList<IGoalSource> Sources { get { lock (_gate) return _sources.ToArray(); } }
 
     static string SourceKey(IGoalSource s) => $"{s.Platform}:{s.Kind.ToString().ToLowerInvariant()}";
@@ -240,9 +243,12 @@ public sealed class GoalService : IDisposable
             var next = _goals.ToList();
             if (at < 0) next.Add(g); else next[at] = g;
             WriteGoals(next);
-            // Counting something else, or counting it another way, is a new goal with the same name.
-            if (was is null || was.Type != g.Type || was.ChannelTotal != g.ChannelTotal)
+            // Counting something else, or counting it another way, is a new goal with the same name. So is another
+            // currency: dollars counted so far are not that many euros.
+            var money = was is not null && was.Type == g.Type && was.Money != g.Money;
+            if (was is null || was.Type != g.Type || was.ChannelTotal != g.ChannelTotal || money)
             {
+                if (money && State(g) is { Value: > 0 } counted) Record(was!, counted, "currency");
                 _progress.Goals[id] = new GoalProgress { Target = g.Target, StartedAt = Now, Period = GoalCalendar.Key(g.Reset, Local(Now)), Value = g.ChannelTotal ? 0 : Math.Max(0, startAt) };
                 // One that starts past its target was reached before Cuetra counted it: nothing to celebrate.
                 Evaluate(g, _progress.Goals[id], 0, new Cause("start", Quiet: true));
@@ -295,7 +301,7 @@ public sealed class GoalService : IDisposable
         foreach (var p in g.Parts)
         {
             p.Currency = (p.Currency ?? "").Trim().ToUpperInvariant();
-            if (p.Kind == GoalKind.Tips && !p.AnyCurrency && (p.Currency.Length != 3 || !p.Currency.All(char.IsAsciiLetter))) throw new ArgumentException("The currency is three letters, like USD.");
+            if (p.Kind == GoalKind.Tips && (p.Currency.Length != 3 || !p.Currency.All(char.IsAsciiLetter))) throw new ArgumentException("The currency is three letters, like USD.");
             if (p.Platforms is { Count: 0 }) throw new ArgumentException("Pick at least one platform to count.");
             if (p.Kind == GoalKind.Subs && !g.ChannelTotal && !p.NewSubs && !p.Resubs && !p.Gifts) throw new ArgumentException("Subs: turn on new subs, resubs or gift subs.");
             if (new[] { p.Weight, p.Tier1, p.Tier2, p.Tier3, p.Prime }.Any(w => w is < 0 or > 1_000_000_000m)) throw new ArgumentException("What something is worth is 0 or more.");
@@ -618,7 +624,8 @@ public sealed class GoalService : IDisposable
 
     bool Count(IGoalSource source, GoalGain gain, ShowEvent ev)
     {
-        var real = !ev.Simulated || CountSimulated?.Invoke() == true;
+        var real = !gain.Test && (!ev.Simulated || CountSimulated?.Invoke() == true);
+        var note = gain.Test && !ev.Simulated ? "[test]" : "[simulated]";
         var key = $"{SourceKey(source)}:{gain.Key ?? ev.Id}";
         if (real)
         {
@@ -635,23 +642,25 @@ public sealed class GoalService : IDisposable
             foreach (var part in g.Parts)
             {
                 if (part.Kind != source.Kind || !part.Takes(source.Platform)) continue;
-                if (gain.Currency is { } money && part.Kind == GoalKind.Tips && !part.AnyCurrency && !money.Equals(part.Currency, StringComparison.OrdinalIgnoreCase))
+                var by = SourceKey(source);
+                if (gain.Currency is { } money && Only(g, part, p, by) is { } only && !money.Equals(only, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!real) { _activity.Info("goals", $"[simulated] {g.Name} counts {part.Currency}, so this {money} tip would not count.", simulated: true); continue; }
+                    var one = $"{GoalMath.Amount(gain.Amount, null)}{(money.Length == 0 ? " that came without a currency" : " " + money.ToUpperInvariant())}";
+                    if (!real) { _activity.Info("goals", $"{note} {g.Name} counts {only}, so {one} would not count.", simulated: ev.Simulated); continue; }
+                    // Every one is counted on the page; Activity says it once per currency.
+                    if (!p.Skipped.ContainsKey(money)) _activity.Warn("goals", $"{g.Name} counts {only}, so {one} from {source.Name} was left out. Cuetra does not convert money. The Goals page shows how many were left out.");
                     p.Skipped[money] = p.Skipped.GetValueOrDefault(money) + 1;
                     any = true;
                     continue;
-                }
-                var worth = Worth(part, gain) * part.Weight;
+                }                var worth = Worth(part, gain) * part.Weight;
                 if (worth <= 0) continue;
                 if (!real)
                 {
-                    _activity.Info("goals", $"[simulated] would add {GoalMath.Amount(worth, g.Money)} to {g.Name}, making it {GoalMath.Display(g, p.Value + worth, p.Target, g.Money)}. Nothing changed.", simulated: true);
+                    _activity.Info("goals", $"{note} would add {GoalMath.Amount(worth, g.Money)} to {g.Name}, making it {GoalMath.Display(g, p.Value + worth, p.Target, g.Money)}. Nothing changed.", simulated: ev.Simulated);
                     continue;
                 }
                 any = true;
                 if (part.Kind == GoalKind.Charity && gain.Currency is { Length: > 0 } c) p.Currency = c.ToUpperInvariant();
-                var by = SourceKey(source);
                 p.By[by] = p.By.GetValueOrDefault(by) + worth;
                 Apply(g, p, p.Value + worth, new Cause(by, ev.Actor, ev.Channel, ev.Simulated));
                 p = State(g);
@@ -665,6 +674,13 @@ public sealed class GoalService : IDisposable
         SaveProgress();
         return true;
     }
+
+    /// <summary>The one currency this part may count now, so different ones are never added up. Null takes whichever comes first.</summary>
+    static string? Only(GoalDefinition g, GoalPart part, GoalProgress p, string by) =>
+        part.Kind == GoalKind.Tips ? part.Currency
+        // Points for each dollar of tips and each euro of charity would mix them too.
+        : g.Parts.FirstOrDefault(x => x.Kind == GoalKind.Tips) is { } tips ? tips.Currency
+        : p.By.GetValueOrDefault(by) > 0 ? p.Currency : null;
 
     static decimal Worth(GoalPart part, GoalGain gain) => part.Kind switch
     {

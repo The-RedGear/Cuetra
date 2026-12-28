@@ -50,7 +50,7 @@ public sealed class GoalPartEdit : ObservableObject
         _weight = GoalMath.Plain(p.Weight);
         (_tier1, _tier2, _tier3, _prime) = (GoalMath.Plain(p.Tier1), GoalMath.Plain(p.Tier2), GoalMath.Plain(p.Tier3), GoalMath.Plain(p.Prime));
         _tiers = p.Tier1 != p.Tier2 || p.Tier1 != p.Tier3 || p.Tier1 != p.Prime || p.Tier1 != 1;
-        (NewSubs, Resubs, Gifts, PowerUps, AnyCurrency, _currency) = (p.NewSubs, p.Resubs, p.Gifts, p.PowerUps, p.AnyCurrency, p.Currency);
+        (NewSubs, Resubs, Gifts, PowerUps, _currency) = (p.NewSubs, p.Resubs, p.Gifts, p.PowerUps, p.Currency);
         Platforms = goals.Lines(kind, false).Select(l => new GoalPlatformChoice { Platform = l.Platform, Name = l.Name, On = p.Takes(l.Platform) }).ToList();
         foreach (var c in Platforms) c.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GoalPlatformChoice.Ticked)) Raise(nameof(Problem)); };
         Show(false, false);
@@ -117,10 +117,12 @@ public sealed class GoalPartEdit : ObservableObject
 
     public static IReadOnlyList<string> Currencies { get; } = ["USD", "EUR", "GBP", "CAD", "AUD", "BRL", "MXN", "JPY"];
     public IReadOnlyList<string> CurrencyChoices => Currencies;
-    public string Currency { get => _currency; set => Set(ref _currency, value ?? ""); }
-    bool _anyCurrency;
-    public bool AnyCurrency { get => _anyCurrency; set { if (Set(ref _anyCurrency, value)) Raise(nameof(OneCurrency)); } }
-    public bool OneCurrency => !_anyCurrency;
+    public string Currency { get => _currency; set { if (Set(ref _currency, value ?? "")) Raise(nameof(CurrencyHint)); } }
+    public string CurrencyHint => _fresh || _weighted || IsNewGoal || Currency.Trim().Equals(_original.Currency, StringComparison.OrdinalIgnoreCase)
+        ? "Others are left out, and the page says how many." : "Another currency starts this goal over at 0. What it got to stays in its history.";
+    /// <summary>Nothing was counted yet, so there is nothing to start over.</summary>
+    public bool IsNewGoal { get; init; }
+
 
     public IReadOnlyList<GoalPlatformChoice> Platforms { get; }
 
@@ -162,7 +164,7 @@ public sealed class GoalPartEdit : ObservableObject
         {
             Kind = Kind, Weight = _weighted && !IsSubs ? Worth(Weight, "what each is worth") : 1,
             NewSubs = NewSubs, Resubs = Resubs, Gifts = Gifts, PowerUps = PowerUps,
-            AnyCurrency = AnyCurrency, Currency = Currency.Trim(),
+            Currency = Currency.Trim(),
         };
         if (IsSubs && (_weighted || _tiers))
             (part.Tier1, part.Tier2, part.Tier3, part.Prime) = (Worth(Tier1, "Tier 1"), Worth(Tier2, "Tier 2"), Worth(Tier3, "Tier 3"), Worth(Prime, "Prime"));
@@ -211,7 +213,7 @@ public sealed class GoalEditorDialog : IconColorDialog
         _after = (int)d.AtTarget;
         _nextTargets = string.Join(", ", d.NextTargets.Select(GoalMath.Plain));
         _nextStep = d.NextStep == 0 ? "" : GoalMath.Plain(d.NextStep);
-        _parts = Enum.GetValues<GoalKind>().Select(k => new GoalPartEdit(host.Goals, k, d.Parts.FirstOrDefault(p => p.Kind == k))).ToList();
+        _parts = Enum.GetValues<GoalKind>().Select(k => new GoalPartEdit(host.Goals, k, d.Parts.FirstOrDefault(p => p.Kind == k)) { IsNewGoal = _isNew }).ToList();
         if (_isNew) foreach (var p in _parts) p.On = p.Kind is GoalKind.Subs or GoalKind.Bits or GoalKind.Tips;
         LoadIcons();
         ShowParts();
@@ -265,7 +267,7 @@ public sealed class GoalEditorDialog : IconColorDialog
     {
         GoalType.Counter => "Yours to use for anything, like deaths or pushups. The page's buttons and recipes move it.",
         GoalType.Combined => "Adds up several things. You decide what each one is worth.",
-        GoalType.Tips => "Tips and Super Chats. Tip services count here too once they are connected.",
+        GoalType.Tips => "Tips and Super Chats in one currency. Cuetra does not convert money.",
         GoalType.Charity => "Donations to your Twitch charity campaign.",
         _ => "",
     };

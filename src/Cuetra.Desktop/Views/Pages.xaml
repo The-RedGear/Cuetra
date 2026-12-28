@@ -10969,8 +10969,8 @@
             </WrapPanel>
             <WrapPanel Margin="0,8,0,0" Visibility="{Binding ShowTipOptions, Converter={StaticResource BoolToVisible}}">
                 <TextBlock Text="Currency" Style="{StaticResource OptionText}" VerticalAlignment="Center" Margin="0,0,9,0" />
-                <ComboBox IsEditable="True" ItemsSource="{Binding CurrencyChoices}" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}" Width="92" IsEnabled="{Binding OneCurrency}" Margin="0,0,12,0" AutomationProperties.Name="Currency" />
-                <CheckBox Style="{StaticResource Chip}" Content="Count any currency as it is" IsChecked="{Binding AnyCurrency}" ToolTip="Cuetra does not convert money: 500 yen adds 500. Off leaves other currencies out and says so on the page." />
+                <ComboBox IsEditable="True" ItemsSource="{Binding CurrencyChoices}" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}" Width="92" Margin="0,0,12,0" AutomationProperties.Name="Currency" />
+                <TextBlock Text="{Binding CurrencyHint}" Style="{StaticResource OptionText}" VerticalAlignment="Center" />
             </WrapPanel>
             <TextBlock Text="{Binding Problem}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                        Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />

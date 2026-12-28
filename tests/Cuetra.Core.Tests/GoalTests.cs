@@ -180,16 +180,50 @@ public class GoalTests
         using var r = new Rig();
         r.Goals.AddSource(new FakeSource("tipjar", GoalKind.Tips));
         var usd = r.Make(GoalType.Tips, 100);
-        var any = r.Make(GoalType.Tips, 100, g => { g.Name = "Any money"; g.Parts.Add(new GoalPart { Kind = GoalKind.Tips, AnyCurrency = true }); });
+
         await r.Tip(12.50m, tipId: "t1");
         await r.Tip(12.50m, tipId: "t1");   // the service sent it again as a new event
         await r.Tip(20, "EUR");
+        await r.Tip(20, "eur");
+        await r.Tip(3, "");
         Assert.Equal(12.50m, r.Value(usd));
-        Assert.Equal(32.50m, r.Value(any));
+        Assert.Equal(1, r.Log.Snapshot().Count(e => e.Message.Contains("20 EUR from Fake tipjar was left out")));   // said once, counted every time
+        Assert.Contains(r.Log.Snapshot(), e => e.Message.Contains("3 that came without a currency"));
         var shot = r.Goals.Get(usd)!;
-        Assert.Equal(1, shot.Skipped["EUR"]);
+        Assert.Equal((2, 1), (shot.Skipped["EUR"], shot.Skipped[""]));
         Assert.Equal("$12.50 / $100", shot.Display);
         Assert.Contains(shot.Sources, s => s.Name == "Fake tipjar" && s.Status.Level == GoalSourceLevel.Works);
+    }
+
+    [Fact]
+    public async Task Different_currencies_are_never_added_up_in_a_combined_or_charity_goal_or_by_changing_the_currency()
+    {
+        using var r = new Rig();
+        r.Goals.AddSource(new FakeSource("tipjar", GoalKind.Tips));
+        Task Give(int amount, string currency) => r.Send("twitch", "charity.donation", "ivy", null, false, ("charity.amount.value", amount), ("charity.amount.currency", currency));
+        var both = r.Make(GoalType.Combined, 1000, g => g.Parts = [new GoalPart { Kind = GoalKind.Tips, Weight = 10, Currency = "USD" }, new GoalPart { Kind = GoalKind.Charity, Weight = 10 }]);
+        var charity = r.Make(GoalType.Charity, 1000);
+        await Give(4, "EUR");
+        await Give(7, "USD");
+        await r.Tip(5, "USD");
+        await r.Tip(50, "EUR");
+        Assert.Equal(70 + 50, r.Value(both));
+        Assert.Equal("€4 / €1,000", r.Goals.Get(charity)!.Display);   // the first one decides, and a new period can have another
+        r.Goals.Reset(charity);
+        await Give(9, "USD");
+        Assert.Equal("$9 / $1,000", r.Goals.Get(charity)!.Display);
+
+        var tips = r.Make(GoalType.Tips, 100);
+        await r.Tip(30);
+        var g = r.Goals.Get(tips)!.Definition;
+        g.Parts[0].Currency = "eur";
+        r.Goals.Save(g);
+        Assert.Equal("€0 / €100", r.Goals.Get(tips)!.Display);
+        Assert.Equal("$30 / $100", Assert.Single(r.Goals.History(tips)).Display);
+        g.Target = 200;
+        await r.Tip(6, "EUR");
+        r.Goals.Save(g);   // the same currency again keeps the count
+        Assert.Equal("€6 / €200", r.Goals.Get(tips)!.Display);
     }
 
     [Fact]

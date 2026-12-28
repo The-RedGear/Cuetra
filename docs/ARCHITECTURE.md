@@ -52,4 +52,4 @@ Implement `IChatConnection`, push incoming messages into `ChatHub.IngestAsync`, 
 
 ## Adding something goals can count
 
-Implement `IGoalSource` (platform, name, kind, whether it works now, what an event is worth) and hand it to `GoalService.AddSource`. A tip service publishes its tips as `ShowEvent`s and reads them in `Read` as a `GoalGain` with the amount and currency. Set `Key` to the service's own tip id, so a tip it sends again counts once. Goals that count every platform pick the new source up by themselves. `GoalTests` has a fake tip service to copy.
+Implement `IGoalSource` (platform, name, kind, whether it works now, what an event is worth) and hand it to `GoalService.AddSource`. A tip service publishes its tips as `ShowEvent`s and reads them in `Read` as a `GoalGain` with the amount and currency. Each event counts once, so drop a tip the service sends again before publishing it. Set `Test` for a test tip: it never counts. Call `GoalService.SourcesChanged` when the service connects or drops, so the page says so. Goals that count every platform pick the new source up by themselves. `TipGoalSource` is the one for StreamElements and Streamlabs.

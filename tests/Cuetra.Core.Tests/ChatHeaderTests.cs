@@ -70,7 +70,8 @@ public class ChatHeaderTests
 
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "chat.cheer", Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["bits"] = 100 } });
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = EventTypes.Subscription, Actor = Make.Viewer("mira"), Data = new Dictionary<string, object?> { ["tier"] = "1000" } });
-        await host.Bus.PublishAsync(new ShowEvent { Source = "youtube", Type = "chat.super-chat", Actor = Make.Viewer("ava"), Data = new Dictionary<string, object?> { ["microAmount"] = 5_000_000L } });
+        await host.Bus.PublishAsync(new ShowEvent { Source = "youtube", Type = "chat.super-chat", Actor = Make.Viewer("ava"), Data = new Dictionary<string, object?> { ["microAmount"] = 5_000_000L, ["currencyCode"] = "USD" } });
+        await host.Bus.PublishAsync(new ShowEvent { Source = "youtube", Type = "chat.super-chat", Actor = Make.Viewer("ava"), Data = new Dictionary<string, object?> { ["microAmount"] = 500_000_000L, ["currencyCode"] = "JPY" } });   // his points are for dollars
         await host.Bus.PublishAsync(new ShowEvent
         {
             Source = "cuetra", Type = Core.Rewards.RewardService.RedeemedType, Actor = Make.Viewer("priya"),
