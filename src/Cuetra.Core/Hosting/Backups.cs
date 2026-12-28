@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Cuetra.Core.Chat;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Hosting;
@@ -59,11 +60,21 @@ public static class Backups
             };
             using (var zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
             {
-                foreach (var (path, name) in FilesOf(paths))
+                var chat = ChatLogFiles.ForBackup(paths.Chat);
+                foreach (var (path, name) in FilesOf(paths, chat))
                 {
                     // Null: deleted since the folder was listed, like a text file for OBS.
                     if (Open(path, name) is not { } source) continue;
-                    using (source) list.Files[name] = Add(zip, source, path, name);
+                    using (source)
+                    {
+                        var target = name;
+                        if (chat.TryGetValue(path, out var skip))
+                        {
+                            SkipLines(source, skip);
+                            target = $"Chat/{ChatLogFiles.RestoredFolder}/{name["Chat/".Length..]}";
+                        }
+                        list.Files[target] = Add(zip, source, path, target);
+                    }
                 }
                 using var w = new StreamWriter(zip.CreateEntry($"{ShowLocation.FolderName}/{BackupList.FileName}", CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
                 w.Write(JsonSerializer.Serialize(list, Json.Pretty));
@@ -84,15 +95,21 @@ public static class Backups
     {
         var size = new FileInfo(file).Length;
         var text = $"{file} ({(size < 1024 * 1024 ? $"{size / 1024.0:0} KB" : $"{size / 1024.0 / 1024.0:0.0} MB")})";
+        var logs = ChatLogFiles.ForBackup(paths.Chat);
+        var leftOut = logs.Sum(l => Math.Min(l.Value, new FileInfo(l.Key).Length));
+        if (leftOut > 0) text += $". It has your newest {ChatLogFiles.Size(ChatLogFiles.BackupLimit)} of chat logs. {ChatLogFiles.Size(leftOut)} of older ones are only in the Chat folder";
         if (size < Big) return text;
-        var biggest = FilesOf(paths).GroupBy(f => f.Name.Split('/')[0]).MaxBy(g => g.Sum(f => new FileInfo(f.Path).Length))?.Key;
+        var biggest = FilesOf(paths, logs).GroupBy(f => f.Name.Split('/')[0]).MaxBy(g => g.Sum(f => new FileInfo(f.Path).Length))?.Key;
         return $"{text}. That is a big one, and Cuetra keeps the newest {Keep}. Most of it is {biggest}: large videos or sounds can live outside UserData";
     }
 
     /// <summary>Every file that belongs in a backup, with its path in UserData.</summary>
-    static IEnumerable<(string Path, string Name)> FilesOf(UserDataPaths paths)
+    /// <param name="chat">The chat logs that go in, from ChatLogFiles.ForBackup. The .txt copies are made again from them.</param>
+    static IEnumerable<(string Path, string Name)> FilesOf(UserDataPaths paths, IReadOnlyDictionary<string, long> chat)
     {
         if (!Directory.Exists(paths.Root)) yield break;
+        var chatText = ChatLogFiles.Days(paths.Chat).Select(d => d.TextPath).Where(ChatLogFiles.MayBeOwnText).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var waiting = Path.Combine(paths.Chat, ChatLogFiles.RestoredFolder) + Path.DirectorySeparatorChar;
         foreach (var path in Directory.EnumerateFiles(paths.Root, "*", SearchOption.AllDirectories))
         {
             var name = Path.GetRelativePath(paths.Root, path).Replace('\\', '/');
@@ -100,6 +117,7 @@ public static class Backups
             if (name.EndsWith(".secret", StringComparison.OrdinalIgnoreCase) || FolderCopy.IsLeftoverSave(path)) continue;
             // A backup someone dropped in while Cuetra is open: it is not the show yet.
             if (name.Equals(BackupList.FileName, StringComparison.OrdinalIgnoreCase) || BackupRestore.IsDroppedInside(paths) && name.StartsWith(ShowLocation.FolderName + "/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (chatText.Contains(path) || path.StartsWith(waiting, StringComparison.OrdinalIgnoreCase) || chat.TryGetValue(path, out var skip) && skip == long.MaxValue) continue;
             yield return (path, name);
         }
     }
@@ -117,6 +135,14 @@ public static class Backups
                 throw new IOException($"the backup could not read UserData/{name}. Close the program that has it open and try again. Windows said: {ex.Message}", ex);
             }
         }
+    }
+
+    /// <summary>Leaves out this many bytes at the start of a chat log, and the rest of the line they end in.</summary>
+    static void SkipLines(FileStream source, long bytes)
+    {
+        if (bytes == 0) return;
+        source.Position = bytes - 1;
+        for (var b = source.ReadByte(); b is not -1 and not '\n';) b = source.ReadByte();
     }
 
     static string Add(ZipArchive zip, FileStream source, string path, string name)

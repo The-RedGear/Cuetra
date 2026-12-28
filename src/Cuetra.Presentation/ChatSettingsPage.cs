@@ -316,6 +316,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             foreach (var key in x.Events.Keys.Where(k => k.StartsWith(_eventPlatform + ":", StringComparison.OrdinalIgnoreCase)).ToList()) x.Events.Remove(key);
         }));
         s.Platforms.Changed += () => ui.Post(RefreshEventPlatforms);
+        History = new ChatHistoryOptions(s, ui);
         QuickPlaces = new[]
         {
             Place(QuickActions.Global, "Chat bar", "Buttons under the message box, and a slash command by the same name", "\uE8BD"),
@@ -347,7 +348,11 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     }
 
     public override string Title => "Chat settings";
-    public override string? Subtitle => "How the Chat window looks and what it highlights. Changes show in the Chat window straight away.";
+    public override string? Subtitle => "How the Chat window looks, what it highlights and how long chat is kept. Changes show in the Chat window straight away.";
+
+    /// <summary>The Chat history card, a part of its own.</summary>
+    public ChatHistoryOptions History { get; }
+    public override void OnShown() => _ = History.MeasureAsync();
 
     public ObservableCollection<HighlightRow> Highlights { get; } = new();
     public ObservableCollection<WordChip> Keywords { get; } = new();
