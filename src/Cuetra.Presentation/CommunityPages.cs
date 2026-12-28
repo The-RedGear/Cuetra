@@ -5,7 +5,7 @@ namespace Cuetra.Presentation;
 
 public sealed record GroupRow(string Name, bool IsAutomatic, string Members, string Kind);
 
-public sealed record MemberRow(string Login, string Platform, string UserId, string Status);
+public sealed record MemberRow(string Login, string Platform, string UserId, string Status, string Added);
 
 /// <summary>
 /// Viewers > Groups: the automatic role groups and your own. Custom groups hold viewers you add by
@@ -38,6 +38,7 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
             _s.Host.Groups.Add(g.Name, "twitch", null, NewMember);
             NewMember = "";
         }), () => Selected is { IsAutomatic: false });
+        EditRules = new RelayCommand(() => { if (Selected is { IsAutomatic: false } g) _ui.ShowDialog(new GroupRulesDialog(_s.Host, g.Name)); }, () => Selected is { IsAutomatic: false });
         s.Host.Groups.Changed += () => ui.Post(Fill);
         Fill();
     }
@@ -49,12 +50,16 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         MenuEntry.Do("New viewer group", () => NewGroup.Execute(null), Glyphs.Add),
     };
-    public override string? Subtitle => "Role groups fill themselves. Make your own, like Regulars, and add viewers by name or from the Viewers page.";
+    public override string? Subtitle => "Role groups fill themselves. Make your own, like Regulars, and add viewers by name, from the Viewers page or with rules.";
 
     public ObservableCollection<GroupRow> Groups { get; } = new();
     public ObservableCollection<MemberRow> Members { get; } = new();
     public RelayCommand NewGroup { get; }
     public RelayCommand AddMember { get; }
+    /// <summary>Opens the rules of the selected group, with a preview of who they match.</summary>
+    public RelayCommand EditRules { get; }
+    /// <summary>The selected group's rules in one line, why they are paused, or that it has none.</summary>
+    public string RulesText { get; private set; } = "";
     public string NewMember { get => _newMember; set => Set(ref _newMember, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool CanEditMembers => Selected is { IsAutomatic: false };
@@ -71,6 +76,7 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
             if (!Set(ref _selected, value)) return;
             FillMembers();
             AddMember.NotifyCanExecuteChanged();
+            EditRules.NotifyCanExecuteChanged();
             Raise(nameof(CanEditMembers));
             Raise(nameof(AutomaticNote));
         }
@@ -90,10 +96,19 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
 
     void FillMembers()
     {
-        Members.Clear();
-        if (_selected is { IsAutomatic: false } && _s.Host.Groups.Find(_selected.Name) is { } g)
-            foreach (var m in g.Members.OrderBy(m => m.Login))
-                Members.Add(new MemberRow(m.Login, m.Platform, m.UserId, m.UserId.Length == 0 ? "Waiting for them to chat" : "Known"));
+        var g = _selected is { IsAutomatic: false } ? _s.Host.Groups.Find(_selected.Name) : null;
+        var rows = g?.Members.OrderBy(m => m.Login)
+            .Select(m => new MemberRow(m.Login, m.Platform, m.UserId, m.UserId.Length == 0 ? "Waiting for them to chat" : "Known", m.ByRule ? "By rule" : "By hand")).ToList() ?? new();
+        // Rules can move viewers any minute: leave the list, and your place in it, alone when it is the same.
+        if (!rows.SequenceEqual(Members))
+        {
+            Members.Clear();
+            foreach (var row in rows) Members.Add(row);
+        }
+        RulesText = g is not { HasRules: true } ? "No rules. Only viewers you or a recipe add are in it."
+            : _s.Host.GroupRules.ProblemOf(g) is { } problem ? $"Paused, everyone stays: {problem}"
+            : $"Joins by rule: {_s.Host.GroupRules.Describe(g.Rules!)}.";
+        Raise(nameof(RulesText));
         Raise(nameof(MembersTitle));
     }
 
@@ -107,18 +122,29 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
                 _ui.ShowDialog(p);
                 if (p.Accepted) _s.Host.Groups.Rename(g.Name, p.Text);
             }), Glyphs.Edit),
+            MenuEntry.Do("Rules...", () => _ui.ShowDialog(new GroupRulesDialog(_s.Host, g.Name)), Glyphs.Filter),
+        }.Concat(_s.Host.Groups.Find(g.Name) is { HasRules: true, KeptOut: { Count: > 0 } kept } ? new[]
+        {
+            MenuEntry.Do($"Let rules add removed viewers ({kept.Count})", () => Act(() => _s.Host.GroupRules.LetRulesDecideAboutRemoved(g.Name)), Glyphs.Group),
+        } : Array.Empty<MenuEntry>()).Concat(new[]
+        {
             MenuEntry.Do("Delete", () =>
             {
                 var c = new ConfirmDialog("Delete group", $"Delete {g.Name}? Its {g.Members} member(s) stay viewers; they just leave the group.", "Delete");
                 _ui.ShowDialog(c);
                 if (c.Accepted) _s.Host.Groups.Delete(g.Name);
             }, Glyphs.Delete),
-        },
-        MemberRow m when Selected is { IsAutomatic: false } g => new[]
+        }).ToList(),
+        MemberRow m when Selected is { IsAutomatic: false } g => (_s.Host.Groups.Find(g.Name) is not { HasRules: true } ? Array.Empty<MenuEntry>() : new[]
+        {
+            m.Added == "By rule"
+                ? MenuEntry.Do($"Always keep {m.Login} in {g.Name}", () => Act(() => _s.Host.Groups.Add(g.Name, m.Platform, m.UserId, m.Login)), Glyphs.Person)
+                : MenuEntry.Do($"Let the rules decide about {m.Login}", () => Act(() => _s.Host.GroupRules.LetRulesDecide(g.Name, m.Platform, m.UserId.Length > 0 ? m.UserId : m.Login)), Glyphs.Filter),
+        }).Concat(new[]
         {
             MenuEntry.Do($"Remove {m.Login} from {g.Name}", () => _s.Host.Groups.Remove(g.Name, m.Platform, m.UserId.Length > 0 ? m.UserId : m.Login), Glyphs.Delete),
             MenuEntry.Do("Copy name", () => _ui.CopyText(m.Login), Glyphs.Copy),
-        },
+        }).ToList(),
         _ => null,
     };
 

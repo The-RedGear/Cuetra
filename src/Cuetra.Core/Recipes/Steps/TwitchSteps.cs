@@ -7,6 +7,12 @@ namespace Cuetra.Core.Recipes.Steps;
 public class PlatformControl
 {
     public volatile Func<string, Dictionary<string, string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? Execute;
+
+    /// <summary>
+    /// Why a step or a kind of event (like channel.follow) does not work right now, as a sentence that says
+    /// what to do, or null when it does. Goals show it, so a goal never waits for something that cannot come.
+    /// </summary>
+    public volatile Func<string, string?>? WhyNot;
 }
 
 /// <summary>Set by the Twitch integration while the streamer is signed in.</summary>

@@ -29,6 +29,14 @@ public sealed class FractionConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>The corners that make something this tall a pill: half its height.</summary>
+public sealed class PillCornersConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => new CornerRadius(value is double height && height > 0 ? height / 2 : 0);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class NullToCollapsedConverter : IValueConverter
 {
     /// <summary>ConverterParameter=invert shows the element only when the value IS empty.</summary>

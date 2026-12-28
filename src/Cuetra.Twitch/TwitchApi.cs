@@ -89,6 +89,9 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
     const string RewardsScopeKey = "rewards";
     public const string RewardsScope = "channel:manage:redemptions";
 
+    /// <summary>The permission a step needs, or null when it needs none.</summary>
+    internal static string? PermissionFor(string kind) => ScopeFor.GetValueOrDefault(kind);
+
     /// <summary>Asked for when the streamer signs in, so every Twitch step can run.</summary>
     public static IReadOnlyList<string> Scopes { get; } = ScopeFor.Values.Distinct().ToArray();
 

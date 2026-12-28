@@ -91,6 +91,39 @@ public class FollowToObsTests
     }
 
     [Fact]
+    public async Task A_follow_Twitch_sends_twice_moves_a_goal_once_and_the_goal_says_what_works()
+    {
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        var id = host.Goals.Save(new Cuetra.Core.Goals.GoalDefinition { Name = "Follows", Type = Cuetra.Core.Goals.GoalType.Followers, Target = 10 });
+        string Twitch() => host.Goals.Get(id)!.Sources.Single(s => s.Platform == "twitch").Status.Text;
+        await using var irc = await FakeTwitchServer.StartAsync();
+        await using var eventSub = await EventSubServer.StartAsync();
+        using var http = new HttpClient(new FakeTwitchHttp());
+        await using var twitch = new TwitchIntegration(host, http, irc.Uri, eventSub.Uri, "https://helix.test/helix");
+        Assert.Contains("Sign in with Twitch", Twitch());
+        twitch.Auth.SaveAccount(new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok", Scopes = [.. TwitchIntegration.ScopesFor(TwitchRole.Streamer)] }, TwitchRole.Streamer);
+        twitch.SaveSettings(new TwitchSettings { ClientId = "test" });
+        await twitch.ConnectAsync();
+        await eventSub.SendAsync("""{ "metadata": { "message_type": "session_welcome" }, "payload": { "session": { "id": "s1", "keepalive_timeout_seconds": 30 } } }""");
+        await Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("is listening for")));
+        Assert.Equal("New followers count.", Twitch());
+
+        var ids = new ConcurrentQueue<string>();
+        host.Bus.Subscribe("test", (ev, _) => { if (ev.Type == "channel.follow") ids.Enqueue(ev.Id); return Task.CompletedTask; });
+        string From(string message, string who) => Follow.Replace("\"message_type\": \"notification\"", $"\"message_type\": \"notification\", \"message_id\": \"{message}\"").Replace("\"77\"", $"\"{who}\"");
+        await eventSub.SendAsync(From("m1", "77"));
+        await eventSub.SendAsync(From("m1", "77"));   // Twitch says it may send one again
+        await eventSub.SendAsync(From("m2", "77"));   // unfollowed and followed again
+        await eventSub.SendAsync(From("m3", "78"));
+        await Until(() => ids.Count == 4);
+        await Until(() => host.Goals.Get(id)!.Value == 2);
+        Assert.Equal(new[] { "m1", "m1", "m2", "m3" }, ids);
+        await Task.Delay(100);
+        Assert.Equal(2, host.Goals.Get(id)!.Value);
+    }
+
+    [Fact]
     public async Task The_runner_picks_up_the_saved_default_OBS_connection()
     {
         using var data = new TempUserData();
