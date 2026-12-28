@@ -183,6 +183,41 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         Raise(nameof(QueueColumnShown));
     }
 
+    // The same for height. In a short window (the smallest one with Activity open leaves about 200 pixels)
+    // the problem panel folds to one line, then the page title goes, since the tab above already says
+    // Recipes. The list never gets less than ListMin: past that the page scrolls instead.
+    const double PageMargins = 36, HeaderRoom = 72, ProblemsLine = 48, ProblemsOpen = 120, ListMin = 240;
+    double _availableHeight = 640;
+    bool _problemsAsked;
+
+    /// <summary>The height the page can show at once, reported by the view.</summary>
+    public double AvailableHeight
+    {
+        get => _availableHeight;
+        set { if (value <= 0 || Math.Abs(value - _availableHeight) < 1) return; _availableHeight = value; RaiseHeights(); }
+    }
+
+    public bool ShowsHeader => _availableHeight >= 340;
+
+    /// <summary>Too short for the whole problem panel: it is one line with a Show button.</summary>
+    public bool ProblemsFold => _availableHeight < 540;
+    public bool ShowsProblemDetails => !ProblemsFold || _problemsAsked;
+    public string ProblemsToggleText => _problemsAsked ? "Hide" : "Show";
+    public RelayCommand ToggleProblems => new(() => { _problemsAsked = !_problemsAsked; RaiseHeights(); });
+
+    /// <summary>What the page is laid out in. Taller than what fits means the page scrolls.</summary>
+    public double PageHeight => Math.Max(_availableHeight - PageMargins, ListMin + (ShowsHeader ? HeaderRoom : 0)
+        + (HasProblems ? ProblemsLine + (ShowsProblemDetails ? ProblemsOpen : 0) : 0));
+
+    void RaiseHeights()
+    {
+        Raise(nameof(ShowsHeader));
+        Raise(nameof(ProblemsFold));
+        Raise(nameof(ShowsProblemDetails));
+        Raise(nameof(ProblemsToggleText));
+        Raise(nameof(PageHeight));
+    }
+
     /// <summary>Called when a drag ends, so the file is written once per drag instead of on every pixel.</summary>
     public RelayCommand SaveLayout { get; private set; } = null!;
     public RelayCommand ClearStepSearch { get; private set; } = null!;

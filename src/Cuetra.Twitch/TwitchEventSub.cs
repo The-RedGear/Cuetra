@@ -34,14 +34,18 @@ public sealed class TwitchEventSub : IAsyncDisposable
         "moderator:read:suspicious_users", "moderator:manage:automod", "channel:moderate",
         // channel.moderate (untimeouts and blocked terms) needs every one of these.
         "moderator:read:blocked_terms", "moderator:read:chat_settings", "moderator:read:banned_users", "moderator:read:chat_messages",
-        "moderator:read:moderators", "user:read:whispers", "bits:read",
+        "moderator:read:moderators", "moderator:read:vips", "user:read:whispers", "bits:read",
     };
 
-    /// <summary>Everything channel.moderate asks for. Twitch turns the subscription down without all of them.</summary>
+    /// <summary>
+    /// Everything channel.moderate version 2 asks for. Twitch answers 403 without all of them, and
+    /// channel:read:vips does not stand in for moderator:read:vips.
+    /// https://dev.twitch.tv/docs/eventsub/reference/channel-moderation#channel-moderate-v2
+    /// </summary>
     static readonly string[] ModerateScopes =
     {
         "moderator:read:blocked_terms", "moderator:read:chat_settings", "moderator:read:unban_requests", "moderator:read:banned_users",
-        "moderator:read:chat_messages", "moderator:read:moderators", "channel:read:vips", "moderator:read:warnings",
+        "moderator:read:chat_messages", "moderator:read:moderators", "moderator:read:vips", "moderator:read:warnings",
     };
 
     enum Who { Broadcaster, BroadcasterAndModerator, RaidFrom, User }
@@ -102,6 +106,26 @@ public sealed class TwitchEventSub : IAsyncDisposable
         new("user.whisper.message", "1", "user:read:whispers", Who.User),
         new("channel.custom_power_up_redemption.add", "1", "bits:read"),
     };
+
+    /// <summary>What a streamer calls the events behind each permission.</summary>
+    static readonly Dictionary<string, string> EventNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["moderator:read:followers"] = "follows", ["channel:read:redemptions"] = "channel point rewards", ["channel:read:ads"] = "ads",
+        ["channel:read:goals"] = "goals", ["channel:read:hype_train"] = "hype trains", ["channel:read:polls"] = "polls",
+        ["channel:read:predictions"] = "predictions", ["channel:read:charity"] = "charity", ["moderator:read:shoutouts"] = "shoutouts",
+        ["moderation:read"] = "mods added or removed", ["channel:read:vips"] = "VIPs added or removed", ["moderator:read:shield_mode"] = "shield mode",
+        ["moderator:read:unban_requests"] = "unban requests", ["moderator:read:warnings"] = "warnings", ["moderator:read:suspicious_users"] = "suspicious viewers",
+        ["moderator:manage:automod"] = "AutoMod", ["channel:moderate"] = "unbans", ["user:read:whispers"] = "whispers", ["bits:read"] = "custom power-ups",
+    };
+
+    /// <summary>The events that stay off for a sign-in with these permissions, in a streamer's words. Empty when every event is on.</summary>
+    public static IReadOnlyList<string> EventsOff(IEnumerable<string> scopes)
+    {
+        var have = new HashSet<string>(scopes, StringComparer.OrdinalIgnoreCase);
+        return Subscriptions.Where(s => !s.Needs.All(have.Contains))
+            .Select(s => s.Scope is null ? "untimeouts (yours and shared chat) and blocked terms added or deleted" : EventNames[s.Scope])
+            .Distinct().ToList();
+    }
 
     /// <summary>Every EventSub type Cuetra listens to, for tests and the docs.</summary>
     public static IReadOnlyList<string> SubscriptionTypes => Subscriptions.Select(s => s.Type).ToList();
@@ -333,7 +357,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
         }
         _activity.Info("twitch", $"Twitch EventSub is listening for {_subscribed.Count} kinds of event.");
         if (missing.Count > 0)
-            _activity.Warn("twitch", $"Some Twitch events are off because your sign-in is from before Cuetra asked for them. Sign out and sign in again on Connections > Twitch to turn on: {string.Join(", ", missing)}.");
+            _activity.Warn("twitch", $"Some Twitch events are off because your sign-in is from before Cuetra asked for them: {string.Join(", ", EventsOff(have))}. Everything else keeps working. Sign in again on Connections > Twitch to turn them on (new permissions: {string.Join(", ", missing)}).");
         if (failed.Count > 0)
             _activity.Warn("twitch", $"Twitch refused {failed.Count} event subscription(s): {string.Join(", ", failed)}.");
     }

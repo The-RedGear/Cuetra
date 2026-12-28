@@ -555,6 +555,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Ai.AttachUi(ui);
         session.AiServices.AttachUi(ui);
         session.Host.Chat.ConnectionChanged += _ => ui.Post(UpdateConnection);
+        session.Twitch.AccountsChanged += () => ui.Post(UpdateConnection);
         foreach (var platform in Platforms.Skip(1)) platform.StatusChanged += () => ui.Post(UpdateConnection);
         _apps = new (ConnectionsPage, NavNode)[] { (session.Obs, obsNode), (session.Streamlabs, slobsNode), (session.Meld, meldNode) };
         foreach (var (page, _) in _apps)
@@ -1176,6 +1177,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         else if (twitch.Any(c => c.State is ConnectionState.Connecting or ConnectionState.Reconnecting)) TwitchStatus.SetConnecting(where);
         else if (twitch.All(c => c.State == ConnectionState.ReadOnly))
             TwitchStatus.SetLimited("Read only", where, "Cuetra can read " + (where.Length > 0 ? where : "chat") + " but not send. Sign in on the Twitch page so recipes can talk.");
+        else if (TwitchIntegration.MissingPermissions(_s.Twitch.Streamer).Count > 0)
+            TwitchStatus.SetLimited("Sign in again", where, "Twitch is connected, but some events or steps are off until you sign in again on the Twitch page.");
         else TwitchStatus.SetConnected(where);
         (ConnectionText, ConnectionLevel) = PlatformStatus.Summary(Platforms);
         Connections?.Update();

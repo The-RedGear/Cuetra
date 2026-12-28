@@ -309,6 +309,8 @@ public sealed partial class RecipesViewModel : PageViewModel
         foreach (var f in RecipeProblemFile.From(report.Problems, file => _ui.OpenFile(Path.Combine(_s.Host.Paths.Recipes, file)))) Problems.Add(f);
         Raise(nameof(HasProblems));
         Raise(nameof(ProblemsTitle));
+        if (!HasProblems) _problemsAsked = false;
+        RaiseHeights();
         Raise(nameof(Count));
         Rebuild();
         Selected = Items.FirstOrDefault(i => i.Id == keep) ?? Items.FirstOrDefault();

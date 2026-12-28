@@ -191,7 +191,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
     public string ConnectionText { get => _connectionText; private set => Set(ref _connectionText, value); }
     public string ConnectionLevel { get => _connectionLevel; private set => Set(ref _connectionLevel, value); }
 
-    public SignInRequest? Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(IsSigningIn)); } }
+    public SignInRequest? Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(IsSigningIn)); Raise(nameof(NeedsNewSignIn)); } }
     public bool IsSigningIn => _pending is not null;
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
@@ -279,7 +279,20 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
             : $"Simulated a {main.Title}: {string.Join(", ", runs.Select(r => r.RecipeName + (r.State == Core.Recipes.RunState.Failed ? " (failed)" : "")))}. Nothing was sent to chat.";
     }
 
-    /// <summary>What EventSub is doing now, and what a sign-in from before is missing.</summary>
+    /// <summary>The sign-in works but is from before Cuetra asked for some permissions: the page asks for a new one at the top.</summary>
+    public bool NeedsNewSignIn => !IsSigningIn && TwitchIntegration.MissingPermissions(Streamer.Account).Count > 0;
+
+    public string NewSignInText
+    {
+        get
+        {
+            var off = Streamer.Account is { } me ? TwitchEventSub.EventsOff(me.Scopes) : Array.Empty<string>();
+            return (off.Count > 0 ? $"Off until you do: {string.Join(", ", off)}." : "Some Twitch steps are off until you do.")
+                + " Everything else keeps working. Press Sign in again, then Authorize on Twitch. No need to log out first.";
+        }
+    }
+
+    /// <summary>What EventSub is doing now.</summary>
     public string EventSubText
     {
         get
@@ -287,16 +300,9 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
             var es = _s.Twitch.EventSub;
             if (!es.IsRunning) return "EventSub starts when you are signed in as the streamer and connected.";
             if (!es.IsConnected) return "EventSub is connecting...";
-            var text = $"EventSub is listening for {es.Subscribed.Count} kinds of Twitch event.";
-            if (es.MissingScopes.Count > 0)
-                text += " Some are off because you signed in before Cuetra asked for them: sign out and sign in again to turn them on.";
-            else if (MissingStepScopes)
-                text += " Some Twitch steps (title, clips, moderation, raids, ads) need permissions added after you signed in: sign out and sign in again to allow them.";
-            return text;
+            return $"EventSub is listening for {es.Subscribed.Count} kinds of Twitch event." + (es.MissingScopes.Count > 0 ? " Some are off until you sign in again." : "");
         }
     }
-
-    bool MissingStepScopes => _s.Twitch.Streamer is { } me && Cuetra.Twitch.TwitchApi.Scopes.Except(me.Scopes, StringComparer.OrdinalIgnoreCase).Any();
 
     public RelayCommand CancelSignIn { get; }
     public RelayCommand CopyLink { get; }
@@ -415,6 +421,8 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
         Bot.Account = _s.Twitch.Bot ?? _s.Twitch.Auth.LoadAccount(TwitchRole.Bot);
         Raise(nameof(SpeaksAs));
         Raise(nameof(NeedsClientId));
+        Raise(nameof(NeedsNewSignIn));
+        Raise(nameof(NewSignInText));
         Raise(nameof(FirstWordsText));
         Raise(nameof(EventSubText));
         Raise(nameof(Features));

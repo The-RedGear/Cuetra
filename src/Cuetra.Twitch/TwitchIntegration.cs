@@ -111,6 +111,10 @@ public sealed class TwitchIntegration : IAsyncDisposable
             ? TwitchAuth.ChatScopes.Concat(PinScopes).ToArray()
             : TwitchAuth.ChatScopes.Concat(PinScopes).Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Append(TwitchEventSub.ChattersScope).Distinct().ToArray();
 
+    /// <summary>What the streamer's sign-in lacks because Cuetra started asking for it later. Renewing never adds these, only a new sign-in does.</summary>
+    public static IReadOnlyList<string> MissingPermissions(TwitchAccount? streamer) =>
+        streamer is null ? Array.Empty<string>() : ScopesFor(TwitchRole.Streamer).Except(streamer.Scopes, StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>Send message with Pin it posts through Twitch's API and pins: either account may do it.</summary>
     static readonly string[] PinScopes = { "user:write:chat", "moderator:manage:chat_messages" };
 

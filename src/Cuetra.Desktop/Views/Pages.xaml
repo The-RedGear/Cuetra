@@ -762,7 +762,9 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:RecipesViewModel}">
-        <Grid Margin="24,18,24,18" views:SizeReport.Width="{Binding AvailableWidth}">
+        <!-- Scrolls only when the window is too short for the list: see PageHeight in RecipeEditing.cs -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" views:SizeReport.Height="{Binding AvailableHeight}">
+        <Grid Margin="24,18,24,18" Height="{Binding PageHeight}" views:SizeReport.Width="{Binding AvailableWidth}">
             <Grid.Resources>
                 <views:BindingProxy x:Key="RecipesProxy" Data="{Binding}" />
             </Grid.Resources>
@@ -771,25 +773,36 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" Visibility="{Binding ShowsHeader, Converter={StaticResource BoolToVisible}}" />
 
-            <!-- Recipe files with problems: grouped by file, and never so tall that it pushes the recipes away -->
+            <!-- Recipe files with problems: grouped by file, and one line when the window is short, so it never pushes the recipes away -->
             <Border Grid.Row="1" Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource RowBrush}"
-                    BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
+                    BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="6" Margin="0,0,0,12">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Padding" Value="14,10" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ProblemsFold}" Value="True"><Setter Property="Padding" Value="14,3" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <DockPanel DockPanel.Dock="Top">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                            <Button Content="{Binding ProblemsToggleText}" Style="{StaticResource FlatButton}" Command="{Binding ToggleProblems}" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
+                                    ToolTip="Show or hide what is wrong in each file" Visibility="{Binding ProblemsFold, Converter={StaticResource BoolToVisible}}" />
                             <Button Content="Open folder" Style="{StaticResource FlatButton}" Command="{Binding OpenFolder}" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
                                     ToolTip="Open the Recipes folder" />
                             <Button Content="Reload" Style="{StaticResource FlatButton}" Command="{Binding Reload}" Padding="10,3" MinHeight="28" FontSize="12"
                                     ToolTip="Read the recipe files again" />
                         </StackPanel>
-                        <StackPanel>
+                        <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding ProblemsTitle}" FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
-                            <TextBlock Text="A recipe listed here does not run. Fix it in its file, then press Reload." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="A recipe listed here does not run. Fix it in its file, then press Reload." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                       Visibility="{Binding ProblemsFold, Converter={StaticResource InverseBoolToVisible}}" />
                         </StackPanel>
                     </DockPanel>
-                    <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer MaxHeight="96" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto" Visibility="{Binding ShowsProblemDetails, Converter={StaticResource BoolToVisible}}">
                         <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,8,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -878,7 +891,7 @@
                                 <TextBlock Grid.Column="3" Text="On" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
-                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes" views:DragRows.List="True">
+                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes" views:DragRows.List="True" views:WheelToPage.Enabled="True">
                             <ListBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Edit}" />
                                 <KeyBinding Key="F2" Command="{Binding Edit}" />
@@ -1114,6 +1127,7 @@
                 </Grid>
             </Grid>
         </Grid>
+        </ScrollViewer>
     </DataTemplate>
 
     <!-- ===================== Queues ===================== -->
@@ -2207,6 +2221,18 @@
                             <TextBlock Text="This build has no Twitch app built in" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}" />
                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
                                        Text="Released versions of Cuetra sign in with one click. This copy needs a Twitch app Client ID once, under Advanced (see docs/twitch-setup.md)." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Signed in before Cuetra asked for some permissions -->
+                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12"
+                        Visibility="{Binding NeedsNewSignIn, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Sign in again" Style="{StaticResource PrimaryButton}" Command="{Binding Streamer.SignIn}" VerticalAlignment="Center" />
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Sign in to Twitch again to turn everything on" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NewSignInText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
