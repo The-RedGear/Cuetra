@@ -2,8 +2,11 @@ using Cuetra.Core.Updates;
 
 namespace Cuetra.Presentation;
 
-/// <summary>One choice in the update channel dropdown.</summary>
-public sealed record ChannelChoice(string Id, string Title);
+/// <summary>One choice in the update channel list. Combo boxes show Title, not the type name.</summary>
+public sealed record ChannelChoice(string Id, string Title)
+{
+    public override string ToString() => Title;
+}
 
 /// <summary>
 /// Settings > Updates, File > Updates, the Update button in the top bar and the Cuetra updates window.
@@ -60,7 +63,7 @@ public sealed class UpdatesViewModel : ObservableObject
     /// <summary>Settings and the updates window bind this. Changing it saves the choice and checks GitHub again.</summary>
     public string ChannelId
     {
-        get => Channel;
+        get => AppVersion.NameOf(ChosenChannel);
         set
         {
             if (value is null || !CanChangeChannel) return;
@@ -72,12 +75,38 @@ public sealed class UpdatesViewModel : ObservableObject
             }
             _setChannel(AppVersion.NameOf(channel));
             if (_service is not null) _service.Channel = channel;
-            Raise(nameof(ChannelId));
-            Raise(nameof(Channel));
-            Raise(nameof(ChannelHelp));
+            RaiseChannel();
             if (_service?.State is not (UpdateState.Downloading or UpdateState.Ready or UpdateState.Checking))
                 _ = CheckAsync(quiet: false);
         }
+    }
+
+    public bool IsReleaseChannel
+    {
+        get => ChosenChannel == ReleaseChannel.Release;
+        set { if (value) ChannelId = "release"; }
+    }
+
+    public bool IsBetaChannel
+    {
+        get => ChosenChannel == ReleaseChannel.Beta;
+        set { if (value) ChannelId = "beta"; }
+    }
+
+    public bool IsAlphaChannel
+    {
+        get => ChosenChannel == ReleaseChannel.Alpha;
+        set { if (value) ChannelId = "alpha"; }
+    }
+
+    void RaiseChannel()
+    {
+        Raise(nameof(ChannelId));
+        Raise(nameof(Channel));
+        Raise(nameof(ChannelHelp));
+        Raise(nameof(IsReleaseChannel));
+        Raise(nameof(IsBetaChannel));
+        Raise(nameof(IsAlphaChannel));
     }
 
     public UpdateState State => _service?.State ?? UpdateState.Idle;
@@ -165,7 +194,7 @@ public sealed class UpdateDialog : DialogViewModel
         _updates = updates;
         _refresh = () =>
         {
-            foreach (var n in new[] { nameof(OkText), nameof(CancelText), nameof(Message), nameof(Progress), nameof(ShowProgress), nameof(Heading), nameof(VersionLine), nameof(NotesTitle), nameof(NoteLines), nameof(HasNotes), nameof(ChannelId), nameof(ChannelHelp), nameof(CanChangeChannel) })
+            foreach (var n in new[] { nameof(OkText), nameof(CancelText), nameof(Message), nameof(Progress), nameof(ShowProgress), nameof(Heading), nameof(VersionLine), nameof(NotesTitle), nameof(NoteLines), nameof(HasNotes), nameof(ChannelId), nameof(ChannelHelp), nameof(CanChangeChannel), nameof(IsReleaseChannel), nameof(IsBetaChannel), nameof(IsAlphaChannel) })
                 Raise(n);
         };
         updates.Refreshed += _refresh;
@@ -174,7 +203,7 @@ public sealed class UpdateDialog : DialogViewModel
     }
 
     public override string Title => "Cuetra updates";
-    public override double Width => 560;
+    public override double Width => 580;
     public override string? HelpTip =>
         "Cuetra downloads the new version from GitHub and checks it before anything changes. When you restart, it backs up your show, swaps the program files, and opens again. " +
         "Your UserData (recipes, voices, sounds, sign-ins) is never replaced. If the new version does not start, Cuetra puts the old one back. " +
@@ -195,7 +224,7 @@ public sealed class UpdateDialog : DialogViewModel
     {
         get
         {
-            var line = $"Installed {_updates.Version}  |  {_updates.Channel} channel";
+            var line = $"Installed {_updates.Version} ({_updates.Stage})";
             return _updates.NewVersion is { } v ? $"{line}  to  v{v}" : line;
         }
     }
@@ -213,13 +242,36 @@ public sealed class UpdateDialog : DialogViewModel
         set
         {
             _updates.ChannelId = value;
-            Raise(nameof(ChannelId));
-            Raise(nameof(ChannelHelp));
-            Raise(nameof(VersionLine));
+            RaiseChannel();
         }
+    }
+    public bool IsReleaseChannel
+    {
+        get => _updates.IsReleaseChannel;
+        set { if (value) ChannelId = "release"; }
+    }
+    public bool IsBetaChannel
+    {
+        get => _updates.IsBetaChannel;
+        set { if (value) ChannelId = "beta"; }
+    }
+    public bool IsAlphaChannel
+    {
+        get => _updates.IsAlphaChannel;
+        set { if (value) ChannelId = "alpha"; }
     }
     public string ChannelHelp => _updates.ChannelHelp;
     public bool CanChangeChannel => _updates.CanChangeChannel;
+
+    void RaiseChannel()
+    {
+        Raise(nameof(ChannelId));
+        Raise(nameof(ChannelHelp));
+        Raise(nameof(VersionLine));
+        Raise(nameof(IsReleaseChannel));
+        Raise(nameof(IsBetaChannel));
+        Raise(nameof(IsAlphaChannel));
+    }
     public IReadOnlyList<ChannelChoice> ChannelChoices => _updates.ChannelChoices;
     public RelayCommand OpenReleases { get; }
     public AsyncCommand Check { get; }

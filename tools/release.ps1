@@ -90,8 +90,10 @@ function Invoke-Git { param([Parameter(ValueFromRemainingArguments = $true)]$Git
 
 $propsText = [IO.File]::ReadAllText($props)
 $current = [regex]::Match($propsText, '<Version>([^<]+)</Version>').Groups[1].Value
+# The first publish can be the version already in Directory.Build.props, as long as that tag is not on GitHub yet.
+$sameAsCurrent = $Version -eq $current
 if (-not $DryRun) {
-    if (-not (Test-Newer $Version $current)) { throw "Version $Version is not newer than the current $current." }
+    if (-not $sameAsCurrent -and -not (Test-Newer $Version $current)) { throw "Version $Version is not newer than the current $current." }
     if ((& git -C $root status --porcelain).Length -gt 0) { throw 'There are uncommitted changes. Commit or put them aside first, so the release is exactly what is in git.' }
     if (& git -C $root tag --list "v$Version") { throw "Tag v$Version already exists." }
 }
@@ -102,10 +104,12 @@ $zip = [IO.Path]::Combine($out, $asset)
 if ([IO.Directory]::Exists($out)) { [IO.Directory]::Delete($out, $true) }
 [IO.Directory]::CreateDirectory($out) | Out-Null
 
-if (-not $DryRun) {
+if (-not $DryRun -and -not $sameAsCurrent) {
     Write-Host "Setting the version to $Version (was $current)."
     $propsText = [regex]::Replace($propsText, '<Version>[^<]+</Version>', "<Version>$Version</Version>")
     [IO.File]::WriteAllText($props, $propsText, (New-Object System.Text.UTF8Encoding($false)))
+} elseif (-not $DryRun) {
+    Write-Host "Publishing the current version $Version. Directory.Build.props already has it."
 }
 
 try {
@@ -153,16 +157,19 @@ try {
     Write-Host ("  {0:N1} MB, SHA-256 {1}" -f ($size / 1MB), $sha)
 }
 catch {
-    if (-not $DryRun) { [IO.File]::WriteAllText($props, [IO.File]::ReadAllText($props).Replace("<Version>$Version</Version>", "<Version>$current</Version>"), (New-Object System.Text.UTF8Encoding($false))) }
+    if (-not $DryRun -and -not $sameAsCurrent) { [IO.File]::WriteAllText($props, [IO.File]::ReadAllText($props).Replace("<Version>$Version</Version>", "<Version>$current</Version>"), (New-Object System.Text.UTF8Encoding($false))) }
     throw
 }
 
 if ($DryRun) { Write-Host 'Dry run: nothing in the repo changed.'; return }
 
-Invoke-Git add -- Directory.Build.props
-Invoke-Git commit -m "Version $Version"
+if (-not $sameAsCurrent) {
+    Invoke-Git add -- Directory.Build.props
+    Invoke-Git commit -m "Version $Version"
+    Write-Host "Committed Version $Version."
+}
 Invoke-Git tag -a "v$Version" -m "Cuetra $Version"
-Write-Host "Committed Version $Version and tagged v$Version."
+Write-Host "Tagged v$Version."
 
 $branch = (& git -C $root rev-parse --abbrev-ref HEAD).Trim()
 $notesFile = $null
