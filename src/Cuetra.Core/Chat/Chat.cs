@@ -263,6 +263,7 @@ public sealed class ChatHub
         {
             foreach (var e in _history)
             {
+                if (ev.Simulated && !e.Simulated) continue;   // a try-out never marks real messages, here or in the log
                 if (e.Message is not { } m || e.Deleted || !string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase)) continue;
                 var match = ev.Type switch
                 {

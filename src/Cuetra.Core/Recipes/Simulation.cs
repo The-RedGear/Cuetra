@@ -6,6 +6,12 @@ namespace Cuetra.Core.Recipes;
 /// <summary>Builds the fake events behind Simulate: from a saved scenario, or from a trigger as it stands.</summary>
 public static class Simulation
 {
+    /// <summary>How every made-up viewer's id starts. No platform gives out ids like it.</summary>
+    public const string IdPrefix = "sim-";
+
+    /// <summary>A viewer Cuetra made up. The login may still be a real person's, so nothing may be done to them on a platform.</summary>
+    public static bool IsSimulated(Actor? who) => who?.UserId.StartsWith(IdPrefix, StringComparison.Ordinal) == true;
+
     public static Actor ActorFor(string? user, IReadOnlyCollection<string>? roles = null, string platform = "twitch")
     {
         var display = string.IsNullOrWhiteSpace(user) ? "Tester" : user.Trim();

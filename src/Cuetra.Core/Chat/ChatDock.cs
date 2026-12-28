@@ -492,7 +492,7 @@ public sealed class ChatDock : IDisposable
         var (message, card) = lineId.Length > 0 ? Find(lineId) : (null, null);
         if (lineId.Length > 0 && message is null && card is null) return Failed("That line is too old for the dock to remember. Use a newer one.");
         var viewer = where == QuickActions.Viewer ? message?.Author : null;
-        var r = await QuickActions.RunAsync(_host.Runtime, slot.Action, where == QuickActions.Message ? message : null, viewer, card).ConfigureAwait(false);
+        var r = await QuickActions.RunAsync(_host.Runtime, slot.Action, where == QuickActions.Message ? message : null, viewer, card, onSimulated: message?.Simulated == true).ConfigureAwait(false);
         return r.Success ? Done() : Failed($"{slot.Label} failed: {r.Error}");   // a success shows in Activity, not as a notice
     }
 
@@ -506,9 +506,9 @@ public sealed class ChatDock : IDisposable
         var r = action switch
         {
             "delete" => await _host.Slash.DeleteAsync(m).ConfigureAwait(false),
-            "timeout" => await _host.Slash.RunAsync($"/timeout {user} {Math.Clamp(seconds <= 0 ? 600 : seconds, 1, 1209600)}", on).ConfigureAwait(false),
-            "ban" => await _host.Slash.RunAsync($"/ban {user}", on).ConfigureAwait(false),
-            "unban" => await _host.Slash.RunAsync($"/unban {user}", on).ConfigureAwait(false),
+            "timeout" => await _host.Slash.RunAsync($"/timeout {user} {Math.Clamp(seconds <= 0 ? 600 : seconds, 1, 1209600)}", on, SlashFrom.RealLine).ConfigureAwait(false),
+            "ban" => await _host.Slash.RunAsync($"/ban {user}", on, SlashFrom.RealLine).ConfigureAwait(false),
+            "unban" => await _host.Slash.RunAsync($"/unban {user}", on, SlashFrom.RealLine).ConfigureAwait(false),
             _ => new SlashResult(true, false, $"{action} is not something the dock can do."),
         };
         return r.Ok ? Done(r.Message) : Failed(r.Message);

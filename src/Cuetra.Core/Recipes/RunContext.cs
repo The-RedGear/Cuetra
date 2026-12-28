@@ -77,9 +77,13 @@ public sealed class RunContext
     /// <summary>Run variables first, then %global.name% and %viewer.name% (for the viewer this run is about).</summary>
     /// <summary>
     /// True when points and variables must not change: a simulated run, unless the host lets
-    /// simulations update live stats (Simulate > "Update leaderboards and stats").
+    /// simulations update live stats (Simulate > "Update leaderboards and stats live"). A run set off
+    /// from a simulated line in chat never changes them.
     /// </summary>
-    public bool StatsFrozen => Simulated && !Runtime.SimulationsAffectStats;
+    public bool StatsFrozen => Simulated && (Practice || !Runtime.SimulationsAffectStats);
+
+    /// <summary>Set off from a simulated line or viewer in chat, straight or through other recipes and events.</summary>
+    public bool Practice => Event?.Practice == true;
 
     public (bool Found, object? Value) Lookup(string name)
     {

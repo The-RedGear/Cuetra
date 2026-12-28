@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
 
 namespace Cuetra.Presentation;
 
@@ -283,17 +284,17 @@ public sealed class EventFeedViewModel : PageViewModel, IPageMenu
     {
         Error = null;
         Notice = null;
-        var r = await QuickActions.RunAsync(_s.Host.Runtime, q, viewer: viewer, clicked: viewer is null ? ev : null);
+        var r = await QuickActions.RunAsync(_s.Host.Runtime, q, viewer: viewer, clicked: viewer is null ? ev : null, onSimulated: ev.Simulated);
         _ui.Post(() => { if (r.Success) Notice = null; else Error = $"{q.Label} failed: {r.Error}"; });
     }
 
-    async Task RunSlash(string line, string platform)
+    async Task RunSlash(string line, string platform, bool simulated)
     {
         Error = null;
         Notice = null;
         try
         {
-            var r = await _s.Host.Slash.RunAsync(line, new[] { platform });
+            var r = await _s.Host.Slash.RunAsync(line, new[] { platform }, simulated ? SlashFrom.SimulatedLine : SlashFrom.RealLine);
             _ui.Post(() => { if (r.Ok) Notice = r.Quiet ? null : r.Message; else Error = r.Message; });
         }
         catch (Exception ex) { _ui.Post(() => Error = ex.Message); }
@@ -309,7 +310,7 @@ public sealed class EventFeedViewModel : PageViewModel, IPageMenu
         {
             var who = ev.Actor!;
             list.Add(new QuickButton($"Shout out {who.DisplayName}", new IconImage("shoutout", "\uE789", null), null,
-                new AsyncCommand(() => RunSlash($"/shoutout {who.Login}", "twitch"), ex => _ui.Post(() => Error = ex.Message))));
+                new AsyncCommand(() => RunSlash($"/shoutout {who.Login}", "twitch", ev.Simulated), ex => _ui.Post(() => Error = ex.Message))));
         }
         return list;
     }
@@ -330,7 +331,7 @@ public sealed class EventFeedViewModel : PageViewModel, IPageMenu
                 list.Add(MenuEntry.Quick(q.Label, () => _ = RunQuick(q, ev, who), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
             if (viewer.Count > 0 || quick.Count > 0) list.Add(MenuEntry.Separator);
             if (IsTwitchRaid(ev))
-                list.Add(MenuEntry.Do($"Shout out {who.DisplayName}", () => _ = RunSlash($"/shoutout {who.Login}", "twitch"), "\uE789"));
+                list.Add(MenuEntry.Do($"Shout out {who.DisplayName}", () => _ = RunSlash($"/shoutout {who.Login}", "twitch", ev.Simulated), "\uE789"));
         }
         else if (quick.Count > 0) list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Do("Copy line", () => _ui.CopyText(line.HasDetail ? $"{line.Headline}: {line.Detail}" : line.Headline), Glyphs.Copy));

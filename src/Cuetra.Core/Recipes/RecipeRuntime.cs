@@ -230,7 +230,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
                 var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
                 if (RecipeStates.HasStates(recipe)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(recipe.Type) : trigger.Does.Trim();
-                try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && !SimulationsAffectStats); }
+                try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }
                 catch (Exception ex)
                 {
                     Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated);
@@ -264,6 +264,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             Channel = ev.Channel,
             Text = ev.Text,
             Simulated = ev.Simulated,
+            Practice = ev.Practice,
             Data = new Dictionary<string, object?>
             {
                 ["command"] = trigger.Command, ["commandId"] = recipe.Id, ["commandSource"] = ev.Source, ["commandType"] = "chat",
@@ -394,6 +395,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     Task<RunResult> Enqueue(Recipe recipe, ShowEvent? ev, Dictionary<string, object?> vars, bool simulated)
     {
+        // Every run of a recipe passes here, so one set off by a simulated event or viewer is a simulation, whoever started it.
+        if (ev is { Simulated: false } && Simulation.IsSimulated(ev.Actor)) ev = ev with { Simulated = true, Practice = true };
+        if (ev is { Simulated: true }) vars["simulated"] = simulated = true;
         var runId = Guid.NewGuid().ToString("n")[..12];
         vars["runId"] = runId;
         vars["recipeName"] = recipe.Name;

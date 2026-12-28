@@ -71,7 +71,7 @@ The mark goes away when the recipe next runs cleanly, when you edit that step, o
 
 ## Simulate
 
-The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Nothing real changes: chat messages are not sent, and points, variables and timers stay as they are (Activity shows what would have happened). In the scenarios popup, **Update leaderboards and stats live** lets every simulation change leaderboards, points and variables when you want to see the numbers move. Chat is never posted either way.
+The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Nothing real changes: chat messages are not sent, and points, variables and timers stay as they are (Activity shows what would have happened). In the scenarios popup, **Update leaderboards and stats live** lets every simulation change leaderboards, points and variables when you want to see the numbers move. A quick action you click on a simulated line, viewer or event in chat never changes them, whatever this is set to. Chat is never posted either way.
 
 Press the pencil next to Simulate to set up **scenarios**: as many as you like, each with a trigger (command, chat message, sub, raid and so on), who the viewer is, their roles, what they type (for example `!so bob`, which fills `%input0%`) and extra variables like `viewers = 42`. Turn scenarios on or off, move them up and down, and pick how the button fires:
 
@@ -616,7 +616,7 @@ All four carry the goal variables listed under the `goals.get` step. Any recipe 
 - **Money** counts in the goal's own currency only. Cuetra does not convert: tips in another currency, or without one, are left out and the Goals page says how many. Picking another currency starts the goal over.
 - **Values** say what each thing adds: Goals > Values. A sub goal and a combined goal have them; other goals count one for one. In `goals.json` each part has `weight` points for every `per` (`"weight": 100, "per": 100` is 100 points for every 100 bits, and 50 bits add 50), and subs have `tier1`, `tier2`, `tier3` and `prime`, with `resubWorth` and `giftWorth` when those differ from a new sub. A new value counts from then on and leaves the count so far alone.
 - **Channel totals** follow the platform, so they never start over and the add, set and reset steps say so.
-- **Simulated** events and runs change no goal, unless Simulations change stats is on. Test tips from Streamlabs never do.
+- **Simulated** events and runs change no goal, unless Update leaderboards and stats live is on. A quick action clicked on a simulated line, viewer or event never does. Test tips from Streamlabs never do.
 - **Recipes that move their own goal** (Goal progress that runs Add to goal) are held to 20 times a second.
 
 ```jsonc

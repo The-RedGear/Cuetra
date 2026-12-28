@@ -256,7 +256,7 @@ public sealed class ViewerHistory : IDisposable
 
     Task OnEventAsync(ShowEvent ev, CancellationToken ct)
     {
-        if (ev.Actor is not { } a) return Task.CompletedTask;
+        if (ev.Practice || ev.Actor is not { } a) return Task.CompletedTask;
         var d = ev.Data;
         long Num(string key) => long.TryParse(d.GetValueOrDefault(key)?.ToString(), out var n) ? n : 0;
         string Str(string key) => d.GetValueOrDefault(key)?.ToString() ?? "";
@@ -311,7 +311,7 @@ public sealed class ViewerHistory : IDisposable
     /// <summary>A recipe is about to run for this event (the runtime's RecipeMatched).</summary>
     public void OnRecipe(Recipe recipe, Trigger trigger, ShowEvent ev)
     {
-        if (ev.Actor is not { } a) return;
+        if (ev.Practice || ev.Actor is not { } a) return;
         if (trigger.Kind == TriggerKind.Command)
         {
             var word = ev.Text is { } t ? TriggerMatcher.FirstWord(t.Trim()) : "";
