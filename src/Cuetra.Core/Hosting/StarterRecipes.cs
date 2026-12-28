@@ -69,7 +69,7 @@ public static class StarterRecipes
     {
         // ---------------------------------------------------------------- Voice
         yield return new("voice-pick", Voice, "!voice: viewers pick their voice",
-            "!voice list shows your voices, !voice Plankton picks one, !voice reset goes back to normal.", "users", "Voice", _ => new Recipe
+            "!voice list shows the voices you allow on the Viewer voices page, !voice Plankton picks one, !voice reset goes back to normal.", "users", "Voice", _ => new Recipe
             {
                 Name = "!voice: viewers pick their voice",
                 Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!voice" } },
@@ -322,14 +322,13 @@ public static class StarterRecipes
 
     static List<Step> ListVoices() =>
     [
-        S("tts.voices"),
         S("tts.viewer-voice", ("action", "get")),
-        If("%voiceCount%", "equals", "0",
+        If("%viewerVoiceCount%", "equals", "0",
             [Reply("There are no voices to pick yet.")],
             [
                 If("%viewerHasVoice%", "isTrue",
-                    [Reply("You talk as %viewerVoice%. Pick another with !voice and a name: %voices%. !voice reset goes back.")],
-                    [Reply("Pick a voice with !voice and a name: %voices%")]),
+                    [Reply("You talk as %viewerVoice%. Pick another with !voice and a name: %viewerVoices%. !voice reset goes back.")],
+                    [Reply("Pick a voice with !voice and a name: %viewerVoices%")]),
             ]),
     ];
 

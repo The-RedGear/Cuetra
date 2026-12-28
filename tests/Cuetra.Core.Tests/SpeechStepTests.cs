@@ -151,25 +151,35 @@ public class SpeechStepTests
         var (host, engine, _) = Make(temp);
         await using var _h = host;
         host.Voices.Save(new VoiceAlias { Name = "Plankton", EngineVoice = "zira" });
-        var (ok, log) = await Run(host, false, new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+        var words = new Moderation.SpamRule { Name = "Words", Kind = Moderation.SpamKind.SwearWords, Words = ["darn"], Use = Moderation.SpamUse.Chat, VoiceAction = Moderation.SpamVoiceAction.Replace };
+        host.Spam.Save(new() { Rules = [words] });
+        var script = new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
             public class CPHInline
             {
                 public bool Execute()
                 {
                     CPH.SetArgument("a", CPH.TtsSpeak("Plankton", "hello from a script"));
                     CPH.SetArgument("b", CPH.TtsSpeak("Nobody", "who is this"));
-                    CPH.SetArgument("c", CPH.TtsSpeak("Plankton", "filtered", true));
+                    CPH.SetArgument("c", CPH.TtsSpeak("Plankton", "oh darn", true));
                     return true;
                 }
             }
-            """ } }, Log("a=%a% b=%b% c=%c%"));
+            """ } };
+        var (ok, log) = await Run(host, false, script, Log("a=%a% b=%b% c=%c%"));
         Assert.True(ok, log);
-        Assert.Contains("a=0 b=1 c=1", log);
+        Assert.Contains("a=0 b=1 c=1", log);   // the only word rule is for chat, so nothing would filter it
+        Assert.Contains("no word rule on the Spam filter page is on for Voice", log);
         Assert.Contains("CPH.TtsSpeak did not speak: There is no voice called Nobody.", log);
-        Assert.Contains("filter bad words, which Cuetra cannot do yet", log);
         await Until(() => engine.Made.Count == 1);
         Assert.Equal(("hello from a script", "Plankton"), (engine.Made.Single().Text, engine.Made.Single().Voice.Name));
         Assert.Equal("CPH.TtsSpeak in Talk", host.Speech.Messages.Single().Origin);
+
+        words.Use = Moderation.SpamUse.Voice;
+        host.Spam.Save(new() { Rules = [words] });
+        (ok, log) = await Run(host, false, script, Log("a=%a% b=%b% c=%c%"));
+        Assert.Contains("a=0 b=1 c=0", log);
+        await Until(() => engine.Made.Count == 3);
+        Assert.Contains("oh beep", engine.Made.Select(x => x.Text));
     }
 
     static async Task Until(Func<bool> condition)

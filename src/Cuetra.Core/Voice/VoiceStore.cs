@@ -42,19 +42,40 @@ public sealed class VoiceStore
 
     public IReadOnlyList<ViewerVoice> ViewerVoices { get { lock (_gate) return _file.Viewers.Select(v => v.Copy()).OrderBy(v => v.Viewer, StringComparer.OrdinalIgnoreCase).ToList(); } }
 
-    /// <summary>The voice a viewer always talks in, by any of their names (login, display name).</summary>
+    /// <summary>The voices viewers can pick in chat: on, and allowed on the Viewer voices page.</summary>
+    public IReadOnlyList<VoiceAlias> ForViewers { get { lock (_gate) return _file.Voices.Where(CanPick).Select(v => v.Copy()).ToList(); } }
+
+    public static bool CanPick(VoiceAlias v) => v.Enabled && v.ViewersCanPick;
+
+    /// <summary>Lets viewers pick these voices in chat, or not. Saves once.</summary>
+    public void SetViewersCanPick(IEnumerable<string> voiceIds, bool allowed)
+    {
+        var ids = voiceIds.ToHashSet();
+        lock (_gate)
+        {
+            NotBroken();
+            foreach (var v in _file.Voices.Where(v => ids.Contains(v.Id))) v.ViewersCanPick = allowed;
+            Write();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The voice a viewer always talks in, by any of their names (login, display name). One they picked
+    /// themselves counts only while viewers can pick it; it comes back when you allow it again.
+    /// </summary>
     public VoiceAlias? ViewerVoiceFor(params string?[] names)
     {
         lock (_gate)
             foreach (var name in names)
                 if (Key(name) is { } key && _file.Viewers.FirstOrDefault(v => string.Equals(v.Viewer, key, StringComparison.OrdinalIgnoreCase)) is { } hit
-                    && _file.Voices.FirstOrDefault(v => v.Id == hit.VoiceId) is { } voice)
+                    && _file.Voices.FirstOrDefault(v => v.Id == hit.VoiceId) is { } voice && (hit.Picked != true || CanPick(voice)))
                     return voice.Copy();
         return null;
     }
 
-    /// <summary>Gives a viewer their own voice, or takes it away with null. Returns the voice they had.</summary>
-    public VoiceAlias? SetViewerVoice(string viewer, string? voiceId, DateTimeOffset now)
+    /// <summary>Gives a viewer their own voice, or takes it away with null. Picked: they chose it in chat. Returns the voice they had.</summary>
+    public VoiceAlias? SetViewerVoice(string viewer, string? voiceId, DateTimeOffset now, bool picked = false)
     {
         var key = Key(viewer) ?? throw new InvalidOperationException("Say which viewer, by their name in chat.");
         if (key.Length > 60) throw new InvalidOperationException("That viewer name is too long.");
@@ -72,8 +93,8 @@ public sealed class VoiceStore
             else
             {
                 if (_file.Voices.All(v => v.Id != voiceId)) throw new InvalidOperationException("That voice is gone. Pick another.");
-                if (old is null) _file.Viewers.Add(new ViewerVoice { Viewer = key, VoiceId = voiceId, Set = now });
-                else { old.VoiceId = voiceId; old.Set = now; }
+                if (old is null) _file.Viewers.Add(new ViewerVoice { Viewer = key, VoiceId = voiceId, Set = now, Picked = picked });
+                else { old.VoiceId = voiceId; old.Set = now; old.Picked = picked; }
             }
             Write();
         }

@@ -1065,7 +1065,25 @@ public sealed class ViewerVoiceRow(ViewerVoice v, VoiceAlias? voice)
     public string Viewer => Item.Viewer;
     public string VoiceName => voice?.Name ?? "(voice removed)";
     public string Color => voice?.Color ?? "#5A5A63";
+    /// <summary>Who chose it. Empty for one saved before Cuetra kept that.</summary>
+    public string FromText => Item.Picked switch { true => "Them, in chat", false => "You", _ => "" };
+    /// <summary>Why it is not used right now, or null: they picked a voice viewers can no longer pick.</summary>
+    public string? Unused => Item.Picked == true && voice is not null && !VoiceStore.CanPick(voice) ? "not used: viewers cannot pick it" : null;
     public string SetText => Item.Set == default ? "" : Item.Set.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+}
+
+/// <summary>One voice viewers can pick in chat, or not. A voice that is off on Voice > Voices cannot be picked either way.</summary>
+public sealed class VoicePickRow : ObservableObject
+{
+    readonly VoiceViewersPage _page;
+    bool _allowed;
+    internal VoicePickRow(VoiceViewersPage page, VoiceAlias v) { _page = page; Id = v.Id; Name = v.Name; IsOn = v.Enabled; _allowed = v.ViewersCanPick; }
+    public string Id { get; }
+    public string Name { get; }
+    public bool IsOn { get; }
+    public string? Tip => IsOn ? null : "Off on Voice > Voices";
+    public bool Allowed { get => _allowed && IsOn; set { if (Set(ref _allowed, value)) _page.Allow(new[] { Id }, value); } }
+    internal void Show(bool allowed) => Set(ref _allowed, allowed, nameof(Allowed));
 }
 
 /// <summary>One role's voice on Voice > Viewers. Changing the pick saves it.</summary>
@@ -1105,15 +1123,22 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
         Change = new RelayCommand(p => { if ((p as ViewerVoiceRow ?? Selected) is { } r) Edit(r); }, p => (p as ViewerVoiceRow ?? Selected) is not null);
         Remove = new RelayCommand(() => { if (Selected is { } r) Clear(r); }, () => Selected is not null);
         EndSwap = new RelayCommand(p => { if (p is SwapRow r) Queue.EndVoiceForAWhile(r.Swap.Viewer); });
+        AllowAll = new RelayCommand(() => Allow(PickRows.Select(r => r.Id), true));
+        AllowNone = new RelayCommand(() => Allow(PickRows.Select(r => r.Id), false));
+        AddCommand = new RelayCommand(AddPickCommand);
+        host.RecipesReloaded += _ => ui.Post(RefreshCommand);
         Store.Changed += () => ui.Post(Refresh);
         Queue.Changed += () => ui.Post(RefreshSwaps);
         Refresh();
     }
 
-    public override string Title => "Viewers";
-    public override string? Subtitle => "Give viewers their own voice for everything of theirs read aloud.";
+    public override string Title => "Viewer voices";
+    public override string? Subtitle => "Viewers with their own voice for everything of theirs read aloud.";
 
     public ObservableCollection<ViewerVoiceRow> Rows { get; } = new();
+    /// <summary>Every voice, with a switch for viewers picking it in chat.</summary>
+    public ObservableCollection<VoicePickRow> PickRows { get; } = new();
+    public string PickCountText => Store.ForViewers.Count is var n && n == PickRows.Count ? (n == 1 ? "The one voice" : $"All {n}") : $"{n} of {PickRows.Count}";
     public ObservableCollection<RoleVoiceRow> RoleRows { get; } = new();
     public ObservableCollection<SwapRow> SwapRows { get; } = new();
     public bool HasNone => Store.ViewerVoices.Count == 0;
@@ -1130,6 +1155,54 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand Change { get; }
     public RelayCommand Remove { get; }
     public RelayCommand EndSwap { get; }
+    public RelayCommand AllowAll { get; }
+    public RelayCommand AllowNone { get; }
+    /// <summary>Adds the starter !voice recipe.</summary>
+    public RelayCommand AddCommand { get; }
+
+    /// <summary>How viewers pick: the command in your recipes that sets it, or what to do when there is none.</summary>
+    public string CommandText { get; private set; } = "";
+    public bool NeedsCommand { get; private set; }
+
+    internal void Allow(IEnumerable<string> voiceIds, bool allowed) => Try(() => { Store.SetViewersCanPick(voiceIds, allowed); Note.Clear(); });
+
+    void AddPickCommand() => Try(() =>
+    {
+        StarterRecipes.Add(_host, PickStarter);
+        Note.Ok("Added !voice to Recipes, in Voice. Change it there like any recipe.");
+        RefreshCommand();
+    });
+
+    const string PickStarter = "voice-pick";
+
+    void RefreshCommand()
+    {
+        // Any command whose Viewer voice step takes the voice from what the viewer typed, not only the starter.
+        static bool Picks(Cuetra.Core.Recipes.Recipe r) => r.Triggers.Any(t => t.Kind == Cuetra.Core.Recipes.TriggerKind.Command)
+            && Cuetra.Core.Recipes.ScriptFiles.Walk(Cuetra.Core.Recipes.RecipeStates.TopSteps(r)).Any(s => s.Kind == "tts.viewer-voice"
+                && s.Args.TryGetValue("voice", out var v) && v?.Contains('%') == true);
+        var found = _host.Runtime.Recipes.Where(Picks).OrderByDescending(r => r.Enabled).FirstOrDefault();
+        var command = found?.Triggers.First(t => t.Kind == Cuetra.Core.Recipes.TriggerKind.Command).Command;
+        NeedsCommand = found is null;
+        CommandText = found is null ? "Chat has no command to pick with yet."
+            : found.Enabled ? $"Viewers type {command} and a name in chat."
+            : $"{command} is off. Turn on {found.Name} in Recipes.";
+        Raise(nameof(CommandText));
+        Raise(nameof(NeedsCommand));
+    }
+
+    void RefreshPicks(IReadOnlyList<VoiceAlias> voices)
+    {
+        // Same voices: only the switches move, so the one just clicked keeps the keyboard.
+        if (PickRows.Select(r => (r.Id, r.Name, r.IsOn)).SequenceEqual(voices.Select(v => (v.Id, v.Name, v.Enabled))))
+            foreach (var (row, v) in PickRows.Zip(voices)) row.Show(v.ViewersCanPick);
+        else
+        {
+            PickRows.Clear();
+            foreach (var v in voices) PickRows.Add(new VoicePickRow(this, v));
+        }
+        Raise(nameof(PickCountText));
+    }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Give a viewer a voice", () => Add.Execute(null), Glyphs.Add) };
 
@@ -1181,6 +1254,8 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
         foreach (var role in VoiceStore.VoiceRoles)
             RoleRows.Add(new RoleVoiceRow(this, role, RoleTitle(role), choices,
                 roles.TryGetValue(role, out var id) && voices.FirstOrDefault(v => v.Id == id) is { } picked ? picked.Name : NoRoleVoice));
+        RefreshPicks(voices);
+        RefreshCommand();
         Raise(nameof(HasNone));
         Raise(nameof(HasVoices));
         RefreshSwaps();

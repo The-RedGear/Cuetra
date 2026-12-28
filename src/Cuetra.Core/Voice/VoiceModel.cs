@@ -31,6 +31,8 @@ public sealed class VoiceAlias
     public string? Folder { get; set; }
     /// <summary>On: chat can pick it with a [tag]. Off: only recipes and the Voice page can use it.</summary>
     public bool Enabled { get; set; } = true;
+    /// <summary>A viewer can take it as their own voice in chat, while it is on. Set on the Viewer voices page.</summary>
+    public bool ViewersCanPick { get; set; } = true;
     /// <summary>An output device name, or empty to play where the Output tab says.</summary>
     public string? Output { get; set; }
 
@@ -206,6 +208,8 @@ public sealed class ViewerVoice
     public string Viewer { get; set; } = "";
     public string VoiceId { get; set; } = "";
     public DateTimeOffset Set { get; set; }
+    /// <summary>True: they picked it in chat, so it only counts while viewers can pick that voice. False: you gave it to them. Null: from before Cuetra kept this.</summary>
+    public bool? Picked { get; set; }
     public ViewerVoice Copy() => (ViewerVoice)MemberwiseClone();
 }
 

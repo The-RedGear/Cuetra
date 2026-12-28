@@ -1,5 +1,6 @@
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Moderation;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Voice;
 
 namespace Cuetra.Core.Tests;
@@ -115,6 +116,105 @@ public class SpeechSpamTests
             Assert.Equal(SpeechStatus.Done, read.Status);
             Assert.Single(output.Played);
         }
+    }
+
+    static SpamRule Closer(SpamVoiceAction action, params string[] words) { var r = Words(SpamUse.Voice, action, words); r.CloserMatch = true; return r; }
+
+    static async Task<SpeechMessage> Say(ShowHost host, SpeechAsk ask)
+    {
+        var m = host.Speech.Speak(ask);
+        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(10));
+        return m;
+    }
+
+    [Fact]
+    public async Task Say_something_else_puts_your_word_in_place_with_either_match()
+    {
+        var rule = Words(SpamUse.Voice, SpamVoiceAction.Replace, "darn", "heck off");
+        var (host, output, temp) = await HostAsync(Rules(rule));
+        using (temp)
+        await using (host)
+        {
+            Assert.Equal("well beep it, just beep now", (await Say(host, new SpeechAsk("well d4rn it, just heck off now"))).Text);
+            rule.Replacement = " oops ";
+            rule.CloserMatch = true;
+            host.Spam.Save(Rules(rule));
+            Assert.Equal("oops, darning socks", (await Say(host, new SpeechAsk("d*rn, darning socks"))).Text);
+            Assert.Equal(new[] { "well beep it, just beep now", "oops, darning socks" }, output.Texts);
+            rule.Replacement = "";
+            host.Spam.Save(Rules(rule));
+            Assert.Equal("oh, no", (await Say(host, new SpeechAsk("oh darn, no"))).Text);
+            var nothing = await Say(host, new SpeechAsk("darn!"));
+            Assert.Equal("Not read aloud: the spam filter left nothing to say.", nothing.Error);
+        }
+    }
+
+    [Fact]
+    public async Task Closer_match_leaves_out_bleeps_or_skips_and_leaves_longer_words_alone()
+    {
+        var (host, output, temp) = await HostAsync(Rules(Closer(SpamVoiceAction.Bleep, "darn")));
+        using (temp)
+        await using (host)
+        {
+            var m = await Say(host, new SpeechAsk("oh d.a.r.n, d*rn that darning"));
+            Assert.Equal(new[] { false, true, false }, m.Parts.Select(p => p.IsBleep));
+            Assert.Equal("oh **** that darning", m.Text);
+            host.Spam.Save(Rules(Closer(SpamVoiceAction.LeaveOut, "darn")));
+            Assert.Equal("oh that", (await Say(host, new SpeechAsk("oh d\u0430rn that"))).Text);   // a Cyrillic a
+            host.Spam.Save(Rules(Closer(SpamVoiceAction.Skip, "darn")));
+            var skipped = await Say(host, new SpeechAsk("oh d*rn"));
+            Assert.Equal((SpeechStatus.Skipped, "Not read aloud: it broke the No swearing rule on the Spam filter page."), (skipped.Status, skipped.Error));
+        }
+    }
+
+    [Fact]
+    public async Task Names_are_cleaned_when_said_and_where_they_show_on_stream()
+    {
+        var rule = Closer(SpamVoiceAction.Replace, "darn");
+        var (host, output, temp) = await HostAsync(Rules(rule));
+        using (temp)
+        await using (host)
+        {
+            host.Runtime.Load([new Recipe { Id = "r", Name = "R", Steps = [Make.Step("tts.read-chat", ("nameFirst", "true"), ("wait", "true"))] }]);
+            await host.Runtime.RunAsync("r", new() { ["user"] = "BigDarn_Dan", ["userName"] = "bigdarn_dan", ["message"] = "good game", ["platform"] = "twitch" }, simulated: false);
+            Assert.EndsWith("beep says good game", Assert.Single(output.Texts));
+
+            output.AutoFinish = false;
+            var m = host.Speech.Speak(new SpeechAsk("good game", Who: "BigDarn_Dan", Login: "bigdarn_dan"));
+            var file = Path.Combine(temp.Paths.Overlays, "Text", SpeechOutputs.SpeakerFile);
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (LiveFile.Read(file) is not { Length: > 0 } && DateTime.UtcNow < until) await Task.Delay(10);
+            Assert.Equal("beep", LiveFile.Read(file));
+            Assert.Contains("\"user\":\"beep\"", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /voice.json HTTP/1.1").Body));
+            Assert.Equal("BigDarn_Dan", m.Who);   // you still see who it was
+            output.Last.Finish();
+            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal("Glass_Dan", host.Spam.CleanName("Glass_Dan", "glass_dan"));
+            rule.CloserMatch = false;
+            host.Spam.Save(Rules(rule));
+            Assert.Equal("BigDarn_Dan", host.Spam.CleanName("BigDarn_Dan", "bigdarn_dan"));
+        }
+    }
+
+    [Fact]
+    public async Task Rules_saved_before_closer_match_catch_exactly_what_they_did()
+    {
+        using var temp = new TempUserData();
+        Directory.CreateDirectory(Path.Combine(temp.Paths.Root, "Services"));
+        File.WriteAllText(Path.Combine(temp.Paths.Root, "Services", "spam-filter.json"), """
+            { "Enabled": true, "Rules": [ { "Id": "a", "Name": "Mine", "Kind": 5, "Enabled": true, "Words": [ "darn", "hell*" ], "Ladder": [ { "Action": 2 } ], "Use": 2, "VoiceAction": 1 } ] }
+            """);
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var rule = Assert.Single(host.Spam.Settings.Rules);
+        Assert.Equal((SpamKind.SwearWords, SpamUse.Both, SpamVoiceAction.Bleep, false), (rule.Kind, rule.Use, rule.VoiceAction, rule.CloserMatch));
+        foreach (var (text, caught) in new[] { ("d4rn", "darn"), ("d a r n", "darn"), ("daaarn", "darn"), ("hello", "hell*"), ("d*rn", null), ("BigDarn_99", null), ("darning", null) })
+        {
+            Assert.Equal(caught, host.Spam.Test(text, new SpamTester(false, []))?.Match);   // chat, where this rule bans
+            Assert.Equal(caught is not null, host.Spam.ScreenSpeech(text, text, text) is not null);
+        }
+        rule.CloserMatch = true;
+        Assert.Equal("darn", SpamFilter.Check(rule, "d*rn"));
     }
 
     [Fact]
