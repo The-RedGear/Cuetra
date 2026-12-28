@@ -208,7 +208,7 @@ public static class StarterContent
             Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid", IgnoreBots = false } },
             Steps =
             {
-                Step("wait", ("ms", "2000")),
+                Step("wait", ("amount", "2"), ("unit", "seconds")),
                 Step("chat.send", ("text", "Thank you %user% for the raid with %viewers% viewers! Go give them a follow.")),
             },
         };

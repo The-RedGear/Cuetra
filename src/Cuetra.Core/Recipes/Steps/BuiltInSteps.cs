@@ -109,26 +109,113 @@ sealed class LogStep : IStepHandler
     }
 }
 
-/// <summary>wait: ms (up to 10 minutes).</summary>
+/// <summary>
+/// wait (shown as Delay): amount and unit (milliseconds, seconds, minutes, hours), up to 24 hours.
+/// Older recipes that only have ms still wait that many milliseconds.
+/// Empty and zero go straight to the next step. Cancelling the run stops the wait.
+/// </summary>
 sealed class WaitStep : IStepHandler
 {
-    const long MaxMs = 10 * 60 * 1000;
+    public const long MaxMs = 24L * 60 * 60 * 1000;
+    public static readonly string[] Units = { "milliseconds", "seconds", "minutes", "hours" };
+
     public string Kind => "wait";
-    public string Summary => "Wait before the next step";
+    public string Summary => "Pause the recipe for a chosen time";
+
+    public static bool UpgradeAll(IEnumerable<Step>? steps)
+    {
+        var changed = false;
+        foreach (var s in steps ?? Enumerable.Empty<Step>())
+        {
+            changed |= Upgrade(s);
+            changed |= UpgradeAll(s.Then);
+            changed |= UpgradeAll(s.Else);
+            changed |= UpgradeAll(s.Steps);
+        }
+        return changed;
+    }
+
+    /// <summary>A Wait saved with only ms opens as Delay in milliseconds, so the editor shows the same time.</summary>
+    public static bool Upgrade(Step step)
+    {
+        if (!string.Equals(step.Kind, "wait", StringComparison.OrdinalIgnoreCase)) return false;
+        if (step.Arg("amount") is not null) return false;
+        if (step.Arg("ms") is not { } ms) return false;
+        step.Args["amount"] = ms;
+        step.Args["unit"] = "milliseconds";
+        step.Args.Remove("ms");
+        return true;
+    }
 
     public IEnumerable<string> Validate(Step step)
     {
-        foreach (var p in BuiltInSteps.Need(step, "ms")) yield return p;
-        if (step.Arg("ms") is { } ms && !ms.Contains('%') && (!long.TryParse(ms, out var n) || n < 0 || n > MaxMs))
-            yield return $"'ms' must be between 0 and {MaxMs}.";
+        if (UsesAmount(step))
+        {
+            if (step.Arg("amount") is { } amount && !string.IsNullOrWhiteSpace(amount) && !amount.Contains('%')
+                && (!TryNumber(amount, out var n) || n < 0))
+                yield return "'amount' must be a number that is 0 or more.";
+            if (step.Arg("unit") is { } unit && !string.IsNullOrWhiteSpace(unit) && !unit.Contains('%') && Factor(unit) is null)
+                yield return "'unit' must be milliseconds, seconds, minutes or hours.";
+        }
+        else if (step.Arg("ms") is { } ms && !string.IsNullOrWhiteSpace(ms) && !ms.Contains('%')
+            && (!TryNumber(ms, out var n) || n < 0))
+            yield return "'ms' must be a number that is 0 or more.";
     }
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var ms = Math.Clamp(ctx.RequireLong(step, "ms"), 0, MaxMs);
+        var ms = DurationMs(step, ctx);
         if (ms > 0) await Task.Delay(TimeSpan.FromMilliseconds(ms), ctx.CancellationToken).ConfigureAwait(false);
         return StepOutcome.Continue;
     }
+
+    internal static long DurationMs(Step step, RunContext ctx)
+    {
+        decimal amount;
+        double factor;
+        if (UsesAmount(step))
+        {
+            var raw = ctx.OptionalArg(step, "amount")?.Trim() ?? "";
+            if (raw.Length == 0) return 0;
+            if (!TryNumber(raw, out amount))
+                throw new StepException($"Delay: How long must be a number, got \"{raw}\".");
+            var unit = ctx.OptionalArg(step, "unit")?.Trim();
+            if (string.IsNullOrEmpty(unit)) unit = "seconds";
+            factor = Factor(unit) ?? throw new StepException($"Delay: Unit must be milliseconds, seconds, minutes or hours, not \"{unit}\".");
+        }
+        else
+        {
+            var raw = ctx.OptionalArg(step, "ms")?.Trim() ?? "";
+            if (raw.Length == 0) return 0;
+            if (!TryNumber(raw, out amount))
+                throw new StepException($"Delay: How long must be a number, got \"{raw}\".");
+            factor = 1;
+        }
+
+        if (amount < 0) throw new StepException($"Delay: How long must be 0 or more, not {amount.ToString(CultureInfo.InvariantCulture)}.");
+        return Convert(amount, factor);
+    }
+
+    /// <summary>Turns an amount in the picked unit into milliseconds, capped at 24 hours.</summary>
+    internal static long Convert(decimal amount, double factorMs)
+    {
+        var ms = (long)Math.Round((double)amount * factorMs, MidpointRounding.AwayFromZero);
+        return Math.Clamp(ms, 0, MaxMs);
+    }
+
+    internal static double? Factor(string unit) => unit.Trim().ToLowerInvariant() switch
+    {
+        "milliseconds" or "millisecond" or "ms" => 1,
+        "seconds" or "second" or "s" => 1000,
+        "minutes" or "minute" or "m" => 60_000,
+        "hours" or "hour" or "h" => 3_600_000,
+        _ => null,
+    };
+
+    static bool UsesAmount(Step step) => step.Arg("amount") is not null || step.Arg("unit") is not null;
+
+    static bool TryNumber(string text, out decimal n) =>
+        decimal.TryParse(text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out n);
 }
 
 /// <summary>set: name, value. Sets a run variable usable as %name% in later steps.</summary>

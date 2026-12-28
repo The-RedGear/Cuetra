@@ -153,7 +153,8 @@ public class RecipeStoreTests
         var good = Assert.Single(report.Recipes);
         Assert.Equal("good", good.Id);
         Assert.Equal("good", good.Name);
-        Assert.Equal("5", good.Steps[0].Args["ms"]);
+        Assert.Equal("5", good.Steps[0].Args["amount"]);
+        Assert.Equal("milliseconds", good.Steps[0].Args["unit"]);
         Assert.True(Assert.Single(report.Queues).Blocking);
 
         Assert.Contains(report.Problems, p => p.File == "broken.json" && p.Message.StartsWith("Not valid JSON"));

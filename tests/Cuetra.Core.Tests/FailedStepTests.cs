@@ -47,7 +47,7 @@ public class FailedStepTests : IAsyncLifetime
         Assert.False(result.Success);
         var failure = Assert.IsType<RecipeFailure>(_runtime.FailureOf("shout"));
         Assert.Equal("1.then.1", failure.StepPath);
-        Assert.Equal("Wait", failure.StepTitle);
+        Assert.Equal("Delay", failure.StepTitle);
         Assert.Equal("step 2, True result, step 2", StepPath.Describe(failure.StepPath));
 
         var error = _log.Snapshot().Last(e => e.Level == ActivityLevel.Error);

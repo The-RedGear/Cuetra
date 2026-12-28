@@ -103,6 +103,7 @@ public sealed record TriggerInfo(string Id, string Category, string Title, strin
 public static class Catalog
 {
     static readonly string[] OnOff = { "on", "off", "toggle" };
+    static readonly string[] WaitUnits = { "milliseconds", "seconds", "minutes", "hours" };
 
     const string FileHelp = "A full path like C:\\Stream\\raids.txt, or a name like raids.txt for UserData\\Files. Keep viewer text out of paths.";
 
@@ -542,9 +543,10 @@ public static class Catalog
         {
             new("message", "Note", ArgKind.LongText, true),
         }),
-        new("wait", "Core", "Wait", "Pauses before the next step.", new ArgSpec[]
+        new("wait", "Core", "Delay", "Pauses the recipe for a chosen time before the next step. Empty or 0 goes straight on.", new ArgSpec[]
         {
-            new("ms", "Milliseconds", ArgKind.Number, true, "1000 is one second. Up to 600000 (10 minutes).", "1000"),
+            new("amount", "How long", ArgKind.Number, Help: "A number, or a %variable%. Empty or 0: no pause. Up to 24 hours.", Default: "1"),
+            new("unit", "Unit", ArgKind.Choice, Default: "seconds", Choices: WaitUnits) { Segmented = true },
         }),
         new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on.", new ArgSpec[]
         {
@@ -1194,7 +1196,7 @@ public static class Catalog
             if (s == 0) return 0;      // every word must match somewhere
             total += s;
         }
-        // Typing a whole title puts that one first: "wait" is Wait before Wait for chat.
+        // Typing a whole title puts that one first: "delay" is Delay before Wait for chat.
         return string.Equals(t.Title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? total + 4 : total;
     }
 }

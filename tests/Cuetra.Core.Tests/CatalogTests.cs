@@ -24,7 +24,9 @@ public class CatalogTests
         foreach (var area in Catalog.Steps.GroupBy(s => s.Category))
             Assert.True(area.All(s => s.Group is null) || area.All(s => s.Group is not null), $"{area.Key} mixes grouped and loose steps");
         Assert.Equal("Twitch > Moderation > Ban viewer", Catalog.Step("twitch.ban")!.Path);
-        Assert.Equal("Flow > Wait", Catalog.Step("wait")!.Path);
+        Assert.Equal("Flow > Delay", Catalog.Step("wait")!.Path);
+        Assert.Equal(new[] { "amount", "unit" }, Catalog.Step("wait")!.Args.Select(a => a.Name).ToArray());
+        Assert.Equal(new[] { "milliseconds", "seconds", "minutes", "hours" }, Catalog.Step("wait")!.Args.Single(a => a.Name == "unit").Choices);
     }
 
     [Fact]

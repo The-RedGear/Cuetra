@@ -35,7 +35,7 @@ public class ShowFailedStepTests
             await session.Host.Runtime.RunAsync("broken", Soon());
             var row = page.Items.Single(r => r.Id == "broken");
             Assert.True(row.HasFailure);
-            Assert.Contains("step 2, True result, step 2 (Wait)", row.FailureText);
+            Assert.Contains("step 2, True result, step 2 (Delay)", row.FailureText);
 
             var line = shell.Activity.Visible.First(f => f.CanShowStep);
             Assert.Equal("Show step", line.ShowStepText);
@@ -70,7 +70,7 @@ public class ShowFailedStepTests
             var failed = page.Steps.Single(s => s.IsFailed);
 
             // Editing the failed step clears the mark: you touched it, so the old reason no longer applies.
-            ui.Answers.Enqueue(dlg => { var e = (StepEditorDialog)dlg; e.Fields.Single(f => f.Spec.Name == "ms").Value = "5"; e.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { var e = (StepEditorDialog)dlg; e.Fields.Single(f => f.Spec.Name == "amount").Value = "5"; e.Ok.Execute(null); });
             failed.EditCommand.Execute(null);
             Assert.Null(session.Host.Runtime.FailureOf("broken"));
             Assert.False(page.Items.Single(r => r.Id == "broken").HasFailure);

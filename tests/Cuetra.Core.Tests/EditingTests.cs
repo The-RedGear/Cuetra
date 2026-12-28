@@ -104,7 +104,8 @@ public class EditingTests
             Assert.True(Run(page, "steps", EditKey.Paste, ui, page.Steps.Single()));
             var beta = session.Host.Runtime.Find("beta")!;
             Assert.Equal(new[] { "log", "wait" }, beta.Steps.Select(s => s.Kind));
-            Assert.Equal("250", beta.Steps[1].Arg("ms"));
+            Assert.Equal("250", beta.Steps[1].Arg("amount"));
+            Assert.Equal("milliseconds", beta.Steps[1].Arg("unit"));
             Assert.Contains("Pasted 1 step", page.LastResult);
 
             Assert.True(Run(page, "steps", EditKey.Undo, ui));

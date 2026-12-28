@@ -98,7 +98,7 @@ public class StepEditingTests
             Assert.NotNull(add.Find("Twitch", "Guest Star", "Start Guest Star session"));
             Assert.NotNull(add.Find("Twitch", "Power-ups", "Get Custom Power-up info"));
             Assert.NotNull(add.Find("Streaming apps", "OBS Studio", "Switch scene"));
-            Assert.NotNull(add.Find("Flow", "Wait"));
+            Assert.NotNull(add.Find("Flow", "Delay"));
             Assert.Null(add.Find("Recent"));
             Assert.Null(add.Find("Kick"));   // only once Kick is turned on
             session.Platforms.Load(new[] { "twitch", "kick" }, _ => { });
@@ -112,13 +112,13 @@ public class StepEditingTests
 
             // Picking a search result adds the step, and it shows under Recent next time.
             ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
-            add.SearchFor("wait")[0].Command!.Execute(null);
+            add.SearchFor("delay")[0].Command!.Execute(null);
             Assert.Equal("wait", session.Host.Runtime.Find("hello")!.Steps.Last().Kind);
             page.StepListMenu().Click("Add", "Flow", "Stop");
 
             var again = page.StepListMenu().Find("Add")!.Children!;
             var recent = again.SkipWhile(m => m.Header != "Recent").Skip(1).TakeWhile(m => !m.IsSeparator).Select(m => m.Header).ToArray();
-            Assert.Equal(new[] { "Stop", "Wait" }, recent);
+            Assert.Equal(new[] { "Stop", "Delay" }, recent);
             Assert.True(File.Exists(Path.Combine(session.Host.Paths.Root, "recent-steps.json")));
         }
     }

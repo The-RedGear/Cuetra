@@ -33,7 +33,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 
 | Group | Sub-action | Cuetra |
 |---|---|---|
-| | Delay | Yes, `wait` |
+| | Delay | Yes, `wait` (`amount` and `unit`: milliseconds, seconds, minutes, hours; DelayTests) |
 | Action Queues | Clear Action Queue | Yes, `queue.clear` (SwitchStepTests) |
 | | Force Next Action | Yes, `queue.force` next |
 | | Force Random Action | Yes, `queue.force` random |
