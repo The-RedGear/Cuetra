@@ -614,7 +614,7 @@ If the reward was deleted, Twitch no longer knows `reward_id` and will not mark 
 
 Rewards sit in categories and folders, saved on each reward and in `UserData/Rewards/_groups.json`. A reward with only a group still sits under that group as its category. Group stays the set a recipe turns on or off.
 
-Tags, games, scenes, modes and overlapping rewards follow the Gizmos rules. The starting tags are only a first set. Press New tag to add your own, and right-click a tag to rename or remove it. A tag a reward uses stays until you take it off that reward. A tag switch on the Rewards page is auto, off or on. Off holds every reward with that tag. On lets those rewards ignore game, scene and mode. A reward can list the games, scenes or modes it is for, or the ones it stays off for. While a reward is available, it can hold other rewards off because they overlap. Held rewards stay listed and are paused on Twitch. The live mode, game, scene and tag switches, and the tags you keep, are in `UserData/Rewards/rules.json`.
+Tags, games, scenes, modes and overlapping rewards follow the Gizmos rules. The starting tags are only a first set. Press New tag to add your own, and right-click a tag to rename or remove it. A tag a reward uses stays until you take it off that reward. A tag switch on Rewards > Tags is auto, off or on. Off holds every reward with that tag. On lets those rewards ignore game, scene and mode. A recipe can set the current mode, set the current scene, and switch a tag, using the names you created on Rewards > Modes and Rewards > Tags. A reward can list the games, scenes or modes it is for, or the ones it stays off for. While a reward is available, it can hold other rewards off because they overlap. Held rewards stay listed and are paused on Twitch. The live mode, game, scene and tag switches, and the tags you keep, are in `UserData/Rewards/rules.json`.
 
 Custom Power-ups are on Rewards > Power Up Rewards. Refresh lists them. Cuetra can make one, and can turn on, pause, change or delete a power-up it made. The editor picks the color with the same picker as recipes. Twitch refuses a change to a power-up made on Twitch's own page.
 
@@ -627,6 +627,9 @@ The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for bo
 | `rewards.change` | `reward` (its name), `change` (`turn on`, `turn off`, `pause`, `resume`, `Twitch price`, `points price`), `value` (the price, for the two price changes) | `%rewardEnabled%`, `%rewardPaused%`; saved and sent to Twitch, and the recipe stops with Twitch's reason if Twitch refuses |
 | `rewards.group` | `group`, `change` (`turn on`, `turn off`, `pause`, `resume`) | `%rewardCount%`; every reward in that group |
 | `rewards.tag` | `tag`, `change` (`turn on`, `turn off`, `pause`, `resume`, `tag on`, `tag off`, `tag auto`) | `%rewardCount%`; every reward with that tag, or the tag switch itself |
+| `rewards.mode` | `mode` (a mode from Rewards > Modes) | `%rewardMode%`; rewards follow their mode rules |
+| `rewards.scene` | `scene` (a scene from Rewards > Modes, or empty for no scene) | `%rewardScene%`; rewards follow their scene rules |
+| `rewards.tag-switch` | `tag` (a tag from Rewards > Tags), `state` (`auto`, `off`, `on`) | `%rewardTag%`, `%rewardTagState%` |
 | `rewards.get` | `reward` | `%rewardName%`, `%rewardDescription%`, `%rewardEnabled%`, `%rewardPaused%`, prices, limits, counts, `%rewardColor%`, `%rewardGroup%` |
 | `rewards.reset-counts` | `reward` (optional) | starts this stream's counts over, for every reward or one |
 

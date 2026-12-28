@@ -11,12 +11,22 @@ static class RewardSteps
     internal static IEnumerable<IStepHandler> All(RewardService? rewards) => new IStepHandler[]
     {
         new RedemptionStep(rewards, done: true), new RedemptionStep(rewards, done: false), new RewardChangeStep(rewards),
-        new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardTagStep(rewards), new RewardCountsStep(rewards),
+        new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardTagStep(rewards),
+        new RewardModeStep(rewards), new RewardSceneStep(rewards), new RewardTagSwitchStep(rewards), new RewardCountsStep(rewards),
     };
 
     internal static readonly string[] Changes = { "turn on", "turn off", "pause", "resume", "Twitch price", "points price", "rename", "description", "color", "cooldown", "max per stream", "max per viewer" };
     internal static readonly string[] Switches = { "turn on", "turn off", "pause", "resume" };
     internal static readonly string[] TagChanges = { "turn on", "turn off", "pause", "resume", "tag on", "tag off", "tag auto" };
+    internal static readonly string[] TagStates = { "auto", "off", "on" };
+
+    /// <summary>The saved name from a list the streamer created, or a clear error.</summary>
+    internal static string Known(IReadOnlyList<string> names, string typed, string title, string what, string addOn)
+    {
+        var hit = names.FirstOrDefault(n => n.Equals(typed, StringComparison.OrdinalIgnoreCase));
+        if (hit is null) throw new StepException($"{title}: there is no {what} called {typed}. {addOn}");
+        return hit;
+    }
 
     /// <summary>The reward named in the step, or a clear error.</summary>
     internal static Reward Find(RewardService service, Step step, RunContext ctx, string title)
@@ -249,6 +259,90 @@ sealed class RewardTagStep(RewardService? rewards) : IStepHandler
         }
         ToolSteps.Say(ctx, $"{title}: {change} for the {list.Count} reward(s) with the {tag} tag.");
         if (problems.Count > 0) throw new StepException($"{title}: {string.Join(" ", problems)}");
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>rewards.mode: set the live reward mode to one the streamer created.</summary>
+sealed class RewardModeStep(RewardService? rewards) : IStepHandler
+{
+    public string Kind => "rewards.mode";
+    public string Summary => "Set reward mode";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "mode");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Set reward mode";
+        var service = RewardSteps.Need(rewards, title);
+        var typed = ctx.RequireArg(step, "mode").Trim();
+        var mode = RewardSteps.Known(service.ModesInUse(), typed, title, "mode", "Add it on Rewards > Modes.");
+        ctx.Vars["rewardMode"] = mode;
+        if (ctx.Simulated)
+        {
+            ToolSteps.Say(ctx, $"Would set the reward mode to {mode} (simulated: nothing changed).");
+            return StepOutcome.Continue;
+        }
+        try { await service.SetModeAsync(mode, ctx.CancellationToken).ConfigureAwait(false); }
+        catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        ToolSteps.Say(ctx, $"{title}: the mode is {mode}.");
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>rewards.scene: set the live reward scene to one the streamer created, or clear it.</summary>
+sealed class RewardSceneStep(RewardService? rewards) : IStepHandler
+{
+    public string Kind => "rewards.scene";
+    public string Summary => "Set reward scene";
+    public IEnumerable<string> Validate(Step step) => [];
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Set reward scene";
+        var service = RewardSteps.Need(rewards, title);
+        var typed = ctx.OptionalArg(step, "scene")?.Trim() ?? "";
+        var scene = typed.Length == 0 ? "" : RewardSteps.Known(service.ScenesInUse(), typed, title, "scene", "Add it on Rewards > Modes.");
+        ctx.Vars["rewardScene"] = scene;
+        if (ctx.Simulated)
+        {
+            ToolSteps.Say(ctx, scene.Length == 0
+                ? "Would clear the reward scene (simulated: nothing changed)."
+                : $"Would set the reward scene to {scene} (simulated: nothing changed).");
+            return StepOutcome.Continue;
+        }
+        try { await service.SetSceneAsync(scene, ctx.CancellationToken).ConfigureAwait(false); }
+        catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        ToolSteps.Say(ctx, scene.Length == 0 ? $"{title}: no scene is set." : $"{title}: the scene is {scene}.");
+        return StepOutcome.Continue;
+    }
+}
+
+/// <summary>rewards.tag-switch: set a tag the streamer created to auto, off or on.</summary>
+sealed class RewardTagSwitchStep(RewardService? rewards) : IStepHandler
+{
+    public string Kind => "rewards.tag-switch";
+    public string Summary => "Switch reward tag";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "tag", "state");
+
+    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        const string title = "Switch reward tag";
+        var service = RewardSteps.Need(rewards, title);
+        var typed = ctx.RequireArg(step, "tag").Trim();
+        var tag = RewardSteps.Known(service.TagsInUse(), typed, title, "tag", "Add it on Rewards > Tags.");
+        var state = ctx.RequireArg(step, "state").Trim().ToLowerInvariant();
+        if (!RewardSteps.TagStates.Contains(state))
+            throw new StepException($"{title}: \"{state}\" is not a tag switch. Pick one of: {string.Join(", ", RewardSteps.TagStates)}.");
+        ctx.Vars["rewardTag"] = tag;
+        ctx.Vars["rewardTagState"] = state;
+        if (ctx.Simulated)
+        {
+            ToolSteps.Say(ctx, $"Would set the {tag} tag to {state} (simulated: nothing changed).");
+            return StepOutcome.Continue;
+        }
+        try { await service.SetTagAsync(tag, state, ctx.CancellationToken).ConfigureAwait(false); }
+        catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        ToolSteps.Say(ctx, $"{title}: the {tag} tag is {state}.");
         return StepOutcome.Continue;
     }
 }

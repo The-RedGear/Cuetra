@@ -544,7 +544,7 @@ public class RewardTests : IAsyncLifetime
     [Fact]
     public void Every_reward_step_is_in_the_catalog()
     {
-        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.tag", "rewards.reset-counts" })
+        foreach (var kind in new[] { "rewards.done", "rewards.refund", "rewards.change", "rewards.get", "rewards.group", "rewards.tag", "rewards.mode", "rewards.scene", "rewards.tag-switch", "rewards.reset-counts" })
         {
             Assert.NotNull(_host.Steps.Find(kind));
             Assert.Contains(Catalog.Steps, s => s.Kind == kind);
@@ -952,6 +952,67 @@ public class RewardTests : IAsyncLifetime
         var missing = await _host.Runtime.RunAsync("missing");
         Assert.False(missing.Success);
         Assert.Contains("no rewards have the tag", missing.Error);
+    }
+
+    [Fact]
+    public async Task A_recipe_sets_the_reward_mode_and_scene_and_switches_a_tag()
+    {
+        Rewards.AddMode("Halo Ranked");
+        Rewards.AddScene("Competitive Halo");
+        Rewards.AddTag("Hydrate call");
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", ModesOff = { "Halo Ranked" }, ScenesOff = { "Competitive Halo" }, Tags = { "Hydrate call" } });
+        var before = Rewards.Rules.Mode;
+
+        _host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "show", Name = "show", Steps =
+            {
+                Make.Step("rewards.mode", ("mode", "halo ranked")),
+                Make.Step("rewards.scene", ("scene", "competitive halo")),
+                Make.Step("rewards.tag-switch", ("tag", "hydrate call"), ("state", "off")),
+                Make.Step("log", ("message", "INFO %rewardMode%|%rewardScene%|%rewardTag%|%rewardTagState%")),
+            } },
+            new Recipe { Id = "auto", Name = "auto", Steps = { Make.Step("rewards.tag-switch", ("tag", "Hydrate call"), ("state", "auto")) } },
+            new Recipe { Id = "clear", Name = "clear", Steps = { Make.Step("rewards.scene") } },
+            new Recipe { Id = "missing-mode", Name = "missing-mode", Steps = { Make.Step("rewards.mode", ("mode", "Nope")) } },
+            new Recipe { Id = "missing-tag", Name = "missing-tag", Steps = { Make.Step("rewards.tag-switch", ("tag", "Nope"), ("state", "on")) } },
+        });
+
+        var shown = await _host.Runtime.RunAsync("show");
+        Assert.True(shown.Success, shown.Error);
+        Assert.Equal("Halo Ranked", Rewards.Rules.Mode);
+        Assert.Equal("Competitive Halo", Rewards.Rules.Scene);
+        Assert.Equal("off", Rewards.TagState("Hydrate call"));
+        Assert.Contains("Hydrate call", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        Assert.Contains(_host.Activity.Snapshot(), e => e.Message == "INFO Halo Ranked|Competitive Halo|Hydrate call|off");
+
+        var sim = await _host.Runtime.RunAsync("auto", simulated: true);
+        Assert.True(sim.Success, sim.Error);
+        Assert.Equal("off", Rewards.TagState("Hydrate call"));
+
+        Assert.True((await _host.Runtime.RunAsync("auto")).Success);
+        Assert.Equal("auto", Rewards.TagState("Hydrate call"));
+        Assert.True((await _host.Runtime.RunAsync("clear")).Success);
+        Assert.Equal("", Rewards.Rules.Scene);
+
+        var missingMode = await _host.Runtime.RunAsync("missing-mode");
+        Assert.False(missingMode.Success);
+        Assert.Contains("there is no mode called Nope", missingMode.Error);
+        Assert.Equal("Halo Ranked", Rewards.Rules.Mode);
+
+        var missingTag = await _host.Runtime.RunAsync("missing-tag");
+        Assert.False(missingTag.Success);
+        Assert.Contains("there is no tag called Nope", missingTag.Error);
+
+        var choices = new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+            RewardModes: Rewards.ModesInUse(), RewardScenes: Rewards.ScenesInUse(), RewardTags: Rewards.TagsInUse());
+        var modeEditor = new StepEditorDialog(Catalog.Step("rewards.mode")!, new Step { Kind = "rewards.mode" }, choices, _host.Steps, isNew: true);
+        Assert.Contains("Halo Ranked", modeEditor.Fields.Single(f => f.Spec.Name == "mode").Choices);
+        Assert.True(modeEditor.Fields.Single(f => f.Spec.Name == "mode").IsChoice);
+        var tagEditor = new StepEditorDialog(Catalog.Step("rewards.tag-switch")!, new Step { Kind = "rewards.tag-switch" }, choices, _host.Steps, isNew: true);
+        Assert.Contains("Hydrate call", tagEditor.Fields.Single(f => f.Spec.Name == "tag").Choices);
+        Assert.Equal(new[] { "auto", "off", "on" }, tagEditor.Fields.Single(f => f.Spec.Name == "state").Choices);
+        Assert.NotEqual(before, Rewards.Rules.Mode);
     }
 
     [Fact]
