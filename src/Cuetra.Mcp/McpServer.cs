@@ -306,7 +306,7 @@ public sealed class McpServer : IAsyncDisposable
         var failed = false;
         await _oneAtATime.WaitAsync(ct).ConfigureAwait(false);
         try { text = await _tools.CallAsync(name, p["arguments"] as JsonObject, caller, ct).ConfigureAwait(false); }
-        catch (AiToolException ex) { text = ex.Message; failed = true; }
+        catch (AiToolException ex) { text = ex.ForApp; failed = true; }
         catch (TimeoutException) { text = "That took too long and Cuetra stopped waiting. Check Activity for what happened."; failed = true; }
         finally { _oneAtATime.Release(); }
         return new JsonObject

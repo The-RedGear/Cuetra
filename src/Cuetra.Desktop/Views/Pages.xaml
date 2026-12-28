@@ -773,19 +773,46 @@
             </Grid.RowDefinitions>
             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-            <!-- Recipes that did not load -->
+            <!-- Recipe files with problems: grouped by file, and never so tall that it pushes the recipes away -->
             <Border Grid.Row="1" Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource RowBrush}"
                     BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="These recipes were not loaded. Fix them in their file, then press Reload." FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding Problems}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                            <Button Content="Open folder" Style="{StaticResource FlatButton}" Command="{Binding OpenFolder}" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
+                                    ToolTip="Open the Recipes folder" />
+                            <Button Content="Reload" Style="{StaticResource FlatButton}" Command="{Binding Reload}" Padding="10,3" MinHeight="28" FontSize="12"
+                                    ToolTip="Read the recipe files again" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding ProblemsTitle}" FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="A recipe listed here does not run. Fix it in its file, then press Reload." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,8,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,2,0,6">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Open file" Style="{StaticResource FlatButton}" Command="{Binding Open}" Padding="8,1" MinHeight="24" FontSize="12"
+                                                    Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Open this file to fix it" />
+                                            <TextBlock Text="{Binding File}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding File}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="12,1,0,1" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
             </Border>
 
             <Grid Grid.Row="2">

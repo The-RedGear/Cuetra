@@ -41,7 +41,7 @@ Under **More**: the Allow AI apps switch (off closes the door at once), the port
 | read_activity, list_variables | Read | Recent Activity lines, global variables |
 | simulate_recipe | Simulate | Runs a recipe as a simulation and reports what it did |
 | check_code | Simulate | Finds mistakes in C# or Python without running it, with the line |
-| save_recipe, set_recipe_enabled | Create and edit | Creates or replaces a recipe; turns one on or off |
+| save_recipe, set_recipe_enabled | Create and edit | Creates or replaces a recipe; turns one on or off. A step kind Cuetra does not know is refused, and the AI app gets the list of kinds it can use |
 | test_code | Test code | Runs C# or Python once, like the editor's Test button |
 | run_recipe | Run for real | Runs a recipe the way a trigger would |
 | send_chat | Send chat | Sends a message to your chat |

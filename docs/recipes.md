@@ -41,7 +41,9 @@ In the app, recipes are sorted into **categories** (the files call them groups, 
 }
 ```
 
-You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load.
+You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load. **Open file** beside a problem opens the file to fix.
+
+A recipe file from the first version of Cuetra (capitalized names like `"Steps"`, and triggers with a `"Source"` and `"Type"` but no `"Kind"`) cannot run in this version. Cuetra moves it to `Old recipes` in the Backups folder, unchanged, and Activity says where it went. To use it again, build it as a new recipe in the app.
 
 Changing a recipe in the app rewrites its category's file, which drops any `//` comments in it.
 
