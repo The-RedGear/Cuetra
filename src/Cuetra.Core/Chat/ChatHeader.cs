@@ -69,6 +69,9 @@ public sealed record ChatHeaderView(
     double GoalFill,
     bool ShowViewers,
     string Watching,
+    bool ShowTwitch,
+    bool ShowYouTube,
+    bool ShowKick,
     string TwitchViewers,
     string YouTubeViewers,
     string KickViewers,
@@ -93,6 +96,7 @@ public sealed class ChatHeader : IDisposable
     readonly string _path;
     readonly EventBus _bus;
     readonly ChatLook _look;
+    readonly ChatHub _chat;
     readonly TwitchSubCounter _subs;
     readonly ActivityLog _activity;
     readonly object _gate = new();
@@ -101,12 +105,13 @@ public sealed class ChatHeader : IDisposable
     ChatHeaderState _state = new();
     int? _twitch, _youtube, _kick;
 
-    public ChatHeader(string servicesDirectory, EventBus bus, ChatLook look, TwitchSubCounter subs, ActivityLog activity)
+    public ChatHeader(string servicesDirectory, EventBus bus, ChatLook look, ChatHub chat, TwitchSubCounter subs, ActivityLog activity)
     {
         Directory.CreateDirectory(servicesDirectory);
         _path = Path.Combine(servicesDirectory, FileName);
         _bus = bus;
         _look = look;
+        _chat = chat;
         _subs = subs;
         _activity = activity;
         try { _state = AtomicFile.ReadJson<ChatHeaderState>(_path) ?? new(); }
@@ -116,6 +121,7 @@ public sealed class ChatHeader : IDisposable
             _activity.Error("chat", _broken);
         }
         _look.Changed += Raise;
+        _chat.ConnectionChanged += OnConnection;
         _subscription = bus.Subscribe("chat-header", OnEventAsync);
     }
 
@@ -147,12 +153,19 @@ public sealed class ChatHeader : IDisposable
         var fill = goal <= 0 ? 0 : Math.Clamp(current / (double)goal, 0, 1);
         int? twitch, youtube, kick;
         lock (_gate) { twitch = _twitch; youtube = _youtube; kick = _kick; }
+        var showTwitch = Connected("twitch");
+        var showYouTube = Connected("youtube");
+        var showKick = Connected("kick");
+        if (!showTwitch) twitch = null;
+        if (!showYouTube) youtube = null;
+        if (!showKick) kick = null;
         var known = new[] { twitch, youtube, kick }.Where(n => n is not null).Select(n => n!.Value).ToList();
         var watching = known.Count == 0 ? "-" : known.Sum().ToString(CultureInfo.InvariantCulture);
-        var hint = ViewerHint(twitch, youtube, kick);
+        var hint = ViewerHint(showTwitch, showYouTube, showKick, twitch, youtube, kick);
         return new ChatHeaderView(
             shown, s.ShowGoal, label, value, fill,
-            s.ShowViewers, watching, Count(twitch), Count(youtube), Count(kick), hint,
+            s.ShowViewers, watching, showTwitch, showYouTube, showKick,
+            Count(twitch), Count(youtube), Count(kick), hint,
             s.ShowCustom && s.CustomText.Length > 0, s.CustomText);
     }
 
@@ -248,14 +261,33 @@ public sealed class ChatHeader : IDisposable
 
     static string Count(int? n) => n is { } v ? v.ToString(CultureInfo.InvariantCulture) : "-";
 
-    static string ViewerHint(int? twitch, int? youtube, int? kick)
+    bool Connected(string platform) =>
+        _chat.Connections.Any(c => string.Equals(c.Platform, platform, StringComparison.OrdinalIgnoreCase)
+            && c.State is ConnectionState.Connected or ConnectionState.ReadOnly or ConnectionState.Connecting or ConnectionState.Reconnecting);
+
+    void OnConnection(ConnectionStatus status)
     {
+        if (status.State is ConnectionState.Disconnected or ConnectionState.Failed or ConnectionState.AuthFailed)
+        {
+            lock (_gate)
+            {
+                if (string.Equals(status.Platform, "twitch", StringComparison.OrdinalIgnoreCase)) _twitch = null;
+                else if (string.Equals(status.Platform, "youtube", StringComparison.OrdinalIgnoreCase)) _youtube = null;
+                else if (string.Equals(status.Platform, "kick", StringComparison.OrdinalIgnoreCase)) _kick = null;
+            }
+        }
+        Raise();
+    }
+
+    static string ViewerHint(bool showTwitch, bool showYouTube, bool showKick, int? twitch, int? youtube, int? kick)
+    {
+        if (!showTwitch && !showYouTube && !showKick)
+            return "Connect Twitch, YouTube or Kick to see viewer counts.";
         var missing = new List<string>();
-        if (twitch is null) missing.Add("Twitch");
-        if (youtube is null) missing.Add("YouTube");
-        if (kick is null) missing.Add("Kick");
+        if (showTwitch && twitch is null) missing.Add("Twitch");
+        if (showYouTube && youtube is null) missing.Add("YouTube");
+        if (showKick && kick is null) missing.Add("Kick");
         if (missing.Count == 0) return "";
-        if (missing.Count == 3) return "Viewer counts show once Twitch, YouTube or Kick is connected and live.";
         return "No count yet for " + string.Join(" or ", missing) + ". A dash means that platform has not sent a live count.";
     }
 
@@ -282,6 +314,7 @@ public sealed class ChatHeader : IDisposable
     public void Dispose()
     {
         _look.Changed -= Raise;
+        _chat.ConnectionChanged -= OnConnection;
         _subscription.Dispose();
     }
 }

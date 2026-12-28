@@ -34,7 +34,9 @@ public class ChatHeaderTests
         Assert.Equal("0 / 15 subs", view.GoalValue);
         Assert.True(view.ShowViewers);
         Assert.Equal("-", view.Watching);
-        Assert.Equal("-", view.TwitchViewers);
+        Assert.False(view.ShowTwitch);
+        Assert.False(view.ShowYouTube);
+        Assert.False(view.ShowKick);
     }
 
     [Fact]
@@ -92,14 +94,28 @@ public class ChatHeaderTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var twitch = Up(host, "twitch");
+        var youtube = Up(host, "youtube");
+        var kick = Up(host, "kick");
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "channel.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 412 } });
         await host.Bus.PublishAsync(new ShowEvent { Source = "youtube", Type = "youtube.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 188 } });
         await host.Bus.PublishAsync(new ShowEvent { Source = "kick", Type = "kick.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 96 } });
         await Until(() => host.Header.View().Watching == "696");
         var view = host.Header.View();
+        Assert.True(view.ShowTwitch);
+        Assert.True(view.ShowYouTube);
+        Assert.True(view.ShowKick);
         Assert.Equal("412", view.TwitchViewers);
         Assert.Equal("188", view.YouTubeViewers);
         Assert.Equal("96", view.KickViewers);
+        youtube.Set(ConnectionState.Disconnected);
+        kick.Set(ConnectionState.Disconnected);
+        await Until(() => !host.Header.View().ShowYouTube && !host.Header.View().ShowKick);
+        view = host.Header.View();
+        Assert.True(view.ShowTwitch);
+        Assert.Equal("412", view.TwitchViewers);
+        Assert.Equal("412", view.Watching);
+        twitch.Set(ConnectionState.Disconnected);
 
         var s = host.Look.Settings;
         s.Header.ShowGoal = false;
@@ -141,6 +157,8 @@ public class ChatHeaderTests
         {
             Assert.True(shell.Chat.HeaderShown);
             Assert.Equal("Sub goal", shell.Chat.Header.GoalLabel);
+            Assert.False(shell.Chat.Header.ShowYouTube);
+            Assert.False(shell.Chat.Header.ShowKick);
 
             var page = new ChatSettingsViewModel(session, new PresentationTests.FakeShell(), shell.Chat);
             page.HeaderAdvanced = true;
@@ -160,6 +178,69 @@ public class ChatHeaderTests
             page.HeaderOn = false;
             await PresentationTests.Until(() => !shell.Chat.HeaderShown);
         }
+    }
+
+    [Fact]
+    public async Task A_platform_viewer_count_shows_only_while_that_platform_is_connected()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        await host.Bus.PublishAsync(new ShowEvent { Source = "youtube", Type = "youtube.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 188 } });
+        await host.Bus.PublishAsync(new ShowEvent { Source = "kick", Type = "kick.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 96 } });
+        await Task.Delay(50);
+        var view = host.Header.View();
+        Assert.False(view.ShowYouTube);
+        Assert.False(view.ShowKick);
+        Assert.False(view.ShowTwitch);
+        Assert.Equal("-", view.Watching);
+
+        var twitch = Up(host, "twitch");
+        view = host.Header.View();
+        Assert.True(view.ShowTwitch);
+        Assert.False(view.ShowYouTube);
+        Assert.False(view.ShowKick);
+        Assert.Equal("-", view.TwitchViewers);
+
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "channel.viewer-count-update", Data = new Dictionary<string, object?> { ["viewerCount"] = 12 } });
+        await Until(() => host.Header.View().TwitchViewers == "12");
+        Assert.Equal("12", host.Header.View().Watching);
+
+        twitch.Set(ConnectionState.Disconnected);
+        await Until(() => !host.Header.View().ShowTwitch);
+        view = host.Header.View();
+        Assert.False(view.ShowTwitch);
+        Assert.Equal("-", view.Watching);
+    }
+
+    static FakeChat Up(ShowHost host, string platform)
+    {
+        var chat = new FakeChat(platform);
+        host.Chat.Register(chat);
+        chat.Set(ConnectionState.ReadOnly);
+        return chat;
+    }
+
+    /// <summary>A chat connection the test can turn on and off, the same way Twitch, YouTube and Kick report themselves.</summary>
+    sealed class FakeChat : IChatConnection
+    {
+        public FakeChat(string platform)
+        {
+            Platform = platform;
+            Status = new ConnectionStatus(platform, ConnectionState.Disconnected, "Not connected");
+        }
+
+        public string Platform { get; }
+        public ConnectionStatus Status { get; private set; }
+        public event Action<ConnectionStatus>? StatusChanged;
+
+        public void Set(ConnectionState state)
+        {
+            Status = Status with { State = state, Detail = state.ToString(), Channel = state == ConnectionState.Disconnected ? null : "test" };
+            StatusChanged?.Invoke(Status);
+        }
+
+        public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct) =>
+            Task.FromResult(SendResult.Fail($"{Platform} chat is a test fake."));
     }
 
     static async Task Until(Func<bool> condition, int seconds = 5)

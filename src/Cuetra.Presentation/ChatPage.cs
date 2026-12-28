@@ -263,16 +263,10 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); Card?.LoadMessages(); });
         s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
         StopFakeChat = new RelayCommand(() => FakeChat = false);
-        s.Host.Chat.ConnectionChanged += _ => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); });
+        s.Host.Chat.ConnectionChanged += _ => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); RaiseHeader(); });
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Header.Changed += () => ui.Post(RaiseHeader);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
-        OpenHeaderSettings = new RelayCommand(() =>
-        {
-            if (!CanOpenSettings) return;
-            SettingsOpen = true;
-            SettingsPage = SettingsPages.FirstOrDefault(p => p.Key == "header") ?? SettingsPage;
-        });
         _events = s.Host.Bus.Subscribe("chat-window", (ev, _) =>
         {
             if (ShowsInChat(ev)) ui.Post(() => Add(ToLine(ev)));
@@ -333,7 +327,6 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     /// <summary>The strip under the tabs: goal, viewers, custom text. Off hides it.</summary>
     public ChatHeaderView Header => _s.Host.Header.View();
     public bool HeaderShown => Header.Shown;
-    public RelayCommand OpenHeaderSettings { get; }
     void RaiseHeader()
     {
         Raise(nameof(Header));
