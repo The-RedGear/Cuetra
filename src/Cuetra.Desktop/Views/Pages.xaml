@@ -789,7 +789,7 @@
                             <TextBlock Text="A recipe listed here does not run. Fix it in its file, then press Reload." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
-                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,8,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

@@ -132,7 +132,7 @@ public sealed partial class RecipeStore
 
     /// <summary>
     /// Moves recipe files from the first version of Cuetra (see FirstVersionRecipe) that this version
-    /// cannot load into <paramref name="folder"/>, unchanged. Everything else stays where it is, and
+    /// cannot load into <paramref name="folder"/>, a folder in Backups, unchanged. Everything else stays where it is, and
     /// LoadAll reports its problems. Returns how many were moved.
     /// </summary>
     public int SetAsideFirstVersionRecipes(string folder)
@@ -151,7 +151,7 @@ public sealed partial class RecipeStore
                 for (var n = 2; File.Exists(kept); n++) kept = Path.Combine(folder, $"{stamp}{n}_{name}");
                 File.Move(file, kept);
                 moved++;
-                _activity.Info("recipes", $"{name} is a recipe from the first version of Cuetra and cannot run in this one, so it was moved out of Recipes. Nothing was deleted: the file is now {kept}");
+                _activity.Info("recipes", $"{name} was moved to Backups/{Path.GetFileName(folder)}: it is from the first version of Cuetra and cannot run in this one. Nothing was deleted. The file is {kept}");
             }
             catch (JsonException) { }     // LoadAll reports it
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

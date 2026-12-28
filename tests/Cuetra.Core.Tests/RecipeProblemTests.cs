@@ -59,7 +59,8 @@ public class RecipeProblemTests
         Assert.Equal(original, File.ReadAllBytes(kept));
         var line = Assert.Single(host.Activity.Snapshot(), e => e.Message.Contains("starter-cog-alert.json"));
         Assert.Equal(ActivityLevel.Info, line.Level);
-        Assert.Contains(kept, line.Message);
+        Assert.StartsWith("starter-cog-alert.json was moved to Backups/Old recipes: ", line.Message);   // first, so a narrow window still shows it
+        Assert.EndsWith(kept, line.Message);
 
         // The folder held nothing else, so the starter recipes come in at the same start, and your queues stay.
         Assert.NotNull(host.Runtime.Find("hello"));
