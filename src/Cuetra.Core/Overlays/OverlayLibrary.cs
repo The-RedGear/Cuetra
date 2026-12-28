@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Storage;
 
@@ -22,6 +23,46 @@ public sealed class OverlayEntry
 
     /// <summary>A page in UserData/Overlays that was taken off the list. It stays off, even though the file is still there.</summary>
     public bool Hidden { get; set; }
+
+    /// <summary>Set when Cuetra feeds the page live chat and events in its own language. Null for a page that is only listed.</summary>
+    public OverlayConnection? Connected { get; set; }
+}
+
+/// <summary>How Cuetra talks to a page added with Add your own, and the settings it asked for.</summary>
+public sealed class OverlayConnection
+{
+    public OverlayPageKind Kind { get; set; }
+
+    /// <summary>The folder the page may read from: relative to UserData/Overlays, or a full path. Nothing outside it is served.</summary>
+    public string Root { get; set; } = "";
+
+    /// <summary>True when Cuetra made its own copy in Overlays/_added. False: your folder, read where it is.</summary>
+    public bool Copied { get; set; }
+
+    /// <summary>One page was picked, not its folder, so other pages and data files next to it are not served.</summary>
+    public bool SingleFile { get; set; }
+
+    // A widget's other parts, relative to Root.
+    public string? Css { get; set; }
+    public string? Js { get; set; }
+    public string? Fields { get; set; }
+    public bool IsFragment { get; set; }
+
+    /// <summary>The page's address when it lives on a website, or only the site's name when the address holds a key.</summary>
+    public string? WebAddress { get; set; }
+    public bool WebIsSecret { get; set; }
+
+    /// <summary>The settings you changed. The rest keep what the widget's fields say.</summary>
+    public Dictionary<string, JsonNode?> Values { get; set; } = new();
+
+    /// <summary>On: your overlay theme's font and text color go on this page too. Off unless you turn it on.</summary>
+    public bool UseTheme { get; set; }
+
+    public OverlayConnection Copy() => new()
+    {
+        Kind = Kind, Root = Root, Copied = Copied, SingleFile = SingleFile, Css = Css, Js = Js, Fields = Fields, IsFragment = IsFragment,
+        WebAddress = WebAddress, WebIsSecret = WebIsSecret, UseTheme = UseTheme, Values = Values.ToDictionary(v => v.Key, v => v.Value?.DeepClone()),
+    };
 }
 
 /// <summary>
@@ -90,6 +131,7 @@ public sealed class OverlayLibrary
                 if (e.Width is < 16 or > 8192) e.Width = DefaultWidth;
                 if (e.Height is < 16 or > 8192) e.Height = DefaultHeight;
                 if (string.IsNullOrWhiteSpace(e.Name)) e.Name = NameFrom(e.Path);
+                if (e.Connected is { } c) { c.Root ??= ""; c.Values ??= new(); }
             }
             AddFolderPages();
         }
@@ -184,6 +226,43 @@ public sealed class OverlayLibrary
         return added;
     }
 
+    /// <summary>
+    /// Adds pages Cuetra feeds. A page already on the list becomes connected and keeps its name, its
+    /// category and the settings you made. Returns the entries as saved.
+    /// </summary>
+    internal IReadOnlyList<OverlayEntry> AddConnected(IReadOnlyList<OverlayEntry> entries)
+    {
+        var added = new List<OverlayEntry>();
+        lock (_gate)
+        {
+            foreach (var e in entries)
+            {
+                var had = _entries.FirstOrDefault(x => Same(x.Path, e.Path));
+                if (had is null) { _entries.Add(had = Copy(e)); had.Name = had.Name.Length > 80 ? had.Name[..80] : had.Name; }
+                else
+                {
+                    var values = had.Connected?.Values;
+                    var theme = had.Connected?.UseTheme == true;
+                    had.Hidden = false;
+                    had.Connected = e.Connected!.Copy();
+                    had.Connected.UseTheme = theme;
+                    if (values is not null) had.Connected.Values = values;
+                }
+                added.Add(Copy(had));
+            }
+            Save();
+        }
+        Raise();
+        return added;
+    }
+
+    /// <summary>Changes how Cuetra feeds a page: its settings, what it listens to, the theme.</summary>
+    public void Connect(string id, Action<OverlayConnection> change) => Update(id, e =>
+    {
+        if (e.Connected is null) throw new ArgumentException($"{e.Name} is not connected yet. Use Add your own first.");
+        change(e.Connected);
+    });
+
     public void Rename(string id, string name)
     {
         name = CheckName(name);
@@ -234,7 +313,14 @@ public sealed class OverlayLibrary
 
     // ------------------------------------------------------------------ where pages are
 
-    /// <summary>The page's full path on this PC.</summary>
+    /// <summary>A path as the list keeps it: relative to UserData/Overlays when it is in there, so the show can move.</summary>
+    internal string StoredPath(string full) => Relative(full) ?? System.IO.Path.GetFullPath(full);
+
+    /// <summary>The folder a connected page is served from.</summary>
+    public string RootOf(OverlayConnection c) =>
+        System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(c.Root) ? c.Root : System.IO.Path.Combine(_folder, c.Root.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+
+    /// <summary>The page's full path on this PC. A page on a website has none, and gives a path where nothing is.</summary>
     public string FullPathOf(OverlayEntry e) =>
         System.IO.Path.IsPathRooted(e.Path) ? e.Path : System.IO.Path.GetFullPath(System.IO.Path.Combine(_folder, e.Path.Replace('/', System.IO.Path.DirectorySeparatorChar)));
 
@@ -324,5 +410,5 @@ public sealed class OverlayLibrary
 
     static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     static bool Same(string a, string b) => string.Equals(a.Replace('\\', '/'), b.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
-    static OverlayEntry Copy(OverlayEntry e) => new() { Id = e.Id, Name = e.Name, Path = e.Path, Group = e.Group, Folder = e.Folder, Width = e.Width, Height = e.Height, Hidden = e.Hidden };
+    static OverlayEntry Copy(OverlayEntry e) => new() { Id = e.Id, Name = e.Name, Path = e.Path, Group = e.Group, Folder = e.Folder, Width = e.Width, Height = e.Height, Hidden = e.Hidden, Connected = e.Connected?.Copy() };
 }
