@@ -237,10 +237,11 @@ public sealed class PromptDialog : DialogViewModel
     }
 }
 
-public sealed class ConfirmDialog(string title, string message, string okText) : DialogViewModel
+public sealed class ConfirmDialog(string title, string message, string okText, string cancelText = "Cancel") : DialogViewModel
 {
     public override string Title { get; } = title;
     public override string OkText { get; } = okText;
+    public override string CancelText { get; } = cancelText;
     public string Message { get; } = message;
     protected override bool TryAccept() => true;
 }

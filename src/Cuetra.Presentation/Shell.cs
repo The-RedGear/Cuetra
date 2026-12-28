@@ -105,6 +105,8 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>What the ? next to the page title teaches.</summary>
     public virtual HelpTopic? Help => HelpTopics.For(this);
     public virtual void OnShown() { }
+    /// <summary>Another page took its place. For pages that keep asking for news only while on screen.</summary>
+    public virtual void OnHidden() { }
 }
 
 /// <summary>A page with edits that are not saved until you press Save (or the page's own save button).</summary>
@@ -275,6 +277,7 @@ public static class Glyphs
     // Pages in the menu: each its own picture, so a list of pages reads at a glance.
     public const string RunHistory = "\uE81C";   // clock with an arrow back
     public const string List = "\uE8FD";
+    public const string Poll = "\uE9D2";       // bars: polls and predictions
     public const string Checklist = "\uE9D5";
     public const string Conversation = "\uE8F2";
     public const string Person = "\uE716";
@@ -372,6 +375,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
+        var pollsPage = new PollsPage(session.Host, ui) { GoToTwitch = () => Go(twitchNode) };
+        var pollsNode = new NavNode("Polls and predictions", Glyphs.Poll, pollsPage);
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
@@ -433,7 +438,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
-        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode);
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, pollsNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
@@ -818,7 +823,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         get => _current;
         private set
         {
+            var before = _current;
             if (!Set(ref _current, value)) return;
+            before?.OnHidden();
             value.OnShown();
             // The player always shows on the Voice pages, like Yaploq's.
             if (Player is not null) Player.OnVoicePage = value is VoicePageBase or VoiceServicesPage;
