@@ -121,6 +121,7 @@ public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
     string _stepSearch = "", _triggerSearch = "";
+    bool _stepSearchOpen, _triggerSearchOpen;
     UiLayout? _layout;
     double _listWidth, _triggersHeight, _triggerColumn, _queueColumn;
 
@@ -186,6 +187,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     public RelayCommand SaveLayout { get; private set; } = null!;
     public RelayCommand ClearStepSearch { get; private set; } = null!;
     public RelayCommand ClearTriggerSearch { get; private set; } = null!;
+    public RelayCommand OpenStepSearch { get; private set; } = null!;
+    public RelayCommand DismissStepSearch { get; private set; } = null!;
+    public RelayCommand OpenTriggerSearch { get; private set; } = null!;
+    public RelayCommand DismissTriggerSearch { get; private set; } = null!;
 
     void SetSize(ref double field, double value, string key, double min, double max, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
     {
@@ -245,20 +250,48 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     public string StepSearch
     {
         get => _stepSearch;
-        set { if (Set(ref _stepSearch, value)) { Raise(nameof(StepMatches)); Raise(nameof(HasStepMatches)); } }
+        set
+        {
+            if (!Set(ref _stepSearch, value)) return;
+            _stepSearchOpen = _stepSearch.Trim().Length > 0;
+            Raise(nameof(StepMatches));
+            Raise(nameof(HasStepMatches));
+        }
     }
 
     public IReadOnlyList<StepInfo> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepInfo>() : Catalog.SearchSteps(_stepSearch).Take(12).ToList();
-    public bool HasStepMatches => StepMatches.Count > 0;
+    /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
+    public bool HasStepMatches => _stepSearchOpen && StepMatches.Count > 0;
 
     public string TriggerSearch
     {
         get => _triggerSearch;
-        set { if (Set(ref _triggerSearch, value)) { Raise(nameof(TriggerMatches)); Raise(nameof(HasTriggerMatches)); } }
+        set
+        {
+            if (!Set(ref _triggerSearch, value)) return;
+            _triggerSearchOpen = _triggerSearch.Trim().Length > 0;
+            Raise(nameof(TriggerMatches));
+            Raise(nameof(HasTriggerMatches));
+        }
     }
 
     public IReadOnlyList<TriggerInfo> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerInfo>() : Catalog.SearchTriggers(_triggerSearch).Take(12).ToList();
-    public bool HasTriggerMatches => TriggerMatches.Count > 0;
+    /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
+    public bool HasTriggerMatches => _triggerSearchOpen && TriggerMatches.Count > 0;
+
+    void SetStepSearchOpen(bool open)
+    {
+        if (_stepSearchOpen == open) return;
+        _stepSearchOpen = open;
+        Raise(nameof(HasStepMatches));
+    }
+
+    void SetTriggerSearchOpen(bool open)
+    {
+        if (_triggerSearchOpen == open) return;
+        _triggerSearchOpen = open;
+        Raise(nameof(HasTriggerMatches));
+    }
 
     void InitEditing()
     {
@@ -270,6 +303,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         SaveLayout = new RelayCommand(() => _layout.Save());
         ClearStepSearch = new RelayCommand(() => StepSearch = "");
         ClearTriggerSearch = new RelayCommand(() => TriggerSearch = "");
+        OpenStepSearch = new RelayCommand(() => SetStepSearchOpen(true));
+        DismissStepSearch = new RelayCommand(() => SetStepSearchOpen(false));
+        OpenTriggerSearch = new RelayCommand(() => SetTriggerSearchOpen(true));
+        DismissTriggerSearch = new RelayCommand(() => SetTriggerSearchOpen(false));
         PickStep = new RelayCommand(p =>
         {
             var info = p as StepInfo ?? StepMatches.FirstOrDefault();
