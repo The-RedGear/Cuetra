@@ -9,8 +9,14 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Ai;
 
-/// <summary>A tool call Cuetra refused or could not do. The message goes back to the AI app as is.</summary>
-public sealed class AiToolException(string message) : Exception(message);
+/// <summary>
+/// A tool call Cuetra refused or could not do. The message goes back to the AI app as is, and to
+/// Activity. Details go to the AI app only: long lists that help it try again but not the streamer.
+/// </summary>
+public sealed class AiToolException(string message, string? details = null) : Exception(message)
+{
+    public string ForApp => details is null ? Message : $"{Message}\n{details}";
+}
 
 /// <summary>One thing an AI app can ask Cuetra to do, with the permission it needs.</summary>
 public sealed record AiTool(string Name, string Title, string Description, AiPermission Needs, JsonObject InputSchema,
@@ -258,7 +264,12 @@ public sealed class AiTools
         }
 
         var issues = _host.Store.Validate(recipe);
-        if (issues.Count > 0) throw new AiToolException("Cuetra did not save it:\n" + string.Join("\n", issues));
+        if (issues.Count > 0)
+        {
+            var unknown = Count(RecipeStates.TopSteps(recipe), s => string.IsNullOrWhiteSpace(s.Kind) || _host.Steps.Find(s.Kind) is null) > 0;
+            throw new AiToolException("Cuetra did not save it:\n" + string.Join("\n", issues),
+                unknown ? $"Known step kinds: {string.Join(", ", _host.Steps.All.Select(h => h.Kind))}. Call find_steps to see what each one does and its args." : null);
+        }
         _host.Store.Save(recipe);
         _host.ReloadRecipes();
         var code = Count(RecipeStates.TopSteps(recipe), s => s.Kind is CSharpStep.KindName or PythonStep.KindName);
