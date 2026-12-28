@@ -14,6 +14,39 @@ public class StepEditingTests
     }
 
     [Fact]
+    public async Task Search_to_add_closes_when_you_click_away_even_with_text_still_in_the_box()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = Pick(shell, "hello");
+
+            page.StepSearch = "send";
+            Assert.True(page.HasStepMatches);
+            page.DismissStepSearch.Execute(null);
+            Assert.False(page.HasStepMatches);
+            Assert.Equal("send", page.StepSearch);
+            Assert.Equal("chat.send", page.StepMatches.First().Kind);
+            page.OpenStepSearch.Execute(null);
+            Assert.True(page.HasStepMatches);
+            page.StepSearch = "send message";
+            Assert.True(page.HasStepMatches);
+
+            page.TriggerSearch = "raid";
+            Assert.True(page.HasTriggerMatches);
+            page.DismissTriggerSearch.Execute(null);
+            Assert.False(page.HasTriggerMatches);
+            Assert.Equal("raid", page.TriggerSearch);
+            Assert.NotEmpty(page.TriggerMatches);
+            page.OpenTriggerSearch.Execute(null);
+            Assert.True(page.HasTriggerMatches);
+            page.ClearTriggerSearch.Execute(null);
+            Assert.False(page.HasTriggerMatches);
+            Assert.Equal("", page.TriggerSearch);
+        }
+    }
+
+    [Fact]
     public async Task Search_adds_a_step_after_filling_in_its_editor()
     {
         var (session, shell, ui, d) = await Open();
