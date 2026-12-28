@@ -10,7 +10,7 @@ The WebSocket server on port 8080 is a different door. Streamer.bot's Stream Dec
 
 1. Open Connections > Stream Deck. Turn the server on. Leave host `127.0.0.1` and port `8059` unless Streamer.bot is already using that port. Use `0.0.0.0` when the Stream Deck software runs on another PC on your network.
 2. Open the plugin folder from that page. Copy `com.cuetra.streamdeck.sdPlugin` into `%AppData%\Elgato\StreamDeck\Plugins`, then restart the Stream Deck software.
-3. Drag an Action key onto a slot. Add a Cuetra instance with the host and port. Pick a recipe.
+3. Drag an Action key onto a slot. The plugin already talks to Cuetra on this PC at 127.0.0.1 and port 8059. Pick a recipe from the list.
 
 The plugin is not on the Elgato Marketplace. Real Stream Deck hardware has not been tried yet.
 
@@ -18,7 +18,7 @@ The plugin is not on the Elgato Marketplace. Real Stream Deck hardware has not b
 
 These keys are Cuetra's own. They are not on Streamer.bot's Stream Deck plugin.
 
-- **Look from Cuetra.** An Action key can draw the recipe's icon and color, or its folder or group look when the recipe has none. The recipe list in the property inspector names the type and the live state. The key title follows the recipe type: On or Off for a Switch, Hold or Momentary, the state name for a Cycle or Stages recipe, the count for a Counter, the last card for a Deck, Running or Ready for a Timeline, Router for a Router, and the time left while a Hold is on or a stage is about to move on. A press does what Run does for that type: a Switch flips, a Cycle or Stages recipe goes to the next state, a Hold turns on, a Momentary flips, a Counter adds Count by, a Deck draws a card, a Timeline starts. A second press starts a running Timeline from the top. To stop a Timeline, put `stateDo=stop` in Arguments. A Router key needs the value it routes on, like `input0=airhorn`. The look updates as soon as the recipe changes, and Hold and stage clocks update every second.
+- **Look from Cuetra.** An Action key draws the recipe's icon and color, or its folder or group look when the recipe has none. Built-in icons, imported SVG files, and icones.js.org icons all show on the key. A Switch, Hold or Momentary key is colored when it is on, and a darkened black and white key when it is off. Timer, Mode, Tag and Voice keys do the same for running, the current mode, a tag that is on, and speech that is not paused. The recipe list in the property inspector names the type and the live state, grouped the way Recipes is. Type to find a recipe. Press runs it. Hold and release turns a Switch, Hold or Momentary on while the key is held and off when you let go. The key title follows the recipe type: On or Off for a Switch, Hold or Momentary, the state name for a Cycle or Stages recipe, the count for a Counter, the last card for a Deck, Running or Ready for a Timeline, Router for a Router, and the time left while a Hold is on or a stage is about to move on. A press does what Run does for that type: a Switch flips, a Cycle or Stages recipe goes to the next state, a Hold turns on, a Momentary flips, a Counter adds Count by, a Deck draws a card, a Timeline starts. A second press starts a running Timeline from the top. To stop a Timeline, put `stateDo=stop` in Arguments. A Router key needs the value it routes on, like `input0=airhorn`. The look updates as soon as the recipe changes, and Hold and stage clocks update every second.
 - **Timer.** Pick a timer. The key shows its live time. Press to start or pause, or set the press to Reset.
 - **Voice.** Pause or resume speech, skip the line being read, or stop the queue. The key shows Paused or how many lines wait.
 - **Mode.** Pick a mode from Rewards > Modes. Press to switch the stream to that mode. The current mode lights the key.
@@ -34,9 +34,9 @@ The plugin lists the same five controls Streamer.bot documents:
 - **Action Dial** (Stream Deck +): Dial Rotate Up, Dial Rotate Down, Dial Press, Dial Release, Touch (Tap), Touch (Hold). Always sends `%sdButtonId%`.
 - **Control Dial** (Stream Deck +): the same six interactions. Always sends `%sdButtonId%`, `%value%` and `%ticks%`. Dial Settings: Value Indicator, Value or Text, Current Value, Min, Max, Step.
 
-Each control has a Button ID, Background, Instance, Action and Arguments. Copying a key keeps the old ID until you press Reset. Give several keys the same ID and a recipe step changes all of them. Instance can be any connected Cuetra, all of them, or one named instance. Arguments are `name=value`, one per line.
+The property inspector starts with the recipe list. Button ID, background, instance, extra presses and Arguments sit under More. Copying a key keeps the old ID until you press Reset. Give several keys the same ID and a recipe step changes all of them. Instance can be any connected Cuetra, all of them, or one named instance. Arguments are `name=value`, one per line.
 
-Global settings hold the instance list, Number Locale, import and export, reconnect, and a Test button for the selected recipe.
+Cuetra connection holds the instance list, Number Locale, import and export, and reconnect. Test runs the recipe you picked.
 
 ## Recipe steps
 
@@ -65,7 +65,7 @@ Requests are JSON objects with `request` and `id`. Replies carry the same `id` a
 | Request | What it does |
 |---|---|
 | `GetInfo` | Name, version and instance id. |
-| `GetActions` | Recipes as `actions`: `id`, `name`, `group`, `folder`, `enabled`, `type`, `state`, `display`, `on`, `icon`, `color`, `lookIcon`, `lookColor`, `iconSvg`, `subaction_count`, `trigger_count`. |
+| `GetActions` | Recipes as `actions`: `id`, `name`, `group`, `folder`, `enabled`, `type`, `state`, `display`, `on`, `onOff`, `lit`, `icon`, `color`, `lookIcon`, `lookColor`, `iconSvg`, `subaction_count`, `trigger_count`. |
 | `GetShow` | Recipes, timers, reward modes, the current mode, tags and the speech queue, for the Cuetra keys. |
 | `DoAction` | Runs a recipe by `action.id` or `action.name`. `args` become variables. `buttonId` becomes `%sdButtonId%`. |
 | `DoTimer` | `timer` is a timer id or name. `press` is `toggle` (default), `start`, `pause` or `reset`. |

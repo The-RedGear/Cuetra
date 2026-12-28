@@ -4,7 +4,7 @@ let action = "";
 let settings = {};
 let globalSettings = { instances: [], locale: "" };
 let actions = [];
-let show = { timers: [], modes: [], tags: [] };
+let show = { timers: [], modes: [], tags: [], recipes: [] };
 let editingId = "";
 
 function send(msg) { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify(msg)); }
@@ -17,18 +17,42 @@ function slot() {
   return $("interaction").value;
 }
 
-function fillActions() {
-  const sel = $("action");
-  const current = settings["action:" + slot()] || settings.action || {};
-  sel.innerHTML = "<option value=\"\">(none)</option>";
+function recipeLabel(a) {
+  const kind = a.type && a.type !== "Normal" ? " (" + a.type + (a.display ? " " + a.display : "") + ")" : "";
+  return a.name + kind + (a.enabled === false ? " (off)" : "");
+}
+
+function fillSelect(sel, currentId, query) {
+  const q = String(query || "").trim().toLowerCase();
+  sel.innerHTML = "<option value=\"\">Pick a recipe</option>";
+  const groups = {};
   actions.forEach(function (a) {
-    const o = document.createElement("option");
-    o.value = a.id;
-    const kind = a.type && a.type !== "Normal" ? " (" + a.type + (a.display ? " " + a.display : "") + ")" : "";
-    o.textContent = (a.group ? a.group + " / " : "") + a.name + kind + (a.enabled === false ? " (off)" : "");
-    sel.appendChild(o);
+    const hay = ((a.group || "") + " " + (a.folder || "") + " " + a.name).toLowerCase();
+    if (q && hay.indexOf(q) < 0) return;
+    const g = a.group || "Recipes";
+    (groups[g] = groups[g] || []).push(a);
   });
-  sel.value = current.id || "";
+  Object.keys(groups).sort().forEach(function (g) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    groups[g].forEach(function (a) {
+      const o = document.createElement("option");
+      o.value = a.id;
+      o.textContent = recipeLabel(a);
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  sel.value = currentId || "";
+}
+
+function fillActions() {
+  const current = settings.action || settings["action:keydown"] || {};
+  fillSelect($("action"), current.id, $("recipeSearch").value);
+  const s = slot();
+  const slotPick = settings["action:" + s] || {};
+  fillSelect($("slotAction"), slotPick.id, "");
+  fillSelect($("switchAction"), slotPick.id, "");
 }
 
 function fillInstances() {
@@ -60,7 +84,7 @@ function fillInstances() {
 
 function fillNamed(id, rows, valueKey, labelKey, current) {
   const sel = $(id);
-  sel.innerHTML = "<option value=\"\">(none)</option>";
+  sel.innerHTML = "<option value=\"\">Pick one</option>";
   (rows || []).forEach(function (row) {
     const o = document.createElement("option");
     o.value = row[valueKey] || row;
@@ -73,27 +97,44 @@ function fillNamed(id, rows, valueKey, labelKey, current) {
 function showKind() {
   const isSwitch = action === "com.cuetra.streamdeck.switch";
   const isDial = action === "com.cuetra.streamdeck.action-dial" || action === "com.cuetra.streamdeck.control-dial";
-  const cuetra = action === "com.cuetra.streamdeck.timer" || action === "com.cuetra.streamdeck.voice" || action === "com.cuetra.streamdeck.mode" || action === "com.cuetra.streamdeck.tag";
+  const isTimer = action === "com.cuetra.streamdeck.timer";
+  const isVoice = action === "com.cuetra.streamdeck.voice";
+  const isMode = action === "com.cuetra.streamdeck.mode";
+  const isTag = action === "com.cuetra.streamdeck.tag";
+  const cuetra = isTimer || isVoice || isMode || isTag;
+  $("recipeFields").hidden = cuetra;
+  $("cuetraFields").hidden = !cuetra;
+  $("timerFields").hidden = !isTimer;
+  $("voiceFields").hidden = !isVoice;
+  $("modeFields").hidden = !isMode;
+  $("tagFields").hidden = !isTag;
   $("keyFields").hidden = isSwitch || isDial || cuetra;
   $("switchFields").hidden = !isSwitch;
   $("dialFields").hidden = !isDial;
-  $("cuetraFields").hidden = !cuetra;
   $("indicatorFields").hidden = action !== "com.cuetra.streamdeck.indicator";
   $("dialValueFields").hidden = action !== "com.cuetra.streamdeck.control-dial";
-  $("action").hidden = cuetra;
+  $("press").hidden = cuetra || isDial;
+  $("press").previousElementSibling.hidden = cuetra || isDial;
   fillNamed("timer", show.timers, "id", "name", settings.timer);
   fillNamed("mode", (show.modes || []).map(function (m) { return { id: m, name: m }; }), "id", "name", settings.mode);
   fillNamed("tag", (show.tags || []).map(function (t) { return { id: t.name, name: t.name + " (" + t.state + ")" }; }), "id", "name", settings.tag);
-  $("autoArgs").textContent = action === "com.cuetra.streamdeck.switch" ? "Always sent: sdButtonId, state"
+  $("autoArgs").textContent = isSwitch ? "Always sent: sdButtonId, state"
     : action === "com.cuetra.streamdeck.indicator" ? "Always sent: sdButtonId, value"
     : action === "com.cuetra.streamdeck.control-dial" ? "Always sent: sdButtonId, value, ticks"
     : "Always sent: sdButtonId";
+  const n = actions.length;
+  $("status").textContent = n ? (n + " recipes from Cuetra. Pick one from the list.") : "No recipes yet. Open Cuetra, turn Stream Deck on, then press Reconnect.";
 }
 
 function loadSlot() {
   const s = slot();
-  $("args").value = settings["args:" + s] || "";
+  $("args").value = settings["args:" + s] || settings.args || "";
   fillActions();
+}
+
+function picked(id) {
+  const a = actions.find(function (x) { return x.id === id; });
+  return a ? { id: a.id, name: a.name } : {};
 }
 
 function readForm() {
@@ -103,15 +144,23 @@ function readForm() {
   settings.bgImage = $("bgImage").value;
   settings.instance = $("instance").value;
   settings.useLook = $("useLook").checked ? "on" : "off";
+  settings.press = $("press").value || "press";
   settings.timer = $("timer").value;
   settings.timerPress = $("timerPress").value;
   settings.voiceAction = $("voiceAction").value;
   settings.mode = $("mode").value;
   settings.tag = $("tag").value;
+  settings.action = picked($("action").value);
+  settings["action:keydown"] = settings.action;
+  if (action === "com.cuetra.streamdeck.switch") {
+    settings["action:" + $("toggle").value] = $("switchAction").value ? picked($("switchAction").value) : settings.action;
+  } else if (action === "com.cuetra.streamdeck.action-dial" || action === "com.cuetra.streamdeck.control-dial") {
+    if ($("slotAction").value) settings["action:" + $("dialInteraction").value] = picked($("slotAction").value);
+  } else if ($("interaction").value !== "keydown") {
+    settings["action:" + $("interaction").value] = picked($("slotAction").value);
+  }
   const s = slot();
   settings["args:" + s] = $("args").value;
-  const picked = actions.find(function (a) { return a.id === $("action").value; });
-  settings["action:" + s] = picked ? { id: picked.id, name: picked.name } : {};
   if (action === "com.cuetra.streamdeck.indicator") {
     settings.indicatorType = $("indicatorType").value;
     settings.value = $("value").value;
@@ -131,6 +180,7 @@ function showSettings() {
   $("buttonId").value = settings.buttonId || "";
   $("title").value = settings.title || "";
   $("useLook").checked = settings.useLook !== "off";
+  $("press").value = settings.press || "press";
   $("timerPress").value = settings.timerPress || "toggle";
   $("voiceAction").value = settings.voiceAction || "toggle";
   $("bgColor").value = settings.bgColor || "";
@@ -176,14 +226,16 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
   };
 }
 
-["buttonId", "title", "bgColor", "bgImage", "instance", "args", "indicatorType", "value", "chartSteps", "textColor", "dialType", "dialValue", "min", "max", "step", "useLook", "timer", "timerPress", "voiceAction", "mode", "tag"].forEach(function (id) {
+["buttonId", "title", "bgColor", "bgImage", "instance", "args", "indicatorType", "value", "chartSteps", "textColor", "dialType", "dialValue", "min", "max", "step", "useLook", "press", "timer", "timerPress", "voiceAction", "mode", "tag"].forEach(function (id) {
   document.addEventListener("change", function (e) { if (e.target && e.target.id === id) { readForm(); save(); } });
 });
+$("recipeSearch").oninput = function () { fillActions(); };
 $("interaction").onchange = $("toggle").onchange = $("dialInteraction").onchange = function () { loadSlot(); };
 $("action").onchange = function () { readForm(); save(); };
+$("slotAction").onchange = $("switchAction").onchange = function () { readForm(); save(); };
 $("copyId").onclick = function () { $("buttonId").select(); document.execCommand("copy"); };
 $("resetId").onclick = function () { send({ event: "sendToPlugin", action: action, context: uuid, payload: { command: "resetId" } }); };
-$("test").onclick = function () { send({ event: "sendToPlugin", action: action, context: uuid, payload: { command: "test", slot: slot() } }); };
+$("test").onclick = function () { send({ event: "sendToPlugin", action: action, context: uuid, payload: { command: "test", slot: "keydown" } }); };
 $("reconnect").onclick = function () { send({ event: "sendToPlugin", action: action, context: uuid, payload: { command: "reconnect" } }); };
 $("saveInst").onclick = function () {
   const inst = { id: editingId || ("i" + Date.now()), name: $("instName").value || "Cuetra", host: $("instHost").value || "127.0.0.1", port: Number($("instPort").value) || 8059 };
