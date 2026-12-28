@@ -63,7 +63,12 @@ public class VoicePagesTests
         Assert.True(player.Visible);
         Assert.Equal("hello chat", player.Text);
         Assert.Equal("Plankton", player.Who);
-        Assert.Equal("Speaking", Assert.Single(speak.UpNext).StatusText);
+        await Until(() =>
+        {
+            var upNext = speak.UpNext.ToArray();
+            return upNext.Length == 1 && upNext[0].StatusText == "Speaking";
+        });
+        Assert.Equal("Speaking", Assert.Single(speak.UpNext.ToArray()).StatusText);
         Assert.Equal(3, engine.Made.Single().Voice.Speed);   // Speech options changed the speed for this message
         await Until(() => queue.Rows.Count == 1 && queue.Rows[0].StatusText == "Speaking");
         Assert.Equal("typed here", host.Speech.Messages.Single().Origin);
