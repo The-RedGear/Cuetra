@@ -360,17 +360,15 @@ public class UpdateTests
     }
 
     [Fact]
-    public void Release_script_nests_the_helper_and_escapes_bracket_paths()
+    public void Release_script_nests_the_helper_and_uploads_the_zip_by_name_from_its_folder()
     {
         var script = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "release.ps1"));
         Assert.Contains("update\\ApplyUpdate.ps1", script);
         Assert.Contains("ApplyUpdate.ps1 is at the root of the published folder", script);
-        Assert.Contains("ConvertTo-NativePath", script);
-        Assert.Contains("WildcardPattern]::Escape", script);
-        Assert.Contains("ConvertTo-NativePath $zip", script);
-        Assert.Contains("ConvertTo-NativePath $notesFile", script);
-        Assert.Contains("ConvertTo-PrintedNativePath $zip", script);
-        Assert.Contains("ConvertTo-PrintedNativePath $notesFile", script);
+        // gh expands wildcards in the asset path, so a full path under a folder named [1] matches nothing.
+        Assert.Contains("Push-Location -LiteralPath $out", script);
+        Assert.Contains("'create', \"v$Version\", $asset,", script);
+        Assert.DoesNotContain("WildcardPattern", script);
         Assert.DoesNotContain("'Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1'", script);
     }
 

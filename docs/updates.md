@@ -66,7 +66,7 @@ A higher number is newer. For the same three numbers, publish alphas first, then
 
    For a later alpha, beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.
 
-   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip` with the update helper in `update\ApplyUpdate.ps1` (not at the zip root), writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish. Paths that contain `[` or `]`, such as `R:\RedGear\[1] Applications\Cuetra`, are passed to `gh` as literal paths so the upload does not treat `[1]` as a wildcard.
+   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip` with the update helper in `update\ApplyUpdate.ps1` (not at the zip root), writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish. `gh` treats `[1]` in a file path as a wildcard, so the upload runs from the release folder and names only the zip.
 3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`. A full release is not.
 
 `-DryRun` only builds the zip (stamped with the version you give) and changes nothing in the repo.
@@ -77,7 +77,7 @@ The release contract Cuetra checks:
 
 - A published release tagged `v` plus the version. Alpha and beta tags must be GitHub prereleases. A full release must not be a prerelease. Drafts are ignored.
 - An asset named exactly `Cuetra-Windows-x64.zip`, from `tools\release.ps1`. GitHub lists a SHA-256 `digest` for every uploaded asset; Cuetra will not install a file without one, or one that does not match.
-- Inside the zip, `update-manifest.json` with the same version and stage, plus `Cuetra.exe` and `update/ApplyUpdate.ps1`. The update helper is not at the zip root.
+- Inside the zip, `update-manifest.json` with the same version and stage, plus `Cuetra.exe` and `update/ApplyUpdate.ps1`. The update helper is not at the zip root. The published 0.1.0-alpha.1 only accepts a helper at the zip root, so it refuses these zips: download the next version by hand once. Updates after that work in the app.
 - The releases must be public: Cuetra asks GitHub without signing in. While `The-RedGear/Cuetra` is private, the check says it cannot find the releases, and nothing else happens.
 
 ## Code
