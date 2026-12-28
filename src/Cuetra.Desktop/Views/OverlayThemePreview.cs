@@ -48,7 +48,7 @@ public sealed class OverlayThemePreview : Border
         {
             var env = await OverlayPreview.BrowserAsync(page.Folder);
             if (start != _start) return;
-            _frame.Child = web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.Black };
+            _frame.Child = web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x2a, 0x2c, 0x31) };
             await web.EnsureCoreWebView2Async(env);
             // The page was left while the browser started: Close did not know about it yet.
             if (start != _start) { web.Dispose(); return; }
