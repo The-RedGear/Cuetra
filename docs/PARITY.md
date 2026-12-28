@@ -15,8 +15,8 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 259 | 9 | 166 |
-| Triggers that fire from the real platform | 439 | 170 | | 269 (simulate only) |
+| Sub-actions (steps) | 434 | 266 | 9 | 159 |
+| Triggers that fire from the real platform | 439 | 173 | | 266 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 4 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only) | 24 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 63 | | about 627. The 63: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak, GetViewerStats, GetTopViewers (scripting.md). GetViewerStats and GetTopViewers are Cuetra names: Streamer.bot has no CPH for the Leaderboard history. Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -279,9 +279,11 @@ Not yet tried against the real Kick, only the fake.
 
 - **Rewards (13):** Configure, Get Info, Reset Counter, Reset User Counters, Set Background Color, Set Cost, Set Description, Set Enabled, Set Group Enabled, Set Group Paused, Set Paused, Set Title, Update. Kick's public API can create, update, delete and list channel rewards (`/public/v1/channels/rewards`) and accept or reject redemptions, but that needs `channel:rewards:read` and `channel:rewards:write`, which are not in Cuetra's current Kick sign-in (`user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage`). Reward events still need webhooks (session 16). No rewards UI that does nothing.
 
-### Elgato (46): No 46
+### Elgato (46): Yes 7, No 39
 
-Camera Hub (EpocCam, Prompter, Webcam), Control Center (Brightness, Power, Temperature), Stream Deck (16: MCP actions, device info, visible page, icon, state, title, brightness, profile switch, background, value, alert, ok, toggle), Studio (Open Storage Location, Preview, Recording, Take Snapshot), Wave Link 3 (Channels, Inputs, Mixes, Outputs), Wave Link (16: filter state and bypass, input, microphone and output info, mute input, microphone and output, input and output volume, microphone balance, gain and output volume, monitor device).
+Yes: Set Title (`streamdeck.set-title`), Set Background (`streamdeck.set-background`), Set State (`streamdeck.set-state`), Toggle State (`streamdeck.toggle-state`), Set Value (`streamdeck.set-value`), Show OK (`streamdeck.show-ok`), Show Alert (`streamdeck.show-alert`). The Cuetra Stream Deck plugin runs recipes from Action, Action Switch, Status Indicator, Action Dial and Control Dial keys (StreamDeckTests; docs/stream-deck.md). Streamer.bot's official plugin cannot connect: its wire protocol is not public.
+
+No: the nine Stream Deck MCP sub-actions (Execute MCP Action, MCP Get Action Info, MCP Get Device Info, MCP Get Visible Page, MCP Set Action Icon, MCP Set Action State, MCP Set Action Title, MCP Set Device Brightness, MCP Switch Profile). Camera Hub (EpocCam, Prompter, Webcam), Control Center (Brightness, Power, Temperature), Studio (Open Storage Location, Preview, Recording, Take Snapshot), Wave Link 3 (Channels, Inputs, Mixes, Outputs), Wave Link (16: filter state and bypass, input, microphone and output info, mute input, microphone and output, input and output volume, microphone balance, gain and output volume, monitor device).
 
 ### Integrations (45): Yes 1, No 44
 
@@ -310,10 +312,10 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Cuetra (core) | 30 | 33 |
 | YouTube | 13 | 24 |
 | Kick | 1 | 18 |
-| Elgato | 0 | 128 |
+| Elgato | 3 | 128 |
 | Integrations | 0 | 90 |
 | Custom | 1 | 2 |
-| **All** | **170** | **439** |
+| **All** | **173** | **439** |
 
 ## Features and settings
 
@@ -354,7 +356,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Kick platform | OAuth plus webhooks | Part (chat read from the channel name with no sign-in, the way kick.com's own page reads it; sending through Kick's official API after one Sign in button through Cuetra's built-in Kick app, or your own under Advanced; the Chat Message trigger live). Signed in, the Chat header strip reads the Kick viewer count. No: webhooks, so no follows, subs, gifts, Kicks or rewards events yet |
 | OBS, Streamlabs, Meld | Named connections, host, port, password or token, auto connect, reconnect, retry, default, force, update all actions, status panel | Yes, except "update all actions to this connection" |
 
-**Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Stream Deck, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly.
+**Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamElements, StreamFog, Streamlabs (donations), StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly. The Stream Deck plugin is built (docs/stream-deck.md).
 
 ## Order of work
 
@@ -363,7 +365,7 @@ Most used first. Each batch ships with tests and updates the counts above.
 1. **The everyday stream.** Twitch channel, chat, moderation, raid, clips, markers, shoutouts, ads, followers and subscribers (done: 34 sub-actions; still to map in Streamer.bot imports). OBS remaining (23). (Custom events, Discord webhook, Run a Program, Switch, While, Break, Continue, Keyboard Press, Toast, Fetch URL, file read and write, and steps that turn recipes, triggers, commands and queues on and off: done.)
 2. **Interactive.** Twitch rewards, polls and predictions, with a rewards page. Quotes (done). Credits (done). Globals get and clear. Viewer group steps. Run code (PLAN.md section 10). WebSocket and HTTP servers, so Stream Deck and other tools can start recipes.
 3. **More platforms.** YouTube and Kick: connections, chat, events, steps. Streamlabs Desktop remaining steps (done: all 16). Meld Studio remaining steps (done except Set Text, which Meld's published API does not document).
-4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link and a Stream Deck plugin, MIDI, voice control, file and process watchers, decks.
+4. **Integrations and inputs.** Speaker.bot and online voices (Cuetra already speaks with Windows voices), VTube Studio, Voicemod, StreamElements and Streamlabs donations, Ko-fi, Elgato Wave Link, MIDI (done), voice control (done), file and process watchers (done), decks. Stream Deck plugin done (docs/stream-deck.md).
 5. **Low use.** Guest Star, Joysticktv, PolyPop, Streamfog, Mtion, T.I.T.S.
 
 Doing it better is part of each batch: name pickers that read from the connected app, a Test button on every step, and plain-words errors with a Fix button (PLAN.md section 5).

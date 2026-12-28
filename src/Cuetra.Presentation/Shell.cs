@@ -389,6 +389,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { TabFor = integrationsNode };
         var midiPage = new MidiPage(session.Host, ui);
         var midiNode = new NavNode("MIDI", Glyphs.Music, midiPage) { TabFor = integrationsNode };
+        var streamDeckPage = new StreamDeckPage(session.Host, ui);
+        var streamDeckNode = new NavNode("Stream Deck", Glyphs.Sliders, streamDeckPage) { TabFor = integrationsNode };
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
         var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
@@ -446,7 +448,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
+            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, streamDeckNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
@@ -455,6 +457,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         {
             Card(Glyphs.Gamepad, "Post to your Discord server from recipes.", discordNode, DiscordStatus, canHide: true),
             Card(Glyphs.Music, "Pads, knobs and keys start recipes; recipes light pads.", midiNode, null, canHide: true),
+            Card(Glyphs.Sliders, "Stream Deck keys and dials run recipes, and recipes change the keys.", streamDeckNode, StreamDeckStatus, canHide: true),
             Card(Glyphs.Ai, "Claude, ChatGPT or OpenRouter: the AI that answers your AI steps.", aiServicesNode, session.AiServices.Summary, canHide: true),
             Card(Glyphs.AiApps, "Let an AI app on this PC build and test recipes.", aiNode, session.Ai.Summary, canHide: true),
             new ConnectionCard(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more, for Voice.", voiceServicesNode, VoiceServicesStatus, Layout, canHide: true),
@@ -588,6 +591,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Host.Webhooks.Changed += () => ui.Post(CheckServices);
         session.Host.Tunnel.Changed += () => ui.Post(CheckServices);
         session.Host.WebSocket.Changed += () => ui.Post(CheckServices);
+        session.Host.StreamDeck.Changed += () => ui.Post(CheckServices);
         session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         session.AiServices.Summary.StatusChanged += () => ui.Post(UpdateConnection);
@@ -655,6 +659,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     /// <summary>The WebSocket server: on, how many apps, or why it did not start.</summary>
     public PlatformStatus WebSocketStatus { get; } = new("WebSocket server");
+    public PlatformStatus StreamDeckStatus { get; } = new("Stream Deck");
 
     void CheckServices()
     {
@@ -688,6 +693,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (!ws.Settings.Enabled) WebSocketStatus.SetOff();
         else if (ws.Problem is { } wp) WebSocketStatus.SetProblem(wp);
         else WebSocketStatus.SetConnected(ws.Clients.Count == 0 ? ws.Address : Plural(ws.Clients.Count, "app") + " connected");
+        var deck = _s.Host.StreamDeck;
+        if (!deck.Settings.Enabled) StreamDeckStatus.SetOff();
+        else if (deck.Problem is { } dp) StreamDeckStatus.SetProblem(dp);
+        else StreamDeckStatus.SetConnected(deck.Clients.Count == 0 ? deck.Address : Plural(deck.Clients.Count, "plugin") + " connected");
         Connections?.Update();
     }
 

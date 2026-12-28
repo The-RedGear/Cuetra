@@ -388,9 +388,10 @@ Elgato	Control Center	Device Powered On	elgato	control-center.device-powered-on	
 Elgato	Control Center	Device Removed	elgato	control-center.device-removed	1.1.0			Triggers when a device is removed from Elgato Control Center		
 Elgato	Control Center	Device Renamed	elgato	control-center.device-renamed	1.1.0			Triggers when a device in Elgato Control Center is renamed		
 Elgato	Control Center	Temperature Changed	elgato	control-center.temperature-changed	1.1.0			Triggers when the temperature of a device in Elgato Control Center has changed		
-Elgato	Stream Deck	Stream Deck Connected	elgato	stream-deck.connected					17002	
-Elgato	Stream Deck	Stream Deck Disconnected	elgato	stream-deck.disconnected					17003	
-Elgato	Stream Deck	Stream Deck Info	elgato	stream-deck.info					17004	
+Elgato	Stream Deck	Stream Deck Connected	elgato	stream-deck.connected		streamDeckClient,streamDeckFrom		A Stream Deck plugin connected to Cuetra's Stream Deck server	17002	stream-deck
+Elgato	Stream Deck	Stream Deck Disconnected	elgato	stream-deck.disconnected		streamDeckClient,streamDeckFrom		A Stream Deck plugin left Cuetra's Stream Deck server	17003	stream-deck
+Elgato	Stream Deck	Stream Deck Info	elgato	stream-deck.info		streamDeckClient,streamDeckFrom,streamDeckInfo		A Stream Deck plugin sent its device info	17004	stream-deck
+
 Elgato	Studio	Connected	elgato	studio.connected	1.1.0			Triggers when Elgato Studio has connected		
 Elgato	Studio	Disconnected	elgato	studio.disconnected	1.1.0			Triggers when Elgato Studio has disconnected		
 Elgato	Studio	Level Changed	elgato	studio.level-changed	1.1.0			Triggers when the level has changed in Elgato Studio		

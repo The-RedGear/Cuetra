@@ -7867,6 +7867,47 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:StreamDeckPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Stream Deck server on" ToolTip="On, and on again when Cuetra opens" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Stream Deck server" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding State}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="Address for the plugin" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding PluginHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox IsReadOnly="True" Text="{Binding Address, Mode=OneWay}" FontFamily="Consolas" AutomationProperties.Name="Stream Deck address" Margin="0,0,10,0" />
+                            <Button Grid.Column="1" Content="Copy" Command="{Binding CopyAddress}" Margin="0,0,24,0" />
+                            <TextBox Grid.Column="2" Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Host" Margin="0,0,8,0" ToolTip="127.0.0.1 is this PC only. 0.0.0.0 lets a Stream Deck on another PC connect." />
+                            <TextBox Grid.Column="3" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Port" Margin="0,0,8,0" ToolTip="Port. Streamer.bot uses 8059, so pick another if both run." />
+                            <Button Grid.Column="4" Content="Save" Command="{Binding SaveAddress}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Button Content="Open the plugin folder" Command="{Binding OpenPlugin}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+                <TextBlock Text="Recipes change keys with Add step, Stream Deck: Set Title, Set Background, Set State, Toggle State, Set Value, Show OK and Show Alert." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:CustomWebSocketsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">

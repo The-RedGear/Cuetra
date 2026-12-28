@@ -71,6 +71,7 @@ public sealed class StepRegistry
         r.Register(new ProcessWatcherStep(processes));
         foreach (var info in CustomWebSocketSteps.Definitions) r.Register(new CustomWebSocketSteps(info, sockets));
         foreach (var info in MidiSteps.Definitions) r.Register(new MidiSteps(info, midi));
+        foreach (var info in StreamDeckSteps.Definitions) r.Register(new StreamDeckSteps(info));
         foreach (var info in VoiceControlSteps.Definitions) r.Register(new VoiceControlSteps(info, voiceControl));
         return r;
     }

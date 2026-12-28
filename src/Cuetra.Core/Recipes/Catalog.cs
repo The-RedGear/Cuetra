@@ -455,6 +455,14 @@ public static class Catalog
         ("websocket-client.state", "Files and web", null),
         ("websocket-server.send", "Files and web", null),
         ("websocket-server.state", "Files and web", null),
+        ("streamdeck.set-title", "Stream Deck", null),
+        ("streamdeck.set-background", "Stream Deck", null),
+        ("streamdeck.set-state", "Stream Deck", null),
+        ("streamdeck.toggle-state", "Stream Deck", null),
+        ("streamdeck.set-value", "Stream Deck", null),
+        ("streamdeck.show-ok", "Stream Deck", null),
+        ("streamdeck.show-alert", "Stream Deck", null),
+
         ("midi.note-on", "This PC", null),
         ("midi.control-change", "This PC", null),
         ("midi.send", "This PC", null),
@@ -988,6 +996,7 @@ public static class Catalog
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.CustomWebSocketSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.MidiSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.StreamDeckSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.VoiceControlSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
