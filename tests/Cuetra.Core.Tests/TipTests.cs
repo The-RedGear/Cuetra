@@ -529,6 +529,12 @@ public class TipTests
         await se.Send(SeTip("a1", "5.00"));
         await Until(() => page.LastTipText.StartsWith("Ava, 5.00 USD, at "));
 
+        await Until(() => shell.Live.Feed.Count > 0);
+        Assert.Equal(("Tip", Glyphs.Tips), (shell.Live.Feed[0].Title, shell.Live.Feed[0].Glyph));
+        await Until(() => shell.Activity.Visible.Any(i => i.Headline == "Tip from Ava, 5.00 USD."));
+        var row = shell.Activity.Visible.Single(i => i.Headline == "Tip from Ava, 5.00 USD.");
+        Assert.Equal(("StreamElements", "Connections"), (row.Kind, row.Group));
+
         await shell.RefreshConnectionsAsync();   // Refresh in the top bar
         se = await server.AcceptAsync();
         await se.Welcome(error: "err_unauthorized");

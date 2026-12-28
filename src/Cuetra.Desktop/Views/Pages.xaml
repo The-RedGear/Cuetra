@@ -7962,60 +7962,64 @@
 
     <DataTemplate DataType="{x:Type vm:TipServicePage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
-                           Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
-                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
-                           Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
+            <!-- A column with a limit, so the page keeps its width when the state text changes. -->
+            <Grid Margin="24,18,24,24">
+                <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="900" /></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                    <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                               Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
+                    <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                               Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
 
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Disconnect" Command="{Binding Disconnect}" VerticalAlignment="Center"
-                                Visibility="{Binding Connection.IsOn, Converter={StaticResource BoolToVisible}}" />
-                        <Ellipse Tag="{Binding Connection.Level}" Style="{StaticResource LevelDot}" Margin="0,0,12,0" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{Binding Connection.Headline}" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding StateText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
-                    <StackPanel>
-                        <TextBlock Text="{Binding TokenName}" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding TokenHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                    <Border Style="{StaticResource SettingRow}">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="{Binding ConnectText}" Command="{Binding Connect}" Style="{StaticResource PrimaryButton}" />
-                            <PasswordBox views:SecretInput.Enabled="True" Margin="0,0,8,0" AutomationProperties.Name="{Binding TokenName}" />
+                            <Button DockPanel.Dock="Right" Content="Disconnect" Command="{Binding Disconnect}" VerticalAlignment="Center"
+                                    Visibility="{Binding Connection.IsOn, Converter={StaticResource BoolToVisible}}" />
+                            <Ellipse Tag="{Binding Connection.Level}" Style="{StaticResource LevelDot}" Margin="0,0,12,0" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Connection.Headline}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding StateText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
                         </DockPanel>
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button Content="{Binding DashboardText}" Command="{Binding OpenDashboard}" Margin="0,0,8,0" />
-                            <Button Content="Forget token" Command="{Binding Forget}" ToolTip="Disconnects and deletes the token from this PC"
-                                    Visibility="{Binding HasToken, Converter={StaticResource BoolToVisible}}" />
-                        </WrapPanel>
-                        <TextBlock Text="Treat the token like a password. Cuetra keeps it encrypted on this PC and leaves it out of backups." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <TextBlock Text="Recipes" Style="{StaticResource SectionTitle}" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="New recipe for tips" Command="{Binding NewRecipe}" VerticalAlignment="Center" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{Binding TriggerText}" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding VariablesText}" Style="{StaticResource RowText}" FontFamily="Consolas" TextWrapping="Wrap" />
+                    <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="{Binding TokenName}" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding TokenHint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{Binding ConnectText}" Command="{Binding Connect}" Style="{StaticResource PrimaryButton}" />
+                                <PasswordBox views:SecretInput.Enabled="True" Margin="0,0,8,0" AutomationProperties.Name="{Binding TokenName}" />
+                            </DockPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="{Binding DashboardText}" Command="{Binding OpenDashboard}" Margin="0,0,8,0" />
+                                <Button Content="Forget token" Command="{Binding Forget}" ToolTip="Disconnects and deletes the token from this PC"
+                                        Visibility="{Binding HasToken, Converter={StaticResource BoolToVisible}}" />
+                            </WrapPanel>
+                            <TextBlock Text="Treat the token like a password. Cuetra keeps it encrypted on this PC and leaves it out of backups." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Last tip" Style="{StaticResource RowTitle}" />
-                        <TextBlock Text="{Binding LastTipText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-                <TextBlock Text="Each tip starts your recipes once. Tips that come in while Cuetra is closed or not connected do not start them later." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="2,6,0,0" />
-            </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Recipes" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="New recipe for tips" Command="{Binding NewRecipe}" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding TriggerText}" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding VariablesText}" Style="{StaticResource RowText}" FontFamily="Consolas" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Last tip" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding LastTipText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Each tip starts your recipes once. Tips that come in while Cuetra is closed or not connected do not start them later." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="2,6,0,0" />
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </DataTemplate>
 
