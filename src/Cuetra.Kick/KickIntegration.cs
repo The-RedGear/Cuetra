@@ -302,15 +302,15 @@ public sealed class KickIntegration : IAsyncDisposable
     void StartViewerPoll()
     {
         StopViewerPoll();
-        _viewers = new CancellationTokenSource();
-        _viewerLoop = Task.Run(() => PollViewersAsync(_viewers.Token));
+        var cts = new CancellationTokenSource();
+        _viewers = cts;
+        var token = cts.Token;
+        _viewerLoop = Task.Run(() => PollViewersAsync(token));
     }
 
     void StopViewerPoll()
     {
         _viewers?.Cancel();
-        _viewers?.Dispose();
-        _viewers = null;
     }
 
     async Task PollViewersAsync(CancellationToken ct)
@@ -365,6 +365,9 @@ public sealed class KickIntegration : IAsyncDisposable
     {
         StopViewerPoll();
         if (_viewerLoop is { } loop) { try { await loop.ConfigureAwait(false); } catch (OperationCanceledException) { } }
+        _viewers?.Dispose();
+        _viewers = null;
+        _viewerLoop = null;
         await Chat.StopAsync().ConfigureAwait(false);
     }
 

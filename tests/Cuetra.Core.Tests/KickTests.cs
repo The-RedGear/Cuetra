@@ -364,6 +364,17 @@ public class KickTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Connecting_and_disconnecting_Kick_chat_does_not_crash_the_viewer_poll()
+    {
+        _kick.SaveSettings(new KickSettings { Channel = "gear-stream" });
+        for (var i = 0; i < 20; i++)
+        {
+            await _kick.ConnectAsync();
+            await _kick.DisconnectAsync();
+        }
+    }
+
+    [Fact]
     public async Task Chat_is_read_from_just_the_channel_name_with_no_sign_in()
     {
         await Assert.ThrowsAsync<KickException>(() => _kick.ConnectAsync());   // no channel yet: says what to do
