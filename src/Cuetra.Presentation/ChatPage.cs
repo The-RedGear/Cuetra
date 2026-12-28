@@ -228,6 +228,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     readonly IShellServices _ui;
     readonly List<ChatLine> _all = new();
     readonly IDisposable _events;
+    readonly ChatToastBoard _toasts;
+    readonly Dictionary<string, ChatToast> _toastRows = new(StringComparer.OrdinalIgnoreCase);
     string _draft = "";
     bool _simulate;
     string _simulateAs = "Tester";
@@ -263,12 +265,17 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); Card?.LoadMessages(); });
         s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
         StopFakeChat = new RelayCommand(() => FakeChat = false);
-        s.Host.Chat.ConnectionChanged += _ => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); RaiseHeader(); });
+        _toasts = new ChatToastBoard(s.Host);
+        s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); _toasts.SeeChat(status); RefreshToasts(); RaiseHeader(); });
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Header.Changed += () => ui.Post(RaiseHeader);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
+        s.Host.Timers.Changed += () => ui.Post(RefreshToasts);
+        s.Host.Subathon.Changed += () => ui.Post(RefreshToasts);
+        _ = ui.Every(TimeSpan.FromMilliseconds(250), RefreshToasts);
         _events = s.Host.Bus.Subscribe("chat-window", (ev, _) =>
         {
+            if (ev.Type != EventTypes.ChatMessage) ui.Post(() => { _toasts.See(ev); RefreshToasts(); });
             if (ShowsInChat(ev)) ui.Post(() => Add(ToLine(ev)));
             else if (ev.Type is Deleted or TimedOut or Banned or Cleared) ui.Post(() => MarkDeleted(ev));
             return Task.CompletedTask;
@@ -295,8 +302,40 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         PickSuggestion = new RelayCommand(o => { if (o is SlashCommand c) { Suggestion = c; CompleteSuggestion(); } });
         RefreshTargets();
         RefreshQuickActions();
+        RefreshToasts();
         // A quick action added, changed or taken off in Chat settings or the recipe editor shows under the box at once.
         _s.Host.RecipesReloaded += _ => ui.Post(RefreshQuickActions);
+    }
+
+    /// <summary>Redraws the status toasts from timers, the hype train and events already in the app.</summary>
+    public void RefreshToasts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var next = _toasts.Snapshot(now);
+        var keep = new HashSet<string>(next.Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
+        for (var i = Toasts.Count - 1; i >= 0; i--)
+            if (!keep.Contains(Toasts[i].Id))
+            {
+                _toastRows.Remove(Toasts[i].Id);
+                Toasts.RemoveAt(i);
+            }
+        for (var i = 0; i < next.Count; i++)
+        {
+            var (id, glyph, line) = next[i];
+            if (_toastRows.TryGetValue(id, out var row))
+            {
+                row.Line = line;
+                var at = Toasts.IndexOf(row);
+                if (at != i && at >= 0) Toasts.Move(at, i);
+            }
+            else
+            {
+                row = new ChatToast(id, glyph, line, new RelayCommand(() => { _toasts.Dismiss(id); RefreshToasts(); }));
+                _toastRows[id] = row;
+                Toasts.Insert(Math.Min(i, Toasts.Count), row);
+            }
+        }
+        Raise(nameof(HasToasts));
     }
 
     public override string Title => "Chat";
@@ -311,6 +350,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public ObservableCollection<string> Tabs { get; } = new() { AllTab, EventsTab };
     public ObservableCollection<SendTarget> Targets { get; } = new();
     public ObservableCollection<QuickButton> QuickActions { get; } = new();
+    /// <summary>Live status chips under the tabs: hype train, timers, polls and the rest.</summary>
+    public ObservableCollection<ChatToast> Toasts { get; } = new();
+    public bool HasToasts => Toasts.Count > 0;
     public ObservableCollection<SlashCommand> Suggestions { get; } = new();
     /// <summary>Emotes for the :name you are typing, best first.</summary>
     public ObservableCollection<EmoteInfo> EmoteSuggestions { get; } = new();

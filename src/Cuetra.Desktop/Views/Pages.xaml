@@ -4124,6 +4124,31 @@
                                        Visibility="{Binding Header.ShowCustom, Converter={StaticResource BoolToVisible}}" />
                         </StackPanel>
                     </Border>
+                    <!-- Live status under the header strip: hype train, timers, polls. Does not cover the chat lines. -->
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,4"
+                            Visibility="{Binding HasToasts, Converter={StaticResource BoolToVisible}}">
+                        <ItemsControl ItemsSource="{Binding Toasts}" Focusable="False" AutomationProperties.Name="Chat status">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="7" Padding="8,3,4,3" Margin="0,0,6,4" MaxWidth="280">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Width="22" Height="22" Command="{Binding Dismiss}"
+                                                    ToolTip="Hide this" AutomationProperties.Name="Hide this status">
+                                                <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="9" />
+                                            </Button>
+                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource MutedBrush}" />
+                                            <TextBlock Text="{Binding Line}" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}" />
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="10,8,10,8">
                         <StackPanel>
                             <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
