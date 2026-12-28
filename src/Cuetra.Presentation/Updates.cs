@@ -2,9 +2,12 @@ using Cuetra.Core.Updates;
 
 namespace Cuetra.Presentation;
 
+/// <summary>One choice in the update channel dropdown.</summary>
+public sealed record ChannelChoice(string Id, string Title);
+
 /// <summary>
-/// Settings > Updates, the Update button in the top bar and the Update Cuetra window. The work is
-/// in Core's UpdateService; this only shows it. Without a service (tests, UI audits) it says so.
+/// Settings > Updates, File > Updates, the Update button in the top bar and the Cuetra updates window.
+/// The work is in Core's UpdateService; this only shows it. Without a service (tests, UI audits) it says so.
 /// </summary>
 public sealed class UpdatesViewModel : ObservableObject
 {
@@ -12,23 +15,70 @@ public sealed class UpdatesViewModel : ObservableObject
     readonly IShellServices _ui;
     readonly Func<bool> _getCheckOnStart;
     readonly Action<bool> _setCheckOnStart;
+    readonly Func<string> _getChannel;
+    readonly Action<string> _setChannel;
 
-    public UpdatesViewModel(UpdateService? service, IShellServices ui, Func<bool> getCheckOnStart, Action<bool> setCheckOnStart)
+    public UpdatesViewModel(UpdateService? service, IShellServices ui, Func<bool> getCheckOnStart, Action<bool> setCheckOnStart,
+        Func<string>? getChannel = null, Action<string>? setChannel = null)
     {
         _service = service;
         _ui = ui;
         _getCheckOnStart = getCheckOnStart;
         _setCheckOnStart = setCheckOnStart;
-        if (service is not null) service.Changed += () => ui.Post(Refresh);
+        _getChannel = getChannel ?? (() => "");
+        _setChannel = setChannel ?? (_ => { });
+        if (service is not null)
+        {
+            service.Channel = AppVersion.ChannelOrDefault(_getChannel(), service.Current);
+            service.Changed += () => ui.Post(Refresh);
+        }
         Check = new AsyncCommand(() => CheckAsync(quiet: false), _ => { }, () => service is not null && !IsBusy);
         Open = new RelayCommand(OpenDialog);
         OpenReleases = new RelayCommand(() => ui.OpenUrl(service?.ReleasesPage ?? UpdateSource.GitHub.ReleasesPage));
     }
 
     public UpdateService? Service => _service;
-    public string Version => AppVersion.Current;
-    public string Channel => AppVersion.ChannelName;
-    public string VersionText => $"Cuetra v{Version} ({Channel})";
+    public string Version => _service?.Current ?? AppVersion.Current;
+    /// <summary>The stage of this copy: alpha, beta or release. The title bar shows this.</summary>
+    public string Stage => ReleaseVersion.TryParse(Version, out var installed) ? AppVersion.NameOf(installed.Channel) : AppVersion.ChannelName;
+    /// <summary>The chosen update channel: which GitHub releases this copy looks for.</summary>
+    public string Channel => AppVersion.NameOf(ChosenChannel);
+    public string VersionText => $"Cuetra v{Version} ({Stage})";
+    public string ChannelHelp => AppVersion.ChannelHelp(ChosenChannel);
+
+    public IReadOnlyList<ChannelChoice> ChannelChoices { get; } =
+    [
+        new("release", "Release"),
+        new("beta", "Beta"),
+        new("alpha", "Alpha"),
+    ];
+
+    public ReleaseChannel ChosenChannel => AppVersion.ChannelOrDefault(_getChannel(), _service?.Current ?? AppVersion.Current);
+
+    public bool CanChangeChannel => State is not (UpdateState.Downloading or UpdateState.Ready);
+
+    /// <summary>Settings and the updates window bind this. Changing it saves the choice and checks GitHub again.</summary>
+    public string ChannelId
+    {
+        get => Channel;
+        set
+        {
+            if (value is null || !CanChangeChannel) return;
+            if (!AppVersion.TryParseChannel(value, out var channel)) return;
+            if (channel == ChosenChannel)
+            {
+                if (!AppVersion.TryParseChannel(_getChannel(), out _)) _setChannel(AppVersion.NameOf(channel));
+                return;
+            }
+            _setChannel(AppVersion.NameOf(channel));
+            if (_service is not null) _service.Channel = channel;
+            Raise(nameof(ChannelId));
+            Raise(nameof(Channel));
+            Raise(nameof(ChannelHelp));
+            if (_service?.State is not (UpdateState.Downloading or UpdateState.Ready or UpdateState.Checking))
+                _ = CheckAsync(quiet: false);
+        }
+    }
 
     public UpdateState State => _service?.State ?? UpdateState.Idle;
     public string Message => _service?.Message ?? "Updates are not available here.";
@@ -78,6 +128,8 @@ public sealed class UpdatesViewModel : ObservableObject
     public void OpenDialog()
     {
         if (_service is null) return;
+        if (_service.State is UpdateState.Idle or UpdateState.Failed)
+            _ = CheckAsync(quiet: false);
         var dialog = new UpdateDialog(this);
         _ui.ShowDialog(dialog);
         dialog.Closed();
@@ -91,7 +143,7 @@ public sealed class UpdatesViewModel : ObservableObject
 
     void Refresh()
     {
-        foreach (var name in new[] { nameof(State), nameof(Message), nameof(Progress), nameof(IsBusy), nameof(NewVersion), nameof(CanInstall), nameof(ShowBadge), nameof(BadgeText) })
+        foreach (var name in new[] { nameof(State), nameof(Message), nameof(Progress), nameof(IsBusy), nameof(NewVersion), nameof(CanInstall), nameof(ShowBadge), nameof(BadgeText), nameof(CanChangeChannel) })
             Raise(name);
         Check.NotifyCanExecuteChanged();
         Refreshed?.Invoke();
@@ -99,8 +151,9 @@ public sealed class UpdatesViewModel : ObservableObject
 }
 
 /// <summary>
-/// Update Cuetra: what is new, then one button. Update downloads and checks the new version while
-/// Cuetra keeps running, then Restart now closes Cuetra so the helper can install it.
+/// Cuetra updates: the installed version, the channel, what is new, then one button.
+/// Update downloads and checks the new version while Cuetra keeps running, then Restart now
+/// closes Cuetra so the helper can install it.
 /// </summary>
 public sealed class UpdateDialog : DialogViewModel
 {
@@ -110,25 +163,66 @@ public sealed class UpdateDialog : DialogViewModel
     public UpdateDialog(UpdatesViewModel updates)
     {
         _updates = updates;
-        _refresh = () => { foreach (var n in new[] { nameof(OkText), nameof(CancelText), nameof(Message), nameof(Progress), nameof(ShowProgress), nameof(Heading), nameof(Notes), nameof(HasNotes) }) Raise(n); };
+        _refresh = () =>
+        {
+            foreach (var n in new[] { nameof(OkText), nameof(CancelText), nameof(Message), nameof(Progress), nameof(ShowProgress), nameof(Heading), nameof(VersionLine), nameof(NotesTitle), nameof(NoteLines), nameof(HasNotes), nameof(ChannelId), nameof(ChannelHelp), nameof(CanChangeChannel) })
+                Raise(n);
+        };
         updates.Refreshed += _refresh;
         OpenReleases = updates.OpenReleases;
+        Check = updates.Check;
     }
 
-    public override string Title => "Update Cuetra";
+    public override string Title => "Cuetra updates";
     public override double Width => 560;
     public override string? HelpTip =>
         "Cuetra downloads the new version from GitHub and checks it before anything changes. When you restart, it backs up your show, swaps the program files, and opens again. " +
-        "Your UserData (recipes, voices, sounds, sign-ins) is never replaced. If the new version does not start, Cuetra puts the old one back.";
+        "Your UserData (recipes, voices, sounds, sign-ins) is never replaced. If the new version does not start, Cuetra puts the old one back. " +
+        "Release shows only full releases. Beta also shows betas. Alpha shows alphas, betas and full releases.";
 
     UpdateState State => _updates.State;
-    public string Heading => _updates.NewVersion is { } v ? $"v{_updates.Version}  to  v{v}" : $"Cuetra v{_updates.Version}";
+    public string Heading => State switch
+    {
+        UpdateState.Checking => "Checking for updates",
+        UpdateState.Failed => "Could not check for updates",
+        UpdateState.Available => "A new version is ready",
+        UpdateState.Downloading => "Downloading the update",
+        UpdateState.Ready => "Update ready",
+        UpdateState.UpToDate => "You are up to date",
+        _ => "Cuetra updates",
+    };
+    public string VersionLine
+    {
+        get
+        {
+            var line = $"Installed {_updates.Version}  |  {_updates.Channel} channel";
+            return _updates.NewVersion is { } v ? $"{line}  to  v{v}" : line;
+        }
+    }
     public string Message => _updates.Message;
     public int Progress => _updates.Progress;
     public bool ShowProgress => State == UpdateState.Downloading;
-    public string Notes => _updates.Service?.Last is { Available: true } r ? r.Notes : "";
-    public bool HasNotes => Notes.Length > 0;
+    public string NotesTitle => _updates.Service?.Last?.Version is { } v ? $"Cuetra {v}" : "What's new";
+    public IReadOnlyList<NoteLine> NoteLines => ReleaseNotes.ForApp(_updates.Service?.Last?.Notes);
+    /// <summary>The same notes as plain text, with markdown marks removed.</summary>
+    public string Notes => ReleaseNotes.ToPlain(_updates.Service?.Last?.Notes);
+    public bool HasNotes => _updates.Service?.Last is not null;
+    public string ChannelId
+    {
+        get => _updates.ChannelId;
+        set
+        {
+            _updates.ChannelId = value;
+            Raise(nameof(ChannelId));
+            Raise(nameof(ChannelHelp));
+            Raise(nameof(VersionLine));
+        }
+    }
+    public string ChannelHelp => _updates.ChannelHelp;
+    public bool CanChangeChannel => _updates.CanChangeChannel;
+    public IReadOnlyList<ChannelChoice> ChannelChoices => _updates.ChannelChoices;
     public RelayCommand OpenReleases { get; }
+    public AsyncCommand Check { get; }
 
     public override string OkText => State switch
     {
@@ -136,9 +230,9 @@ public sealed class UpdateDialog : DialogViewModel
         UpdateState.Downloading => $"Downloading {_updates.Progress}%",
         UpdateState.Checking => "Checking...",
         UpdateState.Available when _updates.CanInstall => "Update",
-        _ => "Check again",
+        _ => "Check for updates",
     };
-    public override string CancelText => State == UpdateState.Downloading ? "Stop download" : "Later";
+    public override string CancelText => State == UpdateState.Downloading ? "Stop download" : "Close";
 
     protected override bool TryAccept()
     {
@@ -159,7 +253,7 @@ public sealed class UpdateDialog : DialogViewModel
         }
     }
 
-    /// <summary>Later or Stop download: a download in progress stops; a finished one stays ready for next time.</summary>
+    /// <summary>Close or Stop download: a download in progress stops; a finished one stays ready for next time.</summary>
     public void Closed()
     {
         _updates.Refreshed -= _refresh;

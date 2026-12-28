@@ -233,7 +233,7 @@
 
             <!-- Live or Offline, then a dot per platform. Click a dot to open that connection. -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
-                <!-- A new version is ready: opens Update Cuetra. Hidden until there is one. -->
+                <!-- A new version is ready: opens Cuetra updates. Hidden until there is one. -->
                 <Button Style="{StaticResource PrimaryButton}" Height="30" Padding="12,0" Margin="0,0,10,0" FontSize="13"
                         Content="{Binding Updates.BadgeText}" Command="{Binding Updates.Open}" ToolTip="See what's new and update Cuetra"
                         Visibility="{Binding Updates.ShowBadge, Converter={StaticResource BoolToVisible}}" />
@@ -389,7 +389,7 @@
             <!-- File menu, then Save, Chat, Event Feed and Variables one click away -->
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                 <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="file" Content="File" Height="32" Padding="10,0" FontSize="13.5"
-                        ToolTip="Save, reload, import, export, User Data" />
+                        ToolTip="Save, reload, import, export, User Data, Updates" />
                 <Button Style="{StaticResource FlatButton}" Command="{Binding Save}" Height="32" Padding="10,0" FontSize="13.5" Margin="2,0,0,0"
                         ToolTip="Save and back up (Ctrl+S)" AutomationProperties.Name="Save">
                     <StackPanel Orientation="Horizontal">

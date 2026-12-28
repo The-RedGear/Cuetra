@@ -5242,22 +5242,51 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Update Cuetra: the versions, what is new (the release notes, as plain text), progress, one button. -->
+    <!-- Cuetra updates: heading, installed version and channel, channel dropdown, what's new without markdown marks, one button. -->
     <DataTemplate DataType="{x:Type vm:UpdateDialog}">
         <StackPanel>
-            <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding VersionLine}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
             <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
             <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,12,0,0"
                          Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}" />
+            <DockPanel Margin="0,16,0,0">
+                <ComboBox DockPanel.Dock="Right" Width="140" Height="32" ItemsSource="{Binding ChannelChoices}" DisplayMemberPath="Title"
+                          SelectedValuePath="Id" SelectedValue="{Binding ChannelId}" IsEnabled="{Binding CanChangeChannel}"
+                          AutomationProperties.Name="Update channel" />
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Update channel" Style="{StaticResource RowTitle}" />
+                    <TextBlock Text="{Binding ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
             <StackPanel Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}" Padding="8,2" />
                     <TextBlock Text="What's new" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                 </DockPanel>
+                <TextBlock Text="{Binding NotesTitle}" Style="{StaticResource RowText}" Margin="0,4,0,0" />
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,8,0,0">
-                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
-                        <TextBox Text="{Binding Notes, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                                 Foreground="{DynamicResource TextBrush}" FontSize="13" Padding="12,10" />
+                    <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" Padding="12,10">
+                        <ItemsControl ItemsSource="{Binding NoteLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,6"
+                                               Foreground="{DynamicResource TextBrush}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                        <Setter Property="FontSize" Value="14" />
+                                                        <Setter Property="Margin" Value="0,4,0,8" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </ScrollViewer>
                 </Border>
             </StackPanel>
@@ -12012,16 +12041,29 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="{Binding Updates.BadgeText}" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
                                     Visibility="{Binding Updates.ShowBadge, Converter={StaticResource BoolToVisible}}" />
+                            <Button Content="Updates" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
                             <Button Content="Check now" Command="{Binding Updates.Check}" />
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Updates.VersionText}" Style="{StaticResource RowTitle}" />
-                                <TextBlock Text="{Binding Updates.Channel, StringFormat=Stage: {0}}" Style="{StaticResource RowText}" Margin="10,2,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Updates.Stage, StringFormat=Stage: {0}}" Style="{StaticResource RowText}" Margin="10,2,0,0" VerticalAlignment="Center" />
                                 <ToggleButton Style="{StaticResource HelpButton}" Margin="8,0,0,0" Width="18" Height="18" ToolTip="What this does"
-                                              Tag="Cuetra looks for new versions on GitHub. Alpha copies can take alpha, beta and full releases. Beta copies can take beta and full releases. Full releases only take a full release. Update downloads and checks the new version, then Restart now installs it. Your show in UserData is backed up first and never replaced. If the new version does not start, Cuetra puts the old one back." />
+                                              Tag="File, Updates opens this window too. Cuetra looks for new versions on GitHub. Release shows only full releases. Beta also shows betas. Alpha shows alphas, betas and full releases. Update downloads and checks the new version, then Restart now installs it. Your show in UserData is backed up first and never replaced. If the new version does not start, Cuetra puts the old one back." />
                             </StackPanel>
                             <TextBlock Text="{Binding Updates.Message}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="140" Height="32" VerticalAlignment="Center"
+                                  ItemsSource="{Binding Updates.ChannelChoices}" DisplayMemberPath="Title" SelectedValuePath="Id"
+                                  SelectedValue="{Binding Updates.ChannelId}" IsEnabled="{Binding Updates.CanChangeChannel}"
+                                  AutomationProperties.Name="Update channel" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Update channel" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding Updates.ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

@@ -33,8 +33,9 @@ public sealed class UpdateException(string message, Exception? inner = null) : E
 /// <summary>
 /// Reads GitHub Releases and downloads an update file, checking its size and SHA-256 as it comes in.
 /// Drafts are ignored. Alpha and beta tags must be GitHub prereleases; a full release must not.
-/// A copy on alpha may take alpha, beta or release. A copy on beta may take beta or release.
-/// A copy on release takes only a full release. No sign-in: the releases must be public.
+/// The chosen channel decides what is offered: alpha sees alpha, beta and release; beta sees beta
+/// and release; release sees only a full release. When no channel is given, the stage of the
+/// installed version is used. No sign-in: the releases must be public.
 /// </summary>
 public sealed class UpdateClient(HttpClient http, UpdateSource source)
 {
@@ -43,10 +44,16 @@ public sealed class UpdateClient(HttpClient http, UpdateSource source)
 
     public UpdateSource Source => source;
 
-    public async Task<UpdateCheckResult> CheckAsync(string current, CancellationToken ct = default)
+    public Task<UpdateCheckResult> CheckAsync(string current, CancellationToken ct = default)
     {
         if (!ReleaseVersion.TryParse(current, out var installed)) installed = default;
-        var channel = AppVersion.NameOf(installed.Channel);
+        return CheckAsync(current, installed.Channel, ct);
+    }
+
+    public async Task<UpdateCheckResult> CheckAsync(string current, ReleaseChannel wanted, CancellationToken ct = default)
+    {
+        if (!ReleaseVersion.TryParse(current, out var installed)) installed = default;
+        var channel = AppVersion.NameOf(wanted);
         using var request = new HttpRequestMessage(HttpMethod.Get, source.ReleasesApi);
         request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
         request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
@@ -84,7 +91,7 @@ public sealed class UpdateClient(HttpClient http, UpdateSource source)
             if (!ReleaseVersion.TryParse(Str(release, "tag_name"), out var v)) continue;
             var markedPre = Bool(release, "prerelease");
             if (v.Channel == ReleaseChannel.Release ? markedPre : !markedPre) continue;
-            if (!v.VisibleTo(installed.Channel)) continue;
+            if (!v.VisibleTo(wanted)) continue;
             if (newest is null || v > newest.Value.Version) newest = (v, release);
         }
         if (newest is null)
@@ -92,6 +99,7 @@ public sealed class UpdateClient(HttpClient http, UpdateSource source)
 
         var (version, best) = newest.Value;
         var notes = Str(best, "body") is { Length: > 0 } b ? (b.Length > 100_000 ? b[..100_000] : b) : "No notes for this release.";
+        notes = ReleaseNotes.ForGitHub(notes);
         DateTimeOffset? published = DateTimeOffset.TryParse(Str(best, "published_at"), out var p) ? p : null;
         if (!(version > installed))
             return new UpdateCheckResult(current, version.ToString(), false, notes, published, null, $"Cuetra is up to date (v{current}, {channel}).");

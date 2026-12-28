@@ -341,7 +341,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Timers = new TimersViewModel(session, ui);
         UserData = new UserDataViewModel(session, ui);
         Variables = new VariablesViewModel(session, ui);
-        Updates = new UpdatesViewModel(session.Updates, ui, () => _prefs.CheckForUpdates, on => { _prefs.CheckForUpdates = on; _prefs.Save(PrefsPath); });
+        Updates = new UpdatesViewModel(session.Updates, ui, () => _prefs.CheckForUpdates, on => { _prefs.CheckForUpdates = on; _prefs.Save(PrefsPath); },
+            () => _prefs.UpdateChannel, on => { _prefs.UpdateChannel = on; _prefs.Save(PrefsPath); });
         Updates.RestartRequested += () => CloseRequested?.Invoke();
         Settings = new SettingsViewModel(this, session, ui);
         Import = new ImportViewModel(session, ui);
@@ -1025,6 +1026,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new MenuEntry("Export...", OpenExport, Glyphs.Export),
             MenuEntry.Separator,
             new MenuEntry("User Data", OpenUserData, Glyphs.Data),
+            MenuEntry.Separator,
+            MenuEntry.Do("Updates...", () => Updates.Open.Execute(null), Glyphs.Reload),
         },
         _ => null,
     };
@@ -1202,6 +1205,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 yield return new PaletteItem(n.Title, place.HasChildren && n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n));
             }
         yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));
+        yield return new PaletteItem("Updates", "Action", Glyphs.Reload, () => Updates.Open.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
         yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));
         yield return new PaletteItem("Import", "Action", Glyphs.Import, () => Show(Import));

@@ -1,6 +1,6 @@
 # Versions and in-app updates
 
-Cuetra follows the same idea as YapLoq: changes land on GitHub as a release, and the app checks that release from Settings > Updates. `Run Cuetra.cmd` still builds whatever is already on disk. It does not fetch GitHub and it does not git pull.
+Cuetra follows the same idea as YapLoq: changes land on GitHub as a release, and the app checks that release from File > Updates or Settings > Updates. `Run Cuetra.cmd` still builds whatever is already on disk. It does not fetch GitHub and it does not git pull.
 
 ## The version
 
@@ -14,14 +14,16 @@ A version is one of:
 
 A higher number is newer. For the same three numbers, alpha is older than beta, and beta is older than the full release: `0.1.0-alpha.2` is newer than `0.1.0-alpha.1`, `0.1.0-beta.1` is newer than any `0.1.0-alpha`, and `0.1.0` is newer than any `0.1.0-beta`. `0.2.0-alpha.1` is newer than `0.1.0`.
 
-The stage is part of the version. An alpha copy may take a newer alpha, a beta, or a full release. A beta copy may take a newer beta or a full release. A full release copy takes only a newer full release.
+The stage is part of the version and shows in the title bar. Which updates a copy looks for is the update channel, picked in File > Updates or Settings > Updates. Release shows only full releases, so alphas and betas stay hidden. Beta shows betas and full releases. Alpha shows alphas, betas and full releases. Until you pick one, the channel follows the stage of this copy. The choice is saved in UserData/preferences.json.
 
 ## What a streamer sees
 
-- When Cuetra starts it asks GitHub for the newest release this copy may take (Settings > Updates > Check when Cuetra starts turns this off). Nothing installs on its own.
+- When Cuetra starts it asks GitHub for the newest release on the chosen channel (Settings > Updates > Check when Cuetra starts turns this off). Nothing installs on its own.
+- File > Updates opens **Cuetra updates**: whether this copy is up to date, the installed version and channel, the channel dropdown, What's new, and Check for updates. Settings > Updates shows the same status. Ctrl+K can open Updates too.
 - Settings > Updates always says one of: Cuetra is up to date, a newer version is ready, or why the check failed.
-- When there is a newer version this copy can install, an **Update to v...** button shows in the top bar and in Settings > Updates. **Check now** in Settings, or Check for updates in the Settings page menu, asks again.
-- The button opens **Update Cuetra**: the two versions, What's new (the release notes) and one button.
+- When there is a newer version this copy can install, an **Update to v...** button shows in the top bar and in Settings > Updates. **Check now** in Settings asks again.
+- What's new shows the release notes as headings, bullets and sentences. Markdown marks such as `**`, `#` and backticks are not shown. GitHub still gets clean markdown, so the release page renders the same notes.
+- The button opens **Cuetra updates**: the versions, What's new and one button.
   1. **Update** downloads the new version while Cuetra keeps running, checks its size and SHA-256 against what GitHub lists, and checks every file name inside it.
   2. **Restart now** closes Cuetra the usual way (unsaved edits still ask first).
   3. As Cuetra closes it backs up the show to `UserData\Backups\Auto` and starts `ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
@@ -45,14 +47,14 @@ The first install is by hand: download the zip from the release, unzip it anywhe
 
 Needs: the .NET 8 SDK, a clean git tree, and for `-Publish` the GitHub CLI (`gh`, signed in with `gh auth login`). Only the owner publishes. This document does not publish anything.
 
-1. Write what changed in a short notes file, for streamers. It shows on GitHub and in Update Cuetra.
+1. Write what changed in a short notes file, for streamers. Use a heading and `-` bullets. `**bold**` is fine on GitHub. Cuetra's updates window shows the words without those marks. The notes show on GitHub and in Cuetra updates.
 2. Make the release on your PC:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 0.1.0-alpha.1 -Notes notes.md
    ```
 
-   This sets the version, runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\0.1.0-alpha.1\Cuetra-Windows-x64.zip`, prints its size and SHA-256, commits `Version 0.1.0-alpha.1` and tags `v0.1.0-alpha.1`. Nothing leaves your PC; it prints the three commands to publish.
+   This sets the version, runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\0.1.0-alpha.1\Cuetra-Windows-x64.zip`, writes cleaned `notes.md` beside it, prints the zip size and SHA-256, commits `Version 0.1.0-alpha.1` and tags `v0.1.0-alpha.1`. Nothing leaves your PC; it prints the three commands to publish.
 3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`.
 
 `-DryRun` only builds the zip (stamped with the version you give) and changes nothing in the repo.
@@ -66,7 +68,7 @@ The release contract Cuetra checks:
 
 ## Code
 
-- `src/Cuetra.Core/Updates`: `AppVersion` and `ReleaseVersion` (version, stage and window title), `UpdateClient` (GitHub Releases check and checked download), `UpdatePackage` (the zip checks), `UpdateInstaller` (plan for the helper, outcome), `UpdateService` (the flow, Activity entries).
+- `src/Cuetra.Core/Updates`: `AppVersion` and `ReleaseVersion` (version, stage, channel and window title), `ReleaseNotes` (GitHub markdown and the plain updates window), `UpdateClient` (GitHub Releases check and checked download), `UpdatePackage` (the zip checks), `UpdateInstaller` (plan for the helper, outcome), `UpdateService` (the flow, Activity entries).
 - `src/Cuetra.Desktop/ApplyUpdate.ps1`: the helper, Windows PowerShell 5.1.
-- `src/Cuetra.Presentation/Updates.cs`: Settings > Updates, the top bar button and Update Cuetra.
-- Tests: `UpdateTests` checks version order and GitHub list parsing against a local fake of the GitHub Releases API (with the storage redirect), and runs the real helper on throwaway folders, once where the new version starts and once where it does not and the old files come back.
+- `src/Cuetra.Presentation/Updates.cs`: File > Updates, Settings > Updates, the top bar button and Cuetra updates.
+- Tests: `UpdateTests` checks version order, channel choice, changelog formatting and GitHub list parsing against a local fake of the GitHub Releases API (with the storage redirect), and runs the real helper on throwaway folders, once where the new version starts and once where it does not and the old files come back.

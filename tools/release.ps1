@@ -56,6 +56,33 @@ if ($Publish -and $DryRun) { throw 'Use -Publish or -DryRun, not both.' }
 if ($Publish -and -not $Notes) { throw 'A published release needs -Notes with what changed, so streamers see it in Update Cuetra.' }
 if ($Notes -and -not [IO.File]::Exists($Notes)) { throw "The notes file was not found: $Notes" }
 
+# GitHub renders this markdown. Cuetra's updates window shows the same notes with the marks taken off.
+function Format-ReleaseNotes([string]$path) {
+    $text = [IO.File]::ReadAllText($path).Replace("`r`n", "`n").Replace("`r", "`n").Trim()
+    if ($text.Length -eq 0) { return "What changed in this version." }
+    $out = New-Object System.Collections.Generic.List[string]
+    $inFence = $false
+    foreach ($raw in $text.Split("`n")) {
+        $line = $raw.TrimEnd()
+        if ($line -match '^\s*```') { $inFence = -not $inFence; continue }
+        if ($inFence) { $out.Add($line); continue }
+        $line = [regex]::Replace($line, '<br\s*/?>', "`n", 'IgnoreCase')
+        $line = [regex]::Replace($line, '</?[a-zA-Z][^>]*>', '')
+        foreach ($part in $line.Split("`n")) {
+            $one = $part.TrimEnd()
+            if ($one.Trim().Length -eq 0) { $out.Add(''); continue }
+            if ($one -match '^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$') { continue }
+            if ($one -match '^\s*(?:[-*+•]|\d+[.)])\s+(.*)$') { $out.Add('- ' + $Matches[1].Trim()); continue }
+            if ($one -match '^\s{0,3}#{1,6}\s+(.*)$') { $out.Add('## ' + $Matches[1].Trim().TrimEnd('#').Trim()); continue }
+            $out.Add($one.Trim())
+        }
+    }
+    $joined = ([string]::Join("`n", $out)).Trim()
+    while ($joined.Contains("`n`n`n")) { $joined = $joined.Replace("`n`n`n", "`n`n") }
+    if ($joined.Length -eq 0) { return "What changed in this version." }
+    return $joined
+}
+
 function Invoke-Git { param([Parameter(ValueFromRemainingArguments = $true)]$GitArgs)
     & git -C $root @GitArgs
     if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') failed." }
@@ -138,7 +165,12 @@ Invoke-Git tag -a "v$Version" -m "Cuetra $Version"
 Write-Host "Committed Version $Version and tagged v$Version."
 
 $branch = (& git -C $root rev-parse --abbrev-ref HEAD).Trim()
-$notesArg = if ($Notes) { "--notes-file `"$Notes`"" } else { '--notes "What changed in this version."' }
+$notesFile = $null
+if ($Notes) {
+    $notesFile = [IO.Path]::Combine($out, 'notes.md')
+    [IO.File]::WriteAllText($notesFile, (Format-ReleaseNotes $Notes), (New-Object System.Text.UTF8Encoding($false)))
+}
+$notesArg = if ($notesFile) { "--notes-file `"$notesFile`"" } else { '--notes "What changed in this version."' }
 $preArg = if ($prerelease) { ' --prerelease' } else { '' }
 $commands = @(
     "git push origin $branch",
@@ -156,7 +188,7 @@ if (-not $Publish) {
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The gh command is not installed (https://cli.github.com). Run the commands above by hand, or upload the zip on the GitHub releases page.' }
 Invoke-Git push origin $branch
 Invoke-Git push origin "v$Version"
-$ghArgs = @('release', 'create', "v$Version", $zip, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $Notes)
+$ghArgs = @('release', 'create', "v$Version", $zip, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $notesFile)
 if ($prerelease) { $ghArgs += '--prerelease' }
 & gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw 'gh could not create the release. The tag is pushed; create the release on GitHub and attach the zip.' }
