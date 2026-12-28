@@ -110,7 +110,7 @@ static class OverlayThemePages
           const answers = {
             '/alert': () => { const at = (now() - opened) % 6000, n = Math.floor((now() - opened) / 6000); return at > 5200 ? null : { message: alerts[n % 3], until: now() + 700 }; },
             '/timers': () => [{ id: 'preview', mode: 'countdown', state: 'running', endsAt: ends, now: now(), display: '1:23:45' }],
-            '/goals': () => [{ id: 'preview', name: 'Sub goal', state: 'active', value: 34, target: 50, percent: 68, reached: false, display: '34 / 50', color: '#ff6b4a', colorPicked: false }],
+            '/goals': () => [{ id: 'preview', name: 'Sub goal', state: 'running', value: 34, target: 50, percent: 68, reached: false, display: '34 / 50 subs', color: '#ff6b4a', colorPicked: false }],
             '/voice.json': () => spoken,
             '/credits.json': () => ({ sections: [
               { title: 'New subscribers', entries: [{ name: 'NovaPlays' }, { name: 'quietstorm' }] },

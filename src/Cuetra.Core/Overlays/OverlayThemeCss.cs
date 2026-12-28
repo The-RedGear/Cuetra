@@ -106,6 +106,10 @@ public static class OverlayThemeCss
             li .v{opacity:1;padding-left:.8em;color:var(--cuetra-accent-text)}
 
             """,
+        "goal" => """
+            #g{padding:.5em .8em .65em;text-shadow:none}
+
+            """,
         "captions" => """
             #c{display:grid;justify-items:var(--align,center);font-family:var(--font,var(--cuetra-font));color:var(--color,var(--cuetra-text));text-shadow:var(--cuetra-outline)}
             #c.box{text-shadow:none}
