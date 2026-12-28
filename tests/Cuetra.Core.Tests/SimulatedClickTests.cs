@@ -414,4 +414,98 @@ public class SimulatedClickTests
         host.GroupRules.Check();
         Assert.Equal("id-mia", Assert.Single(host.Groups.MembersOf("Regulars")).UserId);
     }
+
+    // ---- Saved chat, and /clear
+
+    static string Saved(ShowHost host) => string.Concat(Directory.GetFiles(host.Paths.Chat, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Nothing_simulated_is_ever_written_to_saved_chat(bool statsLive)
+    {
+        await using var app = await App.Open(statsLive);
+        var host = app.Host;
+        app.Add(new Recipe
+        {
+            Id = "talk", Name = "talk", Steps = { Make.Step("chat.send", ("text", "SIMSENT")) },
+            Triggers =
+            {
+                new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Message, Name = "Talk on message" },
+                new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Viewer, Name = "Talk on viewer" },
+                new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Event, Name = "Talk on event" },
+            },
+        });
+        await app.Line(simulated: false);   // "hello for real"
+
+        host.FakeChat.Set(true);
+        var played = Enumerable.Range(0, 5).Select(_ => host.FakeChat.Play()!).ToList();
+        await host.SimulateChatAsync("zed", "SIMLINE");
+        var raid = await app.Raid(simulated: true);
+        QuickAction Talk(string where) => QuickActions.For(host.Runtime, where).Single(q => q.Label.StartsWith("Talk"));
+        await QuickActions.RunAsync(host.Runtime, Talk(QuickActions.Message), played[0]);
+        await QuickActions.RunAsync(host.Runtime, Talk(QuickActions.Viewer), viewer: played[0].Author);
+        await QuickActions.RunAsync(host.Runtime, Talk(QuickActions.Event), clicked: raid);
+        Assert.Equal(3, host.Chat.Lines.Count(l => l is { Simulated: true, Message.Text: "SIMSENT" }));   // they did show
+        await host.Slash.RunAsync("/timeout zed 60", new[] { "twitch" });
+        host.FakeChat.Set(false);
+
+        await host.ChatLogs.FlushAsync();
+        var entry = Assert.Single(host.ChatLogs.Days().SelectMany(host.ChatLogs.ReadDay));
+        Assert.Equal("hello for real", entry.Message!.Text);
+        Assert.False(entry.Deleted);
+        var saved = Saved(host);
+        Assert.Contains("hello for real", saved);
+        Assert.All(played.Select(m => m.Id).Concat(new[] { "SIMSENT", "SIMLINE", "sim-", "raided", "\"gone\"", raid.Id }), s => Assert.DoesNotContain(s, saved));
+        Assert.Empty(app.Calls);
+    }
+
+    [Theory]
+    [InlineData("moderation.chat-cleared"), InlineData("moderation.user-timed-out"), InlineData("moderation.user-banned"), InlineData("moderation.chat-message-deleted")]
+    public async Task A_simulated_moderation_event_does_not_mark_real_messages_as_removed_in_saved_chat(string type)
+    {
+        await using var app = await App.Open(statsLive: false);
+        var real = await app.Line(simulated: false);
+        var ev = new ShowEvent
+        {
+            Source = "twitch", Type = type, Simulated = true, Actor = ShowHost.SimulatedViewer("mia"),
+            Data = new Dictionary<string, object?> { ["targetMessageId"] = real.Message!.Id },
+        };
+        await app.Host.Bus.PublishAsync(ev);
+        await app.Host.ChatLogs.FlushAsync();
+        Assert.False(Assert.Single(app.Host.ChatLogs.Days().SelectMany(app.Host.ChatLogs.ReadDay)).Deleted);
+        Assert.DoesNotContain("emoved by a moderator", Saved(app.Host));
+
+        // The same event for real is still noted.
+        await app.Host.Bus.PublishAsync(ev with { Id = "real", Simulated = false, Actor = Make.Viewer("mia") });
+        await app.Host.ChatLogs.FlushAsync();
+        Assert.True(Assert.Single(app.Host.ChatLogs.Days().SelectMany(app.Host.ChatLogs.ReadDay)).Deleted);
+    }
+
+    [Theory, InlineData("window"), InlineData("dock")]
+    public async Task Clear_while_Simulate_chat_is_on_empties_chat_here_and_sends_nothing(string from)
+    {
+        await using var app = await App.Open(statsLive: false);
+        var host = app.Host;
+        await app.Line(simulated: false);
+        host.FakeChat.Set(true);
+        var fake = host.FakeChat.Play()!;
+        Assert.Contains(host.ChatOverlay.Lines, l => l.Id == fake.Id);
+
+        using var http = Dock(app);
+        async Task<string> Clear() => from == "dock"
+            ? (await Post(http, "send", new { text = "/clear", all = false, platforms = new[] { "twitch" } })).ToString()
+            : (await host.Slash.RunAsync("/clear", new[] { "twitch" })).Message;
+        Assert.Contains("Nothing was sent to Twitch, because Simulate chat is on", await Clear());
+        Assert.Empty(app.Calls);
+        Assert.DoesNotContain(host.Chat.Lines, l => l.Id == fake.Id || l.Message?.Text == "hello for real");
+        Assert.DoesNotContain(host.ChatOverlay.Lines, l => l.Id == fake.Id);   // it would have stayed there after turning it off
+        host.FakeChat.Set(false);
+
+        // Your saved chat is as it was, and /clear works on Twitch again.
+        await host.ChatLogs.FlushAsync();
+        Assert.Equal("hello for real", Assert.Single(host.ChatLogs.Days().SelectMany(host.ChatLogs.ReadDay)).Message!.Text);
+        Assert.DoesNotContain(fake.Id, Saved(host));
+        if (from == "dock") return;   // the dock sends to chats that are connected, and none is here
+        await Clear();
+        Assert.Contains("twitch.clear-chat", Assert.Single(app.Calls));
+    }
 }

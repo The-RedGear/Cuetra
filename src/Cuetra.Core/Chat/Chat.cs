@@ -73,8 +73,9 @@ public interface IChatConnection
 /// recipe cannot trigger itself in a loop.
 ///
 /// With a history store, the history (messages, events that show in chat, and what moderators
-/// removed) is saved as it comes in and is back after a restart. Only ClearHistory (the Chat
-/// window's /clear) wipes it. Simulated lines are shown but never saved.
+/// removed) is saved as it comes in and is back after a restart. ClearHistory (the Chat window's
+/// /clear) empties what shows and keeps the saved logs; DeleteSavedAsync deletes those too.
+/// Simulated lines are shown but never saved.
 /// </summary>
 public sealed class ChatHub
 {
@@ -85,9 +86,8 @@ public sealed class ChatHub
     readonly Dictionary<string, IChatConnection> _connections = new(StringComparer.OrdinalIgnoreCase);
     readonly int _capacity;
     readonly ChatHistoryStore? _store;
-    int _appended;
 
-    /// <summary>How many lines of history are kept, in memory and in UserData/Chat/history.jsonl.</summary>
+    /// <summary>How many lines are kept in memory, for the Chat window and the dock. The logs in UserData/Chat go back further.</summary>
     public const int KeptLines = 2000;
 
     public ChatHub(EventBus bus, ActivityLog activity, int capacity = KeptLines, ChatHistoryStore? store = null)
@@ -101,7 +101,7 @@ public sealed class ChatHub
     }
 
     public event Action<ChatMessage>? MessageReceived;
-    /// <summary>The history was wiped with /clear: the Chat window and the dock empty too.</summary>
+    /// <summary>Chat was emptied (/clear, or all saved chat was deleted): the Chat window and the dock empty too.</summary>
     public event Action? HistoryCleared;
 
     /// <summary>Decides which events are history lines (the ones Chat settings show in chat or on the Events tab).</summary>
@@ -215,17 +215,30 @@ public sealed class ChatHub
         return ids.Count;
     }
 
-    /// <summary>Wipes the history, on screen and on disk. Nothing is sent to any chat.</summary>
+    /// <summary>Empties the Chat window and the dock, also after a restart. Saved chat logs stay. Nothing is sent to any chat.</summary>
     public void ClearHistory()
     {
         lock (_gate)
         {
             _history.Clear();
-            _appended = 0;
-            _store?.Rewrite(Array.Empty<ChatHistoryEntry>());
+            _store?.MarkCleared();
         }
-        _activity.Info("chat", "Cleared the chat history in the Chat window and the OBS dock.");
+        _activity.Info("chat", "Cleared the Chat window and the OBS dock. Saved chat logs are kept: delete them in Chat settings, Chat history.");
         try { HistoryCleared?.Invoke(); } catch { }
+    }
+
+    /// <summary>Deletes all saved chat and empties the Chat window and the dock.</summary>
+    public async Task<ChatLogDeletion> DeleteSavedAsync()
+    {
+        if (_store is null) return new(0, 0, []);
+        Task<ChatLogDeletion> deleting;
+        lock (_gate)
+        {
+            _history.Clear();
+            deleting = _store.DeleteAllAsync();
+        }
+        try { HistoryCleared?.Invoke(); } catch { }
+        return await deleting.ConfigureAwait(false);
     }
 
     const string Deleted = "moderation.chat-message-deleted", TimedOut = "moderation.user-timed-out", Banned = "moderation.user-banned", Cleared = "moderation.chat-cleared";
@@ -245,11 +258,12 @@ public sealed class ChatHub
     {
         var target = ev.Data.TryGetValue("targetMessageId", out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
         var user = ev.Actor;
-        var ids = new List<string>();
+        var gone = new List<ChatHistoryEntry>();
         lock (_gate)
         {
             foreach (var e in _history)
             {
+                if (ev.Simulated && !e.Simulated) continue;   // a try-out never marks real messages, here or in the log
                 if (e.Message is not { } m || e.Deleted || !string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase)) continue;
                 var match = ev.Type switch
                 {
@@ -259,9 +273,9 @@ public sealed class ChatHub
                 };
                 if (!match) continue;
                 e.Deleted = true;
-                if (!e.Simulated) ids.Add(e.Id);
+                gone.Add(e);
             }
-            _store?.AppendGone(ids);
+            _store?.AppendGone(gone);
         }
     }
 
@@ -334,10 +348,7 @@ public sealed class ChatHub
         {
             _history.AddLast(entry);
             while (_history.Count > _capacity) _history.RemoveFirst();
-            if (_store is null || entry.Simulated) return;
-            _store.Append(entry);
-            // The file only grows; past twice the cap it is written again with just the kept lines.
-            if (++_appended > _capacity) { _store.Rewrite(_history); _appended = 0; }
+            _store?.Append(entry);
         }
     }
 }
