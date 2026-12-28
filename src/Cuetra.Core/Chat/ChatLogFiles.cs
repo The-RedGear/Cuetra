@@ -68,17 +68,33 @@ public static class ChatLogFiles
         name.Length > 10 && name[10..] is Data or Text or Unreadable
         && DateOnly.TryParseExact(name[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
-    /// <summary>The day's files that Cuetra wrote. A file of yours with the same name is not one of them.</summary>
-    public static IReadOnlyList<FileInfo> OwnFiles(ChatLogDay day)
+    /// <summary>
+    /// The day's files that Cuetra wrote. A file of yours with the same name is not one of them. A file that
+    /// cannot be opened to check, because another program holds it, goes in <paramref name="unknown"/>.
+    /// </summary>
+    public static IReadOnlyList<FileInfo> OwnFiles(ChatLogDay day, ICollection<FileInfo>? unknown = null)
     {
         var own = new List<FileInfo>();
-        if (File.Exists(day.DataPath) && IsOwnData(day.DataPath)) own.Add(new FileInfo(day.DataPath));
-        if (File.Exists(day.TextPath) && IsOwnText(day.TextPath)) own.Add(new FileInfo(day.TextPath));
+        Sort(day.DataPath, OwnData);
+        Sort(day.TextPath, OwnText);
         if (File.Exists(day.UnreadablePath)) own.Add(new FileInfo(day.UnreadablePath));
         return own;
+
+        void Sort(string path, Func<string, bool?> isOwn)
+        {
+            if (!File.Exists(path)) return;
+            var mine = isOwn(path);
+            if (mine == true) own.Add(new FileInfo(path));
+            else if (mine is null) unknown?.Add(new FileInfo(path));
+        }
     }
 
-    internal static bool IsOwnText(string path)
+    internal static bool IsOwnText(string path) => OwnText(path) == true;
+    /// <summary>False only when it is certainly a file of yours: one that is open in another program may be a log.</summary>
+    internal static bool MayBeOwnText(string path) => OwnText(path) != false;
+
+    /// <summary>Null when the file cannot be opened.</summary>
+    static bool? OwnText(string path)
     {
         try
         {
@@ -86,10 +102,12 @@ public static class ChatLogFiles
             var start = new char[TextHeader.Length];
             return reader.ReadBlock(start, 0, start.Length) == start.Length && new string(start) == TextHeader;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    static bool IsOwnData(string path)
+    /// <summary>Null when the file cannot be opened.</summary>
+    static bool? OwnData(string path)
     {
         try
         {
@@ -99,7 +117,8 @@ public static class ChatLogFiles
                 if (ChatLogRecord.Read(Utf8.GetBytes(line)) is { Kind: not ChatLogKind.Damaged }) return true;
             return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     internal static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -220,7 +239,10 @@ public static class ChatLogFiles
         foreach (var day in Days(root).Reverse())
         {
             var file = new FileInfo(day.DataPath);
-            if (!file.Exists || !IsOwnData(file.FullName)) continue;
+            if (!file.Exists) continue;
+            // An empty log must stay out: restored with Replace it would empty a day that has chat by then.
+            if (file.Length == 0) { skip[file.FullName] = long.MaxValue; continue; }
+            if (OwnData(file.FullName) == false) continue;
             skip[file.FullName] = limit <= 0 ? long.MaxValue : Math.Max(0, file.Length - limit);
             limit -= file.Length;
         }

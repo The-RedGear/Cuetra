@@ -108,7 +108,7 @@ public static class Backups
     static IEnumerable<(string Path, string Name)> FilesOf(UserDataPaths paths, IReadOnlyDictionary<string, long> chat)
     {
         if (!Directory.Exists(paths.Root)) yield break;
-        var chatText = ChatLogFiles.Days(paths.Chat).Select(d => d.TextPath).Where(ChatLogFiles.IsOwnText).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var chatText = ChatLogFiles.Days(paths.Chat).Select(d => d.TextPath).Where(ChatLogFiles.MayBeOwnText).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var waiting = Path.Combine(paths.Chat, ChatLogFiles.RestoredFolder) + Path.DirectorySeparatorChar;
         foreach (var path in Directory.EnumerateFiles(paths.Root, "*", SearchOption.AllDirectories))
         {

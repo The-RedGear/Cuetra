@@ -3337,7 +3337,7 @@
                 <Border Style="{StaticResource CsRow}">
                     <StackPanel>
                         <DockPanel>
-                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="150" MinHeight="34" VerticalAlignment="Center" AutomationProperties.Name="Keep chat for" />
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="150" MinHeight="34" VerticalAlignment="Center" views:WheelToPage.Enabled="True" AutomationProperties.Name="Keep chat for" />
                             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                 <TextBlock Text="Keep chat for" Style="{StaticResource CsName}" />
                                 <TextBlock Text="Older days are deleted. Cuetra asks before a shorter time deletes anything." Style="{StaticResource CsNote}" />

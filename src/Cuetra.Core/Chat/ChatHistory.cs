@@ -487,7 +487,8 @@ public sealed class ChatHistoryStore : IAsyncDisposable
 
     static ChatLogUsage Measure(IEnumerable<ChatLogDay> days, IEnumerable<string> loose)
     {
-        var own = days.Select(d => (d.Date, Files: ChatLogFiles.OwnFiles(d))).Where(d => d.Files.Count > 0).ToList();
+        // A file that is open in another program counts too: most likely it is a log, and it still takes space.
+        var own = days.Select(d => { var held = new List<FileInfo>(); return (d.Date, Files: ChatLogFiles.OwnFiles(d, held).Concat(held).ToList()); }).Where(d => d.Files.Count > 0).ToList();
         var bytes = own.Sum(d => d.Files.Sum(f => f.Length)) + loose.Where(File.Exists).Sum(f => new FileInfo(f).Length);
         return new(own.Select(d => d.Date).Distinct().Count(), bytes, own.Count == 0 ? null : own.Min(d => d.Date), own.Count == 0 ? null : own.Max(d => d.Date));
     }
@@ -511,7 +512,7 @@ public sealed class ChatHistoryStore : IAsyncDisposable
     {
         _waiting.Clear();
         var done = Delete(ChatLogFiles.Days(Folder).Concat(ChatLogFiles.Days(Restored)).ToList(), new[] { OldFile, OldUnreadable });
-        _activity.Info("chat", $"Deleted all saved chat: {done.Days} day(s), {ChatLogFiles.Size(done.Bytes)}. Viewer profiles and older backups keep their own copies.");
+        if (done.Failed.Count == 0) _activity.Info("chat", $"Deleted all saved chat: {done.Days} day(s), {ChatLogFiles.Size(done.Bytes)}. Viewer profiles and older backups keep their own copies.");
         return done;
     });
 
@@ -525,7 +526,9 @@ public sealed class ChatHistoryStore : IAsyncDisposable
         var bytes = 0L;
         foreach (var day in days)
         {
-            foreach (var file in ChatLogFiles.OwnFiles(day)) if (Remove(file)) deleted.Add(day.Date);
+            var held = new List<FileInfo>();
+            foreach (var file in ChatLogFiles.OwnFiles(day, held)) if (Remove(file)) deleted.Add(day.Date);
+            failed.AddRange(held.Select(f => Label(f.FullName)));
             RemoveIfEmpty(Path.GetDirectoryName(day.DataPath)!);
             RemoveIfEmpty(Path.Combine(day.Root, day.Folder));
         }

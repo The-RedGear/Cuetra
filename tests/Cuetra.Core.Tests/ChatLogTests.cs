@@ -182,6 +182,31 @@ public sealed class ChatLogTests : IDisposable
         Assert.True(File.Exists(PathOf("_README.txt")));
     }
 
+    [Theory]
+    [InlineData("2020-01-05.txt", FileShare.None)]
+    [InlineData("2020-01-05.jsonl", FileShare.None)]
+    [InlineData("2020-01-05.txt", FileShare.Read)]
+    public async Task A_log_another_program_holds_open_is_reported_and_never_called_deleted(string name, FileShare share)
+    {
+        if (!OperatingSystem.IsWindows()) return;   // elsewhere an open file can be deleted
+        await using var s = Store();
+        s.Append(Line("a", "2020-01-05T10:00:00"));
+        await s.FlushAsync();
+        var held = PathOf("Twitch/2020-01/" + name);
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.Equal(1, s.OlderThan(7).Days);
+            var done = await s.DeleteAllAsync();
+            Assert.Contains(name, Assert.Single(done.Failed));
+            Assert.True(File.Exists(held));
+            Assert.Equal(1, s.Usage().Days);
+            Assert.Contains(_log.Snapshot(), e => e.Level == ActivityLevel.Warning && e.Message.Contains(name));
+            Assert.DoesNotContain(_log.Snapshot(), e => e.Message.StartsWith("Deleted all saved chat"));
+        }
+        Assert.Empty((await s.DeleteAllAsync()).Failed);
+        Assert.Empty(AllFiles());
+    }
+
     [Fact]
     public async Task A_folder_that_links_elsewhere_is_left_alone()
     {
@@ -316,6 +341,28 @@ public sealed class ChatLogTests : IDisposable
         Assert.Equal(new FileInfo(middle).Length - 10, skip[middle]);
         Assert.Equal(long.MaxValue, skip[oldest]);
         Assert.All(ChatLogFiles.ForBackup(Chat).Values, v => Assert.Equal(0, v));
+    }
+
+    [Fact]
+    public void A_backup_never_holds_a_log_that_could_replace_a_newer_one()
+    {
+        var empty = Put("Twitch/2026-12/2026-12-03.jsonl", "");
+        var mine = Put("Twitch/2026-12/2026-12-04.jsonl", "{\"my\":\"data\"}\n");
+        var skip = ChatLogFiles.ForBackup(Chat);
+        Assert.Equal(long.MaxValue, skip[empty]);
+        Assert.False(skip.ContainsKey(mine));   // goes in as any file of yours
+
+        if (!OperatingSystem.IsWindows()) return;   // elsewhere an open file can still be read
+        var held = Put("Twitch/2026-12/2026-12-05.jsonl", Old(Line("a", "2026-12-05T10:00:00")));
+        var text = Put("Twitch/2026-12/2026-12-05.txt", "Cuetra chat log: Twitch");
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(0, ChatLogFiles.ForBackup(Chat)[held]);
+        using (new FileStream(text, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (var zip = ZipFile.OpenRead(Backups.Create(_d.Paths, "manual-save", automatic: false)))
+        {
+            Assert.DoesNotContain(zip.Entries, e => e.Name == "2026-12-05.txt");
+            Assert.Contains(zip.Entries, e => e.FullName == "UserData/Chat/From backup/Twitch/2026-12/2026-12-05.jsonl");
+        }
     }
 
     [Fact]
