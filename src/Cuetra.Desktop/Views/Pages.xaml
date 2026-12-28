@@ -6439,7 +6439,7 @@
                                       ToolTip="On: the page also gets real events and real Send to overlay steps. Off: only tests." />
                             <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Content="Copy address" Padding="10,2" MinHeight="30" Margin="8,0,0,0"
                                     IsEnabled="{Binding HasPage}" ToolTip="Copy the address to paste into an OBS Browser Source" />
-                            <TextBox Text="{Binding AddressText}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
+                            <TextBox Text="{Binding AddressText, Mode=OneWay}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
                                      ToolTip="{Binding AddressHint}" AutomationProperties.Name="OBS address" />
                         </DockPanel>
                         <TextBlock Text="{Binding AddressHint}" Style="{StaticResource Muted}" Margin="2,4,0,0" TextWrapping="Wrap" />
@@ -8414,7 +8414,7 @@
                         IsEnabled="{Binding HasPage}" ToolTip="Copy the address to paste into an OBS Browser Source" />
             </DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                <TextBox Text="{Binding AddressText}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
+                <TextBox Text="{Binding AddressText, Mode=OneWay}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
                          ToolTip="{Binding AddressHint}" AutomationProperties.Name="OBS address" />
             </DockPanel>
             <views:OverlayPreview DataContext="{Binding Workspace}" IsPopout="True" CornerRadius="6" Background="{DynamicResource ChromeBrush}" />

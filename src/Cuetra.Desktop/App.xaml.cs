@@ -17,6 +17,7 @@ public partial class App : Application
     AppSession? _session;
     WpfShellServices? _services;
     string[] _args = [];
+    bool _handling;
 
     public static bool IsDark { get; private set; } = true;
 
@@ -192,9 +193,17 @@ public partial class App : Application
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        _session?.Host.Activity.Error("app", $"Unexpected error: {e.Exception.Message}");
-        MessageBox.Show($"Something went wrong, but Cuetra is still running.\n\n{e.Exception.Message}\n\nDetails are in Activity.", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Warning);
-        e.Handled = true;
+        // A layout or binding error can fire again while the message box is open. Nesting those
+        // dialogs fills the stack and closes Cuetra, so only the first one is shown.
+        if (_handling) { e.Handled = true; return; }
+        _handling = true;
+        try
+        {
+            _session?.Host.Activity.Error("app", $"Unexpected error: {e.Exception.Message}");
+            MessageBox.Show($"Something went wrong, but Cuetra is still running.\n\n{e.Exception.Message}\n\nDetails are in Activity.", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Handled = true;
+        }
+        finally { _handling = false; }
     }
 
     static string? ArgValue(string[] args, string name)

@@ -509,4 +509,22 @@ public class OverlayWorkspaceTests
         // A page outside UserData/Overlays that loads /cuetra.js gets a warning: OBS would not find it.
         Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("/cuetra.js"));
     }
+
+    /// <summary>
+    /// A TextBox binds Text as TwoWay unless told otherwise. AddressText is read only, so a TwoWay
+    /// binding throws when Overlays opens and Cuetra used to crash.
+    /// </summary>
+    [Fact]
+    public void The_obs_address_boxes_read_the_address_without_writing_it_back()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var xaml = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"));
+        var boxes = System.Text.RegularExpressions.Regex.Matches(xaml, @"Text=""\{Binding AddressText[^}]*\}""");
+        Assert.Equal(2, boxes.Count);
+        Assert.All(boxes, m => Assert.Contains("Mode=OneWay", m.Value));
+        Assert.Null(typeof(OverlaysWorkspace).GetProperty(nameof(OverlaysWorkspace.AddressText))!.SetMethod);
+        Assert.Null(typeof(OverlayPreviewWindow).GetProperty(nameof(OverlayPreviewWindow.AddressText))!.SetMethod);
+    }
 }
