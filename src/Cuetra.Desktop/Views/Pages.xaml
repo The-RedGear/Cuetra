@@ -8687,7 +8687,7 @@
                             <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedItem="{Binding Back}" FontSize="12.5" ToolTip="The video behind the overlays, in the preview only" AutomationProperties.Name="Video behind the preview" />
                         </WrapPanel>
                     </DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom">
+                    <StackPanel DockPanel.Dock="Bottom" MinHeight="48">
                         <TextBlock Text="{Binding NowText}" Style="{StaticResource Muted}" Margin="2,8,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextBrush}" FontSize="13" Margin="2,4,0,0" TextWrapping="Wrap"
                                    Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />

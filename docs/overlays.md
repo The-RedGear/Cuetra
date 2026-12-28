@@ -132,6 +132,29 @@ Weights change the odds, not the slice sizes: every entry gets the same slice, a
 </script>
 ```
 
+## Themes
+
+Overlays > Themes changes how chat, alerts, timers, the leaderboard, captions and credits look. Pick a theme to see it in the preview, then press Use on all overlays. Overlays already open in OBS change by themselves, and their addresses stay the same. Under One overlay at a time you can give an overlay a theme of its own, or its original look.
+
+Change the colors, font, corners or how solid the box is, then press Save as my theme. If a color would be hard to read, Cuetra adjusts the text or the box and says so. A size, color, font or alignment in an overlay's address still counts. Your themes and choices are in `UserData/Overlays/_themes.json`, so they are in every backup.
+
+Your own pages are not changed. To let one follow the theme, add the script and use its values, with your own look after the comma for when no theme is on:
+
+```html
+<script src="/theme.js"></script>
+<style>
+  .card {
+    color: var(--cuetra-text, white);
+    background: var(--cuetra-box, #000c);
+    border: 2px solid var(--cuetra-accent, orange);
+    border-radius: var(--cuetra-corners, 8px);
+    font-family: var(--cuetra-font, sans-serif);
+  }
+</style>
+```
+
+There is also `--cuetra-accent2`.
+
 ## How it works
 
 The page asks Cuetra for new events a few times a second (`/events?after=N`). Cuetra keeps the last 200, so a page that falls behind for a moment does not miss any. It is plain HTTP on this PC only, with no WebSocket and nothing to sign in to.
