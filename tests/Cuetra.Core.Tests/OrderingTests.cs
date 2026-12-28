@@ -275,6 +275,52 @@ public class OrderingTests
             Assert.Equal(900, page.ListWidthShown);
         }
     }
+
+    [Fact]
+    public async Task Problem_panel_gives_way_so_the_list_stays_usable_in_a_short_window()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            Make.WriteRecipe(d.Paths, "solo.json", """{ "id": "solo", "steps": [ { "kind": "nope" } ] }""");
+            session.Host.ReloadRecipes();
+            Assert.True(page.HasProblems);
+
+            page.AvailableHeight = 800;   // room for everything: nothing folds and the page does not scroll
+            Assert.True(page.ShowsHeader && page.ShowsProblemDetails && !page.ProblemsFold);
+            Assert.Equal(800 - 36, page.PageHeight);
+
+            page.AvailableHeight = 196;   // the smallest window with Activity open
+            Assert.True(page.ProblemsFold);
+            Assert.False(page.ShowsProblemDetails);
+            Assert.False(page.ShowsHeader);
+            Assert.True(page.PageHeight - 48 >= 240);   // 48: the folded panel. The page scrolls to the rest of the list.
+
+            var folded = page.PageHeight;
+            page.ToggleProblems.Execute(null);   // reading the problems takes no room from the list either
+            Assert.Equal("Hide", page.ProblemsToggleText);
+            Assert.True(page.ShowsProblemDetails);
+            Assert.True(page.PageHeight >= folded + 96);
+
+            page.AvailableHeight = 800;
+            Assert.Equal(800 - 36, page.PageHeight);
+        }
+    }
+
+    [Fact]
+    public void Recipes_page_uses_the_heights_the_view_model_works_out()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"))) dir = dir.Parent;
+        var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"));
+        var page = xaml.Descendants().Single(e => e.Name.LocalName == "DataTemplate" && (string?)e.Attribute("DataType") == "{x:Type vm:RecipesViewModel}");
+        var scroll = page.Elements().Single(e => e.Name.LocalName == "ScrollViewer");
+        Assert.Contains(scroll.Attributes(), a => a.Name.LocalName == "SizeReport.Height" && a.Value == "{Binding AvailableHeight}");
+        Assert.Equal("{Binding PageHeight}", (string?)scroll.Elements().Single(e => e.Name.LocalName == "Grid").Attribute("Height"));
+        var details = page.Descendants().Single(e => e.Name.LocalName == "ItemsControl" && (string?)e.Attribute("ItemsSource") == "{Binding Problems}").Parent!;
+        Assert.Contains("ShowsProblemDetails", (string?)details.Attribute("Visibility"));
+    }
 }
 
 public class LookTests

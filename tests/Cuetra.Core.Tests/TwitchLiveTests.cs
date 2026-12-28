@@ -133,7 +133,7 @@ public class EventSubTests
         Assert.Contains("stream.online", es.Subscribed);           // needs no permission
         Assert.False(es.Subscribed.Contains("channel.ad_break.begin"));
         Assert.Contains("channel:read:ads", es.MissingScopes);
-        Assert.True(log.Snapshot().Any(e => e.Message.Contains("Sign out and sign in again")));
+        Assert.True(log.Snapshot().Any(e => e.Message.Contains("Sign in again on Connections > Twitch")));
         var follow = helix.Posts.Single(p => p.Contains("\"channel.follow\""));
         Assert.Contains("\"session_id\":\"sess-1\"", follow);
         Assert.Contains("\"moderator_user_id\":\"1\"", follow);
@@ -243,9 +243,82 @@ public class EventSubTests
         Assert.All(list.Where(e => e.Type != "channel.viewer-count-update"), e => Assert.True(Catalog.TriggerFor(new Trigger { Kind = TriggerKind.Event, Type = e.Type, Source = "twitch" })?.Via == "twitch-eventsub", e.Type));
     }
 
+    /// <summary>
+    /// What Twitch's docs list for channel.moderate version 2 with a user token (read 28 December 2026):
+    /// https://dev.twitch.tv/docs/eventsub/reference/channel-moderation#channel-moderate-v2
+    /// Each line is one permission, or the manage one that also covers it.
+    /// </summary>
+    static readonly string[][] ModerateV2Needs =
+    {
+        new[] { "moderator:read:blocked_terms", "moderator:manage:blocked_terms" },
+        new[] { "moderator:read:chat_settings", "moderator:manage:chat_settings" },
+        new[] { "moderator:read:unban_requests", "moderator:manage:unban_requests" },
+        new[] { "moderator:read:banned_users", "moderator:manage:banned_users" },
+        new[] { "moderator:read:chat_messages", "moderator:manage:chat_messages" },
+        new[] { "moderator:read:warnings", "moderator:manage:warnings" },
+        new[] { "moderator:read:moderators" },
+        new[] { "moderator:read:vips" },
+    };
+
+    static Func<string, HttpStatusCode> RefuseModerateWithout(IReadOnlyCollection<string> scopes) => body =>
+        body.Contains("\"channel.moderate\"") && !ModerateV2Needs.All(any => any.Any(scopes.Contains)) ? HttpStatusCode.Forbidden : HttpStatusCode.Accepted;
+
+    [Fact]
+    public async Task A_new_sign_in_has_every_permission_channel_moderate_needs()
+    {
+        var scopes = TwitchIntegration.ScopesFor(TwitchRole.Streamer);
+        Assert.All(ModerateV2Needs, any => Assert.True(any.Any(scopes.Contains), $"the sign-in never asks for {any[0]}"));
+        // The VIP triggers and the Goals page use these: one sign-in covers everything.
+        foreach (var kept in new[] { "channel:read:vips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:charity" }) Assert.Contains(kept, scopes);
+
+        await using var server = await EventSubServer.StartAsync();
+        var helix = new FakeHelix { Answer = RefuseModerateWithout(scopes) };
+        var log = new ActivityLog();
+        await using var es = new TwitchEventSub(log, new HttpClient(helix), server.Uri, "https://helix.test");
+        await es.StartAsync("client-1", new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok", Scopes = scopes.ToList() });
+        await server.SendAsync("""{ "metadata": { "message_type": "session_welcome" }, "payload": { "session": { "id": "s" } } }""");
+        await WaitUntil(() => log.Snapshot().Any(e => e.Message.StartsWith("Twitch EventSub is listening")));
+
+        Assert.Contains("\"version\":\"2\"", helix.Posts.Single(p => p.Contains("\"channel.moderate\"")));
+        Assert.Contains("channel.moderate", es.Subscribed);
+        Assert.Empty(es.MissingScopes);
+        Assert.Empty(TwitchEventSub.EventsOff(scopes));
+        Assert.DoesNotContain(log.Snapshot(), e => e.Level is ActivityLevel.Warning or ActivityLevel.Error);
+    }
+
+    [Fact]
+    public async Task A_sign_in_from_before_moderator_read_vips_keeps_everything_else_and_says_to_sign_in_again()
+    {
+        await using var server = await EventSubServer.StartAsync();
+        var scopes = TwitchIntegration.ScopesFor(TwitchRole.Streamer).Where(s => s != "moderator:read:vips").ToList();
+        var helix = new FakeHelix { Answer = RefuseModerateWithout(scopes) };
+        var log = new ActivityLog();
+        await using var es = new TwitchEventSub(log, new HttpClient(helix), server.Uri, "https://helix.test");
+        var events = new ConcurrentQueue<ShowEvent>();
+        es.EventReceived += e => { events.Enqueue(e); return Task.CompletedTask; };
+        await es.StartAsync("client-1", new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok", Scopes = scopes });
+        await server.SendAsync("""{ "metadata": { "message_type": "session_welcome" }, "payload": { "session": { "id": "s" } } }""");
+        await WaitUntil(() => log.Snapshot().Any(e => e.Message.StartsWith("Twitch EventSub is listening")));
+        await WaitUntil(() => log.Snapshot().Any(e => e.Level == ActivityLevel.Warning));
+
+        // Twitch is not asked for what it would refuse, and every other subscription is there.
+        Assert.DoesNotContain(helix.Posts, p => p.Contains("\"channel.moderate\""));
+        Assert.Equal(TwitchEventSub.SubscriptionTypes.Except(new[] { "channel.moderate" }).Order(), es.Subscribed.Order());
+        Assert.Equal(new[] { "moderator:read:vips" }, es.MissingScopes);
+        var warning = Assert.Single(log.Snapshot(), e => e.Level == ActivityLevel.Warning).Message;
+        Assert.Contains("Sign in again", warning);
+        Assert.Contains("untimeouts (yours and shared chat) and blocked terms added or deleted", warning);
+        Assert.Contains("Everything else keeps working", warning);
+
+        await server.SendAsync(Follow);
+        await WaitUntil(() => events.Any(e => e.Type == "channel.follow"));
+    }
+
     /// <summary>Helix stand-in: accepts subscriptions, says the stream has 42 viewers.</summary>
     sealed class FakeHelix : HttpMessageHandler
     {
+        /// <summary>What a subscription request gets back, from its body. Accepted unless a test says otherwise.</summary>
+        public Func<string, HttpStatusCode> Answer { get; init; } = _ => HttpStatusCode.Accepted;
         public ConcurrentQueue<string> PostsQueue { get; } = new();
         public List<string> Posts => PostsQueue.ToList();
         public ConcurrentQueue<(string, string)> HeadersQueue { get; } = new();
@@ -257,8 +330,9 @@ public class EventSubTests
             HeadersQueue.Enqueue((request.Headers.GetValues("Client-Id").Single(), request.Headers.Authorization!.ToString()));
             if (request.Method == HttpMethod.Post)
             {
-                PostsQueue.Enqueue(await request.Content!.ReadAsStringAsync(ct));
-                return new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StringContent("{}") };
+                var body = await request.Content!.ReadAsStringAsync(ct);
+                PostsQueue.Enqueue(body);
+                return new HttpResponseMessage(Answer(body)) { Content = new StringContent("{}") };
             }
             if (request.RequestUri!.AbsolutePath.EndsWith("/channels/ads"))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(

@@ -14,7 +14,7 @@ A Twitch sign-in lasts about four hours. Cuetra checks it with Twitch when it co
 
 ## Signed in before EventSub was added?
 
-Twitch only sends follows, rewards, polls and the like to apps you gave permission to. A sign-in from before Cuetra asked for those permissions still chats, but those events stay off, and Activity lists what is missing. Press **Log out** on the Broadcaster card and sign in again; Twitch shows the new list of permissions once. The Twitch page says how many kinds of event EventSub is listening for.
+Twitch only sends follows, rewards, polls and the like to apps you gave permission to. A sign-in from before Cuetra asked for those permissions still chats and keeps every event it already had, but the new ones stay off. Activity, the top bar and a banner on Connections > Twitch say which. Press **Sign in again** on the banner, then **Authorize**; there is no need to log out first, and Twitch shows the new list of permissions once. The Twitch page says how many kinds of event EventSub is listening for.
 
 EventSub only runs for your own channel. If you set a different channel under Advanced to just read it, chat events still work, EventSub does not.
 

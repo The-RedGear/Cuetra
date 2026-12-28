@@ -155,6 +155,43 @@ public class TwitchSignInTests
     }
 
     [Fact]
+    public async Task An_older_sign_in_asks_for_a_new_one_on_the_page_and_in_the_top_bar_until_you_sign_in_again()
+    {
+        var rig = await Open(signedIn: true);
+        // The session below closes the show and Twitch, so only the rest is closed here.
+        using var data = rig.Data;
+        await using var irc = rig.Irc;
+        await using var eventSub = rig.EventSub;
+        var twitch = rig.Integration;
+        var old = twitch.Auth.LoadAccount(TwitchRole.Streamer)!;
+        old.Scopes.Remove("moderator:read:vips");
+        twitch.Auth.SaveAccount(old, TwitchRole.Streamer);
+        await using var session = new AppSession(rig.Host, twitch);
+        var ui = new FakeShell();
+        var shell = new ShellViewModel(session, ui);
+
+        // Shown before connecting too, from the saved sign-in.
+        Assert.True(shell.Twitch.NeedsNewSignIn);
+        Assert.Contains("untimeouts (yours and shared chat) and blocked terms added or deleted", shell.Twitch.NewSignInText);
+        Assert.Contains("Everything else keeps working", shell.Twitch.NewSignInText);
+        Assert.DoesNotContain("follows", shell.Twitch.NewSignInText);
+
+        await twitch.ConnectAsync();
+        var chat = await rig.Irc.SessionAsync("theredgear");
+        await chat.SendAsync("@emote-only=0;room-id=1 :tmi.twitch.tv ROOMSTATE #theredgear");
+        await Until(() => shell.TwitchStatus.Headline == "Sign in again");
+        Assert.Equal("warn", shell.TwitchStatus.Level);
+        Assert.NotNull(twitch.Streamer);   // still signed in, and chat still works
+
+        rig.Twitch.PendingPolls = 0;
+        await shell.Twitch.Streamer.SignIn.ExecuteAsync();
+        Assert.Contains("moderator:read:vips", rig.Twitch.DeviceScopes.Split(' '));
+        Assert.Contains(ui.Opened, u => u.Contains("ABCD-EFGH"));
+        await Until(() => !shell.Twitch.NeedsNewSignIn);
+        await Until(() => shell.TwitchStatus.Headline != "Sign in again");
+    }
+
+    [Fact]
     public async Task The_check_renews_before_the_sign_in_runs_out_and_chat_and_steps_use_the_new_token()
     {
         await using var rig = await Open(signedIn: true);
