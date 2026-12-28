@@ -102,6 +102,9 @@ public interface IShellServices
 
     string? ReadClipboardText();
 
+    /// <summary>The names of the fonts on this PC.</summary>
+    IReadOnlyList<string> InstalledFonts() => [];
+
     /// <summary>Shows a modal dialog and returns when it closes. Check dialog.Accepted afterwards.</summary>
     void ShowDialog(DialogViewModel dialog);
 

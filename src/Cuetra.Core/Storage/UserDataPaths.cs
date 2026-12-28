@@ -59,7 +59,7 @@ public sealed class UserDataPaths
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
         Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip.");
-        Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. Edit them on the Rewards page.");
+        Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. polls.json holds your saved polls and predictions. Edit them on the Rewards pages.");
         Ensure(Goals, "Goals: goals.json lists your goals. progress.json is how far each one is. history.jsonl has every finished day, week, stream or run of a goal, one per line. Change goals on the Goals page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
         Ensure(Chat, "Chat: your saved chat, one folder per platform and month, one .txt per day that you can open in any text editor. The .jsonl beside it is the copy Cuetra reads: do not edit it. Choose how long chat is kept, or delete it, in Chat settings > Chat history.",

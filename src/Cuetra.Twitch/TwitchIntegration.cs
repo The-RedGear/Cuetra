@@ -49,6 +49,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
         EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
         Api = new TwitchApi(_http, helixBase, () => ClientId, ApiAccountAsync);
         host.Twitch.Execute = Api.RunAsync;
+        // Polls and predictions run on the signed-in channel, whichever channel's chat is being read.
+        AccountsChanged += () => host.Polls.Twitch.Api = Streamer is null ? null : Api;
         host.Twitch.WhyNot = WhyNot;
         // When Twitch refuses a sign-in on reconnect, renew it once and try again before giving up.
         Reader.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
@@ -413,6 +415,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
             _host.Rewards.RefreshGame = null;
         }
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
+        if (_host.Polls.Twitch.Api == Api) _host.Polls.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
@@ -511,6 +514,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
             _host.Rewards.RefreshGame = null;
         }
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
+        if (_host.Polls.Twitch.Api == Api) _host.Polls.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);
