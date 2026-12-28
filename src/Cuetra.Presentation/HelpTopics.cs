@@ -218,7 +218,7 @@ public static class HelpTopics
             "Drag an Action key onto a slot and pick a recipe from the list. The key uses that recipe's icon and color from Cuetra, including icons from icones.js.org. Press, Release and Hold are tabs on the key. Copy the Button ID if a recipe step should change that key. A Switch, Hold or Momentary key is colored when on and dark gray when off. Hold and release keeps it on while you hold the key.",
             "Timer, Voice, Mode and Tag keys are Cuetra's own: a live timer, speech pause and skip, a reward mode, and a tag switch."),
         ["SettingsViewModel"] = T("Settings", "How Cuetra looks and behaves: theme, motion, backups and more.", null, "Change a setting: it saves right away."),
-        ["ChatSettingsViewModel"] = T("Chat settings", "How the Chat window looks: highlights, events, text size, the header strip and more.", "Change a setting and see it in Chat right away.",
+        ["ChatSettingsViewModel"] = T("Chat settings", "How the Chat window looks: highlights, events, text size, the header strip and more. Also how long saved chat is kept.", "Change a setting and see it in Chat right away.",
             "Open Header strip to pick a simple sub goal or a combined daily goal, viewers, or your own text. Turn the strip off to hide it."),
         ["ConsoleViewModel"] = T("Console", "Run Cuetra commands by typing, for checking things quickly.", null, "Type help to see the commands."),
         ["AboutViewModel"] = T("About", "Your version of Cuetra, and where your show files are.", null),

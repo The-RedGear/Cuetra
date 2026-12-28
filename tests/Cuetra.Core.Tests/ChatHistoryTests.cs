@@ -7,10 +7,10 @@ using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Chat history: saved under UserData/Chat, back after a restart, wiped only by /clear.</summary>
+/// <summary>Chat history in the app: saved under UserData/Chat, back after a restart. /clear empties what shows and keeps the logs.</summary>
 public class ChatHistoryTests
 {
-    static string HistoryFile(TempUserData d) => Path.Combine(d.Paths.Chat, "history.jsonl");
+    static string Saved(TempUserData d) => string.Concat(ChatLogFiles.Days(d.Paths.Chat).Select(day => File.ReadAllText(day.DataPath)));
 
     [Fact]
     public async Task Chat_and_events_are_back_after_a_restart_with_badges_emotes_and_what_moderators_removed()
@@ -69,7 +69,7 @@ public class ChatHistoryTests
     }
 
     [Fact]
-    public async Task Clear_history_wipes_the_window_the_dock_and_the_file_and_it_stays_wiped()
+    public async Task Clear_empties_the_window_and_the_dock_also_after_a_restart_and_keeps_the_logs()
     {
         using var d = new TempUserData();
         var (session, shell, _, _) = await OpenOn(d);
@@ -89,18 +89,20 @@ public class ChatHistoryTests
             Assert.Empty(host.Chat.History);
             await PresentationTests.Until(() => shell.Chat.Messages.Count == 0);
             Assert.Contains("\"lines\":[]", JsonSerializer.Serialize(host.Dock!.State(), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-            Assert.Equal("", File.ReadAllText(HistoryFile(d)).Trim());
-            Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Cleared the chat history in the Chat window and the OBS dock"));
+            await host.ChatLogs.FlushAsync();
+            Assert.Contains("again", Saved(d));
+            Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Saved chat logs are kept"));
 
-            // New chat after the wipe is kept as usual.
+            // New chat after that is saved as usual.
             await host.Chat.IngestAsync(Make.Chat("ava", "after"));
         }
         await using var again = new ShowHost(d.Paths, writeLogFiles: false);
         Assert.Equal("after", Assert.Single(again.Chat.History).Text);
+        Assert.Equal(new[] { "hello", "again", "after" }, again.ChatLogs.Days().SelectMany(again.ChatLogs.ReadDay).Select(e => e.Message!.Text));
     }
 
     [Fact]
-    public async Task Slash_clear_wipes_the_history_and_clears_Twitch_chat()
+    public async Task Slash_clear_empties_the_window_and_clears_Twitch_chat()
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
@@ -111,14 +113,15 @@ public class ChatHistoryTests
         var r = await host.Slash.RunAsync("/clear", new[] { "twitch" });
 
         Assert.True(r.Ok, r.Message);
-        Assert.Equal("Cleared the chat history and Twitch chat.", r.Message);
+        Assert.Equal("Cleared the Chat window and Twitch chat. Saved chat logs are kept.", r.Message);
         Assert.Equal("twitch.clear-chat", Assert.Single(calls));
         Assert.Empty(host.Chat.Lines);
-        Assert.Equal("", File.ReadAllText(HistoryFile(d)).Trim());
+        await host.ChatLogs.FlushAsync();
+        Assert.Contains("hello", Saved(d));
     }
 
     [Fact]
-    public async Task Slash_clear_still_wipes_the_history_when_Twitch_cannot_be_cleared()
+    public async Task Slash_clear_still_empties_the_window_when_Twitch_cannot_be_cleared()
     {
         using var d = new TempUserData();
         var (session, shell, _, _) = await OpenOn(d);
@@ -132,61 +135,134 @@ public class ChatHistoryTests
             var r = await host.Slash.RunAsync("/clear", new[] { "twitch" });
 
             Assert.False(r.Ok);
-            Assert.StartsWith("Chat history cleared, but Twitch chat was not.", r.Message);
+            Assert.StartsWith("Chat window cleared, but Twitch chat was not.", r.Message);
             Assert.Empty(host.Chat.Lines);
             await PresentationTests.Until(() => shell.Chat.Messages.Count == 0);
             var warn = Assert.Single(host.Activity.Snapshot(), e => e.Category == "chat" && e.Level == ActivityLevel.Warning);
-            Assert.Contains("/clear wiped Cuetra's chat history, but Twitch chat was not cleared", warn.Message);
+            Assert.Contains("/clear emptied the Chat window, but Twitch chat was not cleared", warn.Message);
         }
         await using var again = new ShowHost(d.Paths, writeLogFiles: false);
         Assert.Empty(again.Chat.Lines);
     }
 
     [Fact]
-    public async Task The_cap_keeps_the_newest_lines_in_memory_and_on_disk()
+    public async Task The_window_keeps_the_newest_lines_and_the_logs_keep_all()
     {
         using var d = new TempUserData();
         var log = new ActivityLog(null);
-        var path = HistoryFile(d);
-        var hub = new ChatHub(new EventBus(log), log, capacity: 5, store: new ChatHistoryStore(path, log));
-        for (var i = 1; i <= 23; i++) await hub.IngestAsync(Make.Chat("bo", "line " + i));
-
-        Assert.Equal(Enumerable.Range(19, 5).Select(i => "line " + i), hub.History.Select(m => m.Text));
-        // The file is trimmed as it grows: never more than twice the cap.
-        Assert.True(File.ReadAllLines(path).Length <= 10, "history.jsonl grew past twice the cap");
-
-        var reloaded = new ChatHub(new EventBus(log), log, capacity: 5, store: new ChatHistoryStore(path, log));
+        var settings = Path.Combine(d.Paths.Services, "chat-history.json");
+        await using (var store = new ChatHistoryStore(d.Paths.Chat, settings, log))
+        {
+            var hub = new ChatHub(new EventBus(log), log, capacity: 5, store: store);
+            for (var i = 1; i <= 23; i++) await hub.IngestAsync(Make.Chat("bo", "line " + i));
+            Assert.Equal(Enumerable.Range(19, 5).Select(i => "line " + i), hub.History.Select(m => m.Text));
+        }
+        await using var again = new ChatHistoryStore(d.Paths.Chat, settings, log);
+        var reloaded = new ChatHub(new EventBus(log), log, capacity: 5, store: again);
         Assert.Equal(Enumerable.Range(19, 5).Select(i => "line " + i), reloaded.History.Select(m => m.Text));
-        Assert.Equal(5, File.ReadAllLines(path).Length);   // written again with just the kept lines
+        Assert.Equal(23, again.Days().Sum(day => again.ReadDay(day).Count));
         Assert.Equal(2000, ChatHub.KeptLines);
     }
 
     [Fact]
-    public async Task A_damaged_history_file_keeps_what_it_can_and_says_so_in_Activity()
+    public async Task Chat_settings_ask_before_a_shorter_time_deletes_and_cancel_changes_nothing()
     {
         using var d = new TempUserData();
-        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        await SaveDays(d, 100, 40, 0);
+        var (session, shell, ui, _) = await OpenOn(d);
+        await using (session)
         {
-            await host.Chat.IngestAsync(Make.Chat("bo", "first") with { Id = "a" });
-            await host.Chat.IngestAsync(Make.Chat("bo", "second") with { Id = "b" });
-        }
-        var good = File.ReadAllLines(HistoryFile(d));
-        File.WriteAllLines(HistoryFile(d), new[] { good[0], "{ this is not json", "{\"k\":\"m\"}", "\u0000\u0001garbage", good[1] + "{\"torn" });
+            var page = Page(shell);
+            Assert.Equal(ChatHistoryOptions.Forever, page.Choice);
+            await page.MeasureAsync();
+            Assert.EndsWith("3 days of chat", page.Space);
 
-        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+            page.Choice = "30 days";
+            await page.Applying;
+            var ask = Assert.IsType<ConfirmDialog>(Assert.Single(ui.Dialogs));
+            Assert.Contains("deletes 2 days of saved chat now", ask.Message);
+            Assert.Contains("viewer profiles", ask.Message);
+            Assert.Equal(ChatHistoryOptions.Forever, page.Choice);
+            Assert.Null(session.Host.ChatLogs.Settings.KeepDays);
+            Assert.Equal(3, session.Host.ChatLogs.Days().Count);
+
+            ui.Answers.Enqueue(x => x.Ok.Execute(null));
+            page.Choice = "30 days";
+            await page.Applying;
+            Assert.Equal("30 days", page.Choice);
+            Assert.Equal(30, session.Host.ChatLogs.Settings.KeepDays);
+            Assert.Single(session.Host.ChatLogs.Days());
+            Assert.StartsWith("Deleted 2 days of saved chat", page.Message);
+
+            // Nothing is older, so there is nothing to ask.
+            page.Choice = ChatHistoryOptions.Custom;
+            Assert.True(page.IsCustom);
+            Assert.Equal(30, session.Host.ChatLogs.Settings.KeepDays);
+            page.CustomDays = "soon";
+            page.UseCustom.Execute(null);
+            await PresentationTests.Until(() => page.Problem is not null);
+            page.CustomDays = "12";
+            page.UseCustom.Execute(null);
+            await PresentationTests.Until(() => session.Host.ChatLogs.Settings.KeepDays == 12);
+            Assert.Equal(2, ui.Dialogs.Count);
+        }
+        var (next, nextShell, _, _) = await OpenOn(d);
+        await using (next)
         {
-            Assert.Equal("first", Assert.Single(host.Chat.History).Text);
-            var warn = Assert.Single(host.Activity.Snapshot(), e => e.Category == "chat" && e.Level == ActivityLevel.Warning);
-            Assert.Contains("Chat/history.jsonl", warn.Message);
-            Assert.Contains("Skipped 4 unreadable line(s) out of 5", warn.Message);
-            Assert.True(File.Exists(Path.Combine(d.Paths.Chat, "history.unreadable.jsonl")));
-            await host.Chat.IngestAsync(Make.Chat("bo", "third"));
+            Assert.Equal(ChatHistoryOptions.Custom, Page(nextShell).Choice);
+            Assert.Equal("12", Page(nextShell).CustomDays);
         }
+    }
 
-        // Written again without the bad lines: the next start is quiet.
-        await using var again = new ShowHost(d.Paths, writeLogFiles: false);
-        Assert.Equal(new[] { "first", "third" }, again.Chat.History.Select(m => m.Text));
-        Assert.DoesNotContain(again.Activity.Snapshot(), e => e.Category == "chat" && e.Level != ActivityLevel.Info);
+    [Fact]
+    public async Task Delete_now_asks_deletes_the_logs_and_empties_the_window()
+    {
+        using var d = new TempUserData();
+        await SaveDays(d, 3, 0);
+        var (session, shell, ui, _) = await OpenOn(d);
+        await using (session)
+        {
+            var page = Page(shell);
+            await PresentationTests.Until(() => shell.Chat.Messages.Count == 2);
+            page.DeleteNow.Execute(null);
+            await PresentationTests.Until(() => ui.Dialogs.Count == 1);
+            Assert.Equal(2, session.Host.ChatLogs.Days().Count);
+
+            ui.Answers.Enqueue(x => x.Ok.Execute(null));
+            await PresentationTests.Until(() => page.DeleteNow.CanExecute(null));
+            page.DeleteNow.Execute(null);
+            await PresentationTests.Until(() => page.Message == "All saved chat is deleted." && shell.Chat.Messages.Count == 0);
+            Assert.Empty(session.Host.ChatLogs.Days());
+            Assert.True(File.Exists(Path.Combine(d.Paths.Chat, "_README.txt")));
+
+            await session.Host.Chat.IngestAsync(Make.Chat("bo", "new"));
+            await session.Host.ChatLogs.FlushAsync();
+            Assert.Single(session.Host.ChatLogs.Days());
+
+            page.OpenFolder.Execute(null);
+            Assert.Equal(d.Paths.Chat, Assert.Single(ui.Opened));
+        }
+    }
+
+    [Fact]
+    public async Task Chat_settings_say_which_copies_stay_and_what_a_backup_holds()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = Page(shell);
+            Assert.Contains("viewer profiles", page.CopiesNote);
+            Assert.Contains("backups", page.CopiesNote);
+            Assert.Contains("newest chat logs, up to 50 MB", page.BackupNote);
+        }
+    }
+
+    static ChatHistoryOptions Page(ShellViewModel shell) => ((ChatSettingsViewModel)shell.Find("Chat settings").Page).History;
+
+    static async Task SaveDays(TempUserData d, params int[] daysAgo)
+    {
+        await using var store = new ChatHistoryStore(d.Paths.Chat, Path.Combine(d.Paths.Services, "chat-history.json"), new ActivityLog(null));
+        foreach (var ago in daysAgo) store.Append(new(Make.Chat("bo", ago + " days ago") with { At = DateTimeOffset.UtcNow.AddDays(-ago) }));
     }
 
     static async Task<(AppSession, ShellViewModel, PresentationTests.FakeShell, TempUserData)> OpenOn(TempUserData d)

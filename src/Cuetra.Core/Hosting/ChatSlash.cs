@@ -59,7 +59,7 @@ public sealed class ChatSlash(ShowHost host)
         new("unvip", "/unvip <viewer>", "Take VIP away", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "remove"))))),
         new("mod", "/mod <viewer>", "Make a viewer a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "add"))))),
         new("unmod", "/unmod <viewer>", "Stop a viewer being a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "remove"))))),
-        new("clear", "/clear", "Wipe Cuetra's chat history and clear Twitch chat for everyone", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
+        new("clear", "/clear", "Empty the Chat window and clear Twitch chat for everyone. Saved chat logs stay", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
         new("slow", "/slow [seconds]", "Slow mode on (30 seconds unless you say)", 0, (a, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "on"), ("value", Seconds(a, 0, "30")))))),
         new("slowoff", "/slowoff", "Slow mode off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "off"))))),
         new("emoteonly", "/emoteonly", "Emote-only chat on", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "emote-only"), ("state", "on"))))),
@@ -130,16 +130,16 @@ public sealed class ChatSlash(ShowHost host)
     }
 
     /// <summary>
-    /// /clear wipes Cuetra's chat history (the Chat window and the OBS dock) and clears Twitch chat.
+    /// /clear empties the Chat window and the OBS dock and clears Twitch chat. Saved chat logs stay.
     /// The history is wiped even when the Twitch part cannot happen, and Activity says why it did not.
     /// </summary>
     async Task<SlashResult> ClearAsync(Built cmd, string[] args, string all, IReadOnlyCollection<string> platforms)
     {
         host.Chat.ClearHistory();
         var twitch = await RunBuiltAsync(cmd, "clear", args, all, platforms).ConfigureAwait(false);
-        if (twitch.Ok) return new(true, true, "Cleared the chat history and Twitch chat.");
-        host.Activity.Warn("chat", $"/clear wiped Cuetra's chat history, but Twitch chat was not cleared. {twitch.Message}");
-        return new(true, false, $"Chat history cleared, but Twitch chat was not. {twitch.Message}");
+        if (twitch.Ok) return new(true, true, "Cleared the Chat window and Twitch chat. Saved chat logs are kept.");
+        host.Activity.Warn("chat", $"/clear emptied the Chat window, but Twitch chat was not cleared. {twitch.Message}");
+        return new(true, false, $"Chat window cleared, but Twitch chat was not. {twitch.Message}");
     }
 
     async Task<SlashResult> RunBuiltAsync(Built cmd, string name, string[] args, string all, IReadOnlyCollection<string> platforms)

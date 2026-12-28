@@ -75,7 +75,8 @@ To put a backup back:
 
 `HOW TO RESTORE.txt` in the Backups folder has the same steps and names your own folder. With `--userdata`, drag into the folder that text file names.
 
-- A backup has everything in `UserData` except sign-ins (`Secrets`), `Logs` and other backups. It does have your chat history, viewers and notes, so think before you share one.
+- A backup has everything in `UserData` except sign-ins (`Secrets`), `Logs` and other backups. It does have chat, viewers and notes, so think before you share one.
+- Chat logs: a backup holds the newest ones, up to 50 MB before zipping. Older logs stay in `UserData\Chat` and are not in the zip, so copy that folder too if you want every log safe. Restoring adds the chat from the backup to the logs you have. No log is removed or replaced, newer or older. If chat was set to be deleted after some days, a restore sets it back to Keep forever and Activity says so.
 - Restoring keeps the sign-ins you have now. On a new PC, or for another Windows user, sign in again: sign-ins are locked to your Windows account.
 - Things you made after the backup stay. When the same recipe is then in two files, Cuetra keeps the one from the backup, moves the other to `Backups\Deleted`, and names it in Activity.
 - Backups from 0.1.0-alpha.3 and older have folders like `Recipes` and `Timers` at the top. Drag all of them into the same folder. When Cuetra opens it backs up the show you have now, then puts them inside `UserData`. Those older backups only hold recipes, currencies, timers, connection settings, variables and icons, so everything else stays as it is.

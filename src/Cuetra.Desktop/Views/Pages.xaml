@@ -3381,6 +3381,74 @@
         </Border>
     </DataTemplate>
 
+    <!-- Chat history: saving, how long, space, and deleting. Its data is ChatHistoryOptions. -->
+    <DataTemplate x:Key="CsHistory">
+        <Border Style="{StaticResource CsCard}">
+            <StackPanel>
+                <TextBlock Text="Chat history" Style="{StaticResource CsTitle}" />
+                <TextBlock Text="Saved chat logs, in folders by platform and month, with one text file per day." Style="{StaticResource CsHint}" TextWrapping="Wrap" />
+                <Border Style="{StaticResource CsFirst}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Save}" AutomationProperties.Name="Save chat" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Save chat" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Off saves no new chat. Chat saved before stays." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <StackPanel>
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="150" MinHeight="34" VerticalAlignment="Center" views:WheelToPage.Enabled="True" AutomationProperties.Name="Keep chat for" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="Keep chat for" Style="{StaticResource CsName}" />
+                                <TextBlock Text="Older days are deleted. Cuetra asks before a shorter time deletes anything." Style="{StaticResource CsNote}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisible}}">
+                            <TextBox Width="80" Text="{Binding CustomDays, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Days to keep chat">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding UseCustom}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <TextBlock Text="days" Style="{StaticResource CsNote}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            <Button Content="Set" Command="{Binding UseCustom}" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenFolder}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Space used" Style="{StaticResource CsName}" />
+                            <TextBlock Text="{Binding Space}" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Delete now" Command="{Binding DeleteNow}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Delete all saved chat" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Also empties the Chat window, Event Feed and OBS dock. Typing /clear empties those too, but keeps the logs." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <StackPanel>
+                        <TextBlock Text="Other copies of chat" Style="{StaticResource CsName}" />
+                        <TextBlock Text="{Binding CopiesNote}" Style="{StaticResource CsNote}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding BackupNote}" Style="{StaticResource CsNote}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Message}" Style="{StaticResource CsNote}" Foreground="{DynamicResource OkBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+                <TextBlock Text="{Binding Problem}" Style="{StaticResource CsNote}" Foreground="{DynamicResource WarnBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- Sending -->
     <DataTemplate x:Key="CsSending">
         <Border Style="{StaticResource CsCard}">
@@ -4689,6 +4757,8 @@
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsEmotes}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsHide}" />
+
+                        <ContentPresenter Content="{Binding History}" ContentTemplate="{StaticResource CsHistory}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsSending}" />
 
