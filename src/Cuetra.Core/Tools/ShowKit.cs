@@ -34,6 +34,8 @@ public sealed class ChatVote
     public bool Open { get; set; } = true;
     /// <summary>Opened by a simulated run: counts only simulated chat, so testing never mixes with a real vote.</summary>
     public bool Simulated { get; set; }
+    /// <summary>Opened from a simulated line in chat, so what it sets off when it ends must not change stats either.</summary>
+    public bool Practice { get; set; }
     public DateTimeOffset? EndsAt { get; set; }
     public int Total => Options.Sum(o => o.Votes);
 }
@@ -228,19 +230,19 @@ public sealed class ShowKit
 
     static ChatVote Copy(ChatVote v) => new()
     {
-        Name = v.Name, AllowChange = v.AllowChange, Open = v.Open, Simulated = v.Simulated, EndsAt = v.EndsAt,
+        Name = v.Name, AllowChange = v.AllowChange, Open = v.Open, Simulated = v.Simulated, Practice = v.Practice, EndsAt = v.EndsAt,
         Options = v.Options.Select(o => new VoteOption { Text = o.Text, Votes = o.Votes }).ToList(),
         Ballots = new Dictionary<string, int>(v.Ballots, StringComparer.OrdinalIgnoreCase),
     };
 
     /// <summary>Opens a vote, replacing an earlier one of the same name. Seconds above 0 close it by itself.</summary>
-    public ChatVote OpenVote(string name, IReadOnlyList<string> options, bool allowChange, int seconds, bool simulated)
+    public ChatVote OpenVote(string name, IReadOnlyList<string> options, bool allowChange, int seconds, bool simulated, bool practice = false)
     {
         if (options.Count < 2) throw new StepException("Open vote: give at least two options, one per line or separated by commas.");
         if (options.Count > 20) throw new StepException("Open vote: 20 options at most.");
         var vote = new ChatVote
         {
-            Name = name, AllowChange = allowChange, Simulated = simulated,
+            Name = name, AllowChange = allowChange, Simulated = simulated, Practice = practice,
             Options = options.Select(o => new VoteOption { Text = o }).ToList(),
             EndsAt = seconds > 0 ? Clock().AddSeconds(seconds) : null,
         };
@@ -286,7 +288,7 @@ public sealed class ShowKit
         if (_bus is not null)
             await _bus.PublishAsync(new ShowEvent
             {
-                Source = "cuetra", Type = VoteEnded, Simulated = simulated,
+                Source = "cuetra", Type = VoteEnded, Simulated = simulated, Practice = copy.Practice,
                 Data = new Dictionary<string, object?>
                 {
                     ["voteName"] = result.Name, ["voteWinner"] = result.Winner, ["voteWinnerVotes"] = result.WinnerVotes,

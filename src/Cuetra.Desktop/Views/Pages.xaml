@@ -6453,7 +6453,7 @@
                     <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AffectStats}" VerticalAlignment="Center" />
                     <StackPanel Margin="0,0,12,0">
                         <TextBlock Text="Update leaderboards and stats live" Style="{StaticResource OptionTitle}" />
-                        <TextBlock Text="For every simulation. Off: points, leaderboards and variables never change. On: they do, so you can watch them update. Chat is never posted either way." Style="{StaticResource OptionText}" />
+                        <TextBlock Text="For every simulation. Off: points, leaderboards and variables never change. On: they do, so you can watch them update. Chat is never posted either way, and quick actions you click on simulated chat never change them." Style="{StaticResource OptionText}" />
                     </StackPanel>
                 </DockPanel>
             </Border>

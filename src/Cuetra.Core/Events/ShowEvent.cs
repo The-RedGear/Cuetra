@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Cuetra.Core.Events;
 
 /// <summary>Who caused an event. Identity is Platform + UserId. Login and DisplayName can change.</summary>
@@ -26,6 +28,11 @@ public sealed record ShowEvent
     public string? Text { get; init; }
     public IReadOnlyDictionary<string, object?> Data { get; init; } = EmptyData;
     public bool Simulated { get; init; }
+    /// <summary>
+    /// Set off from a simulated line or viewer in chat. Always Simulated too, and unlike other simulations it never
+    /// changes points, variables, goals or viewer stats, also with "Update leaderboards and stats live" on.
+    /// </summary>
+    [JsonIgnore] public bool Practice { get; init; }
     public string? CorrelationId { get; init; }
 
     static readonly IReadOnlyDictionary<string, object?> EmptyData = new Dictionary<string, object?>();

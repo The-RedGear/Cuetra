@@ -38,7 +38,7 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 **Self messages never trigger recipes.** Our own sends are shown in chat (Twitch does not echo them) but are not published as events, which makes reply loops impossible.
 
-**Simulated means simulated.** Simulated events run the real recipes, but `chat.send` and the points steps detect the flag and only log what they would have done.
+**Simulated means simulated.** Simulated events run the real recipes, but `chat.send` and the points steps detect the flag and only log what they would have done. A made-up viewer's id starts with `sim-`, but their login can be a real person's, so `RecipeRuntime.Enqueue`, which every recipe run passes, turns any run for a simulated event or viewer into a simulation. A run set off from a simulated line, viewer or event in chat is also marked `Practice`: it never changes points, variables, goals, groups or viewer history, also with Update leaderboards and stats live on. The mark follows the run into other recipes, custom events and votes. `ChatSlash` only tries out a typed command about someone who is in chat as a simulated viewer.
 
 **Nothing fails silently.** Unknown step kinds and missing args are caught at load. Unknown variables are left visible in the output and warned about. Every failure is an Activity error naming the recipe and the reason.
 

@@ -641,7 +641,7 @@ public sealed class GoalService : IDisposable
 
     bool Count(IGoalSource source, GoalGain gain, ShowEvent ev)
     {
-        var real = !gain.Test && (!ev.Simulated || CountSimulated?.Invoke() == true);
+        var real = !gain.Test && !ev.Practice && (!ev.Simulated || CountSimulated?.Invoke() == true);
         var note = gain.Test && !ev.Simulated ? "[test]" : "[simulated]";
         var key = $"{SourceKey(source)}:{gain.Key ?? ev.Id}";
         if (real)

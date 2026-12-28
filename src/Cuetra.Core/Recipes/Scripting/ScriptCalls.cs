@@ -93,7 +93,7 @@ internal static class ScriptCalls
                     await ctx.Runtime.RunInlineAsync(recipe.Id, ctx).ConfigureAwait(false);
                     return true;
                 }
-                _ = ctx.Runtime.RunAsync(recipe.Id, new Dictionary<string, object?>(ctx.Vars, StringComparer.OrdinalIgnoreCase), simulated: ctx.Simulated);
+                _ = ctx.Runtime.RunAsync(recipe.Id, new Dictionary<string, object?>(ctx.Vars, StringComparer.OrdinalIgnoreCase), ctx.Practice ? ctx.Event : null, ctx.Simulated);
                 return true;
             }
 

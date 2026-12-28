@@ -117,7 +117,7 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
         _who = from.Viewer!;
         _key = KeyOf(_who);
         _channel = from.Message?.Channel ?? from.Event?.Channel;
-        IsSimulated = from.IsSimulated || _who.UserId.StartsWith("sim-", StringComparison.Ordinal);
+        IsSimulated = from.IsSimulated || Simulation.IsSimulated(_who);
         IsSelf = !IsSimulated && (from.IsSelf || chat.IsMe(_who));
         Color = from.Color;
 
@@ -260,8 +260,7 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
     async Task RunQuickAsync(QuickAction q)
     {
         Clear();
-        // A simulated viewer's run stays a simulation, also with Simulate as a viewer off.
-        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, viewer: _who, simulateAs: _chat.ClickingAs ?? (IsSimulated ? _who : null));
+        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, viewer: _who, simulateAs: _chat.ClickingAs, onSimulated: IsSimulated);
         Tell(r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}");
     }
 

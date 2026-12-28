@@ -47,7 +47,7 @@ public sealed class CustomEventStep(EventBus? bus) : IStepHandler
 
         await bus.PublishAsync(new ShowEvent
         {
-            Source = Source, Type = Type, Actor = ctx.Event?.Actor, Channel = ctx.Event?.Channel, Simulated = ctx.Simulated, Data = data,
+            Source = Source, Type = Type, Actor = ctx.Event?.Actor, Channel = ctx.Event?.Channel, Simulated = ctx.Simulated, Practice = ctx.Practice, Data = data,
         }, ctx.CancellationToken).ConfigureAwait(false);
         ToolSteps.Say(ctx, $"Fired custom event \"{name}\".");
         return StepOutcome.Continue;

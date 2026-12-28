@@ -302,7 +302,7 @@ public sealed class GroupRules : IDisposable
 
     Task OnEventAsync(ShowEvent ev, CancellationToken ct)
     {
-        if (!ev.Simulated && ev.Actor is { UserId.Length: > 0 } a) Check(a);
+        if (!ev.Simulated && ev.Actor is { UserId.Length: > 0 } a && !Recipes.Simulation.IsSimulated(a)) Check(a);
         return Task.CompletedTask;
     }
 
