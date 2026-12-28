@@ -34,9 +34,9 @@ The plugin lists the same five controls Streamer.bot documents:
 - **Action Dial** (Stream Deck +): Dial Rotate Up, Dial Rotate Down, Dial Press, Dial Release, Touch (Tap), Touch (Hold). Always sends `%sdButtonId%`.
 - **Control Dial** (Stream Deck +): the same six interactions. Always sends `%sdButtonId%`, `%value%` and `%ticks%`. Dial Settings: Value Indicator, Value or Text, Current Value, Min, Max, Step.
 
-The property inspector starts with the recipe list. Button ID, background, instance, extra presses and Arguments sit under More. Copying a key keeps the old ID until you press Reset. Give several keys the same ID and a recipe step changes all of them. Instance can be any connected Cuetra, all of them, or one named instance. Arguments are `name=value`, one per line.
+The property inspector is a short two-column form, like Streamer.bot's. A new key gets a Button ID at once, with Copy and Reset. Background is a color and an image on one row. The connection picker is Any Connection, with how many Cuetra instances are online. Action keys use Press, Release and Hold tabs. Hold is a long press of about 800 ms. An Action Switch uses Off and On tabs. Each tab picks a recipe from the dropdown and holds its own arguments. The locked `sdButtonId` row is always sent. Host, port, extra instances, Number Locale, Import and Export sit under Global Settings, Import and Export, not on the key form.
 
-Cuetra connection holds the instance list, Number Locale, import and export, and reconnect. Test runs the recipe you picked.
+Copying a key keeps the old ID until you press Reset. Give several keys the same ID and a recipe step changes all of them. Hold and release stays as a Cuetra extra for Switch, Hold and Momentary recipes. The recipe list fills as soon as Cuetra answers, even while icones.js.org icons are still downloading.
 
 ## Recipe steps
 
