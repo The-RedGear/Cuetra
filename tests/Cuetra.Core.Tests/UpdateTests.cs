@@ -87,6 +87,9 @@ public class UpdateTests
         Assert.False(AppVersion.TryParseChannel("stable", out _));
         Assert.Equal(ReleaseChannel.Alpha, AppVersion.ChannelOrDefault("", "0.1.0-alpha.1"));
         Assert.Equal(ReleaseChannel.Release, AppVersion.ChannelOrDefault("release", "0.1.0-alpha.1"));
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "release.ps1"));
+        Assert.Contains("$sameAsCurrent = $Version -eq $current", script);
+        Assert.Contains("--prerelease", script);
 
         Assert.False(ReleaseVersion.TryParse("v1.2.0-rc.1", out _));
         Assert.False(ReleaseVersion.TryParse("0.1.0-alpha", out _));
@@ -469,16 +472,23 @@ public class UpdateTests
             Assert.Equal("Cuetra updates", seen.Title);
             Assert.Equal("You are up to date", seen.Heading);
             Assert.Contains("Installed 1.0.0", seen.VersionLine);
-            Assert.Contains("release channel", seen.VersionLine);
+            Assert.Contains("(release)", seen.VersionLine);
             Assert.DoesNotContain("**", seen.Notes);
             Assert.Contains("Saved shows. Recipes stay put.", seen.Notes);
             Assert.Equal("release", seen.ChannelId);
+            Assert.True(seen.IsReleaseChannel);
+            Assert.Equal(new[] { "Release", "Beta", "Alpha" }, seen.ChannelChoices.Select(c => c.ToString()));
+            seen.IsBetaChannel = true;
+            Assert.Equal("beta", seen.ChannelId);
+            Assert.True(seen.IsBetaChannel);
+            Assert.False(seen.IsReleaseChannel);
+            seen.IsAlphaChannel = true;
+            Assert.Equal("alpha", seen.ChannelId);
+            Assert.Contains("Early builds can break.", seen.ChannelHelp);
             seen.Cancel.Execute(null);
         });
         updates.Open.Execute(null);
         Assert.NotNull(seen);
-
-        updates.ChannelId = "alpha";
         Assert.Equal("alpha", channel);
         Assert.Equal("alpha", updates.Channel);
         await Until(() => updates.State is UpdateState.UpToDate or UpdateState.Available or UpdateState.Failed);

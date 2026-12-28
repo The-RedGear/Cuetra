@@ -19,7 +19,7 @@ The stage is part of the version and shows in the title bar. Which updates a cop
 ## What a streamer sees
 
 - When Cuetra starts it asks GitHub for the newest release on the chosen channel (Settings > Updates > Check when Cuetra starts turns this off). Nothing installs on its own.
-- File > Updates opens **Cuetra updates**: whether this copy is up to date, the installed version and channel, the channel dropdown, What's new, and Check for updates. Settings > Updates shows the same status. Ctrl+K can open Updates too.
+- File > Updates opens **Cuetra updates**: whether this copy is up to date, the installed version, Release / Beta / Alpha, What's new, and Check for updates. Settings > Updates shows the same status. Ctrl+K can open Updates too.
 - Settings > Updates always says one of: Cuetra is up to date, a newer version is ready, or why the check failed.
 - When there is a newer version this copy can install, an **Update to v...** button shows in the top bar and in Settings > Updates. **Check now** in Settings asks again.
 - What's new shows the release notes as headings, bullets and sentences. Markdown marks such as `**`, `#` and backticks are not shown. GitHub still gets clean markdown, so the release page renders the same notes.
@@ -45,19 +45,33 @@ The first install is by hand: download the zip from the release, unzip it anywhe
 
 ## Publishing a release (owner)
 
-Needs: the .NET 8 SDK, a clean git tree, and for `-Publish` the GitHub CLI (`gh`, signed in with `gh auth login`). Only the owner publishes. This document does not publish anything.
+Needs: the .NET 8 SDK, a clean git tree on `main`, and for `-Publish` the GitHub CLI (`gh`, signed in with `gh auth login`). Only the owner publishes. This document does not publish anything, and the first publish stays with the owner.
+
+Cuetra's version is already `0.1.0-alpha.1`. There is no GitHub release and no `v` tag yet. The first publish is that same version. Later publishes bump the number.
+
+Use one of:
+
+- Alpha: `0.1.0-alpha.1`, then `0.1.0-alpha.2`, and so on. GitHub marks these as prereleases. Copies on the Alpha channel see them.
+- Beta: `0.1.0-beta.1`, then `0.1.0-beta.2`. GitHub marks these as prereleases. Copies on Beta or Alpha see them.
+- Full release: `0.1.0`. Not a prerelease. Every channel sees it.
+
+A higher number is newer. For the same three numbers, publish alphas first, then betas, then the full release. After `0.1.0`, the next line is `0.2.0-alpha.1` or `0.1.1-alpha.1`.
 
 1. Write what changed in a short notes file, for streamers. Use a heading and `-` bullets. `**bold**` is fine on GitHub. Cuetra's updates window shows the words without those marks. The notes show on GitHub and in Cuetra updates.
-2. Make the release on your PC:
+2. Make the release on your PC. For the first one, keep the current version:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 0.1.0-alpha.1 -Notes notes.md
    ```
 
-   This sets the version, runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\0.1.0-alpha.1\Cuetra-Windows-x64.zip`, writes cleaned `notes.md` beside it, prints the zip size and SHA-256, commits `Version 0.1.0-alpha.1` and tags `v0.1.0-alpha.1`. Nothing leaves your PC; it prints the three commands to publish.
-3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`.
+   For a later alpha, beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.
+
+   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip`, writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish.
+3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`. A full release is not.
 
 `-DryRun` only builds the zip (stamped with the version you give) and changes nothing in the repo.
+
+Until a release is published, File > Updates says it cannot find the releases, or that there is no update yet.
 
 The release contract Cuetra checks:
 

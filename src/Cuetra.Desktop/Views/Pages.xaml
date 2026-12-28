@@ -5242,23 +5242,31 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Cuetra updates: heading, installed version and channel, channel dropdown, what's new without markdown marks, one button. -->
+    <!-- Cuetra updates: status, installed version, which builds to look for, what's new without markdown marks. -->
     <DataTemplate DataType="{x:Type vm:UpdateDialog}">
         <StackPanel>
             <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" />
             <TextBlock Text="{Binding VersionLine}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,12,0,0"
-                         Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}" />
-            <DockPanel Margin="0,16,0,0">
-                <ComboBox DockPanel.Dock="Right" Width="140" Height="32" ItemsSource="{Binding ChannelChoices}" DisplayMemberPath="Title"
-                          SelectedValuePath="Id" SelectedValue="{Binding ChannelId}" IsEnabled="{Binding CanChangeChannel}"
-                          AutomationProperties.Name="Update channel" />
-                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="Update channel" Style="{StaticResource RowTitle}" />
-                    <TextBlock Text="{Binding ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding Message}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,10,0,0"
+                                 Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}" />
                 </StackPanel>
-            </DockPanel>
+            </Border>
+            <TextBlock Text="Which builds to look for" Style="{StaticResource RowTitle}" Margin="0,16,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" IsEnabled="{Binding CanChangeChannel}">
+                <RadioButton Style="{StaticResource Segment}" Content="Release" GroupName="UpdateChannel"
+                             IsChecked="{Binding IsReleaseChannel}" AutomationProperties.Name="Release channel"
+                             ToolTip="Full releases only. Alphas and betas stay hidden." />
+                <RadioButton Style="{StaticResource Segment}" Content="Beta" GroupName="UpdateChannel"
+                             IsChecked="{Binding IsBetaChannel}" AutomationProperties.Name="Beta channel"
+                             ToolTip="Betas and full releases. Alphas stay hidden." />
+                <RadioButton Style="{StaticResource Segment}" Content="Alpha" GroupName="UpdateChannel"
+                             IsChecked="{Binding IsAlphaChannel}" AutomationProperties.Name="Alpha channel"
+                             ToolTip="Alphas, betas and full releases. Early builds can break." />
+            </StackPanel>
+            <TextBlock Text="{Binding ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
             <StackPanel Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}" Padding="8,2" />
@@ -5290,6 +5298,9 @@
                     </ScrollViewer>
                 </Border>
             </StackPanel>
+            <Button Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}"
+                    HorizontalAlignment="Left" Padding="0,2" Margin="0,12,0,0"
+                    Visibility="{Binding HasNotes, Converter={StaticResource InverseBoolToVisible}}" />
         </StackPanel>
     </DataTemplate>
 
@@ -12060,7 +12071,13 @@
                         <ComboBox DockPanel.Dock="Right" Width="140" Height="32" VerticalAlignment="Center"
                                   ItemsSource="{Binding Updates.ChannelChoices}" DisplayMemberPath="Title" SelectedValuePath="Id"
                                   SelectedValue="{Binding Updates.ChannelId}" IsEnabled="{Binding Updates.CanChangeChannel}"
-                                  AutomationProperties.Name="Update channel" />
+                                  AutomationProperties.Name="Update channel">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Title}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Update channel" Style="{StaticResource RowTitle}" />
                             <TextBlock Text="{Binding Updates.ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
