@@ -219,13 +219,15 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
     int _tryAs;
     bool? _tryCaught;
     string? _message;
+    List<string> _groupNames = new();
 
     public SpamFilterViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
         _ui = ui;
         s.Host.Spam.Changed += () => ui.Post(RefreshCounts);
-        s.Host.Groups.Changed += () => ui.Post(Load);
+        // Viewers joining a group by its rules can happen any minute: only a new, renamed or deleted group changes this page.
+        s.Host.Groups.Changed += () => ui.Post(() => { if (!_groupNames.SequenceEqual(_s.Host.Groups.Custom.Select(g => g.Name))) Load(); });
         Load();
     }
 
@@ -260,7 +262,7 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         var keep = _selected?.Id;
         _enabled = st.Enabled;
         Raise(nameof(Enabled));
-        var custom = _s.Host.Groups.Custom.Select(g => g.Name).ToList();
+        var custom = _groupNames = _s.Host.Groups.Custom.Select(g => g.Name).ToList();
         Rules.Clear();
         foreach (var r in st.Rules) Rules.Add(Row(r, custom));
         _loading = false;

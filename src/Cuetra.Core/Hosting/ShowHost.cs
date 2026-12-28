@@ -75,6 +75,8 @@ public sealed class ShowHost : IAsyncDisposable
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
         };
+        // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
+        GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter);
         Steps.Register(Overlay);
@@ -134,6 +136,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (writeLogFiles) Udp.Start();
         if (writeLogFiles) StreamDeck.Start();
         _ = PublishCuetraAsync("cuetra-started", null);
+        if (time is null) GroupRules.Start();
     }
 
     // ------------------------------------------------------------------ Cuetra's own triggers
@@ -142,6 +145,8 @@ public sealed class ShowHost : IAsyncDisposable
     // for one name in a second, the rest are dropped (once, with a warning).
     const int VariableEventsPerSecond = 20;
     readonly Dictionary<string, (DateTimeOffset Window, int Count)> _variableEvents = new(StringComparer.OrdinalIgnoreCase);
+
+    const int GroupUsersNamed = 100;
 
     void WireCuetraEvents()
     {
@@ -178,10 +183,17 @@ public sealed class ShowHost : IAsyncDisposable
             }
             _ = PublishCuetraAsync(type, data);
         };
-        Groups.GroupChanged += (what, group, login) =>
+        Groups.GroupChanged += (what, group, who) =>
         {
             var data = new Dictionary<string, object?> { ["group.id"] = group, ["group.name"] = group };
-            if (login is not null) { data["group.user.count"] = 1; data["group.user0.userName"] = login; data["group.user0.user"] = login; }
+            if (who.Count > 0) data["group.user.count"] = who.Count;
+            // New rules can add thousands at once: the count says how many, and the first ones get variables.
+            for (var i = 0; i < Math.Min(who.Count, GroupUsersNamed); i++)
+            {
+                data[$"group.user{i}.userName"] = data[$"group.user{i}.user"] = who[i].Login;
+                data[$"group.user{i}.userType"] = who[i].Platform;
+                if (who[i].UserId.Length > 0) data[$"group.user{i}.userId"] = who[i].UserId;
+            }
             _ = PublishCuetraAsync("groups." + what, data);
         };
         Quotes.QuoteEvent += (what, quote) => _ = PublishCuetraAsync(what == "added" ? "quotes.quote-added" : "quotes.show-quote", QuoteData(quote));
@@ -297,6 +309,8 @@ public sealed class ShowHost : IAsyncDisposable
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
     public ViewerGroups Groups { get; }
+    /// <summary>Rules that fill your own viewer groups from watch time, messages, balances and more.</summary>
+    public GroupRules GroupRules { get; }
     public FirstWordsService FirstWords { get; }
     /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
     public WatchTimeService WatchTime { get; }
@@ -498,6 +512,7 @@ public sealed class ShowHost : IAsyncDisposable
         Variables.Reload();
         Icons.Reload();
         Groups.Reload();
+        GroupRules.Check();
         FirstWords.Reload();
         Spam.Reload();
         var problems = recipes.Problems.Select(p => p.File).Distinct().Count();
@@ -543,6 +558,7 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
+        GroupRules.Dispose();
         Rewards.Dispose();
         PowerUps.Dispose();
         FakeChat.Dispose();

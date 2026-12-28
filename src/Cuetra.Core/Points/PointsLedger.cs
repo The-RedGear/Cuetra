@@ -236,6 +236,13 @@ public sealed class PointsLedger : IDisposable
                 .Select(kv => (kv.Key.Item1, _logins.GetValueOrDefault(kv.Key.Item1), kv.Value)).ToList();
     }
 
+    /// <summary>Every balance that is not zero, in every currency and in no order.</summary>
+    public IReadOnlyList<(ViewerKey Viewer, string? Login, string Currency, long Balance)> Balances()
+    {
+        lock (_gate)
+            return _balances.Where(kv => kv.Value != 0).Select(kv => (kv.Key.Item1, _logins.GetValueOrDefault(kv.Key.Item1), kv.Key.Item2, kv.Value)).ToList();
+    }
+
     /// <summary>Every viewer the ledger has seen, in any currency, with the name they last had.</summary>
     public IReadOnlyList<(ViewerKey Viewer, string? Login)> KnownViewers()
     {

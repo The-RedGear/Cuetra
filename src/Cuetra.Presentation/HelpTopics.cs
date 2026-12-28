@@ -76,6 +76,8 @@ public static class HelpTopics
             "Variables shows each viewer variable and when it last changed."),
         ["ViewerGroupsViewModel"] = T("Viewer Groups", "Your own lists of viewers, like Regulars or Artists. Recipes and commands can check if someone is in one.", null,
             "Make a group and add viewers.",
+            "Rules... adds them for you, like everyone with 10 hours of watch time. It shows who matches before you save.",
+            "Rules also take out whoever stops matching. Anyone you add or remove yourself stays that way.",
             "Use it in a command's Who can use it, or in an If step."),
         ["WatchTimeViewModel"] = T("Watch time", "How long each viewer has watched while you were live. Recipes can use it, like a reward after ten hours.", null,
             "Turn watch time on.",
