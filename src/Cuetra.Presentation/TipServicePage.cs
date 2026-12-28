@@ -52,8 +52,8 @@ public abstract class TipServicePage : PageViewModel, ISecretField, IPageMenu, I
     public string TokenName => _tips.TokenName;
     public string DashboardText => $"Open {_tips.Name}";
     public string TriggerText => $"Add trigger > {_trigger.Path}";
-    /// <summary>The variables a tip gives, with percent signs, ready to copy into a step.</summary>
-    public string VariablesText => string.Join("  ", _trigger.AllVariables.Where(v => v != "tipAvatar").Select(v => $"%{v}%"));
+    /// <summary>The variables a tip gives, with percent signs. A list, so a name never breaks over two lines.</summary>
+    public IReadOnlyList<string> Variables => _trigger.AllVariables.Where(v => v != "tipAvatar").Select(v => $"%{v}%").ToList();
 
     /// <summary>From the password box. Saved to SecretStore by Connect and never shown again.</summary>
     public string Secret { private get => _secret; set => _secret = value ?? ""; }

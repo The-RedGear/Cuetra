@@ -531,6 +531,8 @@ public class TipTests
 
         await Until(() => shell.Live.Feed.Count > 0);
         Assert.Equal(("Tip", Glyphs.Tips), (shell.Live.Feed[0].Title, shell.Live.Feed[0].Glyph));
+        Assert.Equal("Ava, 5.00 USD: gg", shell.Live.Feed[0].Detail);
+        Assert.Null(TipEvents.Line(new ShowEvent { Source = "twitch", Type = "raid" }));
         await Until(() => shell.Activity.Visible.Any(i => i.Headline == "Tip from Ava, 5.00 USD."));
         var row = shell.Activity.Visible.Single(i => i.Headline == "Tip from Ava, 5.00 USD.");
         Assert.Equal(("StreamElements", "Connections"), (row.Kind, row.Group));
@@ -545,8 +547,8 @@ public class TipTests
         page.OpenDashboard.Execute(null);
         shell.StreamlabsTips.OpenDashboard.Execute(null);
         Assert.Equal(new[] { page.DashboardUrl, shell.StreamlabsTips.DashboardUrl }, ui.Opened);
-        Assert.Contains("%tipAmount%", page.VariablesText);
-        Assert.Contains("%donationFormattedAmount%", shell.StreamlabsTips.VariablesText);
+        Assert.Contains("%tipAmount%", page.Variables);
+        Assert.Contains("%donationFormattedAmount%", shell.StreamlabsTips.Variables);
         page.NewRecipe.Execute(null);
         Assert.Contains(ui.Dialogs, _ => true);
 

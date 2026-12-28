@@ -15,6 +15,15 @@ public static class TipEvents
     public static bool Is(string? source, string? type) =>
         Same(source, StreamElements) && Same(type, StreamElementsTip) || Same(source, Streamlabs) && Same(type, StreamlabsDonation);
 
+    /// <summary>"Ava, 5.00 USD" for a tip, null for any other event.</summary>
+    public static string? Line(ShowEvent ev)
+    {
+        if (!Is(ev.Source, ev.Type)) return null;
+        string Data(string key) => Convert.ToString(ev.Data.GetValueOrDefault(key), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        var own = Same(ev.Source, StreamElements) ? "tip" : "donation";
+        return $"{Data("user")}, {Data(own + "Amount")} {Data(own + "Currency")}".Trim();
+    }
+
     static bool Same(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     public static ShowEvent ForStreamElements(string from, string avatar, decimal amount, string currency, string message, bool simulated = false) => new()
