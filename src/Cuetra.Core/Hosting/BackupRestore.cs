@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Chat;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
@@ -61,6 +62,7 @@ public static class BackupRestore
             else notArrived.Add(name);
         }
 
+        KeepChatForNow(paths, activity);
         SettleRecipes(paths, arrived, activity);
         if (list.Folder.Length > 0) SavedPaths.Change(paths.Root, list.Folder, paths.Root);
         File.Delete(marker);
@@ -70,6 +72,21 @@ public static class BackupRestore
             activity.Info(Category, $"Restored the backup from {when}: all {arrived.Count} files are back. Sign-ins are not in a backup, so the ones you had here were kept. On a new PC, sign in again.");
         else
             activity.Warn(Category, $"Restored the backup from {when}, but {notArrived.Count} of its {list.Files.Count} files are not the ones from the backup: {Some(notArrived)}. Either Replace was not chosen for them, or Cuetra was open and saved over them. Close Cuetra, drag everything in again and choose Replace.");
+    }
+
+    /// <summary>
+    /// The backup may bring back chat older than the time chat is kept, or an older, shorter time. Either
+    /// would delete chat without asking, so a restore goes back to Keep forever and says so.
+    /// </summary>
+    static void KeepChatForNow(UserDataPaths paths, ActivityLog activity)
+    {
+        var file = Path.Combine(paths.Services, "chat-history.json");
+        ChatHistorySettings? settings;
+        try { settings = AtomicFile.ReadJson<ChatHistorySettings>(file); }
+        catch (JsonException) { return; }   // unreadable means keep forever, and the chat history says so
+        if (settings?.KeepDays is not { } days) return;
+        AtomicFile.WriteJson(file, settings with { KeepDays = null });
+        activity.Warn(Category, $"Chat history was set to delete chat after {days} days. Cuetra changed it to Keep forever, so restoring this backup deletes no chat. Choose a time again in Chat settings, Chat history.");
     }
 
     // ------------------------------------------------------------------ a backup dragged into UserData itself

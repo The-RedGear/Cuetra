@@ -29,7 +29,9 @@ public sealed class ShowHost : IAsyncDisposable
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
         BackupRestore.Finish(Paths, Activity);   // before anything reads the show
         Bus = new EventBus(Activity);
-        Chat = new ChatHub(Bus, Activity, store: new ChatHistoryStore(Path.Combine(Paths.Chat, "history.jsonl"), Activity));
+        ChatLogs = new ChatHistoryStore(Paths.Chat, Path.Combine(Paths.Services, "chat-history.json"), Activity, time);
+        Chat = new ChatHub(Bus, Activity, store: ChatLogs);
+        ChatLogs.Start(runLoop: time is null);
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
@@ -202,6 +204,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ActivityLog Activity { get; }
     public EventBus Bus { get; }
     public ChatHub Chat { get; }
+    /// <summary>Saved chat in UserData/Chat: how long it is kept, how much there is, and deleting it.</summary>
+    public ChatHistoryStore ChatLogs { get; }
     /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
     public ChatLook Look { get; }
     /// <summary>The Chat window header strip: sub goal or combined daily goal, and live viewer counts.</summary>
@@ -577,6 +581,7 @@ public sealed class ShowHost : IAsyncDisposable
         await Timers.DisposeAsync().ConfigureAwait(false);
         await Runtime.DisposeAsync().ConfigureAwait(false);
         Points.Dispose();
+        await ChatLogs.DisposeAsync().ConfigureAwait(false);   // after everything that can still say something in chat
         await Activity.DisposeAsync().ConfigureAwait(false);
     }
 }

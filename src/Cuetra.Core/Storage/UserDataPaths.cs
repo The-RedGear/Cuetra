@@ -23,7 +23,7 @@ public sealed class UserDataPaths
     public string Groups => Path.Combine(Root, "Groups");
     public string Services => Path.Combine(Root, "Services");
     public string Overlays => Path.Combine(Root, "Overlays");
-    /// <summary>The Chat window's history: history.jsonl, the last lines of chat, kept across restarts.</summary>
+    /// <summary>Saved chat, by platform, month and day (see ChatLogFiles).</summary>
     public string Chat => Path.Combine(Root, "Chat");
     /// <summary>The Rewards page: rewards.json, the redemption queue, categories, tag rules and Custom Power-ups.</summary>
     public string Rewards => Path.Combine(Root, "Rewards");
@@ -57,7 +57,8 @@ public sealed class UserDataPaths
         Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip. chat-header.json holds the combined daily goal score.");
         Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. Edit them on the Rewards page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
-        Ensure(Chat, "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
+        Ensure(Chat, "Chat: your saved chat, one folder per platform and month, one .txt per day that you can open in any text editor. The .jsonl beside it is the copy Cuetra reads: do not edit it. Choose how long chat is kept, or delete it, in Chat settings > Chat history.",
+            replaces: "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         var newOverlays = !Directory.Exists(Overlays);
         Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (test them in Overlays > Workspace), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\"), scoreboards (\"score\") and the leaderboard (\"leaderboard\"). Built-in pages: /leaderboard, /chat, /credits, /timer. See docs/overlays.md.");
@@ -104,7 +105,9 @@ public sealed class UserDataPaths
         Good to know
         - Sign-ins are not in a backup, so a zip is safe to keep anywhere. Restoring keeps the sign-ins you
           have now. On a new PC, sign in again.
-        - A backup does have your chat history, viewers and notes in it. Think about that before you share one.
+        - A backup does have chat, viewers and notes in it. Think about that before you share one.
+        - A backup holds your newest chat logs, up to {global::Cuetra.Core.Chat.ChatLogFiles.Size(global::Cuetra.Core.Chat.ChatLogFiles.BackupLimit)}. Restoring adds them to the ones you have:
+          no chat log is removed or replaced. If you want to keep older ones safe too, copy the Chat folder.
         - Things you made after the backup stay. If a recipe ends up in two files, Cuetra keeps the one from
           the backup and moves the other to Deleted, in this Backups folder.
         - Backups from Cuetra 0.1.0-alpha.3 and older have folders like Recipes and Timers at the top. Drag
@@ -113,10 +116,11 @@ public sealed class UserDataPaths
 
         """.ReplaceLineEndings();
 
-    static void Ensure(string dir, string readme)
+    /// <param name="replaces">What an older Cuetra wrote here, when that is no longer true. Your own text is never replaced.</param>
+    static void Ensure(string dir, string readme, string? replaces = null)
     {
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "_README.txt");
-        if (!File.Exists(path)) File.WriteAllText(path, readme + Environment.NewLine);
+        if (!File.Exists(path) || (replaces is not null && File.ReadAllText(path).Trim() == replaces)) File.WriteAllText(path, readme + Environment.NewLine);
     }
 }
