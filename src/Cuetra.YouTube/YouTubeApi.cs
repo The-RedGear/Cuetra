@@ -44,6 +44,23 @@ public sealed class YouTubeApi
         var item = doc.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 ? items[0] : default;
         if (item.ValueKind != JsonValueKind.Object)
             throw new YouTubeApiException(HttpStatusCode.NotFound, "noChannel", "This Google account has no YouTube channel. Sign in with the account your channel is on (pick the channel, not the person, if Google asks).");
+        return ChannelFrom(item);
+    }
+
+    /// <summary>A channel by id or handle. Null when YouTube has no such channel. Does not throw for a miss.</summary>
+    public async Task<YouTubeChannel?> ChannelAsync(string? id, string? handle, CancellationToken ct)
+    {
+        string path;
+        if (id is { Length: > 0 }) path = "/channels?part=snippet&id=" + Uri.EscapeDataString(id);
+        else if (handle is { Length: > 0 }) path = "/channels?part=snippet&forHandle=" + Uri.EscapeDataString(handle.Trim().TrimStart('@'));
+        else return null;
+        using var doc = await SendAsync(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+        var item = doc.RootElement.TryGetProperty("items", out var items) && items.GetArrayLength() > 0 ? items[0] : default;
+        return item.ValueKind == JsonValueKind.Object ? ChannelFrom(item) : null;
+    }
+
+    static YouTubeChannel ChannelFrom(JsonElement item)
+    {
         var image = Str(item, "snippet", "thumbnails", "high", "url");
         if (image.Length == 0) image = Str(item, "snippet", "thumbnails", "default", "url");
         return new YouTubeChannel(

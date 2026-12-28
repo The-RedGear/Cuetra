@@ -305,6 +305,15 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
                 var reply = await Send(HttpMethod.Get, $"subscriptions?broadcaster_id={id}&first=1", null, ct);
                 return new Dictionary<string, string> { ["subscriberCount"] = Str(reply, "total"), ["subscriberPoints"] = Str(reply, "points") };
             }
+            case "viewer.profile-image":
+            {
+                var who = (a.GetValueOrDefault("user") ?? "").Trim().TrimStart('@');
+                TwitchUser? found = null;
+                if (a.GetValueOrDefault("userId") is { Length: > 0 } viewerId) found = await TryFindUserById(viewerId, ct);
+                if (found is null && who.Length > 0 && who.All(char.IsDigit)) found = await TryFindUserById(who, ct);
+                if (found is null && who.Length > 0) found = await TryFindUser(who, ct);
+                return new Dictionary<string, string> { ["profileImage"] = found is null ? "" : Str(found.Raw, "profile_image_url") };
+            }
             case "twitch.user-info":
             {
                 var user = a.GetValueOrDefault("by") == "id" ? await FindUserById(a["user"], ct) : await FindUser(a["user"], ct);
@@ -584,18 +593,30 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
     {
         var login = name.Trim().TrimStart('@').ToLowerInvariant();
         if (login.Length == 0) throw new StepException("No Twitch name was given.");
-        var user = First(await Send(HttpMethod.Get, $"users?login={Uri.EscapeDataString(login)}", null, ct));
-        if (user.ValueKind != JsonValueKind.Object) throw new StepException($"There is no Twitch account named \"{login}\". Check the spelling.");
-        return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
+        return await TryFindUser(login, ct) ?? throw new StepException($"There is no Twitch account named \"{login}\". Check the spelling.");
     }
 
     async Task<TwitchUser> FindUserById(string userId, CancellationToken ct)
     {
         var key = userId.Trim();
         if (key.Length == 0) throw new StepException("No Twitch user id was given.");
+        return await TryFindUserById(key, ct) ?? throw new StepException($"There is no Twitch account with the id {key}.");
+    }
+
+    async Task<TwitchUser?> TryFindUser(string name, CancellationToken ct)
+    {
+        var login = name.Trim().TrimStart('@').ToLowerInvariant();
+        if (login.Length == 0) return null;
+        var user = First(await Send(HttpMethod.Get, $"users?login={Uri.EscapeDataString(login)}", null, ct));
+        return user.ValueKind == JsonValueKind.Object ? new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone()) : null;
+    }
+
+    async Task<TwitchUser?> TryFindUserById(string userId, CancellationToken ct)
+    {
+        var key = userId.Trim();
+        if (key.Length == 0) return null;
         var user = First(await Send(HttpMethod.Get, $"users?id={Uri.EscapeDataString(key)}", null, ct));
-        if (user.ValueKind != JsonValueKind.Object) throw new StepException($"There is no Twitch account with the id {key}.");
-        return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
+        return user.ValueKind == JsonValueKind.Object ? new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone()) : null;
     }
 
     async Task<string> FindCategory(string name, CancellationToken ct)

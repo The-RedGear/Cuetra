@@ -197,6 +197,7 @@ public static class Catalog
         ("watchtime.reset", "Viewers", "Watch time"),
         ("viewer.stats", "Viewers", "Stats"),
         ("viewer.top", "Viewers", "Stats"),
+        ("viewer.profile-image", "Viewers", "Stats"),
 
         ("text.replace", "Text and math", "Text"),
         ("text.upper", "Text and math", "Text"),
@@ -991,6 +992,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)
+     .Append(global::Cuetra.Core.Recipes.Steps.ProfileImageStep.Definition)
      .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)

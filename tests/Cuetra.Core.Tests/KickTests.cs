@@ -81,6 +81,7 @@ public class KickTests : IAsyncLifetime
                             "" or "42" => [User(42, "GearStream")],
                             "7" => [User(7, "Robo_Fan")],
                             "8" => [User(8, "Lurker")],
+                            "9" => [new { user_id = 9, name = "NoPic", profile_picture = "", email = "secret@example.com" }],
                             _ => [],
                         };
                         return Json(200, new { data = users });
@@ -94,6 +95,7 @@ public class KickTests : IAsyncLifetime
                         object[] channels =
                             slug == "lurker" || broadcaster == "8" ? [Channel(8, "lurker", "Lurking", "Just hanging around", "Just Chatting", 3, false, 0)]
                             : slug == "robo-fan" || broadcaster == "7" ? [Channel(7, "robo-fan", "Fan cam", "I like robots", "Slots", 22, true, 4)]
+                            : slug == "nopic" || broadcaster == "9" ? [Channel(9, "nopic", "Quiet", "", "Just Chatting", 3, false, 0)]
                             : slug.Length > 0 && slug != "gear-stream" ? []
                             : broadcaster.Length > 0 && broadcaster != "42" ? []
                             : [Channel(42, "gear-stream", "Robots all day", "Building Cuetra", "Just Chatting", 3, true, 67)];
@@ -621,6 +623,27 @@ public class KickTests : IAsyncLifetime
         (ok, log) = await RunLogged("kick.user-info", new() { ["user"] = "" }, "U=%targetUser%");
         Assert.False(ok);
         Assert.Contains("Viewer is empty", log);
+    }
+
+    [Fact]
+    public async Task Get_profile_image_reads_Kick_and_keeps_going_when_there_is_none()
+    {
+        var (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "lurker", ["platform"] = "kick" }, "PIC=%profileImage%");
+        Assert.False(ok);
+        Assert.Contains("Kick", log, StringComparison.OrdinalIgnoreCase);
+
+        await SignInAsync();
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "lurker", ["platform"] = "kick" }, "PIC=%profileImage%");
+        Assert.True(ok, log);
+        Assert.Contains("PIC=https://kick.test/8.png", log);
+
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "nobody-here", ["platform"] = "kick" }, "MISS=[%profileImage%]");
+        Assert.True(ok, log);
+        Assert.Contains("MISS=[]", log);
+
+        (ok, log) = await RunLogged("viewer.profile-image", new() { ["user"] = "nopic", ["platform"] = "kick" }, "BLANK=[%profileImage%]");
+        Assert.True(ok, log);
+        Assert.Contains("BLANK=[]", log);
     }
 
     [Fact]
