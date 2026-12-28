@@ -181,21 +181,23 @@ public class TwitchSignInTests
         Assert.True(Logged(rig.Host, "Renewed the Twitch sign-in for theredgear."));
 
         // The token dies anyway (a PC that slept): chat is refused, renews once and reconnects with a new token.
-        rig.Twitch.Access.TryRemove(first.AccessToken, out _);
+        // The rewards sync that connecting starts may be refused too and renew as well, so any new working token is right.
+        var dead = first.AccessToken;
+        rig.Twitch.Access.TryRemove(dead, out _);
         await chat.SendAsync(":tmi.twitch.tv NOTICE * :Login authentication failed");
         await Until(() => rig.Irc.Count("theredgear") == 2);
         var again = await rig.Irc.SessionAsync("theredgear");
         var pass = await again.NextAsync(l => l.StartsWith("PASS"));
-        Assert.Equal("PASS oauth:" + first.AccessToken, pass);
-        Assert.True(rig.Twitch.Access.ContainsKey(first.AccessToken));
+        Assert.NotEqual("PASS oauth:" + dead, pass);
+        Assert.True(rig.Twitch.Access.ContainsKey(pass["PASS oauth:".Length..]));
 
         // A Twitch step whose token died: Twitch says 401, Cuetra renews and the step goes through.
-        rig.Twitch.Access.TryRemove(first.AccessToken, out _);
-        var calls = rig.Twitch.RefreshCalls;
+        dead = first.AccessToken;
+        rig.Twitch.Access.TryRemove(dead, out _);
         rig.Host.Runtime.Load([new Recipe { Id = "m", Name = "Marker", Steps = [new Step { Kind = "twitch.marker" }, new Step { Kind = "log", Args = { ["message"] = "marker %markerId%" } }] }]);
         var run = await rig.Host.Runtime.RunAsync("m");
         Assert.True(run.Success, run.Error);
-        Assert.Equal(calls + 1, rig.Twitch.RefreshCalls);
+        Assert.NotEqual(dead, first.AccessToken);
         Assert.True(Logged(rig.Host, "marker m1"));
     }
 

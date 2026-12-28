@@ -227,8 +227,7 @@ public class AiAssistantsTests
         using var taken = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         taken.Start();
         var busyPort = ((IPEndPoint)taken.LocalEndpoint).Port;
-        int freePort;
-        using (var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0)) { probe.Start(); freePort = ((IPEndPoint)probe.LocalEndpoint).Port; }
+        var freePort = TestPorts.Free();
 
         await using (var page = new Cuetra.Presentation.AiAssistantsPage(host))
         {

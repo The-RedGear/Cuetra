@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using Cuetra.Core.Activity;
@@ -278,10 +277,7 @@ public class EventSubTests
         public static Task<EventSubServer> StartAsync()
         {
             var s = new EventSubServer();
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            var port = ((IPEndPoint)l.LocalEndpoint).Port;
-            l.Stop();
+            var port = TestPorts.Free();
             s._listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             s._listener.Start();
             s.Uri = new Uri($"ws://127.0.0.1:{port}/");
@@ -309,7 +305,7 @@ public class EventSubTests
         public async Task SendAsync(string json)
         {
             var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await ws.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, CancellationToken.None);
+            await ws.SendTextAsync(json);
         }
 
         public ValueTask DisposeAsync()

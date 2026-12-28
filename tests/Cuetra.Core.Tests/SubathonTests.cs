@@ -169,11 +169,11 @@ public class SubathonTests : IAsyncLifetime
         Countdown("brb", 300);
         var file = Path.Combine(_data.Paths.Overlays, "Text", "brb.txt");
         _host.TimerOutputs.WriteTexts();
-        Assert.Equal("5:00", File.ReadAllText(file));
+        Assert.Equal("5:00", LiveFile.Read(file));
         Timers.Start("brb");
         Pass(TimeSpan.FromSeconds(61));
         Assert.Equal(1, _host.TimerOutputs.WriteTexts());
-        Assert.Equal("3:59", File.ReadAllText(file));
+        Assert.Equal("3:59", LiveFile.Read(file));
         Assert.Equal(0, _host.TimerOutputs.WriteTexts());                   // unchanged: not rewritten
     }
 
@@ -213,6 +213,24 @@ public class SubathonTests : IAsyncLifetime
         await Twitch(EventTypes.Subscription, true, ("tier", "1"));        // simulated: logged, nothing added
         Assert.Equal(TimeSpan.FromSeconds(3600 + added), Left(id));
         Assert.True(Make.HasActivity(_host.Activity, "[simulated] Weekend: Ava subscribed (Tier 1): +5:00. The timer did not change."));
+    }
+
+    [Fact]
+    public async Task Time_added_is_exact_while_the_clock_runs_and_the_cap_is_blamed_only_when_it_applies()
+    {
+        var sub = _host.Subathon;
+        var id = sub.Create("Weekend", new SubathonSettings { StartSeconds = 7200, Tier1 = 300 }).Id;
+        sub.Start(id);
+        _time.PerRead = TimeSpan.FromMilliseconds(20);
+
+        sub.AddByHand(id, TimeSpan.FromHours(-1));
+        Assert.Contains(sub.Recent(id), e => e.Text == "Took away by hand" && e.Added == TimeSpan.FromHours(-1));
+
+        await Twitch(EventTypes.Subscription, ("tier", "1"));
+        Assert.Contains(sub.Recent(id), e => e.Text == "Ava subscribed (Tier 1)" && e.Added == TimeSpan.FromMinutes(5));
+        Assert.True(Make.HasActivity(_host.Activity, "Weekend: Ava subscribed (Tier 1): +5:00."));
+        Assert.False(Make.HasActivity(_host.Activity, "the cap allows only"));
+        Assert.Equal(TimeSpan.FromMinutes(-55), sub.TotalAdded(id));
     }
 
     [Fact]

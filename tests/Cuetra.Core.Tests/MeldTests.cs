@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -53,19 +52,12 @@ sealed class FakeMeld(WebSocket ws, CancellationToken ct)
 
 public class MeldTests
 {
-    static int FreePort()
-    {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
-    }
-
     [Fact]
     public async Task LocalChannelReinitializesAndReportsTransitions()
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths);
-        int port = FreePort();
+        int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();
@@ -118,7 +110,7 @@ public class MeldTests
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths);
-        int port = FreePort();
+        int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();
@@ -200,7 +192,7 @@ public class MeldTests
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
-        int port = FreePort();
+        int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();

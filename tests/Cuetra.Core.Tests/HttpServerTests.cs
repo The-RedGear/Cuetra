@@ -14,15 +14,6 @@ public class HttpServerTests
 {
     static readonly HttpClient Http = new();
 
-    static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
-    }
-
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     static async Task Until(ShowHost host, Func<bool> done)
@@ -35,7 +26,7 @@ public class HttpServerTests
     {
         var s = host.Http.Settings;
         s.Enabled = true;
-        s.Port = FreePort();
+        s.Port = TestPorts.Free();
         s.Mappings.AddRange(mappings);
         host.Http.Apply(s);
         Assert.True(host.Http.IsRunning, host.Http.Problem);
@@ -211,7 +202,7 @@ public class HttpServerTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var page = new HttpServerPage(host);
         Assert.Equal("Off", page.State);
-        page.Port = FreePort().ToString();
+        page.Port = TestPorts.Free().ToString();
         page.SaveAddress.Execute(null);
         page.Enabled = true;
         Assert.StartsWith("On at http://127.0.0.1:", page.State);

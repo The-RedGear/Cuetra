@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
@@ -99,10 +98,7 @@ public class TwitchAccountsTests
         public static Task<MultiServer> StartAsync()
         {
             var s = new MultiServer();
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            var port = ((IPEndPoint)l.LocalEndpoint).Port;
-            l.Stop();
+            var port = TestPorts.Free();
             s._listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             s._listener.Start();
             s.Uri = new Uri($"ws://127.0.0.1:{port}/");
@@ -188,8 +184,7 @@ public class TwitchAccountsTests
                 }
             }
 
-            public Task SendAsync(string line) =>
-                ws.SendAsync(Encoding.UTF8.GetBytes(line + "\r\n"), WebSocketMessageType.Text, true, CancellationToken.None);
+            public Task SendAsync(string line) => ws.SendTextAsync(line + "\r\n");
         }
     }
 }

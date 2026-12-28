@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -14,13 +13,6 @@ namespace Cuetra.Core.Tests;
 /// <summary>Named connections: several per app, picked by name, default and force, saved and carried over from old files.</summary>
 public class ConnectionsTests
 {
-    static int FreePort()
-    {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
-    }
-
     [Fact]
     public async Task OldSingleSettingsBecomeTheFirstConnection()
     {
@@ -106,7 +98,7 @@ public class ConnectionsTests
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<ShowEvent>();
         using var sub = host.Bus.Subscribe("t", (e, t) => e.Type == "connected" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
-        int leftPort = FreePort(), rightPort = FreePort();
+        int leftPort = TestPorts.Free(), rightPort = TestPorts.Free();
         using var leftServer = new HttpListener();
         leftServer.Prefixes.Add($"http://127.0.0.1:{leftPort}/");
         leftServer.Start();
@@ -150,7 +142,7 @@ public class ConnectionsTests
         await using var host = new ShowHost(temp.Paths);
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
-        int port = FreePort();
+        int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/api/websocket/");
         server.Start();

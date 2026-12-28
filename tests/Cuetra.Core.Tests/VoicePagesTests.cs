@@ -59,7 +59,7 @@ public class VoicePagesTests
         Assert.Equal("+3", speak.SpeedText);
         speak.Speak.Execute(null);
         Assert.Equal("", speak.Text);
-        await Until(() => output.Played.Count == 1 && player.Speaking);
+        await Until(() => output.Played.Count == 1 && player.Speaking && player.Text == "hello chat");   // the player sets its text last
         Assert.True(player.Visible);
         Assert.Equal("hello chat", player.Text);
         Assert.Equal("Plankton", player.Who);

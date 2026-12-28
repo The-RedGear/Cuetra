@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
@@ -21,8 +26,78 @@ public sealed class TempUserData : IDisposable
 public sealed class ManualTime : TimeProvider
 {
     DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    public override DateTimeOffset GetUtcNow() => _now;
+    /// <summary>How far the clock moves each time it is read, like a real one does between two reads.</summary>
+    public TimeSpan PerRead { get; set; }
+    public override DateTimeOffset GetUtcNow() => _now += PerRead;
     public void Advance(TimeSpan by) => _now += by;
+}
+
+/// <summary>
+/// Free ports for servers that tests start. Each port is handed out once, from below the range
+/// Windows gives to outgoing connections (49152 and up): a port from that range can be taken by
+/// another test or app between finding it and opening it.
+/// </summary>
+public static class TestPorts
+{
+    const int First = 20000, Count = 12000;
+    static int _next = Random.Shared.Next(Count);
+
+    public static int Free()
+    {
+        for (var i = 0; i < Count; i++)
+        {
+            var port = First + (int)((uint)Interlocked.Increment(ref _next) % Count);
+            if (IsFree(port)) return port;
+        }
+        throw new InvalidOperationException($"No free port from {First} to {First + Count - 1}.");
+    }
+
+    static bool IsFree(int port)
+    {
+        var used = IPGlobalProperties.GetIPGlobalProperties();
+        if (used.GetActiveTcpListeners().Concat(used.GetActiveUdpListeners()).Any(e => e.Port == port)) return false;
+        try
+        {
+            using var tcp = new TcpListener(IPAddress.Loopback, port);   // Windows can also reserve ports nobody listens on
+            tcp.Start();
+            using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
+}
+
+/// <summary>Reads files that a running host may be replacing at the same moment, like the text files for OBS.</summary>
+public static class LiveFile
+{
+    /// <summary>The text, or null while there is no such file.</summary>
+    public static string? Read(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 100) { Thread.Sleep(20); }
+        }
+    }
+}
+
+public static class FakeServerSockets
+{
+    /// <summary>
+    /// Sends one text message. Some messages (a refused login, "move to another server") make Cuetra hang up
+    /// at once, sometimes before this send has returned. The message arrived, so that is not an error; a
+    /// message that did not arrive shows up in what the test waits for next.
+    /// </summary>
+    public static async Task SendTextAsync(this WebSocket ws, string text)
+    {
+        try { await ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None); }
+        catch (WebSocketException) when (ws.State is WebSocketState.Aborted or WebSocketState.Closed) { }
+    }
 }
 
 /// <summary>A chat connection that records what recipes send instead of talking to a platform.</summary>

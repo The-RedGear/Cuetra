@@ -471,8 +471,8 @@ public class ViewerHistoryTests
 
         host.LeaderboardOutputs.WriteTexts();
         var dir = host.LeaderboardOutputs.TextFolder;
-        Assert.Equal("1. Ava (2)" + Environment.NewLine + "2. Bo (1)", File.ReadAllText(Path.Combine(dir, "leaderboard.txt")));
-        Assert.Equal("1. Ava (2)   |   2. Bo (1)", File.ReadAllText(Path.Combine(dir, "leaderboard-line.txt")));
+        Assert.Equal("1. Ava (2)" + Environment.NewLine + "2. Bo (1)", LiveFile.Read(Path.Combine(dir, "leaderboard.txt")));
+        Assert.Equal("1. Ava (2)   |   2. Bo (1)", LiveFile.Read(Path.Combine(dir, "leaderboard-line.txt")));
 
         host.LeaderboardOutputs.WriteTextFiles = false;
         File.Delete(Path.Combine(dir, "leaderboard.txt"));
@@ -502,7 +502,7 @@ public class ViewerHistoryTests
         {
             for (var i = 0; i < 5; i++, messages++) host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hello", 1);
             await Task.Delay(20);
-            written = File.Exists(file) && File.ReadAllText(file).StartsWith("1. Ava (", StringComparison.Ordinal);
+            written = LiveFile.Read(file)?.StartsWith("1. Ava (", StringComparison.Ordinal) == true;
         }
         Assert.True(written, "leaderboard.txt was never written while chat kept going");
 

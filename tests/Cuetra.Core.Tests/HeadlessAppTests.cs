@@ -1,6 +1,5 @@
 using System.IO.Pipes;
 using System.Net;
-using System.Net.Sockets;
 using System.Threading.Channels;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
@@ -65,8 +64,7 @@ public class HeadlessAppTests
         var ct = limit.Token;
         await using var host = new ShowHost(temp.Paths);
         var events = Events(host, "meld");
-        int port;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0)) { probe.Start(); port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+        var port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();

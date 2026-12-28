@@ -189,8 +189,7 @@ public class AiAppsTests : IDisposable
         Assert.True(row.ShowConnect);
         Assert.False(page.IsOn);
 
-        int port;
-        using (var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0)) { probe.Start(); port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+        var port = TestPorts.Free();
         page.Port = port.ToString();
         await row.Connect.ExecuteAsync();                                                    // nothing else to turn on first
         Assert.True(page.IsOn);

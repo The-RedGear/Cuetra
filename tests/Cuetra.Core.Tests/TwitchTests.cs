@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
@@ -239,22 +238,13 @@ public class TwitchConnectionTests
         public static async Task<FakeTwitchServer> StartAsync()
         {
             var s = new FakeTwitchServer();
-            var port = FreePort();
+            var port = TestPorts.Free();
             s._listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             s._listener.Start();
             s.Uri = new Uri($"ws://127.0.0.1:{port}/");
             _ = s.AcceptAsync();
             await Task.Yield();
             return s;
-        }
-
-        static int FreePort()
-        {
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            var p = ((IPEndPoint)l.LocalEndpoint).Port;
-            l.Stop();
-            return p;
         }
 
         async Task AcceptAsync()
@@ -289,7 +279,7 @@ public class TwitchConnectionTests
         public async Task SendAsync(string lines)
         {
             var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await ws.SendAsync(Encoding.UTF8.GetBytes(lines + "\r\n"), WebSocketMessageType.Text, true, CancellationToken.None);
+            await ws.SendTextAsync(lines + "\r\n");
         }
 
         public ValueTask DisposeAsync()
