@@ -24,7 +24,7 @@ public sealed class RunContext
         Recipe = recipe;
         Event = ev;
         Vars = vars;
-        Simulated = simulated;
+        _simulated = simulated;
         Depth = depth;
         Runtime = runtime;
         CancellationToken = ct;
@@ -37,7 +37,14 @@ public sealed class RunContext
     /// <summary>The run's variables. Case-insensitive. Steps read and write here.</summary>
     public Dictionary<string, object?> Vars { get; }
 
-    public bool Simulated { get; }
+    readonly bool _simulated;
+
+    /// <summary>True when steps must not do anything for real. See <see cref="ForReal"/> for the exception.</summary>
+    public bool Simulated => _simulated && !ForReal;
+
+    /// <summary>Set by the runtime around one step of a run set off from simulated chat, when <see cref="PracticeSteps"/> says its effect stays on this PC.</summary>
+    internal bool ForReal { get; set; }
+
     public int Depth { get; }
     public CancellationToken CancellationToken { get; }
     internal RecipeRuntime Runtime { get; }
@@ -80,7 +87,7 @@ public sealed class RunContext
     /// simulations update live stats (Simulate > "Update leaderboards and stats live"). A run set off
     /// from a simulated line in chat never changes them.
     /// </summary>
-    public bool StatsFrozen => Simulated && (Practice || !Runtime.SimulationsAffectStats);
+    public bool StatsFrozen => Practice || (Simulated && !Runtime.SimulationsAffectStats);
 
     /// <summary>Set off from a simulated line or viewer in chat, straight or through other recipes and events.</summary>
     public bool Practice => Event?.Practice == true;

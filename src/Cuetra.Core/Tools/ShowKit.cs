@@ -298,6 +298,23 @@ public sealed class ShowKit
         return result;
     }
 
+    /// <summary>Simulate chat was turned off: the votes its quick actions opened go, without a Vote ended event.</summary>
+    public void DropPracticeVotes()
+    {
+        var gone = new List<ChatVote>();
+        lock (_gate)
+            foreach (var (name, vote) in _simVotes.Where(v => v.Value.Practice).ToList())
+            {
+                _simVotes.Remove(name);
+                if (_timers.Remove("sim|" + name, out var timer)) timer.Cancel();
+                if (!vote.Open) continue;
+                vote.Open = false;
+                vote.EndsAt = null;
+                gone.Add(Copy(vote));
+            }
+        foreach (var v in gone) Broadcast(v);
+    }
+
     public static VoteResult Result(ChatVote v)
     {
         var total = v.Total;
@@ -351,7 +368,7 @@ public sealed class ShowKit
 
     void Broadcast(ChatVote v)
     {
-        if (v.Simulated) return;
+        if (v.Simulated && !v.Practice) return;
         var total = v.Total;
         SendOverlay("vote", new
         {

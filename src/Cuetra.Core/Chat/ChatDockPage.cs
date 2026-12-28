@@ -97,6 +97,9 @@ svg.i { width:16px; height:16px; display:block; }
 .simbar { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text); background:rgba(224,160,48,.16); border-radius:7px; padding:4px 4px 4px 9px; margin-bottom:6px; }
 .simbar span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .simbar button { padding:3px 9px; border-radius:6px; background:var(--raised); }
+.simbar button.on { outline:1px solid var(--accent); }
+#simnote span { white-space:normal; }
+.m.note { background:rgba(224,160,48,.16); }
 .box { display:flex; align-items:flex-end; gap:2px; background:var(--input); border:1px solid var(--line2); border-radius:9px; padding:3px; }
 .box:focus-within { border-color:var(--accent); }
 /* the box's animation (Chat settings, Message box): glow, lift or pulse; times come from Cuetra */
@@ -247,7 +250,8 @@ input[type=range] { width:100%; accent-color:var(--accent); }
     <div class="list" id="list"></div>
     <div class="composer" id="composer">
       <div class="note hidden" id="note"></div>
-      <div class="simbar hidden" id="simbar"><span>Simulated chat is playing, here and on your chat overlay.</span><button id="simStop">Stop</button></div>
+      <div class="simbar hidden" id="simbar"><span title="It plays here, in Cuetra and on your chat overlay. Nothing is sent or saved.">Simulated chat</span><button data-speed="slow">Slow</button><button data-speed="normal">Normal</button><button data-speed="fast">Fast</button><button id="simStop">Stop</button></div>
+      <div class="simbar hidden" id="simnote"><span></span></div>
       <div class="box">
         <button class="ib" id="menuBtn" title="Menu"><svg class="i"><use href="#menu"/></svg></button>
         <div class="fieldwrap">
@@ -348,6 +352,8 @@ async function loadState() {
   if (S.tab !== 'all' && S.tab !== 'events' && !have.includes(S.tab)) S.tab = 'all';
   S.player = st.player;
   $('simbar').classList.toggle('hidden', !st.fakeChat);
+  for (const b of document.querySelectorAll('#simbar [data-speed]')) b.classList.toggle('on', b.dataset.speed === st.fakeChatSpeed);
+  $('simnote').classList.toggle('hidden', !st.fakeChatNotice); $('simnote').firstChild.textContent = st.fakeChatNotice || '';
   drawMotion(); drawTabs(); drawPlat(); drawUnder(); drawAll();
   if (S.page) drawSettings();
 }
@@ -398,9 +404,9 @@ function drawTabs() {
 }
 
 // ---------- lines ----------
-function shown(l) { if (l.deleted && S.state && S.state.look.removeDeleted) return false; return S.tab === 'all' ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
+function shown(l) { if (l.deleted && S.state && S.state.look.removeDeleted) return false; return S.tab === 'all' || (l.kind === 'note' && S.tab !== 'events') ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
 function lineEl(l, fresh) {
-  const d = el('div', 'm' + (fresh ? ' fresh' : '') + (l.self ? ' self' : '') + (l.deleted ? ' del' : ''));
+  const d = el('div', 'm' + (fresh ? ' fresh' : '') + (l.self ? ' self' : '') + (l.deleted ? ' del' : '') + (l.kind === 'note' ? ' note' : ''));
   d.dataset.id = l.id;
   const look = S.state.look;
   if (l.kind === 'event') {
@@ -422,6 +428,7 @@ function lineEl(l, fresh) {
     d.appendChild(w);
     if (l.tag) { const tg = el('span', 'tag', l.tag.toUpperCase()); tg.style.color = l.tagColor || 'var(--ok)'; d.appendChild(tg); if (l.tagColor) d.style.background = l.tagColor + '1F'; d.style.borderLeftColor = l.tagColor || ''; }
   }
+  if (l.kind === 'note') return d;
   d.addEventListener('mouseenter', () => showBar(d, l));
   d.addEventListener('mouseleave', () => { const b = d.querySelector('.bar'); if (b && !b.contains(document.activeElement)) b.remove(); });
   d.addEventListener('contextmenu', e => { e.preventDefault(); openMore(l, e.clientX, e.clientY); });
@@ -841,9 +848,10 @@ $('emoteBtn').onclick = async () => {
   panel.appendChild(search); panel.appendChild(grid); $('composer').appendChild(panel); search.focus();
 };
 
-// Simulate chat: fake lines from viewers you know, here, in Cuetra and on the chat browser source.
+// Simulate chat: made-up lines from your past streams, here, in Cuetra and on the chat browser source.
 function fakeChat(on) { return api('fake-chat', { on }).then(r => { result(r); stateSoon(); }); }
 $('simStop').onclick = () => fakeChat(false);
+for (const b of document.querySelectorAll('#simbar [data-speed]')) b.onclick = () => api('fake-chat-speed', { speed: b.dataset.speed }).then(r => { result(r); stateSoon(); });
 
 // ---------- settings: one column, a list then a page, with a back arrow ----------
 function setLook(name, value) { return api('look', { name, value }).then(r => { result(r); stateSoon(); return r; }); }

@@ -52,7 +52,7 @@ public sealed class FetchStep : IStepHandler
         var failOnError = KitSteps.Bool(ctx, step, "failOnError", true);
         var shown = uri.GetLeftPart(UriPartial.Path);
 
-        if (ctx.Simulated && method != "GET")
+        if (ctx.Simulated && (method != "GET" || ctx.Practice))
         {
             ctx.Vars["fetchStatus"] = 0;
             ctx.Vars["fetchOk"] = true;

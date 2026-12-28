@@ -194,6 +194,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public Task HandleEventAsync(ShowEvent ev, CancellationToken ct = default)
     {
         var snap = _snapshot;
+        ev = AppEcho(ev);
         foreach (var recipe in snap.Recipes.Values)
         {
             if (!recipe.Enabled) continue;
@@ -397,12 +398,19 @@ public sealed class RecipeRuntime : IAsyncDisposable
     {
         // Every run of a recipe passes here, so one set off by a simulated event or viewer is a simulation, whoever started it.
         if (ev is { Simulated: false } && Simulation.IsSimulated(ev.Actor)) ev = ev with { Simulated = true, Practice = true };
+        // So is one that a run from simulated chat asks for, with or without an event.
+        if (PracticeScope.Current is not null && ev is not { Practice: true })
+            ev = (ev ?? new ShowEvent { Source = QuickActions.Source, Type = EventTypes.Manual }) with { Simulated = true, Practice = true };
         if (ev is { Simulated: true }) vars["simulated"] = simulated = true;
         var runId = Guid.NewGuid().ToString("n")[..12];
         vars["runId"] = runId;
         vars["recipeName"] = recipe.Name;
         var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var work = new QueuedRun(runId, recipe, ev, vars, simulated, tcs);
+        var work = new QueuedRun(runId, recipe, ev, vars, simulated, tcs)
+        {
+            // Set off by a run that has just been stopped: this one stops too.
+            Practice = ev?.Practice == true ? PracticeScope.Current?.Token ?? Volatile.Read(ref _practice).Token : default,
+        };
         if (!recipe.ExcludeFromHistory)
         {
             var inputs = new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
@@ -675,12 +683,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     internal async Task ExecuteRunAsync(QueuedRun run)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, run.Practice);
         // A timeline waits for its cues, so it gets its last cue's time on top of the usual limit.
         timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues
             ? RunTimeout + TimeSpan.FromSeconds(Math.Clamp(cues.Max(c => c.At ?? 0), 0, RecipeStates.MaxCueSeconds))
             : RunTimeout);
         var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token);
+        PracticeScope? practice = null;
+        if (ctx.Practice) practice = PracticeScope.Enter(run.Practice); else PracticeScope.Leave();
         var sw = Stopwatch.StartNew();
         var history = !run.Recipe.ExcludeFromHistory;
         if (history) History.Started(run.RunId, _time.GetUtcNow());
@@ -700,6 +710,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 : $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
             ClearFailure(run.Recipe.Id);
         }
+        catch (OperationCanceledException) when (run.Practice.IsCancellationRequested && !_shutdown.IsCancellationRequested)
+        {
+            const string why = "Simulate chat was turned off";
+            result = new RunResult(run.RunId, run.Recipe.Id, true, true, null, sw.Elapsed, ctx.StepsRun);
+            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, why + ".", RunHistory.Capture(ctx.Vars));
+            Activity.Info("recipe", $"{run.Recipe.Name} stopped because {why}.", run.RunId, simulated: run.Simulated);
+        }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             var why = _shutdown.IsCancellationRequested ? "Cuetra is shutting down" : $"it ran longer than {RunTimeout.TotalSeconds:0}s";
@@ -716,6 +733,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
         try { RunEnded?.Invoke(run.RunId, result.Success, result.Error); }
         catch (Exception ex) { Activity.Error("recipe", $"After {run.Recipe.Name} finished, cleaning up failed: {ex.Message}", run.RunId, simulated: run.Simulated); }
+        practice?.Dispose();
         run.Completion.TrySetResult(result);
     }
 
@@ -774,7 +792,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
             {
                 var handler = _steps.Find(step.Kind) ?? throw new StepException($"Unknown step kind '{step.Kind}'.");
                 ctx.StepsRun++;
-                outcome = await handler.ExecuteAsync(Cuetra.Core.Recipes.Steps.StepSettings.Resolve(step, ctx), ctx).ConfigureAwait(false);
+                var ready = Cuetra.Core.Recipes.Steps.StepSettings.Resolve(step, ctx);
+                outcome = ctx.Practice ? await PracticeAsync(handler, ready, ctx).ConfigureAwait(false)
+                    : await handler.ExecuteAsync(ready, ctx).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -788,13 +808,54 @@ public sealed class RecipeRuntime : IAsyncDisposable
     }
 
     /// <summary>
+    /// One step of a run set off from simulated chat. What stays on this PC really happens; for the rest, chat
+    /// says what it would have done. Every such run goes through here, so this is where it is kept safe.
+    /// </summary>
+    async Task<StepOutcome> PracticeAsync(Cuetra.Core.Recipes.Steps.IStepHandler handler, Step step, RunContext ctx)
+    {
+        var rule = PracticeSteps.For(step);
+        var outcome = StepOutcome.Continue;
+        // A scene change comes back as an event of its own a moment later, outside this run.
+        var app = rule == PracticeRule.ForReal && PracticeSteps.IsApp(step.Kind);
+        void Echo() { if (app) Interlocked.Exchange(ref _appsPractice, Environment.TickCount64 + AppEchoMs); }
+        Echo();
+        // Put back after: Keyword sounds runs for real, but the steps inside it are each judged on their own.
+        var was = ctx.ForReal;
+        ctx.ForReal = rule == PracticeRule.ForReal;
+        try { if (rule != PracticeRule.LeftOut) outcome = await handler.ExecuteAsync(step, ctx).ConfigureAwait(false); }
+        finally { ctx.ForReal = was; Echo(); }
+        if (rule is PracticeRule.ForReal or PracticeRule.Quiet) return outcome;
+        PracticeSteps.Moderate(step, ctx);
+        var note = PracticeSteps.Describe(step, ctx);
+        if (PracticeScope.Current?.IsNew(note) != false)
+        {
+            Activity.Info("recipe", "[simulated] " + note, ctx.RunId, simulated: true);
+            ctx.Chat.ShowNote(note, ctx.CancellationToken);
+        }
+        return outcome;
+    }
+
+    /// <summary>How long after a simulated click a change in OBS, Meld or Streamlabs Desktop counts as its doing. A slow transition takes a few seconds.</summary>
+    const int AppEchoMs = 5000;
+    long _appsPractice;
+
+    ShowEvent AppEcho(ShowEvent ev) =>
+        !ev.Simulated && ev.Source is "obs" or "meld" or "slobs" && !ev.Type.StartsWith("streaming-", StringComparison.Ordinal) && Environment.TickCount64 < Interlocked.Read(ref _appsPractice)
+            ? ev with { Simulated = true, Practice = true } : ev;
+
+    CancellationTokenSource _practice = new();
+
+    /// <summary>Ends every run set off from simulated chat, running or waiting. Called when Simulate chat is turned off.</summary>
+    public void StopPractice() => Interlocked.Exchange(ref _practice, new CancellationTokenSource()).Cancel();
+
+    /// <summary>
     /// Queues the voice that follows a waited Play sound, so it is made while the sound plays.
     /// A problem here is left for the Speak step, which reports it after the sound.
     /// </summary>
     internal async Task PrepareNextVoiceAsync(RunContext ctx)
     {
         var next = ctx.NextStep;
-        if (ctx.Simulated || next is null) return;
+        if (ctx.Simulated || next is null) return;   // a run from simulated chat does speak: Play sound, which calls this, runs for real there
         if (next.Kind is not ("tts.speak" or "tts.read-chat")) return;
         var handler = _steps.Find(next.Kind);
         if (handler is null) return;
@@ -1273,7 +1334,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return RunAsync(recipeId, bag, simulated: simulated);
     }
 
-    internal sealed record QueuedRun(string RunId, Recipe Recipe, ShowEvent? Event, Dictionary<string, object?> Vars, bool Simulated, TaskCompletionSource<RunResult> Completion);
+    internal sealed record QueuedRun(string RunId, Recipe Recipe, ShowEvent? Event, Dictionary<string, object?> Vars, bool Simulated, TaskCompletionSource<RunResult> Completion)
+    {
+        /// <summary>Cancelled when Simulate chat is turned off, for a run set off from it.</summary>
+        public CancellationToken Practice { get; init; }
+    }
 
     /// <summary>
     /// The runs of one queue: at most maxRunning go at once (one on a blocking queue), the rest wait

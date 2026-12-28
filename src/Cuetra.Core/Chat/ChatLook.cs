@@ -90,6 +90,9 @@ public sealed class ChatLookSettings
     public bool HideBots { get; set; }
     public bool HideCommands { get; set; }
 
+    /// <summary>How fast simulated chat goes: slow, normal or fast. Whether it is on is never saved.</summary>
+    public string SimulatedSpeed { get; set; } = ChatSimulator.Normal;
+
     // Sending
     public bool SendAsBot { get; set; } = true;
     /// <summary>Enter sends to every connected chat instead of the ones picked under Send to.</summary>
@@ -145,6 +148,7 @@ public sealed class ChatLookSettings
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
         c.InputMotion = ChatInputMotion.NormalStyle(c.InputMotion);
         c.InputMotionSpeed = ChatInputMotion.NormalSpeed(c.InputMotionSpeed);
+        c.SimulatedSpeed = ChatSimulator.NormalSpeed(c.SimulatedSpeed);
         c.Header = (c.Header ?? new()).Normalized();
         return c;
     }
