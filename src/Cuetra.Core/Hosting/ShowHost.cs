@@ -30,10 +30,10 @@ public sealed class ShowHost : IAsyncDisposable
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
         BackupRestore.Finish(Paths, Activity);   // before anything reads the show
         Bus = new EventBus(Activity);
+        Points = new PointsLedger(Paths.Currencies, Activity);   // refuses a second Cuetra on this show, before that one touches chat logs
         ChatLogs = new ChatHistoryStore(Paths.Chat, Path.Combine(Paths.Services, "chat-history.json"), Activity, time);
         Chat = new ChatHub(Bus, Activity, store: ChatLogs);
         ChatLogs.Start(runLoop: time is null);
-        Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
         Replies = new Ai.AiReplies(Paths, Secrets);
         foreach (var (warn, text) in Replies.MoveOldKeys()) { if (warn) Activity.Warn("ai", text); else Activity.Info("ai", text); }

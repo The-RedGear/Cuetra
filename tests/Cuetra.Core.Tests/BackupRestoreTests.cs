@@ -212,7 +212,9 @@ public class BackupRestoreTests
             // Windows itself refuses to replace the files Cuetra holds open. The rest, and the note, do land.
             if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => show.Drag(zip));
             using (var dropped = ZipFile.OpenRead(zip)) dropped.GetEntry($"UserData/{BackupList.FileName}")!.ExtractToFile(Path.Combine(show.Paths.Root, BackupList.FileName), overwrite: true);
+            var chat = show.Put("UserData/Chat/history.jsonl", "");
             Assert.ThrowsAny<IOException>(() => show.Start());
+            Assert.True(File.Exists(chat));   // the refused one moved no chat logs either
             Assert.True(File.Exists(Path.Combine(show.Paths.Root, BackupList.FileName)));
 
             // Save while a dropped backup waits: the note about it is not part of the show.

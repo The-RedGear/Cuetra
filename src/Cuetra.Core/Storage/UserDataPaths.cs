@@ -1,3 +1,5 @@
+using Cuetra.Core.Chat;
+
 namespace Cuetra.Core.Storage;
 
 /// <summary>
@@ -109,7 +111,7 @@ public sealed class UserDataPaths
         - Sign-ins are not in a backup, so a zip is safe to keep anywhere. Restoring keeps the sign-ins you
           have now. On a new PC, sign in again.
         - A backup does have chat, viewers and notes in it. Think about that before you share one.
-        - A backup holds your newest chat logs, up to {global::Cuetra.Core.Chat.ChatLogFiles.Size(global::Cuetra.Core.Chat.ChatLogFiles.BackupLimit)}. Restoring adds them to the ones you have:
+        - A backup holds your newest chat logs, up to {ChatLogFiles.Size(ChatLogFiles.BackupLimit)}. Restoring adds them to the ones you have:
           no chat log is removed or replaced. If you want to keep older ones safe too, copy the Chat folder.
         - Things you made after the backup stay. If a recipe ends up in two files, Cuetra keeps the one from
           the backup and moves the other to Deleted, in this Backups folder.

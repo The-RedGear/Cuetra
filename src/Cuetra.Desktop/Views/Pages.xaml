@@ -3366,7 +3366,7 @@
                         <Button DockPanel.Dock="Right" Content="Delete now" Command="{Binding DeleteNow}" VerticalAlignment="Center" Margin="10,0,0,0" />
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Delete all saved chat" Style="{StaticResource CsName}" />
-                            <TextBlock Text="Also empties the Chat window and the OBS dock. Typing /clear only empties those two and keeps the logs." Style="{StaticResource CsNote}" />
+                            <TextBlock Text="Also empties the Chat window, Event Feed and OBS dock. Typing /clear empties those too, but keeps the logs." Style="{StaticResource CsNote}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

@@ -114,7 +114,7 @@ public sealed class ChatHistoryOptions : ObservableObject
         Say(null);
         var all = await Task.Run(_logs.Usage);
         if (!Ask("Delete all saved chat?",
-                $"This deletes {(all.Days == 0 ? "all saved chat" : $"{Days(all.Days)} of saved chat: {ChatLogFiles.Size(all.Bytes)}, {Span(all)}")}. It also empties the Chat window and the OBS dock. New chat is {(Save ? "saved as before" : "not saved, because Save chat is off")}.\n\nThis cannot be undone. {CopiesNote}",
+                $"This deletes {(all.Days == 0 ? "all saved chat" : $"{Days(all.Days)} of saved chat: {ChatLogFiles.Size(all.Bytes)}, {Span(all)}")}. It also empties the Chat window, Event Feed and OBS dock. New chat is {(Save ? "saved as before" : "not saved, because Save chat is off")}.\n\nThis cannot be undone. {CopiesNote}",
                 "Delete all")) return;
         var done = await _s.Host.Chat.DeleteSavedAsync();
         if (done.Failed.Count > 0) Say(null, FailedText(done));
