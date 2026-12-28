@@ -56,7 +56,7 @@ public sealed class SpeechOutputs : IDisposable
             id = m?.Id,
             text = m?.Text ?? "",
             part = part?.Text ?? "",
-            user = m?.Who ?? "",
+            user = m?.ShownWho ?? "",
             platform = m?.Platform ?? "",
             voice = part?.Voice.Name ?? "",
             color = part?.Voice.Color ?? "",
@@ -70,7 +70,7 @@ public sealed class SpeechOutputs : IDisposable
         var payload = Payload();
         var json = System.Text.Json.JsonSerializer.Serialize(payload);
         var m = _queue.Current;
-        var files = (Text: m is null ? "" : _queue.CurrentPart?.Text ?? m.Text, Who: m?.Who ?? "");
+        var files = (Text: m is null ? "" : _queue.CurrentPart?.Text ?? m.Text, Who: m?.ShownWho ?? "");
         bool send, write;
         lock (_gate)
         {

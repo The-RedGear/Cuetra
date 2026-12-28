@@ -38,10 +38,10 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("filter", "Spam filter", ArgKind.Bool, Default: "true") { Section = "Queue" },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false"),
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Busy chat: not read when the queue already has this many waiting.") { Min = 1, SliderTo = 20 }]),
-        new("tts.viewer-voice", "Sound", "Viewer voice", "Give a viewer their own voice for everything of theirs read aloud, take it away, or look it up. For a !voice command: Set, with %input0% as the voice; a name that does not exist sets %viewerVoiceOk% to false and %viewerVoiceProblem%, so the recipe can tell them. Sets %viewerVoice% and %viewerVoiceBefore%.", [
+        new("tts.viewer-voice", "Sound", "Viewer voice", "Give a viewer their own voice for everything of theirs read aloud, take it away, or look it up. For a !voice command: Set, with %input0% as the voice; a name that does not exist, or that viewers cannot pick on the Viewer voices page, sets %viewerVoiceOk% to false and %viewerVoiceProblem%, so the recipe can tell them. Sets %viewerVoice% and %viewerVoiceBefore%.", [
             new("action", "Do", ArgKind.Choice, true, Default: ViewerActions[0], Choices: ViewerActions),
             new("viewer", "Viewer", ArgKind.Text, Help: "Their name in chat. Empty is whoever ran it (%userName%)."),
-            new("voice", "Voice", ArgKind.Voice, Help: "One of your voices, or random for any voice that is on. Takes %input0%.") { ShownWhen = "action=set" }]),
+            new("voice", "Voice", ArgKind.Voice, Help: "One of your voices, or random for any voice that is on. With %input0% a viewer picks, from the voices allowed on the Viewer voices page.") { ShownWhen = "action=set" }]),
         new("tts.voice-for", "Sound", "Voice for a while", "Everyone, or one viewer, talks in another voice for a while, then goes back. Great for a channel point reward. Random voice picks one of yours. Sets %swapVoice% and %swapUntil%, and fires Voice for a while started and ended.", [
             new("action", "Do", ArgKind.Choice, true, Default: SwapActions[0], Choices: SwapActions),
             new("who", "Who", ArgKind.Text, Help: "Empty is everyone. %userName% is whoever redeemed it."),
@@ -336,12 +336,12 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         }
         ctx.Vars["viewerVoiceOk"] = true;
         ctx.Vars["viewerVoiceProblem"] = "";
-        try { ctx.Vars["viewerVoice"] = Need(title).SetViewerVoice(viewer, wanted, $"recipe {ctx.Recipe.Name}")?.Name ?? ""; }
+        // A voice typed by a viewer (%input0%) has to be one you allow. One you typed in the step is your choice.
+        var fromChat = step.Args.TryGetValue("voice", out var rawVoice) && rawVoice?.Contains('%') == true;
+        try { ctx.Vars["viewerVoice"] = Need(title).SetViewerVoice(viewer, wanted, $"recipe {ctx.Recipe.Name}", picked: fromChat)?.Name ?? ""; }
         catch (InvalidOperationException ex)
         {
-            // A voice typed by a viewer (%input0%) that does not exist is their typo, not a broken recipe:
-            // the recipe carries on and can tell them. A voice you typed in the step stops it.
-            var fromChat = step.Args.TryGetValue("voice", out var rawVoice) && rawVoice?.Contains('%') == true;
+            // A voice they cannot have is their typo, not a broken recipe: the recipe carries on and can tell them.
             if (!fromChat) throw new StepException($"{title}: {ex.Message}");
             ctx.Vars["viewerVoiceOk"] = false;
             ctx.Vars["viewerVoiceProblem"] = ex.Message;

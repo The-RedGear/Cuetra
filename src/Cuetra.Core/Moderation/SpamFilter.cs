@@ -25,7 +25,7 @@ public enum SpamAction { Delete, Timeout, Ban, TwitchWarning }
 public enum SpamUse { Chat, Voice, Both }
 
 /// <summary>What happens to speech that breaks a rule.</summary>
-public enum SpamVoiceAction { LeaveOut, Bleep, Skip }
+public enum SpamVoiceAction { LeaveOut, Bleep, Skip, Replace }
 
 public sealed class SpamStep
 {
@@ -68,15 +68,23 @@ public sealed class SpamRule
     public string? WarnText { get; set; }
     /// <summary>Chat (the default), Voice, or Both.</summary>
     public SpamUse Use { get; set; } = SpamUse.Chat;
-    /// <summary>For voice: leave out the words, bleep them, or skip the whole message. Rules that are not about words always skip.</summary>
+    /// <summary>For voice: leave out the words, bleep them, say something else, or skip the whole message. Rules that are not about words always skip.</summary>
     public SpamVoiceAction VoiceAction { get; set; } = SpamVoiceAction.LeaveOut;
     /// <summary>For Bleep: a sound from Voice > Sounds to play instead of the bleep tone. Empty plays the tone.</summary>
     public string? BleepSound { get; set; }
+    /// <summary>For Replace: what is said instead. Empty leaves the words out.</summary>
+    public string Replacement { get; set; } = "beep";
+    /// <summary>
+    /// Words and swear words: match with WordMatcher, which knows more disguises (f*ck, lookalike letters) and
+    /// names (BigDick_99). Off in every rule saved before it existed, so those catch what they always did.
+    /// </summary>
+    public bool CloserMatch { get; set; }
 
     public bool ForChat => Use != SpamUse.Voice;
     public bool ForVoice => Use != SpamUse.Chat;
     /// <summary>Words, phrases, swear words and links can be cut out of speech; the rest can only skip it.</summary>
     public bool CanCutWords => Kind is SpamKind.Phrases or SpamKind.SwearWords or SpamKind.Links;
+    public bool IsWordList => Kind is SpamKind.Phrases or SpamKind.SwearWords;
 }
 
 public sealed class SpamFilterSettings
@@ -140,6 +148,7 @@ public sealed class SpamFilter
             r.Name = string.IsNullOrWhiteSpace(r.Name) ? SpamPresets.KindName(r.Kind) : r.Name.Trim();
             r.Words = r.Words.Select(w => w.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             r.Audience = r.Audience.Where(a => a.Action != SpamAudience.Catch && a.Who.Length > 0).ToList();
+            r.Replacement = Voice.SpeechQueue.Readable(r.Replacement ?? "");
             if (r.Ladder.Count == 0) r.Ladder.Add(new SpamStep());
             r.StrikeResetMinutes = Math.Clamp(r.StrikeResetMinutes, 1, 1440);
             foreach (var s in r.Ladder) s.Seconds = Math.Clamp(s.Seconds, 1, 1209600);
@@ -163,24 +172,30 @@ public sealed class SpamFilter
 
     /// <summary>
     /// The speech queue's screen, for rules set to Voice or Both: null when the text is fine,
-    /// else the text with the words left out or bleeped, or a skip naming the rule.
+    /// else the text with the words left out, bleeped or replaced, or a skip naming the rule. Names are the
+    /// viewer's: a rule on Closer match takes the whole name out when it has a listed word in it.
     /// </summary>
-    public Voice.SpeechScreen? ScreenSpeech(string text)
+    public Voice.SpeechScreen? ScreenSpeech(string text, params string?[] names)
     {
         SpamFilterSettings s;
         lock (_gate) s = _settings;
-        if (!s.Enabled) return null;
+        return s.Enabled ? ScreenSpeech(s.Rules, text, names) : null;
+    }
+
+    public static Voice.SpeechScreen? ScreenSpeech(IEnumerable<SpamRule> rules, string text, params string?[] names)
+    {
         var pieces = new List<Voice.SpeechPiece> { new(text, false) };
         var changed = false;
-        foreach (var rule in s.Rules.Where(r => r.Enabled && r.ForVoice))
+        foreach (var rule in rules.Where(r => r.Enabled && r.ForVoice))
         {
-            if (!pieces.Any(p => !p.Bleep && Check(rule, p.Text) is not null)) continue;
+            var closer = Closer(rule);
+            if (!pieces.Any(p => !p.Bleep && (closer?.Has(p.Text, names) ?? Check(rule, p.Text) is not null))) continue;
             if (rule.VoiceAction == SpamVoiceAction.Skip || !rule.CanCutWords) return new Voice.SpeechScreen(rule.Name, Array.Empty<Voice.SpeechPiece>());
             var next = new List<Voice.SpeechPiece>();
             foreach (var p in pieces)
             {
                 if (p.Bleep) { next.Add(p); continue; }
-                next.AddRange(Cut(rule, p.Text, rule.VoiceAction == SpamVoiceAction.Bleep));
+                next.AddRange(closer is null ? Cut(rule, p.Text) : Cut(rule, closer, p.Text, names));
             }
             pieces = next;
             changed = true;
@@ -199,10 +214,53 @@ public sealed class SpamFilter
     }
 
     /// <summary>
+    /// A viewer's name as it may be shown on stream while their message is read (speaker.txt, the captions
+    /// data): cleaned by the rules for speech that are on Closer match.
+    /// </summary>
+    public string CleanName(string name, string? login)
+    {
+        SpamFilterSettings s;
+        lock (_gate) s = _settings;
+        if (!s.Enabled) return name;
+        foreach (var rule in s.Rules.Where(r => r.Enabled && r.ForVoice))
+            if (Closer(rule) is { } closer) name = closer.Replace(name, rule.VoiceAction == SpamVoiceAction.Replace ? rule.Replacement : BleepText, name, login);
+        return name;
+    }
+
+    /// <summary>A word rule is on for speech. CPH.TtsSpeak asks before it promises to filter.</summary>
+    public bool FiltersSpeechWords { get { lock (_gate) return _settings.Enabled && _settings.Rules.Any(r => r.Enabled && r.ForVoice && r.IsWordList && r.Words.Count > 0); } }
+
+    const string BleepText = "****";
+    static Voice.SpeechPiece BleepFor(SpamRule rule) => new(BleepText, true, string.IsNullOrWhiteSpace(rule.BleepSound) ? null : rule.BleepSound.Trim());
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<string>, WordMatcher> Matchers = new();
+    /// <summary>The rule's closer matcher, kept with its list, or null when it matches the usual way.</summary>
+    static WordMatcher? Closer(SpamRule rule) => rule.CloserMatch && rule.IsWordList ? Matchers.GetValue(rule.Words, w => new WordMatcher(w)) : null;
+
+    static IEnumerable<Voice.SpeechPiece> Cut(SpamRule rule, WordMatcher closer, string text, string?[] names)
+    {
+        if (rule.VoiceAction != SpamVoiceAction.Bleep)
+        {
+            var said = closer.Replace(text, rule.VoiceAction == SpamVoiceAction.Replace ? rule.Replacement : "", names);
+            if (said.Any(char.IsLetterOrDigit)) yield return new(said, false);   // else nothing but punctuation is left
+            yield break;
+        }
+        var at = 0;
+        var bleeped = false;
+        foreach (var (start, end) in closer.Find(text, names))
+        {
+            if (text[at..start] is var between && between.Any(char.IsLetterOrDigit)) { yield return new(between, false); bleeped = false; }
+            if (!bleeped) yield return BleepFor(rule);
+            (at, bleeped) = (end, true);
+        }
+        if (text[at..].Any(char.IsLetterOrDigit)) yield return new(text[at..], false);
+    }
+
+    /// <summary>
     /// Splits text around what breaks a word rule. Words are checked one at a time and in runs of
     /// up to six, so phrases and spaced-out letters (s h i t) are found too.
     /// </summary>
-    static IEnumerable<Voice.SpeechPiece> Cut(SpamRule rule, string text, bool bleep)
+    static IEnumerable<Voice.SpeechPiece> Cut(SpamRule rule, string text)
     {
         var tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var bad = new bool[tokens.Length];
@@ -220,8 +278,10 @@ public sealed class SpamFilter
         for (var i = 0; i < tokens.Length; i++)
         {
             if (!bad[i]) { sb.Append(tokens[i]).Append(' '); continue; }
+            var first = i == 0 || !bad[i - 1];
+            if (rule.VoiceAction == SpamVoiceAction.Replace) { if (first) sb.Append(rule.Replacement).Append(' '); continue; }
             if (sb.Length > 0) { yield return new(sb.ToString(), false); sb.Clear(); }
-            if (bleep && (i == 0 || !bad[i - 1])) yield return new("****", true, string.IsNullOrWhiteSpace(rule.BleepSound) ? null : rule.BleepSound.Trim());
+            if (first && rule.VoiceAction == SpamVoiceAction.Bleep) yield return BleepFor(rule);
         }
         if (sb.Length > 0) yield return new(sb.ToString(), false);
     }
@@ -273,6 +333,8 @@ public sealed class SpamFilter
         {
             case SpamKind.Phrases:
             case SpamKind.SwearWords:
+                if (Closer(rule) is { } closer)
+                    return closer.Has(text) ? rule.Words.FirstOrDefault(w => new WordMatcher([w]).Has(text)) ?? rule.Name : null;
                 return FindWord(text, rule.Words, phrases: rule.Kind == SpamKind.Phrases);
             case SpamKind.Links:
                 foreach (Match m in LinkPattern.Matches(text))

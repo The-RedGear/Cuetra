@@ -70,6 +70,8 @@ public sealed class SpamRuleRow : ObservableObject
     string _name, _words, _threshold, _window, _reset, _warn;
     bool _on;
     int _count, _use, _voiceAction;
+    bool _closer;
+    string _replacement;
 
     public SpamRuleRow(SpamRule rule, IEnumerable<string> customGroups, int count, Action changed, IReadOnlyList<string>? sounds = null)
     {
@@ -88,6 +90,8 @@ public sealed class SpamRuleRow : ObservableObject
         _count = count;
         _use = (int)rule.Use;
         _voiceAction = rule.CanCutWords ? (int)rule.VoiceAction : 0;
+        _closer = rule.CloserMatch;
+        _replacement = rule.Replacement;
 
         SpamAudience Of(string who) => rule.Audience.FirstOrDefault(a => a.Who.Equals(who, StringComparison.OrdinalIgnoreCase))?.Action ?? SpamAudience.Catch;
         foreach (var who in new[] { SpamFilter.AudienceNotFollowing, SpamFilter.AudienceFollowers, "Subscribers", "VIPs" }.Concat(customGroups))
@@ -132,9 +136,12 @@ public sealed class SpamRuleRow : ObservableObject
     public string WordsHint => Kind switch
     {
         SpamKind.Links => "twitch.tv also allows clips.twitch.tv. Add a path to allow only that part: youtube.com/@mychannel.",
+        _ when _closer => "Catches sh1t, f*ck and s h i t, and names like BigDick_99. End a word with * to catch longer words: fuck* catches fucking.",
         _ => "Catches sh1t, shiiit and s h i t too. End a word with * to catch longer words: fuck* catches fucking.",
     };
     public string Words { get => _words; set { if (Set(ref _words, value)) _changed(); } }
+    public bool IsWordList => _rule.IsWordList;
+    public bool CloserMatch { get => _closer; set { if (Set(ref _closer, value)) { Raise(nameof(WordsHint)); _changed(); } } }
 
     public bool ShowThreshold => Kind is SpamKind.Caps or SpamKind.PixelArt or SpamKind.Repeat or SpamKind.Emotes;
     public string ThresholdLabel => Kind switch
@@ -160,8 +167,10 @@ public sealed class SpamRuleRow : ObservableObject
     public bool ForVoice => _use != 0;
     public bool ForChat => _use != 1;
     /// <summary>Word rules can cut words out of speech; the rest can only skip it.</summary>
-    public IReadOnlyList<string> VoiceChoices => _rule.CanCutWords ? new[] { "Leave out the words", "Bleep them", "Skip the message" } : new[] { "Skip the message" };
-    public int VoiceActionIndex { get => _voiceAction; set { if (Set(ref _voiceAction, value)) { Raise(nameof(ShowBleepSound)); _changed(); } } }
+    public IReadOnlyList<string> VoiceChoices => _rule.CanCutWords ? new[] { "Leave out the words", "Bleep them", "Skip the message", "Say something else" } : new[] { "Skip the message" };
+    public int VoiceActionIndex { get => _voiceAction; set { if (Set(ref _voiceAction, value)) { Raise(nameof(ShowBleepSound)); Raise(nameof(ShowReplacement)); _changed(); } } }
+    public bool ShowReplacement => _rule.CanCutWords && _voiceAction == (int)SpamVoiceAction.Replace;
+    public string Replacement { get => _replacement; set { if (Set(ref _replacement, value ?? "")) _changed(); } }
 
     const string BleepTone = "Bleep tone";
     string _bleepSound;
@@ -199,8 +208,10 @@ public sealed class SpamRuleRow : ObservableObject
         StrikeResetMinutes = Number(_reset, _rule.StrikeResetMinutes),
         WarnText = string.IsNullOrWhiteSpace(_warn) ? null : _warn.Trim(),
         Use = (SpamUse)Math.Clamp(_use, 0, 2),
-        VoiceAction = _rule.CanCutWords ? (SpamVoiceAction)Math.Clamp(_voiceAction, 0, 2) : SpamVoiceAction.Skip,
+        VoiceAction = _rule.CanCutWords ? (SpamVoiceAction)Math.Clamp(_voiceAction, 0, 3) : SpamVoiceAction.Skip,
         BleepSound = _bleepSound == BleepTone ? null : _bleepSound,
+        Replacement = _replacement,
+        CloserMatch = _closer,
     };
 }
 
@@ -304,6 +315,14 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
 
     void Retest()
     {
+        RetestChat();
+        // What a voice rule does to it, after what chat does.
+        if (TryCaught is null || SpamFilter.ScreenSpeech(Rules.Select(r => r.ToRule()), _tryText) is not { } heard) return;
+        TryResult += heard.Pieces.Count == 0 ? " Not read aloud." : " Read aloud as: " + string.Join(" ", heard.Pieces.Select(p => p.Text));
+    }
+
+    void RetestChat()
+    {
         if (string.IsNullOrWhiteSpace(_tryText)) { TryCaught = null; TryResult = "Type a message to see what the filter would do."; return; }
         var rules = Rules.Select(r => r.ToRule()).ToList();
         if (rules.All(r => !r.Enabled)) { TryCaught = false; TryResult = "Every rule is off, so nothing is caught."; return; }
@@ -365,13 +384,16 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
         "spam.add" or "spam.rules" => SpamPresets.Names
-            .Select(n => MenuEntry.Do(n, () => Add(SpamPresets.Make(n)), Glyphs.Add))
+            .Select(n => MenuEntry.Do(n, () => Add(New(SpamPresets.Make(n))), Glyphs.Add))
             .Append(MenuEntry.Separator)
             .Append(MenuEntry.Sub("Empty rule", null, Enum.GetValues<SpamKind>()
-                .Select(k => MenuEntry.Do(SpamPresets.KindName(k), () => Add(new SpamRule { Name = SpamPresets.KindName(k), Kind = k, Threshold = DefaultThreshold(k), Ladder = { new SpamStep() } }))).ToArray()))
+                .Select(k => MenuEntry.Do(SpamPresets.KindName(k), () => Add(New(new SpamRule { Name = SpamPresets.KindName(k), Kind = k, Threshold = DefaultThreshold(k), Ladder = { new SpamStep() } })))).ToArray()))
             .ToList(),
         _ => null,
     };
+
+    /// <summary>A rule added by hand starts on the closer match. Rules already there keep how they match.</summary>
+    static SpamRule New(SpamRule r) { r.CloserMatch = r.IsWordList; return r; }
 
     static int DefaultThreshold(SpamKind k) => k switch { SpamKind.Caps => 70, SpamKind.PixelArt => 30, SpamKind.Repeat => 3, SpamKind.Emotes => 10, _ => 0 };
 

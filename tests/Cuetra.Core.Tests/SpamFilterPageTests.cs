@@ -45,6 +45,38 @@ public class SpamFilterPageTests
     }
 
     [Fact]
+    public async Task Word_rules_can_say_something_else_and_match_closer_and_the_tester_shows_what_is_read()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = Page(shell);
+            Assert.All(page.Rules, r => Assert.False(r.CloserMatch));   // rules already there keep how they match
+            page.ListMenu("spam.add")!.Find("Swear words: strong")!.Command!.Execute(null);
+            var rule = page.Selected!;
+            Assert.True(rule.CloserMatch);
+            rule.On = true;
+            rule.UseIndex = (int)SpamUse.Voice;
+            rule.Words = "darn";
+            Assert.False(rule.ShowReplacement);
+            rule.VoiceActionIndex = (int)SpamVoiceAction.Replace;
+            Assert.True(rule.ShowReplacement);
+            rule.Replacement = "oops";
+            var saved = session.Host.Spam.Settings.Rules.Last();
+            Assert.Equal((SpamVoiceAction.Replace, "oops", true), (saved.VoiceAction, saved.Replacement, saved.CloserMatch));
+
+            page.TryText = "oh d*rn it";
+            Assert.Equal("Gets through to your recipes. Read aloud as: oh oops it", page.TryResult);
+            rule.VoiceActionIndex = (int)SpamVoiceAction.Skip;
+            Assert.Equal("Gets through to your recipes. Not read aloud.", page.TryResult);
+            page.TryText = "darning";
+            Assert.Equal("Gets through to your recipes.", page.TryResult);
+            rule.CloserMatch = false;
+            Assert.False(session.Host.Spam.Settings.Rules.Last().CloserMatch);
+        }
+    }
+
+    [Fact]
     public async Task Rules_are_added_from_presets_duplicated_and_deleted()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

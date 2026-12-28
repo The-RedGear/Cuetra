@@ -547,7 +547,8 @@ See [scripting.md](scripting.md) for what code can do and how errors show.
 | `%months%`, `%tier%` | Subs and resubs |
 | `%recipient%` | Gift subs |
 | `%timerId%`, `%timerName%`, `%timerDuration%` | Timer triggers |
-| `%voices%`, `%voiceTags%`, `%voiceCount%` | Every recipe: your voices that are on, like `Plankton, Spongebob`, the same as tags (`[Plankton], [Spongebob]`), and how many. For a `!voice list` reply |
+| `%voices%`, `%voiceTags%`, `%voiceCount%` | Every recipe: your voices that are on, like `Plankton, Spongebob`, the same as tags (`[Plankton], [Spongebob]`), and how many |
+| `%viewerVoices%`, `%viewerVoiceCount%` | Every recipe: the voices viewers can pick, from the Viewer voices page, and how many. For a `!voice list` reply |
 | `%sounds%`, `%soundTags%`, `%soundCount%` | Every recipe: your sounds that are on, the same way |
 
 A step that sets a run variable called `voices` or `sounds` wins over these for the rest of that run.
