@@ -118,7 +118,7 @@ public class ReloadTests
 
         var summary = host.ReloadAll();
 
-        Assert.StartsWith("Reloaded 9 recipe(s), 3 timer(s), 2 currencies", summary);
+        Assert.StartsWith("Reloaded 11 recipe(s), 3 timer(s), 2 currencies", summary);
         Assert.NotNull(host.Runtime.Find("new-one"));
         Assert.Equal(TimerState.Running, host.Timers.Get("uptime")!.State); // running timer kept going
         Assert.Equal(TimerMode.Schedule, host.Timers.Get("lunch")!.Mode);
@@ -152,7 +152,7 @@ public class PackageTests
         Assert.StartsWith("CUETRA1:", text);
 
         await using var target = new ShowHost(b.Paths, writeLogFiles: false);
-        File.Delete(Path.Combine(b.Paths.Recipes, "brb-over.json"));
+        Make.RemoveRecipe(b.Paths, "brb-over");
         target.ReloadAll();
 
         var pkg = Packages.Read(Packages.FromText(text));
@@ -205,7 +205,7 @@ public class PackageTests
         host.Secrets.Save("twitch", "token");
         var file = Backups.Create(a.Paths, "manual save", automatic: false);
         using var zip = System.IO.Compression.ZipFile.OpenRead(file);
-        Assert.Contains(zip.Entries, e => e.FullName == "Recipes/hello.json");
+        Assert.Contains(zip.Entries, e => e.FullName == "Recipes/chat-commands.json");
         Assert.Contains(zip.Entries, e => e.FullName == "Timers/timers.json");
         Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains("Secrets") || e.FullName.EndsWith(".secret"));
     }

@@ -16,18 +16,18 @@ public sealed class HomeViewModel : PageViewModel
         {
             new QuickCard(Glyphs.Recipes, "Recipes", "What happens when something happens on stream", recipes),
             new QuickCard(Glyphs.Command, "Commands", "Every chat command your recipes answer", commands),
-            new QuickCard(Glyphs.Platforms, "Platforms", "Connect Twitch and choose who speaks in chat", twitch),
+            new QuickCard(Glyphs.Platforms, "Connections", "Connect Twitch and choose who speaks in chat", twitch),
             new QuickCard(Glyphs.Timer, "Timers", "Countdowns and stopwatches for your show", timers),
         };
         Guide = new[]
         {
             new GuideItem(Glyphs.Twitch, "Sign in with Twitch", "One sign-in connects your channel. Add a bot account if you want recipes to speak as someone else.",
                 new RelayCommand(() => shell.Go(twitch))),
-            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Fire a fake command, raid, sub or timer and see exactly which recipes react.",
-                new RelayCommand(() => shell.Go(shell.SimulateNode))),
+            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Nothing reaches chat or OBS.",
+                new RelayCommand(() => shell.Go(recipes))),
             new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
                 new RelayCommand(() => shell.Go(shell.UserDataNode))),
-            new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity opens in its own window: every trigger, skip, step and error.",
+            new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity is the bar at the bottom of the window (Ctrl+J): every trigger, skip, step and error.",
                 new RelayCommand(() => shell.OpenActivity.Execute(null))),
         };
     }
@@ -46,8 +46,14 @@ public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewMo
     public RelayCommand OpenUserData { get; } = new(() => ui.OpenFolder(s.Host.Paths.Root));
 }
 
-public sealed class SettingsViewModel : PageViewModel
+public sealed record AccentChoice(string Name, string Hex);
+
+public sealed class SettingsViewModel : PageViewModel, IPageMenu
 {
+    public ObsSettings Obs => _s.Obs;
+    /// <summary>The keyboard shortcuts list, and what the ? beside it says.</summary>
+    public IReadOnlyList<ShortcutLine> Shortcuts => Presentation.Shortcuts.All;
+    public string ShortcutHelp => Presentation.Shortcuts.Help;
     readonly AppSession _s;
     readonly ShellViewModel _shell;
     string? _message;
@@ -66,12 +72,133 @@ public sealed class SettingsViewModel : PageViewModel
             s.Host.ReloadRecipes();
             Message = added == 0 ? "All starter recipes are already there." : $"Added {added} starter recipe(s).";
         });
-        shell.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellViewModel.IsDark)) Raise(nameof(DarkMode)); };
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsDark)) Raise(nameof(DarkMode));
+            if (e.PropertyName == nameof(ShellViewModel.Accent)) { _accentText = shell.Accent; Raise(nameof(AccentText)); Raise(nameof(Accent)); }
+        };
+        _accentText = shell.Accent;
+        PickAccent = new RelayCommand(p => { if (p is AccentChoice c) shell.Accent = c.Hex; else if (p is string h) shell.Accent = h; });
+        ResetAccent = new RelayCommand(() => shell.Accent = Appearance.DefaultAccent);
+        BuildPlatforms();
+        s.Platforms.Changed += BuildPlatforms;
     }
 
     public override string Title => "Settings";
 
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open the User Data folder", () => OpenUserData.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Open the logs folder", () => OpenLogs.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Variables", () => OpenVariables.Execute(null), Glyphs.Variables),
+        MenuEntry.Separator,
+        MenuEntry.Do("Put back missing starter recipes", () => RestoreStarter.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Check for updates", () => _shell.Updates.Check.Execute(null), Glyphs.Reload),
+    };
+
+    /// <summary>Settings > Navigation: a row per place, each with its pages behind a chevron.</summary>
+    public IReadOnlyList<NavPlaceSwitch> Navigation { get; private set; } = Array.Empty<NavPlaceSwitch>();
+    NavigationLayout? _layout;
+
+    /// <summary>Puts every place and page back. Platforms stay as they are.</summary>
+    public RelayCommand ResetNavigation => _resetNavigation ??= new RelayCommand(() =>
+    {
+        if (_layout is null) return;
+        var had = _layout.HiddenCount;
+        _layout.Reset();
+        NavigationMessage = had == 0 ? "Everything already shows." : "Every place and page shows again.";
+    });
+    RelayCommand? _resetNavigation;
+
+    public string? NavigationMessage { get => _navMessage; set => Set(ref _navMessage, value); }
+    string? _navMessage;
+
+    internal void FillNavigation(IReadOnlyList<NavPlaceSwitch> rows, NavigationLayout layout)
+    {
+        Navigation = rows;
+        _layout = layout;
+        Raise(nameof(Navigation));
+    }
+
+    internal void RefreshNavigation() { foreach (var r in Navigation) r.Refresh(); }
+
+    /// <summary>Settings > Platforms: one switch per platform. A platform that is off is hidden everywhere.</summary>
+    public IReadOnlyList<PlatformSwitch> Platforms { get; private set; } = Array.Empty<PlatformSwitch>();
+
+    void BuildPlatforms()
+    {
+        Platforms = VisiblePlatforms.All.Select(p => new PlatformSwitch(p, _s.Platforms, m => Message = m)).ToList();
+        Raise(nameof(Platforms));
+    }
+
+    /// <summary>Settings > Updates.</summary>
+    public UpdatesViewModel Updates => _shell.Updates;
+
     public bool DarkMode { get => _shell.IsDark; set => _shell.IsDark = value; }
+    public bool ReduceMotion { get => _shell.ReduceMotion; set { _shell.ReduceMotion = value; Raise(); } }
+    public bool RecipesInNodes { get => _shell.RecipesInNodes; set { _shell.RecipesInNodes = value; Raise(); } }
+
+    // ---- Windows ----
+
+    public bool OpenChatAtStart { get => _shell.OpenChatAtStart; set { _shell.OpenChatAtStart = value; Raise(); } }
+    public bool OpenEventFeedAtStart { get => _shell.OpenEventFeedAtStart; set { _shell.OpenEventFeedAtStart = value; Raise(); } }
+    public bool HideVariablesFromCapture { get => _shell.HideVariablesFromCapture; set { _shell.HideVariablesFromCapture = value; Raise(); } }
+    public string CaptureHelp => "On: OBS, Discord, screen sharing and screenshots see the Variables window as black or not at all, so values like keys or totals never show on stream. You still see it as usual. Needs Windows 10 version 2004 or later.";
+
+    // ---- Steps ----
+
+    string? _commentText, _disabledText;
+
+    /// <summary>The comment color box: applied once it is a full #RRGGBB, cleared when empty.</summary>
+    public string CommentColor
+    {
+        get => _commentText ?? _shell.CommentColor;
+        set { _commentText = value; _shell.CommentColor = value; Raise(); Raise(nameof(CommentSwatch)); }
+    }
+    /// <summary>The swatch beside the box: the color in use, or the usual text color.</summary>
+    public string? CommentSwatch => Appearance.NormalizeHex(_shell.CommentColor);
+
+    public string DisabledStepColor
+    {
+        get => _disabledText ?? _shell.DisabledStepColor;
+        set { _disabledText = value; _shell.DisabledStepColor = value; Raise(); Raise(nameof(DisabledSwatch)); }
+    }
+    public string? DisabledSwatch => Appearance.NormalizeHex(_shell.DisabledStepColor);
+
+    public RelayCommand ResetCommentColor => _resetComment ??= new RelayCommand(() => CommentColor = "");
+    public RelayCommand ResetDisabledColor => _resetDisabled ??= new RelayCommand(() => DisabledStepColor = "");
+    RelayCommand? _resetComment, _resetDisabled;
+
+    public const string AfterOriginal = "Right after it", AtEnd = "At the end";
+    public IReadOnlyList<string> DuplicatePlaces { get; } = new[] { AfterOriginal, AtEnd };
+    /// <summary>Where Duplicate (Ctrl+D) puts a copied step.</summary>
+    public string DuplicatePlace
+    {
+        get => _shell.DuplicateStepAtEnd ? AtEnd : AfterOriginal;
+        set { if (value is null) return; _shell.DuplicateStepAtEnd = value == AtEnd; Raise(); }
+    }
+
+    /// <summary>Settings > Show starter recipes: the ready-made recipes on Voice, Sounds, Currencies, Timers, Quotes, Rewards and Commands.</summary>
+    public bool ShowStarters { get => _s.Starters.Show; set { _s.Starters.Show = value; Raise(); } }
+
+    string _accentText;
+
+    public string Accent => _shell.Accent;
+    public IReadOnlyList<AccentChoice> AccentPresets { get; } = Appearance.AccentPresets.Select(p => new AccentChoice(p.Name, p.Hex)).ToList();
+    public RelayCommand PickAccent { get; }
+    public RelayCommand ResetAccent { get; }
+
+    /// <summary>The hex box. Applied as soon as it is a full #RRGGBB.</summary>
+    public string AccentText
+    {
+        get => _accentText;
+        set
+        {
+            if (!Set(ref _accentText, value)) return;
+            if (Appearance.NormalizeHex(value) is { } hex) _shell.Accent = hex;
+        }
+    }
     public string UserDataPath => _s.Host.Paths.Root;
     public string LogsPath => _s.Host.Paths.Logs;
     public string Version => AppSession.Version;

@@ -7,15 +7,17 @@ Cuetra is a reaction engine for live shows: an event comes in (a chat command, a
 ## What works today
 
 - **Twitch chat, in and out.** Reads any channel anonymously. Sign in with Twitch (device code, no passwords stored) to send and reply. Reconnects by itself and respects Twitch's rate limits.
-- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Grouped list with icons, colors and right-click menus, and an Edit dialog.
+- **Recipes.** Command triggers (`!hello`, aliases) and event triggers (`raid`, `sub`, `chat.message`, first words), role filters, per-viewer and global cooldowns, blocking and parallel queues, `%variables%`, `if`/`else`, `stop`, nested recipes. Built in the app: search or right-click to add triggers and steps, double-click to edit, and a Simulate button with as many scenarios as you like. Categories with folders, icons, colors, drag to reorder, sorting, resizable columns and right-click menus, saved one file per category.
 - **Variables** that last: `%global.deaths%` for everyone, `%viewer.hugs%` per viewer, with a Variables window that explains how they work.
+- **First Words** as a service with rules per viewer group and platform, and **Viewer Groups** of your own.
+- **Streamer.bot import**: paste an export string and your actions come over as recipes, with anything Cuetra cannot do yet kept as a clear, turned-off note.
 - **Cog Coins and other currencies.** Append-only ledger, race-safe spending, leaderboards.
 - **Activity.** Every match, skip (with the reason), step, and failure, grouped by run id. Saved to daily log files.
-- **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances.
+- **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances. It is a button on Recipes and in the Chat window, not a page.
 - **Timers**: countdowns, stopwatches and schedules ("Fridays at 7:30 PM") that recipes start and react to.
 - **Twitch accounts**: one sign-in for your channel, plus an optional bot account that sends what recipes say.
-- **Simulate, Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
-- **Desktop app** with a top bar, collapsible sidebar, Chat and Activity in their own windows, dark and light themes, and a **headless runner** for the terminal.
+- **Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
+- **Desktop app** with a rail of five places, Ctrl+K to find and run anything, an Activity drawer, Chat in its own window, dark and light themes with an accent color you pick, and a **headless runner** for the terminal.
 
 The full honest list, including what is not built yet, is in [docs/STATUS.md](docs/STATUS.md).
 
@@ -29,7 +31,7 @@ dotnet run --project src\Cuetra.Desktop :: the app
 dotnet run --project src\Cuetra.Runner -- --channel yourchannel   :: headless
 ```
 
-Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
+Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. Recipes are built in the app and saved one file per category. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
 
 To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
 
@@ -39,13 +41,18 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 |---|---|
 | `src/Cuetra.Core` | The engine: events, recipes, steps, queues, cooldowns, points, Activity, storage. No UI, no platform code. |
 | `src/Cuetra.Twitch` | Twitch chat over IRC WebSocket, sign-in, sub and raid events. |
+| `src/Cuetra.YouTube` | YouTube live chat through the Data API v3: one-button Google sign-in (your own app under Advanced), reading and sending chat, Super Chats and memberships. Setup: docs/youtube-setup.md. |
+| `src/Cuetra.Kick` | Kick chat: read from the channel name with no sign-in, send through Kick's official API after pressing Sign in. Setup: docs/kick-setup.md. |
 | `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
-| `src/Cuetra.Runner` | Headless host for the terminal. |
+| `src/Cuetra.Obs` | The streaming app protocols: OBS Studio WebSocket v5, Streamlabs Desktop and Meld Studio, shared by the desktop app and the runner. |
+| `src/Cuetra.Mcp` | Connections > AI apps: a local MCP server so AI apps can use Cuetra's tools ([how](docs/ai-assistants.md)). |
+| `src/Cuetra.CSharpWorker` | Compiles and runs Run C# steps with Roslyn, one process per run. Ships next to Cuetra.exe. |
+| `src/Cuetra.Runner` | Headless host for the terminal. Connects Twitch and the saved OBS connection. |
 | `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |
 | `docs/` | [Status](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md), [recipe format](docs/recipes.md), [Twitch setup](docs/twitch-setup.md). |
 
-No third-party packages outside the test project. Keep it that way unless there is a strong reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
+Third-party packages outside the test project: AvalonEdit (MIT), the code editor, in Cuetra.Desktop only; Roslyn (MIT, Microsoft's C# compiler and formatter) and Newtonsoft.Json (MIT, for Streamer.bot style scripts), in Cuetra.CSharpWorker only. The reasons are next to them in the project files. Add another only with a strong, written reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
 
 ## Rules for this repo
 

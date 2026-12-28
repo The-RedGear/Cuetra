@@ -48,6 +48,36 @@ public class RuntimeTests : IAsyncLifetime
         await _runtime.DrainAsync();
     }
 
+    [Theory]
+    [InlineData(CommandMode.Basic, CommandLocation.Exact, "!go", "!go now", " !go ", "!go:0")]
+    [InlineData(CommandMode.Basic, CommandLocation.Anywhere, "!go", "hey !GO", "hey !go @bob now", "!go:2")]
+    [InlineData(CommandMode.Regex, CommandLocation.Start, "!go[0-9]+", "hi !go2", "!go2 bob", "!go2:1")]
+    [InlineData(CommandMode.Regex, CommandLocation.Exact, "go|run", "go away", "run", "run:0")]
+    [InlineData(CommandMode.Regex, CommandLocation.Anywhere, "go [0-9]{1,3}", "GO 3", "please go 23 now", "go 23:1")]
+    public async Task Command_alias_controls_match_and_arguments(CommandMode mode, CommandLocation location,
+        string alias, string miss, string hit, string output)
+    {
+        var recipe = Make.Command("go", "!main", Make.Step("chat.send", ("text", "%command%:%inputCount%")));
+        var trigger = recipe.Triggers[0];
+        trigger.Mode = mode;
+        trigger.Location = location;
+        trigger.CaseSensitive = true;
+        trigger.Aliases = new() { alias };
+        _runtime.Load(new[] { recipe });
+        await Chat("alice", miss);
+        await Chat("alice", hit);
+        Assert.Equal(output, Assert.Single(_twitch.Sent).Text);
+    }
+
+    [Fact]
+    public void Bad_regex_alias_is_rejected()
+    {
+        var trigger = new Trigger { Mode = CommandMode.Regex, Command = "!ok", Aliases = new() { "(" } };
+        Assert.NotNull(CommandMatching.Validate(trigger));
+        trigger.Aliases[0] = new string('a', 513);
+        Assert.NotNull(CommandMatching.Validate(trigger));
+    }
+
     [Fact]
     public async Task Command_matches_first_word_only_and_fills_inputs()
     {
@@ -116,6 +146,39 @@ public class RuntimeTests : IAsyncLifetime
         await Chat("bob", "!g");
         await Chat("mod", "!g", Roles.Moderator);
         Assert.Equal(2, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task A_command_has_its_own_cooldown_and_never_uses_up_the_recipes()
+    {
+        var recipe = Make.Command("two", "!a", Make.Step("chat.send", ("text", "%command%")));
+        recipe.Triggers[0].Cooldown = new Cooldown { GlobalSeconds = 60 };
+        recipe.Triggers.Add(new Trigger { Kind = TriggerKind.Command, Command = "!b" });
+        recipe.Cooldown = new Cooldown { UserSeconds = 5 };
+        _runtime.Load(new[] { recipe });
+
+        await Chat("alice", "!a");
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await Chat("bob", "!a");     // !a's own cooldown: skipped
+        await Chat("bob", "!b");     // the recipe's cooldown was not used up by the skip, and !b has none of its own
+        Assert.Equal(new[] { "!a", "!b" }, _twitch.Sent.Select(s => s.Text));
+        Assert.True(Make.HasActivity(_log, "on cooldown for 54s more"));
+
+        _time.Advance(TimeSpan.FromSeconds(55));
+        await Chat("bob", "!a");
+        Assert.Equal(3, _twitch.Sent.Count);
+    }
+
+    [Fact]
+    public async Task A_command_can_listen_on_several_platforms()
+    {
+        _runtime.Load(new[] { Make.Command("p", "!p", Make.Step("log", ("message", "ran on %eventSource%"))) });
+        _runtime.Recipes.Single().Triggers[0].Source = "twitch, kick";
+        foreach (var source in new[] { "kick", "youtube", "twitch" })
+            await _runtime.HandleEventAsync(new ShowEvent { Source = source, Type = EventTypes.ChatMessage, Actor = Make.Viewer("ava"), Channel = "c", Text = "!p" });
+        await _runtime.DrainAsync();
+        Assert.Equal(2, _log.Snapshot().Count(e => e.Message.StartsWith("ran on")));
+        Assert.DoesNotContain(_log.Snapshot(), e => e.Message == "ran on youtube");
     }
 
     [Fact]
@@ -197,7 +260,7 @@ public class RuntimeTests : IAsyncLifetime
     {
         _runtime.Load(new[] { Make.Command("bad", "!bad", Make.Step("wait", ("ms", "%input0%"))) });
         await Chat("alice", "!bad soon");
-        Assert.True(Make.HasActivity(_log, "bad failed: wait: 'ms' must be a whole number, got \"soon\""));
+        Assert.True(Make.HasActivity(_log, "bad failed: Delay: How long must be a number, got \"soon\"."));
     }
 
     [Fact]

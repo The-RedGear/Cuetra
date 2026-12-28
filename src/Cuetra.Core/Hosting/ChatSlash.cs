@@ -1,0 +1,185 @@
+using Cuetra.Core.Events;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Recipes.Steps;
+
+namespace Cuetra.Core.Hosting;
+
+/// <summary>One slash command for the Chat window's list: what you type, and what it does.</summary>
+public sealed record SlashCommand(string Name, string Usage, string Help, bool IsRecipe = false);
+
+/// <summary>What a typed line did: whether it was a slash command, and what to show.</summary>
+/// <summary>Quiet: a success that needs no notice above the message box, like running a recipe (Activity shows it).</summary>
+public sealed record SlashResult(bool Handled, bool Ok, string Message, bool Quiet = false);
+
+/// <summary>
+/// Slash commands for the Chat window, like /title or /timeout. Each runs the same steps recipes
+/// use, on every chosen platform that has the step and is connected: /title changes Twitch, YouTube
+/// and Kick at once. Quick-action recipes for the chat bar are slash commands too, by their label.
+/// A line that does not start with / is not a command, and // sends a plain line starting with /.
+/// </summary>
+public sealed class ChatSlash(ShowHost host)
+{
+    sealed record Built(string Name, string Usage, string Help, int MinArgs, Func<string[], string, Dictionary<string, List<Step>>> Steps);
+
+    static Step S(string kind, params (string K, string V)[] args)
+    {
+        var s = new Step { Kind = kind };
+        foreach (var (k, v) in args) s.Args[k] = v;
+        return s;
+    }
+
+    static Dictionary<string, List<Step>> On(params (string Platform, Step Step)[] steps) =>
+        steps.GroupBy(x => x.Platform).ToDictionary(g => g.Key, g => g.Select(x => x.Step).ToList(), StringComparer.OrdinalIgnoreCase);
+
+    static string Seconds(string[] a, int i, string fallback) => a.Length > i && int.TryParse(a[i].TrimEnd('s'), out var n) ? n.ToString() : fallback;
+    static string Rest(string[] a, int from) => string.Join(' ', a.Skip(from));
+
+    static readonly Built[] Commands =
+    [
+        new("title", "/title <new title>", "Change the stream title on every chosen platform", 1, (_, all) => On(("twitch", S("twitch.title", ("title", all))), ("youtube", S("youtube.title", ("title", all))), ("kick", S("kick.title", ("title", all))))),
+        new("game", "/game <category>", "Change the game or category on Twitch and Kick", 1, (_, all) => On(("twitch", S("twitch.category", ("category", all))), ("kick", S("kick.category", ("category", all))))),
+        new("timeout", "/timeout <viewer> [seconds] [reason]", "Time out a viewer (10 minutes unless you say)", 1, (a, _) =>
+        {
+            var secs = Seconds(a, 1, "600");
+            var reason = Rest(a, a.Length > 1 && int.TryParse(a[1].TrimEnd('s'), out int _) ? 2 : 1);
+            var minutes = Math.Clamp((int.Parse(secs) + 59) / 60, 1, 10080).ToString();
+            return On(("twitch", S("twitch.timeout", ("user", a[0]), ("seconds", secs), ("reason", reason))), ("youtube", S("youtube.timeout", ("user", a[0]), ("seconds", secs))), ("kick", S("kick.timeout", ("user", a[0]), ("minutes", minutes), ("reason", reason))));
+        }),
+        new("ban", "/ban <viewer> [reason]", "Ban a viewer", 1, (a, _) => On(("twitch", S("twitch.ban", ("user", a[0]), ("reason", Rest(a, 1)))), ("youtube", S("youtube.ban", ("user", a[0]))), ("kick", S("kick.ban", ("user", a[0]), ("reason", Rest(a, 1)))))),
+        new("unban", "/unban <viewer>", "Lift a ban or a timeout", 1, (a, _) => On(("twitch", S("twitch.unban", ("user", a[0]))), ("kick", S("kick.unban", ("user", a[0]))))),
+        new("shoutout", "/shoutout <channel>", "Twitch's shoutout card for another channel", 1, (a, _) => On(("twitch", S("twitch.shoutout", ("channel", a[0]))))),
+        new("raid", "/raid <channel>", "Raid another channel", 1, (a, _) => On(("twitch", S("twitch.raid", ("channel", a[0]))))),
+        new("unraid", "/unraid", "Cancel a raid that has not gone yet", 0, (_, _) => On(("twitch", S("twitch.raid-cancel")))),
+        new("announce", "/announce <message>", "A highlighted announcement in Twitch chat", 1, (_, all) => On(("twitch", S("twitch.announce", ("message", all))))),
+        new("marker", "/marker [description]", "Mark this moment in your Twitch VOD", 0, (_, all) => On(("twitch", S("twitch.marker", ("description", all))))),
+        new("clip", "/clip", "Clip the last moments on Twitch", 0, (_, _) => On(("twitch", S("twitch.clip")))),
+        new("ad", "/ad [30-180]", "Run an ad break on Twitch", 0, (a, _) => On(("twitch", S("twitch.ad", ("length", Seconds(a, 0, "60")))))),
+        new("vip", "/vip <viewer>", "Make a viewer a VIP", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "add"))))),
+        new("unvip", "/unvip <viewer>", "Take VIP away", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "remove"))))),
+        new("mod", "/mod <viewer>", "Make a viewer a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "add"))))),
+        new("unmod", "/unmod <viewer>", "Stop a viewer being a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "remove"))))),
+        new("clear", "/clear", "Wipe Cuetra's chat history and clear Twitch chat for everyone", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
+        new("slow", "/slow [seconds]", "Slow mode on (30 seconds unless you say)", 0, (a, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "on"), ("value", Seconds(a, 0, "30")))))),
+        new("slowoff", "/slowoff", "Slow mode off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "off"))))),
+        new("emoteonly", "/emoteonly", "Emote-only chat on", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "emote-only"), ("state", "on"))))),
+        new("emoteonlyoff", "/emoteonlyoff", "Emote-only chat off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "emote-only"), ("state", "off"))))),
+        new("subscribers", "/subscribers", "Subscribers-only chat on", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "subscribers-only"), ("state", "on"))))),
+        new("subscribersoff", "/subscribersoff", "Subscribers-only chat off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "subscribers-only"), ("state", "off"))))),
+    ];
+
+    /// <summary>Every command for the list that opens when you type /, built-in ones first.</summary>
+    public IReadOnlyList<SlashCommand> List() =>
+        Commands.Select(c => new SlashCommand(c.Name, c.Usage, c.Help))
+            .Append(new SlashCommand("run", "/run <recipe>", "Run one of your recipes"))
+            .Concat(QuickActions.For(host.Runtime, QuickActions.Global).Select(q => new SlashCommand(Slug(q.Label), "/" + Slug(q.Label), $"{q.Label} (your recipe)", IsRecipe: true)))
+            .ToList();
+
+    /// <summary>The commands whose name starts with what was typed after the /.</summary>
+    public IReadOnlyList<SlashCommand> Matching(string typed)
+    {
+        var word = typed.TrimStart('/').Split(' ')[0];
+        return List().Where(c => c.Name.StartsWith(word, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>A label as a command name: lower case, letters and digits only. "BRB scene" is brbscene.</summary>
+    public static string Slug(string label) => new(label.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    /// <summary>
+    /// Runs a typed line when it is a slash command. Platforms are the chats chosen in the Chat
+    /// window, like twitch and youtube. Lines that are not commands come back unhandled.
+    /// </summary>
+    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms) => await RunAsync(line, platforms, null).ConfigureAwait(false);
+
+    /// <summary>
+    /// With <paramref name="simulateAs"/> (Simulate as a viewer is on), /run and your quick actions
+    /// run as a simulation set off by that fake viewer. Every other line comes back unhandled, so it
+    /// is posted as that viewer's simulated chat line.
+    /// </summary>
+    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, Actor? simulateAs)
+    {
+        line = line.Trim();
+        if (!line.StartsWith('/') || line.StartsWith("//")) return new(false, true, "");
+        var parts = line[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return new(true, false, "Type a command after the /, like /title.");
+        var name = parts[0].ToLowerInvariant();
+        var args = parts.Skip(1).Select(p => p.TrimStart('@')).ToArray();
+        var all = string.Join(' ', parts.Skip(1));
+
+        if (name == "run")
+        {
+            if (all.Length == 0) return new(true, false, "Say which recipe, like /run Hydrate.");
+            var recipe = host.Runtime.Find(all) ?? host.Runtime.Recipes.FirstOrDefault(r => r.Name.Equals(all, StringComparison.OrdinalIgnoreCase));
+            if (recipe is null) return new(true, false, $"There is no recipe called {all}.");
+            var ran = simulateAs is null
+                ? await host.Runtime.RunAsync(recipe.Id).ConfigureAwait(false)
+                : await host.Runtime.RunAsync(recipe.Id, null, new ShowEvent { Simulated = true, Source = QuickActions.Source, Type = "slash.run", Actor = simulateAs }, simulated: true).ConfigureAwait(false);
+            return new(true, ran.Success, ran.Success ? $"Ran {recipe.Name}." : $"{recipe.Name} failed: {ran.Error}", Quiet: ran.Success);
+        }
+        if (QuickActions.For(host.Runtime, QuickActions.Global).FirstOrDefault(q => Slug(q.Label) == name) is { } quick)
+        {
+            var ran = await QuickActions.RunAsync(host.Runtime, quick, simulateAs: simulateAs).ConfigureAwait(false);
+            return new(true, ran.Success, ran.Success ? $"Ran {quick.Label}." : $"{quick.Label} failed: {ran.Error}", Quiet: ran.Success);
+        }
+        if (simulateAs is not null) return new(false, true, "");
+        var cmd = Commands.FirstOrDefault(c => c.Name == name);
+        if (cmd is null) return new(true, false, $"/{name} is not a command. Type / to see them all, or // to send a line that starts with /.");
+        if (args.Length < cmd.MinArgs) return new(true, false, $"Use it like this: {cmd.Usage}");
+        if (name == "clear") return await ClearAsync(cmd, args, all, platforms).ConfigureAwait(false);
+        return await RunBuiltAsync(cmd, name, args, all, platforms).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// /clear wipes Cuetra's chat history (the Chat window and the OBS dock) and clears Twitch chat.
+    /// The history is wiped even when the Twitch part cannot happen, and Activity says why it did not.
+    /// </summary>
+    async Task<SlashResult> ClearAsync(Built cmd, string[] args, string all, IReadOnlyCollection<string> platforms)
+    {
+        host.Chat.ClearHistory();
+        var twitch = await RunBuiltAsync(cmd, "clear", args, all, platforms).ConfigureAwait(false);
+        if (twitch.Ok) return new(true, true, "Cleared the chat history and Twitch chat.");
+        host.Activity.Warn("chat", $"/clear wiped Cuetra's chat history, but Twitch chat was not cleared. {twitch.Message}");
+        return new(true, false, $"Chat history cleared, but Twitch chat was not. {twitch.Message}");
+    }
+
+    async Task<SlashResult> RunBuiltAsync(Built cmd, string name, string[] args, string all, IReadOnlyCollection<string> platforms)
+    {
+        var byPlatform = cmd.Steps(args, all);
+        var chosen = byPlatform.Where(kv => platforms.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (chosen.Count == 0)
+            return new(true, false, $"/{name} works on {Names(byPlatform.Keys)}. Pick {(byPlatform.Count == 1 ? "it" : "one of them")} under Send to.");
+        var ready = chosen.Where(kv => Control(kv.Key)?.Execute is not null).ToList();
+        var notReady = chosen.Where(kv => Control(kv.Key)?.Execute is null).Select(kv => kv.Key).ToList();
+        if (ready.Count == 0) return new(true, false, $"/{name} needs {Names(notReady)} signed in. Sign in under Connections first.");
+
+        var result = await host.Runtime.RunStepsAsync($"/{name} from the Chat window", ready.SelectMany(kv => kv.Value).ToList(), null, simulated: false).ConfigureAwait(false);
+        if (!result.Success) return new(true, false, $"/{name}: {result.Error}");
+        var done = $"/{name} done on {Names(ready.Select(kv => kv.Key))}.";
+        return new(true, true, notReady.Count > 0 ? $"{done} Not on {Names(notReady)}: not signed in." : done);
+    }
+
+    /// <summary>Removes one chat message on the platform it came from, from the Chat window.</summary>
+    public async Task<SlashResult> DeleteAsync(ChatMessage message)
+    {
+        var platform = message.Platform.ToLowerInvariant();
+        if (platform is not ("twitch" or "youtube" or "kick")) return new(true, false, "Only Twitch, YouTube and Kick messages can be deleted.");
+        if (Control(platform)?.Execute is null) return new(true, false, $"Deleting needs {Names([platform])} signed in. Sign in under Connections first.");
+        var step = S($"{platform}.delete-message", ("message", message.Id));
+        var result = await host.Runtime.RunStepsAsync("Delete from the Chat window", [step], null, simulated: false).ConfigureAwait(false);
+        return result.Success ? new(true, true, $"Deleted {message.Author.DisplayName}'s message.") : new(true, false, $"Could not delete it: {result.Error}");
+    }
+
+    PlatformControl? Control(string platform) => platform.ToLowerInvariant() switch
+    {
+        "twitch" => host.Twitch,
+        "youtube" => host.YouTube,
+        "kick" => host.Kick,
+        _ => null,
+    };
+
+    static string Names(IEnumerable<string> platforms)
+    {
+        var list = platforms.Select(p => p.ToLowerInvariant() switch { "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", _ => p }).ToList();
+        return list.Count <= 1 ? string.Join("", list) : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1];
+    }
+}

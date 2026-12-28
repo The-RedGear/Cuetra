@@ -49,11 +49,11 @@ public class RecipeMenuTests
             var page = shell.Recipes;
             RecipeRow Row(string id) => page.Items.Single(r => r.Id == id);
 
-            Row("hello").BuildMenu().Click("Group", "Alerts");
+            Row("hello").BuildMenu().Click("Category", "Alerts");
             Assert.Equal("Alerts", session.Host.Runtime.Find("hello")!.Group);
 
             Type(ui, "Mod tools");
-            Row("hello").BuildMenu().Click("Group", "New group...");
+            Row("hello").BuildMenu().Click("Category", "New category...");
             Assert.Equal("Mod tools", session.Host.Runtime.Find("hello")!.Group);
             Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "Mod tools");
 
@@ -145,18 +145,34 @@ public class RecipeMenuTests
             RecipeGroupRow Header(string n) => page.Rows.OfType<RecipeGroupRow>().Single(h => h.Name == n);
 
             Type(ui, "Economy");
-            Header("Points").BuildMenu().Click("Rename group...");
+            Header("Points").BuildMenu().Click("Rename...");
             Assert.Equal("Economy", session.Host.Runtime.Find("coins")!.Group);
 
-            Header("Economy").BuildMenu().Click("Color", "#4CC38A");
+            // One Icon and color line, no separate Color submenu; it shows the current look.
+            Assert.Null(Header("Economy").BuildMenu().Find("Color"));
+            ui.Answers.Enqueue(dlg =>
+            {
+                var look = (LookDialog)dlg;
+                look.PickColor.Execute("#4CC38A");
+                Assert.True(look.ColorChoices.Single(c => c.Name == "Green").IsSelected);
+                look.Ok.Execute(null);
+            });
+            Header("Economy").BuildMenu().Click("Icon and color...");
             Assert.Equal("#4CC38A", Header("Economy").Color);
+            var line = Header("Economy").BuildMenu().Find("Icon and color...")!;
+            Assert.True(line.IsLook);
+            Assert.Equal("#4CC38A", line.LookColor);
 
+            // Only the switch that would change something is offered.
+            Assert.Null(Header("Economy").BuildMenu().Find("Turn all on"));
             Header("Economy").BuildMenu().Click("Turn all off");
             Assert.False(session.Host.Runtime.Find("coins")!.Enabled);
+            Assert.Null(Header("Economy").BuildMenu().Find("Turn all off"));
+            Assert.NotNull(Header("Economy").BuildMenu().Find("Turn all on"));
 
-            Header("Economy").BuildMenu().Click("Delete group");
+            Header("Economy").BuildMenu().Click("Delete category");
             Assert.Null(session.Host.Runtime.Find("coins")!.Group);
-            Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "No group");
+            Assert.Contains(page.Rows.OfType<RecipeGroupRow>(), h => h.Name == "No category");
         }
     }
 
@@ -185,7 +201,7 @@ public class RecipeMenuTests
             timers.MenuFor(brb)!.Click("Copy timer id");
             Assert.Equal("brb", ui.Clipboard);
 
-            var commands = (CommandsViewModel)shell.Nav.Single(n => n.Title == "Commands").Page;
+            var commands = (CommandsViewModel)shell.Find("Commands").Page;
             commands.MenuFor(commands.Items.Single(c => c.Command == "!hello"))!.Click("Copy command");
             Assert.Equal("!hello", ui.Clipboard);
             Assert.Null(commands.MenuFor("not a row"));
@@ -211,6 +227,9 @@ public class VariablesPageTests
             page.AddGlobal.Execute(null);
             await Until(() => page.Globals.Any(g => g.Name == "deaths"));
             Assert.Equal("%global.deaths%", page.Globals.Single().Usage);
+            Assert.Equal("whole number", page.Globals.Single().Type);
+            Assert.Equal("Remembered (1)", page.RememberedTab);
+            Assert.Equal("Until restart (0)", page.TemporaryTab);
             Assert.Equal("Hi Alice! Deaths so far: 4", page.TryResult);
 
             page.TryText = "%usr% died";
@@ -223,6 +242,10 @@ public class VariablesPageTests
 
             page.Globals.Single().BuildMenu().Click("Remember after restart");
             Assert.False(session.Host.Variables.GetGlobal("deaths")!.Remembered);
+            await Until(() => page.Globals.Count == 0); // it moved to the Until restart tab
+            page.Tab = 1;
+            Assert.Equal("Until restart (1)", page.TemporaryTab);
+            Assert.False(page.NewRemembered); // Add on this tab makes one that starts over
 
             page.Globals.Single().BuildMenu().Click("Delete");
             await Until(() => page.Globals.Count == 0);
@@ -256,8 +279,12 @@ public class VariablesPageTests
             Assert.Equal("Broadcaster account", page.Streamer.RoleText);
             Assert.Equal("Bot account", page.Bot.RoleText);
             Assert.NotNull(page.Streamer.BuildMenu().Find("Copy sign-in link"));
-            Assert.Contains(page.Features, f => f.Name == "First Words" && f.Works);
-            Assert.Contains(page.Features, f => f.Name == "Channel Point Rewards" && !f.Works);
+            var follows = page.Features.Single(f => f.Name == "Follows and Channel Point Rewards");
+            Assert.Equal("Sign in as the streamer to get these", follows.Problem);
+            Assert.Equal("Sign in", follows.Actions[0].Text);
+            Assert.Equal(new[] { "Commands", "Spam filter" }, page.Features.Single(f => f.Name == "Chat and commands").Actions.Select(a => a.Text));
+            Assert.Null(page.Features.Single(f => f.Name == "Raids").Problem);  // from chat: no sign-in needed
+            Assert.Contains("EventSub starts when you are signed in", page.EventSubText);
 
             page.Streamer.Account = new TwitchAccount { Login = "redgear", UserId = "1", DisplayName = "RedGear", BroadcasterType = "affiliate", Scopes = { "chat:read" } };
             Assert.Equal("RedGear", page.Streamer.Name);
@@ -265,6 +292,35 @@ public class VariablesPageTests
             Assert.Equal("Broadcaster account (Affiliate)", page.Streamer.RoleText);
             Assert.NotNull(page.Streamer.BuildMenu().Find("Log out"));
             Assert.Contains("Recipes speak as RedGear", page.SpeaksAs);
+            Assert.Null(page.Features.Single(f => f.Name == "Follows and Channel Point Rewards").Problem);
+        }
+    }
+
+    [Fact]
+    public async Task Twitch_feature_rows_test_their_event_and_start_a_recipe_for_it()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Twitch;
+            FeatureAction Act(string row, string text) => page.Features.Single(f => f.Name == row).Actions.Single(a => a.Text == text);
+            int Raiders() => session.Host.Runtime.Recipes.Count(r => r.Triggers.Any(t => t.Type == "raid"));
+            var before = Raiders();
+
+            ui.Answers.Enqueue(p => { ((PromptDialog)p).Text = "Raid thanks"; p.Ok.Execute(null); });
+            Act("Raids", "New recipe").Command.Execute(null);
+            var made = session.Host.Runtime.Recipes.Single(r => r.Name == "Raid thanks");
+            Assert.Equal("raid", made.Triggers.Single().Type);
+            Assert.Same(shell.Recipes, shell.Current);
+            Assert.Equal(before + 1, Raiders());
+            Assert.Equal(before == 0 ? "1 recipe" : $"{before + 1} recipes", page.Features.Single(f => f.Name == "Raids").Usage);
+
+            Act("Subs, resubs and gift subs", "Test").Command.Execute(null);
+            await Until(() => page.Message?.StartsWith("Simulated a Subscription") == true);
+            Assert.DoesNotContain("failed", page.Message);
+
+            Act("Chat and commands", "Spam filter").Command.Execute(null);
+            Assert.IsType<SpamFilterViewModel>(shell.Current);
         }
     }
 }

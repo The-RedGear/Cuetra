@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: compact step editor and variables panel</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; display: flex; gap: 32px; padding: 28px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .cap { color: #B4B4BC; font-size: 12px; }
+  .dlg { width: 560px; background: #19191C; border: 1px solid #33333A; border-radius: 10px; box-shadow: 0 12px 40px #0008; display: flex; flex-direction: column; }
+  .wide { width: 900px; flex-direction: row; overflow: hidden; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 16px 20px 12px; }
+  .head h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .q { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #85858F; border-radius: 50%; font-size: 10px; align-items: center; justify-content: center; color: #B4B4BC; font-weight: 600; flex: none; }
+  .head .right { margin-left: auto; display: flex; gap: 12px; align-items: center; color: #B4B4BC; font-size: 12px; }
+  .body { padding: 4px 20px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+  .full { grid-column: 1 / -1; }
+  .f label { display: flex; align-items: center; gap: 6px; color: #B4B4BC; font-size: 12px; margin-bottom: 5px; }
+  .box { height: 34px; background: #141416; border: 1px solid #46464D; border-radius: 6px; display: flex; align-items: center; padding: 0 10px; position: relative; }
+  .box.area { height: 58px; align-items: flex-start; padding-top: 8px; font-family: Consolas, monospace; }
+  .box .x { position: absolute; right: 6px; top: 6px; font: 11px Consolas, monospace; color: #85858F; border: 1px solid #3A3A40; border-radius: 4px; padding: 1px 4px; }
+  .box.area .x { color: #FF8A6E; border-color: #FF6B4A66; }
+  .box .chev { margin-left: auto; color: #85858F; font-size: 10px; margin-right: 26px; }
+  .tok { color: #FF8A6E; }
+  .sect { grid-column: 1 / -1; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #85858F; margin-top: 4px; border-top: 1px solid #2A2A30; padding-top: 10px; }
+  .sl { display: grid; grid-template-columns: 74px 1fr 46px; align-items: center; gap: 10px; height: 26px; }
+  .sl span { color: #B4B4BC; font-size: 12px; }
+  .track { height: 4px; background: #3A3A40; border-radius: 2px; position: relative; }
+  .track i { position: absolute; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #F4F4F6; }
+  .num { height: 26px; background: #141416; border: 1px solid #46464D; border-radius: 5px; text-align: right; padding: 3px 8px; font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 6px; border-radius: 15px; background: #232327; border: 1px solid #3A3A40; font-size: 12px; }
+  .tg { width: 26px; height: 15px; border-radius: 8px; background: #46464D; position: relative; }
+  .tg::after { content: ""; position: absolute; top: 2.5px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: #B4B4BC; }
+  .tg.on { background: #E8173A; } .tg.on::after { left: 13px; background: #fff; }
+  .more { grid-column: 1 / -1; color: #B4B4BC; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .foot { border-top: 1px solid #2A2A30; padding: 12px 20px; display: flex; align-items: center; gap: 10px; }
+  .btn { height: 34px; padding: 0 18px; border-radius: 6px; background: #2E2E33; border: 1px solid #46464D; display: inline-flex; align-items: center; font-weight: 500; }
+  .btn.p { background: #E8173A; border-color: #E8173A; color: #fff; }
+  .vbtn { display: inline-flex; align-items: center; gap: 6px; color: #F4F4F6; font-size: 12px; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #46464D; }
+  .vbtn.on { background: #43302B; border-color: #FF6B4A; }
+  .weight { display: inline-flex; align-items: center; gap: 6px; }
+  .weight .num { width: 40px; height: 24px; padding: 2px 6px; }
+  /* Variables panel */
+  .panel { width: 340px; background: #151517; border-left: 1px solid #33333A; display: flex; flex-direction: column; }
+  .ph { padding: 16px 14px 10px; display: flex; align-items: center; gap: 8px; }
+  .ph b { font-size: 14px; }
+  .ph .close { margin-left: auto; color: #85858F; }
+  .search { margin: 0 14px; height: 32px; background: #101012; border: 1px solid #FF6B4A; border-radius: 6px; display: flex; align-items: center; padding: 0 10px; gap: 8px; }
+  .filters { display: flex; gap: 6px; padding: 8px 14px 6px; flex-wrap: wrap; }
+  .fl { font-size: 11px; padding: 2px 9px; border-radius: 10px; background: #26262B; color: #B4B4BC; border: 1px solid #36363C; }
+  .fl.on { background: #43302B; color: #FFB4A3; border-color: #FF6B4A88; }
+  .grp { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #85858F; padding: 10px 14px 4px; display: flex; }
+  .grp span { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .v { padding: 7px 14px; border-bottom: 1px solid #222226; }
+  .v.hl { background: #1F1F23; }
+  .v .r1 { display: flex; align-items: center; gap: 6px; }
+  .v code { font: 12.5px Consolas, monospace; color: #FF8A6E; }
+  .v .val { margin-left: auto; font: 11.5px Consolas, monospace; color: #B4B4BC; max-width: 110px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .v .d { color: #9A9AA3; font-size: 11.5px; margin-top: 2px; }
+  .pf { font-size: 10px; padding: 0 6px; border-radius: 8px; line-height: 15px; }
+  .pf.all { background: #1E3A2A; color: #7FD8A0; }
+  .pf.tw { background: #2E2445; color: #B9A1FF; }
+  .pf.yt { background: #3D1F1F; color: #FF8C8C; }
+  .use { margin-top: 5px; font-size: 11px; color: #E6C77A; background: #2E2814; border: 1px solid #5A4A1E; border-radius: 5px; padding: 4px 7px; }
+  .pfoot { margin-top: auto; padding: 10px 14px; border-top: 1px solid #2A2A30; color: #85858F; font-size: 11.5px; }
+  .notes { width: 300px; color: #B4B4BC; line-height: 1.55; font-size: 12.5px; }
+  .notes h2 { color: #F4F4F6; font-size: 15px; margin: 0 0 6px; }
+  .notes b { color: #F4F4F6; font-weight: 600; }
+  .notes ul { padding-left: 18px; margin: 4px 0 14px; }
+</style></head>
+<body>
+
+<div class="col">
+<div class="cap">A. Speak text, compact. Same settings, about 40% shorter: 620 px tall instead of 990.</div>
+<div class="dlg">
+  <div class="head"><h1>Voice &rsaquo; Speak text</h1><span class="q">?</span>
+    <div class="right"><span class="weight">Weight <span class="num">1</span><span class="q">?</span></span><span class="tg on"></span>On<span>&#x2715;</span></div></div>
+  <div class="body">
+    <div class="f full"><label>Text <span class="q">?</span></label><div class="box area"><span class="tok">%rawInput%</span><span class="x">{x}</span></div></div>
+    <div class="f"><label>Voice <span class="q">?</span></label><div class="box">Wallace<span class="chev">&#x25BC;</span><span class="x">{x}</span></div></div>
+    <div class="f"><label>Plays on <span class="q">?</span></label><div class="box">Stream output<span class="chev">&#x25BC;</span><span class="x">{x}</span></div></div>
+    <div class="f"><label>When</label><div class="box">Wait in line<span class="chev">&#x25BC;</span><span class="x">{x}</span></div></div>
+    <div class="f"><label>Read as viewer <span class="q">?</span></label><div class="box" style="color:#5E5E66">Who started it</div></div>
+    <div class="sect">Sound</div>
+    <div class="full" style="display:grid;grid-template-columns:1fr;gap:6px">
+      <div class="sl"><span>Speed</span><div class="track"><i style="left:48%"></i></div><div class="num">0</div></div>
+      <div class="sl"><span>Pitch</span><div class="track"><i style="left:48%"></i></div><div class="num">0</div></div>
+      <div class="sl"><span>Volume</span><div class="track"><i style="left:96%"></i></div><div class="num">100%</div></div>
+    </div>
+    <div class="sect">Queue</div>
+    <div class="full chips">
+      <span class="chip"><span class="tg on"></span>Spam filter <span class="q">?</span></span>
+      <span class="chip"><span class="tg"></span>Wait until said</span>
+      <span class="chip">Skip when <span class="num" style="width:38px;height:22px;padding:1px 6px">-</span> wait <span class="q">?</span></span>
+    </div>
+  </div>
+  <div class="foot"><span class="vbtn">{x} Variables</span><span style="margin-left:auto" class="btn">Cancel</span><span class="btn p">Save</span></div>
+</div>
+</div>
+
+<div class="col">
+<div class="cap">B. Variables open: the panel slides out on the right of any recipe window. Click a variable to put it where the cursor is.</div>
+<div class="dlg wide">
+  <div class="main" style="opacity:.55">
+    <div class="head"><h1>Voice &rsaquo; Speak text</h1><span class="q">?</span></div>
+    <div class="body">
+      <div class="f full"><label>Text</label><div class="box area"><span class="tok">%rawInput%</span> said by <span class="tok">%user|</span><span class="x">{x}</span></div></div>
+      <div class="f"><label>Voice</label><div class="box">Wallace<span class="chev">&#x25BC;</span></div></div>
+      <div class="f"><label>Plays on</label><div class="box">Stream output<span class="chev">&#x25BC;</span></div></div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="foot"><span class="vbtn on">{x} Variables</span><span style="margin-left:auto" class="btn">Cancel</span><span class="btn p">Save</span></div>
+  </div>
+  <div class="panel">
+    <div class="ph"><b>Variables</b><span class="q">?</span><span class="close">&#x2715;</span></div>
+    <div class="search"><span style="color:#85858F">&#x2315;</span>user</div>
+    <div class="filters"><span class="fl on">All</span><span class="fl">This trigger</span><span class="fl">Built in</span><span class="fl">Yours</span><span class="fl">Twitch</span><span class="fl">YouTube</span><span class="fl">Kick</span></div>
+    <div class="grp">From this trigger <span>Chat command</span></div>
+    <div class="v hl"><div class="r1"><code>%user%</code><span class="pf all">Every platform</span><span class="val">Alice</span></div>
+      <div class="d">Display name of the viewer</div>
+      <div class="use">&#x2714; Use this one. It works on Twitch, YouTube and Kick.</div></div>
+    <div class="v"><div class="r1"><code>%twitchUser%</code><span class="pf tw">Twitch</span><span class="val">Alice</span></div>
+      <div class="d">Same name, Twitch only. Empty on YouTube and Kick.</div></div>
+    <div class="v"><div class="r1"><code>%userName%</code><span class="pf all">Every platform</span><span class="val">alice</span></div>
+      <div class="d">Their login, lowercase</div></div>
+    <div class="v"><div class="r1"><code>%targetUser%</code><span class="pf all">Every platform</span><span class="val">bob</span></div>
+      <div class="d">First word after the command, without @</div></div>
+    <div class="grp">Yours <span>2</span></div>
+    <div class="v"><div class="r1"><code>%lastUser%</code><span class="pf all">Global</span><span class="val">Charlie</span></div>
+      <div class="d">Kept after restart</div></div>
+    <div class="v"><div class="r1"><code>%viewer.points%</code><span class="pf all">Per viewer</span><span class="val">Alice: 1,250</span></div>
+      <div class="d">Each viewer's own value</div></div>
+    <div class="pfoot">Values are live. Built-in ones show a sample until a recipe runs.</div>
+  </div>
+</div>
+</div>
+
+<div class="notes">
+  <h2>What changes</h2>
+  <b>A. Compact steps, for every step window</b>
+  <ul>
+    <li>Short fields sit two per row. Long text stays full width.</li>
+    <li>{x} moves inside the field it belongs to, so it no longer takes a row of its own.</li>
+    <li>Sliders are one line each: name, slider, number.</li>
+    <li>Switches become small chips in one row.</li>
+    <li>Weight and On move up into the title bar.</li>
+    <li>Settings are grouped under small headings like Sound and Queue, so a long step reads in parts.</li>
+    <li>The Variables line at the bottom becomes the {x} Variables button in the footer.</li>
+  </ul>
+  <b>B. Variables panel</b>
+  <ul>
+    <li>Opens from {x} Variables in any recipe, step or trigger window, or with Ctrl+Shift+V. It stays open while you work.</li>
+    <li>Search matches name, platform and description. Chips narrow it to this trigger, built in, yours, or a platform.</li>
+    <li>Each row shows the current value.</li>
+    <li>When two variables mean the same thing, the one that works everywhere is marked "Use this one". The platform-only one says where it is empty.</li>
+    <li>Click a row to insert it. Right-click to copy.</li>
+  </ul>
+  <b>Needs adding:</b> a platform and a description for every trigger variable. Today only the 21 general ones have descriptions.
+</div>
+</body></html>

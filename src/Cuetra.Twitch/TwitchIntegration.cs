@@ -1,3 +1,4 @@
+using Cuetra.Core.Events;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
@@ -33,7 +34,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     readonly HttpClient _http;
     readonly TwitchChannel _channel;
 
-    public TwitchIntegration(ShowHost host, HttpClient? http = null, Uri? ircEndpoint = null)
+    public TwitchIntegration(ShowHost host, HttpClient? http = null, Uri? ircEndpoint = null, Uri? eventSubEndpoint = null, string? helixBase = null)
     {
         _host = host;
         _settingsPath = Path.Combine(host.Paths.Connections, "twitch.json");
@@ -41,22 +42,201 @@ public sealed class TwitchIntegration : IAsyncDisposable
         Auth = new TwitchAuth(_http, host.Secrets);
         Reader = new TwitchChatConnection(host.Activity, ircEndpoint);
         Writer = new TwitchChatConnection(host.Activity, ircEndpoint) { EchoSends = false };
-        _channel = new TwitchChannel(Reader, Writer);
+        _channel = new TwitchChannel(Reader, Writer, SendPinnedAsync);
         Settings = LoadSettings();
         ApplyBotLogins();
 
+        EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
+        Api = new TwitchApi(_http, helixBase, () => ClientId, ApiAccountAsync);
+        host.Twitch.Execute = Api.RunAsync;
+        // When Twitch refuses a sign-in on reconnect, renew it once and try again before giving up.
+        Reader.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
+        Writer.RenewSignIn = ct => RenewAsync(TwitchRole.Bot, ct);
+        EventSub.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
+
         host.Chat.Register(_channel);
-        Reader.MessageReceived += m => host.Chat.IngestAsync(m);
-        Reader.EventReceived += ev =>
+        Reader.MessageReceived += async m =>
         {
-            host.Activity.Info("twitch", $"{ev.Type} from {ev.Actor?.DisplayName}", data: ev.Data);
-            return host.Bus.PublishAsync(ev);
+            await host.Chat.IngestAsync(m).ConfigureAwait(false);
+            if (!m.IsSelf && _pyramids.Feed(m) is { } pyramid) await PublishAsync(pyramid).ConfigureAwait(false);
         };
+        Reader.EventReceived += PublishAsync;
+        EventSub.EventReceived += PublishAsync;
+        EventSub.PresenceChecked += report =>
+        {
+            var watch = _host.WatchTime;
+            watch.SetLive(TwitchChatConnection.PlatformName, report.Live, report.StartedAt);
+            if (report.Chatters is { } chatters) watch.SetViewers(TwitchChatConnection.PlatformName, chatters);
+            else if (report.Live) watch.SetListProblem(TwitchChatConnection.PlatformName, report.Problem);
+            return Task.CompletedTask;
+        };
+        // Connected and disconnected, for the Connections triggers. Only real changes count.
+        Reader.StatusChanged += s => OnStatus(s, "broadcaster", ref _readerUp);
+        Reader.RoomJoined += roomId => { _roomId = roomId; _ = LoadChatLookAsync(roomId); };
+        Reader.EmoteSetsChanged += sets => _ = EmoteSetsAsync(sets);
+        Writer.StatusChanged += s => OnStatus(s, "bot", ref _writerUp);
         // Writer traffic is not ingested: the reader already sees everything in the channel.
+    }
+
+    readonly PyramidWatcher _pyramids = new();
+    bool _readerUp, _writerUp;
+
+    Task PublishAsync(ShowEvent ev)
+    {
+        _host.Activity.Info("twitch", ev.Actor is null ? ev.Type : $"{ev.Type} from {ev.Actor.DisplayName}", data: ev.Data);
+        return _host.Bus.PublishAsync(ev);
+    }
+
+    void OnStatus(ConnectionStatus s, string who, ref bool up)
+    {
+        var nowUp = s.State is ConnectionState.Connected or ConnectionState.ReadOnly;
+        if (nowUp == up) return;
+        up = nowUp;
+        var ev = new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = $"connections.{who}-chat-{(nowUp ? "connected" : "disconnected")}", Channel = s.Channel };
+        _ = PublishAsync(ev);
     }
 
     public TwitchSettings Settings { get; private set; }
     public TwitchAuth Auth { get; }
+
+    /// <summary>Follows, rewards, polls, hype trains and the rest: needs the streamer signed in.</summary>
+    public TwitchEventSub EventSub { get; }
+
+    /// <summary>Runs the Twitch steps (title, clips, moderation, raids, ads) as the streamer.</summary>
+    public TwitchApi Api { get; }
+
+    /// <summary>What a sign-in asks for. The streamer's also lets EventSub listen and steps act; the bot only chats.</summary>
+    public static IReadOnlyList<string> ScopesFor(TwitchRole role) =>
+        role == TwitchRole.Bot
+            ? TwitchAuth.ChatScopes.Concat(PinScopes).ToArray()
+            : TwitchAuth.ChatScopes.Concat(PinScopes).Concat(TwitchEventSub.Scopes).Concat(TwitchApi.Scopes).Append(TwitchEventSub.ChattersScope).Distinct().ToArray();
+
+    /// <summary>Send message with Pin it posts through Twitch's API and pins: either account may do it.</summary>
+    static readonly string[] PinScopes = { "user:write:chat", "moderator:manage:chat_messages" };
+
+    Task<SendResult> SendPinnedAsync(bool asBot, string channel, string text, string? replyTo, SendOptions options, CancellationToken ct)
+    {
+        var role = asBot ? TwitchRole.Bot : TwitchRole.Streamer;
+        TwitchAccount? Current() => asBot ? Bot : Streamer;
+        async Task<TwitchAccount> Account(bool renew, CancellationToken c)
+        {
+            var account = Current() ?? throw new Cuetra.Core.Recipes.StepException(asBot
+                ? "Pinning as the bot needs the bot signed in on Connections > Twitch."
+                : "Pinning as you needs you signed in on Connections > Twitch.");
+            if (renew && !await RenewAsync(role, c).ConfigureAwait(false))
+                throw new Cuetra.Core.Recipes.StepException("Twitch did not accept the sign-in and Cuetra could not renew it. Sign in again on Connections > Twitch.");
+            return Current() ?? account;
+        }
+        var broadcasterId = Streamer is { } me && string.Equals(me.Login, channel.TrimStart('#'), StringComparison.OrdinalIgnoreCase) ? me.UserId : null;
+        return Api.SendPinnedAsync(Account, channel, broadcasterId, text, replyTo, options, asBot ? "bot" : "broadcaster", ct);
+    }
+
+    /// <summary>The streamer account for a Twitch step, renewed when Twitch says the token ran out.</summary>
+    async Task<TwitchAccount> ApiAccountAsync(bool renew, CancellationToken ct)
+    {
+        var account = Streamer ?? throw new Cuetra.Core.Recipes.StepException(
+            "Twitch steps act on your own channel: sign in with Twitch on Connections > Twitch and connect first.");
+        if (!renew) return account;
+        if (!await RenewAsync(TwitchRole.Streamer, ct).ConfigureAwait(false))
+            throw new Cuetra.Core.Recipes.StepException("Twitch did not accept your sign-in and Cuetra could not renew it. Activity says why; sign in again on Connections > Twitch if it asks.");
+        return Streamer ?? account;
+    }
+
+    // ------------------------------------------------------------------ keeping the sign-in alive
+
+    /// <summary>How often Twitch asks apps to check each sign-in.</summary>
+    internal TimeSpan CheckEvery { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>After a passing problem (Twitch or the network down), check again this soon.</summary>
+    internal TimeSpan RetryAfterProblem { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// Renew when less than this is left. A sign-in lasts about 4 hours and is checked hourly, so
+    /// renewing under 75 minutes means it never runs out between checks, even mid-stream.
+    /// </summary>
+    internal TimeSpan RenewWithin { get; set; } = TimeSpan.FromMinutes(75);
+
+    CancellationTokenSource? _checkStop;
+    Task _checkLoop = Task.CompletedTask;
+
+    void StartChecks()
+    {
+        if (_checkStop is not null) return;
+        var stop = _checkStop = new CancellationTokenSource();
+        _checkLoop = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var ok = true;
+                try { await Task.Delay(CheckEvery, stop.Token).ConfigureAwait(false); ok = await CheckSignInsAsync(stop.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                while (!ok && !stop.IsCancellationRequested)
+                {
+                    try { await Task.Delay(RetryAfterProblem, stop.Token).ConfigureAwait(false); ok = await CheckSignInsAsync(stop.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { return; }
+                }
+            }
+        });
+    }
+
+    async Task StopChecksAsync()
+    {
+        var stop = _checkStop;
+        _checkStop = null;
+        if (stop is null) return;
+        stop.Cancel();
+        try { await _checkLoop.ConfigureAwait(false); } catch (Exception) { }
+        stop.Dispose();
+    }
+
+    /// <summary>
+    /// Checks both sign-ins with Twitch and renews any that run out soon. False when Twitch could not be
+    /// reached, so the caller checks again sooner. A sign-in Twitch no longer accepts is reported and dropped.
+    /// </summary>
+    public async Task<bool> CheckSignInsAsync(CancellationToken ct = default)
+    {
+        var ok = true;
+        foreach (var role in new[] { TwitchRole.Streamer, TwitchRole.Bot })
+        {
+            var account = role == TwitchRole.Bot ? Bot : Streamer;
+            if (account is null) continue;
+            try
+            {
+                if (await Auth.CheckAsync(ClientId, account, role, RenewWithin, ct).ConfigureAwait(false))
+                    _host.Activity.Info("twitch", $"Renewed the Twitch sign-in for {account.Login}.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { ok &= Report(role, account, ex); }
+        }
+        return ok;
+    }
+
+    /// <summary>Renews one sign-in now (Twitch refused it). True when there is a fresh token to use.</summary>
+    async Task<bool> RenewAsync(TwitchRole role, CancellationToken ct)
+    {
+        var account = role == TwitchRole.Bot ? Bot : Streamer;
+        if (account is null) return false;
+        try
+        {
+            await Auth.RenewAsync(ClientId, account, role, ct).ConfigureAwait(false);
+            _host.Activity.Info("twitch", $"Renewed the Twitch sign-in for {account.Login}.");
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Report(role, account, ex); return false; }
+    }
+
+    /// <summary>Says what went wrong. Drops a sign-in Twitch no longer accepts. True when nothing needs retrying.</summary>
+    bool Report(TwitchRole role, TwitchAccount account, Exception ex)
+    {
+        var label = role == TwitchRole.Bot ? $"bot account {account.Login}" : account.Login;
+        if (ex is TwitchAuthException { NeedsSignIn: true })
+        {
+            _host.Activity.Error("twitch", $"{ex.Message} ({label})");
+            if (role == TwitchRole.Bot) { _host.Chat.BotLogins.Remove(account.Login); Bot = null; } else Streamer = null;
+            AccountsChanged?.Invoke();
+            return true;
+        }
+        var why = ex is TwitchAuthException ? ex.Message : $"Could not reach Twitch to check the sign-in ({ex.Message}). Cuetra keeps it and tries again in a few minutes.";
+        _host.Activity.Warn("twitch", $"{why} ({label})");
+        return false;
+    }
 
     /// <summary>Joins as the streamer (or anonymously) and receives chat.</summary>
     public TwitchChatConnection Reader { get; }
@@ -124,22 +304,111 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
         if (Bot is not null) await Writer.StartAsync(channel, Bot).ConfigureAwait(false);
         else await Writer.StopAsync().ConfigureAwait(false);
+
+        // EventSub listens to your own channel, so it needs your sign-in (not a channel you only read).
+        if (Streamer is not null && string.IsNullOrWhiteSpace(Settings.Channel) || Streamer is not null && string.Equals(Settings.Channel, Streamer.Login, StringComparison.OrdinalIgnoreCase))
+        {
+            _host.WatchTime.OwnLogins.Add(Streamer.Login);
+            await PublishAsync(new ShowEvent { Source = TwitchChatConnection.PlatformName, Type = "connections.broadcaster-authenticated", Channel = Streamer.Login }).ConfigureAwait(false);
+            await EventSub.StartAsync(ClientId, Streamer).ConfigureAwait(false);
+            // The Rewards page can now make and change Channel Point rewards: bring Twitch up to date.
+            _host.Rewards.Twitch.Api = Api;
+            _host.PowerUps.Twitch.Api = Api;
+            _host.Rewards.RefreshGame = ReadTwitchGameAsync;
+            await ReadTwitchGameAsync(ct).ConfigureAwait(false);
+            _ = SyncRewardsAsync();
+        }
+        else
+        {
+            await EventSub.StopAsync().ConfigureAwait(false);
+            if (_host.Rewards.Twitch.Api == Api)
+            {
+                _host.Rewards.Twitch.Api = null;
+                _host.Rewards.RefreshGame = null;
+            }
+            if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
+        }
+        if (Streamer is not null || Bot is not null) StartChecks();
         AccountsChanged?.Invoke();
+    }
+
+    string? _roomId;
+
+    /// <summary>
+    /// Twitch said which emote sets your account may use. From now on only those emotes are offered
+    /// and drawn in your own messages; sets not loaded yet (subs to other channels) are looked up.
+    /// </summary>
+    async Task EmoteSetsAsync(IReadOnlyList<string> sets)
+    {
+        _host.Look.SetUsableEmoteSets(TwitchChatConnection.PlatformName, sets);
+        if (Streamer is null && Bot is null) return;
+        // The channel's own list may still be loading; wait for it so its sets do not get looked up twice.
+        for (var i = 0; i < 20 && _roomId is null; i++) await Task.Delay(250).ConfigureAwait(false);
+        var missing = _host.Look.UnknownEmoteSets(TwitchChatConnection.PlatformName);
+        if (missing.Count == 0) return;
+        try { await Api.LoadEmoteSetsAsync(_host.Look, _roomId ?? "", missing, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception ex) { _host.Activity.Warn("chat", $"Your Twitch emotes from other channels could not be loaded, so the emote list shows this channel's only: {ex.Message}"); }
+    }
+
+    /// <summary>Badge pictures (needs a sign-in) and BTTV, FFZ and 7TV emotes (public) for the channel chat just joined.</summary>
+    async Task LoadChatLookAsync(string roomId)
+    {
+        if (Streamer is not null || Bot is not null)
+        {
+            try { await Api.LoadBadgesAsync(_host.Look, roomId, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { _host.Activity.Warn("chat", $"Twitch badge pictures could not be loaded, so chat draws plain badges: {ex.Message}"); }
+            try { await Api.LoadEmotesAsync(_host.Look, roomId, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { _host.Activity.Warn("chat", $"Twitch emotes could not be loaded for the emote list, so only ones seen in chat can be picked: {ex.Message}"); }
+        }
+        if (_host.Look.LoadedFor != roomId) await _host.Look.LoadExtensionsAsync(roomId).ConfigureAwait(false);
+    }
+
+    async Task SyncRewardsAsync()
+    {
+        try
+        {
+            if (_host.Rewards.Rewards.Any(r => r.OnTwitch || r.TwitchId is not null) || Streamer?.Scopes.Contains(TwitchApi.RewardsScope, StringComparer.OrdinalIgnoreCase) == true)
+                await _host.Rewards.SyncTwitchAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) { _host.Activity.Error("rewards", $"Could not bring your Twitch rewards up to date: {ex.Message}"); }
+    }
+
+    /// <summary>Reads the current title and game, shows the game on Rewards, and remembers it for the next channel update.</summary>
+    async Task ReadTwitchGameAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var channel = await Api.ReadChannelAsync(ct).ConfigureAwait(false);
+            EventSub.RememberChannel(channel.Title, channel.GameId, channel.GameName);
+            await _host.Rewards.SetGameAsync(channel.GameName, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _host.Activity.Error("rewards", $"Could not read the game on Twitch: {ex.Message}. Press Sync with Twitch to try again.");
+        }
     }
 
     public async Task DisconnectAsync()
     {
+        if (_host.Rewards.Twitch.Api == Api)
+        {
+            _host.Rewards.Twitch.Api = null;
+            _host.Rewards.RefreshGame = null;
+        }
+        if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
+        await StopChecksAsync().ConfigureAwait(false);
+        await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
         await Reader.StopAsync().ConfigureAwait(false);
     }
 
     public Task<DeviceCode> BeginSignInAsync(TwitchRole role = TwitchRole.Streamer, CancellationToken ct = default) =>
-        Auth.StartDeviceFlowAsync(ClientId, TwitchAuth.ChatScopes, ct);
+        Auth.StartDeviceFlowAsync(ClientId, ScopesFor(role), ct);
 
     /// <summary>Waits for approval, saves the account, and reconnects so it takes effect right away.</summary>
     public async Task<TwitchAccount> CompleteSignInAsync(DeviceCode code, TwitchRole role = TwitchRole.Streamer, CancellationToken ct = default)
     {
-        var account = await Auth.CompleteDeviceFlowAsync(ClientId, code, TwitchAuth.ChatScopes, ct, role).ConfigureAwait(false);
+        var account = await Auth.CompleteDeviceFlowAsync(ClientId, code, ScopesFor(role), ct, role).ConfigureAwait(false);
         if (role == TwitchRole.Bot) Bot = account; else Streamer = account;
         _host.Activity.Info("twitch", role == TwitchRole.Bot ? $"Bot account signed in: {account.Login}. Recipes now speak as {account.Login}." : $"Signed in as {account.Login}.");
         if (account.ProfileError is { } why) _host.Activity.Warn("twitch", $"Signed in, but could not load the profile picture and name for {account.Login}: {why}");
@@ -174,14 +443,23 @@ public sealed class TwitchIntegration : IAsyncDisposable
         try
         {
             var valid = await Auth.EnsureValidAsync(ClientId, saved, ct, role).ConfigureAwait(false);
+            // Would run out before the first hourly check: renew now.
+            if (valid.ExpiresAt - DateTimeOffset.UtcNow < RenewWithin && !string.IsNullOrEmpty(valid.RefreshToken))
+                valid = await Auth.RenewAsync(ClientId, valid, role, ct).ConfigureAwait(false);
             Auth.SaveAccount(valid, role);
             if (valid.ProfileError is { } why) _host.Activity.Warn("twitch", $"Could not load the profile for {valid.Login} ({why}). The account still works.");
             return valid;
         }
+        catch (TwitchAuthException ex) when (ex.NeedsSignIn)
+        {
+            _host.Activity.Error("twitch", $"{ex.Message} ({label})");
+            return null;
+        }
         catch (TwitchAuthException ex)
         {
+            // A passing problem on Twitch's side: keep the sign-in, the hourly check renews it.
             _host.Activity.Warn("twitch", $"{ex.Message} ({label})");
-            return null;
+            return saved;
         }
         catch (HttpRequestException ex)
         {
@@ -208,6 +486,15 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
+        if (_host.Rewards.Twitch.Api == Api)
+        {
+            _host.Rewards.Twitch.Api = null;
+            _host.Rewards.RefreshGame = null;
+        }
+        if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
+        await StopChecksAsync().ConfigureAwait(false);
+        await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);
         await Reader.DisposeAsync().ConfigureAwait(false);
         _http.Dispose();
@@ -222,11 +509,13 @@ internal sealed class TwitchChannel : IChatConnection
 {
     readonly TwitchChatConnection _reader;
     readonly TwitchChatConnection _writer;
+    readonly Func<bool, string, string, string?, SendOptions, CancellationToken, Task<SendResult>> _pin;
 
-    public TwitchChannel(TwitchChatConnection reader, TwitchChatConnection writer)
+    public TwitchChannel(TwitchChatConnection reader, TwitchChatConnection writer, Func<bool, string, string, string?, SendOptions, CancellationToken, Task<SendResult>> pin)
     {
         _reader = reader;
         _writer = writer;
+        _pin = pin;
         reader.StatusChanged += _ => Raise();
         writer.StatusChanged += _ => Raise();
     }
@@ -249,7 +538,21 @@ internal sealed class TwitchChannel : IChatConnection
     }
 
     public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct) =>
-        _writer.IsJoined ? _writer.SendAsync(channel, text, replyToMessageId, ct) : _reader.SendAsync(channel, text, replyToMessageId, ct);
+        SendAsync(channel, text, replyToMessageId, SendOptions.Default, ct);
+
+    /// <summary>As the bot when it is in chat (or as the broadcaster when allowed to fall back), or as the broadcaster.</summary>
+    public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct)
+    {
+        bool asBot;
+        if (!options.AsBot) asBot = false;
+        else if (_writer.IsJoined) asBot = true;
+        else if (options.Fallback) asBot = false;
+        else return SendResult.Fail("No bot account is in chat, and Fall back to broadcaster is off. Sign in the bot on Connections > Twitch, or turn the fallback on.");
+
+        if (options.Pin) return await _pin(asBot, channel, text, replyToMessageId, options, ct).ConfigureAwait(false);
+        var result = await (asBot ? _writer : _reader).SendAsync(channel, text, replyToMessageId, ct).ConfigureAwait(false);
+        return result with { SentAs = asBot ? "bot" : "broadcaster" };
+    }
 
     void Raise()
     {

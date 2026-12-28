@@ -17,7 +17,36 @@ public sealed class Recipe
     public string Queue { get; set; } = "default";
 
     public List<Trigger> Triggers { get; set; } = new();
+
+    /// <summary>The steps of a normal recipe. A recipe with states keeps its steps in States instead.</summary>
     public List<Step> Steps { get; set; } = new();
+
+    /// <summary>Normal runs its steps every time. The others remember a state and run that state's steps.</summary>
+    public RecipeType Type { get; set; } = RecipeType.Normal;
+
+    /// <summary>
+    /// Switch, Hold and Momentary: On then Off. Cycle: two or more named states, in order.
+    /// Null for a normal recipe. See RecipeStates.
+    /// </summary>
+    public List<RecipeState>? States { get; set; }
+
+    /// <summary>Hold: how long it stays on before it turns itself off.</summary>
+    public int HoldSeconds { get; set; } = 60;
+
+    /// <summary>Hold: what turning it on again does while it is already on.</summary>
+    public HoldAgain HoldAgain { get; set; } = HoldAgain.Restart;
+
+    /// <summary>Router: the value that picks a case, with %variables%, like %rewardName% or %input0%.</summary>
+    public string? RouteOn { get; set; }
+
+    /// <summary>Deck: any card each time, or no repeats until every card is drawn.</summary>
+    public DeckDraw Draw { get; set; } = DeckDraw.Shuffle;
+
+    /// <summary>Counter: how much one trigger adds or takes away, with %variables%, like 1 or %bits%.</summary>
+    public string? CountBy { get; set; }
+
+    /// <summary>Counter: after the highest goal is reached, the count starts again at 0.</summary>
+    public bool CountResets { get; set; }
     public Cooldown? Cooldown { get; set; }
 
     /// <summary>Write "skipped (cooldown, role)" lines to Activity. Turn off for recipes that fire on every chat message.</summary>
@@ -35,8 +64,17 @@ public sealed class Recipe
     /// <summary>Leave its runs out of Run History and the queue counts. Activity still shows them.</summary>
     public bool ExcludeFromHistory { get; set; }
 
+    /// <summary>Situations for the Simulate button, in the order they fire. Optional.</summary>
+    public List<SimScenario>? Scenarios { get; set; }
+
+    /// <summary>How Simulate picks among the scenarios.</summary>
+    public SimulateMode SimulateMode { get; set; } = SimulateMode.Selected;
+
     /// <summary>Group shown in the Recipes list, like "Chat commands". Empty means "No group". Display only.</summary>
     public string? Group { get; set; }
+
+    /// <summary>A folder inside the group, to tuck away recipes you rarely open. Display only.</summary>
+    public string? Folder { get; set; }
 
     /// <summary>Icon name from RecipeIcons, for example "bolt", or "custom:name" for an imported icon. Display only.</summary>
     public string? Icon { get; set; }
@@ -47,6 +85,105 @@ public sealed class Recipe
     [JsonIgnore] public string? SourceFile { get; set; }
 }
 
+/// <summary>What kind of recipe it is. Every kind but Normal remembers a state between runs.</summary>
+public enum RecipeType
+{
+    /// <summary>Runs its steps every time a trigger fires.</summary>
+    Normal,
+    /// <summary>On or off. Each side has its own steps; triggers flip it, or turn it on or off.</summary>
+    Switch,
+    /// <summary>Steps through named states in order, like scenes, each with its own steps.</summary>
+    Cycle,
+    /// <summary>A switch that turns itself off after a set time.</summary>
+    Hold,
+    /// <summary>A switch for things that start and end, like a hype train: one trigger turns it on, its partner turns it off.</summary>
+    Momentary,
+    /// <summary>A general state machine: named stages, triggers that only work in some stages, and stages that move on by themselves.</summary>
+    Stages,
+    /// <summary>Each run picks one case by a value, like the reward name, and runs that case's steps. Remembers nothing.</summary>
+    Router,
+    /// <summary>Cues at set times after it starts, like an intro: 0 s, 5 s, 12 s. A stop trigger ends it early.</summary>
+    Timeline,
+    /// <summary>Draws one card each run, at random or shuffled with no repeats, and runs that card's steps.</summary>
+    Deck,
+    /// <summary>A running number, like a sub goal. Triggers add to it; goal tabs run when the count reaches them.</summary>
+    Counter,
+}
+
+/// <summary>Deck: how a card is drawn.</summary>
+public enum DeckDraw
+{
+    /// <summary>Any card each time; a card can come up twice in a row.</summary>
+    Random,
+    /// <summary>No repeats until every card has been drawn, then it shuffles again.</summary>
+    Shuffle,
+}
+
+/// <summary>Hold: turning it on while it is already on.</summary>
+public enum HoldAgain
+{
+    /// <summary>Starts the time again from the beginning.</summary>
+    Restart,
+    /// <summary>Adds the hold time to what is left.</summary>
+    AddTime,
+    /// <summary>Changes nothing.</summary>
+    Ignore,
+}
+
+/// <summary>One state of a recipe with states: its name and the steps that run on entering it.</summary>
+public sealed class RecipeState
+{
+    public string Name { get; set; } = "";
+    public List<Step> Steps { get; set; } = new();
+
+    /// <summary>Stages: after this many seconds in this stage it moves on by itself. Null means it waits for a trigger.</summary>
+    public int? AfterSeconds { get; set; }
+
+    /// <summary>Stages: where it moves on to by itself. Empty means the next stage.</summary>
+    public string? Then { get; set; }
+
+    /// <summary>
+    /// Router: the values this case runs for, separated by commas. A number range like 1-5 matches
+    /// numbers in it, * matches anything. Empty means the case's own name.
+    /// </summary>
+    public string? Match { get; set; }
+
+    /// <summary>Timeline: seconds after the start that this cue runs. Null counts as 0. Counter: the goal; null runs on every change.</summary>
+    public double? At { get; set; }
+
+    /// <summary>Deck: how likely this card is next to the others. Null counts as 1.</summary>
+    public int? Weight { get; set; }
+}
+
+/// <summary>
+/// A situation the Simulate button fires: which kind of trigger, who caused it, their roles, what
+/// they typed, and extra variables (like viewers for a raid). Always simulated: chat is never
+/// posted, and points or variables change only when the host lets simulations update stats.
+/// </summary>
+public sealed class SimScenario
+{
+    public string Name { get; set; } = "Scenario";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>A Catalog trigger id: command, chat.message, chat.first, sub, resub, subgift, raid, timer, any.</summary>
+    public string Trigger { get; set; } = "chat.message";
+    public string User { get; set; } = "Tester";
+    public List<string> Roles { get; set; } = new();
+    public string? Message { get; set; }
+    public Dictionary<string, string> Args { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>How the Simulate button picks a scenario.</summary>
+public enum SimulateMode
+{
+    /// <summary>The one picked in the drop-down.</summary>
+    Selected,
+    /// <summary>Each press fires the next enabled scenario, top to bottom, then starts over.</summary>
+    InOrder,
+    /// <summary>Each press fires a random enabled scenario.</summary>
+    Random,
+}
+
 /// <summary>A folder in the Recipes list. Saved in Recipes/_groups.json so empty groups and colors survive.</summary>
 public sealed class RecipeGroup
 {
@@ -54,6 +191,21 @@ public sealed class RecipeGroup
     public string? Icon { get; set; }
     public string? Color { get; set; }
     public bool Collapsed { get; set; }
+
+    /// <summary>Folders inside the group, in order. Kept here so empty folders and folding survive.</summary>
+    public List<RecipeFolder>? Folders { get; set; }
+}
+
+public sealed class RecipeFolder
+{
+    public string Name { get; set; } = "";
+    public bool Collapsed { get; set; }
+
+    /// <summary>Optional, display only: an icon name or custom:name. Empty shows the folder icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Optional, display only: #RRGGBB for the folder icon. Empty uses the folder color.</summary>
+    public string? Color { get; set; }
 }
 
 /// <summary>The icons a recipe or group can show. The app maps each name to a glyph.</summary>
@@ -68,6 +220,49 @@ public static class RecipeIcons
     };
 
     public static bool IsKnown(string? name) => name is not null && All.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The Segoe Fluent Icons character for a name, for the app and for Cuetra's web pages (the OBS
+    /// dock). Unknown names (like old "mdi:" ids) get the lightning bolt.
+    /// </summary>
+    public static string Glyph(string? name) => (name ?? "").ToLowerInvariant() switch
+    {
+        "chat" => "\uE8BD",
+        "wave" => "\uE76E",
+        "coin" => "\uE8C7",
+        "shop" => "\uE719",
+        "star" => "\uE734",
+        "trophy" => "\uE735",
+        "heart" => "\uEB51",
+        "users" => "\uE716",
+        "user" => "\uE77B",
+        "timer" => "\uE916",
+        "clock" => "\uE823",
+        "calendar" => "\uE787",
+        "bell" => "\uEA8F",
+        "mail" => "\uE715",
+        "music" => "\uE8D6",
+        "volume" => "\uE767",
+        "camera" => "\uE722",
+        "video" => "\uE714",
+        "game" => "\uE7FC",
+        "shield" => "\uEA18",
+        "flag" => "\uE7C1",
+        "pin" => "\uE718",
+        "link" => "\uE71B",
+        "globe" => "\uE774",
+        "search" => "\uE721",
+        "lock" => "\uE72E",
+        "home" => "\uE80F",
+        "play" => "\uE768",
+        "pause" => "\uE769",
+        "stop" => "\uE71A",
+        "refresh" => "\uE72C",
+        "code" => "\uE943",
+        "settings" => "\uE713",
+        "folder" => "\uE8B7",
+        _ => "\uE945",
+    };
 }
 
 public enum TriggerKind
@@ -84,11 +279,66 @@ public enum TriggerKind
 
 public sealed class Trigger
 {
+    /// <summary>Command triggers, display only: a name for the Commands page, like "Spam bot catcher". Empty shows the command.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// Command triggers: a cooldown for this command alone, on top of the recipe's own. Null or zero
+    /// seconds means none. Kept apart per command, so !hi and !hello on one recipe cool down separately.
+    /// </summary>
+    public Cooldown? Cooldown { get; set; }
+
+    /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Display only: the folder inside its group. Empty means no folder.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
+    public string? Color { get; set; }
+
     public TriggerKind Kind { get; set; } = TriggerKind.Command;
+
+    /// <summary>
+    /// Command triggers brought in from Streamer.bot: that command's id there, so a script's
+    /// CPH.EnableCommand(id) and DisableCommand(id) still find it. Empty for commands made in Cuetra.
+    /// </summary>
+    public string? StreamerBotId { get; set; }
+
+    /// <summary>
+    /// For recipes with states: what this trigger does. Empty means the type's usual one: flip for a
+    /// switch, next for a cycle, on for hold and momentary. Also on, off, next, previous or a state's name.
+    /// </summary>
+    public string? Does { get; set; }
+
+    /// <summary>
+    /// For recipes that remember a state: this trigger only works while the recipe is in one of these
+    /// states (names, separated by commas). Empty means any state.
+    /// </summary>
+    public string? OnlyIn { get; set; }
+
+    /// <summary>A turned-off trigger is kept but never fires.</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>For Command triggers: "!hello". Aliases also match.</summary>
     public string? Command { get; set; }
     public List<string>? Aliases { get; set; }
+    public CommandOptions? Options { get; set; }
+    public CommandMode Mode { get; set; } = CommandMode.Basic;
+    public CommandLocation Location { get; set; } = CommandLocation.Start;
+    public bool CaseSensitive { get; set; }
+
+    /// <summary>Quick action triggers: show the button only on this platform's messages, viewers and events ("twitch", "youtube", "kick"). Empty means every platform.</summary>
+    public string? Platform { get; set; }
+
+    /// <summary>Quick action triggers: in the ⋮ menu when you hover, instead of a button of its own.</summary>
+    public bool Collapse { get; set; }
+
+    /// <summary>Quick action triggers: where the button sits among the others, set by dragging it. Lower comes first. Buttons without one follow, in recipe order.</summary>
+    public int? Order { get; set; }
 
     /// <summary>Platform filter. "*" or empty means any platform.</summary>
     public string? Source { get; set; }
@@ -99,6 +349,22 @@ public sealed class Trigger
     /// <summary>For Timer triggers: the timer id, or "*" for any.</summary>
     public string? Timer { get; set; }
 
+    /// <summary>For triggers that fire at a time, like Subathon time left reached: a length like 1:00:00 or 30m.</summary>
+    public string? At { get; set; }
+    public string? Gesture { get; set; }
+
+    /// <summary>For Custom event triggers: the event name from Fire custom event. Empty or * is any.</summary>
+    public string? EventName { get; set; }
+
+    /// <summary>For Reward redeemed triggers: the reward's id on the Rewards page. Empty or * is any reward.</summary>
+    public string? Reward { get; set; }
+
+    /// <summary>For Voice triggers: only messages in this voice (one of the voices it uses). Empty is any voice.</summary>
+    public string? Voice { get; set; }
+    /// <summary>For Voice triggers: only messages from these, comma separated: speak page, recipe, ai reply, script, replay. Empty is any.</summary>
+    public string? SpeechFrom { get; set; }
+    /// <summary>For Voice triggers: only messages read as this viewer. Empty is anyone.</summary>
+    public string? Viewer { get; set; }
     /// <summary>Only match when the actor has at least one of these roles (broadcaster, moderator, vip, subscriber).</summary>
     public List<string>? Roles { get; set; }
 
@@ -107,6 +373,9 @@ public sealed class Trigger
 
     /// <summary>Ignore events whose actor login is in the host's bot list. Default true.</summary>
     public bool IgnoreBots { get; set; } = true;
+
+    /// <summary>Where the node view shows this trigger, once someone moved it there. Display only.</summary>
+    public NodeSpot? Node { get; set; }
 }
 
 public sealed class Cooldown
@@ -127,6 +396,7 @@ public sealed class Cooldown
 /// </summary>
 public sealed class Step
 {
+    public int Weight { get; set; } = 1;
     public string Kind { get; set; } = "";
     public bool Enabled { get; set; } = true;
 
@@ -138,14 +408,58 @@ public sealed class Step
     public List<Step>? Steps { get; set; }
 
     public string? Arg(string name) => Args.TryGetValue(name, out var v) ? v : null;
+
+    /// <summary>Where the node view shows this step, once someone moved it there. Display only: never changes how it runs.</summary>
+    public NodeSpot? Node { get; set; }
+}
+
+/// <summary>
+/// A box's place in the node view, in canvas pixels. A step inside a group counts from the group's
+/// top left corner, so moving the group takes its steps along. Display only.
+/// </summary>
+public sealed class NodeSpot
+{
+    public double X { get; set; }
+    public double Y { get; set; }
 }
 
 public sealed class QueueDefinition
 {
     public string Name { get; set; } = "default";
 
+    /// <summary>Display only: the group it is listed under. Empty means no group.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Display only: the folder inside its group. Empty means no folder.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Display only: an icon name from RecipeIcons or custom:name. Empty shows the default icon.</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>Display only: #RRGGBB for the icon. Empty uses the usual color.</summary>
+    public string? Color { get; set; }
+
+    public const int DefaultMaxRunning = 25;
+    public const int DefaultMaxWaiting = 500;
+
     /// <summary>True: one run at a time, in order. False: runs start immediately and overlap.</summary>
     public bool Blocking { get; set; }
+
+    /// <summary>
+    /// How many runs may go at the same time on a non-blocking queue. Further runs wait their turn.
+    /// Blocking queues always run one. Empty means 25.
+    /// </summary>
+    public int? MaxRunning { get; set; }
+
+    /// <summary>
+    /// How many runs may wait their turn, or wait while the queue is paused. Past this, new runs are
+    /// turned away with an Activity warning instead of piling up. 0 means "skip it if the queue is busy".
+    /// Empty means 500.
+    /// </summary>
+    public int? MaxWaiting { get; set; }
+
+    [JsonIgnore] public int RunningLimit => Blocking ? 1 : Math.Max(1, MaxRunning ?? DefaultMaxRunning);
+    [JsonIgnore] public int WaitingLimit => Math.Max(0, MaxWaiting ?? DefaultMaxWaiting);
 }
 
 /// <summary>Lets people write "amount": 5 or "enabled": true in step args without quoting.</summary>

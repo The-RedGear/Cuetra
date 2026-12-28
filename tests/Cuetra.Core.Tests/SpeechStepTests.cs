@@ -1,0 +1,184 @@
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Voice;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Speak text, Stop speaking, Control speech, Get voices, Get speech queue and CPH.TtsSpeak, with a fake engine and output.</summary>
+public class SpeechStepTests
+{
+    static Step Speak(string text, params (string K, string V)[] more)
+    {
+        var s = new Step { Kind = "tts.speak", Args = { ["text"] = text } };
+        foreach (var (k, v) in more) s.Args[k] = v;
+        return s;
+    }
+
+    static Step Log(string message) => new() { Kind = "log", Args = { ["message"] = message } };
+    static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+
+    static (ShowHost Host, FakeVoices Engine, FakeOutput Output) Make(TempUserData temp, bool withEngine = true)
+    {
+        var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var engine = new FakeVoices();
+        var output = new FakeOutput { AutoFinish = true };
+        if (withEngine) { host.Speech.AddEngine(engine); host.Speech.Output = output; }
+        return (host, engine, output);
+    }
+
+    static async Task<(bool Ok, string Log)> Run(ShowHost host, bool simulated, params Step[] steps)
+    {
+        host.Runtime.Load([new Recipe { Id = "tts", Name = "Talk", Steps = steps.ToList() }]);
+        var result = await host.Runtime.RunAsync("tts", new() { ["user"] = "Mia", ["platform"] = "twitch" }, simulated: simulated);
+        return (result.Success, Logged(host));
+    }
+
+    [Fact]
+    public async Task Speaks_with_variables_links_tidied_and_the_chosen_voice_then_waits()
+    {
+        using var temp = new TempUserData();
+        var (host, engine, output) = Make(temp);
+        await using var _ = host;
+        var (ok, log) = await Run(host, false,
+            Speak("%user% says   check https://spam.example/x now", ("voice", "zira"), ("rate", "3"), ("volume", "40"), ("wait", "true")),
+            Log("id=%speechId%"));
+        Assert.True(ok, log);
+        var (text, voice) = Assert.Single(engine.Made);
+        Assert.Equal("Mia says check link now", text);
+        Assert.Equal("Microsoft Zira Desktop", voice.Name);   // part of a Windows voice's name still works
+        Assert.Equal(3, voice.Speed);
+        Assert.Equal(40, output.Last.Volume);
+        Assert.Contains("id=s1", log);
+        var m = Assert.Single(host.Speech.Messages);
+        Assert.Equal(SpeechStatus.Done, m.Status);   // wait: it was said before the next step
+        Assert.Equal("Mia", m.Who);
+        Assert.Equal("twitch", m.Platform);
+        Assert.Equal("Speak text in Talk", m.Origin);
+    }
+
+    [Fact]
+    public async Task A_voice_from_the_Voice_page_is_used_by_name_with_the_step_speed_on_top()
+    {
+        using var temp = new TempUserData();
+        var (host, engine, _) = Make(temp);
+        await using var _h = host;
+        host.Voices.Save(new VoiceAlias { Name = "Plankton", EngineVoice = "zira", Speed = 8, Volume = 50 });
+        var (ok, log) = await Run(host, false, Speak("hi", ("voice", "Plankton"), ("rate", "5"), ("wait", "true")));
+        Assert.True(ok, log);
+        var (_, voice) = Assert.Single(engine.Made);
+        Assert.Equal("Plankton", voice.Name);
+        Assert.Equal(10, voice.Speed);   // 8 + 5, kept to 10
+        (ok, log) = await Run(host, false, Speak("hi", ("voice", "Squidward")));
+        Assert.False(ok);
+        Assert.Contains("There is no voice called Squidward. Your voices: Plankton.", log);
+    }
+
+    [Fact]
+    public async Task Settings_are_checked_and_simulated_runs_stay_quiet()
+    {
+        using var temp = new TempUserData();
+        var (host, engine, _) = Make(temp);
+        await using var _h = host;
+        var (ok, log) = await Run(host, false, Speak("hi", ("rate", "11")));
+        Assert.False(ok);
+        Assert.Contains("speed goes from -10 to 10", log);
+        (ok, log) = await Run(host, false, Speak(new string('a', 1001)));
+        Assert.False(ok);
+        Assert.Contains("too long to read aloud", log);
+        (ok, log) = await Run(host, false, Speak("https://only.a/link", ("wait", "true")));
+        Assert.True(ok, log);   // a bare link is read as "link"
+        (ok, log) = await Run(host, true, Speak("hello"), new Step { Kind = "tts.stop" }, new Step { Kind = "tts.control", Args = { ["action"] = "skip" } });
+        Assert.True(ok, log);
+        Assert.Single(engine.Made);   // the simulated run said nothing
+        Assert.Contains("[simulated] would skip the speech queue", log);
+    }
+
+    [Fact]
+    public async Task Without_the_desktop_app_speech_fails_with_a_reason()
+    {
+        using var temp = new TempUserData();
+        var (host, _, _) = Make(temp, withEngine: false);
+        await using var _h = host;
+        var (ok, log) = await Run(host, false, Speak("hello"));
+        Assert.False(ok);
+        Assert.Contains("There are no voices yet", log);
+    }
+
+    [Fact]
+    public async Task Control_speech_and_get_speech_queue()
+    {
+        using var temp = new TempUserData();
+        var (host, _, output) = Make(temp);
+        await using var _h = host;
+        output.AutoFinish = false;
+        var (ok, log) = await Run(host, false, Speak("one"), Speak("two"), Speak("three"));
+        Assert.True(ok, log);
+        await Until(() => output.Played.Count == 1);
+        (ok, log) = await Run(host, false,
+            new Step { Kind = "tts.control", Args = { ["action"] = "pause" } },
+            new Step { Kind = "tts.queue" },
+            Log("waiting=%speechWaiting% speaking=%speechSpeaking% paused=%speechPaused% now=%speechNow%"),
+            new Step { Kind = "tts.control", Args = { ["action"] = "clear waiting" } },
+            Log("cleared=%speechCleared%"),
+            new Step { Kind = "tts.control", Args = { ["action"] = "resume" } },
+            new Step { Kind = "tts.control", Args = { ["action"] = "nap" } });
+        Assert.False(ok, log);
+        Assert.Contains("waiting=2 speaking=true paused=true now=one", log);
+        Assert.Contains("cleared=2", log);
+        Assert.Contains("Control speech: pick one of pause, resume, toggle pause, pause after this, skip, clear waiting, remove, replay, replay last, set volume, not \"nap\".", log);
+        Assert.False(host.Speech.IsPaused);
+        (ok, log) = await Run(host, false, new Step { Kind = "tts.stop" });
+        Assert.True(ok, log);
+        await Until(() => host.Speech.Current is null);
+    }
+
+    [Fact]
+    public async Task Get_voices_lists_yours_and_the_Windows_ones()
+    {
+        using var temp = new TempUserData();
+        var (host, _, _) = Make(temp);
+        await using var _h = host;
+        host.Voices.Save(new VoiceAlias { Name = "Plankton", EngineVoice = "zira" });
+        var (ok, log) = await Run(host, false, new Step { Kind = "tts.voices" }, Log("V=%voices% W=%windowsVoices% (%voiceCount%)"));
+        Assert.True(ok, log);
+        Assert.Contains("V=Plankton W=Microsoft David Desktop, Microsoft Zira Desktop (1)", log);
+    }
+
+    [Fact]
+    public async Task Scripts_speak_with_CPH_TtsSpeak()
+    {
+        using var temp = new TempUserData();
+        var (host, engine, _) = Make(temp);
+        await using var _h = host;
+        host.Voices.Save(new VoiceAlias { Name = "Plankton", EngineVoice = "zira" });
+        var (ok, log) = await Run(host, false, new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = """
+            public class CPHInline
+            {
+                public bool Execute()
+                {
+                    CPH.SetArgument("a", CPH.TtsSpeak("Plankton", "hello from a script"));
+                    CPH.SetArgument("b", CPH.TtsSpeak("Nobody", "who is this"));
+                    CPH.SetArgument("c", CPH.TtsSpeak("Plankton", "filtered", true));
+                    return true;
+                }
+            }
+            """ } }, Log("a=%a% b=%b% c=%c%"));
+        Assert.True(ok, log);
+        Assert.Contains("a=0 b=1 c=1", log);
+        Assert.Contains("CPH.TtsSpeak did not speak: There is no voice called Nobody.", log);
+        Assert.Contains("filter bad words, which Cuetra cannot do yet", log);
+        await Until(() => engine.Made.Count == 1);
+        Assert.Equal(("hello from a script", "Plankton"), (engine.Made.Single().Text, engine.Made.Single().Voice.Name));
+        Assert.Equal("CPH.TtsSpeak in Talk", host.Speech.Messages.Single().Origin);
+    }
+
+    static async Task Until(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException();
+            await Task.Delay(10);
+        }
+    }
+}

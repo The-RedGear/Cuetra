@@ -7,7 +7,7 @@ internal static class TriggerMatcher
 {
     public enum Verdict { NoMatch, Match, Filtered }
 
-    public readonly record struct Result(Verdict Verdict, string? Reason)
+    public readonly record struct Result(Verdict Verdict, string? Reason, CommandMatching.Hit? Hit = null)
     {
         public static readonly Result No = new(Verdict.NoMatch, null);
         public static Result Yes => new(Verdict.Match, null);
@@ -16,16 +16,16 @@ internal static class TriggerMatcher
 
     public static Result Match(Trigger trigger, ShowEvent ev, ISet<string> botLogins)
     {
+        if (!trigger.Enabled) return Result.No;
         if (!SourceMatches(trigger.Source, ev.Source)) return Result.No;
 
+        CommandMatching.Hit? hit = null;
         switch (trigger.Kind)
         {
             case TriggerKind.Command:
                 if (ev.Type != EventTypes.ChatMessage || string.IsNullOrWhiteSpace(trigger.Command) || ev.Text is null) return Result.No;
-                var first = FirstWord(ev.Text);
-                var hit = string.Equals(first, trigger.Command, StringComparison.OrdinalIgnoreCase)
-                          || (trigger.Aliases?.Any(a => string.Equals(first, a, StringComparison.OrdinalIgnoreCase)) ?? false);
-                if (!hit) return Result.No;
+                hit = CommandMatching.Find(trigger, ev.Text);
+                if (hit is null) return Result.No;
                 break;
 
             case TriggerKind.Timer:
@@ -34,8 +34,49 @@ internal static class TriggerMatcher
                 return Result.Yes;
 
             case TriggerKind.Event:
+                if (string.Equals(trigger.Type, Hotkey.Type, StringComparison.OrdinalIgnoreCase) &&
+                    (ev.Source != "cuetra" || Hotkey.Parse(trigger.Gesture) is not { } chord ||
+                     chord.ToString() != ev.Data.GetValueOrDefault("hotkey") as string)) return Result.No;
                 if (string.IsNullOrWhiteSpace(trigger.Type)) return Result.No;
                 if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A trigger at a time (Subathon time left reached) matches only the mark it names.
+                if (Catalog.NeedsAt(trigger.Type) && !AtMatches(trigger.At, ev.Data.GetValueOrDefault(Timers.Subathon.MarkKey))) return Result.No;
+                // A custom event trigger listens for one name, from Fire custom event.
+                if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
+                    && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A Webhook received trigger can listen for one webhook, by its name.
+                if (string.Equals(trigger.Type, Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } hook && hook.Trim() != "*"
+                    && !string.Equals(hook.Trim(), ev.Data.GetValueOrDefault(Tools.WebhookInbox.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // File watcher and file tail triggers can pick one watcher by name, like Streamer.bot's Watcher list.
+                if ((trigger.Type.StartsWith("file-folder-watcher.", StringComparison.OrdinalIgnoreCase) || string.Equals(trigger.Type, Tools.FileWatchService.TailType, StringComparison.OrdinalIgnoreCase))
+                    && trigger.EventName is { Length: > 0 } watcher && watcher.Trim() != "*"
+                    && !string.Equals(watcher.Trim(), ev.Data.GetValueOrDefault(Tools.FileWatchService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Voice Command can pick one command by its name on Voice > Voice control.
+                if (string.Equals(trigger.Type, Tools.VoiceControl.CommandType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } spoken && spoken.Trim() != "*"
+                    && !string.Equals(spoken.Trim(), ev.Data.GetValueOrDefault(Tools.VoiceControl.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // MIDI Message can pick one input by its name on Connections > MIDI.
+                if (string.Equals(trigger.Type, Tools.MidiService.MessageType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } midiIn && midiIn.Trim() != "*"
+                    && !string.Equals(midiIn.Trim(), ev.Data.GetValueOrDefault(Tools.MidiService.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // WebSocket client and custom server triggers can pick one client or server by name.
+                if (trigger.Type.StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || trigger.Type.StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase))
+                {
+                    var key = trigger.Type.StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? Tools.CustomWebSockets.ClientKey : Tools.CustomWebSockets.ServerKey;
+                    if (trigger.EventName is { Length: > 0 } ws && ws.Trim() != "*"
+                        && !string.Equals(ws.Trim(), ev.Data.GetValueOrDefault(key)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                }
+                // Process Started and Stopped can pick one program on the list: obs64, obs64.exe or OBS64 all match.
+                if (trigger.Type.StartsWith("processes.", StringComparison.OrdinalIgnoreCase)
+                    && trigger.EventName is { Length: > 0 } program && program.Trim() != "*"
+                    && Tools.ProcessWatchService.Key(program) != Tools.ProcessWatchService.Key(ev.Data.GetValueOrDefault("executable")?.ToString() ?? "")) return Result.No;
+                // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
+                if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
+                    && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardName")?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Voice triggers can watch one voice, where the message came from, and one viewer.
+                if (trigger.Type.StartsWith("voice.", StringComparison.OrdinalIgnoreCase) && SpeechFiltered(trigger, ev) is { } speechWhy) return Result.Filtered(speechWhy);
+                // A subathon trigger can watch one subathon (its id in Timer), or any with * or nothing.
+                if (trigger.Type.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
+                    && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Timers.Subathon.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 break;
 
             default:
@@ -53,14 +94,46 @@ internal static class TriggerMatcher
             if (!ok) return Result.Filtered($"needs role {string.Join(" or ", roles)}");
         }
 
-        if (!string.IsNullOrEmpty(trigger.TextContains) && !(ev.Text?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
+        var said = ev.Text ?? (ev.Type.StartsWith("voice.", StringComparison.OrdinalIgnoreCase) ? ev.Data.GetValueOrDefault("speechText")?.ToString() : null);
+        if (!string.IsNullOrEmpty(trigger.TextContains) && !(said?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
             return Result.Filtered($"message does not contain \"{trigger.TextContains}\"");
 
-        return Result.Yes;
+        return Result.Yes with { Hit = hit };
     }
 
-    static bool SourceMatches(string? wanted, string actual) =>
-        string.IsNullOrWhiteSpace(wanted) || wanted == "*" || string.Equals(wanted, actual, StringComparison.OrdinalIgnoreCase);
+    static string? SpeechFiltered(Trigger trigger, ShowEvent ev)
+    {
+        string Data(string key) => ev.Data.GetValueOrDefault(key)?.ToString() ?? "";
+        if (ev.Type.StartsWith("voice.sound", StringComparison.OrdinalIgnoreCase))
+        {
+            // Sound triggers pick a sound in the voice filter, and leave replays out unless they ask for them,
+            // so playing a message again does not run its recipes twice.
+            if (trigger.Voice is { Length: > 0 } sound && sound.Trim() != "*" && !string.Equals(sound.Trim().Trim('[', ']'), Data("soundName"), StringComparison.OrdinalIgnoreCase))
+                return $"not the {sound.Trim()} sound";
+            if (string.IsNullOrWhiteSpace(trigger.SpeechFrom) && Data("speechFrom") == Voice.SpeechFrom.Replay) return "a replay";
+        }
+        else if (trigger.Voice is { Length: > 0 } voice && voice.Trim() != "*"
+            && !Data("speechVoice").Split(" + ", StringSplitOptions.TrimEntries).Contains(voice.Trim(), StringComparer.OrdinalIgnoreCase))
+            return $"not in the {voice.Trim()} voice";
+        if (trigger.SpeechFrom is { Length: > 0 } from && from.Trim() != "*")
+        {
+            var wanted = from.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!wanted.Contains(Data("speechFrom"), StringComparer.OrdinalIgnoreCase)) return $"not from {string.Join(" or ", wanted)}";
+        }
+        if (trigger.Viewer is { Length: > 0 } viewer && viewer.Trim() != "*"
+            && !string.Equals(viewer.Trim().TrimStart('@'), Data("speechUser"), StringComparison.OrdinalIgnoreCase))
+            return $"not read as {viewer.Trim()}";
+        return null;
+    }
+
+    static bool AtMatches(string? at, object? mark) =>
+        Timers.TimerSnapshot.ParseDuration(at ?? "") is { } want &&
+        long.TryParse(mark?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var got) && got == want;
+
+    /// <summary>Empty or * is any platform; "twitch,kick" is either of them.</summary>
+    internal static bool SourceMatches(string? wanted, string actual) =>
+        string.IsNullOrWhiteSpace(wanted) || wanted == "*" ||
+        wanted.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(w => w == "*" || string.Equals(w, actual, StringComparison.OrdinalIgnoreCase));
 
     internal static string FirstWord(string text)
     {
@@ -71,7 +144,7 @@ internal static class TriggerMatcher
     }
 
     /// <summary>The standard argument bag for an event. Same names in every recipe, whatever triggered it.</summary>
-    public static Dictionary<string, object?> BuildVars(ShowEvent ev, Trigger? trigger)
+    public static Dictionary<string, object?> BuildVars(ShowEvent ev, Trigger? trigger, CommandMatching.Hit? hit = null)
     {
         var v = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -106,9 +179,11 @@ internal static class TriggerMatcher
             var rest = trimmed.Length > first.Length ? trimmed[first.Length..].Trim() : "";
             if (trigger?.Kind == TriggerKind.Command)
             {
-                v["command"] = first;
+                hit ??= CommandMatching.Find(trigger, text);
+                v["command"] = hit?.Command ?? first;
+                rest = hit?.Input ?? rest;
                 v["rawInput"] = rest;
-                var words = rest.Length == 0 ? Array.Empty<string>() : rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var words = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 v["inputCount"] = words.Length;
                 for (var i = 0; i < words.Length; i++) v[$"input{i}"] = words[i];
                 v["targetUser"] = words.Length > 0 ? words[0].TrimStart('@') : "";

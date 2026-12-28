@@ -16,6 +16,13 @@ public sealed class Currency
     public string PluralName { get; set; } = "";
     public string? Icon { get; set; }
     public bool AllowNegative { get; set; }
+
+    /// <summary>Viewer group name to multiplier, for steps that give points with Use multipliers on.</summary>
+    public Dictionary<string, double> GroupMultipliers { get; set; } = new();
+
+    /// <summary>The multiplier set for a group (any case), or null.</summary>
+    public double? MultiplierFor(string group) =>
+        GroupMultipliers.FirstOrDefault(kv => string.Equals(kv.Key, group, StringComparison.OrdinalIgnoreCase)) is { Key: not null } kv ? kv.Value : null;
 }
 
 public sealed record LedgerEntry(
@@ -46,6 +53,8 @@ public sealed class PointsLedger : IDisposable
     readonly Dictionary<string, Currency> _currencies = new(StringComparer.OrdinalIgnoreCase);
     readonly string _currenciesPath;
     readonly string _ledgerPath;
+    /// <summary>Currencies/ledger.jsonl: every points change, oldest first.</summary>
+    public string LedgerPath => _ledgerPath;
     readonly FileStream _ledgerStream;
     readonly StreamWriter _ledgerWriter;
     readonly ActivityLog _activity;
@@ -66,6 +75,9 @@ public sealed class PointsLedger : IDisposable
 
     /// <summary>Raised after every balance change and currency edit. UI code must marshal.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised with each change, after it is written to the ledger. Inside the ledger's lock: do not call back into it.</summary>
+    public event Action<LedgerEntry>? Recorded;
 
     public IReadOnlyList<Currency> Currencies
     {
@@ -138,6 +150,120 @@ public sealed class PointsLedger : IDisposable
         }
     }
 
+    /// <summary>Sets a balance to an exact value (never below zero unless the currency allows it). Returns the new balance.</summary>
+    public long Set(ViewerKey viewer, string currency, long value, string reason, string? login = null, string? runId = null)
+    {
+        lock (_gate)
+        {
+            var c = RequireCurrency(currency);
+            var next = value < 0 && !c.AllowNegative ? 0 : value;
+            var current = _balances.TryGetValue((viewer, c.Id), out var v) ? v : 0;
+            Commit(viewer, c.Id, next - current, next, reason, login, runId);
+            return next;
+        }
+    }
+
+    /// <summary>
+    /// Moves points from one viewer to another in one go: nothing changes unless the giver has
+    /// enough. Returns false when they do not.
+    /// </summary>
+    public bool TryTransfer(ViewerKey from, ViewerKey to, string currency, long amount, string reason, out long fromBalance, out long toBalance,
+        string? fromLogin = null, string? toLogin = null, string? runId = null)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount), "Transfer amount cannot be negative.");
+        lock (_gate)
+        {
+            var c = RequireCurrency(currency);
+            var have = _balances.TryGetValue((from, c.Id), out var f) ? f : 0;
+            var other = _balances.TryGetValue((to, c.Id), out var t) ? t : 0;
+            if (have < amount || from == to)
+            {
+                fromBalance = have;
+                toBalance = other;
+                return from == to && have >= amount;
+            }
+            fromBalance = have - amount;
+            toBalance = checked(other + amount);
+            Commit(from, c.Id, -amount, fromBalance, reason, fromLogin, runId);
+            Commit(to, c.Id, amount, toBalance, reason, toLogin, runId);
+            return true;
+        }
+    }
+
+    /// <summary>Adds an amount to many viewers at once, with one Activity line. Returns how many changed.</summary>
+    public int AddMany(IEnumerable<(ViewerKey Viewer, string? Login, long Delta)> changes, string currency, string reason, string? runId = null)
+    {
+        lock (_gate)
+        {
+            var c = RequireCurrency(currency);
+            var count = 0;
+            long total = 0;
+            foreach (var (viewer, login, delta) in changes)
+            {
+                if (delta == 0) continue;
+                var current = _balances.TryGetValue((viewer, c.Id), out var v) ? v : 0;
+                var next = checked(current + delta);
+                if (next < 0 && !c.AllowNegative) next = 0;
+                Commit(viewer, c.Id, next - current, next, reason, login, runId, quiet: true);
+                count++;
+                total += next - current;
+            }
+            _activity.Info("points", $"{(total >= 0 ? "+" : "")}{total} {c.Id} over {count} viewer(s) ({reason})", runId);
+            return count;
+        }
+    }
+
+    /// <summary>Sets every viewer's balance of a currency back to zero, with one Activity line. Returns how many were reset.</summary>
+    public int ResetAll(string currency, string reason, string? runId = null)
+    {
+        lock (_gate)
+        {
+            var c = RequireCurrency(currency);
+            var holders = _balances.Where(kv => kv.Key.Item2 == c.Id && kv.Value != 0).Select(kv => (kv.Key.Item1, kv.Value)).ToList();
+            foreach (var (viewer, balance) in holders)
+                Commit(viewer, c.Id, -balance, 0, reason, null, runId, quiet: true);
+            _activity.Info("points", $"Reset {holders.Count} viewer(s) of {c.Id} to 0 ({reason})", runId);
+            return holders.Count;
+        }
+    }
+
+    /// <summary>Everyone holding some of a currency, most first.</summary>
+    public IReadOnlyList<(ViewerKey Viewer, string? Login, long Balance)> Holders(string currency)
+    {
+        lock (_gate)
+            return _balances.Where(kv => string.Equals(kv.Key.Item2, currency, StringComparison.OrdinalIgnoreCase) && kv.Value != 0)
+                .OrderByDescending(kv => kv.Value)
+                .Select(kv => (kv.Key.Item1, _logins.GetValueOrDefault(kv.Key.Item1), kv.Value)).ToList();
+    }
+
+    /// <summary>Every viewer the ledger has seen, in any currency, with the name they last had.</summary>
+    public IReadOnlyList<(ViewerKey Viewer, string? Login)> KnownViewers()
+    {
+        lock (_gate) return _balances.Keys.Select(k => k.Item1).Distinct().Select(k => (k, _logins.GetValueOrDefault(k))).ToList();
+    }
+
+    /// <summary>A viewer the ledger knows by name on a platform, or null.</summary>
+    public ViewerKey? FindByLogin(string platform, string login)
+    {
+        lock (_gate)
+            return _logins.FirstOrDefault(kv => string.Equals(kv.Key.Platform, platform, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(kv.Value, login, StringComparison.OrdinalIgnoreCase)).Key;
+    }
+
+    /// <summary>Sets (or with null removes) a viewer group's multiplier for a currency. Saved in currencies.json.</summary>
+    public void SetGroupMultiplier(string currency, string group, double? multiplier)
+    {
+        lock (_gate)
+        {
+            var c = RequireCurrency(currency);
+            foreach (var key in c.GroupMultipliers.Keys.Where(k => string.Equals(k, group, StringComparison.OrdinalIgnoreCase)).ToList())
+                c.GroupMultipliers.Remove(key);
+            if (multiplier is { } m) c.GroupMultipliers[group] = m;
+            AtomicFile.WriteJson(_currenciesPath, _currencies.Values.OrderBy(x => x.Id).ToList());
+        }
+        RaiseChanged();
+    }
+
     public IReadOnlyList<LeaderboardRow> Leaderboard(string currency, int top = 10)
     {
         lock (_gate)
@@ -154,7 +280,7 @@ public sealed class PointsLedger : IDisposable
     Currency RequireCurrency(string id) =>
         _currencies.TryGetValue(id, out var c) ? c : throw new InvalidOperationException($"Unknown currency '{id}'. Add it in Currencies/currencies.json.");
 
-    void Commit(ViewerKey viewer, string currency, long delta, long balance, string reason, string? login, string? runId)
+    void Commit(ViewerKey viewer, string currency, long delta, long balance, string reason, string? login, string? runId, bool quiet = false)
     {
         var entry = new LedgerEntry(Guid.NewGuid().ToString("n"), DateTimeOffset.UtcNow, viewer.Platform, viewer.UserId, login, currency, delta, balance, reason, runId);
         // Write the ledger first. If the disk write fails the in-memory balance is left untouched.
@@ -165,13 +291,14 @@ public sealed class PointsLedger : IDisposable
         _balances[(viewer, currency)] = balance;
         if (!string.IsNullOrEmpty(login)) _logins[viewer] = login;
 
-        _activity.Info("points", $"{login ?? viewer.ToString()} {(delta >= 0 ? "+" : "")}{delta} {currency} = {balance} ({reason})", runId, new Dictionary<string, object?>
+        if (!quiet) _activity.Info("points", $"{login ?? viewer.ToString()} {(delta >= 0 ? "+" : "")}{delta} {currency} = {balance} ({reason})", runId, new Dictionary<string, object?>
         {
             ["viewer"] = viewer.ToString(),
             ["currency"] = currency,
             ["delta"] = delta,
             ["balance"] = balance,
         });
+        try { Recorded?.Invoke(entry); } catch (Exception ex) { _activity.Error("points", $"Something that follows points changes failed: {ex.Message}"); }
         RaiseChanged();
     }
 

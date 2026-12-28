@@ -15,6 +15,10 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 - **Cuetra.Core** owns all rules. `ShowHost` is the composition root that every surface creates: desktop app, runner, tests.
 - **Cuetra.Twitch** turns Twitch IRC into `ChatMessage`s and `ShowEvent`s and implements `IChatConnection` for sending. `TwitchIntegration` wires it into a `ShowHost` and owns settings and sign-in.
+- **Cuetra.YouTube** reads YouTube live chat by asking the Data API v3 every few seconds (YouTube has no push for chat), turns chat items into `ChatMessage`s and `ShowEvent`s, and implements `IChatConnection` for sending. `YouTubeIntegration` owns settings, the Google sign-in (loopback address, PKCE) and the connection.
+- **Cuetra.Kick** reads a channel's chat room from the live feed kick.com's own page uses (a Pusher websocket, no sign-in; the feed key is asked for on every connect because Kick changes it) and sends through Kick's official public API. `KickIntegration` owns settings, the Kick sign-in (fixed loopback address, PKCE, through `Cuetra.Core.Net.OAuthLoopback`, which YouTube uses too) and the connection.
+- **Cuetra.Mcp** is the AI assistants server: MCP over HTTP on 127.0.0.1, with a key. It only carries calls; the tools and their permission switches are `Cuetra.Core.Ai.AiTools` and `AiSettings`, which use the same RecipeStore, runtime and code checks as the app's pages.
+- **Cuetra.Obs** speaks OBS WebSocket v5. `ObsSession` is one session; `ObsClient` keeps one going without a window (runner, tests); the desktop page wraps the same session. Streamlabs Desktop (`StreamlabsSession`, pipe or Remote Control) and Meld Studio (`MeldSession`, Qt WebChannel) live here too: each session reports through an `AppListener`, `StreamAppClient` keeps one going without a window, and the desktop pages wrap the same sessions.
 - **Cuetra.Presentation** holds view models with no WPF types. `IShellServices` is the only thing the UI provides (dispatch to the UI thread, open folder, open URL, copy).
 - **Cuetra.Desktop** is XAML plus glue.
 - **Cuetra.Runner** is the same host in a terminal.
@@ -27,7 +31,7 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 **Queues.** A blocking queue has a single consumer, so its runs never overlap and keep arrival order. Everything else starts immediately. Each run has a timeout (2 minutes by default) and is cancelled on shutdown.
 
-**Recipes are files.** One JSON file per recipe, so they can be read, diffed, shared and fixed in a text editor. Load validates everything and reports problems by file; a broken file never takes the others down. `Load` swaps the whole set atomically; runs in progress finish on the old definitions.
+**Recipes are files.** One JSON file per group (`GroupFiles`), so they can be read, diffed, shared and fixed in a text editor without one giant file. Saving edits the file as a JSON tree, so a recipe that failed to load is never dropped when its neighbour is saved. Load validates everything and reports problems by file and recipe id; a broken recipe never takes the others down. `Load` swaps the whole set atomically; runs in progress finish on the old definitions.
 
 **The ledger is the truth for points.** Each change is one appended JSON line, flushed to disk before the in-memory balance changes. Balances are rebuilt by replaying the ledger at startup. One lock covers check and spend, so two redeems at once cannot overdraw.
 

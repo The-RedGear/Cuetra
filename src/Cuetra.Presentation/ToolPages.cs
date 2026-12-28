@@ -1,195 +1,10 @@
 using System.Collections.ObjectModel;
 using System.IO.Compression;
 using Cuetra.Core.Activity;
-using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
-using Cuetra.Core.Recipes;
 using Cuetra.Core.Timers;
-using Cuetra.Twitch;
 
 namespace Cuetra.Presentation;
-
-// ======================================================================= Simulate
-
-public sealed record SimPreset(string Title, string Description, Action Apply);
-
-public sealed record SimRun(string Recipe, string Outcome, string Level, string Detail, IReadOnlyList<string> Output);
-
-/// <summary>
-/// Fire a pretend event exactly as Twitch or a timer would send it, with the viewer, roles and
-/// details you choose, then see which recipes ran, which skipped and why, and what they did.
-/// Simulated by default: nothing is posted and no real points change.
-/// </summary>
-public sealed class SimulateViewModel : PageViewModel
-{
-    public static readonly string[] Kinds = { "Chat message", "Subscription", "Resubscription", "Gift sub", "Raid", "Timer finished" };
-
-    readonly AppSession _s;
-    readonly IShellServices _ui;
-    string _kind = Kinds[0];
-    string _user = "Tester";
-    string _message = "!hello";
-    bool _isBroadcaster, _isMod, _isVip, _isSub;
-    string _viewers = "25";
-    string _months = "3";
-    string _tier = "1";
-    string _recipient = "LuckyViewer";
-    string? _timer;
-    bool _live;
-    string? _summary;
-    string? _error;
-
-    public SimulateViewModel(AppSession s, IShellServices ui)
-    {
-        _s = s;
-        _ui = ui;
-        Fire = new AsyncCommand(FireAsync, ex => ui.Post(() => Error = ex.Message));
-        UsePreset = new AsyncCommand(async p => { if (p is SimPreset preset) { preset.Apply(); await FireAsync(); } }, ex => ui.Post(() => Error = ex.Message));
-        Presets = new[]
-        {
-            new SimPreset("!hello from a viewer", "A regular viewer types a command.", () => Set("Chat message", "Tester", "!hello")),
-            new SimPreset("!brb from a mod", "Moderator-only command.", () => { Set("Chat message", "ModMan", "!brb"); IsMod = true; }),
-            new SimPreset("Raid with 25 viewers", "Someone raids your channel.", () => { Set("Raid", "BigRaider", ""); Viewers = "25"; }),
-            new SimPreset("New tier 1 sub", "Someone subscribes for the first time.", () => { Set("Subscription", "NewFan", ""); Tier = "1"; }),
-            new SimPreset("Gift sub", "Someone gifts a sub to a viewer.", () => { Set("Gift sub", "Generous", ""); Recipient = "LuckyViewer"; }),
-            new SimPreset("BRB countdown finished", "The brb timer reaches zero.", () => { Set("Timer finished", "", ""); Timer = "brb"; }),
-        };
-        RefreshTimers();
-        s.Host.Timers.Changed += () => ui.Post(RefreshTimers);
-    }
-
-    public override string Title => "Simulate";
-    public override string? Subtitle => "Fire a pretend event the way it would arrive live, then see exactly which recipes react and what they do.";
-
-    public IReadOnlyList<string> EventKinds => Kinds;
-    public IReadOnlyList<SimPreset> Presets { get; }
-    public ObservableCollection<string> TimerIds { get; } = new();
-    public ObservableCollection<SimRun> Results { get; } = new();
-
-    public string Kind
-    {
-        get => _kind;
-        set
-        {
-            if (value is null || !Set(ref _kind, value)) return;
-            foreach (var p in new[] { nameof(IsChat), nameof(IsRaid), nameof(IsSub), nameof(IsGift), nameof(IsTimer), nameof(HasUser) }) Raise(p);
-        }
-    }
-
-    public bool IsChat => _kind == "Chat message";
-    public bool IsRaid => _kind == "Raid";
-    public bool IsSub => _kind is "Subscription" or "Resubscription" or "Gift sub";
-    public bool IsGift => _kind == "Gift sub";
-    public bool IsTimer => _kind == "Timer finished";
-    public bool HasUser => !IsTimer;
-
-    public string User { get => _user; set => Set(ref _user, value); }
-    public string Message { get => _message; set => Set(ref _message, value); }
-    public bool IsBroadcaster { get => _isBroadcaster; set => Set(ref _isBroadcaster, value); }
-    public bool IsMod { get => _isMod; set => Set(ref _isMod, value); }
-    public bool IsVip { get => _isVip; set => Set(ref _isVip, value); }
-    public bool IsSubscriber { get => _isSub; set => Set(ref _isSub, value); }
-    public string Viewers { get => _viewers; set => Set(ref _viewers, value); }
-    public string Months { get => _months; set => Set(ref _months, value); }
-    public string Tier { get => _tier; set => Set(ref _tier, value); }
-    public string Recipient { get => _recipient; set => Set(ref _recipient, value); }
-    public string? Timer { get => _timer; set => Set(ref _timer, value); }
-
-    /// <summary>Off: simulated, nothing real happens. On: recipes really post to chat and change points.</summary>
-    public bool Live { get => _live; set => Set(ref _live, value); }
-
-    public string? Summary { get => _summary; private set => Set(ref _summary, value); }
-    public string? Error { get => _error; private set => Set(ref _error, value); }
-    public AsyncCommand Fire { get; }
-
-    /// <summary>Fills the form from a quick test and fires it straight away.</summary>
-    public AsyncCommand UsePreset { get; }
-
-    void Set(string kind, string user, string message)
-    {
-        Kind = kind;
-        if (user.Length > 0) User = user;
-        Message = message;
-        IsBroadcaster = IsMod = IsVip = IsSubscriber = false;
-    }
-
-    void RefreshTimers()
-    {
-        var keep = _timer;
-        TimerIds.Clear();
-        foreach (var t in _s.Host.Timers.All()) TimerIds.Add(t.Id);
-        Timer = keep is not null && TimerIds.Contains(keep) ? keep : TimerIds.FirstOrDefault();
-    }
-
-    internal ShowEvent BuildEvent()
-    {
-        var login = (string.IsNullOrWhiteSpace(_user) ? "Tester" : _user.Trim());
-        var roles = new List<string>();
-        if (_isBroadcaster) roles.Add(Roles.Broadcaster);
-        if (_isMod) roles.Add(Roles.Moderator);
-        if (_isVip) roles.Add(Roles.Vip);
-        if (_isSub || IsSub) roles.Add(Roles.Subscriber);
-        var actor = new Actor("twitch", "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
-        var channel = _s.Host.Chat.DefaultTarget?.Channel ?? "simulated";
-        static int Num(string s) => int.TryParse(s, out var n) ? n : 0;
-
-        return _kind switch
-        {
-            "Raid" => new ShowEvent { Source = "twitch", Type = EventTypes.Raid, Actor = actor, Channel = channel, Simulated = !_live, Data = new Dictionary<string, object?> { ["viewers"] = Num(_viewers) } },
-            "Subscription" => new ShowEvent { Source = "twitch", Type = EventTypes.Subscription, Actor = actor, Channel = channel, Simulated = !_live, Data = new Dictionary<string, object?> { ["months"] = 1, ["tier"] = _tier } },
-            "Resubscription" => new ShowEvent { Source = "twitch", Type = EventTypes.Resubscription, Actor = actor, Channel = channel, Text = string.IsNullOrWhiteSpace(_message) ? null : _message, Simulated = !_live, Data = new Dictionary<string, object?> { ["months"] = Num(_months), ["tier"] = _tier } },
-            "Gift sub" => new ShowEvent { Source = "twitch", Type = EventTypes.GiftSubscription, Actor = actor, Channel = channel, Simulated = !_live, Data = new Dictionary<string, object?> { ["recipient"] = _recipient, ["recipientUserName"] = _recipient.ToLowerInvariant(), ["tier"] = _tier } },
-            "Timer finished" => new ShowEvent
-            {
-                Source = TimerService.Source,
-                Type = TimerService.FinishedType,
-                Simulated = !_live,
-                Data = new Dictionary<string, object?>
-                {
-                    ["timerId"] = _timer ?? throw new InvalidOperationException("Pick a timer."),
-                    ["timerName"] = _s.Host.Timers.Get(_timer)?.Name ?? _timer,
-                },
-            },
-            _ => new ShowEvent { Source = "twitch", Type = EventTypes.ChatMessage, Actor = actor, Channel = channel, Text = string.IsNullOrWhiteSpace(_message) ? "hello" : _message, Simulated = !_live },
-        };
-    }
-
-    async Task FireAsync()
-    {
-        Error = null;
-        Results.Clear();
-        var ev = BuildEvent();
-        if (ev.Type == EventTypes.ChatMessage && ev.Actor is { } a)
-        {
-            // Goes through the chat desk too, so it shows up in Chat like a real message.
-            await _s.Host.Chat.IngestAsync(new Core.Chat.ChatMessage(ev.Id, ev.Source, ev.Channel ?? "simulated", a, ev.Text ?? "", ev.At, Simulated: ev.Simulated));
-        }
-        else
-        {
-            await _s.Host.Bus.PublishAsync(ev);
-        }
-        await _s.Host.Runtime.DrainAsync();
-
-        var runs = _s.Host.Runtime.History.Recent().Where(r => r.EventId == ev.Id).Reverse().ToList();
-        foreach (var r in runs)
-        {
-            var output = _s.Host.Activity.ForRun(r.RunId)
-                .Where(e => e.Category is "chat.send" or "points" or "timer" or "recipe.log" || (e.Category == "recipe" && e.Message.StartsWith("if ", StringComparison.Ordinal)))
-                .Select(e => e.Message)
-                .ToList();
-            var level = r.State is RunState.Failed or RunState.Cancelled ? "error" : "ok";
-            Results.Add(new SimRun(r.RecipeName, r.State == RunState.Stopped ? "Ran, stopped early" : r.State.ToString(), level,
-                r.Error ?? $"{r.StepsRun} step(s) in {(r.Duration?.TotalMilliseconds ?? 0):0} ms", output));
-        }
-        foreach (var skip in _s.Host.Activity.Snapshot().Where(e => e.Category == "recipe.skip" && e.Data?.GetValueOrDefault("eventId") as string == ev.Id))
-            Results.Add(new SimRun(skip.Message.Split(':')[0], "Skipped", "warn", skip.Message[(skip.Message.IndexOf(':') + 1)..].Trim(), Array.Empty<string>()));
-
-        var what = _kind == "Chat message" ? $"\"{ev.Text}\" from {ev.Actor?.DisplayName}" : $"{_kind}{(ev.Actor is { } x ? " from " + x.DisplayName : "")}";
-        Summary = Results.Count == 0
-            ? $"{what}: no recipe reacts to this."
-            : $"{what}: {runs.Count} ran, {Results.Count - runs.Count} skipped.{(_live ? " Live: this really happened." : " Simulated: nothing was posted.")}";
-    }
-}
 
 // ======================================================================= User Data
 
@@ -198,7 +13,7 @@ public sealed record DataFolder(string Name, string Glyph, string Description, s
 public sealed record DataFile(string Name, string FullPath, string Size, string Modified, long Bytes);
 
 /// <summary>Browse everything in UserData inside the app: recipes, currencies, timers, backups and logs.</summary>
-public sealed class UserDataViewModel : PageViewModel, IRowMenus
+public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
 {
     const int MaxPreviewBytes = 400_000;
     readonly AppSession _s;
@@ -234,6 +49,13 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus
     }
 
     public override string Title => "User Data";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Refresh", () => Refresh.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Open the User Data folder", () => _ui.OpenFolder(_s.Host.Paths.Root), Glyphs.Folder),
+    };
     public override string? Subtitle => "Everything Cuetra keeps for your show, readable right here. Edit files, then press Reload.";
     public override void OnShown() => LoadFiles();
 
@@ -337,7 +159,7 @@ public sealed record ConsoleLine(string Time, string Text, string Kind);
 /// Services > Console: a live, terminal-style view of everything happening (Activity, events,
 /// raw Twitch traffic) with a command line. Type help for commands.
 /// </summary>
-public sealed class ConsoleViewModel : PageViewModel
+public sealed class ConsoleViewModel : PageViewModel, IPageMenu
 {
     const int Max = 4000;
     readonly AppSession _s;
@@ -374,6 +196,12 @@ public sealed class ConsoleViewModel : PageViewModel
     }
 
     public override string Title => "Console";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Clear", () => Clear.Execute(null), Glyphs.Clear),
+    };
     public override string? Subtitle => "Everything happening right now, plus a command line. Type help.";
 
     public ObservableCollection<ConsoleLine> Lines { get; } = new();
@@ -418,7 +246,7 @@ public sealed class PickItem(string kind, string id, string name, string detail)
     public bool Picked { get => _picked; set => Set(ref _picked, value); }
 }
 
-public sealed class ExportViewModel : PageViewModel
+public sealed class ExportViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -437,6 +265,16 @@ public sealed class ExportViewModel : PageViewModel
     }
 
     public override string Title => "Export";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Pick everything", () => All.Execute(null)),
+        MenuEntry.Do("Pick nothing", () => None.Execute(null)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Save to a file", () => SaveFile.Execute(null), Glyphs.Save),
+        MenuEntry.Do("Copy as text", () => CopyText.Execute(null), Glyphs.Copy),
+    };
     public override string? Subtitle => "Share recipes, timers and currencies as a .cuetra file or as text to paste. Balances, sign-ins and logs are never included.";
 
     public ObservableCollection<PickItem> Items { get; } = new();
@@ -498,9 +336,12 @@ public sealed class ExportViewModel : PageViewModel
     static string Safe(string s) => new(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c).ToArray());
 }
 
-public sealed record ImportRow(string Kind, string Id, string Name, string Status, string Level);
+public sealed record ImportRow(string Kind, string Id, string Name, string Status, string Level, string? Note = null)
+{
+    public bool HasNote => !string.IsNullOrEmpty(Note);
+}
 
-public sealed class ImportViewModel : PageViewModel
+public sealed class ImportViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -521,7 +362,14 @@ public sealed class ImportViewModel : PageViewModel
     }
 
     public override string Title => "Import";
-    public override string? Subtitle => "Bring in a .cuetra file or pasted text. You see everything before it is added, and a backup is made first.";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open a file", () => OpenFile.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Paste text", () => PasteText.Execute(null), Glyphs.Copy),
+    };
+    public override string? Subtitle => "Bring in a .cuetra file, a Cuetra import string or a Streamer.bot export. You see everything before it is added, and a backup is made first.";
 
     public ObservableCollection<ImportRow> Rows { get; } = new();
     public string Pasted { get => _pasted; set => Set(ref _pasted, value); }
@@ -530,6 +378,10 @@ public sealed class ImportViewModel : PageViewModel
     public bool HasPackage => _package is not null;
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
+    /// <summary>What could not come over as it was, for the whole package (Streamer.bot imports).</summary>
+    public string? PackageNote { get => _packageNote; private set => Set(ref _packageNote, value); }
+    string? _packageNote;
+
     public RelayCommand OpenFile { get; }
     public RelayCommand PasteText { get; }
     public RelayCommand LoadPasted { get; }
@@ -537,12 +389,24 @@ public sealed class ImportViewModel : PageViewModel
 
     void Open()
     {
-        var path = _ui.PickOpenFile("Import", $"Cuetra package (*{Packages.FileExtension})|*{Packages.FileExtension}|All files (*.*)|*.*");
+        var path = _ui.PickOpenFile("Import",
+            $"Cuetra package (*{Packages.FileExtension})|*{Packages.FileExtension}|Streamer.bot export (*.txt;*.json;*.sb)|*.txt;*.json;*.sb|All files (*.*)|*.*");
         if (path is null) return;
-        Load(() => Packages.Read(File.ReadAllBytes(path)));
+        Load(() =>
+        {
+            var bytes = File.ReadAllBytes(path);
+            // A .cuetra file is a zip (starts with PK). Anything else is read as Streamer.bot text.
+            if (bytes.Length > 1 && bytes[0] == (byte)'P' && bytes[1] == (byte)'K') return Packages.Read(bytes);
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            if (text.TrimStart().StartsWith(Packages.TextPrefix, StringComparison.Ordinal)) return Packages.Read(Packages.FromText(text));
+            if (!StreamerBotImport.Looks(text)) throw new PackageException("That file is not a Cuetra package or a Streamer.bot export.");
+            return StreamerBotImport.Read(text);
+        });
     }
 
-    internal void LoadText() => Load(() => Packages.Read(Packages.FromText(Pasted)));
+    internal void LoadText() => Load(() => StreamerBotImport.Looks(Pasted)
+        ? StreamerBotImport.Read(Pasted)
+        : Packages.Read(Packages.FromText(Pasted)));
 
     void Load(Func<PackageContents> read)
     {
@@ -550,13 +414,17 @@ public sealed class ImportViewModel : PageViewModel
         try
         {
             _package = read();
-            PackageName = $"{_package.Name} (made {_package.CreatedAt.ToLocalTime():M/d/yyyy})";
+            PackageName = _package.Notes is null
+                ? $"{_package.Name} (made {_package.CreatedAt.ToLocalTime():M/d/yyyy})"
+                : $"{_package.Name} (from Streamer.bot)";
+            PackageNote = _package.GeneralNote;
             Preview();
         }
         catch (Exception ex) when (ex is PackageException or IOException or UnauthorizedAccessException)
         {
             _package = null;
             PackageName = null;
+            PackageNote = null;
             Rows.Clear();
             Message = ex.Message;
         }
@@ -571,7 +439,7 @@ public sealed class ImportViewModel : PageViewModel
             var (status, level) = i.Problem is not null ? ("Will be skipped: " + i.Problem, "error")
                 : i.Exists ? (_replace ? "Replaces yours" : "You have this, kept as is", _replace ? "warn" : "idle")
                 : ("New", "ok");
-            Rows.Add(new ImportRow(i.Kind, i.Id, i.Name, status, level));
+            Rows.Add(new ImportRow(i.Kind, i.Id, i.Name, status, level, i.Note));
         }
     }
 

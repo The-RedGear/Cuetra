@@ -18,6 +18,7 @@ public sealed class GlobalVariableRow : ObservableObject, IHasMenu
     public GlobalVariable Variable { get; }
     public string Name => Variable.Name;
     public string Value => Variable.Value;
+    public string Type => VariablesViewModel.TypeOf(Variable.Value);
     public string Usage => $"%global.{Variable.Name}%";
     public bool Remembered => Variable.Remembered;
     public string Lifetime => Variable.Remembered ? "Remembered" : "Until restart";
@@ -26,6 +27,7 @@ public sealed class GlobalVariableRow : ObservableObject, IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do($"Copy {Usage}", () => _page.CopyUsage(Usage), Glyphs.Copy),
+        MenuEntry.Do("Copy value", () => _page.CopyUsage(Value), Glyphs.Copy, Value.Length > 0),
         MenuEntry.Do("Change value...", () => _page.EditGlobal(this), Glyphs.Edit),
         MenuEntry.Check("Remember after restart", Remembered, () => _page.ToggleRemember(this)),
         MenuEntry.Separator,
@@ -40,12 +42,14 @@ public sealed class ViewerVariableRow(ViewerVariable v, VariablesViewModel page)
     public string Platform => Variable.Platform;
     public string Name => Variable.Name;
     public string Value => Variable.Value;
+    public string Type => VariablesViewModel.TypeOf(Variable.Value);
     public string Usage => $"%viewer.{Variable.Name}%";
     public string Updated => Variable.UpdatedAt.ToLocalTime().ToString("g");
 
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do($"Copy {Usage}", () => page.CopyUsage(Usage), Glyphs.Copy),
+        MenuEntry.Do("Copy value", () => page.CopyUsage(Value), Glyphs.Copy, Value.Length > 0),
         MenuEntry.Do("Change value...", () => page.EditViewer(this), Glyphs.Edit),
         MenuEntry.Separator,
         MenuEntry.Do($"Delete for {Viewer}", () => page.DeleteViewer(this), Glyphs.Delete),
@@ -66,7 +70,7 @@ public sealed record VariableKind(string Glyph, string Name, string Lives, strin
 /// they are: a name in percent signs that Cuetra swaps for a value when the recipe runs. Then the
 /// three kinds, how long each one lives, live tables you can edit, and a box to try templates in.
 /// </summary>
-public sealed class VariablesViewModel : PageViewModel
+public sealed class VariablesViewModel : PageViewModel, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -93,6 +97,13 @@ public sealed class VariablesViewModel : PageViewModel
     }
 
     public override string Title => "Variables";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Refresh", () => Refresh.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Open the variables folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+    };
     public override string? Subtitle => "Names in %percent signs% that Cuetra replaces with a value when a recipe runs.";
 
     public IReadOnlyList<VariableKind> Kinds { get; } = new[]
@@ -108,7 +119,10 @@ public sealed class VariablesViewModel : PageViewModel
             "A value for each viewer, like their own counter or favorite color. Cuetra picks the value for whoever started the recipe."),
     };
 
-    public IReadOnlyList<RunVariableInfo> RunVariables { get; } = new[]
+    public IReadOnlyList<RunVariableInfo> RunVariables => BuiltIns;
+
+    /// <summary>The run variables most recipes have, with a sample and what they mean. The Variables panel uses them too.</summary>
+    public static readonly IReadOnlyList<RunVariableInfo> BuiltIns = new[]
     {
         new RunVariableInfo("user", "Alice", "Display name of the viewer"),
         new RunVariableInfo("userName", "alice", "Their login, lowercase"),
@@ -131,6 +145,8 @@ public sealed class VariablesViewModel : PageViewModel
         new RunVariableInfo("value", "7", "After a global or viewer step: the new value"),
         new RunVariableInfo("recipeName", "Shout out", "The recipe that is running"),
         new RunVariableInfo("runId", "a1b2c3", "Id of this run, shown in Activity"),
+        new RunVariableInfo("voices", "Plankton, Spongebob", "Your voices that are on (voiceCount, voiceTags)"),
+        new RunVariableInfo("sounds", "boom, horn", "Your sounds that are on (soundCount, soundTags)"),
     };
 
     public ObservableCollection<GlobalVariableRow> Globals { get; } = new();
@@ -138,8 +154,36 @@ public sealed class VariablesViewModel : PageViewModel
     public bool HasGlobals => Globals.Count > 0;
     public bool HasViewerValues => ViewerValues.Count > 0;
 
-    /// <summary>0 Globals, 1 Viewer values, 2 Run variables.</summary>
-    public int Tab { get => _tab; set => Set(ref _tab, value); }
+    /// <summary>0 remembered globals, 1 globals kept until restart, 2 viewer values, 3 built-in run variables.</summary>
+    public int Tab
+    {
+        get => _tab;
+        set
+        {
+            if (!Set(ref _tab, value)) return;
+            Raise(nameof(OnGlobalsTab));
+            if (value is 0 or 1) NewRemembered = value == 0; // Add makes the kind of the tab you are on
+            Fill();
+        }
+    }
+
+    public bool OnGlobalsTab => _tab is 0 or 1;
+    public string RememberedTab => $"Remembered ({_store.Globals.Count(g => g.Remembered)})";
+    public string TemporaryTab => $"Until restart ({_store.Globals.Count(g => !g.Remembered)})";
+    public string ViewerTab => $"Per viewer ({_store.ViewerVariables.Count})";
+
+    /// <summary>What a value looks like, for the Type column: whole number, number, yes or no, list, object, text or empty.</summary>
+    public static string TypeOf(string? value)
+    {
+        var v = value?.Trim() ?? "";
+        if (v.Length == 0) return "empty";
+        if (long.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)) return "whole number";
+        if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)) return "number";
+        if (bool.TryParse(v, out _)) return "yes or no";
+        if (v.StartsWith('[') && v.EndsWith(']')) return "list";
+        if (v.StartsWith('{') && v.EndsWith('}')) return "object";
+        return "text";
+    }
 
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) Fill(); } }
     public string NewName { get => _newName; set => Set(ref _newName, value); }
@@ -173,11 +217,14 @@ public sealed class VariablesViewModel : PageViewModel
         var f = _filter.Trim();
         bool Match(string a, string b) => f.Length == 0 || a.Contains(f, StringComparison.OrdinalIgnoreCase) || b.Contains(f, StringComparison.OrdinalIgnoreCase);
         Globals.Clear();
-        foreach (var g in _store.Globals.Where(g => Match(g.Name, g.Value))) Globals.Add(new GlobalVariableRow(g, this));
+        foreach (var g in _store.Globals.Where(g => Match(g.Name, g.Value) && g.Remembered == (_tab != 1))) Globals.Add(new GlobalVariableRow(g, this));
         ViewerValues.Clear();
         foreach (var v in _store.ViewerVariables.Where(v => Match(v.Name, v.Login ?? v.UserId))) ViewerValues.Add(new ViewerVariableRow(v, this));
         Raise(nameof(HasGlobals));
         Raise(nameof(HasViewerValues));
+        Raise(nameof(RememberedTab));
+        Raise(nameof(TemporaryTab));
+        Raise(nameof(ViewerTab));
         Raise(nameof(TryResult));
         Raise(nameof(TryMissing));
     }
@@ -200,7 +247,7 @@ public sealed class VariablesViewModel : PageViewModel
         if (name.StartsWith("global.", StringComparison.OrdinalIgnoreCase)) name = name[7..];
         if (!VariableStore.IsValidName(name))
         {
-            Message = name.Length == 0 ? "Type a name first, like deaths." : $"\"{name}\" cannot be a name. Use letters, digits, _ and - only.";
+            Message = name.Length == 0 ? "Type a name first, like deaths." : $"\"{name}\" cannot be a name. Use letters, digits and _ - . : only.";
             return;
         }
         _store.SetGlobal(name, _newValue, _newRemembered);

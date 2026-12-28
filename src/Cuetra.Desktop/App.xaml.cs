@@ -16,13 +16,24 @@ public partial class App : Application
 {
     AppSession? _session;
     WpfShellServices? _services;
+    string[] _args = [];
+    bool _handling;
 
     public static bool IsDark { get; private set; } = true;
+
+    /// <summary>Raised after the light or dark theme is switched, for colors worked out in code (Tile).</summary>
+    public static event Action? ThemeChanged;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        // Plain table columns set their own text style, so the cell style's "..." never reaches
+        // them: give every such cell an ellipsis, so a narrow column never cuts a word in half.
+        EventManager.RegisterClassHandler(typeof(DataGridCell), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is DataGridCell { Content: TextBlock t } && t.TextTrimming == TextTrimming.None) t.TextTrimming = TextTrimming.CharacterEllipsis;
+        }));
 
         ShowHost host;
         try
@@ -36,16 +47,107 @@ public partial class App : Application
             return;
         }
 
-        _session = new AppSession(host);
+        var sound = new DesktopSound(Dispatcher, message => host.Activity.Error("Sound", message));
+        host.Sound.Execute = sound.ExecuteAsync;
+        var voices = new WindowsVoices();
+        host.Speech.AddEngine(voices);
+        host.Speech.Output = new WaveOutput();
+        host.VoiceServices.Decoder = new MediaFoundationDecoder();
+        host.Speech.Decoder = host.VoiceServices.Decoder;   // MP3 and FLAC sound effects
+        _ = host.VoiceServices.RefreshAllAsync();   // voice lists for services already set up; problems go to Activity
+        Dispatcher.ShutdownStarted += (_, _) => { host.Speech.StopAll(); voices.Dispose(); };
+        host.Keyboard.Send = WindowsKeyboard.PressAsync;
+        var notifications = new WindowsNotifications(Dispatcher);
+        host.Notifications.Show = notifications.ShowAsync;
+        Dispatcher.ShutdownStarted += (_, _) => notifications.Dispose();
+        Dispatcher.ShutdownStarted += (_, _) => sound.Stop();
+        // --speech-timing report.txt (needs --userdata): how long speech goes quiet between voices and sounds, then quit.
+        if (ArgValue(e.Args, "--speech-timing") is { } timing)
+        {
+            if (ArgValue(e.Args, "--userdata") is null) { Shutdown(2); return; }   // it adds voices for a moment: never on your own UserData
+            try { await SpeechTimingCheck.RunAsync(host, timing); }
+            catch (Exception ex) { Cuetra.Core.Storage.AtomicFile.WriteAllText(timing, "The timing check failed: " + ex.Message); }
+            Shutdown(0);
+            return;
+        }
+        _args = e.Args;
+        _session = new AppSession(host)
+        {
+            // In-app updates from GitHub Releases. Downloads go to LocalAppData, never into UserData.
+            Updates = new Cuetra.Core.Updates.UpdateService(
+                new Cuetra.Core.Updates.UpdateClient(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) }, Cuetra.Core.Updates.UpdateSource.GitHub),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "Updates"),
+                AppContext.BaseDirectory, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
+        };
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);
         shell.ThemeChanged += SetTheme;
+        Views.Motion.Reduce = shell.ReduceMotion;
+        shell.MotionChanged += on => Views.Motion.Reduce = on;
+        shell.AccentChanged += ApplyAccent;
+        if (!shell.IsDark) SetTheme(false);
+        ApplyAccent(shell.Palette);
+
+        // Settings > Windows, Keep Variables off stream: applied to the window now and whenever it opens.
+        _services.HideFromCapture = shell.HidesFromCapture;
+        _services.CaptureFailed = shell.CaptureNotHidden;
+        shell.CaptureChanged += _services.RefreshCapture;
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;
+        window.SourceInitialized += (_, _) => WindowsHotkeys.Attach(window, host);
         window.Show();
 
+        // --ui-audit folder: check every page's text and layout, write a report, quit. Connects to nothing.
+        // --ui-audit-page "AI": only the pages whose title contains it.
+        // --ui-audit-dialogs: instead, open Edit recipe and each tab's Settings for every recipe that has tabs.
+        if (e.Args.Contains("--ui-audit-dialogs") && ArgValue(e.Args, "--ui-audit") is { } dialogAudit)
+        {
+            await Views.UiAudit.DialogsAsync(shell, _session, _services, dialogAudit);
+            return;
+        }
+        // --ui-audit-connections folder: the top bar's Connections menu, open, with sample statuses. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-connections") is { } connAudit)
+        {
+            await Views.UiAudit.ConnectionsAsync(window, shell, _session, connAudit);
+            return;
+        }
+        // --ui-audit-chat folder: the Chat window with sample chat, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-chat") is { } chatAudit)
+        {
+            await Views.UiAudit.ChatAsync(shell, host, chatAudit);
+            return;
+        }
+        // --ui-audit-typing folder: only the message box typing times from the Chat audit. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-typing") is { } typingAudit)
+        {
+            await Views.UiAudit.ChatAsync(shell, host, typingAudit, typingOnly: true);
+            return;
+        }
+        // --ui-audit-looks folder: the Icon and color picker and its menu line, both themes. Saves nothing.
+        if (ArgValue(e.Args, "--ui-audit-looks") is { } looksAudit)
+        {
+            await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
+            return;
+        }
+        // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
+        {
+            await Views.UiAudit.TriggersAsync(shell, triggerAudit);
+            return;
+        }
+        if (ArgValue(e.Args, "--ui-audit") is { } audit)
+        {
+            await Views.UiAudit.RunAsync(window, shell, audit, ArgValue(e.Args, "--ui-audit-page"));
+            return;
+        }
+
+        // Settings > Windows: Chat and Event Feed open with Cuetra when asked (never in the audits above).
+        shell.OpenStartupWindows();
         await _session.StartAsync();
+        // Started by the update helper: tell it this version runs, so it keeps the update.
+        var updated = Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current);
+        await shell.Updates.StartAsync(updated);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -55,6 +157,9 @@ public partial class App : Application
             // Run off the UI thread so nothing can deadlock waiting for the dispatcher we are blocking.
             var session = _session;
             Task.Run(async () => await session.DisposeAsync()).Wait(TimeSpan.FromSeconds(5));
+            // Restart now was pressed: everything is saved, so hand over to the update helper, which
+            // waits for this process to end, installs the update and opens Cuetra again.
+            session.Updates?.LaunchHelper(Environment.ProcessId, _args);
         }
         base.OnExit(e);
     }
@@ -65,13 +170,40 @@ public partial class App : Application
         var uri = dark ? "pack://application:,,,/Themes/Dark.xaml" : "pack://application:,,,/Themes/Light.xaml";
         Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(uri, UriKind.Absolute) };
         foreach (Window w in Windows) DarkTitleBar.Apply(w, dark);
+        ThemeChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Recolors every accent brush. App-level resources win over the theme dictionary, and every
+    /// style uses DynamicResource, so buttons, toggles, selection and links all follow at once.
+    /// </summary>
+    void ApplyAccent(AccentPalette p)
+    {
+        SolidColorBrush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+        Resources["AccentBrush"] = B(p.Accent);
+        Resources["AccentHoverBrush"] = B(p.Hover);
+        Resources["AccentSoftBrush"] = B(p.Soft);
+        Resources["SelectedRowBrush"] = B(p.Selected);
+        Resources["OnAccentBrush"] = B(p.OnAccent);
+        Resources["AccentTextBrush"] = B(p.Text);
+        Resources["SwitchOnBrush"] = B(p.SwitchOn);
+        // The keyboard focus ring: the accent shaded to read on every surface.
+        Resources["FocusBrush"] = B(p.Text);
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        _session?.Host.Activity.Error("app", $"Unexpected error: {e.Exception.Message}");
-        MessageBox.Show($"Something went wrong, but Cuetra is still running.\n\n{e.Exception.Message}\n\nDetails are in Activity.", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Warning);
-        e.Handled = true;
+        // A layout or binding error can fire again while the message box is open. Nesting those
+        // dialogs fills the stack and closes Cuetra, so only the first one is shown.
+        if (_handling) { e.Handled = true; return; }
+        _handling = true;
+        try
+        {
+            _session?.Host.Activity.Error("app", $"Unexpected error: {e.Exception.Message}");
+            MessageBox.Show($"Something went wrong, but Cuetra is still running.\n\n{e.Exception.Message}\n\nDetails are in Activity.", "Cuetra", MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Handled = true;
+        }
+        finally { _handling = false; }
     }
 
     static string? ArgValue(string[] args, string name)
@@ -103,6 +235,8 @@ static class DarkTitleBar
 /// </summary>
 sealed class DialogWindow : Window
 {
+    const double PanelWidth = 360;
+
     public DialogWindow(DialogViewModel dialog)
     {
         Title = dialog.Title;
@@ -119,43 +253,164 @@ sealed class DialogWindow : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
         DataContext = dialog;
 
-        var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18), LastChildFill = true };
+        // Every dialog has the same frame: a header with its title and a close button, the contents with
+        // one padding, and a footer bar with Cancel and the main button on the right.
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CaptionHeight = 56,
+            GlassFrameThickness = new Thickness(0, 0, 0, 1),   // keeps Windows' own shadow and rounded corners
+            ResizeBorderThickness = new Thickness(0),
+            UseAeroCaptionButtons = false,
+        });
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        var cancel = new Button { Content = "Cancel", Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
-        var ok = new Button { Content = dialog.OkText, Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        var root = new DockPanel { LastChildFill = true };
+
+        var header = new DockPanel { Height = 56, Margin = new Thickness(24, 0, 12, 0) };
+        var close = new Button { Content = "\uE711", ToolTip = "Close", Command = dialog.Cancel, Width = 32, Height = 32, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        close.SetResourceReference(StyleProperty, "IconButton");
+        System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(close, true);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
+        if (dialog.HelpTip is { Length: > 0 } tip)
+        {
+            // The ? beside the title holds what this is for, so the dialog starts with its settings.
+            var help = new System.Windows.Controls.Primitives.ToggleButton { Tag = tip, Margin = new Thickness(10, 2, 0, 0), Width = 20, Height = 20 };
+            help.SetResourceReference(StyleProperty, "HelpButton");
+            help.ToolTip = "What this does";
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(help, true);
+            DockPanel.SetDock(title, Dock.Left);
+            DockPanel.SetDock(help, Dock.Left);
+            header.Children.Add(title);
+            header.Children.Add(help);
+            header.Children.Add(new Border());
+        }
+        else header.Children.Add(title);
+        if (dialog.HeaderExtra is { } extra)
+        {
+            // Small controls beside the title, like a step's weight and On switch.
+            var extras = new ContentPresenter { Content = extra, Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(extras, true);
+            DockPanel.SetDock(extras, Dock.Right);
+            header.Children.Insert(1, extras);
+        }
+        DockPanel.SetDock(header, Dock.Top);
+        root.Children.Add(header);
+
+        var footer = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 14, 20, 14) };
+        footer.SetResourceReference(Border.BorderBrushProperty, "PanelLineBrush");
+        footer.SetResourceReference(Border.BackgroundProperty, "ChromeBrush");
+        var footerRow = new DockPanel();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Command = dialog.Cancel, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.CancelText)));
+        // Bound, so a dialog can change its main button as it goes (Update, then Restart now).
+        var ok = new Button { Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        ok.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.OkText)));
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), FontSize = 13 };
+        DockPanel.SetDock(buttons, Dock.Right);
+        footerRow.Children.Add(buttons);
+        if (dialog.Variables is { } vars)
+        {
+            var open = new Button { Content = "{x}  Variables", Command = vars.Toggle, MinWidth = 90, ToolTip = "Every variable you can use here (Ctrl+Shift+V)" };
+            DockPanel.SetDock(open, Dock.Left);
+            footerRow.Children.Add(open);
+            InputBindings.Add(new System.Windows.Input.KeyBinding(vars.Toggle, System.Windows.Input.Key.V, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
+        }
+        if (dialog.OtherText is { } otherText)
+        {
+            // The third choice stands apart on the left, so it is not hit by mistake.
+            var other = new Button { Content = otherText, Command = dialog.Other, MinWidth = 90, Margin = new Thickness(0, 0, 16, 0) };
+            DockPanel.SetDock(other, Dock.Left);
+            footerRow.Children.Add(other);
+        }
+        // A problem that stops the save shows in the footer, beside the button it is about.
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 16, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
         error.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)));
         error.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Error)) { Converter = new NullToCollapsedConverter() });
-        DockPanel.SetDock(error, Dock.Bottom);
-        root.Children.Add(error);
+        footerRow.Children.Add(error);
+        footer.Child = footerRow;
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
 
         // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
+        // The height of the screen it opens on, which may not be the main one.
         MaxHeight = SystemParameters.WorkArea.Height - 40;
-        root.Children.Add(new ScrollViewer
+        SourceInitialized += (_, _) => MaxHeight = Views.ScreenArea.Of(Owner ?? this).Height - 40;
+        var body = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new ContentControl { Content = dialog, Focusable = false },
-        });
+            Padding = new Thickness(24, 4, 10, 20),
+            // Room between the contents and the scroll bar.
+            Content = new ContentControl { Content = dialog, Focusable = false, Margin = new Thickness(0, 0, 14, 0) },
+        };
+        if (dialog.Variables is { } panelVm)
+        {
+            // The Variables panel slides out on the right; the window grows to make room for it.
+            var split = new Grid();
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            split.Children.Add(body);
+            var panel = new ContentPresenter { Content = panelVm, Width = PanelWidth, Visibility = Visibility.Collapsed };
+            Grid.SetColumn(panel, 1);
+            split.Children.Add(panel);
+            root.Children.Add(split);
+            System.Windows.Controls.TextBox? last = null;
+            body.GotKeyboardFocus += (_, e) => { if (e.NewFocus is System.Windows.Controls.TextBox { IsReadOnly: false } box) last = box; };
+            panelVm.InsertAtCursor = text =>
+            {
+                if (last is not { IsVisible: true } box) return false;
+                var at = box.SelectionStart;
+                box.SelectedText = text;
+                box.Focus();
+                box.CaretIndex = at + text.Length;
+                return true;
+            };
+            void Show()
+            {
+                var on = panelVm.IsOpen;
+                if ((panel.Visibility == Visibility.Visible) == on) return;
+                panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                Width += on ? PanelWidth : -PanelWidth;
+                var area = Views.ScreenArea.Of(this);
+                if (on && Left + Width > area.Right) Left = Math.Max(area.Left, area.Right - Width);
+            }
+            panelVm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VariablesPanel.IsOpen)) Show(); };
+            Loaded += (_, _) => Show();
+        }
+        else root.Children.Add(body);
         Content = root;
+
+        // Opening a section (Import icon, the color picker) makes the window taller. Keep it on the
+        // screen, above the taskbar: move it up first, and once it reaches full height it scrolls.
+        SizeChanged += (_, _) =>
+        {
+            var area = Views.ScreenArea.Of(this);
+            if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+            if (Top < area.Top) Top = area.Top;
+        };
 
         dialog.CloseRequested += Close;
         Closed += (_, _) => dialog.CloseRequested -= Close;
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
-        Loaded += (_, _) => MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+        Loaded += (_, _) =>
+        {
+            body.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+            Views.DialogMotion.Enter(root);
+        };
     }
 }
 
 /// <summary>A page in its own window (Chat, Activity), so it can live on another monitor.</summary>
 sealed class PopoutWindow : Window
 {
+    /// <summary>The page it shows, for settings that follow the page (Keep Variables off stream).</summary>
+    public object Page { get; private set; } = null!;
+
     public PopoutWindow(object page, string title, double width, double height)
     {
         Title = title;
@@ -168,16 +423,42 @@ sealed class PopoutWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         SetResourceReference(BackgroundProperty, "ContentBrush");
         SetResourceReference(FontFamilyProperty, "UiFont");
+        // Without this, any text that does not set its own color is drawn black on the dark theme.
+        SetResourceReference(ForegroundProperty, "TextBrush");
         // Same page templates as the main window.
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
-        Content = new ContentControl { Content = page, Focusable = false };
+        var host = new ContentControl { Content = page, Focusable = false };
+        Views.RowMenu.SetPage(host, true);
+        Content = host;
+        // Chat settings, Always on top: the Chat window stays above other windows while it is on.
+        if (page is ChatViewModel) SetBinding(TopmostProperty, new System.Windows.Data.Binding(nameof(ChatViewModel.AlwaysOnTop)) { Source = page, Mode = System.Windows.Data.BindingMode.OneWay });
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
+        Page = page;
+        // Opens with the same short fade and settle as dialogs (none with Reduce motion).
+        Loaded += (_, _) => Views.DialogMotion.Enter(host);
     }
 }
 
 sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 {
     readonly Dictionary<string, PopoutWindow> _windows = new();
+
+    /// <summary>Set by the app: true for a page whose window must stay out of screen capture.</summary>
+    public Func<PageViewModel, bool>? HideFromCapture { get; set; }
+    /// <summary>Set by the app: Windows refused; the window's title and why, for Activity.</summary>
+    public Action<string, string>? CaptureFailed { get; set; }
+
+    /// <summary>The capture setting changed: apply it to every open window.</summary>
+    public void RefreshCapture()
+    {
+        foreach (var w in _windows.Values) ApplyCapture(w);
+    }
+
+    void ApplyCapture(PopoutWindow w)
+    {
+        var hide = w.Page is PageViewModel p && HideFromCapture?.Invoke(p) == true;
+        if (CaptureGuard.Apply(w, hide) is { } why) CaptureFailed?.Invoke(w.Title.Replace("Cuetra ", ""), why);
+    }
 
     public void Post(Action action)
     {
@@ -223,16 +504,45 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
             return;
         }
         var w = new PopoutWindow(page, title, width, height);
-        w.Closed += (_, _) => _windows.Remove(title);
+        w.SourceInitialized += (_, _) => ApplyCapture(w);
+        w.Closed += (_, _) =>
+        {
+            _windows.Remove(title);
+            if (w.Page is OverlayPreviewWindow overlay) overlay.Closed();
+        };
         _windows[title] = w;
         w.Show();
+    }
+
+    /// <summary>VS Code when it is installed (per user, for everyone, or code on PATH), else whatever Windows opens the file with.</summary>
+    public string OpenCodeFile(string path)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var exe = new[] { Path.Combine(local, "Programs", "Microsoft VS Code", "Code.exe"), Path.Combine(programs, "Microsoft VS Code", "Code.exe") }.FirstOrDefault(File.Exists);
+        if (exe is not null)
+        {
+            Process.Start(new ProcessStartInfo(exe) { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
+            return "VS Code";
+        }
+        var cmd = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(d => { try { return Path.Combine(d.Trim(), "code.cmd"); } catch (ArgumentException) { return ""; } })
+            .FirstOrDefault(File.Exists);
+        if (cmd is not null)
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", cmd, path }, UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+            return "VS Code";
+        }
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+        return $"the app Windows uses for {Path.GetExtension(path)} files (VS Code is not installed)";
     }
 
     public void ShowDialog(DialogViewModel dialog)
     {
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
-        var w = new DialogWindow(dialog);
+        Window w = dialog is CodeEditorDialog code ? new Views.CodeEditorWindow(code) : new DialogWindow(dialog);
         if (owner is not null && owner.IsLoaded) w.Owner = owner;
+        using var dim = Views.DialogMotion.Dim(w.Owner);
         w.ShowDialog();
     }
 
@@ -240,6 +550,12 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
     {
         var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
         return d.ShowDialog() == true ? d.FileName : null;
+    }
+
+    public string? PickFolder(string title)
+    {
+        var d = new Microsoft.Win32.OpenFolderDialog { Title = title };
+        return d.ShowDialog() == true ? d.FolderName : null;
     }
 
     public string? PickSaveFile(string title, string filter, string suggestedName)
@@ -250,6 +566,11 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 
     sealed class Stopper(DispatcherTimer timer) : IDisposable
     {
-        public void Dispose() => timer.Stop();
+        /// <summary>Safe from any thread: a timer belongs to the window's thread, so stopping it from elsewhere goes through that thread.</summary>
+        public void Dispose()
+        {
+            if (timer.Dispatcher.CheckAccess()) timer.Stop();
+            else if (!timer.Dispatcher.HasShutdownStarted) timer.Dispatcher.BeginInvoke(timer.Stop);
+        }
     }
 }

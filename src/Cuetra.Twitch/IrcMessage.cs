@@ -14,6 +14,12 @@ public sealed record IrcMessage(
     /// <summary>The last parameter, which for PRIVMSG is the message text.</summary>
     public string? Trailing => Params.Count > 0 ? Params[^1] : null;
 
+    /// <summary>
+    /// The text after the channel, for channel commands (PRIVMSG #chan :text). Null when there is none,
+    /// so "USERNOTICE #chan" with no message is not mistaken for the text "#chan".
+    /// </summary>
+    public string? Text => Params.Count > 1 ? Params[^1] : null;
+
     public string Tag(string name) => Tags.TryGetValue(name, out var v) ? v : "";
 
     /// <summary>Login from a prefix like ":alice!alice@alice.tmi.twitch.tv".</summary>
@@ -101,6 +107,29 @@ public sealed record IrcMessage(
             sb.Append(n switch { ':' => ';', 's' => ' ', '\\' => '\\', 'r' => '\r', 'n' => '\n', _ => n });
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Badges as Twitch sent them, in order, for pictures in the Chat window. badge-info has the
+    /// exact months for subscriber and founder, used in the title.
+    /// </summary>
+    public IReadOnlyList<Core.Chat.ChatBadge> Badges()
+    {
+        var info = Tag("badge-info").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(b => b.Split('/', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.OrdinalIgnoreCase);
+        return Tag("badges").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(b =>
+        {
+            var p = b.Split('/', 2);
+            var set = p[0];
+            var version = p.Length > 1 ? p[1] : "1";
+            string? title = (set, info.TryGetValue(set, out var months)) switch
+            {
+                ("subscriber", true) => $"Subscriber, {months} months",
+                ("founder", true) => $"Founder, {months} months",
+                _ => null,
+            };
+            return new Core.Chat.ChatBadge(set, version, title);
+        }).ToList();
     }
 
     /// <summary>Roles from the badges tag, for example "broadcaster/1,subscriber/12".</summary>

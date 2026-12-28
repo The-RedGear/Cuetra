@@ -6,6 +6,16 @@ namespace Cuetra.Presentation;
 /// One line of a right-click menu. Rows that have a menu implement IHasMenu; the desktop app builds
 /// the menu fresh every time it opens, so checkmarks and group lists are always current.
 /// </summary>
+/// <summary>A preset color with a name people can read, like Green, instead of #4CC38A.</summary>
+public sealed record NamedColor(string Name, string Hex)
+{
+    public static readonly IReadOnlyList<NamedColor> Presets =
+    [
+        new("Orange", "#FF6B4A"), new("Yellow", "#F2C14E"), new("Green", "#4CC38A"), new("Blue", "#3BA7FF"),
+        new("Purple", "#9B7BFF"), new("Pink", "#FF5FA2"), new("Teal", "#2EC4C4"), new("Gray", "#A0A0A8"),
+    ];
+}
+
 public sealed class MenuEntry
 {
     public MenuEntry(string header, ICommand? command = null, string? glyph = null, bool? isChecked = null, IReadOnlyList<MenuEntry>? children = null)
@@ -25,15 +35,63 @@ public sealed class MenuEntry
     public static MenuEntry Do(string header, Action action, string? glyph = null, bool enabled = true) =>
         new(header, new RelayCommand(action, () => enabled), glyph);
 
+    /// <summary>A menu line with its keyboard shortcut shown on the right, like Copy and Ctrl+C.</summary>
+    public static MenuEntry Keyed(string header, Action action, string? glyph, bool enabled, string shortcut) =>
+        new(header, new RelayCommand(action, () => enabled), glyph) { Shortcut = shortcut };
+
+    /// <summary>The key that does the same, shown on the right of the line, like "Ctrl+C".</summary>
+    public string? Shortcut { get; private init; }
+
     /// <summary>A menu line with a checkmark that runs an action when clicked.</summary>
     public static MenuEntry Check(string header, bool isChecked, Action action) =>
         new(header, new RelayCommand(action), null, isChecked);
+
+    /// <summary>A color choice: a dot in the color, its name, and a check on the current one.</summary>
+    public static MenuEntry Color(NamedColor color, bool isChecked, Action action) =>
+        new(color.Name, new RelayCommand(action), null, isChecked) { Swatch = color.Hex };
+
+    /// <summary>
+    /// The one "Icon and color" line every row with a look gets: it shows the row's own icon on its own
+    /// color, so people see what it is and what it does before they open it.
+    /// </summary>
+    public static MenuEntry Look(IconImage? icon, string? color, Action open) =>
+        new(LookHeader, new RelayCommand(open), Glyphs.Color) { IsLook = true, LookIcon = icon, LookColor = string.IsNullOrWhiteSpace(color) ? null : color };
+
+    public const string LookHeader = "Icon and color...";
+
+    /// <summary>Set on the Icon and color line: drawn as a small tile in the row's color with its icon.</summary>
+    public bool IsLook { get; private init; }
+    public IconImage? LookIcon { get; private init; }
+    public string? LookColor { get; private init; }
 
     /// <summary>A submenu.</summary>
     public static MenuEntry Sub(string header, string? glyph, params MenuEntry[] children) =>
         new(header, null, glyph, null, children);
 
+    /// <summary>
+    /// A search box at the top of a menu. While it has text, the lines below it are replaced by what
+    /// Find returns for that text; Enter picks the first one.
+    /// </summary>
+    public static MenuEntry Search(string placeholder, Func<string, IReadOnlyList<MenuEntry>> find) =>
+        new(placeholder) { Find = find };
+
+    /// <summary>Set on a search box line: the matches for what was typed.</summary>
+    public Func<string, IReadOnlyList<MenuEntry>>? Find { get; private init; }
+
+    /// <summary>A grey line that cannot be clicked, like "Recent" or "No steps match".</summary>
+    public static MenuEntry Label(string text) => new(text, new RelayCommand(() => { }, () => false));
+
     public string Header { get; }
+    /// <summary>"#RRGGBB" for color choices: drawn as a dot instead of an icon.</summary>
+    public string? Swatch { get; private init; }
+
+    /// <summary>A quick action line: its own icon (built-in or imported) in its color, as on its button.</summary>
+    public static MenuEntry Quick(string header, Action action, IconImage icon, string? color) =>
+        new(header, new RelayCommand(action), icon.Glyph) { Image = icon, ImageColor = color };
+
+    /// <summary>The line's picture when it is an icon rather than a glyph, for imported icons.</summary>
+    public IconImage? Image { get; private init; }
+    public string? ImageColor { get; private init; }
     public ICommand? Command { get; }
     public string? Glyph { get; }
 
@@ -45,6 +103,15 @@ public sealed class MenuEntry
     public override string ToString() => IsSeparator ? "---" : Header;
 }
 
+/// <summary>
+/// A page with a right-click menu of its own: what this page can do, shown when you right-click
+/// anywhere on it that is not a row or a text box, and under a row's own lines as "This page".
+/// </summary>
+public interface IPageMenu
+{
+    IReadOnlyList<MenuEntry> PageMenu();
+}
+
 public interface IHasMenu
 {
     IReadOnlyList<MenuEntry> BuildMenu();
@@ -54,6 +121,12 @@ public interface IHasMenu
 /// A page that builds menus for its rows. Used for simple rows (records) that do not know their page:
 /// the app asks the nearest page that implements this for the right-clicked row's menu.
 /// </summary>
+/// <summary>A page that has menus for the empty space of its lists, named by a key in the XAML.</summary>
+public interface IListMenus
+{
+    IReadOnlyList<MenuEntry>? ListMenu(string key);
+}
+
 public interface IRowMenus
 {
     IReadOnlyList<MenuEntry>? MenuFor(object row);
@@ -62,6 +135,10 @@ public interface IRowMenus
 /// <summary>Finds a menu line by its path of headers, for tests ("Group", "Alerts").</summary>
 public static class MenuExtensions
 {
+    /// <summary>What a menu's search box shows for this text, for tests.</summary>
+    public static IReadOnlyList<MenuEntry> SearchFor(this IReadOnlyList<MenuEntry> menu, string text) =>
+        (menu.FirstOrDefault(m => m.Find is not null) ?? throw new InvalidOperationException("This menu has no search box.")).Find!(text);
+
     public static MenuEntry? Find(this IReadOnlyList<MenuEntry> menu, params string[] path)
     {
         IReadOnlyList<MenuEntry>? level = menu;
@@ -92,11 +169,27 @@ public abstract class DialogViewModel : ObservableObject
     {
         Ok = new RelayCommand(() => { if (TryAccept()) Close(true); });
         Cancel = new RelayCommand(() => Close(false));
+        Other = new RelayCommand(() => { OtherPicked = true; Close(false); });
     }
+
+    /// <summary>Small controls in the title bar, on the right before the close button. Null shows none.</summary>
+    public virtual object? HeaderExtra => null;
+
+    /// <summary>The slide-out list of variables, for windows that take %variables%. Null: no Variables button.</summary>
+    public VariablesPanel? Variables { get; set; }
+
+    /// <summary>A third choice, shown on the left of the footer, like Quit without saving. Null hides it.</summary>
+    public virtual string? OtherText => null;
+    public RelayCommand Other { get; }
+    public bool OtherPicked { get; private set; }
 
     public abstract string Title { get; }
     public virtual string OkText => "Save";
+    public virtual string CancelText => "Cancel";
     public virtual double Width => 460;
+
+    /// <summary>What this dialog is for, behind a ? beside the title, so the dialog itself stays short.</summary>
+    public virtual string? HelpTip => null;
 
     public RelayCommand Ok { get; }
     public RelayCommand Cancel { get; }
@@ -150,4 +243,33 @@ public sealed class ConfirmDialog(string title, string message, string okText) :
     public override string OkText { get; } = okText;
     public string Message { get; } = message;
     protected override bool TryAccept() => true;
+}
+
+/// <summary>Closing Cuetra with edits a page has not saved: save and quit, quit anyway, or stay.</summary>
+public sealed class UnsavedChangesDialog(IReadOnlyList<string> pages) : DialogViewModel
+{
+    public override string Title => "Save before you quit?";
+    public override string OkText => "Save and quit";
+    public override string? OtherText => "Quit without saving";
+    public IReadOnlyList<string> Pages { get; } = pages;
+    public string Message => (Pages.Count == 1 ? $"{Pages[0]} has" : $"{string.Join(", ", Pages.Take(Pages.Count - 1))} and {Pages[^1]} have")
+        + " changes that are not saved. Quit without saving and they are lost.";
+    protected override bool TryAccept() => true;
+}
+
+/// <summary>Where a dragged row lands, relative to the row under the mouse.</summary>
+public enum DropPlace { Before, After, Into }
+
+/// <summary>
+/// A page whose lists can be reordered by dragging. The app asks before a drag starts, while the
+/// mouse moves (to draw the drop line, or refuse), and once on drop. Rows are the list's items.
+/// </summary>
+public interface IDragRows
+{
+    bool CanDrag(object row);
+
+    /// <summary>Where the row would land, or null when it cannot go there. Wanted comes from the mouse position.</summary>
+    DropPlace? DropAt(object dragged, object target, DropPlace wanted);
+
+    void Drop(object dragged, object target, DropPlace place);
 }

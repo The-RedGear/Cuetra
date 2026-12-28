@@ -1,0 +1,601 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+namespace Cuetra.Core.Recipes.Steps;
+
+/// <summary>
+/// Cuetra's local browser source server, on this PC only. / is the built-in five second alert.
+/// /o/... serves the streamer's own pages from UserData/Overlays. /events hands out what recipes sent
+/// with Send to overlay (and votes and scores), numbered, and /cuetra.js is the small script a page
+/// uses to receive them: Cuetra.on("wheel", data => ...).
+/// </summary>
+public sealed class AlertOverlay : IDisposable, IStepHandler
+{
+    readonly TcpListener listener;
+    readonly CancellationTokenSource stop = new();
+    volatile string current = "null";
+    readonly object _gate = new();
+    readonly LinkedList<(long Seq, string Json)> _events = new();
+    long _seq;
+    long _lastPoll;
+    public string Url { get; }
+
+    /// <summary>UserData/Overlays: pages and files served under /o/. Null serves nothing.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Every countdown and stopwatch as /timers gives it, for a page that just opened. Set by TimerOutputs.</summary>
+    public Func<object>? TimersState { get; set; }
+
+    /// <summary>What is being said now, as /voice.json gives it to the captions page. Set by SpeechOutputs.</summary>
+    public Func<object>? SpeechState { get; set; }
+
+    /// <summary>The chat settings and lines /chat.json gives the chat page when it opens. Set by ChatOverlay.</summary>
+    public Func<object>? ChatState { get; set; }
+
+    /// <summary>
+    /// Answers /dock and everything under it: the chat window as an OBS dock. Set by ChatDock, which
+    /// checks the key. These answers never carry Access-Control-Allow-Origin, so other pages can not read them.
+    /// </summary>
+    public Func<DockRequest, Task<(string Status, string Type, byte[] Body)>>? Dock { get; set; }
+
+    /// <summary>The credits as /credits.json gives them to the rolling credits page. Set by the host.</summary>
+    public Func<object>? CreditsState { get; set; }
+
+    /// <summary>The leaderboard as /leaderboard.json gives it, with the address's query (stat, count, period). Set by the host.</summary>
+    public Func<string, object>? LeaderboardState { get; set; }
+
+    /// <summary>Starts the rolling credits on every page showing them; the event carries the credits too, for your own pages.</summary>
+    public long RollCredits() => Send("credits.roll", CreditsState?.Invoke());
+
+    /// <summary>The newest events kept for pages that poll a little late.</summary>
+    public const int Kept = 200;
+
+    /// <summary>True when a page asked for events in the last five seconds.</summary>
+    public bool HasListeners => Environment.TickCount64 - Interlocked.Read(ref _lastPoll) < 5000 && Interlocked.Read(ref _lastPoll) != 0;
+
+    /// <summary>Sends an event to every page that uses /cuetra.js. Returns its number.</summary>
+    public long Send(string name, object? data)
+    {
+        long seq;
+        lock (_gate)
+        {
+            seq = ++_seq;
+            var json = JsonSerializer.Serialize(new { seq, @event = name, data, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            _events.AddLast((seq, json));
+            while (_events.Count > Kept) _events.RemoveFirst();
+        }
+        try { Sent?.Invoke(name, data); } catch { }
+        return seq;
+    }
+
+    /// <summary>Raised for every event sent to pages, so WebSocket apps can hear them too (source Overlay).</summary>
+    public event Action<string, object?>? Sent;
+
+    /// <summary>The events after <paramref name="after"/>, as a JSON array. A page that just opened (after = -1) gets none, only the current number.</summary>
+    public string EventsAfter(long after)
+    {
+        Interlocked.Exchange(ref _lastPoll, Environment.TickCount64);
+        lock (_gate)
+        {
+            if (after < 0) return $"{{\"seq\":{_seq},\"events\":[]}}";
+            return $"{{\"seq\":{_seq},\"events\":[{string.Join(",", _events.Where(e => e.Seq > after).Select(e => e.Json))}]}}";
+        }
+    }
+
+    public AlertOverlay(int port = 18764)
+    {
+        listener = new(IPAddress.Loopback, port);
+        try { listener.Start(); }
+        catch (SocketException) when (port != 0)
+        {
+            listener = new(IPAddress.Loopback, 0);
+            listener.Start();
+        }
+        Url = $"http://{listener.LocalEndpoint}/";
+        _ = Accept(stop.Token);
+    }
+
+    public void Show(string message) => current = JsonSerializer.Serialize(new {
+        message, until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds()
+    });
+
+    async Task Accept(CancellationToken token)
+    {
+        using var slots = new SemaphoreSlim(32);
+        try
+        {
+            while (true)
+            {
+                await slots.WaitAsync(token).ConfigureAwait(false);
+                var client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                _ = Serve(client, slots, token);
+            }
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
+    }
+
+    async Task Serve(TcpClient client, SemaphoreSlim slots, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(3000);
+        try
+        {
+            using var stream = client.GetStream();
+            var buffer = new byte[8192];
+            int n = 0;
+            string headers;
+            do
+            {
+                int read = await stream.ReadAsync(buffer.AsMemory(n), timeout.Token).ConfigureAwait(false);
+                if (read == 0) return;
+                headers = Encoding.ASCII.GetString(buffer, 0, n += read);
+            } while (!headers.Contains("\r\n\r\n") && n < buffer.Length);
+            var lines = headers.Split("\r\n");
+            var host = lines.Where(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var request = host.Length == 1 && host[0][5..].Trim() == new Uri(Url).Authority ? lines[0] : "";
+            var target = request.Split(' ') is { Length: 3 } rl ? rl[1] : "";
+            string status, type; byte[] body; string extra;
+            if (Dock is { } dock && (target == "/dock" || target.StartsWith("/dock/", StringComparison.Ordinal) || target.StartsWith("/dock?", StringComparison.Ordinal)))
+            {
+                // The dock sends messages and runs recipes: a longer wait, a body, and no reading from other pages.
+                timeout.CancelAfter(30000);
+                var req = await ReadDock(stream, buffer, n, headers, request, timeout.Token).ConfigureAwait(false);
+                (status, type, body) = req is null ? Text("400 Bad Request", "text/plain", "Bad request") : await dock(req).ConfigureAwait(false);
+                extra = "Content-Security-Policy: frame-ancestors 'none'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
+            }
+            else
+            {
+                (status, type, body) = Route(request);
+                extra = "Access-Control-Allow-Origin: *\r\n";
+            }
+            var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{extra}Connection: close\r\nContent-Length: {body.Length}\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head), timeout.Token).ConfigureAwait(false);
+            await stream.WriteAsync(body, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { /* disconnected */ }
+        finally { client.Dispose(); if (!token.IsCancellationRequested) slots.Release(); }
+    }
+
+    /// <summary>The dock request: line, headers and up to 64 KB of body. Null when it is malformed or too big.</summary>
+    static async Task<DockRequest?> ReadDock(NetworkStream stream, byte[] buffer, int read, string headers, string requestLine, CancellationToken ct)
+    {
+        var end = headers.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        if (end < 0) return null;
+        var parts = requestLine.Split(' ');
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in headers[..end].Split("\r\n").Skip(1))
+            if (l.IndexOf(':') is var i and > 0) map[l[..i].Trim()] = l[(i + 1)..].Trim();
+        const int Most = 64 * 1024;
+        var chunked = map.TryGetValue("Transfer-Encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase);
+        var length = map.TryGetValue("Content-Length", out var cl) && int.TryParse(cl, out var len) ? len : 0;
+        if (length is < 0 or > Most) return null;
+        var raw = new MemoryStream();
+        raw.Write(buffer, end + 4, read - end - 4);
+        var chunk = new byte[8192];
+        // A length: read that much. Chunks: read until the last, empty one.
+        while (chunked ? !EndsChunks(raw) : raw.Length < length)
+        {
+            if (raw.Length > Most + 4096) return null;
+            var got = await stream.ReadAsync(chunk, ct).ConfigureAwait(false);
+            if (got == 0) return null;
+            raw.Write(chunk, 0, got);
+        }
+        var body = chunked ? Unchunk(raw.ToArray()) : raw.ToArray().AsSpan(0, length).ToArray();
+        if (body is null || body.Length > Most) return null;
+        var target = parts[1];
+        var q = target.IndexOf('?');
+        return new DockRequest(parts[0], Uri.UnescapeDataString(q < 0 ? target : target[..q]), q < 0 ? "" : target[(q + 1)..], map, body);
+    }
+
+    static bool EndsChunks(MemoryStream raw)
+    {
+        var b = raw.GetBuffer();
+        var n = (int)raw.Length;
+        return n >= 5 && b[n - 5] == (byte)'0' && b[n - 4] == '\r' && b[n - 3] == '\n' && b[n - 2] == '\r' && b[n - 1] == '\n';
+    }
+
+    /// <summary>Chunked body to plain bytes: size line in hex, the bytes, and so on until size 0. Null when malformed.</summary>
+    static byte[]? Unchunk(byte[] raw)
+    {
+        var body = new MemoryStream();
+        var at = 0;
+        while (true)
+        {
+            var eol = Array.IndexOf(raw, (byte)'\n', at);
+            if (eol < 0) return null;
+            var line = Encoding.ASCII.GetString(raw, at, eol - at).Trim().Split(';')[0];
+            if (!int.TryParse(line, System.Globalization.NumberStyles.HexNumber, null, out var size) || size < 0) return null;
+            if (size == 0) return body.ToArray();
+            at = eol + 1;
+            if (at + size > raw.Length) return null;
+            body.Write(raw, at, size);
+            at += size + 2;
+        }
+    }
+
+    static (string Status, string Type, byte[] Body) Text(string status, string type, string body) => (status, type + "; charset=utf-8", Encoding.UTF8.GetBytes(body));
+
+    /// <summary>Answers one GET request line. Public for tests: no network needed.</summary>
+    public (string Status, string Type, byte[] Body) Route(string requestLine)
+    {
+        var parts = requestLine.Split(' ');
+        if (parts.Length != 3 || parts[0] != "GET" || parts[2] != "HTTP/1.1") return Text("404 Not Found", "text/plain", "Not found");
+        var target = parts[1];
+        var q = target.IndexOf('?');
+        var path = Uri.UnescapeDataString(q < 0 ? target : target[..q]);
+        var query = q < 0 ? "" : target[(q + 1)..];
+        switch (path)
+        {
+            case "/": return Text("200 OK", "text/html", Page);
+            case "/alert": return Text("200 OK", "application/json", current);
+            case "/cuetra.js": return Text("200 OK", "text/javascript", Script);
+            case "/timer": return Text("200 OK", "text/html", TimerPage);
+            case "/credits": return Text("200 OK", "text/html", CreditsPage);
+            case "/chat": return Text("200 OK", "text/html", ChatPage);
+            case "/chat.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(ChatState?.Invoke() ?? new { lines = Array.Empty<object>() }));
+            case "/credits.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CreditsState?.Invoke() ?? new { sections = Array.Empty<object>() }));
+            case "/leaderboard": return Text("200 OK", "text/html", LeaderboardPage);
+            case "/leaderboard.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LeaderboardState?.Invoke(query) ?? new { entries = Array.Empty<object>() }));
+            case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
+            case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
+            case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
+            case "/events":
+                var after = query.Split('&').Select(p => p.Split('=')).Where(p => p.Length == 2 && p[0] == "after")
+                    .Select(p => long.TryParse(p[1], out var n) ? n : -1).DefaultIfEmpty(-1).First();
+                return Text("200 OK", "application/json", EventsAfter(after));
+        }
+        if (path.StartsWith("/o/", StringComparison.Ordinal) && Folder is { } folder && File(folder, path[3..]) is { } file)
+            return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
+        return Text("404 Not Found", "text/plain", "Not found");
+    }
+
+    /// <summary>A file inside the folder, never outside it (no .., no other drive).</summary>
+    static string? File(string folder, string relative)
+    {
+        if (relative.Length == 0 || relative.EndsWith('/')) relative += "index.html";
+        var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(full) ? full : null;
+    }
+
+    static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant() switch
+    {
+        ".html" or ".htm" => "text/html; charset=utf-8",
+        ".js" or ".mjs" => "text/javascript; charset=utf-8",
+        ".css" => "text/css; charset=utf-8",
+        ".json" => "application/json; charset=utf-8",
+        ".txt" => "text/plain; charset=utf-8",
+        ".svg" => "image/svg+xml",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".mp3" => "audio/mpeg",
+        ".wav" => "audio/wav",
+        ".ogg" => "audio/ogg",
+        ".webm" => "video/webm",
+        ".mp4" => "video/mp4",
+        ".woff2" => "font/woff2",
+        ".woff" => "font/woff",
+        ".ttf" => "font/ttf",
+        _ => "application/octet-stream",
+    };
+
+    /// <summary>The script pages include with &lt;script src="/cuetra.js"&gt;. Cuetra.on(name, fn) and Cuetra.onAny(fn).</summary>
+    const string Script = """
+        (function(){
+          const handlers = {}, any = [];
+          let after = -1;
+          window.Cuetra = {
+            on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+            onAny(fn) { any.push(fn); }
+          };
+          function deliver(e) {
+            for (const fn of handlers[e.event] || []) try { fn(e.data, e); } catch (x) { console.error(x); }
+            for (const fn of any) try { fn(e.event, e.data, e); } catch (x) { console.error(x); }
+          }
+          // In Cuetra's Overlays workspace preview, events come from the preview instead.
+          if (window.__cuetraPreview) { window.__cuetraPreview.attach(deliver); return; }
+          async function poll() {
+            try {
+              const r = await (await fetch('/events?after=' + after, { cache: 'no-store' })).json();
+              if (r.seq < after) { after = r.seq; return; }   // Cuetra restarted: count again from its number
+              if (after >= 0) for (const e of r.events) deliver(e);
+              after = r.seq;
+            } catch (x) { } finally { setTimeout(poll, 150); }
+          }
+          poll();
+        })();
+        """;
+
+    /// <summary>
+    /// A ready timer for a browser source: /timer?id=subathon. Optional: size (pixels), color, font,
+    /// align (left, center, right), done (text shown at zero). Counts by itself between updates.
+    /// To restyle it fully, copy it into UserData/Overlays.
+    /// </summary>
+    const string CaptionsPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra captions</title>
+        <style>
+          html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+          #c { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 24px; text-align: var(--align, center);
+               font: 600 var(--size, 36px)/1.3 var(--font, system-ui, sans-serif); color: var(--color, white);
+               text-shadow: 0 2px 8px rgba(0,0,0,.7); opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; }
+          #c.on { opacity: 1; transform: none; }
+          #c.box span.t { background: rgba(0,0,0,.6); padding: .1em .35em; border-radius: .25em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+          #w { display: block; font-size: .6em; font-weight: 700; margin-bottom: .2em; }
+        </style>
+        <div id="c"><span id="w"></span><span class="t" id="t"></span></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), c = document.getElementById('c'), w = document.getElementById('w'), t = document.getElementById('t');
+          if (q.get('size')) c.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) c.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) c.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) c.style.setProperty('--align', q.get('align'));
+          if (q.get('box') !== '0') c.classList.add('box');
+          const showName = q.get('name') !== '0';
+          function take(s) {
+            if (!s || !s.speaking) { c.classList.remove('on'); return; }
+            t.textContent = s.part || s.text;
+            w.textContent = showName ? [s.user, s.voice].filter(Boolean).join(' \u00b7 ') : '';
+            w.style.color = s.color || 'inherit';
+            c.classList.add('on');
+          }
+          fetch('/voice.json', { cache: 'no-store' }).then(r => r.json()).then(take).catch(() => {});
+          Cuetra.on('speech', take);
+        </script>
+        """;
+
+    const string TimerPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra timer</title>
+        <style>
+          html, body { margin: 0; background: transparent; }
+          #t { font: 700 var(--size, 72px) var(--font, system-ui, sans-serif); color: var(--color, white);
+               text-align: var(--align, left); text-shadow: 0 2px 8px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }
+          #t.paused { opacity: .7; }
+        </style>
+        <div id="t"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), el = document.getElementById('t'), id = (q.get('id') || '').toLowerCase();
+          if (q.get('size')) el.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) el.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) el.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) el.style.setProperty('--align', q.get('align'));
+          let timer = null, skew = 0;
+          function fmt(s) {
+            s = Math.max(0, Math.ceil(s - 0.0001));
+            const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+            const p = n => String(n).padStart(2, '0');
+            return d > 0 ? `${d}d ${h}:${p(m)}:${p(x)}` : h > 0 ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+          }
+          function take(t) { if ((t.id || '').toLowerCase() !== id) return; timer = t; skew = t.now - Date.now(); draw(); }
+          function draw() {
+            if (!timer) { el.textContent = id ? '' : 'Add ?id=your-timer to the address'; return; }
+            const now = Date.now() + skew;
+            let text = timer.display;
+            if (timer.state === 'running' && timer.endsAt) text = fmt((timer.endsAt - now) / 1000);
+            else if (timer.state === 'running' && timer.startedAt) text = fmt((now - timer.startedAt) / 1000);
+            if (timer.mode === 'countdown' && q.get('done') && (timer.state === 'finished' || (timer.endsAt && timer.endsAt <= now))) text = q.get('done');
+            el.textContent = text;
+            el.className = timer.state === 'paused' ? 'paused' : '';
+          }
+          fetch('/timers', { cache: 'no-store' }).then(r => r.json()).then(all => all.forEach(take)).catch(() => {});
+          Cuetra.on('timer', take);
+          setInterval(draw, 200);
+        </script>
+        """;
+
+    /// <summary>
+    /// Rolling credits for a browser source: /credits. Optional: title (the first line), speed (pixels a
+    /// second, 50), size (name size in pixels, 34), color, font, loop (true starts over at the end),
+    /// wait (true: blank until a Roll credits step). Reads the credits again each time it starts.
+    /// </summary>
+    const string CreditsPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra credits</title>
+        <style>
+          html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+          #roll { position: absolute; left: 0; right: 0; text-align: center; color: var(--color, white);
+                  font-family: var(--font, system-ui, sans-serif); text-shadow: 0 2px 8px rgba(0,0,0,.7); will-change: transform; }
+          h1 { font-size: calc(var(--size, 34px) * 1.6); margin: 0 0 1.2em; }
+          h2 { font-size: calc(var(--size, 34px) * 0.8); text-transform: uppercase; letter-spacing: .12em; opacity: .8; margin: 2.2em 0 .6em; }
+          p { font-size: var(--size, 34px); font-weight: 600; margin: .25em 0; }
+          p small { font-weight: 400; opacity: .75; font-size: .7em; margin-left: .4em; }
+        </style>
+        <div id="roll"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), roll = document.getElementById('roll');
+          const speed = Math.max(5, Number(q.get('speed')) || 50), loop = q.get('loop') !== 'false';
+          if (q.get('size')) document.body.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) document.body.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
+          const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          let y = 0, last = 0, running = false;
+          async function start() {
+            let sections = [];
+            try { sections = (await (await fetch('/credits.json', { cache: 'no-store' })).json()).sections || []; } catch (x) { }
+            let html = `<h1>${esc(q.get('title') || 'Thanks for watching')}</h1>`;
+            for (const s of sections) {
+              html += `<h2>${esc(s.title)}</h2>`;
+              for (const e of s.entries) html += `<p>${esc(e.name)}${s.amountWord && e.amount > 0 ? `<small>${Number(e.amount).toLocaleString()} ${esc(s.amountWord)}</small>` : ''}</p>`;
+            }
+            if (sections.length === 0) html += '<p>Thanks to everyone who stopped by</p>';
+            roll.innerHTML = html;
+            y = innerHeight; last = 0; running = true;
+            requestAnimationFrame(step);
+          }
+          function step(t) {
+            if (!running) return;
+            if (last) y -= speed * (t - last) / 1000;
+            last = t;
+            roll.style.transform = `translateY(${y}px)`;
+            if (y < -roll.offsetHeight) { running = false; if (loop) setTimeout(start, 1500); return; }
+            requestAnimationFrame(step);
+          }
+          Cuetra.on('credits.roll', () => { running = false; setTimeout(start, 50); });
+          if (q.get('wait') !== 'true') start();
+        </script>
+        """;
+
+    /// <summary>
+    /// Chat for a browser source: /chat. Follows Chat settings > Chat overlay; the address can override
+    /// max (lines), fade (seconds, 0 never), size (pixels), bg (0 for no box) and align (left or right).
+    /// </summary>
+    const string ChatPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra chat</title>
+        <style>
+          html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+          #list { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px; display: flex; flex-direction: column; gap: 6px;
+                  font: 500 var(--size, 22px)/1.35 var(--font, system-ui, sans-serif); color: #fff; align-items: var(--align, flex-start); }
+          .l { max-width: 100%; padding: .25em .55em; border-radius: .45em; text-shadow: 0 1px 4px rgba(0,0,0,.8);
+               overflow-wrap: anywhere; transition: opacity .6s, transform .35s; animation: in .3s ease-out; }
+          .bg .l { background: rgba(14,16,22,.72); text-shadow: none; }
+          .l.out { opacity: 0; }
+          .ev { border-left: .22em solid var(--ev, #9b7bff); font-weight: 650; }
+          .ev .said { display: block; font-weight: 400; opacity: .85; }
+          .n { font-weight: 700; margin-right: .35em; }
+          .p { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .4em; vertical-align: .08em; }
+          .b, .e { height: 1.15em; vertical-align: -.22em; }
+          .b { margin-right: .2em; }
+          @keyframes in { from { opacity: 0; transform: translateY(.4em); } }
+        </style>
+        <div id="list"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), list = document.getElementById('list');
+          const platformColor = { twitch: '#9146ff', youtube: '#ff3b3b', kick: '#53fc18' };
+          const eventColor = { raid: '#ff8a3d', follow: '#4cc38a', money: '#f5c542', membership: '#ff5fa2', reward: '#3db8ff', sub: '#9b7bff' };
+          let s = { max: 12, fade: 30, size: 22, badges: true, platform: true, background: true };
+          const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          const safeUrl = u => /^https:\/\//i.test(u || '') ? esc(u) : '';
+          function apply(next) {
+            s = Object.assign(s, next || {});
+            if (q.get('max')) s.max = Number(q.get('max')) || s.max;
+            if (q.get('fade')) s.fade = Number(q.get('fade'));
+            if (q.get('size')) s.size = Number(q.get('size')) || s.size;
+            if (q.get('bg')) s.background = q.get('bg') !== '0';
+            document.body.style.setProperty('--size', s.size + 'px');
+            if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
+            if (q.get('align') === 'right') document.body.style.setProperty('--align', 'flex-end');
+            list.classList.toggle('bg', !!s.background);
+            trim();
+          }
+          function trim() { while (list.children.length > s.max) list.firstElementChild.remove(); }
+          function add(l) {
+            if (!l || document.getElementById('m-' + l.Id)) return;
+            const age = (Date.now() - l.At) / 1000;
+            if (s.fade > 0 && age > s.fade) return;
+            const d = document.createElement('div');
+            d.className = 'l' + (l.Kind === 'event' ? ' ev' : '');
+            d.id = 'm-' + l.Id;
+            let html = '';
+            if (l.Kind === 'event') {
+              d.style.setProperty('--ev', eventColor[l.EventKind] || '#9b7bff');
+              for (const p of l.Parts) html += p.Said ? `<span class="said">${esc(p.Text)}</span>` : esc(p.Text);
+            } else {
+              if (s.platform && platformColor[l.Platform]) html += `<span class="p" style="background:${platformColor[l.Platform]}"></span>`;
+              if (s.badges) for (const b of l.Badges || []) if (safeUrl(b)) html += `<img class="b" src="${safeUrl(b)}">`;
+              const color = /^#[0-9a-f]{3,8}$/i.test(l.Color || '') ? l.Color : '#c8b6ff';
+              html += `<span class="n" style="color:${color}">${esc(l.Name)}</span>`;
+              for (const p of l.Parts) html += p.Emote && safeUrl(p.Emote) ? `<img class="e" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}">` : esc(p.Text);
+            }
+            d.innerHTML = html;
+            list.appendChild(d);
+            trim();
+            if (s.fade > 0) setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 700); }, Math.max(0, s.fade - age) * 1000);
+          }
+          function drop(r) { for (const id of (r && r.ids) || []) document.getElementById('m-' + id)?.remove(); }
+          fetch('/chat.json', { cache: 'no-store' }).then(r => r.json()).then(st => { apply(st.settings); (st.lines || []).forEach(add); }).catch(() => apply());
+          Cuetra.on('chat.line', add);
+          Cuetra.on('chat.removed', drop);
+          Cuetra.on('chat.cleared', drop);
+          Cuetra.on('chat.settings', apply);
+        </script>
+        """;
+
+    /// <summary>
+    /// Leaderboard for a browser source: /leaderboard. Optional: stat (messages, bits, watch, ...),
+    /// count (1 to 25, 10), period (all, stream, today, week, month, year), present (1 for who is in
+    /// chat now), name (for uses of one command), title, size, color, font, align.
+    /// </summary>
+    const string LeaderboardPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra leaderboard</title>
+        <style>
+          html, body { margin: 0; background: transparent; }
+          #box { padding: 12px 16px; color: var(--color, white); font: 600 var(--size, 28px)/1.35 var(--font, system-ui, sans-serif);
+                 text-align: var(--align, left); text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+          h1 { font-size: .7em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; margin: 0 0 .5em; }
+          ol { margin: 0; padding: 0; list-style: none; }
+          li { display: flex; gap: .6em; margin: .2em 0; }
+          .n { opacity: .6; min-width: 1.6em; }
+          .v { margin-left: auto; font-variant-numeric: tabular-nums; opacity: .9; }
+        </style>
+        <div id="box"><h1 id="title"></h1><ol id="list"></ol></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), box = document.getElementById('box'), title = document.getElementById('title'), list = document.getElementById('list');
+          if (q.get('size')) box.style.setProperty('--size', q.get('size') + 'px');
+          if (q.get('color')) box.style.setProperty('--color', q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
+          if (q.get('font')) box.style.setProperty('--font', q.get('font'));
+          if (q.get('align')) box.style.setProperty('--align', q.get('align'));
+          const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          function draw(d) {
+            if (!d) return;
+            title.textContent = q.get('title') || d.statTitle || 'Leaderboard';
+            list.innerHTML = (d.entries || []).map(e =>
+              `<li><span class="n">${esc(e.rank)}</span><span class="u">${esc(e.user)}</span><span class="v">${esc(e.display)}</span></li>`).join('');
+          }
+          function load() {
+            fetch('/leaderboard.json' + location.search, { cache: 'no-store' }).then(r => r.json()).then(draw).catch(() => {});
+          }
+          load();
+          Cuetra.on('leaderboard', load);
+        </script>
+        """;
+
+    const string Page = """
+        <!doctype html><style>body{color:white;text-shadow:0 2px 5px black;text-align:center;font:bold 40px sans-serif;overflow-wrap:anywhere}</style>
+        <main></main><script>
+        const box=document.querySelector('main'); let timer;
+        async function poll(){
+          try {
+            const a=await (await fetch('/alert')).json();
+            if(a && a.until>Date.now()){
+              box.textContent=a.message;
+              clearTimeout(timer); timer=setTimeout(()=>box.textContent='',a.until-Date.now());
+            }
+          } finally {setTimeout(poll,400)}
+        } poll();</script>
+        """;
+
+    public void Dispose() { stop.Cancel(); listener.Stop(); }
+    public string Kind => "overlay.alert";
+    public string Summary => "Show a browser source alert for five seconds";
+    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "message");
+    public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var message = ctx.RequireArg(step, "message");
+        if (!ctx.Simulated) Show(message);
+        ctx.Activity.Info("overlay", "Browser alert: " + message, ctx.RunId, simulated: ctx.Simulated);
+        return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>One request to /dock on the overlay server.</summary>
+public sealed record DockRequest(string Method, string Path, string Query, IReadOnlyDictionary<string, string> Headers, byte[] Body)
+{
+    public string? Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
+}

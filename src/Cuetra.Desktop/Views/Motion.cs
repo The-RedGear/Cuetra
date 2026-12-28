@@ -1,0 +1,185 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace Cuetra.Desktop.Views;
+
+/// <summary>
+/// The app's motion, in one place: quick, quiet and never in the way. Templates bind these to a state
+/// (IsMouseOver, IsPressed, IsChecked) and the element eases to match. With Settings > Reduce motion on,
+/// or Windows' "Animation effects" off, every change is instant.
+/// </summary>
+public static class Motion
+{
+    /// <summary>Settings > Reduce motion.</summary>
+    public static bool Reduce { get; set; }
+
+    public static bool On => !Reduce && SystemParameters.ClientAreaAnimation;
+
+    public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(100);
+    public static readonly TimeSpan Switch = TimeSpan.FromMilliseconds(160);
+    public static readonly TimeSpan Open = TimeSpan.FromMilliseconds(200);
+
+    static readonly IEasingFunction EaseOut = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
+
+    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
+    // ---- Show: fade an overlay in while true (hover and on layers) ----
+    public static readonly DependencyProperty ShowProperty = DependencyProperty.RegisterAttached(
+        "Show", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnShow));
+    public static bool GetShow(DependencyObject o) => (bool)o.GetValue(ShowProperty);
+    public static void SetShow(DependencyObject o, bool v) => o.SetValue(ShowProperty, v);
+
+    /// <summary>How long Show takes, in ms. Default 100 (hover); switches use 160.</summary>
+    public static readonly DependencyProperty DurationProperty = DependencyProperty.RegisterAttached(
+        "Duration", typeof(double), typeof(Motion), new PropertyMetadata(100.0));
+    public static double GetDuration(DependencyObject o) => (double)o.GetValue(DurationProperty);
+    public static void SetDuration(DependencyObject o, double v) => o.SetValue(DurationProperty, v);
+
+    static void OnShow(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement el) return;
+        var show = (bool)e.NewValue;
+        // Going out is a little faster than coming in.
+        var ms = GetDuration(d) * (show ? 1 : 0.7);
+        To(el, UIElement.OpacityProperty, show ? 1 : 0, TimeSpan.FromMilliseconds(ms));
+    }
+
+    // ---- Pressed: sink a little while held ----
+    public static readonly DependencyProperty PressedProperty = DependencyProperty.RegisterAttached(
+        "Pressed", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnPressed));
+    public static bool GetPressed(DependencyObject o) => (bool)o.GetValue(PressedProperty);
+    public static void SetPressed(DependencyObject o, bool v) => o.SetValue(PressedProperty, v);
+
+    static void OnPressed(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement el) return;
+        if (el.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
+        {
+            scale = new ScaleTransform(1, 1);
+            el.RenderTransform = scale;
+            el.RenderTransformOrigin = new Point(0.5, 0.5);
+        }
+        var to = (bool)e.NewValue ? 0.97 : 1.0;
+        To(scale, ScaleTransform.ScaleXProperty, to, Hover);
+        To(scale, ScaleTransform.ScaleYProperty, to, Hover);
+    }
+
+    // ---- Slide: move right by Travel while true (switch knobs) ----
+    public static readonly DependencyProperty SlideProperty = DependencyProperty.RegisterAttached(
+        "Slide", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnSlide));
+    public static bool GetSlide(DependencyObject o) => (bool)o.GetValue(SlideProperty);
+    public static void SetSlide(DependencyObject o, bool v) => o.SetValue(SlideProperty, v);
+
+    public static readonly DependencyProperty TravelProperty = DependencyProperty.RegisterAttached(
+        "Travel", typeof(double), typeof(Motion), new PropertyMetadata(20.0));
+    public static double GetTravel(DependencyObject o) => (double)o.GetValue(TravelProperty);
+    public static void SetTravel(DependencyObject o, double v) => o.SetValue(TravelProperty, v);
+
+    static void OnSlide(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el) return;
+        if (el.RenderTransform is not TranslateTransform move || move.IsFrozen)
+        {
+            move = new TranslateTransform();
+            el.RenderTransform = move;
+        }
+        var to = (bool)e.NewValue ? GetTravel(d) : 0;
+        // A switch drawn for the first time sits where it belongs: it only slides when you flip it.
+        if (!el.IsLoaded) { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = to; return; }
+        To(move, TranslateTransform.XProperty, to, Switch);
+    }
+
+    // ---- Enter: settle in (fade, and rise a few pixels) each time it is shown: popups, panels, settings ----
+    public static readonly DependencyProperty EnterProperty = DependencyProperty.RegisterAttached(
+        "Enter", typeof(double), typeof(Motion), new PropertyMetadata(0.0, OnEnter));
+    /// <summary>How far it rises, in pixels; positive comes up from below, negative drops from above. 0 is off.</summary>
+    public static double GetEnter(DependencyObject o) => (double)o.GetValue(EnterProperty);
+    public static void SetEnter(DependencyObject o, double v) => o.SetValue(EnterProperty, v);
+
+    static void OnEnter(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || (double)e.OldValue != 0) return;
+        el.IsVisibleChanged += (_, a) => { if (a.NewValue is true) SettleIn(el, GetEnter(el), Open); };
+    }
+
+    // ---- Fresh: a new chat line fades in where it lands (only lines that just arrived, not ones scrolled back into view) ----
+    public static readonly DependencyProperty FreshProperty = DependencyProperty.RegisterAttached(
+        "Fresh", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnFresh));
+    public static bool GetFresh(DependencyObject o) => (bool)o.GetValue(FreshProperty);
+    public static void SetFresh(DependencyObject o, bool v) => o.SetValue(FreshProperty, v);
+
+    static void OnFresh(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FrameworkElement el && e.NewValue is true) SettleIn(el, 6, TimeSpan.FromMilliseconds(220));
+    }
+
+    static void SettleIn(FrameworkElement el, double travel, TimeSpan time)
+    {
+        if (!On || travel == 0) return;
+        if (el.RenderTransform is not TranslateTransform move || move.IsFrozen) el.RenderTransform = move = new TranslateTransform();
+        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = EaseOut });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(travel, 0, time) { EasingFunction = EaseOut });
+    }
+
+    /// <summary>Eases a value to <paramref name="to"/>, or sets it at once when motion is off or the element is not on screen yet.</summary>
+    public static void To(DependencyObject target, DependencyProperty property, double to, TimeSpan time)
+    {
+        if (target is not IAnimatable a) return;
+        var loaded = target is not FrameworkElement fe || fe.IsLoaded;
+        if (!On || !loaded)
+        {
+            a.BeginAnimation(property, null);
+            target.SetValue(property, to);
+            return;
+        }
+        a.BeginAnimation(property, new DoubleAnimation(to, time) { EasingFunction = EaseOut }, HandoffBehavior.SnapshotAndReplace);
+    }
+}
+
+/// <summary>Dialogs settle in (from 97% and a little faded, 200 ms) while the window behind dims.</summary>
+public static class DialogMotion
+{
+    public static void Enter(FrameworkElement root)
+    {
+        if (!Motion.On) return;
+        var scale = new ScaleTransform(0.97, 0.97);
+        root.RenderTransformOrigin = new Point(0.5, 0.5);
+        root.RenderTransform = scale;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, Motion.Open) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
+    }
+
+    /// <summary>Dims <paramref name="owner"/> until the result is disposed (the dialog closes).</summary>
+    public static IDisposable Dim(Window? owner)
+    {
+        if (owner?.Content is not UIElement content || System.Windows.Documents.AdornerLayer.GetAdornerLayer(content) is not { } layer)
+            return new Undo(() => { });
+        var shade = new Shade(content);
+        layer.Add(shade);
+        Motion.To(shade, UIElement.OpacityProperty, 1, Motion.Open);
+        return new Undo(() => layer.Remove(shade));
+    }
+
+    sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    sealed class Shade : System.Windows.Documents.Adorner
+    {
+        static readonly Brush Fill = Freeze(new SolidColorBrush(Color.FromArgb(0x66, 0x08, 0x08, 0x0A)));
+        static Brush Freeze(Brush b) { b.Freeze(); return b; }
+
+        public Shade(UIElement on) : base(on)
+        {
+            IsHitTestVisible = false;
+            Opacity = 0;
+        }
+
+        protected override void OnRender(DrawingContext dc) =>
+            dc.DrawRectangle(Fill, null, new Rect(AdornedElement.RenderSize));
+    }
+}

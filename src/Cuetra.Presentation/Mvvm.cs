@@ -49,7 +49,13 @@ public sealed class AsyncCommand : ICommand
         : this(_ => execute(), onError, canExecute is null ? null : _ => canExecute()) { }
 
     public event EventHandler? CanExecuteChanged;
-    public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke(parameter) ?? true);
+
+    /// <summary>
+    /// On: the button can be pressed again while the last press is still going, like Test sound,
+    /// which starts the sound over. The work itself stops the earlier run. Off by default.
+    /// </summary>
+    public bool Restartable { get; init; }
+    public bool CanExecute(object? parameter) => (Restartable || !_running) && (_canExecute?.Invoke(parameter) ?? true);
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 
     public async void Execute(object? parameter) => await ExecuteAsync(parameter);
@@ -92,9 +98,30 @@ public interface IShellServices
     /// <summary>File pickers. Return null when the user cancels.</summary>
     string? PickOpenFile(string title, string filter);
     string? PickSaveFile(string title, string filter, string suggestedName);
+    string? PickFolder(string title) => throw new NotSupportedException("Picking a folder is not available here.");
 
     string? ReadClipboardText();
 
     /// <summary>Shows a modal dialog and returns when it closes. Check dialog.Accepted afterwards.</summary>
     void ShowDialog(DialogViewModel dialog);
+
+    /// <summary>Opens a code file in VS Code, or the app Windows uses for it. Returns what was used, for the status line.</summary>
+    string OpenCodeFile(string path) => throw new NotSupportedException("Opening files is not available here.");
+}
+
+/// <summary>
+/// A list the views watch, that can also swap everything in it as one change. Lists draw a reset
+/// once, where clearing and adding a line at a time redraws for every line.
+/// </summary>
+public sealed class ResettableCollection<T> : System.Collections.ObjectModel.ObservableCollection<T>
+{
+    public void Reset(IEnumerable<T> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        foreach (var item in items) Items.Add(item);
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
 }

@@ -4,31 +4,68 @@
     <SolidColorBrush x:Key="ContentBrush" Color="#F8F6F7" />
     <SolidColorBrush x:Key="RowBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="RowHoverBrush" Color="#EEE9EC" />
+    <!-- Every other chat line, when Alternate background is on -->
+    <SolidColorBrush x:Key="AltRowBrush" Color="#0A000000" />
     <SolidColorBrush x:Key="NavHoverBrush" Color="#E4E0E2" />
     <SolidColorBrush x:Key="NavSelectedBrush" Color="#DEDADC" />
     <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="LineBrush" Color="#CFC8CC" />
     <SolidColorBrush x:Key="TextBrush" Color="#1D191B" />
     <SolidColorBrush x:Key="MutedBrush" Color="#5C5459" />
-    <SolidColorBrush x:Key="FaintBrush" Color="#9C9398" />
+    <SolidColorBrush x:Key="FaintBrush" Color="#6F676C" />
     <SolidColorBrush x:Key="AccentBrush" Color="#E0482A" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#C73C20" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#FBE6E0" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#C03A1E" />
+    <SolidColorBrush x:Key="SwitchOnBrush" Color="#E0482A" />
     <SolidColorBrush x:Key="OkBrush" Color="#1E8E5A" />
-    <SolidColorBrush x:Key="WarnBrush" Color="#A87A0C" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#E3F4EA" />
+    <SolidColorBrush x:Key="OkTextBrush" Color="#17663F" />
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#FBF1D6" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#835E00" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#C93535" />
+    <SolidColorBrush x:Key="ErrorSoftBrush" Color="#FBE3E1" />
+    <!-- The big card on Voice > Speak and Services, like Yaploq's hero. -->
+    <LinearGradientBrush x:Key="VoiceHeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FCE7E1" Offset="0" />
+        <GradientStop Color="#FFF7F4" Offset="0.65" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="HeroLineBrush" Color="#F3C3B5" />
+    <SolidColorBrush x:Key="HeroTitleBrush" Color="#8A2E1B" />
     <SolidColorBrush x:Key="SelfBrush" Color="#2F6FD6" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C6BFC3" />
-    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#E6E2E4" />
+    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#E7E2E5" />
+    <!-- Folders in the Recipes list: a warm folder color, so they stand out from rows and categories -->
+    <SolidColorBrush x:Key="FolderBrush" Color="#B8860B" />
+    <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
+    <SolidColorBrush x:Key="ChipBrush" Color="#E2DEE0" />
+    <SolidColorBrush x:Key="TwitchSoftBrush" Color="#ECE6FF" />
+    <SolidColorBrush x:Key="TwitchTextBrush" Color="#5532C8" />
+    <SolidColorBrush x:Key="PointsTextBrush" Color="#9E2C14" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#FBE0D8" />
     <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PanelLineBrush" Color="#DCD6D9" />
     <SolidColorBrush x:Key="ToggleOffBrush" Color="#C6BFC3" />
+    <SolidColorBrush x:Key="ButtonBrush" Color="#F3F0F2" />
+    <SolidColorBrush x:Key="FolderRowBrush" Color="#F6F3F5" />
+    <SolidColorBrush x:Key="FocusBrush" Color="#C03A1E" />
+    <SolidColorBrush x:Key="RaisedBrush" Color="#FFFFFF" />
+    <Color x:Key="ShadowColor">#5A3A40</Color>
+    <SolidColorBrush x:Key="HoverOverlayBrush" Color="#0F2A0A10" />
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#FBE3DC" Offset="0" />
         <GradientStop Color="#F1E6EE" Offset="0.55" />
         <GradientStop Color="#E3EAF3" Offset="1" />
     </LinearGradientBrush>
+
+    <!-- WPF's own selection colors. Lists and grids fall back to these when a selected row is not
+         focused, and their default is black text, unreadable in dark mode. Keep them in step with
+         TextBrush and SelectedRowBrush above. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#1D191B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#1D191B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#FBE0D8" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E0482A" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#1D191B" />
 </ResourceDictionary>

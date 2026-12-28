@@ -1,0 +1,954 @@
+# Streamer.bot type codes and names, used to label things Cuetra cannot import yet.
+# Taken from streamerz (https://github.com/PedroZamecki/streamerz, MIT license).
+# Columns: s for a sub-action or t for a trigger, the code, then the name.
+s	1	Core > Sounds > Play Sound
+s	2	Core > Network > UDP Broadcast
+s	3	Core > File IO > Write To File
+s	4	Core > Actions > Run Action
+s	5	Core > File IO > Read Random Line From File
+s	6	Core > System > Run a Program
+s	7	Core > Sounds > Play Sound From Folder
+s	8	Core > Timers > Set Timer State
+s	9	Core > Commands > Set Command State
+s	10	Twitch > Chat > Send Message to Channel
+s	11	Twitch > Rewards > Update Redemption Status
+s	12	Twitch > Moderation > Chat Modes > Subscriber Only
+s	13	Twitch > Moderation > Chat Modes > Emote Only
+s	14	Twitch > Moderation > Chat Modes > Slow Mode
+s	15	Twitch > Channel > Set Channel Title
+s	16	Twitch > Channel > Set Channel Game
+s	17	Twitch > Channel > Create Stream Marker
+s	18	Twitch > Channel > Create Clip
+s	19	Twitch > Ads > Run Commercial
+s	20	Twitch > Moderation > Timeout User
+s	21	Twitch > User > Add Broadcaster Information
+s	22	Twitch > User > Add Random Users
+s	23	Twitch > Chat > Send Announcement to Channel
+s	24	Twitch > Channel > Add Viewer Count
+s	25	Twitch > Charity > Get Latest Charity Campaign
+s	26	Twitch > Moderation > Shield > Get Shield Mode Status
+s	27	Twitch > Moderation > Shield > Update Shield Mode Status
+s	28	Twitch > Moderation > Chat Modes > Follow Mode
+s	29	Twitch > Moderation > Send Shoutout
+s	30	OBS Studio > Sources > Set Source Visibility State
+s	31	OBS Studio > Groups > Set Random Group Source Visible
+s	32	OBS Studio > Sources > Hide Group's Sources
+s	33	OBS Studio > Streaming
+s	34	OBS Studio > Set Active Scene
+s	35	OBS Studio > Sources > Set Source Filter State
+s	36	OBS Studio > Sources > Flip Source
+s	37	OBS Studio > Sources > Rotate Source
+s	38	OBS Studio > Sources > Set Browser Source URL
+s	39	OBS Studio > Sources > Set GDI Text
+s	40	OBS Studio > Filters > Set State of a Random Filter
+s	41	OBS Studio > Sources > Hide Source's Filters
+s	42	OBS Studio > Sources > Set Source Mute State
+s	43	OBS Studio > Get Current Scene
+s	44	OBS Studio > Sources > Set Source Audio Track State
+s	45	OBS Studio > Recording
+s	46	OBS Studio > Raw
+s	47	OBS Studio > Scenes > Set Scene Filter State
+s	48	OBS Studio > Take Screenshot
+s	49	OBS Studio > Sources > Set Media State
+s	50	Twitch > User > Get User Info for Target
+s	51	Twitch > Followers > Get Follow Age Info for Target
+s	52	Twitch > User > Get Team Info for Target
+s	120	Core > Logic > If/Else
+s	121	Core > Globals > Global (Get)
+s	122	Core > Globals > Global (Set)
+s	123	Core > Arguments > Set Argument
+s	124	Core > Logic > Break
+s	125	Core > Globals > Clear Non-Persisted Globals
+s	126	Core > Globals > Clear Non-Persisted User Globals
+s	127	Core > Logic > Switch
+s	128	Core > Logic > While
+s	129	Core > Logic > Loop Break
+s	130	Core > Logic > Loop Continue
+s	200	Twitch > Rewards > Set Enabled State
+s	201	Twitch > Rewards > Set Paused State
+s	202	Twitch > Rewards > Set Cost
+s	203	Twitch > Rewards > Configure Rewards
+s	204	Twitch > Rewards > Set Global Cooldown
+s	205	Twitch > Rewards > Set Title
+s	206	Twitch > Rewards > Set Prompt
+s	207	Twitch > Rewards > Update
+s	208	Twitch > Rewards > Get Reward Info
+s	209	Twitch > Rewards > Reset Reward Counter
+s	210	Twitch > Rewards > Reset Reward User Counters
+s	211	Twitch > Rewards > Set Group Enabled State
+s	212	Twitch > Rewards > Set Group Paused State
+s	213	Twitch > Rewards > Set Background Color
+s	214	Twitch > Rewards > Set Max per User per Stream
+s	215	Twitch > Rewards > Set Max Per Stream
+s	251	Twitch > Tags > Clear Channel Tags
+s	252	Twitch > Tags > Set Channel Tags
+s	253	Twitch > Tags > Add Channel Tag
+s	254	Twitch > Tags > Remove Channel Tag
+s	321	OBS Studio > Replay > Set Replay Buffer State
+s	322	OBS Studio > Sources > Set Media Source File
+s	323	OBS Studio > Sources > Set Image Source File
+s	324	OBS Studio > Scenes > Get Scene Item Properties
+s	325	OBS Studio > Scenes > Hide Scene's Sources
+s	326	OBS Studio > Scenes > Set Random Scene Source Visible
+s	327	OBS Studio > Sources > Set Color Source Color
+s	328	OBS Studio > Get Status
+s	329	OBS Studio > Create Record Chapter
+s	401	Streamlabs Desktop > Sources > Set Source Visibility State
+s	402	Streamlabs Desktop > Groups > Set Random Group Source Visible
+s	403	Streamlabs Desktop > Groups > Hide Group's Sources
+s	404	Streamlabs Desktop > Streaming
+s	405	Streamlabs Desktop > Scenes > Set Active Scene
+s	406	Streamlabs Desktop > Sources > Set Source Filter State
+s	407	Streamlabs Desktop > Sources > Flip Source
+s	408	Streamlabs Desktop > Sources > Rotate Source
+s	409	Streamlabs Desktop > Sources > Set Browser Source URL
+s	410	Streamlabs Desktop > Sources > Set GDI Text
+s	411	Streamlabs Desktop > Filters > Set State of a Random Filter
+s	412	Streamlabs Desktop > Sources > Hide Source's Filters
+s	413	Streamlabs Desktop > Sources > Set Source Mute State
+s	414	Streamlabs Desktop > Scenes > Get Current Scene
+s	415	Streamlabs Desktop > Recording
+s	417	Streamlabs Desktop > Scenes > Set Scene Filter State
+s	500	Twitch > Raid > Start Raid
+s	501	Twitch > Raid > Cancel Raid
+s	502	Twitch > Moderation > Add VIP
+s	503	Twitch > Moderation > Remove VIP
+s	504	Twitch > Moderation > Add Moderator
+s	505	Twitch > Moderation > Remove Moderator
+s	506	Twitch > Followers > Get Follower Count
+s	507	Twitch > Followers > Get Latest Follower
+s	508	Twitch > Subscribers > Get Subscriber Count
+s	509	Twitch > Subscribers > Get Latest Subscriber
+s	510	Twitch > Chat > Clear Chat Messages
+s	511	Twitch > Moderation > Ban User
+s	512	Twitch > Moderation > Unban User
+s	513	Twitch > Moderation > UnTimeout User
+s	520	Twitch > Guest Star > Get Channel Guest Star Settings
+s	521	Twitch > Guest Star > Update Channel Guest Star Settings
+s	522	Twitch > Guest Star > Get Guest Star Session
+s	523	Twitch > Guest Star > Create Guest Star Session
+s	524	Twitch > Guest Star > End Guest Star Session
+s	525	Twitch > Guest Star > Get Guest Star Invites
+s	526	Twitch > Guest Star > Send Guest Star Invite
+s	527	Twitch > Guest Star > Delete Guest Star Invite
+s	528	Twitch > Guest Star > Assign Guest Star Slot
+s	529	Twitch > Guest Star > Update Guest Star Slot
+s	530	Twitch > Guest Star > Delete Guest Star Slot
+s	531	Twitch > Guest Star > Update Guest Star Slot Settings
+s	550	Twitch > User > Add Present User
+s	551	Twitch > Sub Counter > Get Twitch Sub Counter Count
+s	552	Twitch > Sub Counter > Set Twitch Sub Counter Count
+s	553	Twitch > User Groups > Add User To Group
+s	554	Twitch > User Groups > Remove User from Group
+s	555	Twitch > Ads > Snooze Ad
+s	556	Twitch > Ads > Get Ad Schedule
+s	557	Twitch > Ads > Get Pre-roll Free Time
+s	558	Twitch > User Groups > User In Group
+s	560	Twitch > Chat > Reply To Message
+s	561	Twitch > Polls > Create Poll
+s	562	Twitch > Polls > Terminate Active Poll
+s	563	Twitch > Polls > Archive Active Poll
+s	564	Twitch > Channel > Set Channel Branded Content
+s	565	Twitch > Moderation > Warn User
+s	566	Twitch > Polls > Get Active Poll
+s	567	Twitch > Predictions > Get Active Prediction
+s	568	Twitch > Predictions > Create Prediction
+s	569	Twitch > Predictions > Cancel Active Prediction
+s	570	Twitch > Predictions > Lock Active Prediction
+s	571	Twitch > Predictions > Resolve Last Prediction
+s	572	Twitch > Predictions > Resolve Last Prediction By Title
+s	573	Twitch > Clips > Get Clip Download Urls
+s	575	Twitch > Chat > Get Pinned Chat Message
+s	576	Twitch > Chat > Pin Chat Message
+s	577	Twitch > Chat > Updated Pinned Chat Message Duration
+s	578	Twitch > Chat > Unpin Chat Message
+s	579	Twitch > Moderation > Add Suspicious Status
+s	580	Twitch > Moderation > Remove Suspicious Status
+s	601	Speaker.bot > Speak (UDP)
+s	602	Speaker.bot > Speak
+s	603	Speaker.bot > Set Enabled State
+s	604	Speaker.bot > Set Paused State
+s	605	Speaker.bot > Stop Speaking
+s	606	Speaker.bot > Clear Pending
+s	607	Speaker.bot > Activate VoiceGate Profile
+s	701	PolyPop > Trigger Alert
+s	1000	Core > Quotes > Get Quote
+s	1001	Core > Action Queues > Set Action Queue Pause State
+s	1002	Core > Delay
+s	1003	Core > Logic > Get Random Number
+s	1004	Core > Actions > Set Action State
+s	1005	Core > Action Queues > Clear Action Queue
+s	1006	Core > File IO > Read Lines From File
+s	1007	Core > Network > Fetch URL
+s	1008	Settings > Pick Color
+s	1009	Core > Misc > Comment
+s	1010	Core > Commands > Set Command Group State
+s	1011	Core > Actions > Set Action Group State
+s	1012	Core > System > Keyboard Press
+s	1013	Core > Commands > Get Commands
+s	1014	Core > Commands > Get Command State
+s	1015	Core > Commands > Get Command Group State
+s	1016	Core > Actions > Get Action State
+s	1017	Core > Actions > Get Action Group State
+s	1018	Core > Voice Control > Set Voice Control Command
+s	1019	Core > Voice Control > Set Voice Control Command State
+s	1020	Core > Misc > Log
+s	1021	Core > File IO > Read Specific Line From File
+s	1022	Core > Action Queues > Set Action Queue Blocking State
+s	1023	Core > Logic > Get Input
+s	1024	Core > System > Toast Notification
+s	1025	Settings > Set Voice Control Input
+s	1026	Settings > Reset First Words
+s	1027	Settings > Reset Credits
+s	1028	Core > Actions > Set Sub-Action State
+s	1030	Core > File Tail > Set File Tail State
+s	1031	Core > Signals > Send Local Signal
+s	1032	Core > Signals > Wait For Local Signal
+s	1033	Core > Triggers > Set Trigger State
+s	1034	Core > Triggers > Custom Event Trigger
+s	1035	Core > Quotes > Get Quote Count
+s	1036	Core > Quotes > Delete Quote
+s	1037	Core > Quotes > Add Quote
+s	1038	Core > Actions > Set Sub-Action Weight
+s	1039	Core > File IO > File Exists
+s	1040	Core > File IO > Folder Exists
+s	4001	YouTube > Send Message to Channel
+s	4002	YouTube > Set Title
+s	4003	YouTube > Set Description
+s	4004	YouTube > Set Title and Description
+s	4005	YouTube > User Groups > Add User To Group
+s	4006	YouTube > User Groups > Remove User from Group
+s	4007	YouTube > User Groups > User In Group
+s	4008	YouTube > Moderation > Ban User
+s	4009	YouTube > Moderation > Timeout User
+s	4010	YouTube > User > Add Broadcaster Information
+s	4011	YouTube > Polls > Create Poll
+s	4012	YouTube > Polls > End Poll
+s	5001	Integrations > VoiceMod > Get Current Voice
+s	5002	Integrations > VoiceMod > Select Voice
+s	5003	Integrations > VoiceMod > Select Random Voice
+s	5004	Integrations > VoiceMod > Set Voice Changer State
+s	5005	Integrations > VoiceMod > Set Mute State
+s	5006	Integrations > VoiceMod > Set Hear My Voice State
+s	5007	Integrations > VoiceMod > Set Censor State
+s	5008	Integrations > VoiceMod > Set Background Effect State
+s	5009	Integrations > VoiceMod > Select Voice By Id
+s	5010	Integrations > VoiceMod > Play Sound
+s	5011	Integrations > VoiceMod > Stop All Sounds
+s	5012	Integrations > VoiceMod > Select Voice by Name
+s	6001	Integrations > Lumia Stream > Send Command
+s	6002	Integrations > Lumia Stream > Set Color
+s	6004	Integrations > Lumia Stream > Set To Default
+s	7001	Integrations > Discord > Basic Webhook
+s	8001	Integrations > IFTTT > IFTTT Notification (Basic)
+s	8002	Integrations > IFTTT > IFTTT Notification (Advanced)
+s	9001	Core > MIDI > Note On
+s	9002	Core > MIDI > Control Change
+s	9003	Core > MIDI > Generic Event
+s	10001	Core > Users > Clear Users From Group
+s	11001	Elgato > Stream Deck > Set Title
+s	11002	Elgato > Stream Deck > Set Background
+s	11004	Elgato > Stream Deck > Set State
+s	11005	Elgato > Stream Deck > Show Alert
+s	11006	Elgato > Stream Deck > Show Ok
+s	11007	Elgato > Stream Deck > Toggle State
+s	11008	Elgato > Stream Deck > Set Value
+s	12001	Integrations > VTube Studio > Load Model
+s	12002	Integrations > VTube Studio > Load Model by Name
+s	12003	Integrations > VTube Studio > Trigger Hotkey
+s	12004	Integrations > VTube Studio > Trigger Hotkey by Name
+s	12005	Integrations > VTube Studio > Move Model
+s	12006	Integrations > VTube Studio > Get Current Model
+s	12007	Integrations > VTube Studio > Color Tint
+s	12008	Integrations > VTube Studio > Reset All Color Tints
+s	12009	Integrations > VTube Studio > Set Expression State
+s	12010	Integrations > VTube Studio > Send Raw Request
+s	14001	Elgato > Wave Link > Mute Microphone
+s	14002	Elgato > Wave Link > Mute Output
+s	14003	Elgato > Wave Link > Mute Input
+s	14004	Elgato > Wave Link > Set Filter Bypass State
+s	14005	Elgato > Wave Link > Set Filter State
+s	14006	Elgato > Wave Link > Set Output Monitor Device
+s	14007	Elgato > Wave Link > Get Selected Output
+s	14008	Elgato > Wave Link > Set Output Volume
+s	14009	Elgato > Wave Link > Get Output Volumes
+s	14010	Elgato > Wave Link > Set Input Volume
+s	14011	Elgato > Wave Link > Get Input Information
+s	14012	Elgato > Wave Link > Get Microphone Information
+s	14013	Elgato > Wave Link > Set Microphone Gain
+s	14014	Elgato > Wave Link > Set Microphone Output Volume
+s	14015	Elgato > Wave Link > Set Microphone Balance
+s	14016	Elgato > Wave Link > Get Filter State
+s	14301	Elgato > Camera Hub > Webcam > Set Contrast
+s	14302	Elgato > Camera Hub > Webcam > Set Brightness
+s	14303	Elgato > Camera Hub > Webcam > Set Saturation
+s	14304	Elgato > Camera Hub > Webcam > Set Zoom
+s	14305	Elgato > Camera Hub > Webcam > Set Pan
+s	14306	Elgato > Camera Hub > Webcam > Set Tilt
+s	14307	Elgato > Camera Hub > Webcam > Set Focus
+s	14308	Elgato > Camera Hub > Webcam > Set Auto White Balance
+s	14309	Elgato > Camera Hub > Webcam > Set White Balance
+s	14310	Elgato > Camera Hub > Webcam > Set White Balance Tint
+s	14311	Elgato > Camera Hub > Webcam > Set Noise Reduction
+s	14312	Elgato > Camera Hub > Webcam > Set Anti Flicker
+s	14313	Elgato > Camera Hub > Webcam > Set Sharpness
+s	14314	Elgato > Camera Hub > Webcam > Set Dynamic Range
+s	14401	Elgato > Camera Hub > EpocCam > Set AR Lens
+s	14402	Elgato > Camera Hub > EpocCam > Set Camera
+s	14403	Elgato > Camera Hub > EpocCam > Set Bitrate
+s	14404	Elgato > Camera Hub > EpocCam > Set Flash Mode
+s	14601	Elgato > Camera Hub > Prompter > Fast Forward Chapter
+s	14602	Elgato > Camera Hub > Prompter > Rewind Chapter
+s	14603	Elgato > Camera Hub > Prompter > Set Chapter
+s	14604	Elgato > Camera Hub > Prompter > Set Font
+s	14605	Elgato > Camera Hub > Prompter > Set Font Size
+s	14606	Elgato > Camera Hub > Prompter > Set Opacity
+s	14607	Elgato > Camera Hub > Prompter > Set Line Spacing
+s	14608	Elgato > Camera Hub > Prompter > Set Horizontal Margin
+s	14609	Elgato > Camera Hub > Prompter > Set Vertical Margin
+s	14610	Elgato > Camera Hub > Prompter > Set Brightness
+s	14611	Elgato > Camera Hub > Prompter > Set Auto Scroll State
+s	14612	Elgato > Camera Hub > Prompter > Set Mode
+s	14614	Elgato > Camera Hub > Prompter > Set Crosshair State
+s	14615	Elgato > Camera Hub > Prompter > Set Crosshair Image
+s	14616	Elgato > Camera Hub > Prompter > Get Selected Script
+s	14617	Elgato > Camera Hub > Prompter > Set Script
+s	14701	Elgato > Stream Deck > Execute MCP Action
+s	15001	Integrations > Pronouns > Add Pronouns for User
+s	19001	Integrations > Throwing System > Activate Trigger
+s	19002	Integrations > Throwing System > Activate Trigger by Name
+s	19003	Integrations > Throwing System > Throw Item
+s	19004	Integrations > Throwing System > Throw Item by Name
+s	19005	Integrations > Throwing System > Throw Items
+s	19006	Integrations > Throwing System > Throw Items by Name
+s	20001	Streamer.bot > Remote > Send Remote Trigger
+s	20002	Streamer.bot > Remote > Send Remote Signal
+s	20003	Streamer.bot > Remote > Wait For Remote Signal
+s	21001	Streamer.bot > Decks > Item Set State
+s	21002	Streamer.bot > Decks > Item Toggle State
+s	21003	Streamer.bot > Decks > Item Set Title
+s	21004	Streamer.bot > Decks > Item Set Background
+s	21005	Streamer.bot > Decks > Item Set Icon
+s	21006	Streamer.bot > Decks > Item Set Value
+s	21007	Streamer.bot > Decks > Deck Notify
+s	21008	Streamer.bot > Decks > Page Set
+s	21009	Streamer.bot > Decks > Page Next
+s	21010	Streamer.bot > Decks > Page Previous
+s	30001	Core > Sounds > Stop All Sound Playback
+s	30002	Core > Sounds > Stop Sound Playback
+s	35001	Kick > Chat > Send Message to Channel
+s	35002	Kick > Chat > Reply To Message
+s	35010	Kick > User > Add Broadcaster Information
+s	35011	Kick > User > Get User Info for Target
+s	35012	Kick > User > Add Random Users
+s	35020	Kick > User Groups > Add User To Group
+s	35021	Kick > User Groups > Remove User from Group
+s	35022	Kick > User Groups > User In Group
+s	35030	Kick > Channel > Set Channel Title
+s	35031	Kick > Channel > Set Channel Category
+s	35040	Kick > Moderation > Ban User
+s	35041	Kick > Moderation > Unban User
+s	35042	Kick > Moderation > Timeout User
+s	35043	Kick > Moderation > UnTimeout User
+s	35101	Kick > Rewards > Set Enabled State
+s	35102	Kick > Rewards > Set Paused State
+s	35103	Kick > Rewards > Set Cost
+s	35104	Kick > Rewards > Configure Rewards
+s	35105	Kick > Rewards > Set Title
+s	35106	Kick > Rewards > Set Description
+s	35107	Kick > Rewards > Update
+s	35108	Kick > Rewards > Get Reward Info
+s	35109	Kick > Rewards > Reset Reward Counter
+s	35110	Kick > Rewards > Reset Reward User Counters
+s	35111	Kick > Rewards > Set Group Enabled State
+s	35112	Kick > Rewards > Set Group Paused State
+s	35113	Kick > Rewards > Set Background Color
+s	37001	Integrations > Streamfog > Lenses > Activate Lens
+s	37002	Integrations > Streamfog > Lenses > Deactivate Lens
+s	37004	Integrations > Streamfog > Lenses > Activate Lens by Name
+s	37011	Integrations > Streamfog > Outfits > Activate Outfit
+s	37012	Integrations > Streamfog > Outfits > Reset Look
+s	37013	Integrations > Streamfog > Outfits > Activate Outfit by Name
+s	37014	Integrations > Streamfog > Backgrounds > Play Video Background
+s	37015	Integrations > Streamfog > Backgrounds > Play Video Background by Name
+s	40000	Integrations > mtion > Get Active Clubhouse
+s	40001	Integrations > mtion > Send Trigger
+s	41001	Meld Studio > Get Current Scene
+s	41002	Meld Studio > Get Status
+s	41003	Meld Studio > Streaming
+s	41004	Meld Studio > Recording
+s	41005	Meld Studio > Show Scene
+s	41006	Meld Studio > Layers > Set Layer Visibility State
+s	41007	Meld Studio > Effects > Set Effect Enabled State
+s	41008	Meld Studio > Tracks > Set Layer Track Muted State
+s	41009	Meld Studio > Tracks > Set Track Muted State
+s	41010	Meld Studio > Take Screenshot
+s	41012	Meld Studio > Layers > Set Text
+s	41013	Meld Studio > Record Clip
+s	41014	Meld Studio > Layers > Set Media Layer Source
+s	41016	Meld Studio > Layers > Set Browser Layer Url
+s	41017	Meld Studio > Take Vertical Screenshot
+s	43001	TikTok > Chat > Send Message to Live Chat
+s	43002	TikTok > Gifts > Get Top Gifters
+s	43003	TikTok > Get Stream Info
+s	44001	Integrations > Streamlabs > Spin Wheel
+s	99802	Integrations > Spotify > Spotify Song Request
+s	99803	Core > Timers > Countdown
+s	99810	Integrations > Spotify > Player > Get Current Track
+s	99811	Integrations > Spotify > Player > Get Devices
+s	99812	Integrations > Spotify > Player > Get Queue
+s	99813	Integrations > Spotify > Player > Play
+s	99814	Integrations > Spotify > Player > Pause
+s	99815	Integrations > Spotify > Player > Next Track
+s	99816	Integrations > Spotify > Player > Previous Track
+s	99817	Integrations > Spotify > Player > Seek
+s	99818	Integrations > Spotify > Player > Set Volume
+s	99819	Integrations > Spotify > Player > Add to Queue
+s	99820	Integrations > Spotify > Player > Transfer Playback
+s	99821	Integrations > Spotify > Player > Set Shuffle
+s	99822	Integrations > Spotify > Player > Set Repeat
+s	99823	Integrations > Spotify > Player > Get Playback State
+s	99824	Integrations > Spotify > Player > Get Recently Played
+s	99827	Integrations > Spotify > Song Requests > Take Back Request
+s	99828	Integrations > Spotify > Song Requests > Skip Song
+s	99829	Integrations > Spotify > Song Requests > Vote to Skip
+s	99830	Integrations > Spotify > Song Requests > Block Song
+s	99831	Integrations > Spotify > Library > Like Song
+s	99832	Integrations > Spotify > Song Requests > Clear Song Requests
+s	99833	Integrations > Spotify > Song Requests > Get Song Requests
+s	99840	Integrations > Spotify > Player > Play Song or Playlist
+s	99841	Integrations > Spotify > Player > Toggle Playback
+s	99842	Integrations > Spotify > Player > Restart Track
+s	99843	Integrations > Spotify > Player > Change Volume
+s	99844	Integrations > Spotify > Player > Skip Forward or Back
+s	99850	Integrations > Spotify > Library > Unlike Song
+s	99851	Integrations > Spotify > Library > Is Song Liked
+s	99852	Integrations > Spotify > Library > Get Liked Songs
+s	99853	Integrations > Spotify > Library > Follow Artist
+s	99854	Integrations > Spotify > Library > Unfollow Artist
+s	99855	Integrations > Spotify > Library > Get Followed Artists
+s	99860	Integrations > Spotify > Playlists > Get My Playlists
+s	99861	Integrations > Spotify > Playlists > Create Playlist
+s	99862	Integrations > Spotify > Playlists > Add Current Song to Playlist
+s	99863	Integrations > Spotify > Playlists > Add Song to Playlist
+s	99864	Integrations > Spotify > Playlists > Remove Current Song from Playlist
+s	99865	Integrations > Spotify > Playlists > Get Playlist Songs
+s	99866	Integrations > Spotify > Playlists > Rename Playlist
+s	99870	Integrations > Spotify > Browse > Get Profile
+s	99871	Integrations > Spotify > Browse > Get Top Songs
+s	99872	Integrations > Spotify > Browse > Get Top Artists
+s	99873	Integrations > Spotify > Browse > Search
+s	99874	Integrations > Spotify > Browse > Get Current Artist
+s	99875	Integrations > Spotify > Browse > Get Current Album
+s	99880	Core > Overlays > Overlay
+s	99900	Group
+s	99903	Switch Case
+s	99998	Core > C# > Execute C# Method
+s	99999	Core > C# > Execute C# Code
+s	0	Nothing
+s	416	SLOBS Raw
+s	1029	Get Sub Action State
+s	6003	Lumia Stream Set Brightness
+s	11003	Stream Deck Switch Profile
+s	14613	Elgato Camera Hub Prompter Set Contrast
+s	41015	Meld Studio Set Layer Rotation
+s	99901	If True Group
+s	99902	If False Group
+s	99904	Switch Default Group
+t	1	Custom
+t	101	Twitch Follow
+t	102	Twitch Cheer
+t	103	Twitch Sub
+t	104	Twitch Resub
+t	105	Twitch Gift Sub
+t	106	Twitch Gift Bomb
+t	107	Twitch Raid
+t	108	Twitch Hype Train Start
+t	109	Twitch Hype Train Update
+t	110	Twitch Hype Train Level Up
+t	111	Twitch Hype Train End
+t	112	Twitch Reward Redemption
+t	113	Twitch Reward Created
+t	114	Twitch Reward Updated
+t	115	Twitch Reward Deleted
+t	116	Twitch Community Goal Contribution
+t	117	Twitch Community Goal Ended
+t	118	Twitch Stream Update
+t	119	Twitch Whisper
+t	120	Twitch First Word
+t	121	Twitch Sub Counter Rollover
+t	123	Twitch Stream Update Game On Connect
+t	124	Twitch Present Viewers
+t	125	Twitch Poll Created
+t	126	Twitch Poll Updated
+t	127	Twitch Poll Completed
+t	128	Twitch Prediction Created
+t	129	Twitch Prediction Updated
+t	130	Twitch Prediction Completed
+t	131	Twitch Prediction Canceled
+t	132	Twitch Prediction Locked
+t	133	Twitch Chat Message
+t	135	Twitch Chat Message Deleted
+t	136	Twitch User Timed Out
+t	137	Twitch User Banned
+t	138	Twitch Announcement
+t	139	Twitch Ad Run
+t	140	Twitch Bot Whisper
+t	141	Twitch Charity Donation
+t	142	Twitch Charity Completed
+t	143	Twitch Coin Cheer
+t	144	Twitch Shoutout Created
+t	145	Twitch User Untimed Out
+t	146	Twitch Charity Started
+t	147	Twitch Charity Progress
+t	148	Twitch Goal Begin
+t	149	Twitch Goal Progress
+t	150	Twitch Goal End
+t	151	Twitch Shield Mode Begin
+t	152	Twitch Shield Mode End
+t	154	Twitch Stream Online
+t	155	Twitch Stream Offline
+t	156	Twitch Shoutout Received
+t	157	Twitch Chat Cleared
+t	158	Twitch Raid Start
+t	159	Twitch Raid Send
+t	160	Twitch Raid Cancelled
+t	161	Twitch Poll Terminated
+t	162	Twitch Pyramid Success
+t	163	Twitch Pyramid Broken
+t	164	Twitch Viewer Count Update
+t	165	Twitch Guest Star Session Begin
+t	166	Twitch Guest Star Session End
+t	167	Twitch Guest Star Guest Update
+t	168	Twitch Guest Star Slot Update
+t	169	Twitch Guest Star Settings Update
+t	170	Twitch Hype Chat
+t	171	Twitch Reward Redemption Updated
+t	172	Twitch Hype Chat Level
+t	173	Twitch Broadcaster Authenticated
+t	174	Twitch Broadcaster Chat Connected
+t	175	Twitch Broadcaster Chat Disconnected
+t	178	Twitch Broadcaster Event Sub Connected
+t	179	Twitch Broadcaster Event Sub Disconnected
+t	180	Twitch Seven TV Emote Added
+t	181	Twitch Seven TV Emote Removed
+t	182	Twitch Better TTV Emote Added
+t	183	Twitch Better TTV Emote Removed
+t	184	Twitch Bot Event Sub Connected
+t	185	Twitch Bot Event Sub Disconnected
+t	186	Twitch Upcoming Ad
+t	187	Twitch Moderator Added
+t	188	Twitch Moderator Removed
+t	189	Twitch Vip Added
+t	190	Twitch Vip Removed
+t	191	Twitch User Unbanned
+t	192	Twitch Unban Request Approved
+t	193	Twitch Unban Request Denied
+t	194	Twitch Automatic Reward Redemption
+t	195	Twitch Unban Request Created
+t	196	Twitch Power Up Redemption
+t	201	Streamlabs Donation
+t	202	Streamlabs Merchandise
+t	203	Streamlabs Connected
+t	204	Streamlabs Disconnected
+t	205	Streamlabs Charity Donation
+t	206	Streamlabs Authenticated
+t	301	Speech To Text Dictation
+t	302	Speech To Text Command
+t	401	Command Triggered
+t	402	Command Cooldown
+t	451	Twitch Chat Emote Mode On
+t	452	Twitch Chat Emote Mode Off
+t	453	Twitch Chat Follower Mode On
+t	454	Twitch Chat Follower Mode Off
+t	455	Twitch Chat Follower Mode Changed
+t	456	Twitch Chat Slow Mode On
+t	457	Twitch Chat Slow Mode Off
+t	458	Twitch Chat Slow Mode Changed
+t	459	Twitch Chat Subscriber Mode On
+t	460	Twitch Chat Subscriber Mode Off
+t	461	Twitch Chat Unique Mode On
+t	462	Twitch Chat Unique Mode Off
+t	463	Twitch Auto Mod Message Held
+t	464	Twitch Auto Mod Message Update
+t	465	Twitch Blocked Terms Added
+t	466	Twitch Blocked Terms Deleted
+t	467	Twitch Warned User
+t	468	Twitch Suspicious User Update
+t	469	Twitch Permitted Terms Added
+t	470	Twitch Permitted Terms Deleted
+t	471	Twitch Warning Acknowledged
+t	472	Twitch Watch Streak
+t	473	Twitch Poll Archived
+t	474	Twitch Shared Chat Session Begin
+t	475	Twitch Shared Chat Session Update
+t	476	Twitch Shared Chat Session End
+t	477	Twitch Prime Paid Upgrade
+t	478	Twitch Pay It Forward
+t	479	Twitch Gift Paid Upgrade
+t	480	Twitch Bits Badge Tier
+t	481	Twitch Shared Chat Announcement
+t	482	Twitch Shared Chat Raid
+t	483	Twitch Shared Chat Prime Paid Upgrade
+t	484	Twitch Shared Chat Gift Paid Upgrade
+t	485	Twitch Shared Chat Pay It Forward
+t	486	Twitch Shared Chat Sub
+t	487	Twitch Shared Chat Resub
+t	488	Twitch Shared Chat Sub Gift
+t	489	Twitch Shared Chat Community Sub Gift
+t	490	Twitch Shared Chat User Banned
+t	491	Twitch Shared Chat User Unbanned
+t	492	Twitch Shared Chat User Timedout
+t	493	Twitch Shared Chat User Untimedout
+t	494	Twitch Shared Chat Message Deleted
+t	495	Twitch Suspicious User Message
+t	496	Twitch Custom Power Up Redemption
+t	497	Twitch Modiversary
+t	498	Twitch Shared Modiversary
+t	501	File Watcher Changed
+t	502	File Watcher Created
+t	503	File Watcher Deleted
+t	504	File Watcher Renamed
+t	511	File Tail Changed
+t	601	Quote Added
+t	602	Quote Show
+t	701	Timed Action
+t	702	Test
+t	703	Process Started
+t	704	Process Stopped
+t	705	Chat Window Action
+t	706	Streamerbot Started
+t	707	Streamerbot Exiting
+t	708	Toast Activation
+t	709	Global Variable Updated
+t	710	User Global Variable Updated
+t	711	Global Variable Created
+t	712	Global Variable Deleted
+t	801	Raw Action
+t	802	Raw Sub Action
+t	803	Websocket Client Open
+t	804	Websocket Client Close
+t	805	Websocket Client Message
+t	806	Raw Action Completed
+t	1201	Stream Elements Tip
+t	1202	Stream Elements Merch
+t	1203	Stream Elements Connected
+t	1204	Stream Elements Disconnected
+t	1205	Stream Elements Authenticated
+t	2001	Websocket Custom Server Open
+t	2002	Websocket Custom Server Close
+t	2003	Websocket Custom Server Message
+t	3001	Donor Drive Donation
+t	3002	Donor Drive Profile Updated
+t	3003	Donor Drive Incentive
+t	4001	You Tube Broadcast Started
+t	4002	You Tube Broadcast Ended
+t	4003	You Tube Message
+t	4004	You Tube Message Deleted
+t	4005	You Tube User Banned
+t	4006	You Tube Super Chat
+t	4007	You Tube Super Sticker
+t	4008	You Tube New Sponsor
+t	4009	You Tube Member Mile Stone
+t	4010	You Tube New Sponsor Only Started
+t	4011	You Tube New Sponsor Only Ended
+t	4012	You Tube Statistics Updated
+t	4013	You Tube Broadcast Updated
+t	4014	You Tube Membership Gift
+t	4015	You Tube Gift Membership Received
+t	4016	You Tube First Words
+t	4017	You Tube Present Viewers
+t	4018	You Tube New Subscriber
+t	4019	You Tube Broadcast Monitoring Started
+t	4020	You Tube Broadcast Monitoring Ended
+t	4021	You Tube Broadcast Added
+t	4022	You Tube Broadcast Removed
+t	4023	You Tube Seven TV Emote Added
+t	4024	You Tube Seven TV Emote Removed
+t	4025	You Tube Better TTV Emote Added
+t	4026	You Tube Better TTV Emote Removed
+t	4027	You Tube Poll Closed
+t	4028	You Tube Poll Started
+t	4029	You Tube Poll Updated
+t	4030	You Tube Jewels Gifted
+t	4031	You Tube User Timedout
+t	5001	Pulsoid Heart Rate Pulse
+t	6001	Hype Rate Heart Rate Pulse
+t	6002	Hype Rate Twitch Clip Created
+t	6003	Hype Rate Connected
+t	6004	Hype Rate Disconnected
+t	7001	Kofi Donation
+t	7002	Kofi Subscription
+t	7003	Kofi Resubscription
+t	7004	Kofi Shop Order
+t	7005	Kofi Commission
+t	8001	Patreon Follow Created
+t	8002	Patreon Follow Deleted
+t	8003	Patreon Pledge Created
+t	8004	Patreon Pledge Updated
+t	8005	Patreon Pledge Deleted
+t	9001	Application Action Added
+t	9002	Application Action Updated
+t	9003	Application Action Deleted
+t	9004	Application Import
+t	9005	Application Command Added
+t	9006	Application Command Updated
+t	9007	Application Command Deleted
+t	10001	Tipeee Stream Donation
+t	11001	Treat Stream Treat
+t	11002	Treat Stream Authenticated
+t	11003	Treat Stream Connected
+t	11004	Treat Stream Disconnected
+t	13001	Shopify Order Created
+t	13002	Shopify Order Paid
+t	14001	OBS Connected
+t	14002	OBS Disconnected
+t	14003	OBS Event
+t	14004	OBS Scene Changed
+t	14005	OBS Streaming Started
+t	14006	OBS Streaming Stopped
+t	14007	OBS Recording Started
+t	14008	OBS Recording Stopped
+t	14009	OBS Vendor Event
+t	15001	Midi Message
+t	16001	Input Key Press
+t	16002	Input Mouse Click
+t	17001	Stream Deck Action
+t	17002	Stream Deck Connected
+t	17003	Stream Deck Disconnected
+t	17004	Stream Deck Info
+t	18001	Custom Event
+t	18002	Custom Code Event
+t	19001	V Tube Studio Model Loaded
+t	19002	V Tube Studio Model Unloaded
+t	19003	V Tube Studio Background Changed
+t	19004	V Tube Studio Model Config Changed
+t	19005	V Tube Studio Hotkey Triggered
+t	19006	V Tube Studio Model Animation
+t	19007	V Tube Studio Connected
+t	19008	V Tube Studio Disconnected
+t	19009	V Tube Studio Tracking Status Changed
+t	19010	V Tube Studio Item Event
+t	19011	V Tube Studio Model Clicked
+t	20001	Crowd Control Game Session Start
+t	20002	Crowd Control Game Session End
+t	20003	Crowd Control Effect Request
+t	20004	Crowd Control Effect Success
+t	20005	Crowd Control Effect Failure
+t	20006	Crowd Control Timed Effect Started
+t	20007	Crowd Control Timed Effect Ended
+t	20008	Crowd Control Timed Effect Updated
+t	20009	Crowd Control Coin Exchange
+t	21001	Elgato Wave Link Output Switched
+t	21002	Elgato Wave Link Output Volume Changed
+t	21003	Elgato Wave Link Output Mute Changed
+t	21004	Elgato Wave Link Selected Output Changed
+t	21005	Elgato Wave Link Input Volume Changed
+t	21006	Elgato Wave Link Input Mute Changed
+t	21007	Elgato Wave Link Input Name Changed
+t	21008	Elgato Wave Link Microphone Gain Changed
+t	21009	Elgato Wave Link Microphone Output Volume Changed
+t	21010	Elgato Wave Link Microphone Balance Changed
+t	21011	Elgato Wave Link Microphone Mute Changed
+t	21012	Elgato Wave Link Microphone Setting Changed
+t	21013	Elgato Wave Link Filter Added
+t	21014	Elgato Wave Link Filter Changed
+t	21015	Elgato Wave Link Filter Deleted
+t	21016	Elgato Wave Link Filter Bypass State Changed
+t	21017	Elgato Wave Link Connected
+t	21018	Elgato Wave Link Disconnected
+t	21019	Elgato Wave Link Input Level Meter Changed
+t	21020	Elgato Wave Link Output Level Meter Changed
+t	21301	Elgato Camera Hub Connected
+t	21302	Elgato Camera Hub Disconnected
+t	21341	Elgato Camera Hub Webcam Connected
+t	21342	Elgato Camera Hub Webcamr Disconnected
+t	21351	Elgato Camera Hub Webcam Activated
+t	21352	Elgato Camera Hub Webcam Deactivated
+t	21353	Elgato Camera Hub Selected Webcam Changed
+t	21354	Elgato Camera Hub Webcam Mirrored
+t	21355	Elgato Camera Hub Webcam Flipped
+t	21356	Elgato Camera Hub Webcam Device Orientation Changed
+t	21357	Elgato Camera Hub Webcam Exposure Auto Lock Enabled
+t	21358	Elgato Camera Hub Webcam Exposure Auto Lock Disabled
+t	21359	Elgato Camera Hub Webcam Snapshot Taken
+t	21360	Elgato Camera Hub Webcam Zoom Changed
+t	21361	Elgato Camera Hub Webcam Contrast Changed
+t	21362	Elgato Camera Hub Webcam White Balance Changed
+t	21363	Elgato Camera Hub Webcam Auto Exposure Enabled
+t	21364	Elgato Camera Hub Webcam Auto Exposure Disabled
+t	21365	Elgato Camera Hub Webcam Auto White Balance Enabled
+t	21366	Elgato Camera Hub Webcam Auto White Balance Disabled
+t	21367	Elgato Camera Hub Webcam Noise Reduction Enabled
+t	21368	Elgato Camera Hub Webcam Noise Reduction Disabled
+t	21369	Elgato Camera Hub Webcam ISO Changed
+t	21370	Elgato Camera Hub Webcam Shutter Speed Changed
+t	21371	Elgato Camera Hub Webcam Sharpness Changed
+t	21372	Elgato Camera Hub Webcam Anti Flicker Changed
+t	21373	Elgato Camera Hub Webcam Lens Changed
+t	21374	Elgato Camera Hub Webcam AR Lens Changed
+t	21375	Elgato Camera Hub Webcam Bitrate Changed
+t	21376	Elgato Camera Hub Webcam Flash Enabled
+t	21377	Elgato Camera Hub Webcam Flash Disabled
+t	21378	Elgato Camera Hub Webcam Pan Changed
+t	21379	Elgato Camera Hub Tilt Changed
+t	21380	Elgato Camera Hub Webcam Overscan Changed
+t	21381	Elgato Camera Hub Webcam Auto Focus Enabled
+t	21382	Elgato Camera Hub Webcam Auto Focus Disabled
+t	21383	Elgato Camera Hub Webcam Focus Changed
+t	21384	Elgato Camera Hub Webcam White Balance Tint Changed
+t	21385	Elgato Camera Hub Webcam Brightness Changed
+t	21386	Elgato Camera Hub Webcam Saturation Changed
+t	21387	Elgato Camera Hub Webcam Live ISO Changed
+t	21388	Elgato Camera Hub Webcam Live Shutter Speed Changed
+t	21389	Elgato Camera Hub Webcam Live White Balance Changed
+t	21390	Elgato Camera Hub Webcam Live White Balance Tint Changed
+t	21401	Elgato Camera Hub Prompter Connected
+t	21402	Elgato Camera Hub Prompter Disconnected
+t	21403	Elgato Camera Hub Prompter Mode Changed
+t	21404	Elgato Camera Hub Prompter Brightness Changed
+t	21405	Elgato Camera Hub Prompter Font Changed
+t	21406	Elgato Camera Hub Prompter Font Size Changed
+t	21407	Elgato Camera Hub Prompter Auto Scroll Enabled
+t	21408	Elgato Camera Hub Prompter Auto Scroll Disabled
+t	21409	Elgato Camera Hub Prompter Auto Scroll Chapter Enabled
+t	21410	Elgato Camera Hub Prompter Auto Scroll Chapter Disabled
+t	21411	Elgato Camera Hub Prompter Scroll Speed Changed
+t	21412	Elgato Camera Hub Prompter Opacity Changed
+t	21413	Elgato Camera Hub Prompter Horizontal Margin Changed
+t	21414	Elgato Camera Hub Prompter Vertical Margin Changed
+t	21415	Elgato Camera Hub Prompter Line Spacing Changed
+t	21416	Elgato Camera Hub Prompter Font Color Changed
+t	21417	Elgato Camera Hub Prompter Background Color Changed
+t	21418	Elgato Camera Hub Prompter Selected Chapter Changed
+t	21419	Elgato Camera Hub Prompter Channels Changed
+t	21420	Elgato Camera Hub Prompter Selected Channel Changed
+t	21421	Elgato Camera Hub Prompter Contrast Changed
+t	21422	Elgato Camera Hub Prompter Crosshair Enabled
+t	21423	Elgato Camera Hub Prompter Crosshair Disabled
+t	21424	Elgato Camera Hub Prompter Crosshair Image Changed
+t	21425	Elgato Camera Hub Prompter Crosshair Color Changed
+t	21426	Elgato Camera Hub Prompter Selected Script Changed
+t	21501	Elgato Stream Deck Mcp Connected
+t	21502	Elgato Stream Deck Mcp Disconnected
+t	22001	Streamlabs Desktop Connected
+t	22002	Streamlabs Desktop Disconnected
+t	22003	Streamlabs Desktop Scene Changed
+t	22004	Streamlabs Desktop Streaming Started
+t	22005	Streamlabs Desktop Streaming Stopped
+t	22006	Streamlabs Desktop Recording Started
+t	22007	Streamlabs Desktop Recording Stopped
+t	23001	Speaker Bot Connected
+t	23002	Speaker Bot Disconnected
+t	24001	Fourthwall Product Created
+t	24002	Fourthwall Product Updated
+t	24003	Fourthwall Gift Purchase
+t	24004	Fourthwall Order Placed
+t	24005	Fourthwall Order Updated
+t	24006	Fourthwall Donation
+t	24007	Fourthwall Subscription Purchased
+t	24008	Fourthwall Subscription Expired
+t	24009	Fourthwall Subscription Changed
+t	24010	Fourthwall Thank You Sent
+t	24011	Fourthwall Newsletter Subscribed
+t	24012	Fourthwall Gift Draw Started
+t	24013	Fourthwall Gift Draw Ended
+t	27001	Throwing System Connected
+t	27002	Throwing System Websocket Connected
+t	27003	Throwing System Websocket Disconnected
+t	27004	Throwing System Events Connected
+t	27005	Throwing System Events Disconnected
+t	27010	Throwing System Item Hit
+t	27011	Throwing System Trigger Activated
+t	27012	Throwing System Trigger Ended
+t	28001	Pallygg Connected
+t	28002	Pallygg Disconnected
+t	28003	Pallygg Campaign Tip
+t	29001	Streamer Bot Remote Instance Connected
+t	29002	Streamer Bot Remote Instance Disconnected
+t	29003	Streamer Bot Remote Instance Trigger
+t	29004	Streamer Bot Remote Instance Signal
+t	30001	Voice Mod Connected
+t	30002	Voice Mod Disconnected
+t	30003	Voice Mod Voice Loaded
+t	30004	Voice Mod Soundboard Changed
+t	32001	Group Added
+t	32002	Group Removed
+t	32003	Group Cleared
+t	32004	Group Users Added
+t	32005	Group Users Removed
+t	33001	Meld Studio Connected
+t	33002	Meld Studio Disconnected
+t	33003	Meld Studio Streaming Started
+t	33004	Meld Studio Streaming Stopped
+t	33005	Meld Studio Recording Started
+t	33006	Meld Studio Recording Stopped
+t	33007	Meld Studio Scene Changed
+t	33008	Meld Studio Layer Visbility Changed
+t	33009	Meld Studio L Effect Enabled State Changed
+t	33010	Meld Studio Track Monitoring State Changed
+t	33011	Meld Studio Track Musted State Changed
+t	33012	Meld Studio Event
+t	34001	Streamer Bot Custom Webook
+t	35001	Kick Broadcaster Authenticated
+t	35002	Kick Broadcaster Chat Connected
+t	35003	Kick Broadcaster Chat Disconnected
+t	35008	Kick First Words
+t	35009	Kick Present Viewers
+t	35010	Kick Chat Message
+t	35011	Kick Follow
+t	35012	Kick Stream Online
+t	35013	Kick Stream Offline
+t	35014	Kick Subscription
+t	35015	Kick Resubscription
+t	35016	Kick Gift Subscription
+t	35017	Kick Mass Gift Subscription
+t	35018	Kick User Timed Out
+t	35019	Kick User Banned
+t	35020	Kick Channel Update
+t	35021	Kick Seven TV Emote Added
+t	35022	Kick Seven TV Emote Removed
+t	35023	Kick Viewer Count Update
+t	35024	Kick Reward Redemption
+t	35025	Kick Kicks Gifted
+t	36001	Stream Loots Pack Purchased
+t	36002	Stream Loots Pack Gifted
+t	36003	Stream Loots Card Redeemed
+t	36004	Stream Loots Reaction
+t	37001	Throne Gift Purchased
+t	37002	Throne Contribution Purchased
+t	37003	Throne Gift Crowdfunded
+t	41001	Tik Tok Chat Message
+t	41002	Tik Tok Gift
+t	41003	Tik Tok Like
+t	41004	Tik Tok Follow
+t	41005	Tik Tok Share
+t	41006	Tik Tok Subscribe
+t	41007	Tik Tok Join
+t	41008	Tik Tok Connected
+t	41009	Tik Tok Disconnected
+t	41010	Tik Tok Viewer Count Update
+t	41011	Tik Tok Stream Online
+t	41012	Tik Tok Stream Offline
+t	42001	System Clipboard Changed
+t	99804	Spotify Connected
+t	99805	Spotify Disconnected
+t	99806	Spotify Error
+t	99807	Spotify Local Connected
+t	99808	Spotify Local Disconnected
+t	99809	Spotify Track Changed
+t	99825	Spotify Playback Started
+t	99826	Spotify Playback Paused
+t	99830	Spotify Song Requested
+t	99831	Spotify Song Request Refused
+t	99832	Spotify Song Request Taken Back
+t	99833	Spotify Song Skipped
+t	99834	Spotify Vote Skip
+t	99835	Spotify Song Blocked
+t	99836	Spotify Volume Changed
+t	99837	Spotify Shuffle Changed
+t	99838	Spotify Repeat Changed
+t	99839	Spotify Device Changed
+t	99840	Spotify Login Expired
+t	99841	Spotify Song Liked
+t	99842	Spotify Playlist Changed

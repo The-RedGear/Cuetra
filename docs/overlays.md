@@ -1,0 +1,261 @@
+# Your own overlays
+
+Cuetra serves your own browser source pages, so you can build a wheel, a vote bar, a scoreboard or anything else in HTML, and drive it from recipes.
+
+## Where pages go
+
+Put files in `UserData/Overlays`. Every file there is served on this PC at the built-in alert address plus `/o/` (Overlays > Workspace, right-click a page and Copy the OBS address):
+
+| File | Address |
+|---|---|
+| `UserData/Overlays/example.html` | `http://127.0.0.1:18764/o/example.html` |
+| `UserData/Overlays/wheel/index.html` | `http://127.0.0.1:18764/o/wheel/` |
+| `UserData/Overlays/wheel/tick.mp3` | `http://127.0.0.1:18764/o/wheel/tick.mp3` |
+
+Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
+
+Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
+
+## Test pages in the workspace
+
+Overlays > Workspace lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. The address under the page name is the one to paste into an OBS Browser Source: Copy address puts it on the clipboard. Pop out opens that HTML page in its own window, so you can put it on another screen; tests and the console stay on the Workspace page, and closing the window brings the preview back. Reload on save reloads it when a file in its folder changes.
+
+- Test buttons send a follow, sub, resub, gift bomb, cheer, raid, chat or redeem, with the user, amount and message you type. Nothing reaches chat, OBS or real overlays.
+- Also run my recipes runs the recipes that react to the test, simulated. What they send with Send to overlay or WebSocket broadcast reaches the preview only.
+- Send sends your own event: an overlay event for `/cuetra.js` pages (name plus `key: value` lines or JSON), or a WebSocket broadcast, which a Streamer.bot-style page gets as `General.Custom`. %variables% are filled from your globals, and `%user%` is the test user.
+- Live passes your real show events to the preview too.
+- The console shows what the page logs, script errors with the file and line, pages that failed to load, and every message the preview and the page send each other. DevTools opens Chromium's own tools.
+
+Pages written for Streamer.bot work as they are: any WebSocket the page opens is answered by the preview, which acts like Streamer.bot (Hello, GetEvents, Subscribe, GetActions, DoAction runs a recipe simulated, GetGlobals). A request it does not answer shows as a warning in the console. `/cuetra.js` pages get their events from the preview instead of from Cuetra's live list.
+
+## Getting events
+
+Add the script, then listen by name:
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  Cuetra.on('wheel', data => spinTo(data.picked));
+  Cuetra.onAny((name, data) => console.log(name, data));
+</script>
+```
+
+A page only gets events sent after it opened. If OBS reloads the page, it starts fresh.
+
+| Event | Sent by | Data |
+|---|---|---|
+| your name | Send to overlay (`overlay.send`) | what you wrote in Data |
+| `vote` | Open vote, every vote counted, Close vote | `name`, `open`, `total`, `endsAt` (milliseconds, or null), `options`: a list of `number`, `text`, `votes`, `percent` |
+| `score` | Add to score, Reset scores | `board`, `top`: the first 10 as `rank`, `name`, `score` |
+| `leaderboard` | Viewer history or watch time changes, at most about once a second | the default ranking (messages, top 10, all time): `stat`, `statTitle`, `period`, `periodTitle`, `count`, `presentOnly`, `name`, `entries` (`rank`, `user`, `login`, `platform`, `userId`, `value`, `display`). A page with its own `?stat=` should re-read `/leaderboard.json` |
+
+Simulated runs never send to overlays. Activity says what they would have sent.
+
+## Send to overlay
+
+Data can be written three ways:
+
+- `key: value` lines, one per line: `picked: %picked%`. Numbers and true or false arrive as numbers and true or false, so `spins: 3` is the number 3. A value like `007` stays text.
+- JSON, starting with `{` or `[`: `{"picked": "%picked%", "list": [1, 2]}`.
+- Anything else arrives as `{ "text": "..." }`.
+
+## Example: a wheel
+
+The recipe, for a `!spin` command:
+
+1. Pick from list: Entries `Pizza:3, Tacos, Sushi, Burgers`, No repeats on.
+2. Send to overlay: Event `wheel`, Data:
+   ```
+   picked: %picked%
+   position: %pickedPosition%
+   entries: %pickedList%
+   ```
+3. Wait: 5 seconds (so chat hears the answer when the wheel stops).
+4. Send message: `The wheel landed on %picked%!`
+
+The page, saved as `UserData/Overlays/wheel.html`:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; }
+  canvas { transition: transform 4.5s cubic-bezier(.17,.67,.21,1); }
+  #pointer { position: absolute; left: 196px; top: 0; width: 0; height: 0;
+             border: 14px solid transparent; border-top: 28px solid white; }
+</style>
+<div id="pointer"></div>
+<canvas id="wheel" width="420" height="420"></canvas>
+<script src="/cuetra.js"></script>
+<script>
+  const canvas = document.getElementById('wheel'), ctx = canvas.getContext('2d');
+  const colors = ['#e4572e', '#29335c', '#f3a712', '#669bbc', '#a8c686', '#8e5572'];
+  let turns = 0;
+
+  function draw(entries) {
+    const slice = 2 * Math.PI / entries.length;
+    ctx.clearRect(0, 0, 420, 420);
+    entries.forEach((text, i) => {
+      ctx.beginPath(); ctx.moveTo(210, 210);
+      ctx.arc(210, 210, 200, i * slice - Math.PI / 2, (i + 1) * slice - Math.PI / 2);
+      ctx.fillStyle = colors[i % colors.length]; ctx.fill();
+      ctx.save(); ctx.translate(210, 210); ctx.rotate((i + 0.5) * slice - Math.PI / 2);
+      ctx.fillStyle = 'white'; ctx.font = '600 20px system-ui'; ctx.textAlign = 'right';
+      ctx.fillText(text, 185, 7); ctx.restore();
+    });
+  }
+
+  Cuetra.on('wheel', data => {
+    const entries = String(data.entries).split(', ');
+    draw(entries);
+    const slice = 360 / entries.length;
+    turns += 5;   // five full turns, then stop with the picked slice under the pointer
+    const stop = 360 - (data.position - 0.5) * slice;
+    canvas.style.transform = `rotate(${turns * 360 + stop}deg)`;
+  });
+</script>
+```
+
+Weights change the odds, not the slice sizes: every entry gets the same slice, and the pick is made in Cuetra before the wheel spins.
+
+## Example: a vote bar
+
+```html
+<div id="bars"></div>
+<script src="/cuetra.js"></script>
+<script>
+  Cuetra.on('vote', v => {
+    document.getElementById('bars').innerHTML = v.options.map(o =>
+      `<div>!${o.number} ${o.text}: ${o.votes} (${o.percent}%)
+         <div style="background:#f3a712;height:8px;width:${o.percent}%"></div></div>`).join('');
+  });
+</script>
+```
+
+## How it works
+
+The page asks Cuetra for new events a few times a second (`/events?after=N`). Cuetra keeps the last 200, so a page that falls behind for a moment does not miss any. It is plain HTTP on this PC only, with no WebSocket and nothing to sign in to.
+
+## Timers on stream
+
+Every timer from the Timers page (subathons and hype trains are timer types too) can be shown three ways.
+
+**The ready timer page.** Add a Browser Source with `http://127.0.0.1:18764/timer?id=brb`, using the timer's id from the Timers page. It counts by itself between updates, so it stays smooth. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `&size=96` | Text size in pixels |
+| `&color=ff5e00` | Text color, as hex without the # or a color name |
+| `&font=Bebas Neue` | Any font installed on this PC |
+| `&align=center` | `left`, `center` or `right` |
+| `&done=Time's up` | Shown when a countdown reaches zero |
+
+**Your own page.** Listen for `timer` events. Each has `id`, `name`, `mode` (`countdown` or `stopwatch`; subathons and hype trains count down), `type` (`countdown`, `stopwatch`, `schedule`, `subathon` or `hype-train`), `state` (`running`, `paused`, `stopped`, `finished`), `display` like `4:59:59`, `left` and `length` in seconds, and `endsAt` (milliseconds, while a countdown runs). A page that just opened reads every timer from `/timers`. Count down from `endsAt` yourself; Cuetra sends an event only when something changes.
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  let end = null;
+  fetch('/timers').then(r => r.json()).then(all => all.filter(t => t.id === 'subathon').forEach(t => end = t.endsAt));
+  Cuetra.on('timer', t => { if (t.id === 'subathon') end = t.endsAt; });
+  setInterval(() => { if (end) document.body.textContent = Math.max(0, Math.round((end - Date.now()) / 1000)) + 's'; }, 250);
+</script>
+```
+
+The hype train also sends `hype-train` with `active`, `level`, `percent`, `total` and `expiresAt`.
+
+**An OBS Text source.** Cuetra writes each timer's time to `UserData/Overlays/Text/<id>.txt` whenever the shown time changes. In OBS, add a Text (GDI+) source, tick Read from file, and pick that file. This needs no connection to OBS. To put other text in a Text source, like `%scoreTop%`, use the Set text step (OBS Studio).
+
+## Credits on stream
+
+Overlays > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
+
+**The ready rolling page.** Add a Browser Source with `http://127.0.0.1:18764/credits`. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?title=Thanks for hanging out` | The first line |
+| `&speed=80` | Pixels a second, 50 if left out |
+| `&size=40` | Name size in pixels |
+| `&color=ff5e00` and `&font=Bebas Neue` | Text color and font |
+| `&loop=false` | Roll once instead of starting over |
+| `&wait=true` | Stay blank until Roll now or a Roll credits step |
+
+**OBS Text sources.** Cuetra keeps these in `UserData/Overlays/Text`, rewritten a moment after each change (turn it off on the Credits page):
+
+- `credits.txt`: every section, its title on one line and one name a line under it. Add a Scroll filter in OBS to roll it.
+- `credits-line.txt`: everything on one line, for a ticker.
+- `credits-<section>.txt`, like `credits-cheers.txt` or `credits-artists.txt` for a section a recipe made: that section's names, one a line.
+
+After Clear every file empties, so OBS never shows last stream's names.
+
+**Your own page.** Listen for these:
+
+| Event | When | Data |
+|---|---|---|
+| `credits` | After every change | `count`, `startedAt` (milliseconds) and `sections`: each with `key`, `title`, `amountWord` (like `bits`, or null), `count` and `entries` (`name`, `amount`, `platform`) |
+| `credits.added` | A new name joins a section | `section` (key), `title`, `name`, `amount`, `platform` |
+| `credits.roll` | Roll now, or a Roll credits step | The same as `credits` |
+
+A page that just opened reads the same data from `/credits.json`.
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  const show = c => document.body.textContent = c.sections.map(s => s.title + ': ' + s.entries.map(e => e.name).join(', ')).join(' / ');
+  fetch('/credits.json').then(r => r.json()).then(show);
+  Cuetra.on('credits', show);
+  Cuetra.on('credits.added', n => console.log('Thanks', n.name, 'for the', n.title));
+</script>
+```
+
+**In recipes.** Get credits puts a section's names in `%credits%` (Between names `\n` gives one a line, ready for a Set text step) and the count in `%creditsCount%`. Add to credits makes your own sections.
+
+## Leaderboard on stream
+
+Viewers > Leaderboard already lists everyone. Show a ranking on stream any of these ways. Nothing is on stream until you pick one: add the Browser source, point OBS Text at the file, or listen from your own page. Recipes already have Get viewer stats and Top viewers by a stat.
+
+**The ready page.** Add a Browser Source with `http://127.0.0.1:18764/leaderboard`. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?stat=bits` | What to rank by: `messages` (the default), `words`, `commands`, `rewards`, `recipes`, `bits`, `subs`, `subMonths`, `gifts`, `raids`, `raidViewers`, `channelPoints`, `earned`, `spent`, `daysActive`, `watch`, or `uses`. Titles like Bits work too |
+| `&count=5` | How many places, 1 to 25, 10 if left out |
+| `&period=today` | `all` (the default), `stream`, `today`, `week`, `month` or `year` |
+| `&present=1` | Only who is in chat now |
+| `&name=!hydrate` | For `stat=uses`: the command, reward or recipe |
+| `&title=Top bits` | The heading (the stat's name if left out) |
+| `&size=32`, `&color=ff5e00`, `&font=Bebas Neue`, `&align=center` | Look |
+
+**OBS Text sources.** `UserData/Overlays/Text/leaderboard.txt` is the top 10 by messages, one place a line (`1. Ava (12)`). `leaderboard-line.txt` is the same on one line for a ticker. Rewritten a moment after a change, so they are there to pick in OBS. For another stat, use the Browser source, or a Top viewers step plus Write to file.
+
+**Your own page.** `Cuetra.on('leaderboard', data => ...)` runs a moment after viewer history changes, at most about once a second, with the default ranking. A page that just opened, or one that picked `?stat=` in its address, reads `/leaderboard.json` (the same query as `/leaderboard`).
+
+```html
+<script src="/cuetra.js"></script>
+<script>
+  const show = d => document.body.textContent = (d.entries || []).map(e => e.rank + '. ' + e.user + ' (' + e.display + ')').join('\n');
+  fetch('/leaderboard.json?stat=bits&count=5').then(r => r.json()).then(show);
+  Cuetra.on('leaderboard', () => fetch('/leaderboard.json?stat=bits&count=5').then(r => r.json()).then(show));
+</script>
+```
+
+**In recipes.** Get viewer stats and Top viewers by a stat. C# scripts use `CPH.GetViewerStats` and `CPH.GetTopViewers`. Python and JavaScript use `cuetra.step("viewer.stats")` and `cuetra.step("viewer.top")`.
+
+## Speech on stream
+
+Voice > Queue reads messages aloud one at a time. Show what is being said any of these ways:
+
+**The ready captions page.** Add a Browser Source with `http://127.0.0.1:18764/voice/captions`. It shows each message, with who sent it and the voice, while it is read, and hides between messages. You can add to the address:
+
+| Add | Does |
+|---|---|
+| `?size=48` | Text size in pixels |
+| `&color=ffcc00` and `&font=Bebas Neue` | Text color and font |
+| `&align=left` | left, center (the default) or right |
+| `&box=0` | No dark box behind the words |
+| `&name=0` | Hide the name and voice line |
+
+**OBS Text sources.** `UserData/Overlays/Text/now-speaking.txt` has the words being read and `speaker.txt` who sent them. Both are empty while nothing is said. Turn them off on Voice > Output.
+
+**Your own page.** `Cuetra.on('speech', s => ...)` runs on every change with `speaking`, `paused`, `waiting`, `id`, `text` (the whole message), `part` (the part being read now), `user`, `platform`, `voice` and `color` (the voice's color). A page that just opened reads the same from `/voice.json`.

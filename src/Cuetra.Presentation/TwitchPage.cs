@@ -89,14 +89,36 @@ public sealed class TwitchAccountCard : ObservableObject, IHasMenu
 }
 
 /// <summary>A row in the Twitch features list. Honest about what works and what is not built yet.</summary>
-public sealed record TwitchFeature(string Glyph, string Name, string Description, bool Works);
+/// <summary>
+/// One row of Twitch features: what it is, the event types it covers (a type ending in a dot covers
+/// every type that starts with it), and whether it comes through EventSub, which needs the streamer signed in.
+/// </summary>
+public sealed record TwitchFeature(string Glyph, string Name, string Description, string[] Types, bool EventSub = false);
+
+/// <summary>A button on a feature row.</summary>
+public sealed record FeatureAction(string Text, RelayCommand Command, bool Primary = false);
+
+/// <summary>A Twitch feature as the page shows it: how many recipes use it, and buttons that do something with it.</summary>
+public sealed class TwitchFeatureRow(TwitchFeature feature, string usage, string? problem, IReadOnlyList<FeatureAction> actions)
+{
+    public TwitchFeature Feature { get; } = feature;
+    public string Glyph => Feature.Glyph;
+    public string Name => Feature.Name;
+    public string Description => Feature.Description;
+    /// <summary>"2 recipes", or empty when none use it yet.</summary>
+    public string Usage { get; } = usage;
+    /// <summary>Only when something needs the streamer, like signing in.</summary>
+    public string? Problem { get; } = problem;
+    public bool HasProblem => Problem is not null;
+    public IReadOnlyList<FeatureAction> Actions { get; } = actions;
+}
 
 /// <summary>
-/// Platforms > Twitch, laid out like Streamer.bot: account cards at the top, then what Cuetra can do
+/// Connections > Twitch, laid out like Streamer.bot: account cards at the top, then what Cuetra can do
 /// with Twitch, then settings. Signing in is one click: Cuetra ships its own Twitch app, so there is
 /// nothing to register. The link Twitch gives already holds the code, so you only press Authorize.
 /// </summary>
-public sealed class TwitchViewModel : PageViewModel, ISavesEdits
+public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -126,6 +148,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     {
         _s = s;
         _ui = ui;
+        s.Host.RecipesReloaded += _ => ui.Post(() => Raise(nameof(Features)));
         var t = s.Twitch.Settings;
         _channel = t.Channel;
         _clientId = t.ClientId;
@@ -141,7 +164,7 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
         Disconnect = new AsyncCommand(() => _s.Twitch.DisconnectAsync(), Fail);
         ToggleAdvanced = new RelayCommand(() => ShowAdvanced = !ShowAdvanced);
         SaveAdvanced = new RelayCommand(() => { SaveEdits(); Message = "Saved."; });
-        ResetFirstWords = new RelayCommand(() => { _s.Host.Chat.ResetFirstWords(); Raise(nameof(FirstWordsText)); Message = "First Words reset. Everyone's next message counts as their first."; });
+        ResetFirstWords = new RelayCommand(() => { _s.Host.FirstWords.Reset(); Raise(nameof(FirstWordsText)); Message = "First Words reset. Everyone's next message counts as their first."; });
 
         s.Host.Chat.ConnectionChanged += _ => ui.Post(Refresh);
         s.Twitch.AccountsChanged += () => ui.Post(Refresh);
@@ -149,6 +172,15 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     }
 
     public override string Title => "Twitch";
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Connect", () => Connect.Execute(null), Glyphs.Link),
+        MenuEntry.Do("Disconnect", () => Disconnect.Execute(null)),
+        MenuEntry.Separator,
+        MenuEntry.Do("Copy the sign-in link", () => CopyLink.Execute(null), Glyphs.Copy),
+    };
     public override string? Subtitle => "Sign in once and Cuetra joins your channel. Right-click an account for more.";
 
     public TwitchAccountCard Streamer { get; }
@@ -172,24 +204,99 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     /// <summary>True only in a build of Cuetra that has no Twitch app built in yet (a developer build).</summary>
     public bool NeedsClientId => !_s.Twitch.HasClientId && string.IsNullOrWhiteSpace(_clientId);
 
-    public string FirstWordsText => _s.Host.Chat.FirstWordsCount switch
+    public string FirstWordsText => _s.Host.FirstWords.Count switch
     {
         0 => "Nobody has chatted yet this session.",
         1 => "1 viewer has chatted this session.",
         var n => $"{n} viewers have chatted this session.",
     };
 
-    public IReadOnlyList<TwitchFeature> Features { get; } = new[]
+    public static readonly IReadOnlyList<TwitchFeature> AllFeatures = new[]
     {
-        new TwitchFeature(Glyphs.Chat, "Chat", "Read every message, run commands, reply and send as you or your bot.", true),
-        new TwitchFeature(Glyphs.People, "First Words", "React to each viewer's first message of the stream (event type chat.first).", true),
-        new TwitchFeature(Glyphs.Coin, "Subs, resubs and gift subs", "Event types sub, resub and subgift, with months and tier.", true),
-        new TwitchFeature(Glyphs.Platforms, "Raids", "Event type raid, with the viewer count.", true),
-        new TwitchFeature(Glyphs.Recipes, "Channel Point Rewards", "Needs Twitch EventSub. Not built yet.", false),
-        new TwitchFeature(Glyphs.Info, "Follows, cheers and hype trains", "Needs Twitch EventSub. Not built yet.", false),
-        new TwitchFeature(Glyphs.Queue, "Polls and predictions", "Not built yet.", false),
-        new TwitchFeature(Glyphs.Settings, "Stream title and category", "Not built yet.", false),
+        new TwitchFeature(Glyphs.Chat, "Chat and commands", "Read every message, run commands, reply and send as you or your bot.", new[] { "chat.message" }),
+        new TwitchFeature(Glyphs.People, "First Words", "React to each viewer's first message of the stream.", new[] { "chat.first" }),
+        new TwitchFeature(Glyphs.Coin, "Subs, resubs and gift subs", "With months and tier.", new[] { "sub", "resub", "subgift", "subscriptions." }),
+        new TwitchFeature(Glyphs.Platforms, "Raids", "With the viewer count.", new[] { "raid", "raid." }),
+        new TwitchFeature(Glyphs.Info, "Cheers, announcements, watch streaks", "Cheers with bits, announcements, watch streaks and shared chat.", new[] { "chat.cheer", "general.announcement", "chat.watch-streak", "chat.bits-badge-tier", "shared-chat." }),
+        new TwitchFeature(Glyphs.Settings, "Chat modes and mod actions", "Slow, follower, emote, sub and unique mode; bans, timeouts, cleared chat and deleted messages; pyramids.", new[] { "chat.mode.", "moderation.chat-", "moderation.user-banned", "moderation.user-timed-out", "pyramid." }),
+        new TwitchFeature(Glyphs.Recipes, "Follows and Channel Point Rewards", "Follows, reward redemptions and their updates, automatic rewards.", new[] { "channel.follow", "channel-reward." }, EventSub: true),
+        new TwitchFeature(Glyphs.Queue, "Hype trains, polls, predictions, goals, charity", "Every level, choice, outcome and amount as variables.", new[] { "hype-train.", "polls.", "predictions.", "channel-goal.", "charity." }, EventSub: true),
+        new TwitchFeature(Glyphs.Platforms, "Stream online, title, ads, viewers", "Online and offline, title and category, ads, and the viewer count every minute while live.", new[] { "channel.stream-online", "channel.stream-offline", "general.stream-update", "ads.ad-run", "channel.viewer-count-update" }, EventSub: true),
+        new TwitchFeature(Glyphs.People, "Mods, VIPs, shoutouts, shield mode, AutoMod", "Needs your own channel, not one you only read.", new[] { "moderation.", "general.shoutout-received" }, EventSub: true),
     };
+
+    static bool Covers(TwitchFeature f, string? type) =>
+        type is not null && f.Types.Any(t => t.EndsWith('.') ? type.StartsWith(t, StringComparison.OrdinalIgnoreCase) : string.Equals(t, type, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The trigger the row's Test and New recipe use: its first event type.</summary>
+    static Core.Recipes.TriggerInfo? MainTrigger(TwitchFeature f) =>
+        Core.Recipes.Catalog.Triggers.FirstOrDefault(t => t.Kind == Core.Recipes.TriggerKind.Event && t.Type == f.Types[0] && t.Source is null or "twitch");
+
+    /// <summary>Opens a page by its sidebar name (Commands, Spam filter, First Words). Set by the shell.</summary>
+    public Action<string>? OpenPage { get; set; }
+    /// <summary>Makes a recipe with this trigger and opens it. Set by the shell.</summary>
+    public Action<Core.Recipes.TriggerInfo>? NewRecipeFor { get; set; }
+
+    public IReadOnlyList<TwitchFeatureRow> Features => AllFeatures.Select(Row).ToList();
+
+    TwitchFeatureRow Row(TwitchFeature f)
+    {
+        var recipes = _s.Host.Runtime.Recipes;
+        var actions = new List<FeatureAction>();
+        string usage;
+        if (f.Types[0] == "chat.message")
+        {
+            var commands = recipes.SelectMany(r => r.Triggers).Count(t => t.Kind == Core.Recipes.TriggerKind.Command);
+            usage = commands switch { 0 => "", 1 => "1 command", var n => $"{n} commands" };
+            actions.Add(new FeatureAction("Commands", new RelayCommand(() => OpenPage?.Invoke("Commands"))));
+            actions.Add(new FeatureAction("Spam filter", new RelayCommand(() => OpenPage?.Invoke("Spam filter"))));
+        }
+        else
+        {
+            var using_ = recipes.Count(r => r.Triggers.Any(t => t.Kind == Core.Recipes.TriggerKind.Event && Covers(f, t.Type)));
+            usage = using_ switch { 0 => "", 1 => "1 recipe", var n => $"{n} recipes" };
+            if (MainTrigger(f) is { } main)
+            {
+                actions.Add(new FeatureAction("Test", new RelayCommand(() => _ = TestAsync(f, main))));
+                actions.Add(new FeatureAction("New recipe", new RelayCommand(() => NewRecipeFor?.Invoke(main))));
+            }
+            if (f.Types[0] == "chat.first") actions.Insert(0, new FeatureAction("Open", new RelayCommand(() => OpenPage?.Invoke("First Words"))));
+        }
+        string? problem = null;
+        if (f.EventSub && !Streamer.SignedIn)
+        {
+            problem = "Sign in as the streamer to get these";
+            actions.Insert(0, new FeatureAction("Sign in", new RelayCommand(() => Streamer.SignIn.Execute(null)), Primary: true));
+        }
+        return new TwitchFeatureRow(f, usage, problem, actions);
+    }
+
+    async Task TestAsync(TwitchFeature f, Core.Recipes.TriggerInfo main)
+    {
+        var runs = await _s.Host.SimulateEveryoneAsync(main.Create());
+        Message = runs.Count == 0
+            ? $"Simulated a {main.Title}: no recipe reacted. Use New recipe to make one."
+            : $"Simulated a {main.Title}: {string.Join(", ", runs.Select(r => r.RecipeName + (r.State == Core.Recipes.RunState.Failed ? " (failed)" : "")))}. Nothing was sent to chat.";
+    }
+
+    /// <summary>What EventSub is doing now, and what a sign-in from before is missing.</summary>
+    public string EventSubText
+    {
+        get
+        {
+            var es = _s.Twitch.EventSub;
+            if (!es.IsRunning) return "EventSub starts when you are signed in as the streamer and connected.";
+            if (!es.IsConnected) return "EventSub is connecting...";
+            var text = $"EventSub is listening for {es.Subscribed.Count} kinds of Twitch event.";
+            if (es.MissingScopes.Count > 0)
+                text += " Some are off because you signed in before Cuetra asked for them: sign out and sign in again to turn them on.";
+            else if (MissingStepScopes)
+                text += " Some Twitch steps (title, clips, moderation, raids, ads) need permissions added after you signed in: sign out and sign in again to allow them.";
+            return text;
+        }
+    }
+
+    bool MissingStepScopes => _s.Twitch.Streamer is { } me && Cuetra.Twitch.TwitchApi.Scopes.Except(me.Scopes, StringComparer.OrdinalIgnoreCase).Any();
 
     public RelayCommand CancelSignIn { get; }
     public RelayCommand CopyLink { get; }
@@ -200,7 +307,24 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
     public RelayCommand SaveAdvanced { get; }
     public RelayCommand ResetFirstWords { get; }
 
-    public override void OnShown() => Raise(nameof(FirstWordsText));
+    /// <summary>Opens Services > First Words (set by the shell).</summary>
+    public Action? OpenFirstWords { get; set; }
+    public RelayCommand ShowFirstWords => new(() => OpenFirstWords?.Invoke());
+
+    public override void OnShown() { Raise(nameof(FirstWordsText)); Raise(nameof(EventSubText)); }
+
+    /// <summary>The typed boxes differ from what is saved. The switch saves the moment it changes.</summary>
+    public bool HasUnsavedEdits
+    {
+        get
+        {
+            var t = _s.Twitch.Settings;
+            var bots = BotLogins.Split(',', ' ', ';').Select(b => b.Trim()).Where(b => b.Length > 0);
+            return !string.Equals(Cuetra.Twitch.TwitchChatConnection.NormalizeChannel(Channel), t.Channel, StringComparison.OrdinalIgnoreCase)
+                || ClientId.Trim() != t.ClientId
+                || !bots.SequenceEqual(t.BotLogins, StringComparer.OrdinalIgnoreCase);
+        }
+    }
 
     public void SaveEdits()
     {
@@ -292,6 +416,8 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits
         Raise(nameof(SpeaksAs));
         Raise(nameof(NeedsClientId));
         Raise(nameof(FirstWordsText));
+        Raise(nameof(EventSubText));
+        Raise(nameof(Features));
     }
 
     internal void Fail(Exception ex) => _ui.Post(() => Message = ex.Message);

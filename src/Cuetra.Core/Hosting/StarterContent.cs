@@ -23,7 +23,7 @@ public static class StarterContent
         if (points.GetCurrency("cogCoins") is null)
             points.UpsertCurrency(new Currency { Id = "cogCoins", Name = "Cog Coin", PluralName = "Cog Coins", Icon = "mdi:cog" });
 
-        if (Directory.EnumerateFiles(paths.Recipes, "*.json").Any(f => !Path.GetFileName(f).StartsWith('_')))
+        if (GroupFiles.RecipeFiles(paths.Recipes).Any())
             return false;
 
         AtomicFile.WriteJson(Path.Combine(paths.Recipes, RecipeStore.QueuesFile), new List<QueueDefinition>
@@ -32,19 +32,20 @@ public static class StarterContent
             new() { Name = "alerts", Blocking = true },
         });
 
-        foreach (var r in Recipes()) AtomicFile.WriteJson(Path.Combine(paths.Recipes, r.Id + ".json"), r);
+        foreach (var g in Recipes().GroupBy(r => r.Group))
+            GroupFiles.WriteGroup(Path.Combine(paths.Recipes, GroupFiles.FileNameFor(g.Key)), g.Key, g);
         return true;
     }
 
-    /// <summary>Writes any starter recipe whose file is missing. Never overwrites. Returns how many were added.</summary>
+    /// <summary>Adds any starter recipe whose id is missing. Never overwrites. Returns how many were added.</summary>
     public static int InstallMissing(UserDataPaths paths)
     {
         var added = 0;
+        var have = GroupFiles.ReadIds(paths.Recipes);
         foreach (var r in Recipes())
         {
-            var path = Path.Combine(paths.Recipes, r.Id + ".json");
-            if (File.Exists(path)) continue;
-            AtomicFile.WriteJson(path, r);
+            if (have.Contains(r.Id)) continue;
+            GroupFiles.Upsert(GroupFiles.PathForGroup(paths.Recipes, r.Group), r.Group, r);
             added++;
         }
         var queues = Path.Combine(paths.Recipes, RecipeStore.QueuesFile);
@@ -59,9 +60,7 @@ public static class StarterContent
         {
             Id = "hello",
             Name = "Say hello",
-            Icon = "wave",
             Group = "Chat commands",
-            Color = "#FF7A59",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!hello", Aliases = new() { "!hi" } } },
             Cooldown = new Cooldown { UserSeconds = 30 },
             Steps = { Step("chat.send", ("text", "Hi %user%, welcome in!"), ("reply", "true")) },
@@ -71,7 +70,6 @@ public static class StarterContent
         {
             Id = "earn-for-chatting",
             Name = "Earn Cog Coins for chatting",
-            Icon = "coin",
             Group = "Points",
             LogSkips = false,
             Triggers = { new Trigger { Kind = TriggerKind.Event, Type = "chat.message" } },
@@ -83,7 +81,6 @@ public static class StarterContent
         {
             Id = "coins",
             Name = "Check Cog Coins",
-            Icon = "shop",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!coins" } },
             Cooldown = new Cooldown { UserSeconds = 10 },
@@ -98,7 +95,6 @@ public static class StarterContent
         {
             Id = "top",
             Name = "Cog Coins leaderboard",
-            Icon = "trophy",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!top" } },
             Cooldown = new Cooldown { GlobalSeconds = 30 },
@@ -113,7 +109,6 @@ public static class StarterContent
         {
             Id = "hydrate",
             Name = "Buy a hydrate reminder",
-            Icon = "heart",
             Group = "Points",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!hydrate" } },
             Cooldown = new Cooldown { GlobalSeconds = 120 },
@@ -134,7 +129,6 @@ public static class StarterContent
         {
             Id = "brb",
             Name = "Start the BRB countdown",
-            Icon = "timer",
             Group = "Timers",
             Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!brb", Roles = new() { "moderator" } } },
             Steps =
@@ -149,7 +143,6 @@ public static class StarterContent
         {
             Id = "brb-over",
             Name = "BRB countdown finished",
-            Icon = "clock",
             Group = "Timers",
             Triggers = { new Trigger { Kind = TriggerKind.Timer, Timer = "brb" } },
             Steps = { Step("chat.send", ("text", "And we're back!")) },
@@ -157,15 +150,65 @@ public static class StarterContent
 
         yield return new Recipe
         {
+            Id = "quote",
+            Name = "Show a quote",
+            Group = "Chat commands",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!quote" } },
+            Cooldown = new Cooldown { GlobalSeconds = 10 },
+            Steps =
+            {
+                Step("quote.get", ("which", "%input0%")),
+                new Step
+                {
+                    Kind = "if",
+                    Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%quoteFound%", ["op"] = "isTrue" },
+                    Then = new()
+                    {
+                        new Step
+                        {
+                            Kind = "if",
+                            Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%quoteGame%", ["op"] = "notEmpty" },
+                            Then = new() { Step("chat.send", ("text", "Quote #%quoteId%: \"%quote%\" (%quoteGame%, %quoteDate%)")) },
+                            Else = new() { Step("chat.send", ("text", "Quote #%quoteId%: \"%quote%\" (%quoteDate%)")) },
+                        },
+                    },
+                    Else = new() { Step("chat.send", ("text", "No quote matches that. Try !quote for a random one."), ("reply", "true")) },
+                },
+            },
+        };
+
+        yield return new Recipe
+        {
+            Id = "addquote",
+            Name = "Add a quote",
+            Group = "Chat commands",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!addquote", Roles = new() { "moderator" } } },
+            Steps =
+            {
+                new Step
+                {
+                    Kind = "if",
+                    Args = new(StringComparer.OrdinalIgnoreCase) { ["left"] = "%rawInput%", ["op"] = "isEmpty" },
+                    Then = new() { Step("chat.send", ("text", "Type the quote after the command, like !addquote I never miss."), ("reply", "true")) },
+                    Else = new()
+                    {
+                        Step("quote.add", ("text", "%rawInput%"), ("game", "%game%"), ("by", "%user%")),
+                        Step("chat.send", ("text", "Added quote #%quoteId%."), ("reply", "true")),
+                    },
+                },
+            },
+        };
+
+        yield return new Recipe
+        {
             Id = "raid-thanks",
             Name = "Thank raiders",
-            Icon = "users",
             Group = "Alerts",
             Queue = "alerts",
             Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid", IgnoreBots = false } },
             Steps =
             {
-                Step("wait", ("ms", "2000")),
+                Step("wait", ("amount", "2"), ("unit", "seconds")),
                 Step("chat.send", ("text", "Thank you %user% for the raid with %viewers% viewers! Go give them a follow.")),
             },
         };

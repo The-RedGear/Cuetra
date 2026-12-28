@@ -1,14 +1,93 @@
 # Recipe format
 
-Each recipe is one `.json` file in `UserData/Recipes`. You can add or edit files while Cuetra is open: press **Reload** in the top bar and they are picked up (along with timers, currencies and Twitch settings). The file name does not matter, the `id` does. Comments (`//`) and trailing commas are allowed. After editing, press **Reload** on the Recipes page (or type `reload` in the runner). Problems are listed on the Recipes page and in Activity with the file name.
+For example, with `{"kind":"command","command":"!hello","aliases":["!hi"],"location":"anywhere"}`, typing `hey !HI @Sam now` gives `%command%` = `!HI`, `%rawInput%` = `@Sam now`, `%inputCount%` = `2`, `%input0%` = `@Sam` and `%targetUser%` = `Sam`. Only text after the match supplies arguments. `%message%` keeps the original chat line. For Regex, the whole matched text is the command, including anything consumed by the pattern.
 
-Changing a recipe in the app (on/off, Edit, group, queue) rewrites its file, which drops any `//` comments in it.
+## Global Windows shortcuts
 
-Right-click a recipe or a group header on the Recipes page for everything you can do with it. Add makes a new file that starts turned off; Duplicate makes a turned-off copy; Delete moves the file to `UserData/Backups/Deleted`.
+In Recipes, add Cuetra > Inputs > Key Press. Type a shortcut such as `Ctrl+Shift+B`, then save. Combine Ctrl, Alt or Shift with one letter, digit or F1-F11. Avoid shortcuts you need in other apps. While Cuetra Desktop runs, Windows reserves enabled shortcuts even when another app has focus. Only registered shortcuts are received, without keyboard logging or keyboard hooks.
+
+Example trigger: `{"kind":"event","source":"cuetra","type":"inputs.key-press","gesture":"Ctrl+Shift+B"}`. Use `%hotkey%`, `%key%`, `%modifier%`, `%hasCtrl%`, `%hasAlt%` or `%hasShift%` in steps. No viewer is attached. Recipes can share a shortcut. Disable all its triggers or close Cuetra to release it. If Activity reports a conflict, edit the shortcut and save again.
+
+
+## Browser alerts
+
+Open Services > Browser alerts. Copy the URL into an OBS Browser Source on this computer and click Test alert in Cuetra. Check the URL again if port 18764 was busy at startup. Only local reads are supported.
+
+Use `overlay.alert` with a `message` argument. The newest message replaces the previous one for five seconds. Text is literal, not HTML. Simulated runs only log the alert.
+
+For anything more, like a wheel, a vote bar or a scoreboard, make your own page in UserData/Overlays and send it events with `overlay.send`. See [overlays.md](overlays.md).
+
+## Calculations and text for one run
+
+Set `into` to a run variable name without percent signs. For example, use `random.integer` with `min` 1, `max` 6 and `into` roll, then send `You rolled %roll%!`. Both limits count. Inputs accept templates.
+
+* `text.upper`, `text.lower`, `text.trim`, `text.length` take `text`. `text.replace` also takes `find` and optional `replacement`. Matches are case-sensitive. Omit replacement to delete matches.
+* `math.add`, `math.subtract`, `math.multiply`, `math.divide`, `math.mod` (remainder), `math.min`, `math.max` take `left` and `right`. Use a decimal point. `math.abs` and `math.round` take `value`. Halfway values round away from zero.
+* `variable.append` adds `value` to the end of `into`. `variable.increment` adds `amount` (negative to subtract), starting at zero if empty. `variable.default` saves `value` unless blank, then saves `fallback`.
+
+In a Random recipe, give each enabled top-level step a positive whole number `weight` (default 1). A step with weight 3 is three times as likely to run as one with weight 1. Disabled steps are skipped.
+
+You build recipes in the app: pick one on the Recipes page, then add triggers and steps with the search boxes ("Search to add trigger...", "Search to add step...") or by right-clicking. The results list closes when you click anywhere else, even if the box still has the words you typed. Click the box again to see the matches. The Add step menu goes area, then group, then step, like Twitch > Moderation > Timeout viewer; it opens with its own search box (Enter adds the first match) and your most recent steps. While you type, that search list stays on the side it opened, even when the matches shrink to none. The Add trigger menu works the same way: search, recent triggers, then area and group. Double-click a recipe, trigger or step to edit it. This page describes the files underneath, for people who like to read or write them by hand.
+
+In the app, recipes are sorted into **categories** (the files call them groups, `"group"`). They are saved **one file per category** in `UserData/Recipes`: `points.json` holds every recipe in the Points category with all its triggers and steps, and `ungrouped.json` holds the ones without a category.
+
+```jsonc
+{
+  "group": "Points",
+  "recipes": [
+    { "id": "coins", "name": "Check your Cog Coins", ... },
+    { "id": "hydrate", "name": "Buy a hydrate reminder", ... }
+  ]
+}
+```
+
+You can add or edit files while Cuetra is open: press **Reload** in the top bar. A file holding one recipe object (the older layout) still works: on Reload it is folded into its category's file, and the original is kept in `UserData/Backups/Converted`. Comments (`//`) and trailing commas are allowed. Problems are listed on the Recipes page and in Activity as `file > recipe id`, and a recipe with a problem stays in its file untouched while the others load.
+
+Changing a recipe in the app rewrites its category's file, which drops any `//` comments in it.
+
+Right-click a recipe, a folder or a category header for everything you can do with it. Above the list, **New** adds a recipe, a category or a folder, and **Tools** has sorting, collapse and expand all, and the files underneath.
+
+**Order.** Hover the left edge of any row to see the six-dot handle, then drag it. Recipes go in any order, into another category, or onto a folder; folders and categories move the same way, and so do triggers and steps on the right. The order you make is saved in the category files. **Tools > Sort by** shows the recipes by name, number of triggers, trigger type, queue or on/off instead, without changing the files; pick **Your order** to drag again. Add makes a new recipe that starts turned off; Duplicate makes a turned-off copy; Delete keeps a copy in `UserData/Backups/Deleted`.
+
+## Sorting viewers into groups
+
+Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them.
+
+## Watch time and your own drops
+
+Viewers > Watch time counts how long each viewer has been in your chat, this stream and all time. Once a minute, everyone present gets the minute: anyone on Twitch's viewer list (it needs the streamer sign-in from this version, so sign in again once) and anyone who chatted in the last 10 minutes (you can change that). It counts only while you are live, unless you turn **Only while live** off. You, your bot, the bot list and the names under **Never count** never get time. A gap longer than two minutes (a sleeping PC) counts two minutes. It is saved in `UserData/Services/watchtime.json`; a file that cannot be read is left as it is and nothing counts until it is fixed.
+
+For a drops system, add the **Watch time reached** trigger (Core > Watch time) with **at** set to a milestone like `10h`, and give the reward in its steps. It fires once per viewer per milestone: taking time away and earning it back does not fire it again, but **Reset watch time** for all time does. **Watch time reached this stream** works the same per stream, like `2h` today. Both carry `%milestone%` (like `10h`), `%milestoneSeconds%`, the `%watchTime...%` variables below, and the viewer as `%user%`, `%userName%` and `%userId%`. Several milestones are several triggers, so 1h, 5h and 10h can each give something different.
+
+**If watch time is at least** is the if / else for a command: `!drop` with **at least** set to `10h`, or `%input0%`, or a viewer variable. A new stream starts This stream at zero when Twitch reports a new start time, or after 30 minutes offline when it gives none.
+
+## When a run fails
+
+A recipe whose last run failed gets a red dot in the list. Hover it to see when, which step and why. Open the recipe and that step is outlined in red with **Failed here**. In Activity, the error has **Show step**: it opens the recipe at that step, even when the step is folded inside an If / else or a Group. When a recipe run from another recipe fails, the inner recipe is the one marked, because that is where the fix goes.
+
+The mark goes away when the recipe next runs cleanly, when you edit that step, or from **Clear failed mark** in the recipe's right-click menu. If you changed the recipe since and that place now holds a different step, Show step tells you instead of marking the wrong one. Marks are kept until you close Cuetra.
+
+## Simulate
+
+The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Nothing real changes: chat messages are not sent, and points, variables and timers stay as they are (Activity shows what would have happened). In the scenarios popup, **Update leaderboards and stats live** lets every simulation change leaderboards, points and variables when you want to see the numbers move. Chat is never posted either way.
+
+Press the pencil next to Simulate to set up **scenarios**: as many as you like, each with a trigger (command, chat message, sub, raid and so on), who the viewer is, their roles, what they type (for example `!so bob`, which fills `%input0%`) and extra variables like `viewers = 42`. Turn scenarios on or off, move them up and down, and pick how the button fires:
+
+| Mode | What Simulate does |
+|---|---|
+| Fire the one picked | Runs the scenario chosen in the drop-down |
+| Go in order | Runs the next turned-on scenario each press, from the top, then starts over |
+| Pick at random | Runs a turned-on scenario at random |
+
+Right-click any trigger for **Simulate this trigger** (runs this recipe as if the trigger fired, in its current form) and **Simulate everything on this trigger** (fires one simulated event, so every recipe that listens for it runs at the same time, the way it would live).
+
+Scenarios are saved in the recipe as `scenarios` and `simulateMode` (`selected`, `inOrder` or `random`).
+
+## One recipe
 
 Icons: `bolt`, `chat`, `wave`, `coin`, `shop`, `star`, `trophy`, `heart`, `users`, `user`, `timer`, `clock`, `calendar`, `bell`, `mail`, `music`, `volume`, `camera`, `video`, `game`, `shield`, `flag`, `pin`, `link`, `globe`, `search`, `lock`, `home`, `play`, `pause`, `stop`, `refresh`, `code`, `settings`. Other names show as `bolt`.
 
-To add your own icon: Edit recipe > **Import icon**. Find one at [icones.js.org](https://icones.js.org/), open it, press Copy SVG and paste the code. It is saved as `UserData/Icons/<name>.svg` and recipes use it as `"icon": "custom:<name>"`. Icons are drawn in one color. Exported recipes take their imported icons with them.
+To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [icones.js.org](https://icones.js.org/) (like `mdi:cog`, or paste the page link) and press Add, or press **Browse** to pick an `.svg` file on your PC. Pasting SVG code into the same box also works. Every imported icon joins the one icon list for all recipes. It is saved as `UserData/Icons/<name>.svg` and recipes use it as `"icon": "custom:<name>"` (for example `custom:mdi-cog`). Icons are drawn in one color. Exported recipes take their imported icons with them.
 
 ### Options
 
@@ -19,7 +98,43 @@ To add your own icon: Edit recipe > **Import icon**. Find one at [icones.js.org]
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
 
-Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A group named in a recipe but missing there still shows up.
+Right-click a recipe, a category or a folder > **Icon and color...** to give it its own icon (any built-in or imported one) and color, with a live preview; **Clear** goes back to none. New recipes have no icon and no color until you pick one, and the `icon` and `color` fields are left out of their files. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
+
+### Recipe types
+
+A normal recipe runs its steps every time. The other types give the Steps panel a tab per state, case, cue, card or goal, and each run picks which tab's steps run. Pick the type in Edit recipe, or New > Recipe type. Types that keep something between runs show it as a pill in the Recipes list (on or off, the stage, Running, cards left, the count): click it to flip, move on, stop, draw or add, and its steps run for real.
+
+| Type | States | What a trigger does |
+|---|---|---|
+| `switch` | On and Off | Flip (usual), Turn on or Turn off. Turning on while already on runs nothing |
+| `cycle` | Two or more, named, in order. Add with + and right-click a tab to rename, move or delete | Next (usual, wraps round), Back, or Go to a state |
+| `hold` | On and Off | Turn on (usual). It turns itself off after `holdSeconds` and runs the Off steps. `holdAgain` says what turning it on again does: `restart` the time, `addTime`, or `ignore` |
+| `momentary` | On and Off | For things that start and end. Adding a start trigger like Hype Train Starts also adds its end trigger, set to Turn off |
+| `counter` | One or more goals, each at a number (`at`), or every change when it has none | Add (usual), Take away or Reset to 0, by `countBy` (Edit recipe > Count by: a number like 1 or 0.5, or a variable like `%bits%`). Each run runs the every-change tabs, then each goal the count passed on the way up, lowest first; going down runs no goals, so coming back up reaches them again. `countResets` (Start again at 0 after the last goal) starts over once the highest goal is reached. Sets `%count%`, `%previousCount%`, `%amount%`, `%goal%`, `%nextGoal%` and `%goalsReached%`. The count is saved; the pill shows it with the next goal, and clicking it adds for real. A new counter starts with a goal at 10 |
+| `deck` | One or more cards | Draw a card (usual) or Shuffle the deck (puts every card back, draws nothing). `draw` (Edit recipe > Draw) is `shuffle`, no repeats until every card is drawn and then it shuffles itself, or `random`, any card each time. A card's `weight` (right-click the tab > Settings, 1 to 1000) makes it come up more often. Sets `%card%`, `%cardNumber%` and `%cardsLeft%`. What has been drawn is saved, so a restart does not bring cards back. The pill shows the cards left, or the last card; click it to draw for real |
+| `timeline` | One or more cues, each at a time (`at`, seconds after the start, 0 to 3600) | Start (usual) or Stop. Cues run in time order; right-click a cue tab > Settings for its time, and the tabs keep that order. Starting it while it runs starts it again from the top; Stop ends it before its next cue (a cue already running finishes). Sets `%cue%`, `%cueNumber%` and `%elapsed%`. While it runs the list shows a green Running pill: click it to stop. It can run longer than the usual run limit, by its last cue's time, but it holds its queue while it runs, so give long timelines a queue of their own |
+| `router` | One or more cases | No Does. Each run renders `routeOn` (Edit recipe > Route on, like `%rewardName%`; `%input0%` when new) and runs the first case that takes the value. A case takes its own name, or the values in `match` (right-click the tab > Settings): a list like `hydrate, drink water`, a number range like `1-5`, or `*` for anything. No match: nothing runs and Activity says which value. Sets `%route%`, `%case%` and `%caseNumber%`. A router remembers nothing, so it has no pill and no Only works in |
+| `stages` | Two or more named stages, like Intro, Game, Outro | Next (usual), Back, or Go to a stage. Right-click a stage tab > Settings to make it move on by itself after some seconds (`afterSeconds`), to the next stage or the one you pick (`then`) |
+
+Right-click a trigger > **Does** to change what it does, and > **Only works in** to make it work only while the recipe is in some states (`onlyIn`, names separated by commas). The Triggers table shows both in the Does column, like "Next, only in Game". A trigger used in another state is skipped, and Activity says why when the recipe logs skips. In the file, each state is `{ "name": "On", "steps": [...] }` under `states`, and a trigger's `does` is `flip`, `on`, `off`, `next`, `previous` or a state's name (empty means the usual one). The state lives in `UserData/Services/recipe-states.json`, so it lasts after a restart; a Hold that was on when Cuetra closed turns off at its time, or straight away if that time has passed.
+
+Runs set `%state%`, `%stateNumber%` (1 for the first), `%previousState%`, and `%isOn%` for the on/off types. A Hold that turned itself off also sets `%holdEnded%`, and a stage that moved on by itself sets `%movedOn%`. A stage's time is saved too: if it should have moved on while Cuetra was closed, it moves on when Cuetra starts. **Test on**, **Test off** or **Test <state>** over the Steps runs that state's steps simulated, without changing the saved state. From other recipes, use the On and off steps **Set state** and **If state**; Run recipe on a recipe with states does what its triggers usually do. Turning a cycle into a switch, or a recipe with states back into a normal one, is refused while steps would be lost: move or delete them first.
+
+### Node view
+
+The Steps panel has two views of the same recipe: **List** and **Nodes**. Each recipe remembers its view; Settings > Open recipes in the node view picks it for recipes you never switched. In Nodes, triggers start on the left and wires show the order steps run in. An If / else has a True, a False and an After dot; a group is a box with its steps inside. Drag a box to move it. Drag from a dot onto a box to make that step run from there, which moves it in the recipe just like dragging it in the list. Drop a box on a group to put it inside. Double-click a box to edit it, right-click it for the usual menu. Drag the background to pan, use the mouse wheel to zoom, and press Fit to see everything.
+
+A box you moved keeps its place, saved on the step or trigger as display only. It never changes how the recipe runs. A step inside a group counts from the group's corner. Right-click a box > **Put back in line**, or the canvas > **Tidy up**, to lay boxes out again.
+
+```jsonc
+{ "kind": "chat.send", "args": { "text": "Thanks %user%!" }, "node": { "x": 284, "y": 191 } }
+```
+
+### Folders
+
+A category can have folders, for recipes you want close at hand but out of the way, or just kept together. Press **New > Folder** above the list (or right-click a category header, a recipe or empty space), name it and pick its category; typing a new category name makes the category too. Drag recipes onto the folder, or right-click a recipe > **Folder** to move it in or out. Move a whole folder with its recipes by dragging it onto another category, or right-click it > **Move to category**. Folders fold like categories. A recipe's folder is saved as `"folder": "Name"`; a folder named in a recipe but missing from `_groups.json` still shows up.
+
+Timers, Commands and Queues use the same list: category bars and folders that fold, rename, recolor, delete and drag the same way. Their categories and folders are kept in `UserData/Timers/_groups.json`, `UserData/Recipes/_command-groups.json` and `UserData/Recipes/_queue-groups.json`, in the same shape as `_groups.json`. A timer saves its `group` and `folder` in `timers.json`, a command on its trigger (`"group"`, `"folder"`), and a queue in `_queues.json`.
 
 ```jsonc
 {
@@ -40,14 +155,17 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
       "else": [ { "kind": "chat.send", "args": { "text": "You need 50, you have %balance%.", "reply": true } } ]
     }
   ],
-  "group": "Points",                  // optional, the group it is listed under
+  "group": "Points",                  // optional, the category it is listed under
   "icon": "heart",                    // optional, display only (names below)
   "color": "#3BA7FF",                 // optional, display only
   "logSkips": true,                   // false for recipes that fire on every message
   "alwaysRun": false,                 // run even while its queue is paused
   "random": false,                    // run one top-level step, picked at random
   "concurrent": false,                // start all top-level steps at once
-  "excludeFromHistory": false         // keep its runs out of Run History
+  "excludeFromHistory": false,        // keep its runs out of Run History
+  "folder": "Mods",                   // optional, a folder inside the category
+  "simulateMode": "selected",         // selected, inOrder or random
+  "scenarios": [ { "name": "Mod says hi", "enabled": true, "trigger": "command", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]
 }
 ```
 
@@ -56,46 +174,343 @@ Groups are listed in `UserData/Recipes/_groups.json` (name, color, collapsed). A
 | Field | Meaning |
 |---|---|
 | `kind` | `command`, `event` or `timer` |
-| `command`, `aliases` | Command triggers: matches the first word of a chat message, ignoring case |
-| `source` | Platform, for example `twitch`. Empty or `*` means any |
-| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `sub`, `resub`, `subgift`, `raid`, or `*` |
+| `enabled` | Default true. A turned-off trigger is kept but never fires |
+| `command`, `aliases` | Try the command first, then aliases in list order. All use the same settings. In Basic mode a command may be a phrase with spaces, like `buy followers` |
+| `mode` | `basic` (default): one literal word. `regex`: a .NET pattern per entry, up to 512 characters each. In the editor, separate Basic aliases with spaces or commas and Regex aliases with new lines. Invalid patterns block saving. Empty matches and timeouts (50 ms per match attempt) do not fire. |
+| `location` | `start` (default): first whole word for Basic, anchored prefix for Regex. `exact`: entire trimmed message. `anywhere`: substring anywhere in the trimmed message. |
+| `caseSensitive` | `false` by default. Set `true` to distinguish `!Hi` from `!hi`. |
+| `source` | Platform, for example `twitch`, or several separated by commas, like `twitch,kick`. Empty or `*` means any |
+| `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
+| `cooldown` | Command triggers: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this command alone, on top of the recipe's cooldown. Kept apart per command. A run needs both to be ready, and a skip uses up neither |
+| `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
+| `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |
+| `reward` | `rewards.redeemed` triggers: the reward's id from Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
 | `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
 
-A recipe with no triggers is allowed. It runs from the Test button or from another recipe's `run` step.
+A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
+
+`file-folder-watcher.changed`, `.created`, `.deleted` and `.renamed` (source `cuetra`) come from the watchers on Recipes > Watchers, and `file-io.file-tail.changed` from its file tails, once per new line. Put a watcher's or tail's name in `eventName` to listen to that one; empty or `*` is any. Changed carries `%watcherName%`, `%watcherFolder%`, `%watcherFilter%`, `%fullPath%`, `%fileName%`, `%fileSize%`, `%changeType%`, and when the watcher reads the file `%fileText%`, `%lineCount%`, `%empty%`, `%line0%` and on (the first line is 0) and `%lineEscaped0%` and on. A watcher set to read JSON adds each value by its path, like `%score%` or `%player.name%`, with `%changedValues%` and `%changedCount%`; with Only values that changed, values that stayed the same are left out. Renamed adds `%oldFullPath%` and `%oldFilename%`. File Tail Changed carries `%line%`, `%filePath%`, `%fileName%` and `%watcherName%`.
+
+`processes.process-started` and `processes.process-stopped` (source `cuetra`) come from the Programs on Recipes > Watchers while the process watcher runs. Put a program in `eventName`, like `obs64.exe` or `obs64`, to listen to that one; empty or `*` is any program on the list. Both carry `%name%` (obs64), `%executable%` (obs64.exe), `%path%` (its folder), `%fullPath%`, `%processId%`, `%parentProcessId%` and `%watcherName%` (the name on the list). Programs already running when the watcher starts do not fire.
+
+`voice-control.command` and `voice-control.dictation` (source `cuetra`) come from Voice > Voice control with `%spokenCommand%` (the phrase), `%spokenText%`, `%spokenTextConfidence%` (0 to 1), `%spokenTextConfidencePercent%`, `%spokenTextInput%` (what followed a Start phrase) and `%altPhraseText0%`, `%altPhraseConfidence0%`, `%altPhraseConfidencePercent0%` and up for what else it may have been. Command also has `%voiceCommandName%`; put a command's name in `eventName` to listen to that one.
+
+`midi.message` (source `cuetra`) comes from the MIDI inputs on Connections > MIDI with Streamer.bot's variables: `%name%` (your name for the device), `%deviceName%`, `%commandCode%` (like `NoteOn`), `%commandCodeNum%`, `%channel%` (1 to 16), `%rawMessage%`, `%timestamp%`, and for notes `%noteName%`, `%noteNumber%`, `%velocity%`, `%velocityNormal%`, for controllers `%controllerName%`, `%controllerNumber%`, `%value%`, `%valueNormal%`. Put a device's name in `eventName` to listen to that one.
+
+`websocket.custom-server.connection-opened`, `.connection-closed` and `.message` (source `cuetra`) come from your servers on Connections > Custom WebSockets, with `%wsServerName%` and `%wsSessionId%`; Message adds `%data%` (also as `%message%`). `websocket.client.websocket-client-opened`, `-closed` and `-message` come from your clients, with `%wsClientName%`; Message adds `%message%`. Put a server's or client's name in `eventName` to listen to that one.
+
+`chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
+
+`spam.caught` comes from the spam filter (Viewers > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
 
 ## Steps
 
-All `args` values may use `%variables%`. Numbers and true/false can be written without quotes.
+All `args` values may use `%variables%`, except code (see below). Numbers and true/false can be written without quotes.
+
+In the step editor, switches, lists and sliders have a {x} button beside their name. Press it to type a `%variable%` instead, like `%secs%` for how long a pin lasts. When the recipe runs, the variable is filled in and checked: a switch takes true, false, yes, no, on, off, 1 or 0, a list takes one of its own choices, and a number must be a number. Anything else stops the recipe with a message naming the step, the setting and what the variable came out as.
 
 | Kind | Args | Sets |
 |---|---|---|
-| `chat.send` | `text`, optional `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%` |
+| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true` (Twitch, YouTube and Kick: shows as a reply to the message that started the recipe), `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
+| `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`, `speak: true` to read the answer aloud (`speakVoice` picks the voice), `wait: true` to hold the next step until that line has been said. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI services > AI replies | `%aiReply%`, `%sent%`, `%speechId%` when it is read aloud |
+| `ai.ask` | `prompt`, optional `personality` (empty: none; `default`: your default), `instructions` (added after the personality), `longest` (20 to 4000, default 500), `saveAs` (a variable name, default `aiReply`). Sends nothing; use the answer in a later step. Line breaks are kept | `%aiReply%` (or your name) |
+| `ai.summarize` | optional `last` (messages, 5 to 300, default 50), `focus`, `personality` (write the summary in its voice; empty: plain), `longest`, `send: true` (to chat, up to 500 characters). Reads what Cuetra has seen in chat since it started, leaving out its own messages. Fails when chat has been quiet | `%aiSummary%`, `%aiMessages%`, `%sent%` |
+| `ai.moderate` | optional `message` (default `%rawInput%`), `rules` (default: no hate, slurs, harassment, sexual content, spam or scam links). An If / else: `then` runs for a flagged message, `else` for one that is fine. When Claude answers neither OK nor FLAG the step fails and nothing runs, so it never guesses. Cuetra takes no action itself | `%aiFlagged%`, `%aiReason%` |
 | `log` | `message` | |
-| `wait` | `ms` (up to 600000) | |
+| `wait` | `amount` (a number or `%variable%`; empty or 0: no pause) and `unit` (`milliseconds`, `seconds`, `minutes` or `hours`; default `seconds`). Up to 24 hours. Recipes saved with only `ms` still wait that many milliseconds. Cancelling the run stops the wait | |
 | `set` | `name`, `value` | `%name%` |
 | `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
 | `group` | `steps` list | |
+| `switch` | `value`, and a `steps` list of `case` steps only. Runs the first case whose `values` (commas) equal the value, ignoring capitals (numbers compare as numbers), else the case with `otherwise: true` | `%switchMatched%` |
+| `case` | `values` or `otherwise`, plus a `steps` list. Only inside a `switch`; anywhere else it is an error | |
+| `repeat` | `times` (0 to 10000), `steps` list | `%loopIndex%` (from 0), `%loopCount%` (from 1) |
+| `foreach` | `items` (commas or lines, or split by `separator`), `name` (default `item`), `limit` (default 100), `steps` list | `%item%` (or your name), `%itemTotal%`, `%loopIndex%`, `%loopCount%` |
+| `while` | `left`, `op`, `right` like `if`, checked again before each time round; `limit` (default 100, up to 10000; past it the run fails with a message), `steps` list | `%loopIndex%`, `%loopCount%` |
+| `loop.break` | | leaves the nearest loop. Outside a loop it is an error |
+| `loop.continue` | | goes to the next time round of the nearest loop |
 | `stop` | | ends the recipe (not an error) |
 | `run` | `recipe` (id). Runs it inline with the same variables, up to 8 deep | |
-| `points.add` | `currency`, `amount` | `%balance%` |
-| `points.remove` | `currency`, `amount` (stops at zero) | `%balance%` |
-| `points.spend` | `currency`, `amount`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
-| `points.get` | `currency`, optional `into` | `%balance%` or `%into%` |
+| `discord.send` | `webhook` (a name from Connections > Discord, or a %variable% with one), `message` (up to 2000 characters), `username` (post as), `avatar` (an https:// picture address), `pings` (default false: @everyone, @here and role pings stay plain text). Simulated runs post nothing | |
+| `event.fire` | `name` (required), `values` (one `name=value` per line, %variables% work), `pass` (default true: this run's variables go along). Starts every recipe with a Custom event trigger for that name, at the same time; this recipe carries on. Simulated runs fire simulated events. After 8 custom events set each other off in a row, the next one stops with an error, so a recipe that fires its own event cannot run forever | the listeners get `%eventName%` |
+| `points.add` | `currency`, `amount` (a minus amount takes points, like Streamer.bot's Update Points), `multiply` (default false: on, the amount is times the viewer's group multiplier), optional `user` (a name; empty is the viewer who ran it) | `%balance%`, `%pointsAdded%`, `%pointsMultiplier%` |
+| `points.remove` | `currency`, `amount` (stops at zero), optional `user` | `%balance%` |
+| `points.spend` | `currency`, `amount`, `stop` (default false: on, the recipe stops when they cannot afford it), optional `user`. Changes nothing if the viewer cannot afford it | `%spent%`, `%balance%` |
+| `points.get` | `currency`, optional `into`, `user` | `%balance%` or `%into%` |
+| `points.check` | `currency`, `amount` (at least), `stop` (default false: on, the recipe stops after the False result when they have less), optional `user`; runs `then` or `else`. Changes nothing | `%balance%`, `%hasEnough%`, `%pointsShort%` |
+| `points.set` | `currency`, `amount` (the exact balance), optional `user` | `%balance%`, `%previousBalance%` |
+| `points.reset` | `currency`, `who` (`this viewer` or `everyone`), optional `user` | `%balance%` (0), `%pointsResetCount%` |
+| `points.transfer` | `currency`, `amount`, `to` (a name), optional `from` (empty is the viewer who ran it). Nothing moves unless the giver has enough | `%transferred%`, `%fromBalance%`, `%toBalance%`, `%fromUser%`, `%toUser%`, `%balance%` |
+| `points.give-all` | `currency`, `amount`, `whom` (`viewers here now`: the viewer lists and recent chatters, the same people watch time counts; or `everyone seen`: everyone in points or watch time), `platform` (`all`, `twitch`, `youtube`, `kick`), `multiply` | `%pointsGivenCount%` |
+| `points.give-group` | `currency`, `group` (one of your own groups), `amount`, `multiply`. Members Cuetra has no id for yet are skipped, with a warning | `%pointsGivenCount%`, `%pointsSkipped%` |
+| `points.multiplier` | `currency`, optional `user`. The highest multiplier of the viewer's groups. Role groups (Subscribers, Moderators) count only for the viewer who ran the recipe | `%pointsMultiplier%` (1 with none), `%pointsMultiplierGroup%` |
+| `points.group-multiplier` | `currency`, `group` (role groups work too), `action` (`set`, `remove`, `get`), `multiplier` (like 2 or 1.5). Saved in `Currencies/currencies.json` | `%groupMultiplier%` |
+| `points.currency` | `currency`. Reads its details | `%currencyId%`, `%currencyName%`, `%currencyPlural%`, `%currencyAllowNegative%`, `%currencyHolders%`, `%currencyTotal%`, `%currencyMultipliers%` |
 | `timer.start` | `timer` (id). Starts, or resumes a paused timer | `%timerDisplay%` |
 | `timer.pause` | `timer` (id) | `%timerDisplay%` |
 | `timer.reset` | `timer` (id). Back to the start, stopped | `%timerDisplay%` |
-| `points.top` | `currency`, optional `count` (default 5), `into` | `%top%` like `1. alice (120), 2. bob (90)` |
+| `timer.add` | `timer` (id or name), `amount` (like `5m`, `90`, `1:30`, `-30s`), optional `cap` (the time left never goes above it), `start` (default true: start a stopped countdown). Changes this run only, not the saved length | `%timerId%`, `%timerDisplay%`, `%timerLeft%` (seconds) |
+| `timer.set` | `timer`, `left` (like `10:00`) or `endsAt` (a date and time, like a hype train's `%expiresAt%`), `start` (default true) | `%timerId%`, `%timerDisplay%`, `%timerLeft%` |
+| `timer.create` | `name`, `mode` (`countdown` or `stopwatch`), `length` (default `5:00`), `start` (default false). One that exists is kept as it is | `%timerId%`, `%timerCreated%`, `%timerDisplay%` |
+| `subathon.start` | Starts the subathon at its starting length, or resumes it when paused | the subathon variables below |
+
+Every subathon step has `subathon` first: the subathon's name or id. Empty or `*` means the only subathon; with two or more the step stops and says to pick one.
+| `subathon.pause` | `action`: `pause`, `resume` or `toggle` | the subathon variables |
+| `subathon.add` | `amount` (like `5m` or `-10m`), `reason` (shown in the recent list), `happy` (default false: on, happy hour multiplies it). The cap applies | `%subathonAdded%` (seconds, after the cap) and the subathon variables |
+| `subathon.end` | Ends it now; Subathon ended fires | the subathon variables |
+| `subathon.happy` | `minutes` (0 ends it), optional `multiplier` | the subathon variables |
+| `subathon.rule` | `rule` (`tier1`, `tier2`, `tier3`, `prime`, `bits` per 100, `follow`, `raid` per viewer, `cap`, `start`), `time`. Saved like a change in the subathon's window (Timers, Edit on its row) | the subathon variables |
+| `subathon.get` | Reads it | `%subathonId%`, `%subathonName%`, `%subathonDisplay%`, `%subathonLeft%` (seconds), `%subathonState%` (`stopped`, `running`, `paused`, `finished`), `%subathonRunning%`, `%subathonEndsAt%`, `%subathonElapsed%`, `%subathonElapsedDisplay%`, `%subathonTotalAdded%`, `%subathonHappyHour%`, `%subathonHappyLeft%` |
+| `obs.text` | `source` (a Text (GDI+) or Text (FreeType 2) source), `text`; optional `connection` | |
+| `points.top` | `currency`, optional `count` (default 5, up to 25), `offset` (skip the first places, for a second page), `into` | `%top%` like `1. alice (120), 2. bob (90)`, `%topCount%`, and `%topName1%`, `%topPoints1%`, `%topRank1%` and so on |
 | `global.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes) | `%value%`, `%global.name%` |
 | `global.add` | `name`, `amount` (may be negative), optional `remember`. Missing or text counts as 0 | `%value%`, `%global.name%` |
-| `viewer.set` | `name`, `value`. For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
-| `viewer.add` | `name`, `amount` | `%value%`, `%viewer.name%` |
+| `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
+| `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
+| `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
+| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create`. The viewer's platform is the one that started the run (Twitch, YouTube or Kick); a YouTube channel id that starts with UC is always kept as YouTube | `%added%`, `%groupName%`, `%groupUser%` |
+| `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
+| `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
+| `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
+| `group.clear` | `group` | `%groupCount%` (how many left) |
+| `watchtime.if` | `at` (like `10h`, `90m` or a %variable%), `count` (`all time` or `this stream`), `user`; runs `then` or `else` | the `%watchTime...%` variables, `%watchTimeLeft%` (seconds, 0 once reached), `%watchTimeLeftDisplay%`, `%watchTimeReached%` |
+| `watchtime.get` | `user` | `%watchTime%` (seconds, all time), `%watchTimeDisplay%` (like `3h 20m`), `%watchTimeHours%`, `%streamWatchTime%`, `%streamWatchTimeDisplay%`, `%watchTimeLastSeen%` |
+| `watchtime.add` | `amount` (like `30m`, or `-15m` to take; never below zero), `user`. Counts for this stream and all time, and fires a milestone it crosses | the `%watchTime...%` variables |
+| `watchtime.reset` | `count` (`this stream`, or `all time and this stream`), `user`. Its milestones can fire again | the `%watchTime...%` variables |
+| `viewer.stats` | `user` (empty for the run's viewer, or a name like `%input0%`), `name` (optional: a command, reward or recipe to count), `period` (All time, This stream, Today, This week, This month or This year). Reads what the Leaderboard knows; changes nothing. C# scripts use `CPH.GetViewerStats`; Python and JavaScript use `cuetra.step("viewer.stats")`. On stream: `/leaderboard`, `/leaderboard.json` and `Overlays/Text/leaderboard.txt` (docs/overlays.md) | `%statsFound%`, `%statsUser%`, `%statsMessages%`, `%statsWords%`, `%statsCommands%`, `%statsRewards%`, `%statsRecipes%`, `%statsBits%`, `%statsCheers%`, `%statsSubs%`, `%statsSubMonths%`, `%statsGiftedSubs%`, `%statsRaids%`, `%statsRaidViewers%`, `%statsChannelPoints%`, `%statsPointsEarned%`, `%statsPointsSpent%`, `%statsDaysActive%`, `%statsFirstSeen%`, `%statsFirstSeenAgo%`, `%statsLastSeen%`, `%statsLastSeenAgo%`, `%statsFollowed%`, `%statsTopCommand%`, `%statsTopReward%`, `%statsTopRecipe%`, `%statsCount%` |
+| `viewer.top` | `stat` (Messages, Words, Commands, Rewards, Recipes ran, Bits, Subs, Sub months, Gifted subs, Raids, Raid viewers, Channel Points spent, Points earned, Points spent, Days active, Watch time, or Uses of one command, reward or recipe), `name` (for Uses of), `count` (1 to 25, default 5), `present` (`true`: only who is in chat now), `period` (All time, This stream, Today, This week from Monday, This month or This year; watch time counts this stream or all time), `into` (default `top`). Viewers with 0 are left out. C# scripts use `CPH.GetTopViewers`; Python and JavaScript use `cuetra.step("viewer.top")` | `%top%` (like `1. alice (120), 2. bob (90)`, or `nobody yet`), `%topCount%`, `%top1User%`, `%top1Value%`, `%top2User%`... (named after `into`) |
+| `viewer.profile-image` | optional `user` (empty: the viewer who started the recipe), optional `platform`: `twitch`, `youtube` or `kick` (empty: where the recipe started). Needs that platform signed in. A missing viewer, or a platform with no picture, leaves the variable empty and the recipe keeps going | `%profileImage%` (the picture's web address, or empty) |
+| `cooldown.if` | `name` (empty: this recipe; the same name in several recipes shares it), `everyone` and `each` in seconds, `modsSkip` (default true); runs `then` when ready (and starts the cooldown) or `else` | `%cooldownReady%`, `%cooldownLeft%` (seconds), `%cooldownLeftText%` like `1m 29s` |
+| `cooldown.reset` | `name` | `%cooldownsReset%` |
+| `points.reserve` | `currency`, `amount`; runs `then` when taken, `else` when they cannot afford it. Kept when the run finishes, given back when it fails, and given back on the next start if Cuetra stopped first | `%reserved%`, `%reservation%`, `%balance%` |
+| `points.refund` | optional `reservation` (default `%reservation%`). Gives it back now | `%refunded%`, `%balance%` |
+| `points.keep` | optional `reservation`. Keeps it now, so a later failure no longer gives it back | `%kept%` |
+| `giveaway.open` | `giveaway` (default `giveaway`), optional `currency` and `cost`, `fresh` (default true: forget entries and winners) | `%giveawayName%`, `%entryCount%` |
+| `giveaway.enter` | `giveaway`. The run's viewer, once each, paying the cost; runs `then` or `else` | `%entered%`, `%giveawayWhy%`, `%entryCount%` |
+| `giveaway.pause` | `giveaway`, `action`: `pause`, `resume` or `close` | `%giveawayOpen%` |
+| `giveaway.draw` | `giveaway`. Closes entries, picks at random, leaves earlier winners out (draw again to reroll); runs `then` or `else` | `%drawn%`, `%winner%`, `%winnerUserName%`, `%winnerCount%`, `%poolCount%` |
+| `giveaway.end` | `giveaway`, `refund` (default false: give entry costs back) | `%refundedCount%` |
+| `list.add` | `list` (default `requests`), `item` (default `%rawInput%`), `perViewer` (default 1, 0 for no limit); runs `then` or `else` | `%added%`, `%listWhy%`, `%listPosition%`, `%listCount%` |
+| `list.next` | `list`, `how`: `first` or `random`; runs `then` with a pick or `else` when empty | `%picked%`, `%listItem%`, `%listUser%`, `%listUserName%`, `%listCount%` |
+| `list.pass` | Like `list.next`, after sending the last pick to the back of the list | as `list.next` |
+| `list.undo` | `list`. Puts the last pick back where it was | `%undone%`, `%listItem%` |
+| `list.show` | `list`, `count` (default 5) | `%listItems%` like `1. Song (Ava), 2. Level (Bob)`, `%listCount%`, `%listItem%` |
+| `list.clear` | `list` | `%listCleared%` |
+| `random.daily` | `items` (like `random.pick`; empty rolls a whole number from `min` to `max`, default 1 to 100), `per` (`each viewer`, the default, or `everyone`), `name` (default this recipe; the same name shares today's answer). The first roll today is kept in Services/daily.json and given back until local midnight, also after a restart. `then` runs on the first roll today, `else` after that. Simulated rolls are not kept | `%daily%`, `%dailyNew%`, `%dailyResetsIn%` (like `5h 12m`) |
+| `random.pick` | `items` (one per line or comma separated; `Pizza:3` is three times as likely, a colon between digits like `12:30` is text), `noRepeat` (default false: every entry comes up once before any repeats), `round` (default this recipe; the same name shares used-up entries) | `%picked%`, `%pickedPosition%` (1 is the first entry), `%pickedCount%`, `%pickedWeight%`, `%pickedLeft%`, `%pickedList%` |
+| `overlay.send` | `event`, `data` (`key: value` lines, JSON, or plain text that arrives as `text`). Numbers and true or false keep their type. Simulated runs only log it | `%overlaySent%`, `%overlayListening%` (a page asked for events in the last 5 seconds) |
+| `vote.open` | `vote` (default `vote`), `options` (2 to 20), `seconds` (0: until Close vote), `allowChange` (default false). Viewers type `!1`, `!vote 1`, `!vote pizza` or the option's text | `%voteName%`, `%voteOptions%` like `1. Pizza, 2. Tacos`, `%voteSeconds%` |
+| `vote.close` | `vote`. Fires Vote ended; runs `then` when one option won, `else` on a tie or no votes | `%voteWinner%` (empty on a tie), `%voteWinnerVotes%`, `%voteTotal%`, `%voteTie%`, `%voteTied%`, `%voteResults%` like `Pizza 3 (60%), Tacos 2 (40%)` |
+| `vote.show` | `vote`. Reads without closing | as `vote.close`, plus `%voteOpen%` |
+| `chat.wait` | `seconds` (default 30, up to 3600), `match` (empty: any message), `how`: `contains`, `whole message` or `starts with`, `from` (a name, empty: anyone); runs `then` when a message came or `else` when time ran out | `%waitMessage%`, `%waitUser%`, `%waitUserName%`, `%waitUserId%`, `%waitTimedOut%` |
+| `score.add` | `board` (default `score`), `who` (a team or name; empty: the run's viewer), `amount` (default 1, minus to take away), `set` (default false) | `%score%`, `%scoreRank%`, `%scoreName%`, `%scoreCount%` |
+| `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
+| `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |
+| `score.reset` | `board` | `%scoreCleared%` |
+| `sound.play` | `source`: `your sound` (`sound`, a name from Voice > Sounds), `a file` (`path`) or `a folder` (`folder`, with `order`: `shuffle` plays each once before repeats, `random` or `in order`, and `subfolders`). `when`: `right now` (takes over from the last sound a recipe played) or `after the speech queue`. `volume`, `playOn`, `wait`. When `wait` is true and the next step is Speak text or Read chat message, that voice is made while the sound plays and starts as soon as the sound ends. `varyPitch` (default `false`) turns on `pitch` (semitones, `2` or `-3 to 3`, -12 to 12; the length stays) and `varySpeed` (default `false`) turns on `speed` (percent, `120` or `90 to 110`, 50 to 200; the pitch stays), each for this play in place of that part of the sound's own setting; a range picks a new point each play. Steps saved with the older single `vary` switch are upgraded to these. Paths take %variables%; once filled in they must still be a WAV, MP3, FLAC, M4A or WMA on a drive inside this PC, with no links. A folder is read each time. Old `sound.folder` and `tts.sound` steps open as this step with their settings | `%soundName%`, `%soundFile%` (file name), `%soundPath%`, `%soundPitch%` (semitones), `%soundSpeed%` (percent), and `%speechId%` after the queue |
+| `sound.stop` | Stops the sound a recipe is playing right now. Speech goes on | |
+| `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `varyPitch`, `pitch`, `varySpeed` and `speed` like `sound.play` (with either on, the file plays through Cuetra where speech plays), `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%`, and `%soundPitch%` `%soundSpeed%` with either switch on |
+
+The Custom event trigger (Custom > General) listens for a name from Fire custom event, saved in the trigger's `eventName` field; empty or `*` takes any name. Its recipe gets `%eventName%`, the values the step added and, unless the step turned it off, the variables of the run that fired it.
+
+Subathon triggers (Core > Subathon) listen to one subathon, saved in the trigger's `timer` field, or to any (`*` or empty). They all give the subathon variables, `%subathonId%` and `%subathonName%` included: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
+
+Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Scoreboards are in `scores.json`. Votes and No repeats rounds last until Cuetra closes. The Vote ended trigger (Core) fires when a vote closes, by Close vote or when its time runs out, with the same variables as `vote.close`. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
 
 `if` ops: `equals`, `notEquals`, `contains`, `startsWith` (text, ignoring case); `greaterThan`, `lessThan`, `atLeast`, `atMost` (numbers); `isEmpty`, `notEmpty`, `isTrue`.
 
 Points and viewer steps act on the viewer who triggered the recipe. Simulated runs only log what they would change.
+
+### Streaming apps (this PC or another one)
+
+These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Connections. Names must match the app exactly. Simulated runs send nothing. Every one of them also takes an optional `connection` arg: the connection's name from its Connections page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
+
+| Kind | Args | What it does |
+|---|---|---|
+| `slobs.scene` | `scene` | Makes the scene active in Streamlabs Desktop |
+| `slobs.source` | `scene`, `source`, `action`: `show`, `hide` or `toggle` | Shows or hides a source in that scene |
+| `slobs.mute`, `slobs.unmute` | `input` | Mutes or unmutes an audio source in the current scene |
+| `slobs.record`, `slobs.stream` | `action`: `start`, `stop` or `toggle` | Start does nothing if it is already running, stop does nothing if it is already off. Fails with a clear message while Streamlabs Desktop is still starting or stopping |
+| `slobs.get-scene` | none | Sets `%sdScene%` to the scene that is live |
+| `slobs.filter` | `scene`, `source`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a source on or off |
+| `slobs.scene-filter` | `scene`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a scene on or off |
+| `slobs.random-filter` | `scene`, optional `source`, `action`: `enable`, `disable` or `toggle` | Picks one filter at random on the source, or on the scene when Source is empty. Sets `%sdFilter%` |
+| `slobs.filters-off` | `scene`, `source` | Turns off every filter on that source |
+| `slobs.hide-group` | `scene`, `group` | Hides every source inside the group |
+| `slobs.random-source` | `scene`, `group` | Shows one source picked at random in the group and hides the rest. Sets `%sdSource%` |
+| `slobs.flip` | `scene`, `source`, `action`: `horizontal`, `vertical` or `both` | Mirrors the source. Running it again flips it back |
+| `slobs.rotate` | `scene`, `source`, `degrees` (-360 to 360), `additive` (default false) | Faces that angle, or turns by that many degrees from where it is now |
+| `slobs.browser-url` | `scene`, `source`, `url` | Points a Browser source at another web address (a full `http://` or `https://` address) |
+| `slobs.text` | `scene`, `source`, `text` | Changes what a Text (GDI+) source shows. Empty clears it |
+| `meld.scene` | `scene` | Shows the scene in Meld Studio |
+| `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
+| `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
+| `meld.record`, `meld.stream` | none | Toggles recording or streaming in Meld Studio |
+| `meld.get-scene` | none | Sets `%currentScene%` to the scene Meld Studio is showing |
+| `meld.status` | none | Sets `%meldStudio.isConnected%`, `%meldStudio.isRecording%` and `%meldStudio.isStreaming%`. If Meld is not connected, the step says so and stops |
+| `meld.clip` | optional `seconds` (0 to 90). Empty or 0 saves the longest clip Meld can | Saves a clip |
+| `meld.screenshot` | none | Takes a screenshot |
+| `meld.screenshot-vertical` | none | Takes a vertical screenshot |
+| `meld.effect` | `scene`, `layer`, `effect`, `action`: `enable`, `disable` or `toggle` | Turns an effect on a layer on or off |
+| `meld.browser-url` | `scene`, `layer`, `url` (must start with `http://` or `https://`) | Points a browser layer at another web address |
+| `meld.media` | `scene`, `layer`, `source` (a file path or a `file://` address) | Points a media layer at another file |
+| `meld.layer-mute` | `scene`, `layer`, `action`: `mute`, `unmute` or `toggle` | Mutes the audio of that layer, even when a mixer track has the same name |
+
+### Twitch
+
+These act on your own channel as the streamer account you signed in with on Connections > Twitch. Simulated runs send nothing. A viewer or channel can be written with or without `@`. If you signed in before these steps existed, the step says so: sign out and sign in again so Cuetra can ask Twitch for the new permissions. Twitch's own reason is shown when it says no ("The channel is already being raided").
+
+| Kind | Args | Sets |
+|---|---|---|
+| `twitch.title` | `title` | |
+| `twitch.category` | `category`, its name as Twitch shows it. Suggests the closest one if it does not match | |
+| `twitch.tags` | `action`: `add`, `remove`, `set` or `clear`; `tags` separated by commas (up to 10 in all) | `%tags%` |
+| `twitch.branded` | `state`: `on` or `off` | |
+| `twitch.marker` | optional `description` | `%markerId%`, `%markerSeconds%` |
+| `twitch.clip` | none | `%clipId%`, `%clipUrl%`, `%clipEditUrl%` |
+| `twitch.announce` | `message`, `color`: `primary`, `blue`, `green`, `orange` or `purple` | |
+| `twitch.clip-download` | `clip`, its id or link (default `%clipId%`). Your own channel's clips only. Needs a permission added on 27 December 2026: sign out and sign in again once | `%clipDownloadUrl%`, `%clipPortraitUrl%` (empty when Twitch has no tall version). Twitch's links stop working after a while, so use them right away |
+| `twitch.pin-get` | none | `%pinnedFound%`, `%pinnedMessage%`, `%pinnedMessageId%`, `%pinnedUser%`, `%pinnedUserName%`, `%pinnedUserId%`, `%pinnedBy%`, `%pinnedUntil%` (a time, "stream end", or empty) |
+| `twitch.pin-time` | optional `seconds` (30 to 1800, counted from now). Empty: until the stream ends. Fails when nothing is pinned | `%pinnedUntil%` |
+| `twitch.unpin` | none | `%unpinned%`, false when nothing was pinned |
+| `twitch.clear-chat` | none | |
+| `twitch.delete-message` | `message` (default `%msgId%`, the message that started the recipe) | |
+| `twitch.chat-mode` | `mode`: `emote-only`, `followers-only`, `slow`, `subscribers-only` or `unique`; `state`: `on` or `off`; optional `value` (followers-only: minutes; slow: seconds, default 30) | |
+| `twitch.shield` | `state`: `on` or `off` | |
+| `twitch.timeout` | `user` (default `%userName%`), `seconds` (1 to 1209600), optional `reason` | |
+| `twitch.ban` | `user`, optional `reason` | |
+| `twitch.unban` | `user`. Also ends a timeout | |
+| `twitch.warn` | `user`, `reason` | |
+| `twitch.vip`, `twitch.mod` | `user`, `action`: `add` or `remove` | |
+| `twitch.suspicious` | `user`, `action`: `monitor`, `restrict` or `clear`. Needs a permission added on 27 December 2026: sign out and sign in again once | `%suspiciousStatus%` (ACTIVE_MONITORING, RESTRICTED or NO_TREATMENT), `%targetUser%` |
+| `twitch.shoutout` | `channel` (default `%targetUser%`) | |
+| `twitch.raid` | `channel` | `%raidTarget%` |
+| `twitch.raid-cancel` | none | |
+| `twitch.ad` | `length`: 30, 60, 90, 120, 150 or 180 seconds | `%adLength%`, `%adRetryAfter%` |
+| `twitch.ad-snooze` | none | `%adSnoozes%`, `%nextAdAt%` |
+| `twitch.ad-schedule` | none | `%nextAdAt%`, `%lastAdAt%`, `%adDuration%`, `%prerollFreeSeconds%`, `%adSnoozes%` |
+| `twitch.followers` | none | `%followerCount%`, `%latestFollower%` |
+| `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
+| `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
+| `twitch.latest-subscriber` | none. The last sub, resub or gift sub Cuetra saw itself, kept after a restart. Twitch's own list has no order | `%latestSubscriber.found%`, `%latestSubscriber.userName%`, `%latestSubscriber.userLogin%`, `%latestSubscriber.userId%`, `%latestSubscriber.tier%` (Tier1, Tier2, Tier3 or Prime), `%latestSubscriber.planName%`, `%latestSubscriber.isGift%` (then the name is who got the sub) |
+| `twitch.sub-counter-get` | none. Counts every sub, resub and gift sub in your chat while Cuetra runs | `%subCounter.count%`, `%subCounter.rollover%`, `%subCounter.rolloverCount%` |
+| `twitch.sub-counter-set` | `count` (0 or more), optional `rollover`: at that many subs the counter goes back to 0 and the Sub Counter Rollover trigger fires (0: never; empty: keeps what it was). Simulated runs change nothing | `%setResult%` and the same three |
+| `twitch.present-viewer` | `index`: a place in Twitch's list of who is in chat, counted from 0 (default 0) | `%presentUser%` (false when nobody is at that place), `%presentUserName%`, `%presentUserId%`, `%presentUserType%`, `%presentUsersCount%` |
+| `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+| `twitch.guest-settings-get` | none. Needs a permission added on 27 December 2026: sign out and sign in again once | `%guestSlotsAllowed%`, `%guestLayout%`, `%guestModsCanSendLive%`, `%guestBrowserAudio%` |
+| `twitch.guest-settings` | optional `slots` (1 to 6), `layout`: `keep`, `tiled` or `screenshare`; `modsLive` and `browserAudio`: `keep`, `on` or `off`; `newLinks`: `no` or `yes` (yes makes new browser source links and stops the old ones) | |
+| `twitch.guest-session-get` | optional `session` (empty is the session open now) | `%guestSession%`, `%guestSessionId%`, `%guestCount%`, `%guestSlots%`, and `%guestSlot0%`, `%guestUser0%`, `%guestUserName0%`, `%guestUserId0%`, `%guestLive0%`, `%guestVolume0%` for each guest |
+| `twitch.guest-session-create` | none. Be in the Guest Star window on Twitch, or Twitch ends the call | `%guestSessionId%` |
+| `twitch.guest-session-end` | optional `session` | `%guestSession%`, `%guestSessionId%` |
+| `twitch.guest-invites` | optional `session` | `%guestInviteCount%`, `%guestInvites%`, `%guestInvite0%`, `%guestInviteName0%`, `%guestInviteId0%` |
+| `twitch.guest-invite`, `twitch.guest-invite-delete` | `user`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot` | `user`, `slot` (1 to 6), optional `session` | `%targetUser%`, `%guestSlot%`, `%guestSessionId%` |
+| `twitch.guest-slot-move` | `from`, `to` (1 to 6), optional `session` | `%guestSessionId%` |
+| `twitch.guest-slot-delete` | `user`, `slot`, `reinvite`: `no` or `yes`, optional `session` | `%targetUser%`, `%guestSessionId%` |
+| `twitch.guest-slot-settings` | `slot`, `audio`, `video`, `live`: `keep`, `on` or `off`. Twitch's public settings do not change volume | `%guestSlot%`, `%guestSessionId%` |
+| `twitch.power-up-get` | optional `powerUp` (title or id). Empty lists every Custom Power-up | `%powerUpId%`, `%powerUpTitle%`, `%powerUpPrompt%`, `%powerUpBits%`, `%powerUpEnabled%`, `%powerUpPaused%`, `%powerUpInputRequired%`, `%powerUpColor%`, `%powerUpInStock%`, `%powerUpRedeemed%` (empty when the stream is not live or there is no per-stream limit), `%powerUpMaxPerStream%`, `%powerUpMaxPerUser%`, `%powerUpCooldown%`, `%powerUpCooldownExpires%`. An empty Power-up also sets `%powerUpCount%`, `%powerUps%`, and the same names with 0, 1, and so on |
+| `twitch.power-up-create` | `title` (up to 45), `bits` (10 to 10000), optional `prompt`, `enabled`: `on` or `off`, `input`: `on` or `off`, `color`, `maxPerStream`, `maxPerUser`, `cooldown`. Needs a fresh Twitch sign-in | `%powerUpId%`, `%powerUpTitle%` and the other power-up variables |
+| `twitch.power-up-update` | `powerUp`, and any of `title`, `bits`, `prompt`, `color`, `input`: `keep`, `on` or `off`, `maxPerStream`, `maxPerUser`, `cooldown` (empty keeps, 0 turns that limit off). Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-enabled` | `powerUp`, `state`: `on`, `off` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-paused` | `powerUp`, `state`: `paused`, `resumed` or `toggle`. Only a power-up Cuetra made | the power-up variables |
+| `twitch.power-up-delete` | `powerUp`. Only a power-up Cuetra made | `%powerUpId%`, `%powerUpTitle%` |
+
+### YouTube
+
+These act on the signed-in channel from Connections > YouTube. Simulated runs send nothing. Ban, timeout, delete, title, description and polls need a live broadcast. Get my channel info works whenever you are signed in. A viewer can be their name as it last showed in chat, or their channel id (it starts with UC). YouTube's own reason is shown when it says no (a used-up daily limit, a poll already open). Starting or ending a poll costs 20 quota units on the Google app.
+
+Set title and set description are two steps. There is no combined "Set Title and Description" step: put one after the other.
+
+Viewer groups for a YouTube viewer are the same `group.add`, `group.remove` and `group.if` steps as for Twitch. A recipe started by YouTube chat already has `%platform%` = `youtube`. A channel id that starts with UC is stored as YouTube even when the run started somewhere else.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `youtube.title` | `title` (up to 100 characters) | |
+| `youtube.description` | `description` (up to 5000 characters) | |
+| `youtube.broadcaster` | none | `%broadcastUser%` (channel title), `%broadcastUserName%` (handle, without @), `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%` |
+| `youtube.poll-create` | `title` (the question, up to 100 characters), `choices` (2 to 4, commas or one per line, each up to 35 characters). YouTube allows one open poll at a time. There is no duration in YouTube's public API: End poll closes it | `%pollId%`, `%pollTitle%` |
+| `youtube.poll-end` | optional `id` (a poll message id, like `%pollId%`; empty is the last poll Cuetra started this session) | `%pollId%`, `%pollTitle%`, `%pollStatus%`, `%pollResults%` like `Pizza: 3, Tacos: 1` |
+| `youtube.delete-message` | `message` (default `%msgId%`) | |
+| `youtube.timeout` | `user` (default `%userName%`), `seconds` (1 to 86400) | |
+| `youtube.ban` | `user` | |
+
+### Kick
+
+These act through Kick's official API as the account you signed in with on Connections > Kick, except Pick random viewers, which uses people who have chatted since Cuetra connected. Simulated runs send nothing. A viewer can be written with or without `@`.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `kick.title` | `title` | |
+| `kick.category` | `category`, its name as Kick shows it, at least 3 letters | `%kickCategory%`, `%kickCategoryId%` |
+| `kick.ban` | `user` (default `%userName%`), optional `reason` (up to 100 characters) | |
+| `kick.timeout` | `user`, `minutes` (1 to 10080), optional `reason` | |
+| `kick.unban` | `user`. Also ends a timeout | |
+| `kick.delete-message` | `message` (default `%msgId%`) | |
+| `kick.broadcaster` | none | `%broadcastUser%`, `%broadcastUserName%`, `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%`, `%broadcastTitle%`, `%broadcastGame%`, `%isLive%`, `%viewerCount%`, `%subscriberCount%` |
+| `kick.user-info` | `user` (default `%userName%`), `by`: `name` or `id` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetProfileImage%`, `%targetGame%`, `%targetGameId%`, `%targetTitle%`, `%targetTags%`, `%targetNotChecked%` (following, moderator, VIP, subscription: Kick's official API does not return those) |
+| `kick.random-viewers` | `count` (1 to 100) | `%randomUsers%`, `%randomUserCount%`, `%randomUser0%`, `%randomUserName0%`, `%randomUserId0%` and on. Kick has no chatters list in its official API, so this is people who have chatted since Cuetra connected, never you |
+
+Chat reply on Kick is `chat.send` with `reply: true`: it replies to `%msgId%`, the message that started the recipe. Viewer groups for a Kick viewer are `group.add`, `group.remove` and `group.if` (the run's platform is Kick).
+
+### Files and web
+
+| Kind | Args | Sets |
+|---|---|---|
+| `web.fetch` | `url` (http or https), `method` (GET, POST, PUT, PATCH, DELETE), `body` and `contentType` (default application/json) for everything but GET, `headers` (one `Name: value` per line), `pick` (a JSON path like `current.temp` or `items.0.name`, names ignore capitals), `timeout` (default 10, up to 60 seconds), `failOnError` (default true: a non-2xx answer stops the recipe with the status and the first line). Answers over 1 MB are refused; Activity shows the address without its query, so keys there stay out of it. Simulated runs still GET, and send nothing for the other methods | `%fetchStatus%`, `%fetchOk%`, `%fetchBody%` (first 100000 characters), `%fetchValue%` |
+| `file.read` | `path`, `read` (`whole file`, `every line`, `random line` (skips empty lines) or `line number` with `line`). Up to 10 MB; read even while another program has it open | `%fileText%`, `%fileLineCount%`, `%fileLine%` and `%fileLineNumber%` for one line, `%fileLine1%` and on for every line (up to 1000) |
+| `file.write` | `path`, `text`, `mode` (`add a line`, the default, `add text` or `replace`, which writes through a temporary file so the file is never half written), `createFolders` (default true). Simulated runs write nothing | `%filePath%` |
+| `file.exists` | `path`, `kind` (`file or folder`, `file`, `folder`), `then` and `else` | `%fileExists%`, `%folderExists%` |
+| `file-tail.state` | `tail` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved, so it lasts after a restart. Simulated runs change nothing | `%fileTailEnabled%` |
+| `file-watcher.state` | `watcher` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved | `%fileWatcherEnabled%` |
+| `process-watcher.state` | `program` (on the list on Recipes > Watchers; empty starts or stops the whole process watcher), `turn` (`on`, `off`, `toggle`). Turning a program on or off is saved | `%processWatcherEnabled%` |
+| `websocket-server.send` | `server` (its name on Connections > Custom WebSockets), `session` (empty for everyone, or `%wsSessionId%`), `message`. Fails when the server is off | `%wsSentCount%` |
+| `websocket-server.state` | `server`, `turn` (`on`, `off`, `toggle`). Saved | `%wsServerOn%` |
+| `voice-control.command-state` | `command` (its name on Voice > Voice control), `turn` (`on`, `off`, `toggle`). Saved | `%voiceCommandEnabled%` |
+| `voice-control.listen` | `turn` (`on`, `off`, `toggle`). Fails with the reason when it cannot listen | `%voiceControlListening%` |
+| `midi.note-on` | `device` (a MIDI output by its name on Connections > MIDI), `channel` (1 to 16, default 1), `note` (0 to 127), `velocity` (default 127), `duration` (ms, 0 sends no Note Off), `noteOff` | |
+| `midi.control-change` | `device`, `channel`, `controller`, `value` (0 to 127) | |
+| `midi.send` | `device`, `command` (`NoteOn`, `NoteOff`, `ControlChange`, `PatchChange`, `ChannelAfterTouch`, `PitchWheelChange`), `channel`, `data1`, `data2` | |
+| `websocket-client.send` | `client` (its name on Connections > Custom WebSockets), `message`. Fails when the client is not connected | |
+| `websocket-client.state` | `client`, `turn` (`on`, `off`, `toggle`). Saved | `%wsClientOn%` |
+
+### On and off
+
+`state.set` (`recipe`, `to`: flip, on, off, next, previous or a state's name) moves a recipe with states and runs that state's steps inside this run. `state.if` (`recipe`, `state`, then `then` and `else`) checks the state it is in and sets `%recipeState%`. See Recipe types above.
+
+Changes are saved like the switches on the Recipes and Commands pages, so they last after a restart, and simulated runs change nothing. A run that is already going finishes.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `recipe.state` | `recipe` (id or name), `turn` (`on`, `off`, `toggle`) | `%recipeEnabled%` |
+| `recipe.group.state` | `group`, `turn` (toggle turns them all off when any is on) | `%recipeCount%` |
+| `trigger.state` | `recipe`, `trigger` (number, 1 is the first, its command, or its name), `turn` | `%triggerEnabled%` |
+| `command.state` | `command` (as typed, aliases work), `turn` | `%commandEnabled%`, `%commandCount%` |
+| `command.group.state` | `group` (from the Commands page), `turn` | `%commandEnabled%`, `%commandCount%` |
+| `queue.state` | `queue`, `action` (`pause`, `resume`, `toggle`). Always Run recipes still run on a paused queue | `%queuePaused%` |
+| `recipe.if`, `command.if`, `queue.if` | `recipe`, `command` or `queue`, then `then` and `else`. A command counts as on when it and its recipe are both on | `%recipeEnabled%`, `%commandEnabled%`, `%queuePaused%` |
+
+Paths for the file steps are a full local path, or a name alone, which goes in `UserData/Files`. Inside UserData, recipes write only to `Files` and `Overlays`, and nothing reads `Secrets`. Network paths are refused.
+
+### This PC
+
+| Kind | Args | Sets |
+|---|---|---|
+| `keys.press` | `keys` (one combination like `Ctrl+Shift+F9`, or several separated by commas; modifiers Ctrl, Alt, Shift, Win; keys A to Z, 0 to 9, F1 to F24, NumPad0 to NumPad9, and names like Enter, Space, Tab, Escape, Up, PageDown, Home, PrintScreen, PlayPause, NextTrack, VolumeUp, VolumeMute), `hold` in ms (default 50), `gap` in ms between presses (default 50). Presses into the window in front, in the desktop app only; simulated runs press nothing. Never put viewer text in `keys` | |
+| `notify.show` | `title` (default Cuetra, up to 63 characters), `message` (up to 255). Longer text is shortened with `...`. A Windows notification on this PC, in the desktop app only; Windows hides it while Do not disturb is on. Simulated runs show nothing | |
+
+### Code
+
+| Kind | Args | Sets |
+|---|---|---|
+| `code.python` | `code` (run as written, never filled in with %variables%), optional `timeout` in seconds (default 10, up to 600) | whatever the code puts in `args` |
+| `code.csharp` | the same, in C#, plus `name` (other steps find the code by it) and `result` (for a class CPHInline: a variable that gets what Execute gave back, true or false; then false no longer stops the recipe) | whatever the code puts in `args`, and `%result%` under the name you gave |
+| `code.csharp-method` | `code` (the `name` of a Run C# step), optional `recipe` (where that step is; empty looks in this recipe first, then every other), `method` (like `Execute` or `SpinWheel`; it takes nothing and gives back true, false or nothing), `result` (as for `code.csharp`). Runs with this recipe's variables | whatever the code puts in `args` |
+| `code.javascript` | the same, in JavaScript on Node.js 18 or later | whatever the code puts in `args` |
+| `code.program` | `program` (a full path, or a program on PATH like `powershell`), `arguments` (%variables% work; viewer text goes in as it is, so never hand `%rawInput%` to a shell), `folder` (start in), `wait` (default true), `timeout` in seconds when waiting (default 10, up to 600), `failOnError` (default true: a non-zero exit code stops the recipe with the program's first error line), `hidden` (default true). Simulated runs start nothing. Imported recipes with it are turned off until you read them, like the other code steps | `%programOutput%`, `%programError%`, `%programExitCode%` (when waiting) |
+
+See [scripting.md](scripting.md) for what code can do and how errors show.
 
 ## Variables
 
@@ -114,6 +529,12 @@ Points and viewer steps act on the viewer who triggered the recipe. Simulated ru
 | `%months%`, `%tier%` | Subs and resubs |
 | `%recipient%` | Gift subs |
 | `%timerId%`, `%timerName%`, `%timerDuration%` | Timer triggers |
+| `%voices%`, `%voiceTags%`, `%voiceCount%` | Every recipe: your voices that are on, like `Plankton, Spongebob`, the same as tags (`[Plankton], [Spongebob]`), and how many. For a `!voice list` reply |
+| `%sounds%`, `%soundTags%`, `%soundCount%` | Every recipe: your sounds that are on, the same way |
+
+A step that sets a run variable called `voices` or `sounds` wins over these for the rest of that run.
+
+Voice lists in speech steps also offer `Random from <category>` and `Random from <category> / <folder>`: one of the voices that are on there, from the categories on Voice > Voices.
 
 Write `%%` for a literal percent sign. A misspelled variable is left as written in the output and Activity warns about it.
 
@@ -122,7 +543,7 @@ Write `%%` for a literal percent sign. A misspelled variable is left as written 
 Run variables (above) last for one run. Two other kinds last longer:
 
 - `%global.name%`: one value every recipe shares, like a death counter. Set with `global.set` or `global.add`. Remembered after a restart unless `remember` is false. Saved in `UserData/Variables/globals.json`.
-- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Always saved, in `UserData/Variables/viewers.json`.
+- `%viewer.name%`: one value per viewer, like their own hug count. Set with `viewer.set` or `viewer.add`. Saved in `UserData/Variables/viewers.json`, unless set with `remember` false: then it lasts until Cuetra closes or `viewer.clear-temp` runs.
 
 A global or viewer variable that was never set is empty, not an error. Names use letters, digits, `_` and `-`. The **Variables** window (top bar) shows and edits all of them.
 
@@ -134,11 +555,15 @@ A global or viewer variable that was never set is empty, not an error. Names use
 
 ## Timers
 
-Make timers on the Timers page (Services > Timers). They are saved in `UserData/Timers/timers.json`.
+Make timers on the Timers page with New timer. They are saved in `UserData/Timers/timers.json`, each with an optional `group` and `folder` inside it, an icon and a color.
 
 - **Countdown**: fires a `timer` trigger when it reaches zero. With Repeat on it starts over by itself.
 - **Stopwatch**: counts up until you pause or reset it.
 - **Schedule**: fires a `timer` trigger at a time of day (this PC's time zone), every day or on the days you pick. `timer.start` turns a schedule on, `timer.pause` turns it off. Schedules stay on after a restart; fires missed while Cuetra was closed are not made up.
+- **Subathon** (`subathon`): a countdown that subs, bits, follows and raids add time to by its own rules (`subathon` in timers.json: what each adds, a cap, the starting length, happy hour's multiplier). Make as many as you like; each gets its own window from Edit on its row. The subathon steps and triggers above work on it.
+- **Hype train** (`hypeTrain`): a countdown that follows Twitch's hype train while `followTwitch` is on: every start, update and level up moves its end to Twitch's new expiresAt, and the train ending finishes it. It never starts by itself otherwise.
+
+A Cuetra that had the older single subathon (`Services/subathon.json`) turns it into a Subathon timer with id `subathon` the first time it starts, and the `hype-train` countdown into a Hype train timer. The old file is kept as `subathon.json.old`.
 
 Running countdowns and stopwatches do not survive closing Cuetra.
 
@@ -153,11 +578,72 @@ Running countdowns and stopwatches do not survive closing Cuetra.
 `UserData/Recipes/_queues.json`:
 
 ```json
-[ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true } ]
+[ { "name": "default", "blocking": false }, { "name": "alerts", "blocking": true, "maxWaiting": 100 } ]
 ```
 
+Each queue may also have `group`, `icon` and `color` (display only, for the Queues page; right-click a queue there to set them). Timers have the same three fields in `UserData/Timers/timers.json`.
+
 Recipes on a blocking queue run one at a time in the order they were triggered (good for alerts that must not overlap). Others start right away. A queue not listed is non-blocking.
+
+Limits keep a flood of events (a big gift bomb, a follow bot) from piling up runs without end:
+
+| Field | What it does | When left out |
+|---|---|---|
+| `maxRunning` | How many recipes on a non-blocking queue may run at the same time. More wait their turn, in order. Ignored on a blocking queue, which always runs one | 25 |
+| `maxWaiting` | How many runs may wait their turn, including runs held while the queue is paused. Past this, new runs are turned away. `0` means "skip it if the queue is busy", handy for a scene change that should never stack up | 500 |
+
+A turned-away run shows in Run History as cancelled with the reason. Activity writes one warning per queue every 10 seconds, with a count of the others, so it stays readable during a flood. A limit below the allowed value (`maxRunning` under 1, `maxWaiting` under 0) is reported when recipes load, and the default is used.
 
 ## Currencies
 
 `UserData/Currencies/currencies.json` lists currencies (`id`, `name`, `pluralName`, optional `allowNegative`). Balances come from `ledger.jsonl`, which records every change with its reason and run id. Do not edit the ledger by hand.
+
+## Rewards
+
+Rewards keeps one list of rewards in `UserData/Rewards/rewards.json`. Each reward can be redeemed two ways, or both:
+
+- **Twitch Channel Points**: Cuetra makes the reward on your Twitch channel and keeps it up to date (name, description, price, color, cooldown, limits, paused, on or off). It needs the streamer signed in on Connections > Twitch with the `channel:manage:redemptions` permission (sign in again once if you signed in before rewards existed), and a channel with Affiliate or Partner. Saved while Twitch is not connected, it is added the next time you connect or press Sync with Twitch.
+- **Cuetra points, from chat**: viewers type `!redeem` and the reward's name, plus text if the reward asks for it, in any chat Cuetra is connected to (Twitch, YouTube or Kick). `!rewards` lists the rewards and prices. Both words can be changed on the page. Cuetra answers in that chat and takes the points from the currency you picked.
+
+Cooldown, max per stream and max per viewer per stream count both ways together. Per-stream counts start over when Twitch says you went live, or with Start this stream's counts over.
+
+Rewards made on Twitch's own page can't be changed by Cuetra (Twitch only lets an app change rewards it made), but they are listed under Made on Twitch and still start recipes. Take over turns one into a Cuetra reward: its redemptions count as the new reward at once (its id, not the old title, goes in `reward`), and once the old one is deleted on Twitch, Sync with Twitch makes Cuetra's own copy. The reward file keeps `replacesTwitchId` until then.
+
+Redemptions wait in the queue at the top of the page until you press Done or Refund, unless the reward has Skip the queue. Refunding a Twitch redemption gives the Channel Points back through Twitch; refunding a chat redemption gives the Cuetra points back. The queue and the last 500 settled redemptions are kept in `UserData/Rewards/redemptions.json`.
+
+If the reward was deleted, Twitch no longer knows `reward_id` and will not mark the redemption done or refund it. Done and Refund still clear it from Cuetra's queue. Twitch marks waiting redemptions done when a reward is deleted, so Channel Points cannot be given back through Twitch after that. Give them back on Twitch's Channel Points page if you still want to. To refund through Twitch, refund before you delete the reward.
+
+Rewards sit in categories and folders, saved on each reward and in `UserData/Rewards/_groups.json`. A reward with only a group still sits under that group as its category. Group stays the set a recipe turns on or off.
+
+Tags, games, scenes, modes and overlapping rewards follow the Gizmos rules. The starting tags are only a first set. Press New tag to add your own, and right-click a tag to rename or remove it. A tag a reward uses stays until you take it off that reward. A tag switch on Rewards > Tags is auto, off or on. Off holds every reward with that tag. On lets those rewards ignore game, scene and mode. A recipe can set the current mode, set the current scene, and switch a tag, using the names you created on Rewards > Modes and Rewards > Tags. A reward can list the games, scenes or modes it is for, or the ones it stays off for. While a reward is available, it can hold other rewards off because they overlap. Held rewards stay listed and are paused on Twitch. The live mode, game, scene and tag switches, and the tags you keep, are in `UserData/Rewards/rules.json`.
+
+Custom Power-ups are on Rewards > Power Up Rewards. Refresh lists them. Cuetra can make one, and can turn on, pause, change or delete a power-up it made. The editor picks the color with the same picker as recipes. Twitch refuses a change to a power-up made on Twitch's own page.
+
+The **Reward redeemed** trigger (`rewards.redeemed`, from `cuetra`) fires for both ways. It sets `%rewardId%`, `%rewardName%`, `%rewardPrompt%`, `%rewardCost%`, `%rewardInput%` (and `%rawInput%`), `%redemptionId%`, `%redemptionSource%` (`twitch` or `points`), `%redeemedWith%` (`Twitch Channel Points` or the currency's name), `%currency%`, `%redemptionStatus%`, `%platform%`, `%twitchRedemptionId%` and `%twitchRewardId%`, plus the usual viewer variables. Right-click a reward on the page for a new recipe already set up for it. A simulated chat redeem checks the balance but charges nothing and keeps nothing.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `rewards.done` | `redemption` (default `%redemptionId%`) | marks it done, on Twitch too |
+| `rewards.refund` | `redemption` (default `%redemptionId%`) | gives the points back, on Twitch too |
+| `rewards.change` | `reward` (its name), `change` (`turn on`, `turn off`, `pause`, `resume`, `Twitch price`, `points price`), `value` (the price, for the two price changes) | `%rewardEnabled%`, `%rewardPaused%`; saved and sent to Twitch, and the recipe stops with Twitch's reason if Twitch refuses |
+| `rewards.group` | `group`, `change` (`turn on`, `turn off`, `pause`, `resume`) | `%rewardCount%`; every reward in that group |
+| `rewards.tag` | `tag`, `change` (`turn on`, `turn off`, `pause`, `resume`, `tag on`, `tag off`, `tag auto`) | `%rewardCount%`; every reward with that tag, or the tag switch itself |
+| `rewards.mode` | `mode` (a mode from Rewards > Modes) | `%rewardMode%`; rewards follow their mode rules |
+| `rewards.scene` | `scene` (a scene from Rewards > Modes, or empty for no scene) | `%rewardScene%`; rewards follow their scene rules |
+| `rewards.tag-switch` | `tag` (a tag from Rewards > Tags), `state` (`auto`, `off`, `on`) | `%rewardTag%`, `%rewardTagState%` |
+| `rewards.get` | `reward` | `%rewardName%`, `%rewardDescription%`, `%rewardEnabled%`, `%rewardPaused%`, prices, limits, counts, `%rewardColor%`, `%rewardGroup%` |
+| `rewards.reset-counts` | `reward` (optional) | starts this stream's counts over, for every reward or one |
+
+## Importing from Streamer.bot
+
+Copy an export string in Streamer.bot (it starts with `U0JBRR`), then paste it on the Import page, or open a saved export or Streamer.bot's own `actions.json`. You see every action before it is added, and a backup is made first. Actions become recipes with the same name, group, queue and options (Always Run, Random, Concurrent, Exclude from History).
+
+Converted the same way: command triggers (with aliases and cooldowns), chat message, first words, sub, resub, gift sub and raid triggers; Send Message, Delay, Set Argument, If/Else, Get and Set Global (global and the viewer who ran it, `~name~` in text becomes `%global.name%`), Break, Run Action, Log, Comment and Groups.
+
+Anything else is kept as a turned-off step that says exactly what it was and its settings, for example `Not imported from Streamer.bot: Core > Sounds > Play Sound. soundFile: oof.wav`. Streamer.bot triggers come over as the same trigger in Cuetra (see docs/streamerbot-triggers.md). Ones Cuetra does not receive live yet, like follows, cheers and channel point rewards, are listed in the import notes; they run from Simulate until that connection is built. A trigger Cuetra has no entry for (Spotify, TikTok and a few others) becomes the same kind of turned-off note at the top of the steps. The Import page lists every difference per recipe, such as If/Else Equals ignoring case in Cuetra. Timers and WebSocket servers are not imported.
+
+Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `service`: `Default` (or empty), `Claude`, `ChatGPT` or `OpenRouter`, or a %variable% with one. Default is the AI service picked on Connections > AI services.
+
+### Saved personalities
+
+Personalities live in `Connections/ai-replies.json` under `personalities` (each a `name` and a `text`), with `default` naming the one AI reply uses when its step picks none. Edit them on Connections > AI services. Renaming one there renames it in every step that picks it. Recipes from before saved personalities used `useOwn: true` with `own` on AI reply: when recipes load, that text is saved as a personality named after the recipe and the step picks it by name. If AI flags a message takes no personality, because its answer has to be exactly OK or FLAG.

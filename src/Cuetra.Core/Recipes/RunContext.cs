@@ -6,7 +6,11 @@ using Cuetra.Core.Templating;
 
 namespace Cuetra.Core.Recipes;
 
-public enum StepOutcome { Continue, Stop }
+/// <summary>
+/// What happens after a step. Continue: the next step. Stop: the run ends. BreakLoop and NextLoop
+/// come from Break loop and Continue loop and end at the nearest While, Repeat or For each.
+/// </summary>
+public enum StepOutcome { Continue, Stop, BreakLoop, NextLoop }
 
 public sealed record RunResult(string RunId, string RecipeId, bool Success, bool Stopped, string? Error, TimeSpan Duration, int StepsRun);
 
@@ -41,8 +45,25 @@ public sealed class RunContext
     public ActivityLog Activity => Runtime.Activity;
     public ChatHub Chat => Runtime.Chat;
     public PointsLedger Points => Runtime.Points;
+    /// <summary>The runtime's clock (a fake one in tests).</summary>
+    public DateTimeOffset Now => Runtime.Now;
 
     internal int StepsRun { get; set; }
+
+    /// <summary>The next enabled step in the list now running, so Play sound can start the voice that follows.</summary>
+    internal Step? NextStep { get; set; }
+
+    /// <summary>True while Play sound queues the following voice early. That queue does not wait.</summary>
+    internal bool QueueSpeechOnly { get; set; }
+
+    /// <summary>The voice Play sound already queued, so the Speak step does not queue it again.</summary>
+    internal Cuetra.Core.Voice.SpeechMessage? QueuedSpeech { get; set; }
+
+    /// <summary>How many loops the current step is inside, so Break loop outside one can say so.</summary>
+    internal int LoopDepth { get; set; }
+
+    /// <summary>The innermost step that threw, and the recipe it belongs to, so Activity can point at it.</summary>
+    internal (Recipe Recipe, Step Step)? FailedAt { get; set; }
 
     /// <summary>Expands %variables% and warns in Activity about any name that does not exist.</summary>
     public string Render(string? template)
@@ -54,9 +75,17 @@ public sealed class RunContext
     }
 
     /// <summary>Run variables first, then %global.name% and %viewer.name% (for the viewer this run is about).</summary>
+    /// <summary>
+    /// True when points and variables must not change: a simulated run, unless the host lets
+    /// simulations update live stats (Simulate > "Update leaderboards and stats").
+    /// </summary>
+    public bool StatsFrozen => Simulated && !Runtime.SimulationsAffectStats;
+
     public (bool Found, object? Value) Lookup(string name)
     {
         if (Vars.TryGetValue(name, out var v)) return (true, v);
+        if (name.StartsWith("counter.", StringComparison.OrdinalIgnoreCase) && Runtime.CounterByName(name) is { } used) return (true, used);
+        if (Runtime.HostValues?.Invoke(name) is { } kept) return (true, kept);
         var store = Runtime.Variables;
         if (store is null) return (false, null);
         // A global or viewer variable that was never set is empty, like a fresh counter. Not an error.

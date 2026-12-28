@@ -82,6 +82,48 @@ public class VariableTests
     }
 
     [Fact]
+    public async Task Viewer_variables_set_until_restart_are_not_saved_and_clear_temp_deletes_only_them()
+    {
+        using var d = new TempUserData();
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            var hit = new Recipe { Id = "hit", Name = "Hit" };
+            hit.Steps.AddRange(new[]
+            {
+                Make.Step("viewer.add", ("name", "hits"), ("amount", "1"), ("remember", "false")),
+                Make.Step("viewer.set", ("name", "color"), ("value", "red")),
+                Make.Step("log", ("message", "hits %viewer.hits%")),
+            });
+            host.Runtime.Load(new[] { hit });
+            for (var i = 0; i < 2; i++)
+            {
+                var run = await host.Runtime.RunAsync("hit", null, Make.ChatEvent("alice", "!hit"));
+                Assert.True(run.Success, run.Error);
+            }
+            Assert.True(Make.HasActivity(host.Activity, "hits 2"));
+            Assert.True(Make.HasActivity(host.Activity, "viewer.hits +1 = 2 (until restart)"));
+            var alice = host.Variables.ViewerVariables.First(v => v.Name == "hits").Viewer;
+
+            // A later set without Remember keeps it temporary; reload keeps temporary values too.
+            host.Variables.SetViewer(alice, "alice", "hits", "5");
+            host.Variables.Reload();
+            Assert.Equal("5", host.Variables.GetViewer(alice, "hits")!.Value);
+            Assert.False(host.Variables.GetViewer(alice, "hits")!.Remembered);
+
+            host.Runtime.Load(new[] { new Recipe { Id = "clear", Name = "Clear", Steps = { Make.Step("viewer.clear-temp"), Make.Step("log", ("message", "cleared %viewerVariablesCleared%")) } } });
+            var cleared = await host.Runtime.RunAsync("clear");
+            Assert.True(cleared.Success, cleared.Error);
+            Assert.True(Make.HasActivity(host.Activity, "cleared 1"));
+            Assert.Null(host.Variables.GetViewer(alice, "hits"));
+            Assert.Equal("red", host.Variables.GetViewer(alice, "color")!.Value);
+            host.Variables.SetViewer(alice, "alice", "hits", "9", remembered: false);
+        }
+        await using var again = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.Single(again.Variables.ViewerVariables);
+        Assert.Equal("color", again.Variables.ViewerVariables[0].Name);
+    }
+
+    [Fact]
     public async Task Viewer_step_without_a_viewer_fails_with_a_clear_reason()
     {
         using var d = new TempUserData();
@@ -98,7 +140,11 @@ public class VariableTests
         var log = new Activity.ActivityLog(null);
         var store = new VariableStore(d.Paths.Variables, log);
         Assert.Throws<ArgumentException>(() => store.SetGlobal("has space", "1"));
-        Assert.False(VariableStore.IsValidName("a.b"));
+        Assert.False(VariableStore.IsValidName("a%b"));
+        Assert.False(VariableStore.IsValidName("a/b"));
+        // Streamer.bot scripts name globals like mlb.awayScore and gwHub:state.
+        Assert.True(VariableStore.IsValidName("mlb.awayScore"));
+        Assert.True(VariableStore.IsValidName("gwHub:state"));
 
         store.SetGlobal("kept", "1");
         store.SetGlobal("temp", "x", remembered: false);
@@ -178,12 +224,12 @@ public class RecipeGroupTests
     }
 
     [Fact]
-    public void Starter_recipes_have_known_icons_and_groups()
+    public void Starter_recipes_have_groups_and_leave_the_look_to_the_streamer()
     {
         using var d = new TempUserData();
         StarterContent.InstallMissing(d.Paths);
         var recipes = Store(d).LoadAll().Recipes;
-        Assert.All(recipes, r => Assert.True(RecipeIcons.IsKnown(r.Icon), $"{r.Id} icon {r.Icon}"));
+        Assert.All(recipes, r => Assert.True(r.Icon is null && r.Color is null, $"{r.Id} has icon {r.Icon} and color {r.Color}"));
         Assert.All(recipes, r => Assert.False(string.IsNullOrEmpty(r.Group)));
     }
 }
@@ -212,7 +258,7 @@ public class FirstWordsTests
         await Say("alice", "again");
         await Say("bob", "yo");
         Assert.Equal(new[] { "Welcome Alice: hi", "Welcome Bob: yo" }, twitch.Sent.Select(s => s.Text).ToArray());
-        Assert.Equal(2, host.Chat.FirstWordsCount);
+        Assert.Equal(2, host.FirstWords.Count);
 
         // Simulated chat keeps its own list, so it never uses up a real first message.
         await host.SimulateChatAsync("carol", "test");
@@ -220,7 +266,7 @@ public class FirstWordsTests
         await Say("carol", "real hello");
         Assert.Equal("Welcome Carol: real hello", twitch.Sent.Last().Text);
 
-        host.Chat.ResetFirstWords();
+        host.FirstWords.Reset();
         await Say("alice", "back");
         Assert.Equal("Welcome Alice: back", twitch.Sent.Last().Text);
     }

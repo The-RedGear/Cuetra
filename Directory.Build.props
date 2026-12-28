@@ -6,6 +6,8 @@
     <Company>RedGear</Company>
     <Product>Cuetra</Product>
     <Version>0.1.0</Version>
-    <!-- Cuetra has no third-party package dependencies on purpose. Keep it that way unless there is a strong reason. -->
+    <!-- CS9057: analyzers inside the Roslyn package (for people writing compiler add-ons) expect another compiler version. They reach every project that uses the C# runner and touch no Cuetra code. -->
+    <NoWarn>$(NoWarn);CS9057</NoWarn>
+    <!-- Third-party packages: AvalonEdit (Desktop) and Roslyn (CSharpWorker) only, each with its reason in its project. Add another only with a strong, written reason. -->
   </PropertyGroup>
 </Project>

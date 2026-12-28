@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Threading.Channels;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
@@ -15,7 +14,9 @@ namespace Cuetra.Core.Recipes;
 /// with the run id, so any run can be explained after the fact.
 ///
 /// Queue semantics: a blocking queue runs one recipe at a time in arrival order. A non-blocking
-/// queue starts every run immediately. "default" is non-blocking unless _queues.json says otherwise.
+/// queue starts runs immediately, up to its MaxRunning; more wait in arrival order. A queue holds at
+/// most MaxWaiting runs (waiting or paused); past that, new runs are turned away and Activity says
+/// so. "default" is non-blocking unless _queues.json says otherwise.
 /// </summary>
 public sealed class RecipeRuntime : IAsyncDisposable
 {
@@ -24,7 +25,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
     readonly StepRegistry _steps;
     readonly TimeProvider _time;
     readonly CancellationTokenSource _shutdown = new();
-    readonly ConcurrentDictionary<string, BlockingQueue> _blockingQueues = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Lane> _lanes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (DateTimeOffset At, int Since)> _turnedAwayNotes = new(StringComparer.OrdinalIgnoreCase);
     readonly ConcurrentDictionary<long, Task> _inFlight = new();
     readonly ConcurrentDictionary<string, PauseGate> _paused = new(StringComparer.OrdinalIgnoreCase);
     readonly object _cooldownGate = new();
@@ -46,6 +48,48 @@ public sealed class RecipeRuntime : IAsyncDisposable
         _time = time ?? TimeProvider.System;
     }
 
+    public Viewers.ViewerGroups? Groups { get; init; }
+    public CommandCounters Counters { get; init; } = new();
+    public static string CounterKey(string recipeId, Trigger t) => recipeId + ":" + (t.Options?.Id ?? t.Command);
+
+    /// <summary>How many times a command has run: its %counter% now, without counting a use.</summary>
+    public long TimesUsed(string recipeId, Trigger t) =>
+        Math.Max(0, Counters.Update(CounterKey(recipeId, t) + ":total", "all", t.Options?.PersistCounter == true, preview: true) - 1);
+
+    /// <summary>Starts every viewer's own count for a command (%userCounter%) over from zero.</summary>
+    public void ResetUserCounts(string recipeId, Trigger t) =>
+        Counters.Update(CounterKey(recipeId, t) + ":users", null, t.Options?.PersistUserCounter == true);
+
+    /// <summary>Sets how many times a command has run, so its next use is <paramref name="value"/> + 1.</summary>
+    public void SetTimesUsed(string recipeId, Trigger t, long value) =>
+        Counters.Set(CounterKey(recipeId, t) + ":total", "all", value, t.Options?.PersistCounter == true);
+
+    /// <summary>The name a command's count goes by in any recipe: !hydrate is %counter.hydrate%.</summary>
+    public static string CounterVariable(Trigger t)
+    {
+        var word = new string((t.Command ?? "").Trim().SkipWhile(c => !char.IsLetterOrDigit(c)).Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '_').ToArray()).Trim('_');
+        return "counter." + (word.Length == 0 ? "command" : word);
+    }
+
+    /// <summary>%counter.name%: the first command, on or off, whose counter goes by that name.</summary>
+    internal long? CounterByName(string variable)
+    {
+        foreach (var r in Recipes)
+            foreach (var t in r.Triggers.Where(t => t.Kind == TriggerKind.Command))
+                if (string.Equals(CounterVariable(t), variable, StringComparison.OrdinalIgnoreCase)) return TimesUsed(r.Id, t);
+        return null;
+    }
+
+    Dictionary<string, object?> Count(string recipeId, Trigger? t, ShowEvent ev, Dictionary<string, object?> vars, bool preview)
+    {
+        if (t?.Kind != TriggerKind.Command) return vars;
+        var key = CounterKey(recipeId, t);
+        var viewer = ev.Actor is { } a ? a.Platform + ":" + (string.IsNullOrEmpty(a.UserId) ? a.Login.ToLowerInvariant() : a.UserId) : "anonymous";
+        vars["counter"] = Counters.Update(key + ":total", "all", t.Options?.PersistCounter == true, preview);
+        vars["userCounter"] = Counters.Update(key + ":users", viewer, t.Options?.PersistUserCounter == true, preview);
+        return vars;
+    }
+
     public ActivityLog Activity { get; }
     public ChatHub Chat { get; }
     public PointsLedger Points { get; }
@@ -53,6 +97,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     /// <summary>Global and viewer variables. Null in some tests.</summary>
     public Variables.VariableStore? Variables { get; }
+
+    /// <summary>
+    /// Values every run can read that the host keeps, like %voices% and %sounds%. Asked after the
+    /// run's own variables, so a step that sets one of the same name wins. Null in some tests.
+    /// </summary>
+    public Func<string, object?>? HostValues { get; set; }
 
     /// <summary>Null when the host has no timer service (some tests).</summary>
     public Timers.TimerService? Timers { get; }
@@ -62,8 +112,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public IReadOnlyCollection<QueueDefinition> QueueDefinitions => _snapshot.Queues.Values.ToArray();
 
+    /// <summary>
+    /// Off (the default): simulated runs never change points, leaderboards or variables.
+    /// On: they do, live, while chat messages are still never posted.
+    /// </summary>
+    public bool SimulationsAffectStats { get; set; }
+
     /// <summary>Picks the step for recipes set to Random. Replaceable for tests.</summary>
     public Random Rng { get; set; } = Random.Shared;
+
+    /// <summary>Send signal and Wait for signal, between recipes on this PC.</summary>
+    public LocalSignals Signals { get; } = new();
 
     /// <summary>Raised when a queue is paused or resumed.</summary>
     public event Action? QueuesChanged;
@@ -113,7 +172,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public IReadOnlyCollection<Recipe> Recipes => _snapshot.Recipes.Values.ToArray();
 
-    public Recipe? Find(string id) => _snapshot.Recipes.GetValueOrDefault(id);
+    public Recipe? Find(string id) => _snapshot.Recipes.GetValueOrDefault(id)
+        // A script may hand back the Guid CPH.GetActions gave it for a recipe.
+        ?? (Guid.TryParse(id, out var g) ? _snapshot.Recipes.Values.FirstOrDefault(r => Scripting.ScriptCalls.ScriptGuid(r.Id) == g) : null);
 
     /// <summary>Swaps in a new set of recipes in one go. Runs already in progress finish with the old definitions.</summary>
     public void Load(IEnumerable<Recipe> recipes, IEnumerable<QueueDefinition>? queues = null)
@@ -123,7 +184,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var q = new Dictionary<string, QueueDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var queue in queues ?? Array.Empty<QueueDefinition>()) q[queue.Name] = queue;
         _snapshot = new Snapshot(r, q);
+        RearmHolds(_snapshot);
+        RecipesLoaded?.Invoke();
     }
+
+    public event Action? RecipesLoaded;
 
     /// <summary>Called for every ShowEvent. Returns once matching runs are queued, not when they finish.</summary>
     public Task HandleEventAsync(ShowEvent ev, CancellationToken ct = default)
@@ -144,22 +209,128 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     continue;
                 }
 
-                if (!PassCooldown(recipe, ev, out var wait))
+                if (RecipeStates.OnlyIn(trigger) is { Count: > 0 } onlyIn && RecipeStates.RemembersState(recipe.Type)
+                    && !onlyIn.Contains(StateBook.NameOf(recipe) ?? "", StringComparer.OrdinalIgnoreCase))
+                {
+                    if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, this trigger only works in {string.Join(" or ", onlyIn)} and it is in {StateBook.NameOf(recipe) ?? "no state yet"}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
+
+                if (trigger.Kind == TriggerKind.Command && trigger.Options?.Allows(ev.Actor, Groups) == false)
+                {
+                    if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: command permission denied for {who}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
+                if (!PassCooldowns(recipe, trigger, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    if (trigger.Kind == TriggerKind.Command) TellCooldown(recipe, trigger, ev, wait);
                     break;
                 }
 
-                Enqueue(recipe, ev, TriggerMatcher.BuildVars(ev, trigger), ev.Simulated);
+                var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
+                if (RecipeStates.HasStates(recipe)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(recipe.Type) : trigger.Does.Trim();
+                try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && !SimulationsAffectStats); }
+                catch (Exception ex)
+                {
+                    Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated);
+                    break;
+                }
+                if (recipe.Type == RecipeType.Timeline && StopTimelineFirst(recipe, vars, ev.Simulated)) break;
+                try { RecipeMatched?.Invoke(recipe, trigger, ev); }
+                catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
+                Enqueue(recipe, ev, vars, ev.Simulated);
                 break; // one run per recipe per event, even if several triggers match
             }
         }
         return Task.CompletedTask;
     }
 
+    /// <summary>A trigger matched and the recipe is about to be queued for this event. Viewer history listens.</summary>
+    public event Action<Recipe, Trigger, ShowEvent>? RecipeMatched;
+
+    /// <summary>A command was used while its recipe was on cooldown (the Command Cooldown trigger).</summary>
+    public event Action<ShowEvent>? CommandCooldown;
+
+    void TellCooldown(Recipe recipe, Trigger trigger, ShowEvent ev, TimeSpan wait)
+    {
+        if (CommandCooldown is not { } handler) return;
+        var left = (int)Math.Ceiling(wait.TotalSeconds);
+        handler(new ShowEvent
+        {
+            Source = "cuetra",
+            Type = "commands.command-cooldown",
+            Actor = ev.Actor,
+            Channel = ev.Channel,
+            Text = ev.Text,
+            Simulated = ev.Simulated,
+            Data = new Dictionary<string, object?>
+            {
+                ["command"] = trigger.Command, ["commandId"] = recipe.Id, ["commandSource"] = ev.Source, ["commandType"] = "chat",
+                ["cooldownLeft"] = left, ["recipeName"] = recipe.Name,
+            },
+        });
+    }
+
     static Dictionary<string, object?> SkipData(Recipe recipe, ShowEvent ev) => new() { ["eventId"] = ev.Id, ["recipeId"] = recipe.Id };
 
     /// <summary>Runs a recipe now (Test button, Stream Deck, API) and waits for it to finish. Ignores cooldowns.</summary>
+    /// <summary>
+    /// Runs this one recipe, simulated, as if the scenario happened: same variables a real trigger
+    /// would set (%user%, %input0%, %viewers%...), plus the scenario's own.
+    /// </summary>
+    public Task<RunResult> SimulateAsync(string recipeId, SimScenario scenario)
+    {
+        var recipe = Find(recipeId);
+        if (recipe is null)
+            return Task.FromResult(new RunResult("", recipeId, false, false, $"No recipe with id '{recipeId}' is loaded.", TimeSpan.Zero, 0));
+        var ev = Simulation.EventFor(scenario);
+        // Use live command matching for simulated input too.
+        var first = ev.Text is { } t ? TriggerMatcher.FirstWord(t.Trim()) : "";
+        var command = recipe.Triggers.FirstOrDefault(tr => tr.Kind == TriggerKind.Command
+            && CommandMatching.Find(tr, ev.Text ?? "") != null);
+        var hint = command ?? (first.StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null);
+        var vars = Count(recipeId, command, ev, TriggerMatcher.BuildVars(ev, hint), true);
+        foreach (var (k, v) in scenario.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
+        return RunAsync(recipeId, vars, ev, simulated: true);
+    }
+
+    /// <summary>Runs this one recipe, simulated, as if this trigger of it just fired.</summary>
+    public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger)
+    {
+        var ev = Simulation.EventFor(trigger);
+        var vars = Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true);
+        if (Find(recipeId) is { } r && RecipeStates.HasStates(r)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(r.Type) : trigger.Does.Trim();
+        return RunAsync(recipeId, vars, ev, simulated: true);
+    }
+
+    /// <summary>
+    /// A test run of steps that are not saved yet, like the code in an open editor: always simulated,
+    /// left out of Run History, on its own so it never waits behind a queue.
+    /// </summary>
+    public Task<RunResult> TestAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars = null) =>
+        RunStepsAsync(name, steps, vars, simulated: true);
+
+    /// <summary>
+    /// Runs steps that belong to no recipe, like a /title typed in the Chat window: left out of Run
+    /// History, on its own so it never waits behind a queue. Activity still shows it.
+    /// </summary>
+    public Task<RunResult> RunStepsAsync(string name, IReadOnlyList<Step> steps, Dictionary<string, object?>? vars, bool simulated)
+    {
+        var recipe = new Recipe { Id = (simulated ? "test-" : "chat-") + Guid.NewGuid().ToString("n")[..8], Name = name, Steps = steps.ToList(), ExcludeFromHistory = true, AlwaysRun = true };
+        var bag = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["eventType"] = EventTypes.Manual, ["simulated"] = simulated };
+        if (vars is not null) foreach (var kv in vars) bag[kv.Key] = kv.Value;
+        var key = Interlocked.Increment(ref _runCounter);
+        var runId = Guid.NewGuid().ToString("n")[..12];
+        bag["runId"] = runId;
+        bag["recipeName"] = name;
+        var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _inFlight[key] = tcs.Task;
+        _ = tcs.Task.ContinueWith(_ => _inFlight.TryRemove(key, out Task? _), TaskScheduler.Default);
+        _ = Task.Run(() => ExecuteRunAsync(new QueuedRun(runId, recipe, null, bag, simulated, tcs)));
+        return tcs.Task;
+    }
+
     public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)
     {
         var recipe = Find(recipeId);
@@ -180,30 +351,43 @@ public sealed class RecipeRuntime : IAsyncDisposable
             await Task.WhenAll(_inFlight.Values.ToArray()).ConfigureAwait(false);
     }
 
-    bool PassCooldown(Recipe recipe, ShowEvent ev, out TimeSpan wait)
+    /// <summary>Where a command's own cooldown is kept, apart from its recipe's.</summary>
+    static string CommandCooldownKey(string recipeId, Trigger t) => "command|" + CounterKey(recipeId, t);
+
+    /// <summary>
+    /// Checks the recipe's cooldown and, for a command, the command's own, then stamps both only when
+    /// both pass, so a command on cooldown never uses up its recipe's cooldown (or the other way round).
+    /// </summary>
+    bool PassCooldowns(Recipe recipe, Trigger trigger, ShowEvent ev, out TimeSpan wait)
     {
         wait = TimeSpan.Zero;
-        var cd = recipe.Cooldown;
-        if (cd is null || (cd.GlobalSeconds <= 0 && cd.UserSeconds <= 0)) return true;
-        if (cd.ModsBypass && ev.Actor is { } a && (a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster))) return true;
+        var checks = new List<(string Key, Cooldown Cd)>(2);
+        void Add(string key, Cooldown? cd)
+        {
+            if (cd is null || (cd.GlobalSeconds <= 0 && cd.UserSeconds <= 0)) return;
+            if (cd.ModsBypass && ev.Actor is { } a && (a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster))) return;
+            checks.Add((key, cd));
+        }
+        Add(recipe.Id, recipe.Cooldown);
+        if (trigger.Kind == TriggerKind.Command) Add(CommandCooldownKey(recipe.Id, trigger), trigger.Cooldown);
+        if (checks.Count == 0) return true;
 
         var now = _time.GetUtcNow();
         var viewer = ev.Actor is null ? null : $"{ev.Actor.Platform}:{ev.Actor.UserId}";
         lock (_cooldownGate)
         {
-            if (cd.GlobalSeconds > 0 && _globalCooldown.TryGetValue(recipe.Id, out var g) && now < g)
+            foreach (var (key, cd) in checks)
             {
-                wait = g - now;
-                return false;
+                if (cd.GlobalSeconds > 0 && _globalCooldown.TryGetValue(key, out var g) && now < g && g - now > wait) wait = g - now;
+                if (cd.UserSeconds > 0 && viewer is not null && _userCooldown.TryGetValue((key, viewer), out var u) && now < u && u - now > wait) wait = u - now;
             }
-            if (cd.UserSeconds > 0 && viewer is not null && _userCooldown.TryGetValue((recipe.Id, viewer), out var u) && now < u)
-            {
-                wait = u - now;
-                return false;
-            }
+            if (wait > TimeSpan.Zero) return false;
             // Stamp inside the lock so two messages in the same instant cannot both pass.
-            if (cd.GlobalSeconds > 0) _globalCooldown[recipe.Id] = now.AddSeconds(cd.GlobalSeconds);
-            if (cd.UserSeconds > 0 && viewer is not null) _userCooldown[(recipe.Id, viewer)] = now.AddSeconds(cd.UserSeconds);
+            foreach (var (key, cd) in checks)
+            {
+                if (cd.GlobalSeconds > 0) _globalCooldown[key] = now.AddSeconds(cd.GlobalSeconds);
+                if (cd.UserSeconds > 0 && viewer is not null) _userCooldown[(key, viewer)] = now.AddSeconds(cd.UserSeconds);
+            }
             return true;
         }
     }
@@ -216,8 +400,21 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var tcs = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var work = new QueuedRun(runId, recipe, ev, vars, simulated, tcs);
         if (!recipe.ExcludeFromHistory)
+        {
+            var inputs = new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
+            var recipeId = recipe.Id;
             History.Queued(new RunRecord(runId, recipe.Id, recipe.Name, recipe.Queue, RunState.Queued,
-                vars.GetValueOrDefault("userName")?.ToString(), simulated, _time.GetUtcNow(), null, null, 0, null, ev?.Id));
+                vars.GetValueOrDefault("userName")?.ToString(), simulated, _time.GetUtcNow(), null, null, 0, null, ev?.Id)
+                { Queued = RunHistory.Capture(inputs) }, () =>
+            {
+                if (Find(recipeId) is not { Enabled: true } current)
+                {
+                    Activity.Error("recipe", $"Cannot requeue {recipeId}: recipe is missing or disabled.", simulated: simulated);
+                    return;
+                }
+                _ = Enqueue(current, ev, new(inputs, StringComparer.OrdinalIgnoreCase), simulated);
+            });
+        }
 
         var key = Interlocked.Increment(ref _runCounter);
         _inFlight[key] = tcs.Task;
@@ -227,9 +424,22 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (paused && !recipe.AlwaysRun)
         {
             var held = false;
+            var full = false;
+            var limit = QueueFor(recipe.Queue).WaitingLimit;
             lock (gate!)
             {
-                if (!gate.Released) { gate.Held.Add(work); held = true; }
+                if (!gate.Released)
+                {
+                    if (gate.Held.Count >= limit) full = true;
+                    else { gate.Held.Add(work); held = true; }
+                }
+            }
+            if (full)
+            {
+                TurnAway(work, limit == 0
+                    ? $"{recipe.Name} was skipped: queue '{recipe.Queue}' is paused and lets no runs wait."
+                    : $"{recipe.Name} was turned away: queue '{recipe.Queue}' is paused and already holds {limit} waiting runs, its limit. Resume the queue, or raise \"maxWaiting\" for it in Recipes/_queues.json.");
+                return tcs.Task;
             }
             if (held)
             {
@@ -242,30 +452,199 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return tcs.Task;
     }
 
+    /// <summary>The queue's settings, or the defaults for a queue that _queues.json does not list.</summary>
+    QueueDefinition QueueFor(string name)
+    {
+        var def = _snapshot.Queues.GetValueOrDefault(name) ?? new QueueDefinition { Name = name };
+        return _blocking.TryGetValue(name, out var blocking) && blocking != def.Blocking
+            ? new QueueDefinition { Name = def.Name, Blocking = blocking, MaxRunning = def.MaxRunning, MaxWaiting = def.MaxWaiting }
+            : def;
+    }
+
+    // Blocking set by a step while Cuetra runs. _queues.json keeps its own setting for the next start.
+    readonly ConcurrentDictionary<string, bool> _blocking = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a queue runs one recipe at a time right now, counting a change made by a step.</summary>
+    public bool IsBlocking(string queue) => QueueFor(queue).Blocking;
+
+    /// <summary>
+    /// Makes a queue blocking (one run at a time) or not until Cuetra closes. Runs already going
+    /// finish; the change decides how the next ones start.
+    /// </summary>
+    public void SetBlocking(string queue, bool blocking)
+    {
+        _blocking[queue] = blocking;
+        // Runs that waited only because the queue was one-at-a-time may start now.
+        if (!blocking && _lanes.TryGetValue(queue, out var lane) && !_paused.ContainsKey(queue)) lane.Fill(QueueFor(queue).RunningLimit);
+        Activity.Info("queue", $"Queue '{queue}' now runs {(blocking ? "one recipe at a time" : "recipes side by side")} until Cuetra closes. Its saved setting is unchanged.");
+        try { QueuesChanged?.Invoke(); } catch { }
+    }
+
+    /// <summary>How many runs wait on a queue: for their turn, or for the queue to be resumed.</summary>
+    public int WaitingCount(string queue)
+    {
+        var count = _lanes.TryGetValue(queue, out var lane) ? lane.WaitingCount : 0;
+        if (_paused.TryGetValue(queue, out var gate)) lock (gate) count += gate.Held.Count;
+        return count;
+    }
+
+    /// <summary>How many runs on a queue are going right now.</summary>
+    public int RunningCount(string queue) => _lanes.TryGetValue(queue, out var lane) ? lane.RunningCount : 0;
+
+    /// <summary>Drops every run waiting on a queue. Runs already going finish. Returns how many were dropped.</summary>
+    public int ClearQueue(string queue)
+    {
+        var dropped = new List<QueuedRun>();
+        if (_lanes.TryGetValue(queue, out var lane)) dropped.AddRange(lane.TakeAll());
+        if (_paused.TryGetValue(queue, out var gate)) lock (gate) { dropped.AddRange(gate.Held); gate.Held.Clear(); }
+        foreach (var run in dropped)
+        {
+            var why = $"{run.Recipe.Name} did not run: queue '{queue}' was cleared while it waited.";
+            if (!run.Recipe.ExcludeFromHistory) History.TurnedAway(run.RunId, _time.GetUtcNow(), why);
+            run.Completion.TrySetResult(new RunResult(run.RunId, run.Recipe.Id, false, false, why, TimeSpan.Zero, 0));
+        }
+        if (dropped.Count > 0) Activity.Info("queue", $"Cleared queue '{queue}': {dropped.Count} waiting run(s) dropped.");
+        return dropped.Count;
+    }
+
+    /// <summary>Puts the runs waiting on a queue in a random order. Returns how many there are.</summary>
+    public int ShuffleQueue(string queue)
+    {
+        var count = _lanes.TryGetValue(queue, out var lane) ? lane.Shuffle(Rng) : 0;
+        if (_paused.TryGetValue(queue, out var gate))
+            lock (gate)
+            {
+                Shuffle(gate.Held, Rng);
+                count += gate.Held.Count;
+            }
+        return count;
+    }
+
+    internal static void Shuffle<T>(List<T> items, Random rng)
+    {
+        lock (rng)
+            for (var i = items.Count - 1; i > 0; i--)
+            {
+                var j = rng.Next(i + 1);
+                (items[i], items[j]) = (items[j], items[i]);
+            }
+    }
+
+    /// <summary>
+    /// Starts one waiting run right away, without waiting for its turn or for a paused queue: the
+    /// next in line, or one at random. Returns its recipe's name, or null when nothing waits.
+    /// </summary>
+    public string? ForceNext(string queue, bool random)
+    {
+        QueuedRun? run = _lanes.TryGetValue(queue, out var lane) ? lane.TakeOne(random ? Rng : null) : null;
+        if (run is null && _paused.TryGetValue(queue, out var gate))
+            lock (gate)
+                if (gate.Held.Count > 0)
+                {
+                    int i;
+                    if (random) lock (Rng) i = Rng.Next(gate.Held.Count);
+                    else i = 0;
+                    run = gate.Held[i];
+                    gate.Held.RemoveAt(i);
+                }
+        if (run is null) return null;
+        Activity.Info("queue", $"{run.Recipe.Name} starts now, ahead of queue '{queue}'.", run.RunId, simulated: run.Simulated);
+        _ = Task.Run(() => ExecuteRunAsync(run));
+        return run.Recipe.Name;
+    }
+
     void Dispatch(QueuedRun work, bool bypassBlocking)
     {
         var recipe = work.Recipe;
-        var queueDef = _snapshot.Queues.GetValueOrDefault(recipe.Queue);
-        if (queueDef?.Blocking == true && !bypassBlocking)
-        {
-            var q = _blockingQueues.GetOrAdd(recipe.Queue, name => new BlockingQueue(name, this));
-            var depth = q.Post(work);
-            Activity.Info("queue", $"{recipe.Name} queued on '{recipe.Queue}' (position {depth}).", work.RunId, simulated: work.Simulated);
-        }
-        else
+        if (bypassBlocking)
         {
             _ = Task.Run(() => ExecuteRunAsync(work));
+            return;
         }
+        var def = QueueFor(recipe.Queue);
+        var lane = _lanes.GetOrAdd(recipe.Queue, name => new Lane(name, this));
+        var posted = lane.Post(work, def.RunningLimit, def.WaitingLimit, out var position, out var running);
+        if (posted == Lane.Posted.Full)
+        {
+            var limit = def.WaitingLimit;
+            TurnAway(work, limit == 0
+                ? $"{recipe.Name} was skipped: queue '{recipe.Queue}' is busy and lets no runs wait."
+                : $"{recipe.Name} was turned away: queue '{recipe.Queue}' already has {limit} runs waiting, its limit. Check what is holding the queue up (a long wait step, or a flood of events), or raise \"maxWaiting\" for it in Recipes/_queues.json.");
+        }
+        else if (def.Blocking)
+            Activity.Info("queue", $"{recipe.Name} queued on '{recipe.Queue}' (position {position}).", work.RunId, simulated: work.Simulated);
+        else if (posted == Lane.Posted.Waiting)
+            Activity.Info("queue", $"{recipe.Name} is waiting its turn on '{recipe.Queue}': {running} runs are already going, its limit (position {position}).", work.RunId, simulated: work.Simulated);
     }
 
-    /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once).</summary>
+    /// <summary>
+    /// Finishes a run that never started because its queue was full. Activity gets one warning per
+    /// queue every 10 seconds, with a count of the rest, so a flood cannot drown the log.
+    /// </summary>
+    void TurnAway(QueuedRun work, string why)
+    {
+        if (!work.Recipe.ExcludeFromHistory) History.TurnedAway(work.RunId, _time.GetUtcNow(), why);
+        work.Completion.TrySetResult(new RunResult(work.RunId, work.Recipe.Id, false, false, why, TimeSpan.Zero, 0));
+        var now = _time.GetUtcNow();
+        int since;
+        lock (_turnedAwayNotes)
+        {
+            var queue = work.Recipe.Queue;
+            if (_turnedAwayNotes.TryGetValue(queue, out var note) && now - note.At < TurnedAwayNoteEvery)
+            {
+                _turnedAwayNotes[queue] = (note.At, note.Since + 1);
+                return;
+            }
+            since = note.Since;
+            _turnedAwayNotes[queue] = (now, 0);
+        }
+        Activity.Warn("queue", since > 0 ? $"{why} ({since} more run(s) on this queue were turned away since the last note.)" : why,
+            work.RunId, simulated: work.Simulated);
+    }
+
+    internal static readonly TimeSpan TurnedAwayNoteEvery = TimeSpan.FromSeconds(10);
+
+    /// <summary>A recipe's own steps, honoring Random (one step) and Concurrent (all at once). A recipe with states runs its new state's steps.</summary>
     async Task<StepOutcome> RunRecipeStepsAsync(Recipe recipe, RunContext ctx)
     {
-        var steps = recipe.Steps.Where(s => s.Enabled).ToList();
+        if (recipe.Type == RecipeType.Timeline) return await RunTimelineAsync(recipe, ctx).ConfigureAwait(false);
+        if (recipe.Type == RecipeType.Counter) return await RunCounterAsync(recipe, ctx).ConfigureAwait(false);
+        if (recipe.Type == RecipeType.Deck)
+        {
+            if (DrawFromDeck(recipe, ctx) is not { } card) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, card, ctx).ConfigureAwait(false);
+        }
+        if (recipe.Type == RecipeType.Router)
+        {
+            if (PickCase(recipe, ctx) is not { } chosen) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, chosen, ctx).ConfigureAwait(false);
+        }
+        if (RecipeStates.HasStates(recipe))
+        {
+            if (EnterState(recipe, ctx) is not { } entered) return StepOutcome.Continue;
+            return await RunStepListAsync(recipe, entered, ctx).ConfigureAwait(false);
+        }
+        return await RunStepListAsync(recipe, recipe.Steps, ctx).ConfigureAwait(false);
+    }
+
+    /// <summary>One of the steps at random, by weight: weight 2 is twice as likely as weight 1. Returns its index.</summary>
+    internal int PickWeighted(IReadOnlyList<Step> steps)
+    {
+        var total = steps.Sum(s => (long)Math.Max(1, s.Weight));
+        var rng = Rng;
+        long ticket;
+        lock (rng) ticket = total <= int.MaxValue ? rng.Next((int)total) : rng.NextInt64(total);
+        var pick = 0;
+        while ((ticket -= Math.Max(1, steps[pick].Weight)) >= 0) pick++;
+        return pick;
+    }
+
+    async Task<StepOutcome> RunStepListAsync(Recipe recipe, List<Step> all, RunContext ctx)
+    {
+        var steps = all.Where(s => s.Enabled).ToList();
         if (recipe.Random && steps.Count > 0)
         {
-            int pick;
-            lock (Rng) pick = Rng.Next(steps.Count);
+            var pick = PickWeighted(steps);
             Activity.Info("recipe", $"{recipe.Name}: picked step {pick + 1} of {steps.Count} at random ({steps[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
             steps = new List<Step> { steps[pick] };
         }
@@ -278,6 +657,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             await Task.WhenAll(steps.Select((step, i) => Task.Run(() => ExecuteStepsAsync(new[] { step }, branches[i])))).ConfigureAwait(false);
         }
+        catch
+        {
+            ctx.FailedAt ??= branches.Select(b => b.FailedAt).FirstOrDefault(f => f is not null);
+            throw;
+        }
         finally
         {
             ctx.StepsRun += branches.Sum(b => b.StepsRun);
@@ -288,7 +672,10 @@ public sealed class RecipeRuntime : IAsyncDisposable
     internal async Task ExecuteRunAsync(QueuedRun run)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
-        timeout.CancelAfter(RunTimeout);
+        // A timeline waits for its cues, so it gets its last cue's time on top of the usual limit.
+        timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues
+            ? RunTimeout + TimeSpan.FromSeconds(Math.Clamp(cues.Max(c => c.At ?? 0), 0, RecipeStates.MaxCueSeconds))
+            : RunTimeout);
         var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token);
         var sw = Stopwatch.StartNew();
         var history = !run.Recipe.ExcludeFromHistory;
@@ -301,57 +688,151 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             var outcome = await RunRecipeStepsAsync(run.Recipe, ctx).ConfigureAwait(false);
             result = new RunResult(run.RunId, run.Recipe.Id, true, outcome == StepOutcome.Stop, null, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null);
-            Activity.Info("recipe", $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
+            if (history) History.Finished(run.RunId, outcome == StepOutcome.Stop ? RunState.Stopped : RunState.Completed, _time.GetUtcNow(), ctx.StepsRun, null, RunHistory.Capture(ctx.Vars));
+            // A new recipe starts empty: say so, so a quick action or command that does nothing is not a mystery.
+            var empty = run.Recipe.Steps.Count == 0 && !RecipeStates.HasStates(run.Recipe);
+            Activity.Info("recipe", empty
+                ? $"Done {run.Recipe.Name}: it has no steps yet, so nothing happened. Add steps to make it do something."
+                : $"Done {run.Recipe.Name} in {sw.ElapsedMilliseconds} ms ({ctx.StepsRun} steps{(outcome == StepOutcome.Stop ? ", stopped" : "")})", run.RunId, simulated: run.Simulated);
+            ClearFailure(run.Recipe.Id);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             var why = _shutdown.IsCancellationRequested ? "Cuetra is shutting down" : $"it ran longer than {RunTimeout.TotalSeconds:0}s";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, $"Cancelled because {why}.", sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error);
+            if (history) History.Finished(run.RunId, RunState.Cancelled, _time.GetUtcNow(), ctx.StepsRun, result.Error, RunHistory.Capture(ctx.Vars));
             Activity.Error("recipe", $"{run.Recipe.Name} cancelled because {why}.", run.RunId, simulated: run.Simulated);
         }
         catch (Exception ex)
         {
             var msg = ex is StepException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
             result = new RunResult(run.RunId, run.Recipe.Id, false, false, msg, sw.Elapsed, ctx.StepsRun);
-            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg);
-            Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, simulated: run.Simulated);
+            if (history) History.Finished(run.RunId, RunState.Failed, _time.GetUtcNow(), ctx.StepsRun, msg, RunHistory.Capture(ctx.Vars));
+            Activity.Error("recipe", $"{run.Recipe.Name} failed: {msg}", run.RunId, RecordFailure(run, ctx, msg), run.Simulated);
         }
+        try { RunEnded?.Invoke(run.RunId, result.Success, result.Error); }
+        catch (Exception ex) { Activity.Error("recipe", $"After {run.Recipe.Name} finished, cleaning up failed: {ex.Message}", run.RunId, simulated: run.Simulated); }
         run.Completion.TrySetResult(result);
+    }
+
+    /// <summary>Raised when a run ends, before its caller hears: run id, whether it finished, and the error if not. Held points are kept or given back here.</summary>
+    public event Action<string, bool, string?>? RunEnded;
+
+    internal DateTimeOffset Now => _time.GetUtcNow();
+
+    readonly ConcurrentDictionary<string, RecipeFailure> _failures = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The last failure of each recipe that has not run cleanly since. Keyed by recipe id.</summary>
+    public IReadOnlyDictionary<string, RecipeFailure> Failures => _failures;
+
+    /// <summary>Raised when a recipe fails, or a failed recipe runs cleanly again or is cleared.</summary>
+    public event Action? FailuresChanged;
+
+    public RecipeFailure? FailureOf(string recipeId) => _failures.GetValueOrDefault(recipeId);
+
+    /// <summary>Forgets a recipe's last failure, for example after it was edited.</summary>
+    public void ClearFailure(string recipeId)
+    {
+        if (_failures.TryRemove(recipeId, out _)) FailuresChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Remembers which recipe and step failed, so the recipe list can mark it and Activity can
+    /// jump to it. The recipe is the one holding the step: for a recipe run from another
+    /// recipe, that is the inner one, because that is where the fix goes.
+    /// </summary>
+    IReadOnlyDictionary<string, object?> RecordFailure(QueuedRun run, RunContext ctx, string msg)
+    {
+        var where = ctx.FailedAt;
+        var recipe = where?.Recipe ?? run.Recipe;
+        var path = where is { } w ? StepPath.Find(w.Recipe.Steps, w.Step) : null;
+        var title = where is { } f ? Catalog.Step(f.Step.Kind)?.Title ?? f.Step.Kind : null;
+        _failures[recipe.Id] = new RecipeFailure(recipe.Id, recipe.Name, path, where?.Step.Kind, title, msg, _time.GetUtcNow(), run.RunId, run.Simulated);
+        FailuresChanged?.Invoke();
+        var data = new Dictionary<string, object?> { ["recipeId"] = recipe.Id };
+        if (path is not null) { data["stepPath"] = path; data["stepKind"] = where!.Value.Step.Kind; }
+        if (title is not null) data["stepTitle"] = title;
+        return data;
     }
 
     /// <summary>Runs a list of steps in order. Used by recipes and by steps with children (if, group).</summary>
     public async Task<StepOutcome> ExecuteStepsAsync(IReadOnlyList<Step> steps, RunContext ctx)
     {
-        foreach (var step in steps)
+        for (var i = 0; i < steps.Count; i++)
         {
+            var step = steps[i];
             ctx.CancellationToken.ThrowIfCancellationRequested();
             if (!step.Enabled) continue;
+            ctx.NextStep = steps.Skip(i + 1).FirstOrDefault(s => s.Enabled);
 
-            var handler = _steps.Find(step.Kind) ?? throw new StepException($"Unknown step kind '{step.Kind}'.");
-            ctx.StepsRun++;
-            var outcome = await handler.ExecuteAsync(step, ctx).ConfigureAwait(false);
-            if (outcome == StepOutcome.Stop) return StepOutcome.Stop;
+            StepOutcome outcome;
+            try
+            {
+                var handler = _steps.Find(step.Kind) ?? throw new StepException($"Unknown step kind '{step.Kind}'.");
+                ctx.StepsRun++;
+                outcome = await handler.ExecuteAsync(Cuetra.Core.Recipes.Steps.StepSettings.Resolve(step, ctx), ctx).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The innermost step wins: steps inside an If / else or Group record first.
+                ctx.FailedAt ??= (ctx.Recipe, step);
+                throw;
+            }
+            if (outcome != StepOutcome.Continue) return outcome;
         }
         return StepOutcome.Continue;
     }
 
-    internal async Task RunInlineAsync(string recipeId, RunContext parent)
+    /// <summary>
+    /// Queues the voice that follows a waited Play sound, so it is made while the sound plays.
+    /// A problem here is left for the Speak step, which reports it after the sound.
+    /// </summary>
+    internal async Task PrepareNextVoiceAsync(RunContext ctx)
+    {
+        var next = ctx.NextStep;
+        if (ctx.Simulated || next is null) return;
+        if (next.Kind is not ("tts.speak" or "tts.read-chat")) return;
+        var handler = _steps.Find(next.Kind);
+        if (handler is null) return;
+        ctx.QueueSpeechOnly = true;
+        try { await handler.ExecuteAsync(Cuetra.Core.Recipes.Steps.StepSettings.Resolve(next, ctx), ctx).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ctx.QueuedSpeech = null;
+        }
+        finally { ctx.QueueSpeechOnly = false; }
+    }
+
+    internal async Task RunInlineAsync(string recipeId, RunContext parent, string? does = null)
     {
         if (parent.Depth >= MaxInlineDepth)
             throw new StepException($"run: recipes are nested more than {MaxInlineDepth} deep. Check for a recipe that runs itself.");
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
         var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.Simulated, parent.Depth + 1, this, parent.CancellationToken);
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
-        await RunRecipeStepsAsync(recipe, child).ConfigureAwait(false);
-        parent.StepsRun += child.StepsRun;
+        // Run another recipe on one with states does what its triggers usually do, not what started this run.
+        var hadDo = parent.Vars.Remove(RecipeStates.DoVariable, out var outerDo);
+        if (RecipeStates.HasStates(recipe)) parent.Vars[RecipeStates.DoVariable] = does ?? RecipeStates.DefaultDoes(recipe.Type);
+        try
+        {
+            await RunRecipeStepsAsync(recipe, child).ConfigureAwait(false);
+        }
+        catch
+        {
+            parent.FailedAt ??= child.FailedAt;
+            throw;
+        }
+        finally
+        {
+            parent.StepsRun += child.StepsRun;
+            parent.Vars.Remove(RecipeStates.DoVariable);
+            if (hadDo) parent.Vars[RecipeStates.DoVariable] = outerDo;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
         _shutdown.Cancel();
-        foreach (var q in _blockingQueues.Values) q.Complete();
         // Runs held by a paused queue never started: finish them as cancelled so nothing waits forever.
         foreach (var name in _paused.Keys.ToList())
         {
@@ -371,44 +852,534 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     sealed record Snapshot(IReadOnlyDictionary<string, Recipe> Recipes, IReadOnlyDictionary<string, QueueDefinition> Queues);
 
+    /// <summary>The state each recipe with states is in. ShowHost points it at a file so it lasts after a restart.</summary>
+    public RecipeStateBook StateBook { get; set; } = new();
+
+    readonly object _stateGate = new();
+    readonly Dictionary<string, ITimer> _holdTimers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Moves a recipe with states to the state this run asks for and returns that state's steps, or
+    /// null when nothing should run (like Turn on while it is already on). Simulated runs show what
+    /// would happen and change nothing.
+    /// </summary>
+    List<Step>? EnterState(Recipe recipe, RunContext ctx)
+    {
+        var states = recipe.States;
+        if (states is not { Count: >= 2 }) throw new StepException($"{recipe.Name} is a {RecipeStates.Title(recipe.Type).ToLowerInvariant()} recipe with no states. Open it and save it again.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString();
+        int from, to;
+        lock (_stateGate)
+        {
+            from = StateBook.IndexOf(recipe);
+            to = RecipeStates.Target(recipe, from, does);
+            var onOff = RecipeStates.IsOnOff(recipe.Type);
+            if (onOff && to == from)
+            {
+                if (recipe.Type == RecipeType.Hold && to == 0) { HoldAgainNow(recipe, ctx); return null; }
+                Activity.Info("recipe", $"{recipe.Name} is already {states[to].Name.ToLowerInvariant()}, so nothing ran.", ctx.RunId, simulated: ctx.Simulated);
+                SetStateVars(ctx, recipe, from, to);
+                return null;
+            }
+            if (!ctx.Simulated)
+            {
+                var until = TimedUntil(recipe, to);
+                if (StateBook.Set(recipe.Id, states[to].Name, until) is { } error)
+                    Activity.Warn("recipe", $"{recipe.Name} is now {states[to].Name}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
+                if (until is { } u) ArmHold(recipe.Id, u); else DisarmHold(recipe.Id);
+            }
+        }
+        SetStateVars(ctx, recipe, from, to);
+        var was = from >= 0 ? $" (was {states[from].Name})" : "";
+        var hold = recipe.Type == RecipeType.Hold && to == 0 ? $", turns off in {ToolDuration(recipe.HoldSeconds)}"
+            : recipe.Type == RecipeType.Stages && states[to].AfterSeconds is { } after ? $", moves on to {MoveOnTarget(recipe, to)} in {ToolDuration(after)}" : "";
+        Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change)." : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
+        return states[to].Steps;
+    }
+
+    /// <summary>
+    /// Router: the case whose values match %routeOn%, or the case Test or Set state named. Null, with
+    /// an Activity line, when no case takes the value.
+    /// </summary>
+    List<Step>? PickCase(Recipe recipe, RunContext ctx)
+    {
+        var cases = recipe.States;
+        if (cases is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a router with no cases. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        var value = string.IsNullOrWhiteSpace(recipe.RouteOn)
+            ? throw new StepException($"{recipe.Name} has nothing to route on. Edit recipe > Route on, like %rewardName%.")
+            : ctx.Render(recipe.RouteOn);
+        int pick;
+        if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.Route, StringComparison.OrdinalIgnoreCase))
+        {
+            pick = cases.FindIndex(c => c.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+            if (pick < 0) throw new StepException($"{recipe.Name} has no case \"{does}\". Its cases are {string.Join(", ", cases.Select(c => c.Name))}.");
+        }
+        else pick = cases.FindIndex(c => RecipeStates.Matches(c, value));
+        ctx.Vars["route"] = value;
+        if (pick < 0)
+        {
+            Activity.Info("recipe", $"{recipe.Name}: no case takes \"{value}\", so nothing ran. Add a case for it, or one that matches * for anything else.", ctx.RunId, simulated: ctx.Simulated);
+            return null;
+        }
+        ctx.Vars["case"] = cases[pick].Name;
+        ctx.Vars["caseNumber"] = pick + 1;
+        Activity.Info("recipe", $"{recipe.Name}: \"{value}\" goes to {cases[pick].Name}.", ctx.RunId, simulated: ctx.Simulated);
+        return cases[pick].Steps;
+    }
+
+    /// <summary>
+    /// Deck: draws a card by weight from the cards left (Shuffle) or all of them (Random), or the card
+    /// Test or Set state named. Shuffle runs nothing. Simulated draws change nothing.
+    /// </summary>
+    List<Step>? DrawFromDeck(Recipe recipe, RunContext ctx)
+    {
+        var cards = recipe.States;
+        if (cards is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a deck with no cards. Open it and add some.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        lock (_stateGate)
+        {
+            var drawn = StateBook.Drawn(recipe.Id).Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (string.Equals(does, RecipeStates.Reshuffle, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, "", new List<string>()) is { } err) Activity.Warn("recipe", $"Shuffled {recipe.Name}, but could not save that: {err}", ctx.RunId);
+                Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would shuffle all {cards.Count} cards back in (simulated)." : $"Shuffled all {cards.Count} cards of {recipe.Name} back in.", ctx.RunId, simulated: ctx.Simulated);
+                return null;
+            }
+            int pick;
+            var shuffled = false;
+            if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.DrawCard, StringComparison.OrdinalIgnoreCase))
+            {
+                pick = cards.FindIndex(c => c.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+                if (pick < 0) throw new StepException($"{recipe.Name} has no card \"{does}\". Its cards are {string.Join(", ", cards.Select(c => c.Name))}.");
+            }
+            else
+            {
+                var pool = Enumerable.Range(0, cards.Count).ToList();
+                if (recipe.Draw == DeckDraw.Shuffle)
+                {
+                    pool.RemoveAll(i => drawn.Contains(cards[i].Name, StringComparer.OrdinalIgnoreCase));
+                    if (pool.Count == 0) { drawn.Clear(); pool = Enumerable.Range(0, cards.Count).ToList(); shuffled = true; }
+                }
+                var total = pool.Sum(i => (long)Math.Clamp(cards[i].Weight ?? 1, 1, RecipeStates.MaxWeight));
+                long ticket;
+                lock (Rng) ticket = Rng.NextInt64(total);
+                pick = pool[0];
+                foreach (var i in pool)
+                {
+                    ticket -= Math.Clamp(cards[i].Weight ?? 1, 1, RecipeStates.MaxWeight);
+                    if (ticket < 0) { pick = i; break; }
+                }
+            }
+            var card = cards[pick];
+            if (recipe.Draw == DeckDraw.Shuffle && !drawn.Contains(card.Name, StringComparer.OrdinalIgnoreCase)) drawn.Add(card.Name);
+            var left = recipe.Draw == DeckDraw.Shuffle ? cards.Count - drawn.Count : cards.Count;
+            if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, card.Name, recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>()) is { } error)
+                Activity.Warn("recipe", $"{recipe.Name} drew {card.Name}, but could not save that, so it may come up again after a restart: {error}", ctx.RunId);
+            ctx.Vars["card"] = card.Name;
+            ctx.Vars["cardNumber"] = pick + 1;
+            ctx.Vars["cardsLeft"] = left;
+            var note = recipe.Draw == DeckDraw.Shuffle ? $", {left} of {cards.Count} left{(shuffled ? " (every card was drawn, so it shuffled first)" : "")}" : "";
+            Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: nothing was saved)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
+            return card.Steps;
+        }
+    }
+
+    /// <summary>
+    /// Counter: changes the count, then runs the every-change tabs and each goal the count passed on
+    /// the way up, lowest first. Test or Set state can name a tab to run it without counting.
+    /// </summary>
+    async Task<StepOutcome> RunCounterAsync(Recipe recipe, RunContext ctx)
+    {
+        if (recipe.States is not { Count: > 0 } tabs) throw new StepException($"{recipe.Name} is a counter with no goals. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim() ?? RecipeStates.Add;
+        var goals = RecipeStates.Goals(recipe);
+        List<RecipeState> run;
+        double from, to;
+        lock (_stateGate)
+        {
+            from = StateBook.Count(recipe.Id);
+            var known = does.ToLowerInvariant() is RecipeStates.Add or RecipeStates.Subtract or RecipeStates.Reset or "";
+            if (!known)
+            {
+                var named = tabs.FirstOrDefault(t => t.Name.Equals(does, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new StepException($"{recipe.Name} can add, take away or reset, or run one of its goals ({string.Join(", ", tabs.Select(t => t.Name))}), not \"{does}\".");
+                SetCountVars(ctx, from, from, 0, goals);
+                Activity.Info("recipe", $"{recipe.Name}: ran {named.Name} without counting (the count stays {RecipeStates.Number(from)}).", ctx.RunId, simulated: ctx.Simulated);
+                run = new List<RecipeState> { named };
+                to = from;
+            }
+            else
+            {
+                double amount = 0;
+                if (!does.Equals(RecipeStates.Reset, StringComparison.OrdinalIgnoreCase))
+                {
+                    var text = ctx.Render(string.IsNullOrWhiteSpace(recipe.CountBy) ? "1" : recipe.CountBy).Trim();
+                    if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out amount) || double.IsNaN(amount) || double.IsInfinity(amount))
+                        throw new StepException($"{recipe.Name} counts by \"{recipe.CountBy}\", which gave \"{text}\", not a number. Edit recipe > Count by.");
+                }
+                to = does.ToLowerInvariant() switch
+                {
+                    RecipeStates.Reset => 0,
+                    RecipeStates.Subtract => from - amount,
+                    _ => from + amount,
+                };
+                var passed = goals.Where(g => g.Goal.At > from && g.Goal.At <= to).ToList();
+                run = tabs.Where(t => t.At is null).Concat(passed.Select(g => g.Goal)).ToList();
+                var saved = to;
+                var top = goals.Count > 0 ? goals[^1].Goal.At!.Value : (double?)null;
+                var restart = recipe.CountResets && top is { } t && to >= t;
+                if (restart) saved = 0;
+                if (!ctx.Simulated && StateBook.SetCount(recipe.Id, saved) is { } error)
+                    Activity.Warn("recipe", $"{recipe.Name} is at {RecipeStates.Number(saved)}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
+                SetCountVars(ctx, from, to, amount, goals);
+                if (passed.Count > 0) ctx.Vars["goal"] = RecipeStates.Number(passed[^1].Goal.At!.Value);
+                ctx.Vars["goalsReached"] = string.Join(", ", passed.Select(g => g.Goal.Name));
+                var reached = passed.Count > 0 ? $", reached {string.Join(", ", passed.Select(g => g.Goal.Name))}" : "";
+                var again = restart ? ", the last goal, so it starts again at 0" : "";
+                Activity.Info("recipe", ctx.Simulated
+                    ? $"{recipe.Name} would go from {RecipeStates.Number(from)} to {RecipeStates.Number(to)}{reached}{again} (simulated: the count did not change)."
+                    : $"{recipe.Name} is now {RecipeStates.Number(to)} (was {RecipeStates.Number(from)}){reached}{again}.", ctx.RunId, simulated: ctx.Simulated);
+            }
+        }
+        foreach (var tab in run)
+        {
+            var outcome = await RunStepListAsync(recipe, tab.Steps, ctx).ConfigureAwait(false);
+            if (outcome == StepOutcome.Stop) return outcome;
+        }
+        return StepOutcome.Continue;
+    }
+
+    static void SetCountVars(RunContext ctx, double from, double to, double amount, IReadOnlyList<(RecipeState Goal, int Index)> goals)
+    {
+        ctx.Vars["count"] = RecipeStates.Number(to);
+        ctx.Vars["previousCount"] = RecipeStates.Number(from);
+        ctx.Vars["amount"] = RecipeStates.Number(amount);
+        var next = goals.FirstOrDefault(g => g.Goal.At > to).Goal;
+        ctx.Vars["nextGoal"] = next is null ? "" : RecipeStates.Number(next.At!.Value);
+        ctx.Vars["goal"] = next is null ? "" : RecipeStates.Number(next.At!.Value);
+        ctx.Vars["goalsReached"] = "";
+    }
+
+    readonly Dictionary<string, CancellationTokenSource> _timelines = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Before a timeline run is queued: a real start or stop ends the run already going, so a restart
+    /// never waits behind the old one. Returns true for a stop, which then needs no run of its own.
+    /// </summary>
+    bool StopTimelineFirst(Recipe recipe, Dictionary<string, object?> vars, bool simulated)
+    {
+        var stop = string.Equals(vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim(), RecipeStates.Stop, StringComparison.OrdinalIgnoreCase);
+        if (simulated)
+        {
+            if (stop) Activity.Info("recipe", $"{recipe.Name} would stop before its next cue (simulated: a running timeline keeps going).", simulated: true);
+            return stop;
+        }
+        CancellationTokenSource? running;
+        lock (_timelines) _timelines.Remove(recipe.Id, out running);
+        if (running is not null)
+        {
+            CancelQuietly(running);
+            StateBook.Touch(recipe.Id);
+            Activity.Info("recipe", stop ? $"Stopped {recipe.Name} before its next cue." : $"{recipe.Name} starts again from the top.");
+        }
+        else if (stop) Activity.Info("recipe", $"{recipe.Name} was not running, so there was nothing to stop.");
+        return stop;
+    }
+
+    /// <summary>Timeline: each cue's steps at its time after the start. A stop ends it before the next cue.</summary>
+    async Task<StepOutcome> RunTimelineAsync(Recipe recipe, RunContext ctx)
+    {
+        if (recipe.States is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a timeline with no cues. Open it and add one.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        if (string.Equals(does, RecipeStates.Stop, StringComparison.OrdinalIgnoreCase))
+        {
+            // Stop from inside another run (Set state): ends the running one, runs nothing.
+            StopTimelineFirst(recipe, ctx.Vars, ctx.Simulated);
+            return StepOutcome.Continue;
+        }
+        var order = RecipeStates.CueOrder(recipe);
+        // Test or Set state can name one cue: just that cue runs, now.
+        if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.Start, StringComparison.OrdinalIgnoreCase))
+        {
+            var one = order.FirstOrDefault(c => c.Cue.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+            if (one.Cue is null) throw new StepException($"{recipe.Name} has no cue \"{does}\". Its cues are {string.Join(", ", order.Select(c => c.Cue.Name))}.");
+            order = new[] { one };
+        }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
+        if (!ctx.Simulated)
+        {
+            lock (_timelines) { if (_timelines.Remove(recipe.Id, out var old)) CancelQuietly(old); _timelines[recipe.Id] = stop; }
+            StateBook.Touch(recipe.Id);
+        }
+        var start = Now;
+        try
+        {
+            for (var i = 0; i < order.Count; i++)
+            {
+                var (cue, index) = order[i];
+                if (order.Count > 1)
+                {
+                    var wait = start + TimeSpan.FromSeconds(Math.Clamp(cue.At ?? 0, 0, RecipeStates.MaxCueSeconds)) - Now;
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait, stop.Token).ConfigureAwait(false);
+                }
+                stop.Token.ThrowIfCancellationRequested();
+                ctx.Vars["cue"] = cue.Name;
+                ctx.Vars["cueNumber"] = i + 1;
+                ctx.Vars["elapsed"] = Math.Round((Now - start).TotalSeconds, 1);
+                Activity.Info("recipe", $"{recipe.Name}: cue {cue.Name} at {(Now - start).TotalSeconds:0.#} s.", ctx.RunId, simulated: ctx.Simulated);
+                var outcome = await RunStepListAsync(recipe, cue.Steps, ctx).ConfigureAwait(false);
+                if (outcome == StepOutcome.Stop) return outcome;
+            }
+            return StepOutcome.Continue;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !ctx.CancellationToken.IsCancellationRequested)
+        {
+            ctx.Vars["stopped"] = true;
+            return StepOutcome.Stop;
+        }
+        finally
+        {
+            bool ended;
+            lock (_timelines) ended = _timelines.TryGetValue(recipe.Id, out var mine) && ReferenceEquals(mine, stop) && _timelines.Remove(recipe.Id);
+            if (ended) StateBook.Touch(recipe.Id);
+        }
+    }
+
+    /// <summary>The run it belongs to may have just finished and disposed it; that is fine.</summary>
+    static void CancelQuietly(CancellationTokenSource cts)
+    {
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>True while a real run of this timeline is waiting for or running its cues.</summary>
+    public bool IsTimelineRunning(string recipeId) { lock (_timelines) return _timelines.ContainsKey(recipeId); }
+
+    static void SetStateVars(RunContext ctx, Recipe recipe, int from, int to)
+    {
+        var states = recipe.States!;
+        ctx.Vars["state"] = states[to].Name;
+        ctx.Vars["stateNumber"] = to + 1;
+        ctx.Vars["previousState"] = from >= 0 ? states[from].Name : "";
+        if (RecipeStates.IsOnOff(recipe.Type)) ctx.Vars["isOn"] = to == 0;
+    }
+
+    /// <summary>When the state just entered ends by itself: a Hold turning off, or a stage moving on. Null when it waits for a trigger.</summary>
+    DateTimeOffset? TimedUntil(Recipe recipe, int state) => recipe.Type switch
+    {
+        RecipeType.Hold when state == 0 => Now + TimeSpan.FromSeconds(recipe.HoldSeconds),
+        RecipeType.Stages when recipe.States![state].AfterSeconds is { } after => Now + TimeSpan.FromSeconds(after),
+        _ => null,
+    };
+
+    static string MoveOnTarget(Recipe recipe, int state) =>
+        recipe.States![state].Then is { Length: > 0 } then && !string.IsNullOrWhiteSpace(then) ? then.Trim() : recipe.States[(state + 1) % recipe.States.Count].Name;
+
+    static string ToolDuration(int seconds) => seconds % 60 == 0 && seconds >= 60 ? $"{seconds / 60} min" : $"{seconds} s";
+
+    /// <summary>Hold, turned on while already on: restart the time, add to it, or leave it.</summary>
+    void HoldAgainNow(Recipe recipe, RunContext ctx)
+    {
+        SetStateVars(ctx, recipe, 0, 0);
+        var left = StateBook.HoldUntil(recipe.Id) is { } u && u > Now ? u : Now;
+        DateTimeOffset? next = recipe.HoldAgain switch
+        {
+            HoldAgain.Restart => Now + TimeSpan.FromSeconds(recipe.HoldSeconds),
+            HoldAgain.AddTime => left + TimeSpan.FromSeconds(recipe.HoldSeconds),
+            _ => null,
+        };
+        if (next is null)
+        {
+            Activity.Info("recipe", $"{recipe.Name} is already on, so nothing changed.", ctx.RunId, simulated: ctx.Simulated);
+            return;
+        }
+        var secs = (int)Math.Ceiling((next.Value - Now).TotalSeconds);
+        if (ctx.Simulated)
+        {
+            Activity.Info("recipe", $"{recipe.Name} is already on and would now turn off in {ToolDuration(secs)} (simulated: nothing changed).", ctx.RunId, simulated: true);
+            return;
+        }
+        if (StateBook.SetHoldUntil(recipe.Id, next) is { } error) Activity.Warn("recipe", $"Could not save when {recipe.Name} turns off: {error}", ctx.RunId);
+        ArmHold(recipe.Id, next.Value);
+        Activity.Info("recipe", $"{recipe.Name} is already on, now turns off in {ToolDuration(secs)}.", ctx.RunId);
+    }
+
+    void ArmHold(string recipeId, DateTimeOffset until)
+    {
+        lock (_holdTimers)
+        {
+            if (_holdTimers.Remove(recipeId, out var old)) old.Dispose();
+            var due = until - Now;
+            if (due < TimeSpan.Zero) due = TimeSpan.Zero;
+            _holdTimers[recipeId] = _time.CreateTimer(_ => HoldEnded(recipeId, until), null, due, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    void DisarmHold(string recipeId)
+    {
+        lock (_holdTimers) if (_holdTimers.Remove(recipeId, out var old)) old.Dispose();
+    }
+
+    void HoldEnded(string recipeId, DateTimeOffset until)
+    {
+        lock (_holdTimers)
+        {
+            // A newer time replaced this one.
+            if (StateBook.HoldUntil(recipeId) is { } current && current != until) return;
+            if (_holdTimers.Remove(recipeId, out var t)) t.Dispose();
+        }
+        if (Find(recipeId) is not { } recipe) return;
+        if (recipe.Type == RecipeType.Hold && StateBook.IndexOf(recipe) == 0)
+            _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = RecipeStates.TurnOff, ["holdEnded"] = true });
+        else if (recipe.Type == RecipeType.Stages && StateBook.IndexOf(recipe) is var at and >= 0 && recipe.States![at].AfterSeconds is not null)
+            _ = RunAsync(recipeId, new Dictionary<string, object?> { [RecipeStates.DoVariable] = MoveOnTarget(recipe, at), ["movedOn"] = true });
+    }
+
+    /// <summary>After loading recipes: Hold recipes that are on, and stages that move on by themselves, get their time back, or end now if it passed.</summary>
+    void RearmHolds(Snapshot snap)
+    {
+        foreach (var r in snap.Recipes.Values)
+        {
+            var timed = r.Type switch
+            {
+                RecipeType.Hold => StateBook.IndexOf(r) == 0,
+                RecipeType.Stages => StateBook.IndexOf(r) is var at and >= 0 && r.States is { } st && at < st.Count && st[at].AfterSeconds is not null,
+                _ => false,
+            };
+            if (!timed) { DisarmHold(r.Id); continue; }
+            lock (_holdTimers) if (_holdTimers.ContainsKey(r.Id)) continue;
+            var until = StateBook.HoldUntil(r.Id);
+            if (until is null && r.Type == RecipeType.Stages)
+            {
+                // The stage was given a time while the recipe was already in it: the time starts now.
+                until = TimedUntil(r, StateBook.IndexOf(r));
+                StateBook.SetHoldUntil(r.Id, until);
+            }
+            ArmHold(r.Id, until ?? Now);
+        }
+    }
+
+    /// <summary>Changes a recipe's state from outside a run, like the pill on the Recipes page: runs that state's steps.</summary>
+    public Task<RunResult> SetStateAsync(string recipeId, string does, bool simulated = false, Dictionary<string, object?>? vars = null)
+    {
+        var bag = vars is null ? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase);
+        bag[RecipeStates.DoVariable] = does;
+        if (Find(recipeId) is { Type: RecipeType.Timeline } timeline && StopTimelineFirst(timeline, bag, simulated))
+            return Task.FromResult(new RunResult("", recipeId, true, true, null, TimeSpan.Zero, 0));
+        return RunAsync(recipeId, bag, simulated: simulated);
+    }
+
     internal sealed record QueuedRun(string RunId, Recipe Recipe, ShowEvent? Event, Dictionary<string, object?> Vars, bool Simulated, TaskCompletionSource<RunResult> Completion);
 
-    /// <summary>One consumer per blocking queue, so runs on it never overlap.</summary>
-    sealed class BlockingQueue
+    /// <summary>
+    /// The runs of one queue: at most maxRunning go at once (one on a blocking queue), the rest wait
+    /// in arrival order, and at most maxWaiting may wait. Limits are read on every post, so a reload
+    /// of _queues.json applies to the next run.
+    /// </summary>
+    sealed class Lane(string name, RecipeRuntime owner)
     {
-        readonly Channel<QueuedRun> _channel = Channel.CreateUnbounded<QueuedRun>(new UnboundedChannelOptions { SingleReader = true });
-        readonly RecipeRuntime _owner;
-        int _depth;
+        readonly object _gate = new();
+        readonly Queue<QueuedRun> _waiting = new();
+        int _running;
 
-        public BlockingQueue(string name, RecipeRuntime owner)
+        public enum Posted { Started, Waiting, Full }
+
+        /// <summary>Position counts the runs going plus those waiting, this one included.</summary>
+        public Posted Post(QueuedRun run, int maxRunning, int maxWaiting, out int position, out int running)
         {
-            Name = name;
-            _owner = owner;
-            _ = Task.Run(ConsumeAsync);
-        }
-
-        public string Name { get; }
-
-        public int Post(QueuedRun run)
-        {
-            var d = Interlocked.Increment(ref _depth);
-            _channel.Writer.TryWrite(run);
-            return d;
-        }
-
-        public void Complete() => _channel.Writer.TryComplete();
-
-        async Task ConsumeAsync()
-        {
-            await foreach (var run in _channel.Reader.ReadAllAsync().ConfigureAwait(false))
+            lock (_gate)
             {
-                try
+                running = _running;
+                if (_running < maxRunning && _waiting.Count == 0)
                 {
-                    try { await _owner.WaitIfPausedAsync(Name).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { }
-                    await _owner.ExecuteRunAsync(run).ConfigureAwait(false);
+                    _running++;
+                    position = _running;
+                    Start(run);
+                    return Posted.Started;
                 }
-                finally { Interlocked.Decrement(ref _depth); }
+                if (_waiting.Count >= maxWaiting)
+                {
+                    position = _running + _waiting.Count;
+                    return Posted.Full;
+                }
+                _waiting.Enqueue(run);
+                position = _running + _waiting.Count;
+                return Posted.Waiting;
+            }
+        }
+
+        void Start(QueuedRun run) => _ = Task.Run(() => RunAsync(run));
+
+        public int WaitingCount { get { lock (_gate) return _waiting.Count; } }
+
+        /// <summary>Starts waiting runs until the queue has its limit going.</summary>
+        public void Fill(int maxRunning)
+        {
+            lock (_gate)
+                while (_running < maxRunning && _waiting.TryDequeue(out var next))
+                {
+                    _running++;
+                    Start(next);
+                }
+        }
+        public int RunningCount { get { lock (_gate) return _running; } }
+
+        public List<QueuedRun> TakeAll()
+        {
+            lock (_gate)
+            {
+                var all = _waiting.ToList();
+                _waiting.Clear();
+                return all;
+            }
+        }
+
+        public int Shuffle(Random rng)
+        {
+            lock (_gate)
+            {
+                var all = _waiting.ToList();
+                RecipeRuntime.Shuffle(all, rng);
+                _waiting.Clear();
+                foreach (var run in all) _waiting.Enqueue(run);
+                return all.Count;
+            }
+        }
+
+        /// <summary>Takes the next waiting run, or a random one, out of line. It runs outside the queue's slots.</summary>
+        public QueuedRun? TakeOne(Random? rng)
+        {
+            lock (_gate)
+            {
+                if (_waiting.Count == 0) return null;
+                if (rng is null) return _waiting.Dequeue();
+                var all = _waiting.ToList();
+                int i;
+                lock (rng) i = rng.Next(all.Count);
+                var pick = all[i];
+                all.RemoveAt(i);
+                _waiting.Clear();
+                foreach (var run in all) _waiting.Enqueue(run);
+                return pick;
+            }
+        }
+
+        async Task RunAsync(QueuedRun run)
+        {
+            try
+            {
+                try { await owner.WaitIfPausedAsync(name).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                await owner.ExecuteRunAsync(run).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Hand the slot straight to the next run in line, so arrival order holds.
+                lock (_gate)
+                {
+                    if (_waiting.TryDequeue(out var next)) Start(next);
+                    else _running--;
+                }
             }
         }
     }

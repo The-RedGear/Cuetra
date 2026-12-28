@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: Vary pitch and speed</title>
+<style>
+  body { margin: 0; background: #0e0e10; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #F4F4F6; display: flex; gap: 28px; padding: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .win { width: 460px; background: #19191C; border: 1px solid #33333A; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 40px #0008; }
+  .title { height: 34px; background: #131315; display: flex; align-items: center; padding: 0 14px; font-size: 12px; color: #B4B4BC; }
+  .body { padding: 16px 18px 18px; }
+  .label { font-size: 12px; color: #B4B4BC; font-weight: 600; margin: 14px 0 6px; }
+  .label:first-child { margin-top: 0; }
+  .input { background: #141416; border: 1px solid #46464D; border-radius: 6px; height: 30px; display: flex; align-items: center; padding: 0 10px; }
+  .input.ph { color: #85858F; }
+  .hint { font-size: 12px; color: #85858F; margin-top: 4px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .muted { color: #B4B4BC; }
+  .slider { position: relative; flex: 1; height: 20px; }
+  .track { position: absolute; left: 0; right: 0; top: 9px; height: 3px; background: #3E3E45; border-radius: 2px; }
+  .fill { position: absolute; top: 9px; height: 3px; background: #FF6B4A; border-radius: 2px; }
+  .thumb { position: absolute; top: 3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #F4F4F6; border: 2px solid #FF6B4A; box-sizing: border-box; }
+  .mid { position: absolute; top: 4px; width: 1px; height: 13px; background: #85858F; left: 50%; }
+  .ticks { display: flex; justify-content: space-between; font-size: 11px; color: #85858F; margin-top: 2px; }
+  .value { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+  .toggle { width: 34px; height: 18px; border-radius: 9px; background: #FF6B4A; position: relative; flex: none; }
+  .toggle::after { content: ""; position: absolute; right: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .toggle.off { background: #3E3E45; }
+  .toggle.off::after { left: 3px; right: auto; background: #B4B4BC; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 6px; background: #2A2A2F; border: 1px solid #46464D; font-size: 12.5px; }
+  .seg { display: flex; border: 1px solid #46464D; border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 5px 12px; color: #B4B4BC; }
+  .seg span.on { background: #43302B; color: #F4F4F6; box-shadow: inset 0 -2px #FF6B4A; }
+  .table { border: 1px solid #33333A; border-radius: 6px; overflow: hidden; margin-bottom: 4px; }
+  .th, .tr { display: grid; grid-template-columns: 34px 1fr 70px 70px 80px; align-items: center; padding: 0 10px; }
+  .th { height: 26px; font-size: 10.5px; letter-spacing: .06em; color: #85858F; background: #1E1E22; }
+  .tr { height: 32px; border-top: 1px solid #33333A; }
+  .tr b { font-weight: 600; }
+  .mono { font-family: Consolas, monospace; color: #B4B4BC; font-size: 12px; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 9px; background: #3E3E45; color: #B4B4BC; justify-self: start; }
+  .pill.hot { background: #43302B; color: #FFB4A3; }
+  .sets { font-size: 12px; color: #85858F; margin-top: 14px; font-family: Consolas, monospace; }
+  .new { outline: 1px dashed #FF6B4A88; outline-offset: 6px; border-radius: 4px; }
+  .act { margin-top: 14px; padding: 8px 10px; background: #141416; border-radius: 6px; font-size: 12.5px; }
+  .act .t { color: #85858F; margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .notes { width: 330px; color: #B4B4BC; line-height: 1.55; }
+  .notes h2 { color: #F4F4F6; font-size: 16px; margin: 0 0 8px; }
+  .notes b { color: #F4F4F6; font-weight: 600; }
+  .notes ul { padding-left: 18px; margin: 6px 0 14px; }
+</style></head>
+<body>
+
+<div class="win">
+  <div class="title">Voice &gt; Sounds &gt; Edit sound</div>
+  <div class="body">
+    <div class="table">
+      <div class="th"><span>ON</span><span>SOUND</span><span>TAG</span><span>VOLUME</span><span>PITCH</span></div>
+      <div class="tr"><span class="toggle"></span><b>Boom</b><span class="mono">[boom]</span><span>100%</span><span class="pill hot">-3 to +3</span></div>
+      <div class="tr"><span class="toggle"></span><b>Airhorn</b><span class="mono">[horn]</span><span>80%</span><span class="pill">off</span></div>
+    </div>
+
+    <div class="label">Name</div>
+    <div class="input">Boom</div>
+    <div class="label">Volume</div>
+    <div class="row"><div class="slider"><div class="track"></div><div class="fill" style="left:0;width:100%"></div><div class="thumb" style="left:100%"></div></div><span class="value">100%</span></div>
+
+    <div class="new">
+      <div class="label" style="margin-top:18px">Vary pitch and speed</div>
+      <div class="row">
+        <span class="toggle"></span>
+        <div class="slider">
+          <div class="track"></div><div class="mid"></div>
+          <div class="fill" style="left:37.5%;width:25%"></div>
+          <div class="thumb" style="left:37.5%"></div><div class="thumb" style="left:62.5%"></div>
+        </div>
+        <span class="value">-3 to +3</span>
+      </div>
+      <div class="ticks" style="margin-left:46px;margin-right:104px"><span>-12</span><span>0</span><span>+12</span></div>
+      <div class="hint">A new point each play. Higher is faster, like a tape.</div>
+    </div>
+
+    <div style="margin-top:16px"><span class="btn">&#x25B6; Test sound</span></div>
+  </div>
+</div>
+
+<div class="win">
+  <div class="title">Recipe &gt; Play sound</div>
+  <div class="body">
+    <div class="label">Play</div>
+    <div class="seg"><span class="on">Your sound</span><span>A file</span><span>A folder</span></div>
+    <div class="label">Sound</div>
+    <div class="input">Boom</div>
+    <div class="label">When</div>
+    <div class="seg"><span class="on">Right now</span><span>After the speech queue</span></div>
+    <div class="label">Volume</div>
+    <div class="row"><div class="slider"><div class="track"></div><div class="fill" style="left:0;width:100%"></div><div class="thumb" style="left:100%"></div></div><span class="value">100</span></div>
+
+    <div class="new">
+      <div class="label" style="margin-top:18px">Pitch and speed</div>
+      <div class="input ph">Sound's own (-3 to +3)</div>
+      <div class="hint">Semitones, like 2 or -3 to 3. Takes %variables%.</div>
+    </div>
+
+    <div class="label">Plays on</div>
+    <div class="input">Stream output</div>
+    <div class="sets">Sets %soundName% %soundFile% <span style="color:#FFB4A3">%soundPitch%</span></div>
+
+    <div class="act"><span class="t">21:04:12</span>Played Boom at +2 pitch.</div>
+  </div>
+</div>
+
+<div class="notes">
+  <h2>Vary pitch and speed</h2>
+  <b>Voice &gt; Sounds</b>
+  <ul>
+    <li>New setting under Volume: a switch and a two-handle slider, -12 to +12 semitones.</li>
+    <li>Each play picks a random point in the range, so repeats sound different.</li>
+    <li>Works everywhere the sound plays: Play sound, [boom] in spoken text, words it replaces, and Test sound.</li>
+    <li>The list gets a Pitch column.</li>
+  </ul>
+  <b>Play sound step</b>
+  <ul>
+    <li>One new field for all three sources: your sound, a file or a folder.</li>
+    <li>Empty uses the sound's own range. 0 plays it as recorded. Takes %variables%, like %pitch% from chat.</li>
+    <li>Sets %soundPitch% and says the pitch in Activity.</li>
+  </ul>
+  <b>Not in this version</b>
+  <ul>
+    <li>Pitch without speed (or speed without pitch). That needs time-stretching, so higher is always a little faster.</li>
+    <li>Keyword sounds plays files through Windows Media, so it has no pitch setting yet.</li>
+  </ul>
+  Dashed outlines mark what is new.
+</div>
+</body></html>

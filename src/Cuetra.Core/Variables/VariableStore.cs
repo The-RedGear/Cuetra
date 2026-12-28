@@ -7,10 +7,15 @@ using Cuetra.Core.Storage;
 namespace Cuetra.Core.Variables;
 
 /// <summary>A variable that lives outside a single run. Remembered ones are saved to disk and survive a restart.</summary>
+public enum VariableChangeKind { Created, Updated, Deleted }
+
+/// <summary>What changed: a global (Viewer null) or one viewer's variable.</summary>
+public sealed record VariableChange(VariableChangeKind Kind, string Name, string? OldValue, string? NewValue, bool Remembered, ViewerVariable? Viewer);
+
 public sealed record GlobalVariable(string Name, string Value, bool Remembered, DateTimeOffset UpdatedAt);
 
-/// <summary>A variable that belongs to one viewer, like their death count or favourite colour. Always remembered.</summary>
-public sealed record ViewerVariable(string Platform, string UserId, string? Login, string Name, string Value, DateTimeOffset UpdatedAt)
+/// <summary>A variable that belongs to one viewer, like their death count or favourite colour. Remembered unless set with Remember after restart off.</summary>
+public sealed record ViewerVariable(string Platform, string UserId, string? Login, string Name, string Value, DateTimeOffset UpdatedAt, bool Remembered = true)
 {
     public ViewerKey Viewer => new(Platform, UserId);
 }
@@ -19,7 +24,7 @@ public sealed record ViewerVariable(string Platform, string UserId, string? Logi
 /// Three kinds of variables, from shortest-lived to longest:
 /// run variables (%user%, %message%, set by the trigger or a "set" step, gone when the run ends),
 /// global variables (%global.name%, shared by every recipe, optionally remembered across restarts),
-/// and viewer variables (%viewer.name%, one value per viewer, always remembered).
+/// and viewer variables (%viewer.name%, one value per viewer, remembered unless set until restart).
 /// This store holds the last two. Remembered values live in UserData/Variables.
 /// </summary>
 public sealed class VariableStore
@@ -45,8 +50,11 @@ public sealed class VariableStore
     /// <summary>Raised after any change. UI code must marshal.</summary>
     public event Action? Changed;
 
+    /// <summary>One global or viewer variable was created, changed or deleted. Used for the Global Variables triggers.</summary>
+    public event Action<VariableChange>? VariableChanged;
+
     public static bool IsValidName(string name) =>
-        !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '-');
+        !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '-' or '.' or ':');
 
     // ------------------------------------------------------------- globals
 
@@ -65,15 +73,18 @@ public sealed class VariableStore
     {
         RequireName(name);
         GlobalVariable v;
+        GlobalVariable? old;
         lock (_gate)
         {
-            var keep = remembered ?? _globals.GetValueOrDefault(name)?.Remembered ?? true;
+            old = _globals.GetValueOrDefault(name);
+            var keep = remembered ?? old?.Remembered ?? true;
             v = new GlobalVariable(name, value ?? "", keep, _time.GetUtcNow());
             _globals[name] = v;
             SaveGlobals();
         }
         _activity.Info("variable", $"global.{name} = {Show(v.Value)}{(v.Remembered ? "" : " (until restart)")}", runId);
         Raise();
+        Tell(old is null ? VariableChangeKind.Created : VariableChangeKind.Updated, name, old?.Value, v.Value, v.Remembered, null);
         return v;
     }
 
@@ -82,28 +93,32 @@ public sealed class VariableStore
     {
         RequireName(name);
         decimal next;
+        GlobalVariable? current;
+        bool keep;
         lock (_gate)
         {
-            var current = _globals.GetValueOrDefault(name);
+            current = _globals.GetValueOrDefault(name);
             next = Num(current?.Value) + amount;
-            var keep = remembered ?? current?.Remembered ?? true;
+            keep = remembered ?? current?.Remembered ?? true;
             _globals[name] = new GlobalVariable(name, Format(next), keep, _time.GetUtcNow());
             SaveGlobals();
         }
         _activity.Info("variable", $"global.{name} {(amount >= 0 ? "+" : "")}{Format(amount)} = {Format(next)}", runId);
         Raise();
+        Tell(current is null ? VariableChangeKind.Created : VariableChangeKind.Updated, name, current?.Value, Format(next), keep, null);
         return next;
     }
 
     public bool DeleteGlobal(string name)
     {
         bool removed;
+        GlobalVariable? old;
         lock (_gate)
         {
-            removed = _globals.Remove(name);
+            removed = _globals.Remove(name, out old);
             if (removed) SaveGlobals();
         }
-        if (removed) { _activity.Info("variable", $"global.{name} deleted"); Raise(); }
+        if (removed) { _activity.Info("variable", $"global.{name} deleted"); Raise(); Tell(VariableChangeKind.Deleted, name, old?.Value, null, old?.Remembered ?? true, null); }
         return removed;
     }
 
@@ -119,36 +134,44 @@ public sealed class VariableStore
         lock (_gate) return _viewer.GetValueOrDefault((viewer.Platform, viewer.UserId, name.ToLowerInvariant()));
     }
 
-    public ViewerVariable SetViewer(ViewerKey viewer, string? login, string name, string value, string? runId = null)
+    /// <summary>Sets a viewer's variable. Remembered=null keeps whatever it was (new ones are remembered).</summary>
+    public ViewerVariable SetViewer(ViewerKey viewer, string? login, string name, string value, string? runId = null, bool? remembered = null)
     {
         RequireName(name);
         ViewerVariable v;
+        ViewerVariable? old;
         lock (_gate)
         {
-            v = new ViewerVariable(viewer.Platform, viewer.UserId, login ?? GetLogin(viewer), name.ToLowerInvariant(), value ?? "", _time.GetUtcNow());
+            old = _viewer.GetValueOrDefault((viewer.Platform, viewer.UserId, name.ToLowerInvariant()));
+            v = new ViewerVariable(viewer.Platform, viewer.UserId, login ?? GetLogin(viewer), name.ToLowerInvariant(), value ?? "", _time.GetUtcNow(), remembered ?? old?.Remembered ?? true);
             _viewer[(viewer.Platform, viewer.UserId, v.Name)] = v;
             SaveViewers();
         }
-        _activity.Info("variable", $"{v.Login ?? viewer.UserId}: viewer.{v.Name} = {Show(v.Value)}", runId);
+        _activity.Info("variable", $"{v.Login ?? viewer.UserId}: viewer.{v.Name} = {Show(v.Value)}{(v.Remembered ? "" : " (until restart)")}", runId);
         Raise();
+        Tell(VariableChangeKind.Updated, v.Name, old?.Value, v.Value, v.Remembered, v);
         return v;
     }
 
-    public decimal AddViewer(ViewerKey viewer, string? login, string name, decimal amount, string? runId = null)
+    public decimal AddViewer(ViewerKey viewer, string? login, string name, decimal amount, string? runId = null, bool? remembered = null)
     {
         RequireName(name);
         decimal next;
         ViewerVariable v;
+        string? oldValue;
         lock (_gate)
         {
             var key = (viewer.Platform, viewer.UserId, name.ToLowerInvariant());
-            next = Num(_viewer.GetValueOrDefault(key)?.Value) + amount;
-            v = new ViewerVariable(viewer.Platform, viewer.UserId, login ?? GetLogin(viewer), key.Item3, Format(next), _time.GetUtcNow());
+            var old = _viewer.GetValueOrDefault(key);
+            oldValue = old?.Value;
+            next = Num(oldValue) + amount;
+            v = new ViewerVariable(viewer.Platform, viewer.UserId, login ?? GetLogin(viewer), key.Item3, Format(next), _time.GetUtcNow(), remembered ?? old?.Remembered ?? true);
             _viewer[key] = v;
             SaveViewers();
         }
-        _activity.Info("variable", $"{v.Login ?? viewer.UserId}: viewer.{v.Name} {(amount >= 0 ? "+" : "")}{Format(amount)} = {Format(next)}", runId);
+        _activity.Info("variable", $"{v.Login ?? viewer.UserId}: viewer.{v.Name} {(amount >= 0 ? "+" : "")}{Format(amount)} = {Format(next)}{(v.Remembered ? "" : " (until restart)")}", runId);
         Raise();
+        Tell(VariableChangeKind.Updated, v.Name, oldValue, v.Value, v.Remembered, v);
         return next;
     }
 
@@ -170,7 +193,7 @@ public sealed class VariableStore
         lock (_gate)
         {
             foreach (var k in _globals.Where(g => g.Value.Remembered).Select(g => g.Key).ToList()) _globals.Remove(k);
-            _viewer.Clear();
+            foreach (var k in _viewer.Where(v => v.Value.Remembered).Select(v => v.Key).ToList()) _viewer.Remove(k);
             Load();
         }
         Raise();
@@ -184,7 +207,7 @@ public sealed class VariableStore
     static void RequireName(string name)
     {
         if (!IsValidName(name))
-            throw new ArgumentException($"\"{name}\" cannot be a variable name. Use letters, digits, _ and - only, like deathCount.");
+            throw new ArgumentException($"\"{name}\" cannot be a variable name. Use letters, digits and _ - . : only, like deathCount.");
     }
 
     internal static decimal Num(string? s) =>
@@ -199,7 +222,7 @@ public sealed class VariableStore
             .Select(g => new StoredGlobal { Name = g.Name, Value = g.Value, UpdatedAt = g.UpdatedAt }).ToList());
 
     void SaveViewers() =>
-        AtomicFile.WriteJson(_viewersPath, _viewer.Values.OrderBy(v => v.Platform).ThenBy(v => v.UserId).ThenBy(v => v.Name)
+        AtomicFile.WriteJson(_viewersPath, _viewer.Values.Where(v => v.Remembered).OrderBy(v => v.Platform).ThenBy(v => v.UserId).ThenBy(v => v.Name)
             .Select(v => new StoredViewer { Platform = v.Platform, UserId = v.UserId, Login = v.Login, Name = v.Name, Value = v.Value, UpdatedAt = v.UpdatedAt }).ToList());
 
     void Load()
@@ -217,6 +240,12 @@ public sealed class VariableStore
                     _viewer[(v.Platform, v.UserId, v.Name.ToLowerInvariant())] = new ViewerVariable(v.Platform, v.UserId, v.Login, v.Name.ToLowerInvariant(), v.Value ?? "", v.UpdatedAt);
         }
         catch (JsonException ex) { _activity.Error("variable", $"Variables/viewers.json could not be read: {ex.Message}"); }
+    }
+
+    void Tell(VariableChangeKind kind, string name, string? oldValue, string? newValue, bool remembered, ViewerVariable? viewer)
+    {
+        try { VariableChanged?.Invoke(new VariableChange(kind, name, oldValue, newValue, remembered, viewer)); }
+        catch (Exception ex) { _activity.Warn("variable", $"Reacting to {name} changing failed: {ex.Message}"); }
     }
 
     void Raise()

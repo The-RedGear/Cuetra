@@ -4,11 +4,12 @@ namespace Cuetra.Twitch;
 /// The Twitch application Cuetra signs in through. A Client ID is public (it is not a secret), so
 /// it ships inside the app and streamers never have to make their own Twitch app.
 ///
-/// To set it: create an app at https://dev.twitch.tv/console/apps/create with Client Type
-/// "Public", then paste its Client ID below. Until then, sign-in uses the Client ID entered under
-/// Platforms > Twitch > Advanced, and says so clearly when there is none.
+/// This is the "Cuetra" app on the owner's Twitch developer console (dev.twitch.tv/console/apps),
+/// registered 24 December 2026 as a Public client, which is what the device code sign-in needs. It
+/// has no client secret in Cuetra and must never get one. A Client ID entered under
+/// Connections > Twitch > Advanced still overrides this one.
 /// </summary>
 public static class TwitchApp
 {
-    public const string ClientId = "";
+    public const string ClientId = "a9rvydta22shp6t81ufrwsga2fpgsq";
 }

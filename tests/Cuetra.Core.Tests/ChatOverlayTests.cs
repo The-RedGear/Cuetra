@@ -1,0 +1,88 @@
+using System.Text;
+using Cuetra.Core.Chat;
+using Cuetra.Core.Events;
+using Cuetra.Core.Hosting;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Chat on a browser source: /chat, the lines it gets, what it drops, and its settings.</summary>
+public class ChatOverlayTests
+{
+    [Fact]
+    public async Task Chat_lines_reach_the_browser_source_and_deleted_ones_leave_it()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.Contains("text/html", host.Overlay.Route("GET /chat?max=5 HTTP/1.1").Type);
+        var seq = host.Overlay.Send("before", null);
+
+        var hi = Make.Chat("priya", "hello <b>there</b>");
+        await host.Chat.IngestAsync(hi);
+        await host.Chat.IngestAsync(Make.Chat("nightbot", "!discord is in the panels"));
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "raid", Actor = Make.Viewer("ava"), Data = new Dictionary<string, object?> { ["viewers"] = 48 } });
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "channel.follow", Actor = Make.Viewer("fin") }); // off in chat by default
+
+        var lines = host.ChatOverlay.Lines;
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("hello <b>there</b>", string.Concat(lines[0].Parts.Select(p => p.Text))); // the page escapes it
+        Assert.Equal("Ava raided with 48 viewers", lines[2].Parts[0].Text);
+        Assert.Equal(("event", "raid"), (lines[2].Kind, lines[2].EventKind));
+        Assert.Contains("chat.line", host.Overlay.EventsAfter(seq));
+
+        var json = Encoding.UTF8.GetString(host.Overlay.Route("GET /chat.json HTTP/1.1").Body);
+        Assert.Contains("\"max\":12", json);
+        Assert.Contains("\"fade\":30", json);
+        Assert.Contains("Priya", json);
+
+        // Hidden bots stay off the overlay too.
+        var s = host.Look.Settings.Copy();
+        s.HideBots = true;
+        s.Overlay.Max = 6;
+        s.Overlay.FadeSeconds = 0;
+        host.Look.Save(s);
+        Assert.Contains("chat.settings", host.Overlay.EventsAfter(seq));
+        await host.Chat.IngestAsync(Make.Chat("nightbot", "another bot line"));
+        Assert.Equal(3, host.ChatOverlay.Lines.Count);
+        Assert.Contains("\"max\":6", Encoding.UTF8.GetString(host.Overlay.Route("GET /chat.json HTTP/1.1").Body));
+
+        var before = host.Overlay.Send("mark", null);
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "moderation.chat-message-deleted", Data = new Dictionary<string, object?> { ["targetMessageId"] = hi.Id } });
+        Assert.DoesNotContain(host.ChatOverlay.Lines, l => l.Id == hi.Id);
+        Assert.Contains("chat.removed", host.Overlay.EventsAfter(before));
+        Assert.Contains(hi.Id, host.Overlay.EventsAfter(before));
+
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "moderation.chat-cleared" });
+        Assert.Empty(host.ChatOverlay.Lines);
+    }
+
+    [Fact]
+    public async Task Chat_settings_shows_the_overlay_address_a_preview_and_saves_its_settings()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            Assert.EndsWith("/chat", page.OverlayUrl);
+            Assert.True(page.OverlayPreviewIsSample);
+            Assert.Contains(page.OverlayPreview, l => l.IsEvent);
+
+            page.OverlayEvents = false;
+            await PresentationTests.Until(() => !page.OverlayPreview.Any(l => l.IsEvent));
+            page.OverlayMax = 2;
+            page.OverlayFade = 0;
+            page.OverlaySize = 30;
+            await PresentationTests.Until(() => page.OverlayPreview.Count == 2);
+            Assert.Equal("Lines stay until newer ones push them off", page.OverlayFadeText);
+            var saved = session.Host.Look.Settings.Overlay;
+            Assert.Equal((2, 0, 30, false), (saved.Max, saved.FadeSeconds, saved.Size, saved.Events));
+
+            await session.Host.Chat.IngestAsync(Make.Chat("bo", "live line"));
+            await PresentationTests.Until(() => !page.OverlayPreviewIsSample);
+            Assert.Equal("live line", page.OverlayPreview.Last().Text);
+
+            page.CopyOverlayUrl.Execute(null);
+            Assert.Contains("Browser source", page.OverlayMessage);
+        }
+    }
+}

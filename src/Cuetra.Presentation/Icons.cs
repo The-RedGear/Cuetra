@@ -9,6 +9,14 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed record IconImage(string Id, string? Glyph, CustomIcon? Custom)
 {
+    /// <summary>No icon at all: draws nothing. New recipes, commands, voices and sounds start like this.</summary>
+    public static IconImage None { get; } = new("", null, null);
+
+    public bool IsNone => string.IsNullOrEmpty(Glyph) && Custom is null;
+
+    /// <summary>Like Resolve, but no id means no icon instead of the bolt.</summary>
+    public static IconImage ResolveOrNone(string? id, IconLibrary? library) => string.IsNullOrWhiteSpace(id) ? None : Resolve(id, library);
+
     public static IconImage Resolve(string? id, IconLibrary? library)
     {
         if (id is not null && id.StartsWith(IconLibrary.Prefix, StringComparison.OrdinalIgnoreCase) && library?.Get(id) is { } custom)

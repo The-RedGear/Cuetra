@@ -9,13 +9,25 @@
                 <!-- Index 0 is the theme. App.SetTheme swaps it. -->
                 <ResourceDictionary Source="Themes/Dark.xaml" />
                 <ResourceDictionary Source="Themes/Controls.xaml" />
+                <ResourceDictionary Source="Views/TriggerViewer.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisible" />
             <local:InverseBoolToVisibleConverter x:Key="InverseBoolToVisible" />
             <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
+            <local:NotConverter x:Key="Not" />
+            <local:SearchWidthConverter x:Key="SearchWidth" />
             <local:HexToBrushConverter x:Key="HexToBrush" />
+            <local:TintConverter x:Key="Tint" />
             <local:IndexToBoolConverter x:Key="IndexToBool" />
             <local:IndexToVisibleConverter x:Key="IndexToVisible" />
+            <local:PixelsToGridLengthConverter x:Key="Px" />
+            <local:ContrastBrushConverter x:Key="ContrastBrush" />
+            <local:ZeroToVisibleConverter x:Key="ZeroToVisible" />
+            <local:WideEnoughConverter x:Key="WideEnough" />
+            <local:AtLeastConverter x:Key="AtLeast" />
+            <local:PlatformLogoConverter x:Key="PlatformLogo" />
+            <local:EmotePictureConverter x:Key="EmotePicture" />
+            <local:FractionConverter x:Key="Fraction" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

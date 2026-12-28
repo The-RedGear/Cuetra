@@ -1,6 +1,7 @@
 using Cuetra.Core.Activity;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
+using Cuetra.Obs;
 using Cuetra.Twitch;
 
 // Cuetra headless runner: the same host as the desktop app, driven from a terminal.
@@ -56,6 +57,40 @@ if (connect && twitch.EffectiveChannel.Length > 0)
 }
 else if (connect)
     Console.WriteLine("No Twitch channel yet. Type login, start with --channel <name>, or use sim to test recipes offline.");
+
+// YouTube: uses the sign-in made on Connections > YouTube in the desktop app.
+await using var youtube = new Cuetra.YouTube.YouTubeIntegration(host);
+if (connect && youtube.Settings.AutoConnect && youtube.HasApp && youtube.Account is not null)
+{
+    try { await youtube.ConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+
+// Kick: reads the channel saved on Connections > Kick; sends when signed in there.
+await using var kick = new Cuetra.Kick.KickIntegration(host);
+if (connect && kick.Settings.AutoConnect && kick.HasChannel)
+{
+    try { await kick.ConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+
+// OBS: the default connection from Connections > OBS Studio, the same one the desktop app uses.
+await using var obs = connect ? ObsClient.FromSaved(host) : null;
+if (obs is not null)
+{
+    Console.WriteLine($"Connecting to OBS: {obs.Profile.Name} at {obs.Profile.Host}:{obs.Profile.Port}.");
+    obs.Start();
+}
+
+// Streamlabs Desktop and Meld Studio: the default connections from the desktop app's Connections pages.
+await using var streamlabs = connect ? StreamAppClient.StreamlabsFromSaved(host) : null;
+await using var meld = connect ? StreamAppClient.MeldFromSaved(host) : null;
+foreach (var app in new[] { streamlabs, meld })
+{
+    if (app is null) continue;
+    Console.WriteLine($"Connecting to {app.Profile.Name}.");
+    app.Start();
+}
 
 Console.WriteLine("Type help for commands.");
 while (Console.ReadLine() is { } line)

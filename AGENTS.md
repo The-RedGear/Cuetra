@@ -11,6 +11,7 @@ Build thin end-to-end slices that actually run: event in, recipe, effect out, vi
 - Never mark a task, todo or plan item complete when the code is a stub, a log line, or a `Task.CompletedTask`.
 - If you must leave something unfinished, it fails loudly (`throw` or an Activity error with a clear message), it is listed under "Not built yet" in `docs/STATUS.md`, and nothing in the UI suggests it works.
 - `docs/STATUS.md` is the only status document. Update it in the same change as the code.
+- `docs/PARITY.md` is the checklist against everything Streamer.bot documents. When a change adds or finishes a Streamer.bot feature, update its line and the totals in the same change.
 
 ## 3. Tests ship with the feature
 
@@ -36,4 +37,4 @@ Zero em dashes and zero en dashes in anything a user or contributor reads: UI te
 
 ## 7. Where things are
 
-See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, and the recipe format in `docs/recipes.md`.
+New to the project, or taking over from another AI? Read `docs/HANDOFF.md` first. See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, and the recipe format in `docs/recipes.md`.

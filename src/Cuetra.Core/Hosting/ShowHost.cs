@@ -1,3 +1,4 @@
+using Cuetra.Core.Viewers;
 using Cuetra.Core.Icons;
 using Cuetra.Core.Variables;
 using Cuetra.Core.Activity;
@@ -19,55 +20,454 @@ namespace Cuetra.Core.Hosting;
 public sealed class ShowHost : IAsyncDisposable
 {
     readonly IDisposable _runtimeSubscription;
+    readonly IDisposable _historySubscription;
 
-    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true)
+    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null)
     {
         Paths = paths.EnsureCreated();
+        Time = time ?? TimeProvider.System;
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
         Bus = new EventBus(Activity);
-        Chat = new ChatHub(Bus, Activity);
+        Chat = new ChatHub(Bus, Activity, store: new ChatHistoryStore(Path.Combine(Paths.Chat, "history.jsonl"), Activity));
         Points = new PointsLedger(Paths.Currencies, Activity);
         Secrets = new SecretStore(Paths.Secrets);
-        Steps = StepRegistry.CreateDefault();
-        Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted"));
+        Replies = new Ai.AiReplies(Paths, Secrets);
+        foreach (var (warn, text) in Replies.MoveOldKeys()) { if (warn) Activity.Warn("ai", text); else Activity.Info("ai", text); }
+        Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
+        Webhooks = new Tools.WebhookInbox(Paths, Secrets, Bus, Activity, time);
+        // Tests (no log files) take any free port, so many hosts can run at once.
+        WebhookServer = new global::Cuetra.Core.Tools.WebhookServer(Webhooks, Activity, writeLogFiles ? global::Cuetra.Core.Tools.WebhookServer.DefaultPort : 0);
+        Tunnel = new global::Cuetra.Core.Tools.WebhookTunnel(Webhooks, Activity);
+        if (writeLogFiles && Webhooks.StartTunnel) Tunnel.Start(WebhookServer.Port);
+        Groups = new ViewerGroups(Paths.Groups, Activity);
+        Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
+        Quotes = new Tools.QuoteBook(Paths.Services, Activity);
+        Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
+        // Listens before the recipes do, so a recipe a sub sets off reads the count with that sub in it.
+        SubCounter = new TwitchSubCounter(Paths.Services, Bus, Activity);
+        Files = new Tools.FileWatchService(Paths.Services, Bus, Activity);
+        Processes = new Tools.ProcessWatchService(Paths.Services, Bus, Activity);
+        Sockets = new Tools.CustomWebSockets(Paths.Connections, Bus, Activity);
+        Midi = new Tools.MidiService(Paths.Connections, Bus, Activity, midi);
+        VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
+        CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Look = new ChatLook(Paths.Services, Activity);
+        Header = new ChatHeader(Paths.Services, Bus, Look, Chat, SubCounter, Activity);
+        Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
+        _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
+        Overlay.Folder = Paths.Overlays;
+        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
+        Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
+        Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
+        PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
+        WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
+        FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
+        Voices = new Voice.VoiceStore(Paths.Voice, Activity);
+        Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
+        VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
+        foreach (var service in VoiceServices.All) Speech.AddEngine(service);
+        VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
+        SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
+        ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
+        {
+            IncludeSimulated = () => Runtime.SimulationsAffectStats,
+            Ignore = login => Chat.BotLogins.Contains(login),
+        };
+        LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter);
+        Steps.Register(Overlay);
+        _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
+        Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
+        TimerOutputs = new TimerOutputs(Timers, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity, runLoop: time is null);
+        Subathon = new Subathon(Paths.Services, Timers, Bus, Activity, Overlay);
+        _subathonControl.Engine = Subathon;
         Variables = new VariableStore(Paths.Variables, Activity, time);
         Icons = new IconLibrary(Paths.Icons, Activity);
-        Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables);
+        FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
+        Spam = new Moderation.SpamFilter(Paths.Services, Bus, Chat, Groups, Twitch, Activity, time);
+        Speech.Screen = Spam.ScreenSpeech;   // rules set to Voice or Both check everything read aloud
+        Chat.Screen = Spam.ScreenAsync;
+        Runtime = new RecipeRuntime(Activity, Chat, Points, Steps, time, Timers, Variables)
+        {
+            Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters")),
+            StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
+        };
+        if (Runtime.StateBook.LoadError is { } stateError)
+            Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
+        Runtime.HostValues = name => Voice.VoiceVariables.Get(Voices, name);
+        Runtime.RunEnded += Tools.RunEnded;
+        Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
+        WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
+        Runtime.RecipeMatched += ViewerHistory.OnRecipe;
+        // Once: what Cuetra kept from before viewer history existed (saved chat, the points ledger).
+        ViewerHistory.FillIn(Chat.Lines.Select(l => l.Event ?? (l.Message is { IsSelf: false } m ? new ShowEvent
+        {
+            Id = m.Id, Source = m.Platform, Type = EventTypes.ChatMessage, At = m.At, Actor = m.Author,
+            Channel = m.Channel, Text = m.Text, Simulated = m.Simulated,
+        } : null)).OfType<ShowEvent>().ToList(), Points.LedgerPath);
+        Points.Recorded += ViewerHistory.OnPoints;
+        Variables.VariableChanged += ViewerHistory.OnVariable;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
             Activity.Info("host", "Installed starter recipes and Cog Coins. Open UserData/Recipes to see how they work.");
 
         ReloadRecipes();
+        WatchScripts();
+        WireCuetraEvents();
+        Dock = new ChatDock(this);
         Activity.Info("host", $"Cuetra ready. UserData: {Paths.Root}");
+        WebSocket = new WebSocketApi(this);
+        Http = new HttpApi(this);
+        Udp = new UdpApi(this);
+        if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
+        if (writeLogFiles) _ = WebSocket.StartAsync();
+        if (writeLogFiles) Http.Start();
+        if (writeLogFiles) Udp.Start();
+        _ = PublishCuetraAsync("cuetra-started", null);
     }
+
+    // ------------------------------------------------------------------ Cuetra's own triggers
+
+    // A recipe that changes a variable on "variable updated" would loop forever. Past this many events
+    // for one name in a second, the rest are dropped (once, with a warning).
+    const int VariableEventsPerSecond = 20;
+    readonly Dictionary<string, (DateTimeOffset Window, int Count)> _variableEvents = new(StringComparer.OrdinalIgnoreCase);
+
+    void WireCuetraEvents()
+    {
+        Runtime.CommandCooldown += ev => _ = Bus.PublishAsync(ev);
+        Variables.VariableChanged += c =>
+        {
+            var key = (c.Viewer is null ? "global:" : "viewer:") + c.Name;
+            var now = DateTimeOffset.UtcNow;
+            lock (_variableEvents)
+            {
+                var (window, count) = _variableEvents.GetValueOrDefault(key);
+                if (now - window > TimeSpan.FromSeconds(1)) (window, count) = (now, 0);
+                count++;
+                _variableEvents[key] = (window, count);
+                if (count == VariableEventsPerSecond + 1)
+                    Activity.Warn("variable", $"{c.Name} changed more than {VariableEventsPerSecond} times in a second, probably a recipe reacting to its own change. Its variable triggers are paused for a moment.");
+                if (count > VariableEventsPerSecond) return;
+            }
+            var type = c.Viewer is not null ? "global-variables.user-global-variable-updated"
+                : c.Kind switch
+                {
+                    VariableChangeKind.Created => "global-variables.global-variable-created",
+                    VariableChangeKind.Deleted => "global-variables.global-variable-deleted",
+                    _ => "global-variables.global-variable-updated",
+                };
+            var data = new Dictionary<string, object?>
+            {
+                ["global.name"] = c.Name, ["global.value"] = c.NewValue, ["global.newValue"] = c.NewValue, ["global.oldValue"] = c.OldValue,
+                ["global.persisted"] = c.Remembered, ["global.lastWrite"] = now.ToString("o"),
+            };
+            if (c.Viewer is { } v)
+            {
+                data["global.userId"] = v.UserId; data["global.userType"] = v.Platform; data["global.userLogin"] = v.Login; data["global.userName"] = v.Login;
+            }
+            _ = PublishCuetraAsync(type, data);
+        };
+        Groups.GroupChanged += (what, group, login) =>
+        {
+            var data = new Dictionary<string, object?> { ["group.id"] = group, ["group.name"] = group };
+            if (login is not null) { data["group.user.count"] = 1; data["group.user0.userName"] = login; data["group.user0.user"] = login; }
+            _ = PublishCuetraAsync("groups." + what, data);
+        };
+        Quotes.QuoteEvent += (what, quote) => _ = PublishCuetraAsync(what == "added" ? "quotes.quote-added" : "quotes.show-quote", QuoteData(quote));
+    }
+
+    static Dictionary<string, object?> QuoteData(Tools.Quote q) => new()
+    {
+        ["quote"] = q.Text, ["quoteId"] = q.Id, ["quoteUser"] = q.AddedBy, ["quoteGame"] = q.Game,
+        ["quoteTime"] = q.AddedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    internal Task PublishCuetraAsync(string type, Dictionary<string, object?>? data) =>
+        Bus.PublishAsync(new ShowEvent { Source = "cuetra", Type = type, Data = data ?? new() });
 
     public UserDataPaths Paths { get; }
     public ActivityLog Activity { get; }
     public EventBus Bus { get; }
     public ChatHub Chat { get; }
+    /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
+    public ChatLook Look { get; }
+    /// <summary>The Chat window header strip: sub goal or combined daily goal, and live viewer counts.</summary>
+    public ChatHeader Header { get; }
+    /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
+    public ChatOverlay ChatOverlay { get; }
+    /// <summary>Simulate chat: fake lines from viewers you know, for the Chat window, the OBS dock and the chat browser source only.</summary>
+    public ChatSimulator FakeChat { get; }
+
+    /// <summary>The chat window as an OBS dock, at /dock on the overlay server with its own key.</summary>
+    public ChatDock Dock { get; private set; } = null!;
     public PointsLedger Points { get; }
     public SecretStore Secrets { get; }
+
+    /// <summary>Discord webhooks saved on Connections > Discord, for the Post to Discord step.</summary>
+    public Tools.DiscordWebhooks Discord { get; }
+
+    /// <summary>Incoming webhooks: addresses other apps and services call to run recipes. Connections/webhooks.json, keys in SecretStore.</summary>
+    public Tools.WebhookInbox Webhooks { get; }
+
+    /// <summary>The local door webhooks come in by, the only thing a tunnel should point at.</summary>
+    public Tools.WebhookServer WebhookServer { get; }
+
+    /// <summary>The Cloudflare quick tunnel Cuetra can start for public webhooks.</summary>
+    public Tools.WebhookTunnel Tunnel { get; }
+
+    /// <summary>The WebSocket server for Stream Deck and other apps. Off until turned on.</summary>
+    public WebSocketApi WebSocket { get; }
+    /// <summary>Streamer.bot's HTTP server: DoAction, GetActions, credits and shared folders.</summary>
+    public HttpApi Http { get; }
+    /// <summary>Streamer.bot's UDP server: DoAction, and UDP message received for anything else.</summary>
+    public UdpApi Udp { get; }
+
+    /// <summary>The clock everything uses; a test clock in tests.</summary>
+    public TimeProvider Time { get; }
+    public ObsControl Meld { get; } = new();
+    public ObsControl Obs { get; } = new();
+    public SoundControl Sound { get; } = new();
+    /// <summary>Speak text. The desktop app sets the Windows voices.</summary>
+    /// <summary>The speech queue on the Voice page. The desktop app gives it the Windows voices and audio output.</summary>
+    public Voice.SpeechQueue Speech { get; }
+    /// <summary>Online voice services (ElevenLabs, Azure, Polly and the rest), keys in SecretStore.</summary>
+    public Voice.Services.VoiceServices VoiceServices { get; }
+    /// <summary>Your voices and the Output tab.</summary>
+    public Voice.VoiceStore Voices { get; }
+
+    /// <summary>
+    /// Refresh voices on Voice > Voices: looks for the voices installed in Windows again and reloads
+    /// every voice service that is set up, so voices added in VoiceStudio or Windows show without a
+    /// restart. Writes what it found to Activity and returns it.
+    /// </summary>
+    public async Task<string> RefreshVoicesAsync(CancellationToken ct = default)
+    {
+        foreach (var engine in Speech.Engines) engine.ReloadVoices();
+        var found = new List<string>();
+        if (Speech.Engine(Voice.VoiceAlias.WindowsEngineId) is { } windows)
+        {
+            try { found.Add($"{windows.Voices().Count} in Windows"); }
+            catch (InvalidOperationException ex) { found.Add($"none in Windows ({ex.Message})"); }
+        }
+        var failed = new List<string>();
+        foreach (var service in VoiceServices.SetUp)
+        {
+            try { found.Add($"{await VoiceServices.RefreshAsync(service.Id, ct).ConfigureAwait(false)} in {service.Title}"); }
+            catch (InvalidOperationException) { failed.Add(service.Title); }   // its reason is already in Activity
+        }
+        var line = found.Count == 0 ? "No voice services are set up." : "Voices found: " + string.Join(", ", found) + ".";
+        if (failed.Count > 0) line += $" {string.Join(" and ", failed)} could not load, see Activity.";
+        Activity.Info("voice", line);
+        return line;
+    }
+    /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
+    public Voice.SpeechOutputs SpeechOutputs { get; }
+    /// <summary>Press keys. The desktop app sets how keys are sent.</summary>
+    public KeyboardControl Keyboard { get; } = new();
+    /// <summary>Show notification. The desktop app sets how they are shown.</summary>
+    public NotifyControl Notifications { get; } = new();
+    public ObsControl Streamlabs { get; } = new();
+    /// <summary>Set by Cuetra.Twitch while the streamer is signed in: runs the Twitch steps.</summary>
+    public TwitchControl Twitch { get; } = new();
+    /// <summary>Set by Cuetra.YouTube: runs the YouTube steps.</summary>
+    public PlatformControl YouTube { get; } = new();
+    /// <summary>Set by Cuetra.Kick: runs the Kick steps.</summary>
+    public PlatformControl Kick { get; } = new();
+    /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
+    public Ai.AiReplies Replies { get; }
+    public AlertOverlay Overlay { get; } = new();
     public StepRegistry Steps { get; }
+    readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
     public RecipeRuntime Runtime { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
+    public ViewerGroups Groups { get; }
+    public FirstWordsService FirstWords { get; }
+    /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
+    public WatchTimeService WatchTime { get; }
+    /// <summary>Everything each viewer did, for the Leaderboard page (UserData/ViewerHistory).</summary>
+    public ViewerHistory ViewerHistory { get; }
+    /// <summary>The Leaderboard on stream: /leaderboard, /leaderboard.json, leaderboard events and Overlays/Text/leaderboard.txt.</summary>
+    public LeaderboardOutputs LeaderboardOutputs { get; }
+    public Moderation.SpamFilter Spam { get; }
+    /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
+    public Rewards.RewardService Rewards { get; }
+    /// <summary>Custom Power-ups on the Rewards place.</summary>
+    public Rewards.PowerUpService PowerUps { get; }
+    /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
+    public Tools.ShowTools Tools { get; }
+    /// <summary>The channel's quotes, for the quote steps.</summary>
+    public Tools.QuoteBook Quotes { get; }
+
+    /// <summary>End-of-stream credits: who followed, subbed, cheered, raided and chatted. Services/credits.json.</summary>
+    public Tools.CreditsService Credits { get; }
+    /// <summary>Counts Twitch subs as they come in and remembers the latest one. Services/sub-counter.json.</summary>
+    public TwitchSubCounter SubCounter { get; }
+
+    /// <summary>File and folder watchers and file tails on Recipes > Watchers. Services/file-watchers.json.</summary>
+    public Tools.FileWatchService Files { get; }
+    public Tools.ProcessWatchService Processes { get; }
+    /// <summary>Your own WebSocket servers and the WebSocket clients Cuetra connects with.</summary>
+    public Tools.CustomWebSockets Sockets { get; }
+    /// <summary>MIDI In and Out devices on Connections > MIDI.</summary>
+    public Tools.MidiService Midi { get; }
+    /// <summary>Spoken commands on Voice > Voice control.</summary>
+    public Tools.VoiceControl VoiceControl { get; }
+
+    /// <summary>The credits as text files for OBS Text sources and as live events for your own browser sources.</summary>
+    public Tools.CreditsOutputs CreditsOutputs { get; }
+    /// <summary>Slash commands for the Chat window, like /title.</summary>
+    public ChatSlash Slash => _slash ??= new ChatSlash(this);
+    ChatSlash? _slash;
+    /// <summary>Picks, votes, scoreboards and Send to overlay behind the building block steps.</summary>
+    public Tools.ShowKit Kit { get; }
+    /// <summary>Timers on browser sources (/timer, the timer event) and in Overlays/Text files for OBS.</summary>
+    public TimerOutputs TimerOutputs { get; }
+    /// <summary>The Subathon page: time added by subs, bits and more, and the Hype train timer.</summary>
+    public Subathon Subathon { get; }
+    readonly IDisposable _voteSubscription;
+
+    /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
+    public IconifyClient Iconify { get; set; } = new(SharedHttp);
+
+    static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     public RecipeLoadReport LastLoad { get; private set; } = new(Array.Empty<Recipe>(), Array.Empty<QueueDefinition>(), Array.Empty<RecipeProblem>());
 
     public event Action<RecipeLoadReport>? RecipesReloaded;
 
+    // ------------------------------------------------------------------ code files edited outside Cuetra
+
+    FileSystemWatcher? _scriptWatcher;
+    Timer? _scriptDebounce;
+
+    /// <summary>
+    /// Saving a .cs or .py file under Scripts (in VS Code, say) reloads the recipes so the step runs the
+    /// new code. Cuetra's own writes are ignored. Editors save in bursts, so it waits for a quiet half second.
+    /// </summary>
+    void WatchScripts()
+    {
+        try
+        {
+            _scriptDebounce = new Timer(_ => { try { ReloadRecipes(); } catch (Exception ex) { Activity.Error("recipes", $"Could not pick up a script edit: {ex.Message}"); } });
+            _scriptWatcher = new FileSystemWatcher(Paths.Scripts) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            FileSystemEventHandler changed = (_, e) =>
+            {
+                if (!(e.FullPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase) || e.FullPath.EndsWith(".js", StringComparison.OrdinalIgnoreCase))) return;
+                if (!File.Exists(e.FullPath) || Store.Scripts?.ChangedOutside(e.FullPath) != true) return;
+                _scriptDebounce?.Change(ScriptQuietTime, Timeout.InfiniteTimeSpan);
+            };
+            _scriptWatcher.Changed += changed;
+            _scriptWatcher.Created += changed;
+            _scriptWatcher.Renamed += (s, e) => changed(s, e);
+            _scriptWatcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or PlatformNotSupportedException)
+        {
+            Activity.Warn("recipes", $"Cuetra cannot watch the Scripts folder ({ex.Message}). Edits made in VS Code are picked up when you press Reload.");
+        }
+    }
+
+    internal TimeSpan ScriptQuietTime { get; set; } = TimeSpan.FromMilliseconds(500);
+
     public RecipeLoadReport ReloadRecipes()
     {
+        // Recipe files dropped in the old one-recipe layout are folded into their group's file.
+        try { Store.MoveSingleFilesIntoGroups(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Activity.Error("recipes", $"Could not move recipe files into group files: {ex.Message}"); }
         var report = Store.LoadAll();
+        MoveOwnPersonalities(report.Recipes);
         Runtime.Load(report.Recipes, report.Queues);
         LastLoad = report;
         try { RecipesReloaded?.Invoke(report); } catch { }
         return report;
+    }
+
+    /// <summary>
+    /// Adds or changes a saved personality. A rename follows into every AI step that picked the old
+    /// name, and those recipes are saved. Returns how many recipes changed.
+    /// </summary>
+    public int SavePersonality(string? current, string name, string text)
+    {
+        Replies.SavePersonality(current, name, text);
+        name = name.Trim();
+        if (current is null || current.Equals(name, StringComparison.Ordinal)) return 0;
+        var changed = Ai.PersonalityUse.Rename(Runtime.Recipes, current, name);
+        foreach (var r in changed) Store.Save(r);
+        if (changed.Count > 0) Activity.Info("ai", $"Renamed the personality {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
+        return changed.Count;
+    }
+
+    /// <summary>Adds or changes a Discord webhook. A new name is changed in every Post to Discord step too.</summary>
+    public int SaveWebhook(string? current, string name, string url)
+    {
+        Discord.Save(current, name, url);
+        name = name.Trim();
+        if (current is null || current.Equals(name, StringComparison.Ordinal)) return 0;
+        var changed = new List<Recipe>();
+        foreach (var r in Runtime.Recipes)
+        {
+            var hit = false;
+            foreach (var s in WebhookSteps(RecipeStates.TopSteps(r)).Where(s => (s.Arg("webhook")?.Trim() ?? "").Equals(current, StringComparison.OrdinalIgnoreCase)))
+            {
+                s.Args["webhook"] = name;
+                hit = true;
+            }
+            if (hit) changed.Add(r);
+        }
+        foreach (var r in changed) Store.Save(r);
+        if (changed.Count > 0) Activity.Info("discord", $"Renamed the Discord webhook {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
+        return changed.Count;
+    }
+
+    /// <summary>How many Post to Discord steps use this webhook.</summary>
+    public int WebhookUses(string name) =>
+        Runtime.Recipes.Sum(r => WebhookSteps(RecipeStates.TopSteps(r)).Count(s => (s.Arg("webhook")?.Trim() ?? "").Equals(name, StringComparison.OrdinalIgnoreCase)));
+
+    static IEnumerable<Step> WebhookSteps(IEnumerable<Step> steps)
+    {
+        foreach (var s in steps)
+        {
+            if (s.Kind.Equals("discord.send", StringComparison.OrdinalIgnoreCase)) yield return s;
+            foreach (var inner in new[] { s.Then, s.Else, s.Steps }.OfType<List<Step>>())
+                foreach (var x in WebhookSteps(inner)) yield return x;
+        }
+    }
+
+    /// <summary>How many AI steps use this personality, counting AI reply steps that leave it on the default.</summary>
+    public int PersonalityUses(string name) =>
+        Ai.PersonalityUse.Count(Runtime.Recipes, name, name.Equals(Replies.Settings.Default, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// AI reply steps from before saved personalities kept their own personality text. That text
+    /// becomes a saved personality named after the recipe, and the step picks it by name.
+    /// </summary>
+    void MoveOwnPersonalities(IReadOnlyList<Recipe> recipes)
+    {
+        var settings = Replies.Settings.Copy();
+        var (changed, made) = Ai.PersonalityUse.MoveOwn(recipes, settings);
+        if (changed.Count == 0) return;
+        settings.Personalities.AddRange(made);
+        try
+        {
+            Replies.Save(settings);
+            foreach (var r in changed) Store.Save(r);
+            var names = string.Join(", ", made.Select(p => p.Name));
+            Activity.Info("ai", made.Count > 0
+                ? $"Saved the personality written inside {changed.Count} recipe(s) as: {names}. Find it in Connections > AI services. The AI reply step now picks it by name, and works the same."
+                : $"{changed.Count} recipe(s) had a personality written inside their AI reply step that matches a saved one. The step now picks it by name, and works the same.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Activity.Error("ai", $"Could not save the personalities written inside AI reply steps ({ex.Message}). The steps keep working for now; Cuetra tries again next time recipes load.");
+        }
     }
 
     /// <summary>
@@ -81,6 +481,9 @@ public sealed class ShowHost : IAsyncDisposable
         var currencies = Points.ReloadCurrencies();
         Variables.Reload();
         Icons.Reload();
+        Groups.Reload();
+        FirstWords.Reload();
+        Spam.Reload();
         var problems = recipes.Problems.Select(p => p.File).Distinct().Count();
         var summary = $"Reloaded {recipes.Recipes.Count} recipe(s), {Math.Max(timers, 0)} timer(s), {currencies} currenc{(currencies == 1 ? "y" : "ies")}"
                       + (problems > 0 ? $". {problems} recipe file(s) have problems, see Recipes." : ".");
@@ -92,15 +495,66 @@ public sealed class ShowHost : IAsyncDisposable
     /// Feeds a fake chat message through the real pipeline. Recipes run for real, but chat sends
     /// and point changes are marked simulated and do not touch real chat or real balances.
     /// </summary>
+    /// <summary>
+    /// Fires a simulated event for a trigger to every recipe, the way the real thing would, so you
+    /// can see everything that reacts to it together. Returns the runs it started.
+    /// </summary>
+    public async Task<IReadOnlyList<RunRecord>> SimulateEveryoneAsync(Trigger trigger)
+    {
+        var ev = Simulation.EventFor(trigger);
+        if (ev.Type == EventTypes.ChatMessage && ev.Actor is { } a)
+            await Chat.IngestAsync(new ChatMessage(ev.Id, ev.Source, ev.Channel ?? "simulated", a, ev.Text ?? "", ev.At, Simulated: true)).ConfigureAwait(false);
+        else
+            await Bus.PublishAsync(ev).ConfigureAwait(false);
+        await Runtime.DrainAsync().ConfigureAwait(false);
+        return Runtime.History.Recent().Where(r => r.EventId == ev.Id || (ev.Type == EventTypes.ChatMessage && r.EventId == ev.Id + ":first")).Reverse().ToList();
+    }
+
     public Task SimulateChatAsync(string login, string text, string platform = "twitch", string channel = "simulated", params string[] roles)
     {
-        var actor = new Actor(platform, "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
+        var actor = SimulatedViewer(login, platform, roles);
         return Chat.IngestAsync(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel, actor, text, DateTimeOffset.UtcNow, Simulated: true));
     }
+
+    /// <summary>The fake viewer that Simulate as a viewer chats and clicks quick actions as.</summary>
+    public static Actor SimulatedViewer(string login, string platform = "twitch", params string[] roles) =>
+        new(platform, "sim-" + login.ToLowerInvariant(), login.ToLowerInvariant(), login, roles);
 
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        _historySubscription.Dispose();
+        _scriptWatcher?.Dispose();
+        _scriptDebounce?.Dispose();
+        FirstWords.Dispose();
+        Rewards.Dispose();
+        PowerUps.Dispose();
+        FakeChat.Dispose();
+        WatchTime.Dispose();
+        LeaderboardOutputs.Dispose();
+        ViewerHistory.Dispose();
+        CreditsOutputs.Dispose();
+        SpeechOutputs.Dispose();
+        await Speech.DisposeAsync().ConfigureAwait(false);
+        await WebSocket.DisposeAsync().ConfigureAwait(false);
+        Http.Dispose();
+        Udp.Dispose();
+        Tunnel.Dispose();
+        WebhookServer.Dispose();
+        Credits.Dispose();
+        Header.Dispose();
+        SubCounter.Dispose();
+        Files.Dispose();
+        Processes.Dispose();
+        Sockets.Dispose();
+        Midi.Dispose();
+        VoiceControl.Dispose();
+        ChatOverlay.Dispose();
+        Dock?.Dispose();
+        Overlay.Dispose();
+        _voteSubscription.Dispose();
+        Subathon.Dispose();
+        await TimerOutputs.DisposeAsync().ConfigureAwait(false);
         await Timers.DisposeAsync().ConfigureAwait(false);
         await Runtime.DisposeAsync().ConfigureAwait(false);
         Points.Dispose();

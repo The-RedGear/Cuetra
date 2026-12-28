@@ -2,12 +2,14 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Dark is the default theme. Light.xaml defines the same keys. Always use DynamicResource. -->
     <!-- Chrome: top bar and sidebar. Content: the page area. Row: list rows, cards, settings rows. -->
-    <SolidColorBrush x:Key="ChromeBrush" Color="#161618" />
-    <SolidColorBrush x:Key="ContentBrush" Color="#1F1F22" />
-    <SolidColorBrush x:Key="RowBrush" Color="#2A2A2E" />
-    <SolidColorBrush x:Key="RowHoverBrush" Color="#35353A" />
-    <SolidColorBrush x:Key="NavHoverBrush" Color="#26262A" />
-    <SolidColorBrush x:Key="NavSelectedBrush" Color="#313136" />
+    <SolidColorBrush x:Key="ChromeBrush" Color="#131315" />
+    <SolidColorBrush x:Key="ContentBrush" Color="#19191C" />
+    <SolidColorBrush x:Key="RowBrush" Color="#222226" />
+    <SolidColorBrush x:Key="RowHoverBrush" Color="#2D2D32" />
+    <!-- Every other chat line, when Alternate background is on -->
+    <SolidColorBrush x:Key="AltRowBrush" Color="#0BFFFFFF" />
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#212124" />
+    <SolidColorBrush x:Key="NavSelectedBrush" Color="#2B2B30" />
     <SolidColorBrush x:Key="InputBrush" Color="#141416" />
     <SolidColorBrush x:Key="LineBrush" Color="#46464D" />
     <SolidColorBrush x:Key="TextBrush" Color="#F4F4F6" />
@@ -17,20 +19,61 @@
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF8466" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#4A2B23" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#1A0D09" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FF6B4A" />
+    <SolidColorBrush x:Key="SwitchOnBrush" Color="#E8502F" />
     <SolidColorBrush x:Key="OkBrush" Color="#4CC38A" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#1E3328" />
+    <SolidColorBrush x:Key="OkTextBrush" Color="#5ED39A" />
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#3A3420" />
     <SolidColorBrush x:Key="WarnBrush" Color="#F2C14E" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#F2695C" />
+    <SolidColorBrush x:Key="ErrorSoftBrush" Color="#3A2221" />
+    <!-- The big card on Voice > Speak and Services, like Yaploq's hero. -->
+    <LinearGradientBrush x:Key="VoiceHeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#3A1D1A" Offset="0" />
+        <GradientStop Color="#22181D" Offset="0.65" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="HeroLineBrush" Color="#6B2E25" />
+    <SolidColorBrush x:Key="HeroTitleBrush" Color="#FFD9D0" />
     <SolidColorBrush x:Key="SelfBrush" Color="#7FB4FF" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#5A5A63" />
-    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#343439" />
+    <SolidColorBrush x:Key="GroupHeaderBrush" Color="#37373E" />
+    <!-- Folders in the Recipes list: a warm folder color, so they stand out from rows and categories -->
+    <SolidColorBrush x:Key="FolderBrush" Color="#E8B64C" />
+    <!-- The step name chip in the Steps outline: neutral, so the page is not all accent color -->
+    <SolidColorBrush x:Key="ChipBrush" Color="#3E3E45" />
+    <!-- Twitch purple, for Channel Points prices and redemptions on the Rewards page -->
+    <SolidColorBrush x:Key="TwitchSoftBrush" Color="#302A4D" />
+    <SolidColorBrush x:Key="TwitchTextBrush" Color="#BCA9FF" />
+    <SolidColorBrush x:Key="PointsTextBrush" Color="#FF8466" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#43302B" />
-    <SolidColorBrush x:Key="MenuBrush" Color="#28282C" />
-    <SolidColorBrush x:Key="PanelLineBrush" Color="#3A3A40" />
+    <SolidColorBrush x:Key="MenuBrush" Color="#2A2A2F" />
+    <SolidColorBrush x:Key="PanelLineBrush" Color="#33333A" />
     <SolidColorBrush x:Key="ToggleOffBrush" Color="#5A5A63" />
+    <!-- Buttons: a step above cards, so they read as something to press -->
+    <SolidColorBrush x:Key="ButtonBrush" Color="#323238" />
+    <!-- Folder lines in grouped lists: a tint between the category bar and the rows -->
+    <SolidColorBrush x:Key="FolderRowBrush" Color="#29292E" />
+    <!-- The keyboard focus ring: light coral, at least 3:1 on every surface -->
+    <SolidColorBrush x:Key="FocusBrush" Color="#FFB39F" />
+    <!-- Dialogs, menus and popovers sit on this, with a soft shadow -->
+    <SolidColorBrush x:Key="RaisedBrush" Color="#2A2A2F" />
+    <Color x:Key="ShadowColor">#000000</Color>
+    <!-- Laid over anything you can press while the pointer is on it: lightens any color the same way -->
+    <SolidColorBrush x:Key="HoverOverlayBrush" Color="#16FFFFFF" />
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#3A2330" Offset="0" />
         <GradientStop Color="#2A2430" Offset="0.55" />
         <GradientStop Color="#232A33" Offset="1" />
     </LinearGradientBrush>
+
+    <!-- WPF's own selection colors. Lists and grids fall back to these when a selected row is not
+         focused, and their default is black text, unreadable in dark mode. Keep them in step with
+         TextBrush and SelectedRowBrush above. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#F4F4F6" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#F4F4F6" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#43302B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FF6B4A" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#F4F4F6" />
 </ResourceDictionary>

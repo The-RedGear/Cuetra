@@ -15,10 +15,16 @@ public sealed record PackageContents(
     IReadOnlyList<QueueDefinition> Queues,
     IReadOnlyList<TimerDefinition> Timers,
     IReadOnlyList<Currency> Currencies,
-    IReadOnlyDictionary<string, string>? Icons = null);
+    IReadOnlyDictionary<string, string>? Icons = null,
+    IReadOnlyDictionary<string, string>? Notes = null)
+{
+    /// <summary>A note about one item (key "Recipe:id") or, with key "", about the whole package.</summary>
+    public string? NoteFor(string kind, string id) => Notes is not null && Notes.TryGetValue($"{kind}:{id}", out var n) ? n : null;
+    public string? GeneralNote => Notes is not null && Notes.TryGetValue("", out var n) ? n : null;
+}
 
 /// <summary>One thing in a package, and whether importing it would replace something you already have.</summary>
-public sealed record ImportItem(string Kind, string Id, string Name, bool Exists, string? Problem);
+public sealed record ImportItem(string Kind, string Id, string Name, bool Exists, string? Problem, string? Note = null);
 
 public sealed record ImportResult(int Added, int Replaced, int Skipped, IReadOnlyList<string> Problems, string? BackupPath);
 
@@ -128,11 +134,12 @@ public static class Packages
     public static IReadOnlyList<ImportItem> Preview(ShowHost host, PackageContents p)
     {
         var items = new List<ImportItem>();
+        var onDisk = GroupFiles.ReadIds(host.Paths.Recipes);
         foreach (var r in p.Recipes)
         {
             var issues = host.Store.Validate(r);
-            items.Add(new ImportItem("Recipe", r.Id, r.Name, host.Runtime.Find(r.Id) is not null || File.Exists(Path.Combine(host.Paths.Recipes, r.Id + ".json")),
-                issues.Count > 0 ? string.Join(" ", issues) : null));
+            items.Add(new ImportItem("Recipe", r.Id, r.Name, host.Runtime.Find(r.Id) is not null || onDisk.Contains(r.Id),
+                issues.Count > 0 ? string.Join(" ", issues) : null, p.NoteFor("Recipe", r.Id)));
         }
         foreach (var t in p.Timers) items.Add(new ImportItem("Timer", t.Id, t.Name, host.Timers.Get(t.Id) is not null, null));
         foreach (var c in p.Currencies) items.Add(new ImportItem("Currency", c.Id, c.Name, host.Points.GetCurrency(c.Id) is not null, null));
@@ -161,8 +168,17 @@ public static class Packages
             {
                 case "Recipe":
                     var r = p.Recipes.First(x => x.Id == item.Id);
-                    r.SourceFile = null;
-                    AtomicFile.WriteJson(Path.Combine(host.Paths.Recipes, r.Id + ".json"), r);
+                    // Into its group's file. A recipe it replaces is taken out of wherever it was.
+                    r.SourceFile = host.Runtime.Find(r.Id)?.SourceFile;
+                    // Code runs on this PC with the streamer's rights, so imported code waits to be read first.
+                    if (r.Enabled && Recipes.Scripting.CodeSteps.Contain(RecipeStates.TopSteps(r)))
+                    {
+                        r.Enabled = false;
+                        problems.Add($"Recipe {r.Name} runs code, so it was turned off. Read its code steps, then turn it on if you trust them.");
+                    }
+                    try { host.Store.Save(r); }
+                    catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException)
+                    { problems.Add($"Recipe {item.Id}: {ex.Message}"); skipped++; continue; }
                     break;
                 case "Timer":
                     try { host.Timers.Upsert(p.Timers.First(x => x.Id == item.Id)); }

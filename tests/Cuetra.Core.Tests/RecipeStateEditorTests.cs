@@ -1,0 +1,410 @@
+using Cuetra.Core.Recipes;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>The Recipes page with switch, cycle and momentary recipes: state tabs, Does, the pill and Momentary pairs.</summary>
+public class RecipeStateEditorTests
+{
+    static Step Say(string text) => Make.Step("chat.send", ("text", text));
+
+    [Fact]
+    public async Task Switch_tabs_show_each_states_steps_and_new_steps_go_in_the_shown_state()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var lamp = new Recipe
+            {
+                Id = "lamp", Name = "Lamp", Type = RecipeType.Switch, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!lamp" } },
+                States = new() { new() { Name = "On", Steps = { Say("on") } }, new() { Name = "Off", Steps = { Say("off one"), Say("off two") } } },
+            };
+            session.Host.Store.Save(lamp);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(r => r.Id == "lamp");
+
+            Assert.True(page.HasStates);
+            Assert.False(page.CanAddState);
+            Assert.Equal(new[] { "Turning on  1", "Turning off  2" }, page.StateTabs.Select(t => t.Title));
+            Assert.Single(page.Steps);
+            Assert.Equal("Test on", page.TestStateText);
+            page.StateTabIndex = 1;
+            Assert.Equal(2, page.Steps.Count);
+            Assert.Equal("Test off", page.TestStateText);
+
+            // A step added now lands in Off, and the Off tab stays shown after the save reloads the page.
+            page.StepSearch = "Log";
+            ui.Answers.Enqueue(dlg => { ((StepEditorDialog)dlg).Fields.Single(f => f.Spec.Name == "message").Value = "logged"; dlg.Ok.Execute(null); });
+            page.PickStep.Execute(Catalog.Step("log"));
+            Assert.Equal(3, session.Host.Runtime.Find("lamp")!.States![1].Steps.Count);
+            Assert.Equal(1, page.StateTabIndex);
+            Assert.Equal(3, page.Steps.Count);
+
+            // Trigger Does: shows Flip, and right-click turns it into Turn on.
+            var trigger = Assert.Single(page.Triggers);
+            Assert.Equal("Flip", trigger.Does);
+            var does = trigger.BuildMenu().Single(m => m.Header == "Does");
+            does.Children!.Single(m => m.Header == "Turn on").Command!.Execute(null);
+            Assert.Equal("on", session.Host.Runtime.Find("lamp")!.Triggers[0].Does);
+            Assert.Equal("Turn on", page.Triggers.Single().Does);
+
+            // The pill shows the state and flips it for real.
+            var row = page.Items.Single(r => r.Id == "lamp");
+            Assert.True(row.HasState);
+            Assert.Equal("Off", row.StateText);
+            row.FlipState.Execute(null);
+            await PresentationTests.Until(() => page.Items.Single(r => r.Id == "lamp").StateText == "On");
+            Assert.True(page.Items.Single(r => r.Id == "lamp").IsOn);
+        }
+    }
+
+    [Fact]
+    public async Task Cycle_states_can_be_added_renamed_and_deleted_and_triggers_follow()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var cycle = new Recipe
+            {
+                Id = "scenes", Name = "Scenes", Type = RecipeType.Cycle,
+                Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!b", Does = "B" } },
+                States = new() { new() { Name = "A", Steps = { Say("a") } }, new() { Name = "B" } },
+            };
+            session.Host.Store.Save(cycle);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(r => r.Id == "scenes");
+            Assert.True(page.CanAddState);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "a"; p.Ok.Execute(null); Assert.False(p.Accepted); p.Text = "BRB"; p.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            Assert.Equal(new[] { "A", "B", "BRB" }, session.Host.Runtime.Find("scenes")!.States!.Select(s => s.Name));
+            Assert.Equal(2, page.StateTabIndex);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Be right back"; p.Ok.Execute(null); });
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Rename...").Command!.Execute(null);
+            Assert.Equal("Be right back", session.Host.Runtime.Find("scenes")!.Triggers[0].Does);
+            Assert.Equal("Go to Be right back", page.Triggers.Single().Does);
+
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Delete").Command!.Execute(null);
+            var saved = session.Host.Runtime.Find("scenes")!;
+            Assert.Equal(new[] { "A", "BRB" }, saved.States!.Select(s => s.Name));
+            Assert.Null(saved.Triggers[0].Does);
+            Assert.False(page.StateTabs[0].BuildMenu().Single(m => m.Header == "Delete").Command!.CanExecute(null));
+        }
+    }
+
+    [Fact]
+    public async Task A_momentary_start_trigger_brings_its_end_trigger_and_the_type_can_change_in_Edit_recipe()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var recipe = Make.Command("hype", "!hype", Say("go"));
+            session.Host.Store.Save(recipe);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(r => r.Id == "hype");
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var edit = (RecipeEditorDialog)dlg;
+                edit.TypeIndex = (int)RecipeType.Momentary;
+                Assert.Contains("start trigger turns it on", edit.TypeHelp);
+                edit.Ok.Execute(null);
+            });
+            page.Edit.Execute(null);
+            var saved = session.Host.Runtime.Find("hype")!;
+            Assert.Equal(RecipeType.Momentary, saved.Type);
+            Assert.Equal("go", saved.States![0].Steps.Single().Arg("text"));
+
+            page.TriggerSearch = "Hype Train Starts";
+            page.PickTrigger.Execute(Catalog.Triggers.Single(t => t.Id == "twitch:hype-train.start"));
+            saved = session.Host.Runtime.Find("hype")!;
+            Assert.Equal(new[] { (string?)null, "on", "off" }, saved.Triggers.Select(t => t.Does));
+            Assert.Equal("hype-train.end", saved.Triggers[2].Type);
+            Assert.Contains("set to turn it off", page.LastResult);
+
+            // Back to a cycle with three states, then a switch: refused, so no steps are lost.
+            saved.Type = RecipeType.Cycle;
+            saved.States!.Add(new RecipeState { Name = "Third", Steps = { Say("third") } });
+            session.Host.Store.Save(saved);
+            session.Host.ReloadRecipes();
+            page.Selected = page.Items.Single(r => r.Id == "hype");
+            string? error = null;
+            ui.Answers.Enqueue(dlg =>
+            {
+                var edit = (RecipeEditorDialog)dlg;
+                edit.TypeIndex = (int)RecipeType.Switch;
+                edit.Ok.Execute(null);
+                error = edit.Error;
+                edit.Cancel.Execute(null);
+            });
+            page.Edit.Execute(null);
+            Assert.Contains("Delete the states after", error);
+            Assert.Equal(RecipeType.Cycle, session.Host.Runtime.Find("hype")!.Type);
+        }
+    }
+}
+
+public class RecipeStagesEditorTests
+{
+    [Fact]
+    public async Task Stage_settings_and_Only_works_in_are_set_from_the_menus_and_follow_renames()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe
+            {
+                Id = "show", Name = "Show", Type = RecipeType.Stages, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!go" } },
+                States = new() { new() { Name = "Intro" }, new() { Name = "Game" }, new() { Name = "Outro" } },
+            };
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "show");
+            Assert.True(page.CanAddState);
+            Assert.Contains("Waits here for a trigger", page.StateNote);
+
+            // Intro moves on to Outro after 30 seconds; a bad number is refused first.
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsStage);
+                s.AfterSeconds = "soon";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.AfterSeconds = "30";
+                s.ThenIndex = s.ThenChoices.ToList().IndexOf("Outro");
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            var saved = session.Host.Runtime.Find("show")!;
+            Assert.Equal(30, saved.States![0].AfterSeconds);
+            Assert.Equal("Outro", saved.States[0].Then);
+            Assert.Equal("Moves on to Outro by itself after 30 seconds. Right-click the tab to change it.", page.StateNote);
+
+            // The trigger only works in Game.
+            var only = page.Triggers.Single().BuildMenu().Single(m => m.Header == "Only works in");
+            only.Children!.Single(m => m.Header == "Game").Command!.Execute(null);
+            Assert.Equal("Game", session.Host.Runtime.Find("show")!.Triggers[0].OnlyIn);
+            Assert.Equal("Next, only in Game", page.Triggers.Single().Does);
+
+            // Renaming Outro and Game carries through Then and Only works in.
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; s.Name = "Ending"; s.Ok.Execute(null); });
+            page.StateTabs[2].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; s.Name = "Play"; s.Ok.Execute(null); });
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            saved = session.Host.Runtime.Find("show")!;
+            Assert.Equal("Ending", saved.States![0].Then);
+            Assert.Equal("Play", saved.Triggers[0].OnlyIn);
+
+            // Deleting Play leaves the trigger working in any stage.
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Delete").Command!.Execute(null);
+            Assert.Null(session.Host.Runtime.Find("show")!.Triggers[0].OnlyIn);
+        }
+    }
+}
+
+public class RecipeTypeNewMenuTests
+{
+    [Fact]
+    public async Task Every_type_in_New_makes_a_recipe_that_saves_with_no_steps_yet()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var page = new RecipesViewModel(session, ui);
+            var types = page.NewMenu().Single(m => m.Header == "Recipe type").Children!;
+            foreach (var entry in types)
+            {
+                var name = "New " + entry.Header.TrimEnd('.');
+                ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = name; p.Ok.Execute(null); });
+                entry.Command!.Execute(null);
+                var made = session.Host.Runtime.Recipes.SingleOrDefault(r => r.Name == name);
+                Assert.True(made is not null, $"{name} was not saved: {page.LastResult}");
+                Assert.True(RecipeStates.HasStates(made!));
+            }
+        }
+    }
+}
+
+public class RecipeRouterEditorTests
+{
+    [Fact]
+    public async Task Router_cases_get_values_from_Settings_and_route_on_from_Edit_recipe()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "rewards", Name = "Rewards", Type = RecipeType.Router, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!r" } } };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "rewards");
+            Assert.False(page.HasDoes);
+            Assert.False(page.Items.Single(x => x.Id == "rewards").HasState);
+            Assert.True(page.CanAddState);
+            Assert.False(page.StateTabs[0].BuildMenu().Single(m => m.Header == "Delete").Command!.CanExecute(null));
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (RecipeEditorDialog)dlg;
+                Assert.True(e.IsRouter);
+                e.RouteOn = " ";
+                e.Ok.Execute(null);
+                Assert.False(e.Accepted);
+                e.RouteOn = "%rewardName%";
+                e.Ok.Execute(null);
+            });
+            page.Edit.Execute(null);
+            Assert.Equal("%rewardName%", session.Host.Runtime.Find("rewards")!.RouteOn);
+
+            ui.Answers.Enqueue(dlg => { var s = (StateSettingsDialog)dlg; Assert.True(s.IsCase); s.Name = "Water"; s.Match = "hydrate ,drink water"; s.Ok.Execute(null); });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            var saved = session.Host.Runtime.Find("rewards")!;
+            Assert.Equal("hydrate, drink water", saved.States![0].Match);
+            Assert.Equal("Runs when %rewardName% is hydrate or drink water. The first case that matches wins. Right-click the tab > Settings to change it.", page.StateNote);
+            Assert.Empty(page.Triggers.Single().BuildMenu().Where(m => m.Header is "Does" or "Only works in"));
+        }
+    }
+}
+
+public class RecipeTimelineEditorTests
+{
+    [Fact]
+    public async Task Cue_times_come_from_Settings_and_the_tabs_stay_in_time_order()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "intro", Name = "Intro", Type = RecipeType.Timeline };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "intro");
+            Assert.Equal("Start", page.Triggers.Count == 0 ? "Start" : page.Triggers[0].Does);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Logo"; p.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            Assert.Equal(new[] { "Cue 1 (0 s)", "Logo (5 s)" }, page.StateTabs.Select(t => t.Title));
+
+            // Cue 1 moves to 12.5 s: it is now the second tab, and still shown.
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsCue);
+                s.At = "-1";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.At = "12,5";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal(new[] { "Logo (5 s)", "Cue 1 (12.5 s)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(1, page.StateTabIndex);
+            Assert.StartsWith("Runs 12.5 s after the start, cue 2 of 2.", page.StateNote);
+        }
+    }
+}
+
+public class RecipeDeckEditorTests
+{
+    [Fact]
+    public async Task Card_weights_and_the_draw_setting_are_edited_and_the_pill_counts_cards_left()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "deck", Name = "Deck", Type = RecipeType.Deck };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "deck");
+            Assert.Equal(new[] { "Card 1", "Card 2" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal("2 of 2 left", page.Items.Single(x => x.Id == "deck").StateText);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsCard);
+                s.Weight = "0";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.Weight = "3";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal(3, session.Host.Runtime.Find("deck")!.States![0].Weight);
+            Assert.StartsWith("Weight 3: comes up about 75% of the time", page.StateNote);
+
+            ui.Answers.Enqueue(dlg => { var e = (RecipeEditorDialog)dlg; Assert.True(e.IsDeck); Assert.Equal(1, e.DrawIndex); e.DrawIndex = 0; e.Ok.Execute(null); });
+            page.Edit.Execute(null);
+            Assert.Equal(DeckDraw.Random, session.Host.Runtime.Find("deck")!.Draw);
+            Assert.Equal("Not drawn yet", page.Items.Single(x => x.Id == "deck").StateText);
+
+            page.Items.Single(x => x.Id == "deck").FlipState.Execute(null);
+            await PresentationTests.Until(() => page.Items.Single(x => x.Id == "deck").StateText.StartsWith("Drew Card"));
+        }
+    }
+}
+
+public class RecipeCounterEditorTests
+{
+    [Fact]
+    public async Task A_new_counter_has_a_goal_at_10_and_goals_and_count_by_are_edited()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var page = new RecipesViewModel(session, ui);
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Deaths"; p.Ok.Execute(null); });
+            page.NewMenu().Single(m => m.Header == "Recipe type").Children!.Single(m => m.Header == "Counter...").Command!.Execute(null);
+            var row = page.Items.Single(x => x.Name == "Deaths");
+            page.Selected = row;
+            Assert.Equal(new[] { "Goal (10)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal("0 of 10", row.StateText);
+
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Twenty"; p.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            ui.Answers.Enqueue(dlg =>
+            {
+                var s = Assert.IsType<StateSettingsDialog>(dlg);
+                Assert.True(s.IsGoal);
+                Assert.Equal("20", s.Goal);
+                s.Goal = "lots";
+                s.Ok.Execute(null);
+                Assert.False(s.Accepted);
+                s.Goal = "";
+                s.Ok.Execute(null);
+            });
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
+            Assert.Equal("Twenty (every change)", page.StateTabs[1].Title);
+            Assert.StartsWith("Runs every time the count changes", page.StateNote);
+
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (RecipeEditorDialog)dlg;
+                Assert.True(e.IsCounter);
+                e.CountBy = "a few";
+                e.Ok.Execute(null);
+                Assert.False(e.Accepted);
+                e.CountBy = "%bits%";
+                e.CountResets = true;
+                e.Ok.Execute(null);
+            });
+            page.Edit.Execute(null);
+            var saved = session.Host.Runtime.Find(row.Id)!;
+            Assert.Equal("%bits%", saved.CountBy);
+            Assert.True(saved.CountResets);
+            Assert.Equal(new[] { "Add", "Take away", "Reset to 0" }, RecipeStates.DoesChoices(saved).Select(c => c.Label));
+        }
+    }
+}

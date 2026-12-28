@@ -1,0 +1,338 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cuetra Chat window mockup</title>
+<style>
+  :root { --bg:#161618; --panel:#1E1E22; --raised:#2A2A2F; --input:#111113; --line:#33333A; --line2:#46464D;
+          --text:#F4F4F6; --muted:#B4B4BC; --faint:#85858F; --accent:#FF6B4A; --sel:#2B2B30;
+          --twitch:#9146FF; --yt:#CC0000; --kick:#53FC18; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:28px; background:#0C0C0E; color:var(--text); font:13px/1.4 Poppins, "Segoe UI", sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 22px; }
+  .row { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+  .cap { color:var(--muted); font-size:12px; margin:10px 2px 0; max-width:520px; }
+  .cap b { color:var(--text); }
+
+  /* window */
+  .win { width:520px; height:860px; background:var(--bg); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+  .title { height:34px; display:flex; align-items:center; padding:0 10px; gap:8px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .title .dots { margin-left:auto; letter-spacing:14px; color:var(--faint); }
+  .body { flex:1; display:flex; min-height:0; }
+
+  /* left rail */
+  .rail { width:44px; border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:8px 0; gap:4px; }
+  .ri { width:32px; height:32px; border-radius:7px; display:grid; place-items:center; color:var(--faint); position:relative; }
+  .ri.on { background:var(--sel); color:var(--text); }
+  .ri.on::before { content:""; position:absolute; left:-6px; width:3px; height:16px; border-radius:2px; background:var(--accent); }
+  .ri svg { width:17px; height:17px; }
+  .ri .n { position:absolute; top:-2px; right:-3px; background:var(--accent); color:#fff; font-size:9px; font-weight:700; border-radius:7px; padding:0 4px; }
+  .sep { width:22px; height:1px; background:var(--line); margin:4px 0; }
+  .rail .bottom { margin-top:auto; }
+
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+
+  /* chat list */
+  .list { flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; position:relative; }
+  .m { padding:5px 12px; font-size:14px; line-height:1.45; }
+  .m .ic { display:inline-flex; gap:3px; vertical-align:-3px; margin-right:4px; }
+  .logo { width:16px; height:16px; border-radius:4px; display:inline-grid; place-items:center; }
+  .logo svg { width:11px; height:11px; }
+  .bd { width:16px; height:16px; border-radius:3px; display:inline-block; }
+  .nm { font-weight:700; } .nm::after { content:":"; color:var(--muted); font-weight:400; }
+  .ev { border-left:3px solid var(--twitch); background:#1C1A24; display:flex; align-items:center; gap:6px; font-weight:600; }
+  .ev .k { margin-left:auto; color:var(--muted); font-size:13px; }
+  .ev.raid { border-color:#FF8A3D; background:#221B16; }
+  .mention { background:#2A1A18; position:relative; }
+  .mention .tag { position:absolute; right:10px; top:3px; font-size:9px; font-weight:700; letter-spacing:.06em; color:var(--accent); }
+  .first { background:#16241D; position:relative; } .first .tag { position:absolute; right:10px; top:3px; font-size:9px; font-weight:700; letter-spacing:.06em; color:#4CC38A; }
+  a { color:#7FB4FF; }
+  .emote { display:inline-block; width:22px; height:22px; border-radius:4px; vertical-align:-6px; }
+  .paused { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); background:var(--accent); color:#fff; font-size:12px; font-weight:600; border-radius:14px; padding:4px 12px; }
+
+  /* composer */
+  .composer { border-top:1px solid var(--line); padding:8px 10px 8px; }
+  .box { display:flex; align-items:center; gap:4px; background:var(--input); border:1px solid var(--line2); border-radius:9px; padding:4px 4px 4px 4px; }
+  .box.focus { border-color:var(--accent); }
+  .ib { width:30px; height:30px; border-radius:6px; display:grid; place-items:center; color:var(--muted); }
+  .ib svg { width:16px; height:16px; }
+  .ib.hot { color:var(--text); background:var(--raised); }
+  .field { flex:1; color:var(--faint); font-size:13.5px; padding:0 4px; white-space:nowrap; overflow:hidden; }
+  .field b { color:var(--text); font-weight:400; }
+  .plat { display:flex; gap:3px; padding:0 4px; border-left:1px solid var(--line); border-right:1px solid var(--line); margin:0 2px; }
+  .plat .logo { width:20px; height:20px; border-radius:5px; } .plat .logo svg { width:13px; height:13px; }
+  .plat .off { opacity:.28; filter:grayscale(1); }
+  .send { width:32px; height:30px; border-radius:7px; background:var(--accent); display:grid; place-items:center; color:#fff; }
+  .send svg { width:15px; height:15px; }
+
+  .under { display:flex; align-items:center; gap:6px; margin-top:7px; }
+  .qa { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; color:#fff; font-size:13px; }
+  .qa svg { width:15px; height:15px; }
+  .grow { flex:1; }
+  .toggle { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; border:1px solid var(--line); border-radius:7px; padding:4px 8px; }
+  .toggle.on { color:var(--text); border-color:var(--line2); background:var(--raised); }
+  .toggle svg { width:14px; height:14px; }
+
+  .player { margin-top:7px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:8px 10px; display:flex; align-items:center; gap:10px; }
+  .player .t { flex:1; min-width:0; } .player .t div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .player .t .s { color:var(--muted); font-size:11.5px; }
+  .bar { height:3px; background:var(--line2); border-radius:2px; margin-top:5px; } .bar i { display:block; width:38%; height:100%; background:var(--accent); border-radius:2px; }
+
+  /* popups */
+  .pop { position:absolute; left:10px; right:10px; bottom:6px; background:var(--raised); border:1px solid var(--line2); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.5); padding:6px; }
+  .pop .h { font-size:11px; color:var(--faint); padding:2px 6px 6px; display:flex; } .pop .h span { margin-left:auto; }
+  .opt { display:flex; align-items:center; gap:10px; padding:5px 6px; border-radius:6px; }
+  .opt.sel { background:var(--sel); }
+  .opt .c { flex:1; } .opt .c small { color:var(--faint); margin-left:6px; }
+  .opt .src { font-size:10.5px; color:var(--muted); border:1px solid var(--line2); border-radius:4px; padding:0 5px; }
+
+  .picker { position:absolute; right:10px; bottom:6px; width:340px; height:360px; background:var(--raised); border:1px solid var(--line2); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); display:flex; flex-direction:column; overflow:hidden; }
+  .picker .search { margin:10px; background:var(--input); border:1px solid var(--line2); border-radius:8px; padding:6px 10px; color:var(--faint); }
+  .picker .tabs { display:flex; gap:4px; padding:0 10px 8px; }
+  .chip { font-size:11.5px; padding:3px 9px; border-radius:12px; border:1px solid var(--line2); color:var(--muted); }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .picker .grid { flex:1; padding:0 10px; overflow:hidden; }
+  .picker .grp { font-size:11px; color:var(--faint); margin:6px 0 6px; }
+  .picker .cells { display:grid; grid-template-columns:repeat(8, 1fr); gap:6px; }
+  .picker .cells i { aspect-ratio:1; border-radius:6px; display:block; }
+  .picker .cells i.sel { outline:2px solid var(--accent); outline-offset:1px; }
+  .picker .foot { border-top:1px solid var(--line); padding:8px 10px; display:flex; align-items:center; gap:10px; font-size:12px; }
+  .picker .foot b { font-weight:600; } .picker .foot span { color:var(--faint); }
+
+  .menu { position:absolute; left:10px; bottom:6px; width:230px; background:var(--raised); border:1px solid var(--line2); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.5); padding:5px; }
+  .menu .opt { font-size:13px; } .menu .opt svg { width:15px; height:15px; color:var(--muted); } .menu .sw { margin-left:auto; width:28px; height:16px; border-radius:8px; background:var(--line2); position:relative; }
+  .menu .sw::after { content:""; position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#ccc; }
+  .menu .sw.on { background:var(--accent); } .menu .sw.on::after { left:14px; background:#fff; }
+  .menu hr { border:0; border-top:1px solid var(--line); margin:4px 2px; }
+
+  /* settings view */
+  .crumb { height:44px; display:flex; align-items:center; gap:6px; padding:0 14px; border-bottom:1px solid var(--line); font-size:13px; }
+  .crumb .a { color:var(--muted); } .crumb .b { font-weight:600; } .crumb .x { margin-left:auto; color:var(--muted); }
+  .set { flex:1; overflow:hidden; padding:14px; }
+  .set h2 { font-size:16px; margin:0; } .set .d { color:var(--muted); font-size:12px; margin:2px 0 12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px 14px; margin-bottom:12px; }
+  .card .gh { font-size:12px; color:var(--faint); font-weight:600; padding:10px 0 2px; }
+  .sr { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .sr:first-child, .card .gh + .sr { border-top:0; }
+  .sr .l { flex:1; } .sr .l div:first-child { font-weight:600; font-size:13px; } .sr .l div + div { color:var(--muted); font-size:11.5px; }
+  .tg { width:36px; height:20px; border-radius:10px; background:var(--line2); position:relative; flex:none; }
+  .tg::after { content:""; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#bbb; }
+  .tg.on { background:var(--accent); } .tg.on::after { left:19px; background:#fff; }
+  .dd { border:1px solid var(--line2); background:var(--input); border-radius:7px; padding:4px 10px; font-size:12.5px; min-width:120px; display:flex; } .dd::after { content:"\2304"; margin-left:auto; color:var(--muted); padding-left:10px; }
+  .num { border:1px solid var(--line2); background:var(--input); border-radius:7px; padding:4px 10px; width:60px; font-size:12.5px; }
+  .crumbmenu { position:absolute; left:84px; top:40px; width:200px; background:var(--raised); border:1px solid var(--line2); border-radius:10px; padding:5px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  .crumbmenu .opt { font-size:13px; padding:6px 8px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="tw" viewBox="0 0 2400 2800"><path fill="#fff" d="M500,0L0,500v1800h600v500l500-500h400l900-900V0H500z M2200,1300l-400,400h-400l-350,350v-350H600V200h1600V1300z M1700,550h200v600h-200z M1150,550h200v600h-200z"/></symbol>
+    <symbol id="yt" viewBox="0 0 24 24"><path fill="#fff" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+    <symbol id="kk" viewBox="0 0 26 26"><path fill="#53FC18" d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"/></symbol>
+    <symbol id="chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+    <symbol id="hand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L9 15"/></symbol>
+    <symbol id="brush" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M14 4l6 6-8 8H6v-6z M4 20h4"/></symbol>
+    <symbol id="hl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M5 4h14v12H10l-5 4z M12 7v4 M12 13v.5"/></symbol>
+    <symbol id="hide" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z M4 4l16 16"/></symbol>
+    <symbol id="obs" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M3 5h18v12H3z M8 21h8 M12 17v4"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 7h16 M4 12h16 M4 17h16"/></symbol>
+    <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M8 14s1.5 2 4 2 4-2 4-2 M9 9.5v.5 M15 9.5v.5"/></symbol>
+    <symbol id="sendi" viewBox="0 0 24 24"><path fill="currentColor" d="M3 20l18-8L3 4l2 7 9 1-9 1z"/></symbol>
+    <symbol id="music" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M9 18V6l11-2v12 M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3z M20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="skip" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5l10 7-10 7z M17 5h2v14h-2z"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="win" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 5h16v14H4z M4 9h16"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></symbol>
+  </defs>
+</svg>
+
+<h1>Cuetra Chat window: proposed redesign</h1>
+<p class="sub">Studied from Streamer.bot's chat, built in Cuetra's own colors and Poppins. Three states of the same window. Logos are the official ones already in Cuetra.</p>
+
+<div class="row">
+<!-- ===================== 1. Chat ===================== -->
+<div>
+<div class="win">
+  <div class="title"><span>Cuetra Chat</span><span class="dots">_ ▢ ✕</span></div>
+  <div class="body">
+    <div class="rail">
+      <div class="ri on" title="All chat"><svg><use href="#chat"/></svg></div>
+      <div class="ri" title="Twitch"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></div>
+      <div class="ri" title="YouTube"><span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span></div>
+      <div class="ri" title="Kick"><span class="logo" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span></div>
+      <div class="ri" title="Events"><svg><use href="#spark"/></svg><span class="n">3</span></div>
+      <div class="bottom ri" title="Chat settings"><svg><use href="#gear"/></svg></div>
+    </div>
+    <div class="main">
+      <div class="list">
+        <div class="m ev"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span><b>TheIVadam224</b>&nbsp;added as a VIP<span class="k">★</span></div>
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span><i class="bd" style="background:#2DB34A"></i></span><span class="nm" style="color:#FF5FA2">PinkPinion</span> 💎 TheIVadam224 was awarded VIP for having the most Cog Coins earned today</div>
+        <div class="m mention"><span class="tag">MENTIONS YOU</span><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span><i class="bd" style="background:#2DB34A"></i></span><span class="nm" style="color:#FF5FA2">PinkPinion</span> Discord: discord.gg/xyz | YouTube: youtube.com/<u><b>@The_RedGear</b></u></div>
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span></span><span class="nm" style="color:#7FB4FF">Bo</span> gg, one more? <i class="emote" style="background:linear-gradient(135deg,#F5C542,#FF8A3D)"></i></div>
+        <div class="m ev raid"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span><b>TheRedGear</b>&nbsp;raided&nbsp;<b>JunkShip</b>&nbsp;with 48 viewers<span class="k">⇢</span></div>
+        <div class="m first"><span class="tag">FIRST CHAT</span><span class="ic"><span class="logo" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span></span><span class="nm" style="color:#4CC38A">Priya</span> hi, first time here!</div>
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span><i class="bd" style="background:#E5E5E5"></i><i class="bd" style="background:#39C7B5"></i></span><span class="nm" style="color:#FF4040">Motzyy</span> thanks for the stream red</div>
+        <div class="m" style="padding-bottom:10px"><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></span><span class="nm" style="color:#FF4040">Motzyy</span> <a>https://www.twitch.tv/theredgear/clip/HomelyKindPeach</a></div>
+
+        <!-- ":" autocomplete -->
+        <div class="pop">
+          <div class="h">Emotes matching "pog"<span>↑ ↓ to pick, Tab or Enter to put it in</span></div>
+          <div class="opt sel"><i class="emote" style="background:linear-gradient(135deg,#C9A27E,#8C6A4E)"></i><div class="c">:Poggers:<small>PogChamp style</small></div><span class="src">7TV</span></div>
+          <div class="opt"><i class="emote" style="background:linear-gradient(135deg,#E7C08F,#B07A4F)"></i><div class="c">:PogChamp:</div><span class="src">Twitch</span></div>
+          <div class="opt"><i class="emote" style="background:linear-gradient(135deg,#9BD27A,#4E8C3A)"></i><div class="c">:PogU:</div><span class="src">BTTV</span></div>
+          <div class="opt"><i class="emote" style="background:linear-gradient(135deg,#7FB4FF,#4A6FD0)"></i><div class="c">:pogSlide:</div><span class="src">FFZ</span></div>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="box focus">
+          <div class="ib"><svg><use href="#menu"/></svg></div>
+          <div class="field"><b>that was insane :pog</b>|</div>
+          <div class="plat" title="Send to: click a logo to turn it on or off">
+            <span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span>
+            <span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span>
+            <span class="logo off" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span>
+          </div>
+          <div class="ib"><svg><use href="#smile"/></svg></div>
+          <div class="send"><svg><use href="#sendi"/></svg></div>
+        </div>
+        <div class="under">
+          <div class="qa" style="background:#2DB34A" title="Quick action: BRB scene"><svg><use href="#bolt"/></svg></div>
+          <div class="qa" style="background:#E5484D" title="Quick action: Hype"><svg><use href="#heart"/></svg></div>
+          <div class="grow"></div>
+          <div class="toggle on"><svg><use href="#music"/></svg>Player</div>
+        </div>
+        <div class="player">
+          <div class="ib hot"><svg><use href="#play"/></svg></div>
+          <div class="t"><div>Priya: "hi, first time here!"</div><div class="s">Speaking with Brian, 2 waiting</div><div class="bar"><i></i></div></div>
+          <div class="ib"><svg><use href="#skip"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>Chat.</b> Tabs become a slim icon rail (All, Twitch, YouTube, Kick, Events with a count) with settings at the bottom. Rows are flat and compact; events get a colored edge and an icon on the right. <b>Send to</b> is the three logos inside the box: click to turn one on or off, dim means off. Typing <b>:pog</b> lists matching emotes from Twitch, BTTV, FFZ and 7TV. Quick actions sit under the box, and <b>Player</b> shows or hides the speech player.</p>
+</div>
+
+<!-- ===================== 2. Emote picker + menu ===================== -->
+<div>
+<div class="win">
+  <div class="title"><span>Cuetra Chat</span><span class="dots">_ ▢ ✕</span></div>
+  <div class="body">
+    <div class="rail">
+      <div class="ri on"><svg><use href="#chat"/></svg></div>
+      <div class="ri"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></div>
+      <div class="ri"><span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span></div>
+      <div class="ri"><span class="logo" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span></div>
+      <div class="ri"><svg><use href="#spark"/></svg></div>
+      <div class="bottom ri"><svg><use href="#gear"/></svg></div>
+    </div>
+    <div class="main">
+      <div class="list">
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></span><span class="nm" style="color:#FF4040">Motzyy</span> hahaha i love it</div>
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></span><span class="nm" style="color:#FF4040">Motzyy</span> lmfao</div>
+        <div class="m"><span class="ic"><span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span></span><span class="nm" style="color:#7FB4FF">Bo</span> clip it</div>
+        <div class="m" style="height:420px"></div>
+
+        <div class="picker">
+          <div class="search">Search emotes</div>
+          <div class="tabs"><span class="chip on">All</span><span class="chip">Twitch</span><span class="chip">7TV</span><span class="chip">BTTV</span><span class="chip">FFZ</span><span class="chip">Kick</span></div>
+          <div class="grid">
+            <div class="grp">Used lately</div>
+            <div class="cells">
+              <i class="sel" style="background:linear-gradient(135deg,#C9A27E,#8C6A4E)"></i><i style="background:linear-gradient(135deg,#F5C542,#FF8A3D)"></i><i style="background:linear-gradient(135deg,#9BD27A,#4E8C3A)"></i><i style="background:linear-gradient(135deg,#7FB4FF,#4A6FD0)"></i><i style="background:linear-gradient(135deg,#FF5FA2,#B23A73)"></i><i style="background:linear-gradient(135deg,#E5E5E5,#9A9AA5)"></i><i style="background:linear-gradient(135deg,#39C7B5,#1E7C70)"></i><i style="background:linear-gradient(135deg,#FF8A3D,#B5541A)"></i>
+            </div>
+            <div class="grp">Channel emotes (7TV)</div>
+            <div class="cells">
+              <i style="background:#5B4A8C"></i><i style="background:#8C5B4A"></i><i style="background:#4A8C6E"></i><i style="background:#8C7E4A"></i><i style="background:#4A6E8C"></i><i style="background:#8C4A6A"></i><i style="background:#6A8C4A"></i><i style="background:#4A4A8C"></i>
+              <i style="background:#7E4A8C"></i><i style="background:#8C4A4A"></i><i style="background:#4A8C8C"></i><i style="background:#8C8C4A"></i><i style="background:#5B8C4A"></i><i style="background:#4A5B8C"></i><i style="background:#8C5B7E"></i><i style="background:#6E6E6E"></i>
+            </div>
+            <div class="grp">Twitch</div>
+            <div class="cells">
+              <i style="background:#6A5B8C"></i><i style="background:#8C6A5B"></i><i style="background:#5B8C6A"></i><i style="background:#8C8C6A"></i><i style="background:#5B6A8C"></i><i style="background:#8C5B6A"></i><i style="background:#6A8C5B"></i><i style="background:#5B5B8C"></i>
+            </div>
+          </div>
+          <div class="foot"><i class="emote" style="background:linear-gradient(135deg,#C9A27E,#8C6A4E)"></i><b>:Poggers:</b><span>7TV, channel emote</span></div>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="box">
+          <div class="ib hot"><svg><use href="#menu"/></svg></div>
+          <div class="field">Send a message to Twitch and YouTube...</div>
+          <div class="plat">
+            <span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span>
+            <span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span>
+            <span class="logo off" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span>
+          </div>
+          <div class="ib hot"><svg><use href="#smile"/></svg></div>
+          <div class="send"><svg><use href="#sendi"/></svg></div>
+        </div>
+        <div class="under">
+          <div class="qa" style="background:#2DB34A"><svg><use href="#bolt"/></svg></div>
+          <div class="qa" style="background:#E5484D"><svg><use href="#heart"/></svg></div>
+          <div class="grow"></div>
+          <div class="toggle"><svg><use href="#music"/></svg>Player</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>Emote panel.</b> The smiley opens every emote you can use: search, filter by source, Used lately first, then your channel's and each service's. Hover shows the name; click puts it in the message. The <b>☰</b> menu (not shown open here) holds what is not needed all the time: Send as bot, Simulate as a viewer, Enter sends to every chat, Pop the chat out.</p>
+</div>
+
+<!-- ===================== 3. Settings inside the window ===================== -->
+<div>
+<div class="win">
+  <div class="title"><span>Cuetra Chat</span><span class="dots">_ ▢ ✕</span></div>
+  <div class="body">
+    <div class="rail">
+      <div class="ri on" title="General"><svg><use href="#gear"/></svg></div>
+      <div class="sep"></div>
+      <div class="ri" title="Twitch events"><span class="logo" style="background:var(--twitch)"><svg><use href="#tw"/></svg></span></div>
+      <div class="ri" title="YouTube events"><span class="logo" style="background:var(--yt)"><svg><use href="#yt"/></svg></span></div>
+      <div class="ri" title="Kick events"><span class="logo" style="background:#0B0E0F"><svg><use href="#kk"/></svg></span></div>
+      <div class="sep"></div>
+      <div class="ri" title="Quick actions"><svg><use href="#hand"/></svg></div>
+      <div class="ri" title="Look and emotes"><svg><use href="#brush"/></svg></div>
+      <div class="ri" title="Highlights"><svg><use href="#hl"/></svg></div>
+      <div class="ri" title="Hide: bots, commands, words"><svg><use href="#hide"/></svg></div>
+      <div class="sep"></div>
+      <div class="ri" title="Chat overlay for OBS"><svg><use href="#obs"/></svg></div>
+      <div class="bottom ri" title="Back to chat"><svg><use href="#chat"/></svg></div>
+    </div>
+    <div class="main" style="position:relative">
+      <div class="crumb"><span class="a">Settings</span><span class="a">/</span><span class="b">General ⌄</span><span class="x">✕</span></div>
+      <div class="set">
+        <h2>General</h2><div class="d">How chat reads. Changes show straight away.</div>
+        <div class="card">
+          <div class="gh">Text</div>
+          <div class="sr"><div class="l"><div>Font</div><div>Used for chat messages</div></div><div class="dd">Poppins</div></div>
+          <div class="sr"><div class="l"><div>Text size</div></div><div class="num">14</div></div>
+          <div class="gh">Rows</div>
+          <div class="sr"><div class="l"><div>Alternate background</div><div>Every other message a shade lighter</div></div><div class="tg"></div></div>
+          <div class="sr"><div class="l"><div>Newest at the top</div><div>New messages appear above the old ones</div></div><div class="tg"></div></div>
+          <div class="sr"><div class="l"><div>Platform logos</div><div>Next to each message</div></div><div class="dd">With 2+ chats</div></div>
+          <div class="sr"><div class="l"><div>Badges</div></div><div class="tg on"></div></div>
+          <div class="sr"><div class="l"><div>Time stamps</div></div><div class="dd">Off</div></div>
+        </div>
+        <div class="card">
+          <div class="gh">Chat overlay for OBS (its own page in the rail)</div>
+          <div class="sr"><div class="l"><div>Theme</div><div>Cuetra's look, or one you made or were sent</div></div><div class="dd">Cuetra</div></div>
+          <div class="sr"><div class="l"><div>Import a theme...</div><div>A theme file someone shared with you</div></div><div class="dd" style="min-width:70px">Import</div></div>
+        </div>
+      </div>
+      <div class="crumbmenu">
+        <div class="opt sel">General</div><div class="opt">Twitch events</div><div class="opt">YouTube events</div><div class="opt">Kick events</div><div class="opt">Quick actions</div><div class="opt">Look and emotes</div><div class="opt">Highlights</div><div class="opt">Hide</div><div class="opt">Chat overlay for OBS</div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>Settings live in the chat window</b>, like Streamer.bot: the gear swaps the rail to settings pages, and the breadcrumb menu jumps between them. Every page from today's Chat settings moves here (events per platform, quick actions with their own editor, highlights, hide, overlay). The Chat settings page in the main window stays as a way in, opening this.</p>
+</div>
+</div>
+</body>
+</html>

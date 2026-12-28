@@ -119,6 +119,11 @@ public class TimerTests
     [Fact]
     public void Junk_durations_do_not_parse()
     {
+        Assert.Equal(5400, TimerSnapshot.ParseDuration("1h30m"));
+        Assert.Equal(5415, TimerSnapshot.ParseDuration("1h 30m 15s"));
+        Assert.Equal(125, TimerSnapshot.ParseDuration("2m5s"));
+        Assert.Null(TimerSnapshot.ParseDuration("h"));
+        Assert.Null(TimerSnapshot.ParseDuration("5x"));
         Assert.Null(TimerSnapshot.ParseDuration("soon"));
         Assert.Null(TimerSnapshot.ParseDuration("1:2:3:4"));
         Assert.Null(TimerSnapshot.ParseDuration(""));
@@ -174,13 +179,24 @@ public class RunHistoryTests
 
         await host.Chat.IngestAsync(Make.Chat("alice", "!hello"));
         await host.Runtime.DrainAsync();
-        var bad = await host.Runtime.RunAsync("coins"); // no viewer to look up: fails
+        var inputs = new Dictionary<string, object?> { ["api_key"] = "never-show" };
+        for (int i = 0; i < 100; i++) inputs[$"v{i}"] = i;
+        var bad = await host.Runtime.RunAsync("coins", inputs); // no viewer to look up: fails
         await host.Runtime.DrainAsync();
 
         var runs = host.Runtime.History.Recent();
         var hello = runs.Single(r => r.RecipeId == "hello");
         Assert.Equal(RunState.Completed, hello.State);
         Assert.Equal("alice", hello.User);
+        Assert.Contains("alice", hello.QueuedVariables);
+        Assert.Contains("alice", hello.FinalVariables);
+        var failed = runs.First(r => r.RecipeId == "coins");
+        foreach (var snapshot in new[] { failed.QueuedVariables, failed.FinalVariables })
+        {
+            Assert.Contains("api_key = [hidden]", snapshot);
+            Assert.DoesNotContain("never-show", snapshot);
+            Assert.Contains("More variables omitted", snapshot);
+        }
         Assert.NotNull(hello.CompletedAt);
         Assert.False(bad.Success);
         Assert.Equal(RunState.Failed, runs.First(r => r.RecipeId == "coins").State);
