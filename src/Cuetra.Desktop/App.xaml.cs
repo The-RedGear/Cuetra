@@ -77,7 +77,7 @@ public partial class App : Application
             Updates = new Cuetra.Core.Updates.UpdateService(
                 new Cuetra.Core.Updates.UpdateClient(new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) }, Cuetra.Core.Updates.UpdateSource.GitHub),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cuetra", "Updates"),
-                AppContext.BaseDirectory, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
+                InstallLayout.Root, host.Activity, host.Paths, Cuetra.Core.Updates.AppVersion.Current),
         };
         _services = new WpfShellServices(Dispatcher);
         var shell = new ShellViewModel(_session, _services);

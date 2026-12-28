@@ -77,6 +77,43 @@ public static class UpdateInstaller
         return start;
     }
 
+    /// <summary>
+    /// Releases up to 0.1.0-alpha.2 kept every program file beside Cuetra.exe. After an update to the
+    /// app folder those old files are still there, unused. Removes the ones that also exist in the app
+    /// folder, by the same name and place, and nothing else, so a streamer's own files stay.
+    /// Returns how many were removed and which could not be.
+    /// </summary>
+    public static (int Removed, IReadOnlyList<string> Failed) RemoveOldProgramFiles(string installFolder)
+    {
+        const string marker = "Cuetra.dll";
+        var program = Path.Combine(installFolder, InstallLayout.ProgramFolder);
+        if (!File.Exists(Path.Combine(installFolder, marker)) || !File.Exists(Path.Combine(program, marker))) return (0, []);
+        var removed = 0;
+        var failed = new List<string>();
+        void Remove(string relative)
+        {
+            var old = Path.Combine(installFolder, relative);
+            if (!File.Exists(old)) return;
+            try { File.Delete(old); removed++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed.Add(relative); }
+        }
+        foreach (var file in Directory.GetFiles(program, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(program, f)))
+        {
+            var top = file.Split(Path.DirectorySeparatorChar)[0];
+            if (file is marker or UpdatePackage.Executable || UpdatePackage.Protected.Contains(top, StringComparer.OrdinalIgnoreCase)) continue;
+            Remove(file);
+        }
+        foreach (var folder in Directory.GetDirectories(program, "*", SearchOption.AllDirectories)
+            .Select(d => Path.Combine(installFolder, Path.GetRelativePath(program, d))).OrderByDescending(d => d.Length))
+        {
+            try { if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        // Last, and only when the rest is gone: while it is here, the next start tries again.
+        if (failed.Count == 0) Remove(marker);
+        return (removed, failed);
+    }
+
     public static UpdateOutcome? ReadOutcome(string path)
     {
         try { return File.Exists(path) ? JsonSerializer.Deserialize<UpdateOutcome>(File.ReadAllText(path), Json) : null; }

@@ -32,15 +32,15 @@ public sealed class UserDataPaths
     public UserDataPaths(string root) => Root = Path.GetFullPath(root);
 
     /// <summary>
-    /// Resolution order: explicit path, CUETRA_USERDATA env var, a UserData folder beside the
-    /// executable (portable install), then %LocalAppData%\Cuetra\UserData.
+    /// Resolution order: explicit path, CUETRA_USERDATA env var, a UserData folder beside
+    /// Cuetra.exe (portable install), then %LocalAppData%\Cuetra\UserData.
     /// </summary>
-    public static UserDataPaths Resolve(string? explicitPath = null)
+    public static UserDataPaths Resolve(string? explicitPath = null, string? installFolder = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitPath)) return new UserDataPaths(explicitPath);
         var env = Environment.GetEnvironmentVariable("CUETRA_USERDATA");
         if (!string.IsNullOrWhiteSpace(env)) return new UserDataPaths(env);
-        var portable = Path.Combine(AppContext.BaseDirectory, "UserData");
+        var portable = Path.Combine(installFolder ?? InstallLayout.Root, "UserData");
         if (Directory.Exists(portable)) return new UserDataPaths(portable);
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return new UserDataPaths(Path.Combine(local, "Cuetra", "UserData"));

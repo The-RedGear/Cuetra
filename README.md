@@ -49,7 +49,7 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
 | `src/Cuetra.Obs` | The streaming app protocols: OBS Studio WebSocket v5, Streamlabs Desktop and Meld Studio, shared by the desktop app and the runner. |
 | `src/Cuetra.Mcp` | Connections > AI apps: a local MCP server so AI apps can use Cuetra's tools ([how](docs/ai-assistants.md)). |
-| `src/Cuetra.CSharpWorker` | Compiles and runs Run C# steps with Roslyn, one process per run. Ships next to Cuetra.exe. |
+| `src/Cuetra.CSharpWorker` | Compiles and runs Run C# steps with Roslyn, one process per run. Ships with Cuetra, in the `app` folder of a release. |
 | `src/Cuetra.Runner` | Headless host for the terminal. Connects Twitch and the saved OBS connection. |
 | `streamdeck/com.cuetra.streamdeck.sdPlugin` | The Stream Deck plugin. Copy it into the Stream Deck Plugins folder. Setup: docs/stream-deck.md. |
 | `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |

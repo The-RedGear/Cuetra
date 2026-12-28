@@ -149,8 +149,9 @@ public sealed class UpdatesViewModel : ObservableObject
     public async Task StartAsync(bool startedByUpdate)
     {
         if (_service is null) return;
-        if (startedByUpdate) await _service.WaitForOutcomeAsync(TimeSpan.FromSeconds(20));
-        else _service.ReportOutcome();
+        var outcome = startedByUpdate ? await _service.WaitForOutcomeAsync(TimeSpan.FromSeconds(20)) : _service.ReportOutcome();
+        // Only once the helper has kept this version, or is not running at all.
+        if (!startedByUpdate || outcome?.State == "success") await Task.Run(_service.RemoveOldProgramFiles);
         if (CheckOnStart) await _service.CheckAsync(quiet: true);
     }
 

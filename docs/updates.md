@@ -43,11 +43,23 @@ A copy built from source (`Run Cuetra.cmd`, `tools\build.ps1 -Run`) still checks
 
 The first install is by hand: download the zip from the release, unzip it anywhere you can write to (like Documents), and run `Cuetra.exe`. Its show lives in `%LocalAppData%\Cuetra\UserData`, or in a `UserData` folder beside `Cuetra.exe` if you make one there. From then on Cuetra updates itself.
 
+## What is in the Cuetra folder
+
+| Item | What it is |
+| --- | --- |
+| `Cuetra.exe` | Double-click this to open Cuetra. Keep it in this folder; to start it from somewhere else, make a shortcut. |
+| `app` | Cuetra's program files. Nothing to open or change in here. |
+| `streamdeck` | The Stream Deck plugin (docs/stream-deck.md). |
+| `update` | The update helper. |
+| `update-manifest.json` | Which version this is. |
+
+Releases up to 0.1.0-alpha.2 had every program file beside `Cuetra.exe`. When one of those updates in the app, the new Cuetra removes the old files once the update has worked. It only removes a file that is also in `app` under the same name and folder, so your own files, `UserData`, `Updates` and `Backups` stay. Activity says how many it removed, or which one it could not.
+
 ## Publishing a release (owner)
 
-Needs: the .NET 8 SDK, a clean git tree on `main`, and for `-Publish` the GitHub CLI (`gh`, signed in with `gh auth login`). Only the owner publishes. This document does not publish anything, and the first publish stays with the owner.
+Needs: the .NET 8 SDK, a clean git tree on `main`, and for `-Publish` the GitHub CLI (`gh`, signed in with `gh auth login`). Only the owner publishes. This document does not publish anything.
 
-Cuetra's version is already `0.1.0-alpha.1`. There is no GitHub release and no `v` tag yet. The first publish is that same version. Later publishes bump the number.
+The newest published version is `0.1.0-alpha.2`. Each publish bumps the number.
 
 Use one of:
 
@@ -58,15 +70,15 @@ Use one of:
 A higher number is newer. For the same three numbers, publish alphas first, then betas, then the full release. After `0.1.0`, the next line is `0.2.0-alpha.1` or `0.1.1-alpha.1`.
 
 1. Write what changed in a short notes file, for streamers. Use a heading and `-` bullets. `**bold**` is fine on GitHub. Cuetra's updates window shows the words without those marks. The notes show on GitHub and in Cuetra updates.
-2. Make the release on your PC. For the first one, keep the current version:
+2. Make the release on your PC:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 0.1.0-alpha.1 -Notes notes.md
+   powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 0.1.0-alpha.3 -Notes notes.md
    ```
 
-   For a later alpha, beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.
+   For a beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.
 
-   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip` with the update helper in `update\ApplyUpdate.ps1` (not at the zip root), writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish. `gh` treats `[1]` in a file path as a wildcard, so the upload runs from the release folder and names only the zip.
+   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip` with the program files in `app` and the update helper in `update\ApplyUpdate.ps1` (not at the zip root), stops if anything else ends up at the top of the folder, writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish. `gh` treats `[1]` in a file path as a wildcard, so the upload runs from the release folder and names only the zip.
 3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`. A full release is not.
 
 `-DryRun` only builds the zip (stamped with the version you give) and changes nothing in the repo.

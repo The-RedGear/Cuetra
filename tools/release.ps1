@@ -102,6 +102,7 @@ if (-not $DryRun) {
 
 $out = [IO.Path]::Combine($root, 'artifacts', 'release', $Version)
 $app = [IO.Path]::Combine($out, 'Cuetra')
+$program = [IO.Path]::Combine($app, 'app')
 $zip = [IO.Path]::Combine($out, $asset)
 if ([IO.Directory]::Exists($out)) { [IO.Directory]::Delete($out, $true) }
 [IO.Directory]::CreateDirectory($out) | Out-Null
@@ -124,10 +125,20 @@ try {
     # Self-contained: streamers do not need to install .NET. The win-x64 folder is apart from the
     # bin\Release folder Run Cuetra.cmd uses, so a Cuetra you have open is not touched.
     Write-Host 'Publishing Cuetra for Windows.'
-    dotnet publish ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj')) -c Release -r win-x64 --self-contained true -p:Version=$Version -o $app -nologo -v q -clp:ErrorsOnly
+    dotnet publish ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj')) -c Release -r win-x64 --self-contained true -p:Version=$Version "-p:CuetraLauncher=$([IO.Path]::Combine($app, 'Cuetra.exe'))" -o $program -nologo -v q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed. Nothing was released.' }
 
-    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe')) {
+    # The top of the folder is what a streamer sees after unzipping: Cuetra.exe, the Stream Deck plugin
+    # to copy, and what the updater looks for. The hundreds of program files stay in app.
+    foreach ($folder in @('update', 'streamdeck')) {
+        $from = [IO.Path]::Combine($program, $folder)
+        if (-not [IO.Directory]::Exists($from)) { throw "The $folder folder is missing from the published files." }
+        [IO.Directory]::Move($from, [IO.Path]::Combine($app, $folder))
+    }
+    # A second Cuetra.exe that nothing uses would only confuse people.
+    [IO.File]::Delete([IO.Path]::Combine($program, 'Cuetra.exe'))
+
+    foreach ($needed in @('Cuetra.exe', 'app\Cuetra.dll', 'app\Cuetra.CSharpWorker.exe')) {
         if (-not [IO.File]::Exists([IO.Path]::Combine($app, $needed))) { throw "$needed is missing from the published folder." }
     }
     $helperPath = [IO.Path]::Combine($app, $helperOnDisk[0], $helperOnDisk[1])
@@ -143,6 +154,10 @@ try {
     # tells Cuetra it was installed from a release (a copy built from source never updates itself).
     $manifest = @{ schema = 1; version = $Version; channel = $channel; platform = 'windows-x64'; executable = 'Cuetra.exe' } | ConvertTo-Json -Compress
     [IO.File]::WriteAllText([IO.Path]::Combine($app, 'update-manifest.json'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+
+    $top = @([IO.Directory]::GetFileSystemEntries($app) | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object)
+    $wanted = @('app', 'Cuetra.exe', 'streamdeck', 'update', 'update-manifest.json')
+    if (Compare-Object $top $wanted) { throw "The top of the release folder should only have $($wanted -join ', '). It has: $($top -join ', ')." }
 
     # Entry names with forward slashes, as Cuetra expects; Compress-Archive in Windows PowerShell writes backslashes.
     Write-Host "Packing $asset."

@@ -113,7 +113,7 @@ Errors name the line, like "JavaScript error on line 2: ReferenceError: x is not
 
 ## Run C#
 
-Nothing to install: C# is compiled by Cuetra's own runner (Cuetra.CSharpWorker, next to Cuetra.exe). Your code is the inside of a method, so write statements straight away. You can put `using` lines at the top, use `await`, and write small functions inside the code.
+Nothing to install: C# is compiled by Cuetra's own runner (Cuetra.CSharpWorker, which comes with Cuetra). Your code is the inside of a method, so write statements straight away. You can put `using` lines at the top, use `await`, and write small functions inside the code.
 
 ```csharp
 var viewers = args.Get<int>("viewers");          // a variable as a number (0 if missing)
