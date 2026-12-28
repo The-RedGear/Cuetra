@@ -6532,9 +6532,21 @@
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource Panel}">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding MembersTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" MinHeight="30">
+                            <Button DockPanel.Dock="Right" Command="{Binding EditRules}" Style="{StaticResource FlatButton}" Padding="10,2" MinHeight="28" FontSize="12.5" Margin="8,0,0,0"
+                                    Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}" ToolTip="Add viewers on their own by watch time, messages, points and more">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE71C;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" />
+                                    <TextBlock Text="Rules..." VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="{Binding MembersTitle}" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding RulesText}" Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}"
+                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                         <TextBlock DockPanel.Dock="Top" Text="{Binding AutomaticNote}" Visibility="{Binding AutomaticNote, Converter={StaticResource NullToCollapsed}}"
                                    Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}">
                             <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddMember}" Margin="8,0,0,0" MinHeight="34" />
                             <TextBox Text="{Binding NewMember, UpdateSourceTrigger=PropertyChanged}" Tag="Viewer's Twitch name" Style="{StaticResource SearchBox}" MinHeight="34">
@@ -6546,14 +6558,81 @@
                         <DataGrid ItemsSource="{Binding Members}" Visibility="{Binding CanEditMembers, Converter={StaticResource BoolToVisible}}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Viewer" Binding="{Binding Login}" Width="*" />
-                                <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="90" />
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="200" />
+                                <DataGridTextColumn Header="Platform" Binding="{Binding Platform}" Width="84" />
+                                <DataGridTextColumn Header="Added" Binding="{Binding Added}" Width="84" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="178" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
                 </Border>
             </Grid>
         </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:GroupRulesDialog}">
+        <StackPanel>
+            <TextBlock Text="A viewer is in the group while all of these are true" Style="{StaticResource FieldLabel}" />
+            <ItemsControl ItemsSource="{Binding Rules}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="96" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox ItemsSource="{Binding StatChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Stat}" AutomationProperties.Name="What to check" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding IsChoices}" SelectedIndex="{Binding Is}" Margin="6,0,0,0" AutomationProperties.Name="At least or at most" />
+                            <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0" AutomationProperties.Name="Number" MaxLength="12" />
+                            <TextBlock Grid.Column="3" Text="{Binding Unit}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Remove this rule" VerticalAlignment="Center"
+                                    Command="{Binding DataContext.RemoveRule, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Command="{Binding AddRule}" Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Padding="10,2" MinHeight="28" FontSize="12.5">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                    <TextBlock Text="Add a rule" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <TextBlock Text="Preview" Style="{StaticResource FieldLabel}" Margin="0,14,0,0" />
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Height="216" Padding="0,4">
+                <ListBox ItemsSource="{Binding Preview}" Style="{StaticResource PlainList}" AutomationProperties.Name="Who matches"
+                         Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisible}}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Platform}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Fate}" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Changes}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Grid.Column="2" Text="{Binding Numbers}" Style="{StaticResource Muted}" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Numbers}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </StackPanel>
     </DataTemplate>
 
     <!-- ===================== Overlays > Workspace ===================== -->

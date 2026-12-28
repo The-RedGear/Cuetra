@@ -168,6 +168,18 @@ public sealed class WatchTimeService : IDisposable
         lock (_gate) return _viewers.Values.OrderByDescending(v => v.TotalSeconds).ThenBy(v => v.Login, StringComparer.OrdinalIgnoreCase).Select(v => v.Copy()).ToList();
     }
 
+    /// <summary>Everyone's total, in no order and without their milestones: for checking every viewer often.</summary>
+    internal IReadOnlyList<(string Platform, string UserId, string Login, string Name, long TotalSeconds, DateTimeOffset? LastSeen)> Totals()
+    {
+        lock (_gate) return _viewers.Values.Select(v => (v.Platform, v.UserId, v.Login, v.Name, v.TotalSeconds, v.LastSeen)).ToList();
+    }
+
+    /// <summary>False when the saved watch time could not be read, so nobody's total can be trusted.</summary>
+    public bool IsReadable => !_broken;
+
+    /// <summary>Your own accounts, your bots and the names left out of watch time.</summary>
+    public bool IsLeftOut(string login) { lock (_gate) return Skip(login); }
+
     /// <summary>One viewer, by id or login (with or without @), or null.</summary>
     public WatchViewer? Find(string platform, string? userId, string? login)
     {
@@ -316,7 +328,13 @@ public sealed class WatchTimeService : IDisposable
                 v = new WatchViewer { Platform = p.Platform, UserId = p.UserId, Login = p.Login, Name = p.Name };
                 _viewers[Key(p.Platform, p.UserId, p.Login)] = v;
             }
-            if (v.UserId.Length == 0 && p.UserId.Length > 0) v.UserId = p.UserId;
+            if (v.UserId.Length == 0 && p.UserId.Length > 0)
+            {
+                // File them under the id from now on, so a name change does not lose them until the next start.
+                _viewers.Remove(Key(v.Platform, null, v.Login));
+                v.UserId = p.UserId;
+                _viewers[Key(v.Platform, v.UserId, v.Login)] = v;
+            }
             (v.Login, v.Name) = (p.Login, p.Name);
             v.LastSeen = now;
             fired.AddRange(AddLocked(v, seconds, seconds, marks));

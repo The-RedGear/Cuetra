@@ -165,6 +165,17 @@ static class UiAudit
                 SaveWhole(ask, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
                 ask.Close();
             }
+            // The rules of each of your viewer groups, with their preview.
+            foreach (var group in session.Host.Groups.Custom)
+            {
+                var name = $"Rules for {group.Name}";
+                var rules = new DialogWindow(new GroupRulesDialog(session.Host, group.Name)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                rules.Show();
+                await Settle();
+                foreach (var f in Check(rules, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(rules, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                rules.Close();
+            }
             // A long step, the way the owner saw it: its description and hints wait behind ? icons.
             {
                 const string name = "Edit step Speak text";
