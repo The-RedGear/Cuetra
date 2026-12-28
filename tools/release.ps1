@@ -32,6 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $props = [IO.Path]::Combine($root, 'Directory.Build.props')
 $asset = 'Cuetra-Windows-x64.zip'
 $helperRelative = 'update\ApplyUpdate.ps1'
+$helperOnDisk = @('update', 'ApplyUpdate.ps1')
 
 # Windows PowerShell treats [ and ] as a wildcard when it passes an argument to a program
 # such as git, dotnet or gh. The owner's checkout is under a folder named [1] Applications,
@@ -39,6 +40,13 @@ $helperRelative = 'update\ApplyUpdate.ps1'
 function ConvertTo-NativePath([string]$path) {
     if ([string]::IsNullOrEmpty($path)) { return $path }
     if ($PSVersionTable.PSVersion.Major -ge 6) { return $path }
+    return [Management.Automation.WildcardPattern]::Escape($path)
+}
+
+# Printed upload commands may be pasted into Windows PowerShell, even when this
+# script ran on PowerShell 7. Always escape [ and ] in those printed paths.
+function ConvertTo-PrintedNativePath([string]$path) {
+    if ([string]::IsNullOrEmpty($path)) { return $path }
     return [Management.Automation.WildcardPattern]::Escape($path)
 }
 
@@ -135,9 +143,11 @@ try {
     dotnet publish (ConvertTo-NativePath ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj'))) -c Release -r win-x64 --self-contained true -p:Version=$Version -o (ConvertTo-NativePath $app) -nologo -v q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed. Nothing was released.' }
 
-    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe', $helperRelative)) {
+    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe')) {
         if (-not [IO.File]::Exists([IO.Path]::Combine($app, $needed))) { throw "$needed is missing from the published folder." }
     }
+    $helperPath = [IO.Path]::Combine($app, $helperOnDisk[0], $helperOnDisk[1])
+    if (-not [IO.File]::Exists($helperPath)) { throw "$helperRelative is missing from the published folder." }
     if ([IO.File]::Exists([IO.Path]::Combine($app, 'ApplyUpdate.ps1'))) {
         throw 'ApplyUpdate.ps1 is at the root of the published folder. The release zip must keep the update helper in the update folder, not beside Cuetra.exe.'
     }
@@ -190,12 +200,13 @@ if ($Notes) {
     $notesFile = [IO.Path]::Combine($out, 'notes.md')
     [IO.File]::WriteAllText($notesFile, (Format-ReleaseNotes $Notes), (New-Object System.Text.UTF8Encoding($false)))
 }
-$notesArg = if ($notesFile) { "--notes-file `"$notesFile`"" } else { '--notes "What changed in this version."' }
+$printedZip = ConvertTo-PrintedNativePath $zip
+$notesArg = if ($notesFile) { "--notes-file `"$(ConvertTo-PrintedNativePath $notesFile)`"" } else { '--notes "What changed in this version."' }
 $preArg = if ($prerelease) { ' --prerelease' } else { '' }
 $commands = @(
     "git push origin $branch",
     "git push origin v$Version",
-    "gh release create v$Version `"$zip`" --repo The-RedGear/Cuetra --title `"Cuetra $Version`"$preArg $notesArg"
+    "gh release create v$Version --repo The-RedGear/Cuetra --title `"Cuetra $Version`"$preArg $notesArg -- `"$printedZip`""
 )
 
 if (-not $Publish) {

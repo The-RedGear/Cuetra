@@ -369,6 +369,8 @@ public class UpdateTests
         Assert.Contains("WildcardPattern]::Escape", script);
         Assert.Contains("ConvertTo-NativePath $zip", script);
         Assert.Contains("ConvertTo-NativePath $notesFile", script);
+        Assert.Contains("ConvertTo-PrintedNativePath $zip", script);
+        Assert.Contains("ConvertTo-PrintedNativePath $notesFile", script);
         Assert.DoesNotContain("'Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1'", script);
     }
 
