@@ -33,7 +33,7 @@ public sealed class HomeViewModel : PageViewModel
     }
 
     public override string Title => "Home";
-    public string Version => AppSession.Version;
+    public string Version => AppSession.VersionLabel;
     public IReadOnlyList<QuickCard> Cards { get; }
     public IReadOnlyList<GuideItem> Guide { get; }
 }
@@ -41,7 +41,7 @@ public sealed class HomeViewModel : PageViewModel
 public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewModel
 {
     public override string Title => "About";
-    public string Version => AppSession.Version;
+    public string Version => AppSession.VersionLabel;
     public string UserDataPath => s.Host.Paths.Root;
     public RelayCommand OpenUserData { get; } = new(() => ui.OpenFolder(s.Host.Paths.Root));
 }
@@ -201,7 +201,7 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
     }
     public string UserDataPath => _s.Host.Paths.Root;
     public string LogsPath => _s.Host.Paths.Logs;
-    public string Version => AppSession.Version;
+    public string Version => AppSession.VersionLabel;
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
     public RelayCommand OpenUserData { get; }

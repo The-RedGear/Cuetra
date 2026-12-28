@@ -27,7 +27,8 @@ public sealed class UpdatesViewModel : ObservableObject
 
     public UpdateService? Service => _service;
     public string Version => AppVersion.Current;
-    public string VersionText => $"Cuetra v{Version}";
+    public string Channel => AppVersion.ChannelName;
+    public string VersionText => $"Cuetra v{Version} ({Channel})";
 
     public UpdateState State => _service?.State ?? UpdateState.Idle;
     public string Message => _service?.Message ?? "Updates are not available here.";

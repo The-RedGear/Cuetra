@@ -40,6 +40,7 @@ public sealed class AppSession : IAsyncDisposable
     public StarterSwitch Starters { get; } = new();
 
     public static string Version => Core.Updates.AppVersion.Current;
+    public static string VersionLabel => Core.Updates.AppVersion.Display;
 
     /// <summary>In-app updates from GitHub Releases. The desktop app sets it; tests and the runner leave it null.</summary>
     public Core.Updates.UpdateService? Updates { get; set; }

@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
   Makes a Cuetra release: sets the version, builds and tests, packs Cuetra-Windows-x64.zip,
-  commits "Version X.Y.Z" and tags vX.Y.Z. With -Publish it also pushes and creates the GitHub
-  release with the zip attached, which is what in-app updates download. See docs/updates.md.
+  commits "Version X.Y.Z" (or X.Y.Z-alpha.N / X.Y.Z-beta.N) and tags v that version. With -Publish
+  it also pushes and creates the GitHub release with the zip attached, which is what in-app
+  updates download. Alpha and beta releases are marked as GitHub prereleases. See docs/updates.md.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.2.0 -Notes notes.md
+  powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.2.0-alpha.1 -Notes notes.md
   Builds everything and stops before anything leaves your PC. It prints the commands to publish.
 
 .EXAMPLE
@@ -31,7 +32,26 @@ $root = Split-Path -Parent $PSScriptRoot
 $props = [IO.Path]::Combine($root, 'Directory.Build.props')
 $asset = 'Cuetra-Windows-x64.zip'
 
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.0 (three numbers). Got: $Version" }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta)\.[1-9]\d*)?$') { throw "Version must look like 1.2.0, 1.2.0-alpha.1 or 1.2.0-beta.1. Got: $Version" }
+$channel = if ($Version -match '-alpha\.') { 'alpha' } elseif ($Version -match '-beta\.') { 'beta' } else { 'release' }
+$prerelease = $channel -ne 'release'
+
+function Get-VersionKey([string]$text) {
+    if ($text -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$') { throw "Cannot compare version $text." }
+    $rank = switch ($Matches[4]) { 'alpha' { 1 } 'beta' { 2 } default { 3 } }
+    $serial = if ($Matches[5]) { [int]$Matches[5] } else { 0 }
+    return @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], $rank, $serial)
+}
+
+function Test-Newer([string]$next, [string]$now) {
+    $a = Get-VersionKey $next
+    $b = Get-VersionKey $now
+    for ($i = 0; $i -lt 5; $i++) {
+        if ($a[$i] -gt $b[$i]) { return $true }
+        if ($a[$i] -lt $b[$i]) { return $false }
+    }
+    return $false
+}
 if ($Publish -and $DryRun) { throw 'Use -Publish or -DryRun, not both.' }
 if ($Publish -and -not $Notes) { throw 'A published release needs -Notes with what changed, so streamers see it in Update Cuetra.' }
 if ($Notes -and -not [IO.File]::Exists($Notes)) { throw "The notes file was not found: $Notes" }
@@ -44,7 +64,7 @@ function Invoke-Git { param([Parameter(ValueFromRemainingArguments = $true)]$Git
 $propsText = [IO.File]::ReadAllText($props)
 $current = [regex]::Match($propsText, '<Version>([^<]+)</Version>').Groups[1].Value
 if (-not $DryRun) {
-    if ([version]$Version -le [version]$current) { throw "Version $Version is not newer than the current $current." }
+    if (-not (Test-Newer $Version $current)) { throw "Version $Version is not newer than the current $current." }
     if ((& git -C $root status --porcelain).Length -gt 0) { throw 'There are uncommitted changes. Commit or put them aside first, so the release is exactly what is in git.' }
     if (& git -C $root tag --list "v$Version") { throw "Tag v$Version already exists." }
 }
@@ -83,7 +103,7 @@ try {
 
     # Cuetra checks this against the release tag before it installs an update, and its presence
     # tells Cuetra it was installed from a release (a copy built from source never updates itself).
-    $manifest = @{ schema = 1; version = $Version; platform = 'windows-x64'; executable = 'Cuetra.exe' } | ConvertTo-Json -Compress
+    $manifest = @{ schema = 1; version = $Version; channel = $channel; platform = 'windows-x64'; executable = 'Cuetra.exe' } | ConvertTo-Json -Compress
     [IO.File]::WriteAllText([IO.Path]::Combine($app, 'update-manifest.json'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
     # Entry names with forward slashes, as Cuetra expects; Compress-Archive in Windows PowerShell writes backslashes.
@@ -119,10 +139,11 @@ Write-Host "Committed Version $Version and tagged v$Version."
 
 $branch = (& git -C $root rev-parse --abbrev-ref HEAD).Trim()
 $notesArg = if ($Notes) { "--notes-file `"$Notes`"" } else { '--notes "What changed in this version."' }
+$preArg = if ($prerelease) { ' --prerelease' } else { '' }
 $commands = @(
     "git push origin $branch",
     "git push origin v$Version",
-    "gh release create v$Version `"$zip`" --repo The-RedGear/Cuetra --title `"Cuetra $Version`" $notesArg"
+    "gh release create v$Version `"$zip`" --repo The-RedGear/Cuetra --title `"Cuetra $Version`"$preArg $notesArg"
 )
 
 if (-not $Publish) {
@@ -135,6 +156,8 @@ if (-not $Publish) {
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The gh command is not installed (https://cli.github.com). Run the commands above by hand, or upload the zip on the GitHub releases page.' }
 Invoke-Git push origin $branch
 Invoke-Git push origin "v$Version"
-& gh release create "v$Version" $zip --repo The-RedGear/Cuetra --title "Cuetra $Version" --notes-file $Notes
+$ghArgs = @('release', 'create', "v$Version", $zip, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $Notes)
+if ($prerelease) { $ghArgs += '--prerelease' }
+& gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw 'gh could not create the release. The tag is pushed; create the release on GitHub and attach the zip.' }
 Write-Host "Published Cuetra $Version. Copies installed from a release will offer it the next time they check."

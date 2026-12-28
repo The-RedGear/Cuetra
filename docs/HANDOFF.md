@@ -56,7 +56,7 @@ Key formats: recipes are saved **one JSON file per category** in `UserData/Recip
 
 Since 23 December 2026 the AI works directly on the owner's Windows PC, so `tools\build.ps1` (build plus every test) runs before each commit, and the WPF and XAML compile for real. Earlier rounds ran in a Linux box that could not build WPF; their XAML first compiled on Windows in this round with no errors.
 
-Releases: `tools\release.ps1 -Version X.Y.Z -Notes notes.md` sets the version in `Directory.Build.props` (the window title shows it), builds, tests, packs `Cuetra-Windows-x64.zip`, commits and tags; `-Publish` creates the GitHub release that in-app updates download. Only the owner publishes. See `docs/updates.md`.
+Releases: `tools\release.ps1 -Version 0.1.0-alpha.1 -Notes notes.md` (or a beta or full release number) sets the version in `Directory.Build.props` (the window title shows the version and the stage: alpha, beta or release), builds, tests, packs `Cuetra-Windows-x64.zip`, commits and tags; `-Publish` creates the GitHub release that in-app updates download. Only the owner publishes. See `docs/updates.md`.
 
 Commits go to `rebuild` with author `RedGear <jackhredgear@gmail.com>` and are pushed. Platform connections are tested against local fakes of each app or service (real sockets and pipes), because OBS, Streamlabs Desktop and Meld Studio are not installed on the PC.
 

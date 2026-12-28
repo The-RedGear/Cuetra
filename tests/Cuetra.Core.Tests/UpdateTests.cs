@@ -24,8 +24,10 @@ public class UpdateTests
     [Fact]
     public void Window_title_shows_the_version_beside_the_name()
     {
-        Assert.Equal("Cuetra (v1.10.0)", AppVersion.WindowTitle("1.10.0"));
-        Assert.Equal(AppVersion.WindowTitle(AppVersion.Current), AppVersion.WindowTitle(AppSession.Version));
+        Assert.Equal("Cuetra (v1.10.0, release)", AppVersion.WindowTitle("1.10.0"));
+        Assert.Equal("Cuetra (v0.1.0-alpha.1, alpha)", AppVersion.WindowTitle("0.1.0-alpha.1"));
+        Assert.Equal("0.1.0-beta.2 (beta)", AppVersion.DisplayOf("0.1.0-beta.2"));
+        Assert.Equal(AppVersion.WindowTitle(AppVersion.Current), AppVersion.WindowTitle(AppVersion.Of(typeof(AppVersion).Assembly)));
     }
 
     [Fact]
@@ -34,7 +36,8 @@ public class UpdateTests
         var props = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Build.props"));
         var set = System.Text.RegularExpressions.Regex.Match(props, "<Version>([^<]+)</Version>").Groups[1].Value;
         Assert.Equal(set, AppVersion.Current);
-        Assert.Matches(@"^\d+\.\d+\.\d+$", AppVersion.Current);
+        Assert.Matches(@"^\d+\.\d+\.\d+(-(alpha|beta)\.[1-9]\d*)?$", AppVersion.Current);
+        Assert.Equal("alpha", AppVersion.ChannelName);
     }
 
     [Fact]
@@ -43,19 +46,43 @@ public class UpdateTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal($"Cuetra (v{AppVersion.Current})", shell.WindowTitle);
-            Assert.Equal($"Cuetra v{AppVersion.Current}", shell.Settings.Updates.VersionText);
+            Assert.Equal($"Cuetra (v{AppVersion.Current}, {AppVersion.ChannelName})", shell.WindowTitle);
+            Assert.Equal($"Cuetra v{AppVersion.Current} ({AppVersion.ChannelName})", shell.Settings.Updates.VersionText);
+            Assert.Equal(AppVersion.Display, shell.Home.Version);
+            Assert.Equal("alpha", shell.Updates.Channel);
             Assert.False(shell.Updates.ShowBadge);
         }
     }
 
     [Fact]
-    public void Release_versions_compare_by_number_and_previews_do_not_parse()
+    public void Release_versions_order_alpha_then_beta_then_full_release()
     {
         Assert.True(ReleaseVersion.TryParse("v1.10.0", out var ten));
         Assert.True(ReleaseVersion.TryParse("1.9.3", out var nine));
         Assert.True(ten > nine);
-        Assert.False(ReleaseVersion.TryParse("v1.2.0-beta.1", out _));
+        Assert.Equal(ReleaseChannel.Release, ten.Channel);
+
+        Assert.True(ReleaseVersion.TryParse("0.1.0-alpha.1", out var alpha1));
+        Assert.True(ReleaseVersion.TryParse("v0.1.0-alpha.2", out var alpha2));
+        Assert.True(ReleaseVersion.TryParse("0.1.0-beta.1", out var beta1));
+        Assert.True(ReleaseVersion.TryParse("0.1.0", out var release));
+        Assert.True(ReleaseVersion.TryParse("0.2.0-alpha.1", out var nextAlpha));
+        Assert.True(alpha1 < alpha2);
+        Assert.True(alpha2 < beta1);
+        Assert.True(beta1 < release);
+        Assert.True(release < nextAlpha);
+        Assert.Equal("0.1.0-alpha.1", alpha1.ToString());
+        Assert.Equal(ReleaseChannel.Alpha, alpha1.Channel);
+        Assert.Equal(ReleaseChannel.Beta, beta1.Channel);
+
+        Assert.True(beta1.VisibleTo(ReleaseChannel.Alpha));
+        Assert.True(release.VisibleTo(ReleaseChannel.Beta));
+        Assert.False(alpha2.VisibleTo(ReleaseChannel.Beta));
+        Assert.False(beta1.VisibleTo(ReleaseChannel.Release));
+        Assert.False(alpha2.VisibleTo(ReleaseChannel.Release));
+
+        Assert.False(ReleaseVersion.TryParse("v1.2.0-rc.1", out _));
+        Assert.False(ReleaseVersion.TryParse("0.1.0-alpha", out _));
         Assert.False(ReleaseVersion.TryParse("latest", out _));
     }
 
@@ -70,6 +97,7 @@ public class UpdateTests
         gh.Releases.Add(gh.Release("v1.2.0", zip, notes: "New: Profile page."));
         gh.Releases.Add(gh.Release("v9.0.0", zip, draft: true));
         gh.Releases.Add(gh.Release("v8.0.0", zip, prerelease: true));
+        gh.Releases.Add(gh.Release("v1.3.0-beta.1", zip, prerelease: true));
         gh.Releases.Add(gh.Release("nightly", zip));
 
         var result = await gh.Client().CheckAsync("1.0.0");
@@ -84,14 +112,52 @@ public class UpdateTests
     }
 
     [Fact]
+    public async Task Check_offers_alpha_beta_and_release_by_the_copy_stage()
+    {
+        using var gh = new FakeGitHub();
+        gh.Releases.Add(gh.Release("v0.1.0-alpha.2", MakePackage("0.1.0-alpha.2"), notes: "Alpha notes.", prerelease: true));
+        gh.Releases.Add(gh.Release("v0.1.0-beta.1", MakePackage("0.1.0-beta.1"), notes: "Beta notes.", prerelease: true));
+        gh.Releases.Add(gh.Release("v0.1.0", MakePackage("0.1.0"), notes: "Release notes."));
+        gh.Releases.Add(gh.Release("v0.2.0-alpha.1", MakePackage("0.2.0-alpha.1"), prerelease: true));
+        // A tag whose GitHub prerelease flag does not match the version is ignored.
+        gh.Releases.Add(gh.Release("v0.3.0-alpha.1", MakePackage("0.3.0-alpha.1"), prerelease: false));
+        gh.Releases.Add(gh.Release("v0.3.0", MakePackage("0.3.0"), prerelease: true));
+
+        var alpha = await gh.Client().CheckAsync("0.1.0-alpha.1");
+        Assert.True(alpha.Available);
+        Assert.Equal("0.2.0-alpha.1", alpha.Version);
+
+        var beta = await gh.Client().CheckAsync("0.1.0-beta.1");
+        Assert.True(beta.Available);
+        Assert.Equal("0.1.0", beta.Version);
+        Assert.Equal("Release notes.", beta.Notes);
+
+        var release = await gh.Client().CheckAsync("0.1.0");
+        Assert.False(release.Available);
+        Assert.Equal("Cuetra is up to date (v0.1.0, release).", release.Message);
+
+        var onlyAlpha = new FakeGitHub();
+        using (onlyAlpha)
+        {
+            onlyAlpha.Releases.Add(onlyAlpha.Release("v0.1.0-alpha.2", MakePackage("0.1.0-alpha.2"), prerelease: true));
+            var fromRelease = await onlyAlpha.Client().CheckAsync("0.1.0");
+            Assert.False(fromRelease.Available);
+            Assert.Equal("No Cuetra release update is on GitHub yet.", fromRelease.Message);
+            var fromAlpha = await onlyAlpha.Client().CheckAsync("0.1.0-alpha.1");
+            Assert.True(fromAlpha.Available);
+            Assert.Equal("0.1.0-alpha.2", fromAlpha.Version);
+        }
+    }
+
+    [Fact]
     public async Task Check_says_up_to_date_and_handles_no_releases()
     {
         using var gh = new FakeGitHub();
-        Assert.Equal("No Cuetra release is on GitHub yet.", (await gh.Client().CheckAsync("1.0.0")).Message);
+        Assert.Equal("No Cuetra release update is on GitHub yet.", (await gh.Client().CheckAsync("1.0.0")).Message);
         gh.Releases.Add(gh.Release("v1.0.0", MakePackage("1.0.0")));
         var same = await gh.Client().CheckAsync("1.0.0");
         Assert.False(same.Available);
-        Assert.Equal("Cuetra is up to date (v1.0.0).", same.Message);
+        Assert.Equal("Cuetra is up to date (v1.0.0, release).", same.Message);
     }
 
     [Fact]
@@ -486,7 +552,7 @@ public class UpdateTests
         }
 
         public UpdateClient Client() => new(new HttpClient(), new UpdateSource(
-            Base + "repos/The-RedGear/Cuetra/releases?per_page=30", Base + "The-RedGear/Cuetra/releases/download/", Base + "The-RedGear/Cuetra/releases"));
+            Base + "repos/The-RedGear/Cuetra/releases?per_page=100", Base + "The-RedGear/Cuetra/releases/download/", Base + "The-RedGear/Cuetra/releases"));
 
         public JsonObject Release(string tag, byte[] zip, string notes = "", bool draft = false, bool prerelease = false)
         {

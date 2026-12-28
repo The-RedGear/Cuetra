@@ -13,7 +13,7 @@ public sealed record UpdateSource(string ReleasesApi, string DownloadPrefix, str
     public const string Asset = "Cuetra-Windows-x64.zip";
 
     public static UpdateSource GitHub { get; } = new(
-        $"https://api.github.com/repos/{Repository}/releases?per_page=30",
+        $"https://api.github.com/repos/{Repository}/releases?per_page=100",
         $"https://github.com/{Repository}/releases/download/",
         $"https://github.com/{Repository}/releases");
 }
@@ -32,8 +32,9 @@ public sealed class UpdateException(string message, Exception? inner = null) : E
 
 /// <summary>
 /// Reads GitHub Releases and downloads an update file, checking its size and SHA-256 as it comes in.
-/// Only published, non-draft, non-preview releases tagged vMAJOR.MINOR.PATCH count. No sign-in:
-/// the releases must be public.
+/// Drafts are ignored. Alpha and beta tags must be GitHub prereleases; a full release must not.
+/// A copy on alpha may take alpha, beta or release. A copy on beta may take beta or release.
+/// A copy on release takes only a full release. No sign-in: the releases must be public.
 /// </summary>
 public sealed class UpdateClient(HttpClient http, UpdateSource source)
 {
@@ -45,6 +46,7 @@ public sealed class UpdateClient(HttpClient http, UpdateSource source)
     public async Task<UpdateCheckResult> CheckAsync(string current, CancellationToken ct = default)
     {
         if (!ReleaseVersion.TryParse(current, out var installed)) installed = default;
+        var channel = AppVersion.NameOf(installed.Channel);
         using var request = new HttpRequestMessage(HttpMethod.Get, source.ReleasesApi);
         request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
         request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
@@ -78,18 +80,21 @@ public sealed class UpdateClient(HttpClient http, UpdateSource source)
         (ReleaseVersion Version, JsonElement Release)? newest = null;
         foreach (var release in releases.EnumerateArray())
         {
-            if (Bool(release, "draft") || Bool(release, "prerelease")) continue;
+            if (Bool(release, "draft")) continue;
             if (!ReleaseVersion.TryParse(Str(release, "tag_name"), out var v)) continue;
+            var markedPre = Bool(release, "prerelease");
+            if (v.Channel == ReleaseChannel.Release ? markedPre : !markedPre) continue;
+            if (!v.VisibleTo(installed.Channel)) continue;
             if (newest is null || v > newest.Value.Version) newest = (v, release);
         }
         if (newest is null)
-            return new UpdateCheckResult(current, null, false, "", null, null, "No Cuetra release is on GitHub yet.");
+            return new UpdateCheckResult(current, null, false, "", null, null, $"No Cuetra {channel} update is on GitHub yet.");
 
         var (version, best) = newest.Value;
         var notes = Str(best, "body") is { Length: > 0 } b ? (b.Length > 100_000 ? b[..100_000] : b) : "No notes for this release.";
         DateTimeOffset? published = DateTimeOffset.TryParse(Str(best, "published_at"), out var p) ? p : null;
         if (!(version > installed))
-            return new UpdateCheckResult(current, version.ToString(), false, notes, published, null, $"Cuetra is up to date (v{current}).");
+            return new UpdateCheckResult(current, version.ToString(), false, notes, published, null, $"Cuetra is up to date (v{current}, {channel}).");
 
         var asset = FindAsset(best);
         var message = asset is null

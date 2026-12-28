@@ -12017,8 +12017,9 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Updates.VersionText}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding Updates.Channel, StringFormat=Stage: {0}}" Style="{StaticResource RowText}" Margin="10,2,0,0" VerticalAlignment="Center" />
                                 <ToggleButton Style="{StaticResource HelpButton}" Margin="8,0,0,0" Width="18" Height="18" ToolTip="What this does"
-                                              Tag="Cuetra looks for new versions on GitHub. Update downloads and checks the new version, then Restart now installs it. Your show in UserData is backed up first and never replaced. If the new version does not start, Cuetra puts the old one back." />
+                                              Tag="Cuetra looks for new versions on GitHub. Alpha copies can take alpha, beta and full releases. Beta copies can take beta and full releases. Full releases only take a full release. Update downloads and checks the new version, then Restart now installs it. Your show in UserData is backed up first and never replaced. If the new version does not start, Cuetra puts the old one back." />
                             </StackPanel>
                             <TextBlock Text="{Binding Updates.Message}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
                         </StackPanel>
