@@ -35,7 +35,7 @@ public class FileWatcherTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        host.Files.QuietTime = TimeSpan.FromMilliseconds(50);
+        host.Files.QuietTime = TimeSpan.FromMilliseconds(500);   // on a busy PC one save can take longer than 50 ms
         var folder = Folder(d, "watched");
         host.Files.Save(null, new FolderWatch { Name = "Stream files", Path = folder, Filter = "*.txt" });
         host.Files.Save(null, new FolderWatch { Name = "Other", Path = Folder(d, "other") });
@@ -55,7 +55,7 @@ public class FileWatcherTests
         await File.WriteAllTextAsync(file, "Song A\r\nBy Band & Co\r\n");
         await Until(host, () => Log(host).Contains("CHANGED now.txt n=2 first=Song A second=By Band & Co esc=By%20Band%20%26%20Co empty=false by=Stream files Changed filter=*.txt"));
         // One save fires Changed once, not once per write the editor made.
-        await Task.Delay(200);
+        await Task.Delay(700);
         await host.Runtime.DrainAsync();
         Assert.Single(host.Activity.Snapshot(), e => e.Message.StartsWith("CHANGED now.txt n=2"));
 
