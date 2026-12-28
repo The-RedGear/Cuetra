@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Storage;
 using Cuetra.Core.Updates;
 using Cuetra.Presentation;
 using static Cuetra.Core.Tests.PresentationTests;
@@ -371,6 +372,127 @@ public class UpdateTests
         Assert.DoesNotContain("WildcardPattern", script);
         Assert.DoesNotContain("'Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1'", script);
     }
+
+    // ---------- the tidy folder: Cuetra.exe on top, program files in app ----------
+
+    [Fact]
+    public void Install_folder_is_the_one_with_Cuetra_exe_in_it()
+    {
+        using var dir = new TempFolder();
+        var program = Path.Combine(dir.Path, "app");
+        Directory.CreateDirectory(program);
+        Assert.Equal(program, InstallLayout.RootOf(program));   // a folder that only happens to be called app
+        File.WriteAllText(Path.Combine(dir.Path, "Cuetra.exe"), "exe");
+        Assert.Equal(dir.Path, InstallLayout.RootOf(program + Path.DirectorySeparatorChar));
+        Assert.Equal(dir.Path, InstallLayout.RootOf(dir.Path));   // built from source, or 0.1.0-alpha.2 and older
+    }
+
+    [Fact]
+    public void Portable_UserData_is_found_beside_Cuetra_exe()
+    {
+        if (Environment.GetEnvironmentVariable("CUETRA_USERDATA") is { Length: > 0 }) return;
+        using var dir = new TempFolder();
+        Assert.NotEqual(Path.Combine(dir.Path, "UserData"), UserDataPaths.Resolve(installFolder: dir.Path).Root);
+        Directory.CreateDirectory(Path.Combine(dir.Path, "UserData"));
+        Assert.Equal(Path.Combine(dir.Path, "UserData"), UserDataPaths.Resolve(installFolder: dir.Path).Root);
+    }
+
+    [Fact]
+    public async Task Old_program_files_are_removed_after_an_update_to_the_app_folder()
+    {
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = OldFilesBesideNew(dir.Path);
+        var activity = new ActivityLog();
+        var updates = Updates(dir.Path, install, activity, data);
+
+        await updates.StartAsync(startedByUpdate: false);
+
+        foreach (var gone in new[] { "Cuetra.dll", "System.Text.Json.dll", "de" })
+            Assert.False(Path.Exists(Path.Combine(install, gone)), gone);
+        foreach (var kept in new[] { "Cuetra.exe", "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "update/ApplyUpdate.ps1",
+            "app/Cuetra.dll", "app/System.Text.Json.dll", "app/de/words.dll", "app/fr/words.dll" })
+            Assert.True(File.Exists(Path.Combine(install, kept)), kept);
+        Assert.Contains(activity.Snapshot(), e => e.Category == "Updates" && e.Message.Contains("removed 4 old program files"));
+
+        await updates.StartAsync(startedByUpdate: false);
+        Assert.Single(activity.Snapshot(), e => e.Message.Contains("old program files"));
+    }
+
+    [Fact]
+    public async Task Old_program_files_stay_until_the_helper_keeps_the_new_version()
+    {
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = OldFilesBesideNew(dir.Path);
+        var updates = Updates(dir.Path, install, new ActivityLog(), data);
+
+        var starting = updates.StartAsync(startedByUpdate: true);
+        await Task.Delay(700);
+        Assert.True(File.Exists(Path.Combine(install, "System.Text.Json.dll")));   // going back would need it
+
+        File.WriteAllText(Path.Combine(dir.Path, "work", "outcome.json"), """{"state":"success","version":"1.2.0","previousVersion":"1.0.0"}""");
+        await starting;
+        Assert.False(File.Exists(Path.Combine(install, "System.Text.Json.dll")));
+    }
+
+    [Fact]
+    public async Task An_old_program_file_that_is_in_use_is_named_and_tried_again()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = OldFilesBesideNew(dir.Path);
+        var activity = new ActivityLog();
+        var updates = Updates(dir.Path, install, activity, data);
+
+        using (File.Open(Path.Combine(install, "System.Text.Json.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await updates.StartAsync(startedByUpdate: false);
+        Assert.Contains(activity.Snapshot(), e => e.Level == ActivityLevel.Warning && e.Message.Contains("System.Text.Json.dll"));
+
+        await updates.StartAsync(startedByUpdate: false);
+        Assert.False(File.Exists(Path.Combine(install, "System.Text.Json.dll")));
+        Assert.False(File.Exists(Path.Combine(install, "Cuetra.dll")));
+    }
+
+    [Fact]
+    public void A_copy_with_everything_in_one_folder_is_not_tidied()
+    {
+        using var dir = new TempFolder();
+        File.WriteAllText(Path.Combine(dir.Path, "Cuetra.dll"), "only copy");
+        Assert.Equal(0, UpdateInstaller.RemoveOldProgramFiles(dir.Path).Removed);
+        Assert.True(File.Exists(Path.Combine(dir.Path, "Cuetra.dll")));
+    }
+
+    [Fact]
+    public void Release_script_keeps_the_top_of_the_folder_to_five_items()
+    {
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "release.ps1"));
+        Assert.Contains("$wanted = @('app', 'Cuetra.exe', 'streamdeck', 'update', 'update-manifest.json')", script);
+        Assert.Contains("-o $program", script);
+        var project = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Cuetra.Desktop", "Cuetra.Desktop.csproj"));
+        Assert.Contains($@"AppBinaryName=""{InstallLayout.ProgramFolder}\$(AssemblyName).dll""", project);
+    }
+
+    /// <summary>What 0.1.0-alpha.2 looks like just after it updates to a version with the app folder.</summary>
+    static string OldFilesBesideNew(string root)
+    {
+        var install = InstallFolder(root, "1.2.0");
+        void Put(string name)
+        {
+            var path = Path.Combine(install, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, name);
+        }
+        foreach (var name in new[] { "Cuetra.dll", "System.Text.Json.dll", "de/words.dll", "fr/words.dll" }) { Put(name); Put("app/" + name); }
+        foreach (var name in new[] { "my notes.txt", "fr/mine.txt", "UserData/Recipes/ungrouped.json", "UserData/same.json", "app/UserData/same.json" }) Put(name);
+        Directory.CreateDirectory(Path.Combine(root, "work"));
+        return install;
+    }
+
+    static UpdatesViewModel Updates(string root, string install, ActivityLog activity, TempUserData data) =>
+        new(new UpdateService(new UpdateClient(new HttpClient(), UpdateSource.GitHub), Path.Combine(root, "work"), install, activity, data.Paths, "1.2.0"),
+            new FakeShell(), () => false, _ => { });
 
     // ---------- the whole flow ----------
 

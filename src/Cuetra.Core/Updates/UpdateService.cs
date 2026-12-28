@@ -227,6 +227,26 @@ public sealed class UpdateService
         return null;
     }
 
+    /// <summary>
+    /// Clears program files an older Cuetra left beside Cuetra.exe. Never call it while the update
+    /// helper may still go back to the old version: that version needs them.
+    /// </summary>
+    public void RemoveOldProgramFiles()
+    {
+        try
+        {
+            var (removed, failed) = UpdateInstaller.RemoveOldProgramFiles(_install);
+            if (failed.Count > 0)
+                _activity.Warn("Updates", $"Cuetra could not remove {failed.Count} old program files from {_install} (the first is {failed[0]}). They are not used. Cuetra tries again next time it opens.");
+            else if (removed > 0)
+                _activity.Info("Updates", $"Tidied the Cuetra folder: removed {removed} old program files. Cuetra's files are in the {InstallLayout.ProgramFolder} folder now.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _activity.Warn("Updates", $"Cuetra could not tidy its folder {_install} ({ex.Message}). Nothing is broken; it tries again next time it opens.");
+        }
+    }
+
     /// <summary>Old downloads and backups of replaced files: keeps the newest two jobs.</summary>
     void CleanOldJobs()
     {
