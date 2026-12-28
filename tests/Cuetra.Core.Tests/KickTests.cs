@@ -1,7 +1,6 @@
 using Cuetra.Core.Net;
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -160,7 +159,7 @@ public class KickTests : IAsyncLifetime
 
         public FakeFeed()
         {
-            using (var probe = new TcpListener(IPAddress.Loopback, 0)) { probe.Start(); Port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+            Port = TestPorts.Free();
             _server.Prefixes.Add($"http://127.0.0.1:{Port}/");
             _server.Start();
             _ = Task.Run(AcceptAsync);

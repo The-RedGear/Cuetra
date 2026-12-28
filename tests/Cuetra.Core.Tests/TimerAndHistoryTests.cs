@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
@@ -10,12 +11,12 @@ namespace Cuetra.Core.Tests;
 
 public class TimerTests
 {
-    static (TimerService Timers, EventBus Bus, ManualTime Time, List<ShowEvent> Events) Make(TempUserData d)
+    static (TimerService Timers, EventBus Bus, ManualTime Time, ConcurrentQueue<ShowEvent> Events) Make(TempUserData d)
     {
         var log = new ActivityLog();
         var bus = new EventBus(log);
-        var events = new List<ShowEvent>();
-        bus.Subscribe("capture", (e, _) => { lock (events) events.Add(e); return Task.CompletedTask; });
+        var events = new ConcurrentQueue<ShowEvent>();   // timers publish from the background while the test reads
+        bus.Subscribe("capture", (e, _) => { events.Enqueue(e); return Task.CompletedTask; });
         var time = new ManualTime();
         return (new TimerService(d.Paths.Timers, bus, log, time, runTickLoop: false), bus, time, events);
     }
@@ -47,7 +48,7 @@ public class TimerTests
         timers.Tick();
         timers.Tick();
         Assert.Equal(TimerState.Finished, timers.Get("brb")!.State);
-        await Until(() => events.Count(e => e.Type == TimerService.FinishedType) == 1);
+        await Until(() => events.Any(e => e.Type == TimerService.FinishedType) && events.Any(e => e.Type == TimerService.StartedType));
         Assert.Equal("brb", events.Single(e => e.Type == TimerService.FinishedType).Data["timerId"]);
         Assert.Single(events, e => e.Type == TimerService.StartedType); // resume is not a new start
     }

@@ -426,20 +426,28 @@ public sealed class TimerService : IAsyncDisposable
     /// <paramref name="start"/> is true; otherwise the change waits for it like a paused one.
     /// </summary>
     public TimerSnapshot AddTime(string id, TimeSpan delta, TimeSpan? cap = null, bool start = false) =>
+        ChangeTime(id, delta, cap, start).Timer;
+
+    /// <summary>
+    /// <see cref="AddTime"/>, and how much the time left really changed (the cap or zero can make it less).
+    /// Comparing the time left before and after gets this wrong on a running timer, which ticks in between.
+    /// </summary>
+    public (TimerSnapshot Timer, TimeSpan Changed) ChangeTime(string id, TimeSpan delta, TimeSpan? cap = null, bool start = false) =>
         ChangeLeft(id, start, left => cap is { } c && delta > TimeSpan.Zero && left + delta > c ? (left > c ? left : c) : left + delta,
             delta >= TimeSpan.Zero ? $"+{TimerSnapshot.Format(delta)}" : $"-{TimerSnapshot.Format(-delta)}");
 
     /// <summary>Sets how long a countdown has left, for this run only.</summary>
     public TimerSnapshot SetRemaining(string id, TimeSpan left, bool start = false) =>
-        ChangeLeft(id, start, _ => left, $"set to {TimerSnapshot.Format(left)}");
+        ChangeLeft(id, start, _ => left, $"set to {TimerSnapshot.Format(left)}").Timer;
 
     /// <summary>Makes a countdown end at an exact time, like the end of a hype train. A time already past finishes it.</summary>
     public TimerSnapshot EndAt(string id, DateTimeOffset at, bool start = false) =>
-        ChangeLeft(id, start, _ => at - _time.GetUtcNow(), $"ends at {Local(at)}");
+        ChangeLeft(id, start, _ => at - _time.GetUtcNow(), $"ends at {Local(at)}").Timer;
 
-    TimerSnapshot ChangeLeft(string id, bool start, Func<TimeSpan, TimeSpan> change, string what)
+    (TimerSnapshot Timer, TimeSpan Changed) ChangeLeft(string id, bool start, Func<TimeSpan, TimeSpan> change, string what)
     {
         Live t;
+        TimeSpan changed;
         bool fresh = false;
         lock (_gate)
         {
@@ -461,8 +469,10 @@ public sealed class TimerService : IAsyncDisposable
             }
             var length = TimeSpan.FromSeconds(t.Definition.DurationSeconds);
             var left = length + t.Bonus - Elapsed(t, now);
-            var target = change(left < TimeSpan.Zero ? TimeSpan.Zero : left);
+            if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+            var target = change(left);
             if (target < TimeSpan.Zero) target = TimeSpan.Zero;
+            changed = target - left;
             t.Bonus = target + Elapsed(t, now) - length;
         }
         var snap = Get(id)!;
@@ -471,7 +481,7 @@ public sealed class TimerService : IAsyncDisposable
         RaiseChanged();
         RaiseTimer(snap);
         Tick();
-        return snap;
+        return (snap, changed);
     }
 
     /// <summary>Makes a countdown or stopwatch when there is none with this id. An existing one is kept as it is.</summary>

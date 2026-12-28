@@ -101,7 +101,7 @@ public class SpeechQueueTests
     static string? Read(string path)
     {
         try { return File.Exists(path) ? File.ReadAllText(path) : null; }
-        catch (IOException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // being replaced right now
     }
 
     static (ShowHost Host, FakeVoices Engine, FakeOutput Output) Make(TempUserData temp)

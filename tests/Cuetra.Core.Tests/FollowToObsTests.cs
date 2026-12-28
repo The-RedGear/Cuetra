@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -138,10 +137,7 @@ public class FollowToObsTests
         public static Task<FakeObs> StartAsync()
         {
             var s = new FakeObs();
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            s.Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
+            s.Port = TestPorts.Free();
             s._listener.Prefixes.Add($"http://127.0.0.1:{s.Port}/");
             s._listener.Start();
             _ = s.ServeAsync();

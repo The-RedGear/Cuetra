@@ -198,9 +198,7 @@ public sealed class Subathon : IDisposable
         var s = def.Subathon ?? new();
         if (happy && delta > TimeSpan.Zero && HappyHour(id, out _))
             delta = TimeSpan.FromSeconds((double)Math.Round((decimal)delta.TotalSeconds * s.HappyMultiplier));
-        var before = t.Remaining ?? TimeSpan.Zero;
-        var snap = _timers.AddTime(id, delta, Cap(s), start: false);
-        var real = (snap.Remaining ?? TimeSpan.Zero) - before;
+        var (snap, real) = _timers.ChangeTime(id, delta, Cap(s), start: false);
         Log(id, reason, real, false);
         Added(id, real, reason);
         return (snap, real);
@@ -430,9 +428,7 @@ public sealed class Subathon : IDisposable
                 Log(timer.Id, text, added, true);
                 continue;
             }
-            var before = timer.Remaining ?? TimeSpan.Zero;
-            var after = _timers.AddTime(timer.Id, added, Cap(s), start: false).Remaining ?? TimeSpan.Zero;
-            var real = after - before;
+            var real = _timers.ChangeTime(timer.Id, added, Cap(s), start: false).Changed;
             _activity.Info("subathon", real < added ? $"{line}, but the cap allows only +{TimerSnapshot.Format(real)}." : line + ".");
             Log(timer.Id, text, real, false);
             Added(timer.Id, real, text);

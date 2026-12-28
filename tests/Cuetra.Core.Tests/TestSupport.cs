@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
@@ -21,8 +24,45 @@ public sealed class TempUserData : IDisposable
 public sealed class ManualTime : TimeProvider
 {
     DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    public override DateTimeOffset GetUtcNow() => _now;
+    /// <summary>How far the clock moves each time it is read, like a real one does between two reads.</summary>
+    public TimeSpan PerRead { get; set; }
+    public override DateTimeOffset GetUtcNow() => _now += PerRead;
     public void Advance(TimeSpan by) => _now += by;
+}
+
+/// <summary>
+/// Free ports for servers that tests start. Each port is handed out once, from below the range
+/// Windows gives to outgoing connections (49152 and up): a port from that range can be taken by
+/// another test or app between finding it and opening it.
+/// </summary>
+public static class TestPorts
+{
+    const int First = 20000, Count = 12000;
+    static int _next = Random.Shared.Next(Count);
+
+    public static int Free()
+    {
+        for (var i = 0; i < Count; i++)
+        {
+            var port = First + (int)((uint)Interlocked.Increment(ref _next) % Count);
+            if (IsFree(port)) return port;
+        }
+        throw new InvalidOperationException($"No free port from {First} to {First + Count - 1}.");
+    }
+
+    static bool IsFree(int port)
+    {
+        var used = IPGlobalProperties.GetIPGlobalProperties();
+        if (used.GetActiveTcpListeners().Concat(used.GetActiveUdpListeners()).Any(e => e.Port == port)) return false;
+        try
+        {
+            using var tcp = new TcpListener(IPAddress.Loopback, port);   // Windows can also reserve ports nobody listens on
+            tcp.Start();
+            using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
 }
 
 /// <summary>A chat connection that records what recipes send instead of talking to a platform.</summary>

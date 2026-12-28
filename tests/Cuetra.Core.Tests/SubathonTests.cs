@@ -216,6 +216,24 @@ public class SubathonTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Time_added_is_exact_while_the_clock_runs_and_the_cap_is_blamed_only_when_it_applies()
+    {
+        var sub = _host.Subathon;
+        var id = sub.Create("Weekend", new SubathonSettings { StartSeconds = 7200, Tier1 = 300 }).Id;
+        sub.Start(id);
+        _time.PerRead = TimeSpan.FromMilliseconds(20);
+
+        sub.AddByHand(id, TimeSpan.FromHours(-1));
+        Assert.Contains(sub.Recent(id), e => e.Text == "Took away by hand" && e.Added == TimeSpan.FromHours(-1));
+
+        await Twitch(EventTypes.Subscription, ("tier", "1"));
+        Assert.Contains(sub.Recent(id), e => e.Text == "Ava subscribed (Tier 1)" && e.Added == TimeSpan.FromMinutes(5));
+        Assert.True(Make.HasActivity(_host.Activity, "Weekend: Ava subscribed (Tier 1): +5:00."));
+        Assert.False(Make.HasActivity(_host.Activity, "the cap allows only"));
+        Assert.Equal(TimeSpan.FromMinutes(-55), sub.TotalAdded(id));
+    }
+
+    [Fact]
     public async Task Each_subathon_adds_time_by_its_own_rules_and_a_stopped_one_gets_none()
     {
         var sub = _host.Subathon;

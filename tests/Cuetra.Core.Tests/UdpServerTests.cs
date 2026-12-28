@@ -10,12 +10,6 @@ namespace Cuetra.Core.Tests;
 /// <summary>Streamer.bot's UDP server, with real UDP messages sent to it on this PC.</summary>
 public class UdpServerTests
 {
-    static int FreePort()
-    {
-        using var u = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)u.Client.LocalEndPoint!).Port;
-    }
-
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     static async Task Until(ShowHost host, Func<bool> done)
@@ -40,7 +34,7 @@ public class UdpServerTests
         var got = new Recipe { Id = "got", Name = "Got", Triggers = { new Trigger { Kind = TriggerKind.Event, Type = UdpApi.ReceivedType, Source = UdpApi.Source } } };
         got.Steps.Add(Make.Step("log", ("message", "GOT [%udpMessage%] score=%score% name=%player.name% from=%udpFrom%")));
         host.Runtime.Load(new[] { hello, got, new Recipe { Id = "off", Name = "Off", Enabled = false } });
-        host.Udp.Apply(new UdpServerSettings { Enabled = true, Port = FreePort() });
+        host.Udp.Apply(new UdpServerSettings { Enabled = true, Port = TestPorts.Free() });
         Assert.True(host.Udp.IsRunning, host.Udp.Problem);
         var port = host.Udp.Port;
 
@@ -93,7 +87,7 @@ public class UdpServerTests
         page.Port = "70000";
         page.SavePort.Execute(null);
         Assert.Contains("1 to 65535", page.Message);
-        page.Port = FreePort().ToString();
+        page.Port = TestPorts.Free().ToString();
         page.SavePort.Execute(null);
         page.Enabled = true;
         Assert.StartsWith("Listening on port", page.State);

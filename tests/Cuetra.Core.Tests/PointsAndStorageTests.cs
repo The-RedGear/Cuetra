@@ -106,6 +106,28 @@ public class StorageTests
     }
 
     [Fact]
+    public void Atomic_write_waits_for_a_reader_to_let_go_and_fails_loudly_when_it_never_does()
+    {
+        using var d = new TempUserData();
+        var path = Path.Combine(d.Paths.Root, "now-speaking.txt");
+        AtomicFile.WriteAllText(path, "one");
+
+        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);   // how OBS reads a text file
+        var waits = 0;
+        AtomicFile.WriteAllBytes(path, "two"u8.ToArray(), _ => { if (++waits == 2) reader.Dispose(); });
+        Assert.Equal(2, waits);
+        Assert.Equal("two", File.ReadAllText(path));
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var ex = Record.Exception(() => AtomicFile.WriteAllBytes(path, "three"u8.ToArray(), _ => { }));
+            Assert.True(ex is IOException or UnauthorizedAccessException, ex?.ToString() ?? "nothing was thrown");
+        }
+        Assert.Equal("two", File.ReadAllText(path));
+        Assert.Empty(Directory.GetFiles(d.Paths.Root, "*.tmp"));
+    }
+
+    [Fact]
     public void Secrets_round_trip_and_delete()
     {
         using var d = new TempUserData();

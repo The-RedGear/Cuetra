@@ -327,7 +327,7 @@ public class YouTubeTests : IAsyncLifetime
         await Until(() => messages.Any(m => m.Text == "Drink some water, Mia!"));
         Assert.True(messages.Single(m => m.Text == "Drink some water, Mia!").IsSelf);
         _fake.Chat.Enqueue(Text("m2", "UCme", "Gear Stream", "!so someone", owner: true));   // the streamer typing still counts
-        await Until(() => _events.Any(e => e.Text == "!so someone"));
+        await Until(() => _events.Any(e => e.Type == EventTypes.ChatMessage && e.Text == "!so someone"));   // First Words has the same text and comes first
         Assert.Single(_events, e => e.Type == EventTypes.ChatMessage && e.Actor!.UserId == "UCme");   // no sent line, a recipe's or ours, came back as chat
 
         await _yt.Api.BanAsync("chat-1", "UCspam", 60, default);

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Cuetra.Core.Hosting;
@@ -62,10 +61,7 @@ public class PlatformStatusTests
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths);
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
+        int port = TestPorts.Free();
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         listener.Start();
@@ -111,8 +107,9 @@ public class PlatformStatusTests
             var buf = new byte[4096];
             await ws.ReceiveAsync(buf.AsMemory(), ct);
             await ws.CloseOutputAsync((WebSocketCloseStatus)4009, "Authentication failed.", ct);
+            // Stay connected until Cuetra has read why: hanging up sooner can lose the close code.
+            while (link.Connection.Phase != ConnectionPhase.Problem) await Task.Delay(20, ct);
         }
-        while (link.Connection.Phase != ConnectionPhase.Problem) await Task.Delay(20, ct);
         Assert.Contains("password is wrong", link.Connection.Problem);
         Assert.Contains("Reconnect is off", link.Connection.Problem);
         Assert.False(link.IsRunning); // stopped trying because Reconnect is off

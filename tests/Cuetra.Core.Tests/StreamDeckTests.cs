@@ -68,15 +68,6 @@ public class StreamDeckTests
         public async ValueTask DisposeAsync() { try { await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None); } catch { } _ws.Dispose(); }
     }
 
-    static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
-    }
-
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     static async Task Until(ShowHost host, Func<bool> done)
@@ -89,7 +80,7 @@ public class StreamDeckTests
     {
         var s = host.StreamDeck.Settings;
         s.Enabled = true;
-        s.Port = FreePort();
+        s.Port = TestPorts.Free();
         host.StreamDeck.Apply(s);
         Assert.True(host.StreamDeck.IsRunning, host.StreamDeck.Problem);
     }
@@ -488,7 +479,7 @@ public class StreamDeckTests
         using var d2 = new TempUserData();
         await using var host2 = new ShowHost(d2.Paths, writeLogFiles: false);
         var page = new StreamDeckPage(host2);
-        page.Port = FreePort().ToString();
+        page.Port = TestPorts.Free().ToString();
         page.HostName = "127.0.0.1";
         page.SaveAddress.Execute(null);
         page.Enabled = true;
@@ -498,7 +489,7 @@ public class StreamDeckTests
         page.SaveAddress.Execute(null);
         Assert.Contains("Host is 127.0.0.1", page.Message);
         page.HostName = "127.0.0.1";
-        page.Port = FreePort().ToString();
+        page.Port = TestPorts.Free().ToString();
         page.SaveAddress.Execute(null);
         Assert.Contains("Saved", page.Message);
         Assert.Equal(StreamDeckApi.DefaultPort, 8059);

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
@@ -16,8 +15,7 @@ public sealed class FetchStepTests : IDisposable
 
     public FetchStepTests()
     {
-        int port;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0)) { probe.Start(); port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+        var port = TestPorts.Free();
         _base = $"http://127.0.0.1:{port}/";
         _server.Prefixes.Add(_base);
         _server.Start();

@@ -12,15 +12,6 @@ namespace Cuetra.Core.Tests;
 /// <summary>Custom WebSocket servers and clients, over real WebSockets on this PC.</summary>
 public class CustomWebSocketTests
 {
-    static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
-    }
-
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     static async Task Until(ShowHost host, Func<bool> done)
@@ -49,9 +40,9 @@ public class CustomWebSocketTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        var port = FreePort();
+        var port = TestPorts.Free();
         host.Sockets.Save(null, new CustomWsServer { Name = "Overlay", Port = port, Endpoint = "overlay" });
-        host.Sockets.Save(null, new CustomWsServer { Name = "Other", Port = FreePort(), Enabled = false });
+        host.Sockets.Save(null, new CustomWsServer { Name = "Other", Port = TestPorts.Free(), Enabled = false });
         Assert.True(host.Sockets.ServerRunning("Overlay"));
         Assert.False(host.Sockets.ServerRunning("Other"));
         var reply = new Recipe { Id = "reply", Name = "reply", Triggers = { new Trigger { Kind = TriggerKind.Event, Type = CustomWebSockets.ServerMessageType, Source = CustomWebSockets.Source, EventName = "overlay" } } };
@@ -103,7 +94,7 @@ public class CustomWebSocketTests
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         host.Sockets.RetryDelay = TimeSpan.FromMilliseconds(100);
-        var port = FreePort();
+        var port = TestPorts.Free();
         var got = new List<string>();
         WebSocket? server = null;
 
@@ -209,7 +200,7 @@ public class CustomWebSocketTests
         File.WriteAllText(path, "{ not json");
         await using var broken = new ShowHost(d.Paths, writeLogFiles: false);
         Assert.Contains("websockets.json could not be read", Log(broken));
-        Assert.Throws<InvalidOperationException>(() => broken.Sockets.Save(null, new CustomWsServer { Name = "X", Port = FreePort() }));
+        Assert.Throws<InvalidOperationException>(() => broken.Sockets.Save(null, new CustomWsServer { Name = "X", Port = TestPorts.Free() }));
         Assert.Equal("{ not json", File.ReadAllText(path));
     }
 
@@ -220,7 +211,7 @@ public class CustomWebSocketTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var page = new CustomWebSocketsPage(host);
         Assert.True(page.NoServers && page.NoClients);
-        var add = new WsServerDialog(host, null) { Name = "Overlay", Port = FreePort().ToString(), Endpoint = "/" };
+        var add = new WsServerDialog(host, null) { Name = "Overlay", Port = TestPorts.Free().ToString(), Endpoint = "/" };
         add.Ok.Execute(null);
         Assert.Null(add.Error);
         Assert.Equal("On, nobody connected", Assert.Single(page.Servers).Status);
@@ -229,7 +220,7 @@ public class CustomWebSocketTests
         var bad = new WsClientDialog(host, null) { Name = "Game", Url = "nope" };
         bad.Ok.Execute(null);
         Assert.Contains("WebSocket address", bad.Error);
-        new WsClientDialog(host, null) { Name = "Game", Url = $"ws://127.0.0.1:{FreePort()}/", Enabled = false }.Ok.Execute(null);
+        new WsClientDialog(host, null) { Name = "Game", Url = $"ws://127.0.0.1:{TestPorts.Free()}/", Enabled = false }.Ok.Execute(null);
         Assert.Equal("Off", Assert.Single(page.Clients).Status);
 
         foreach (var type in new[] { CustomWebSockets.ClientOpenedType, CustomWebSockets.ClientClosedType, CustomWebSockets.ClientMessageType, CustomWebSockets.ServerOpenedType, CustomWebSockets.ServerClosedType, CustomWebSockets.ServerMessageType })

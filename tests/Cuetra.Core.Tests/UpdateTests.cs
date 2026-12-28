@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -259,7 +258,7 @@ public class UpdateTests
         gh.RawBody = "<html>not json</html>";
         Assert.Contains("could not read", (await Assert.ThrowsAsync<UpdateException>(() => gh.Client().CheckAsync("1.0.0"))).Message);
 
-        var nobody = new UpdateClient(new HttpClient(), new UpdateSource($"http://127.0.0.1:{FreePort()}/releases", "http://127.0.0.1/", "x"));
+        var nobody = new UpdateClient(new HttpClient(), new UpdateSource($"http://127.0.0.1:{TestPorts.Free()}/releases", "http://127.0.0.1/", "x"));
         Assert.Contains("could not reach GitHub", (await Assert.ThrowsAsync<UpdateException>(() => nobody.CheckAsync("1.0.0"))).Message);
     }
 
@@ -797,15 +796,6 @@ public class UpdateTests
         return ms.ToArray();
     }
 
-    static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
-    }
-
     sealed class Sync(Action<int> report) : IProgress<int> { public void Report(int value) => report(value); }
 
     sealed class TempFolder : IDisposable
@@ -831,7 +821,7 @@ public class UpdateTests
 
         public FakeGitHub()
         {
-            Base = $"http://127.0.0.1:{FreePort()}/";
+            Base = $"http://127.0.0.1:{TestPorts.Free()}/";
             _listener.Prefixes.Add(Base);
             _listener.Start();
             _ = Task.Run(LoopAsync);
