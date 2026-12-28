@@ -60,6 +60,7 @@ public sealed class KickIntegration : IAsyncDisposable
         try
         {
             if (kind == "kick.random-viewers") return PickRandomViewers(args);
+            if (kind == "viewer.profile-image") return await ProfileImageAsync(args, ct).ConfigureAwait(false);
             if (Account is not { } account) throw new StepException("Sign in to Kick on Connections > Kick first. Reading chat needs no sign-in, but changing anything does.");
             async Task<string> Viewer()
             {
@@ -142,6 +143,25 @@ public sealed class KickIntegration : IAsyncDisposable
         }
         catch (KickException ex) { throw new StepException(ex.Message); }
         return Nothing;
+    }
+
+    /// <summary>A Kick viewer's profile picture, or empty when Kick has no such user or no picture. Never throws for a miss.</summary>
+    async Task<IReadOnlyDictionary<string, string>> ProfileImageAsync(Dictionary<string, string> args, CancellationToken ct)
+    {
+        if (Account is null) throw new StepException("Get profile image: connect Kick on Connections > Kick first.");
+        var who = (args.GetValueOrDefault("user") ?? "").Trim().TrimStart('@');
+        var givenId = args.GetValueOrDefault("userId") ?? "";
+        KickUserInfo? user = null;
+        if (givenId.Length > 0 && givenId.All(char.IsDigit))
+            user = await Api.GetUserAsync(givenId, ct).ConfigureAwait(false);
+        if (user is null && who.Length > 0 && who.All(char.IsDigit))
+            user = await Api.GetUserAsync(who, ct).ConfigureAwait(false);
+        if (user is null && who.Length > 0)
+        {
+            var id = Chat.FindViewer(who) ?? await Api.FindUserIdAsync(who, ct).ConfigureAwait(false);
+            if (id is { Length: > 0 }) user = await Api.GetUserAsync(id, ct).ConfigureAwait(false);
+        }
+        return new Dictionary<string, string> { ["profileImage"] = user?.ProfilePicture ?? "" };
     }
 
     IReadOnlyDictionary<string, string> PickRandomViewers(Dictionary<string, string> args)
