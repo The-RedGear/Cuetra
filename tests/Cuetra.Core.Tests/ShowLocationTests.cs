@@ -274,7 +274,7 @@ public class ShowLocationTests
         Assert.Equal("beside", File.ReadAllText(Path.Combine(install, "Backups", "Manual", "clash.zip")));
         Assert.Equal("inside", File.ReadAllText(Path.Combine(install, "Backups", "Manual", "clash (2).zip")));
         Assert.Equal("gone", File.ReadAllText(Path.Combine(install, "Backups", "Deleted", "gone.json")));
-        Assert.Contains("Moved 3 backup files", Assert.Single(show.Notes).Message);
+        Assert.Contains("Moved 3 backup file(s)", Assert.Single(show.Notes).Message);
     }
 
     [Fact]

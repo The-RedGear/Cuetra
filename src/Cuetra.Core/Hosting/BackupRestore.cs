@@ -175,9 +175,9 @@ public static class BackupRestore
             }
         }
         if (twice.Count > 0)
-            activity.Warn(Category, $"{twice.Count} recipes were in a file from the backup and in a newer one, so Cuetra kept the one from the backup: {Some(twice)}. The newer ones are in {Path.Combine(paths.Backups, "Deleted")}.");
+            activity.Warn(Category, $"{twice.Count} recipe(s) were in a file from the backup and in a newer one, so Cuetra kept the one from the backup: {Some(twice)}. The newer ones are in {Path.Combine(paths.Backups, "Deleted")}.");
         if (extra.Count > 0)
-            activity.Info(Category, $"{extra.Count} recipes made after the backup are still here: {Some(extra)}. Delete them on the Recipes page if you do not want them.");
+            activity.Info(Category, $"{extra.Count} recipe(s) made after the backup are still here: {Some(extra)}. Delete them on the Recipes page if you do not want them.");
     }
 
     static List<(string Id, string Name, JsonObject Node)> RecipesIn(string file)

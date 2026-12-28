@@ -111,7 +111,7 @@ public sealed class ShowLocation
             FolderCopy.Rename(unfinished, Paths.Root);
             Info($"Your show is now in {Paths.Root}, beside Cuetra.exe, and its backups are in {Paths.Backups}. Cuetra copied {count} files from {source.Root} and checked them. The old folder was not changed: keep it until you have seen that everything is here. From now on this Cuetra uses only the new one, so changes made in one do not show up in the other.");
             Warn($"If OBS reads a file from {source.Root}, like Overlays\\Text\\uptime.txt, that file no longer changes. In OBS, pick the same file again in {Paths.Overlays}. Browser sources keep working.");
-            if (fixedPaths.Count > 0) Info($"{fixedPaths.Count} files in your show pointed at the old folder and now point at the new one: {Some(fixedPaths)}.");
+            if (fixedPaths.Count > 0) Info($"Changed full paths in {fixedPaths.Count} file(s) from the old folder to the new one: {Some(fixedPaths)}.");
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -154,8 +154,8 @@ public sealed class ShowLocation
         try { File.Delete(Path.Combine(old, UserDataPaths.RestoreHelpName)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var (moved, failed) = FolderCopy.MoveInto(old, Paths.Backups);
-        if (moved > 0) Info($"Moved {moved} backup files from {old} to {Paths.Backups}, beside Cuetra.exe.");
-        if (failed.Count > 0) Warn($"{failed.Count} backup files could not be moved out of {old} (the first is {failed[0]}). They are still there, and Cuetra tries again next time it opens.");
+        if (moved > 0) Info($"Moved {moved} backup file(s) from {old} to {Paths.Backups}, beside Cuetra.exe.");
+        if (failed.Count > 0) Warn($"{failed.Count} backup file(s) could not be moved out of {old} (the first is {failed[0]}). They are still there, and Cuetra tries again next time it opens.");
     }
 
     void WarnAboutMissing(IReadOnlyList<KnownShow> known, string beside, UserDataPaths? source)
