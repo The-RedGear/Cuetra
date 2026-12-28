@@ -324,11 +324,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             Place(QuickActions.Event, "On an event", "When you hover a raid, sub or other event", Glyphs.Star),
         };
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuick);
-        ResetCombined = new RelayCommand(() =>
-        {
-            try { _s.Host.Header.ResetCombined(); Message = "The combined daily goal starts over at 0."; }
-            catch (InvalidOperationException ex) { Message = ex.Message; }
-        });
+        s.Host.Goals.Changed += () => ui.Post(RefreshGoals);
         CopyOverlayUrl = new RelayCommand(() => { ui.CopyText(OverlayUrl); OverlayMessage = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenOverlay = new RelayCommand(() => ui.OpenUrl(OverlayUrl));
         s.Host.ChatOverlay.Changed += () => ui.Post(RefreshOverlayPreview);
@@ -689,30 +685,38 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public bool HeaderViewers { get => H.ShowViewers; set => Change(x => x.Header.ShowViewers = value); }
     public bool HeaderCustom { get => H.ShowCustom; set => Change(x => x.Header.ShowCustom = value); }
     public string HeaderCustomText { get => H.CustomText; set => Change(x => x.Header.CustomText = value ?? ""); }
-    public bool HeaderSimple { get => H.GoalMode != "advanced"; set { if (value) Change(x => x.Header.GoalMode = "simple"); } }
-    public bool HeaderAdvanced { get => H.GoalMode == "advanced"; set { if (value) Change(x => x.Header.GoalMode = "advanced"); } }
-    public bool HeaderShowSimple => HeaderSimple;
-    public bool HeaderShowAdvanced => HeaderAdvanced;
-    public string HeaderSimpleGoal { get => H.SimpleGoal.ToString(); set => SetNumber(value, (x, n) => x.Header.SimpleGoal = n, 1); }
-    public string HeaderCombinedGoal { get => H.CombinedGoal.ToString(); set => SetNumber(value, (x, n) => x.Header.CombinedGoal = n, 1); }
-    public string HeaderBitPoints { get => H.BitPoints.ToString(); set => SetNumber(value, (x, n) => x.Header.BitPoints = n, 0); }
-    public string HeaderTier1 { get => H.Tier1Sub.ToString(); set => SetNumber(value, (x, n) => x.Header.Tier1Sub = n, 0); }
-    public string HeaderTier2 { get => H.Tier2Sub.ToString(); set => SetNumber(value, (x, n) => x.Header.Tier2Sub = n, 0); }
-    public string HeaderTier3 { get => H.Tier3Sub.ToString(); set => SetNumber(value, (x, n) => x.Header.Tier3Sub = n, 0); }
-    public string HeaderPrime { get => H.PrimeSub.ToString(); set => SetNumber(value, (x, n) => x.Header.PrimeSub = n, 0); }
-    public string HeaderDollar { get => H.DollarPoints.ToString(); set => SetNumber(value, (x, n) => x.Header.DollarPoints = n, 0); }
-    public string HeaderReward { get => H.RewardPoints.ToString(); set => SetNumber(value, (x, n) => x.Header.RewardPoints = n, 0); }
-    public string HeaderScore => _s.Host.Header.State.CombinedScore.ToString();
-    public RelayCommand ResetCombined { get; }
-
-    void SetNumber(string? text, Action<ChatLookSettings, int> apply, int min)
+    /// <summary>The goals from the Goals page, for the bar.</summary>
+    public IReadOnlyList<string> HeaderGoalNames { get; private set; } = [];
+    public int HeaderGoalIndex
     {
-        if (!int.TryParse(text, out var n)) { Message = "Type a whole number."; RaiseAll(); return; }
-        if (n < min) { Message = min == 0 ? "Use 0 or more." : "Use 1 or more."; RaiseAll(); return; }
-        Message = null;
-        Change(x => apply(x, n));
+        get => Goals.ToList().FindIndex(g => g.Id.Equals(H.GoalId, StringComparison.OrdinalIgnoreCase));
+        // -1 only means the list was just filled again.
+        set { if (value >= 0 && Goals.ElementAtOrDefault(value) is { } g && !g.Id.Equals(H.GoalId, StringComparison.OrdinalIgnoreCase)) Change(x => x.Header.GoalId = g.Id); }
+    }
+    IReadOnlyList<Cuetra.Core.Goals.GoalSnapshot> Goals => _s.Host.Goals.All();
+    public bool HasGoals => Goals.Count > 0;
+    public string HeaderGoalLine => !HasGoals ? "You have no goals yet. Make one on the Goals page."
+        : _s.Host.Goals.Get(H.GoalId) is { } g ? $"{g.Display}. Its target, what counts and when it starts over are on the Goals page."
+        : "Pick the goal the bar shows. Goals are made on the Goals page.";
+
+    void RefreshGoals()
+    {
+        // The list is only filled again when a goal was added, renamed, moved or deleted, so it stays open while goals move.
+        var names = Goals.Select(g => g.Name).ToList();
+        if (!names.SequenceEqual(HeaderGoalNames))
+        {
+            HeaderGoalNames = names;
+            Raise(nameof(HeaderGoalNames));
+            Raise(nameof(HasGoals));
+        }
+        Raise(nameof(HeaderGoalIndex));
+        Raise(nameof(HeaderGoalLine));
     }
 
+    /// <summary>Opens the Goals page. Set by the shell.</summary>
+    public Action? OpenGoals { get; set; }
+    public RelayCommand GoToGoals => _goToGoals ??= new RelayCommand(() => OpenGoals?.Invoke());
+    RelayCommand? _goToGoals;
     // Sending
     public bool SendAsBot { get => _x.SendAsBot; set => Change(x => x.SendAsBot = value); }
     public bool EnterChosen { get => !_x.EnterSendsToAll; set { if (value) Change(x => x.EnterSendsToAll = false); } }
@@ -818,10 +822,9 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
             nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
-            nameof(HeaderOn), nameof(HeaderGoal), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText), nameof(HeaderSimple), nameof(HeaderAdvanced),
-            nameof(HeaderShowSimple), nameof(HeaderShowAdvanced), nameof(HeaderSimpleGoal), nameof(HeaderCombinedGoal), nameof(HeaderBitPoints),
-            nameof(HeaderTier1), nameof(HeaderTier2), nameof(HeaderTier3), nameof(HeaderPrime), nameof(HeaderDollar), nameof(HeaderReward), nameof(HeaderScore),
+            nameof(HeaderOn), nameof(HeaderGoal), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText), nameof(HasGoals),
         }) Raise(name);
+        RefreshGoals();
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();
     }

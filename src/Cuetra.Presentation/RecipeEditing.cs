@@ -15,7 +15,7 @@ public sealed class TriggerItem : IHasMenu
     {
         Trigger = trigger;
         _page = page;
-        var d = RecipesViewModel.Describe(trigger, page.RewardName);
+        var d = RecipesViewModel.Describe(trigger, page.RewardName, page.GoalName);
         Kind = d.Kind;
         What = d.What;
         Source = d.Source;
@@ -116,7 +116,13 @@ public sealed class StepItem : IHasMenu
 /// <summary>Lists the editors offer in drop-downs.</summary>
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
     IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null,
-    IReadOnlyList<string>? RewardModes = null, IReadOnlyList<string>? RewardScenes = null, IReadOnlyList<string>? RewardTags = null);
+    IReadOnlyList<string>? RewardModes = null, IReadOnlyList<string>? RewardScenes = null, IReadOnlyList<string>? RewardTags = null,
+    IReadOnlyList<KeyValuePair<string, string>>? Goals = null)
+{
+    /// <summary>Goals by name; ones that share a name also show their id. A goal that is gone keeps its id, so nothing is lost on Save.</summary>
+    internal string GoalName(string? id) => id is null ? "" : (Goals ?? []).FirstOrDefault(g => g.Key.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)).Value ?? id;
+    internal string GoalId(string name) => (Goals ?? []).FirstOrDefault(g => g.Value.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).Key ?? name.Trim();
+}
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 {
@@ -699,7 +705,14 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Voices.Sounds.Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
         _s.Host.Rewards.ModesInUse(),
         _s.Host.Rewards.ScenesInUse(),
-        _s.Host.Rewards.TagsInUse());
+        _s.Host.Rewards.TagsInUse(),
+        GoalChoices());
+
+    IReadOnlyList<KeyValuePair<string, string>> GoalChoices()
+    {
+        var goals = _s.Host.Goals.All();
+        return goals.Select(g => KeyValuePair.Create(g.Id, goals.Count(o => o.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)) > 1 ? $"{g.Name} ({g.Id})" : g.Name)).ToList();
+    }
 
     IReadOnlyList<string> DevicesOrNone()
     {
@@ -1057,7 +1070,7 @@ public sealed class ArgField : ObservableObject
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -1149,7 +1162,7 @@ public sealed class ArgField : ObservableObject
     }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag && !_useVariable && !Spec.Segmented;
+    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal && !_useVariable && !Spec.Segmented;
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -1231,6 +1244,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
 {
     readonly StepInfo? _info;
     readonly Step _original;
+    readonly EditorChoices _choices;
     readonly StepRegistry _registry;
     readonly bool _isNew;
     bool _enabled;
@@ -1245,7 +1259,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         _enabled = step.Enabled;
         Weight = step.Weight.ToString(CultureInfo.InvariantCulture);
         var specs = info?.Args ?? Array.Empty<ArgSpec>();
-        Fields = specs.Select(a => new ArgField(a, step.Arg(a.Name) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : null), a.Kind switch
+        _choices = choices;
+        Fields = specs.Select(a => new ArgField(a, (a.Kind == ArgKind.Goal ? choices.GoalName(step.Arg(a.Name)) : step.Arg(a.Name)) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : null), a.Kind switch
         {
             ArgKind.Choice => a.Choices ?? Array.Empty<string>(),
             ArgKind.Recipe => choices.Recipes,
@@ -1257,6 +1272,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.Webhook => choices.Webhooks ?? Array.Empty<string>(),
             ArgKind.Voice => WithCurrent(choices.Voices ?? new[] { Cuetra.Core.Voice.SpeechQueue.DefaultVoiceName }, step.Arg(a.Name)),
             ArgKind.Sound => WithCurrent(choices.Sounds ?? Array.Empty<string>(), step.Arg(a.Name)),
+            ArgKind.Goal => (choices.Goals ?? []).Select(g => g.Value).ToList(),
             ArgKind.RewardMode => WithCurrent(choices.RewardModes ?? Array.Empty<string>(), step.Arg(a.Name)),
             ArgKind.RewardScene => WithCurrent(choices.RewardScenes ?? Array.Empty<string>(), step.Arg(a.Name)),
             ArgKind.RewardTag => WithCurrent(choices.RewardTags ?? Array.Empty<string>(), step.Arg(a.Name)),
@@ -1388,6 +1404,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
                 if (f.BoolValue != isDefaultTrue || step.Kind is "global.set" or "global.add") step.Args[f.Spec.Name] = f.BoolValue ? "true" : "false";
                 continue;
             }
+            if (f.Spec.Kind == ArgKind.Goal && v.Length > 0 && !f.UseVariable) v = _choices.GoalId(v);
             if (v.Length > 0) step.Args[f.Spec.Name] = f.IsLong ? f.Value : v;
         }
         foreach (var o in Others)
@@ -1515,6 +1532,10 @@ public sealed class TriggerEditorDialog : DialogViewModel
             : AnyReward;
         if (!RewardNames.Contains(_reward)) RewardNames = RewardNames.Append(_reward).ToList();
         _subathon = trigger.Kind == TriggerKind.Event && (trigger.Type ?? "").StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && trigger.Timer is { Length: > 0 } which ? which : "*";
+        _choices = choices;
+        GoalNames = new[] { AnyGoal }.Concat((choices.Goals ?? []).Select(g => g.Value)).ToList();
+        _goal = IsGoal && trigger.Timer is { Length: > 0 } goal && goal != "*" ? choices.GoalName(goal) : AnyGoal;
+        if (!GoalNames.Contains(_goal)) GoalNames = GoalNames.Append(_goal).ToList();
         _myVoices = choices.MyVoices ?? Array.Empty<string>();
         _sounds = choices.Sounds ?? Array.Empty<string>();
         SpeechVoices = VoiceList(trigger.Type);
@@ -1570,6 +1591,14 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public IReadOnlyList<string> RewardNames { get; private set; }
     public bool IsReward => IsEvent && Type.Trim().Equals(Cuetra.Core.Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase);
 
+    const string AnyGoal = "Any goal";
+    readonly EditorChoices _choices;
+    string _goal;
+    /// <summary>Goal triggers: which goal, or any.</summary>
+    public string Goal { get => _goal; set => Set(ref _goal, value); }
+    public IReadOnlyList<string> GoalNames { get; }
+    public bool IsGoal => IsEvent && Type.Trim().StartsWith("goals.", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Subathon triggers: which subathon, or * for any.</summary>
     public string Subathon { get => _subathon; set => Set(ref _subathon, value); }
     string _subathon;
@@ -1610,13 +1639,16 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool IsTip => IsEvent && Cuetra.Core.Events.TipEvents.Is(_original.Source, Type.Trim());
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
-    public bool HasAt => IsEvent && Catalog.NeedsAt(Type.Trim());
+    public bool HasAt => IsEvent && (Catalog.NeedsAt(Type.Trim()) || IsPercent);
+    bool IsPercent => IsEvent && Catalog.NeedsPercent(Type.Trim());
+    public string AtHint => IsPercent ? "50" : "1:00:00, 30m or 1h30m";
     public string AtLabel => Type.Trim() switch
     {
+        Cuetra.Core.Goals.GoalService.MilestoneType => "When the goal gets to this percentage",
         Cuetra.Core.Timers.Subathon.RunningForType => "When the subathon has run for",
         Cuetra.Core.Viewers.WatchTimeService.ReachedType => "When a viewer has watched, all time, for",
         Cuetra.Core.Viewers.WatchTimeService.StreamReachedType => "When a viewer has watched this stream for",
@@ -1654,7 +1686,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
@@ -1705,6 +1737,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
             if (string.IsNullOrWhiteSpace(Type)) { Error = "Pick what kind of event this is."; return false; }
             t.Type = Type.Trim();
             if (IsSubathon) t.Timer = string.IsNullOrWhiteSpace(Subathon) || Subathon.Trim() == "*" ? null : Subathon.Trim();
+            if (IsGoal) t.Timer = string.IsNullOrWhiteSpace(Goal) || Goal == AnyGoal ? null : _choices.GoalId(Goal);
             t.Reward = !IsReward || string.IsNullOrWhiteSpace(Reward) || Reward == AnyReward ? null
                 : _rewards.FirstOrDefault(r => r.Value == Reward).Key ?? Reward.Trim();
             if (IsSpeechMessage)
@@ -1715,7 +1748,12 @@ public sealed class TriggerEditorDialog : DialogViewModel
                 if (TextContains.Trim().Length > 0) t.TextContains = TextContains.Trim();
             }
         }
-        if (HasAt)
+        if (IsPercent)
+        {
+            if (Cuetra.Core.Goals.GoalMath.Mark(At) is not { } percent) { Error = $"{AtLabel}: type a number above 0, like 50."; return false; }
+            t.At = Cuetra.Core.Goals.GoalMath.Plain(percent);
+        }
+        else if (HasAt)
         {
             if (Cuetra.Core.Timers.TimerSnapshot.ParseDuration(At) is null or 0) { Error = $"{AtLabel}: type a time like 1:00:00, 30m or 1h30m."; return false; }
             t.At = At.Trim();

@@ -27,6 +27,8 @@ public sealed class UserDataPaths
     public string Chat => Path.Combine(Root, "Chat");
     /// <summary>The Rewards page: rewards.json, the redemption queue, categories, tag rules and Custom Power-ups.</summary>
     public string Rewards => Path.Combine(Root, "Rewards");
+    /// <summary>The Goals page: goals.json, progress.json and history.jsonl.</summary>
+    public string Goals => Path.Combine(Root, "Goals");
     /// <summary>Where the file steps read and write a path that is not a full path.</summary>
     public string Files => Path.Combine(Root, "Files");
     /// <summary>The Voice page: your voices and the Output tab in voices.json.</summary>
@@ -54,13 +56,14 @@ public sealed class UserDataPaths
         if (!File.Exists(help) || File.ReadAllText(help) != RestoreHelp) AtomicFile.WriteAllText(help, RestoreHelp);
         Ensure(Variables, "Variables: values recipes remember. globals.json holds %global.name% values every recipe can read. viewers.json holds %viewer.name% values, one per viewer. Edit them in the Variables window.");
         Ensure(Groups, "Groups: your own viewer groups (like Regulars) in groups.json. Role groups (moderators, VIPs, subscribers) are automatic. Edit them on the Viewer Groups page.");
-        Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip. chat-header.json holds the combined daily goal score.");
+        Ensure(Services, "Services: settings for services like First Words. Edit them on their pages in the app. chat-look.json holds Chat settings, including the header strip.");
         Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. Edit them on the Rewards page.");
+        Ensure(Goals, "Goals: goals.json lists your goals. progress.json is how far each one is. history.jsonl has every finished day, week, stream or run of a goal, one per line. Change goals on the Goals page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
         Ensure(Chat, "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         var newOverlays = !Directory.Exists(Overlays);
-        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (test them in Overlays > Workspace), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\"), scoreboards (\"score\") and the leaderboard (\"leaderboard\"). Built-in pages: /leaderboard, /chat, /credits, /timer. See docs/overlays.md.");
+        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (test them in Overlays > Workspace), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\"), scoreboards (\"score\") and the leaderboard (\"leaderboard\"). Built-in pages: /leaderboard, /chat, /credits, /timer, /goal. See docs/overlays.md.");
         var example = Path.Combine(Overlays, "example.html");
         if (newOverlays && !File.Exists(example)) AtomicFile.WriteAllText(example, ExamplePage);
         return this;

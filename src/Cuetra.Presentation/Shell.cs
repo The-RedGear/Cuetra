@@ -256,6 +256,7 @@ public static class Glyphs
     public const string Add = "\uE710";
     public const string Filter = "\uE71C";
     public const string Edit = "\uE70F";
+    public const string Goal = "\uE7C1";        // flag: the Goals page
     public const string Calendar = "\uE787";
     public const string Copy = "\uE8C8";
     public const string Quote = "\uE90A";     // speech bubble with lines
@@ -363,6 +364,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Mark = "streamlabs desktop", Section = StreamAppsTitle };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
+        Goals = new GoalsViewModel(session, ui);
+        var goalsNode = new NavNode("Goals", Glyphs.Goal, Goals);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
@@ -506,7 +509,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
+        Nav = new[] { live, recipesPlace, commandsNode, timersNode, goalsNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         Layout.Changed += () => ui.Post(ApplyLayout);
         ApplyLayout();
@@ -519,6 +522,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        Goals.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         voiceControlPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
@@ -530,6 +534,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
             chatSettings.NewRecipeFor = info => { if (!Recipes.NewRecipeWith(info)) return false; Go(recipesNode); return true; };
+            chatSettings.OpenGoals = () => Go(goalsNode);
             chatSettings.OpenRecipe = id => OpenRecipe(id, edit: false);
         }
         Rewards.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
@@ -793,6 +798,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public StreamlabsTipsPage StreamlabsTips { get; }
     public RecipesViewModel Recipes { get; }
     public TimersViewModel Timers { get; }
+    public GoalsViewModel Goals { get; }
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;

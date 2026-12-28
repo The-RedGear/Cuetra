@@ -48,6 +48,7 @@ public sealed class YouTubeIntegration : IAsyncDisposable
         Chat.MessageReceived += m => host.Chat.IngestAsync(m);
         Chat.EventReceived += PublishAsync;
         host.YouTube.Execute = RunStepAsync;
+        host.YouTube.WhyNot = _ => Account is null ? "Sign in to YouTube on Connections > YouTube." : null;
     }
 
     static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
@@ -97,6 +98,12 @@ public sealed class YouTubeIntegration : IAsyncDisposable
                         ["broadcastDescription"] = me.Description,
                     };
                 }
+                case "youtube.subscribers":   // for goals that show the channel total
+                    return new Dictionary<string, string>
+                    {
+                        ["subscriberCount"] = (await Api.SubscribersAsync(ct).ConfigureAwait(false))?.ToString()
+                            ?? throw new StepException("Your YouTube channel hides its subscriber count. Show it in YouTube Studio > Settings > Channel > Advanced settings."),
+                    };
                 case "youtube.poll-create":
                 {
                     var live = Live();

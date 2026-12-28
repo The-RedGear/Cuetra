@@ -49,6 +49,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
         Api = new TwitchApi(_http, helixBase, () => ClientId, ApiAccountAsync);
         host.Twitch.Execute = Api.RunAsync;
+        host.Twitch.WhyNot = WhyNot;
         // When Twitch refuses a sign-in on reconnect, renew it once and try again before giving up.
         Reader.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
         Writer.RenewSignIn = ct => RenewAsync(TwitchRole.Bot, ct);
@@ -80,6 +81,18 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     readonly PyramidWatcher _pyramids = new();
     bool _readerUp, _writerUp;
+
+    /// <summary>Why a step, or an EventSub type like channel.follow, does not work now. Null when it does.</summary>
+    string? WhyNot(string what)
+    {
+        if (Streamer is not { } me) return "Sign in with Twitch on Connections > Twitch.";
+        const string again = "Your Twitch sign-in is from before Cuetra asked for this. Sign out and in again on Connections > Twitch.";
+        if (TwitchApi.PermissionFor(what) is { } scope) return me.Scopes.Contains(scope, StringComparer.OrdinalIgnoreCase) ? null : again;
+        if (!TwitchEventSub.SubscriptionTypes.Contains(what)) return null;
+        if (!EventSub.IsRunning) return "Cuetra is reading another channel. This counts on your own channel only.";
+        if (!EventSub.IsConnected) return "Twitch is not connected right now. Cuetra keeps trying.";
+        return EventSub.IsListening(what) ? null : EventSub.LacksPermission(what) ? again : "Twitch did not agree to send this. Activity says why.";
+    }
 
     Task PublishAsync(ShowEvent ev)
     {
@@ -491,6 +504,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
+        if (_host.Twitch.WhyNot == WhyNot) _host.Twitch.WhyNot = null;
         if (_host.Rewards.Twitch.Api == Api)
         {
             _host.Rewards.Twitch.Api = null;

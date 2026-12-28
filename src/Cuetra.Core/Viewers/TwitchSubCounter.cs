@@ -52,6 +52,9 @@ public sealed class TwitchSubCounter : IDisposable
         _subscription = bus.Subscribe("sub-counter", OnEventAsync);
     }
 
+    /// <summary>The count was set by a step, or started over at the rollover number on the event with this id. Not raised for a sub that adds one.</summary>
+    public event Action<int, string?>? CountSet;
+
     public SubCounterState State { get { lock (_gate) return _state; } }
 
     /// <summary>
@@ -60,6 +63,7 @@ public sealed class TwitchSubCounter : IDisposable
     /// </summary>
     public SubCounterState Set(int count, int? rollover, bool simulated)
     {
+        SubCounterState set;
         lock (_gate)
         {
             var next = _state with { Count = count, Rollover = rollover ?? _state.Rollover };
@@ -70,8 +74,10 @@ public sealed class TwitchSubCounter : IDisposable
             if (simulated) return next;
             if (_broken is not null) throw new StepException($"Set sub counter: {_broken}");
             AtomicFile.WriteJson(_path, next);
-            return _state = next;
+            set = _state = next;
         }
+        CountSet?.Invoke(set.Count, null);
+        return set;
     }
 
     async Task OnEventAsync(ShowEvent ev, CancellationToken ct)
@@ -99,6 +105,7 @@ public sealed class TwitchSubCounter : IDisposable
             _state = next;
             if (_broken is null) AtomicFile.WriteJson(_path, next);
         }
+        if (rolled) CountSet?.Invoke(next.Count, ev.Id);
         if (rolled)
             await _bus.PublishAsync(new ShowEvent
             {

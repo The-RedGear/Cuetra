@@ -50,6 +50,7 @@ public sealed class KickIntegration : IAsyncDisposable
         host.Chat.Register(Chat);
         Chat.MessageReceived += m => host.Chat.IngestAsync(m);
         host.Kick.Execute = RunStepAsync;
+        host.Kick.WhyNot = _ => Account is null ? "Sign in to Kick on Connections > Kick. Reading chat needs no sign-in, but your totals do." : null;
     }
 
     static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();

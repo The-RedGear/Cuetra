@@ -185,6 +185,9 @@ public sealed class WatchTimeService : IDisposable
 
     // ------------------------------------------------------------------ what platforms tell it
 
+    /// <summary>A platform said whether it is live, with the stream's start when known. Goals that start over each stream listen.</summary>
+    public event Action<string, bool, DateTimeOffset?>? LiveChanged;
+
     /// <summary>Live or not, from a platform. A start time that differs from the saved one is a new stream.</summary>
     public void SetLive(string platform, bool live, DateTimeOffset? startedAt = null)
     {
@@ -196,6 +199,7 @@ public sealed class WatchTimeService : IDisposable
             if (!live) { if (was) Write(); }
             else Started(now, was, startedAt);
         }
+        LiveChanged?.Invoke(platform, live, startedAt);
         Raise();
     }
 

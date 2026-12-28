@@ -28,6 +28,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Every countdown and stopwatch as /timers gives it, for a page that just opened. Set by TimerOutputs.</summary>
     public Func<object>? TimersState { get; set; }
 
+    /// <summary>Every goal as /goals gives it, for a page that just opened. Set by GoalOutputs.</summary>
+    public Func<object>? GoalsState { get; set; }
+
     /// <summary>What is being said now, as /voice.json gives it to the captions page. Set by SpeechOutputs.</summary>
     public Func<object>? SpeechState { get; set; }
 
@@ -241,6 +244,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/voice/captions": return Text("200 OK", "text/html", CaptionsPage);
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
+            case "/goal": return Text("200 OK", "text/html", GoalPage);
+            case "/goals": return Text("200 OK", "application/json", JsonSerializer.Serialize(GoalsState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
                 var after = query.Split('&').Select(p => p.Split('=')).Where(p => p.Length == 2 && p[0] == "after")
                     .Select(p => long.TryParse(p[1], out var n) ? n : -1).DefaultIfEmpty(-1).First();
@@ -389,6 +394,54 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           fetch('/timers', { cache: 'no-store' }).then(r => r.json()).then(all => all.forEach(take)).catch(() => {});
           Cuetra.on('timer', take);
           setInterval(draw, 200);
+        </script>
+        """;
+
+    /// <summary>
+    /// A goal bar for a browser source: /goal?id=sub-goal. Optional: size (text pixels), color (the text), bar
+    /// (the filled part), font, align, title (0 hides the name), numbers (0 hides them), percent (1 shows it).
+    /// </summary>
+    const string GoalPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra goal</title>
+        <style>
+          html, body { margin: 0; background: transparent; overflow: hidden; }
+          #g { padding: 10px 14px; font: 700 var(--size, 28px)/1.3 var(--font, system-ui, sans-serif); color: var(--color, white); text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+          #top { display: flex; gap: .6em; align-items: baseline; margin-bottom: .3em; }
+          #n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          #v { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+          #bar { height: .7em; border-radius: .35em; background: rgba(10,12,18,.65); overflow: hidden; }
+          #fill { height: 100%; width: 0; border-radius: inherit; background: var(--bar, #ff6b4a); transition: width .6s ease-out; }
+          #g.center #top { justify-content: center; } #g.center #v { margin-left: 0; }
+          #g.paused #fill { opacity: .55; }
+          #g.done #bar { box-shadow: 0 0 .5em var(--bar, #ff6b4a); }
+        </style>
+        <div id="g" hidden><div id="top"><span id="n"></span><span id="v"></span></div><div id="bar"><div id="fill"></div></div></div>
+        <div id="help" style="font:600 20px system-ui,sans-serif;color:white;text-shadow:0 2px 6px black"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), $ = i => document.getElementById(i), g = $("g"), id = (q.get("id") || "").toLowerCase();
+          const color = c => /^[0-9a-f]{3,8}$/i.test(c) ? "#" + c : c;
+          if (q.get("size")) g.style.setProperty("--size", q.get("size") + "px");
+          if (q.get("color")) g.style.setProperty("--color", color(q.get("color")));
+          if (q.get("font")) g.style.setProperty("--font", q.get("font"));
+          if (q.get("align") === "center") g.classList.add("center");
+          function take(s) {
+            if ((s.id || "").toLowerCase() !== id) return;
+            $("help").textContent = "";
+            g.hidden = s.state === "deleted";
+            if (g.hidden) return;
+            const bar = q.get("bar") || s.color;
+            if (bar) g.style.setProperty("--bar", color(bar));
+            $("n").textContent = q.get("title") === "0" ? "" : q.get("title") || s.name;
+            $("v").textContent = [q.get("numbers") === "0" ? "" : s.display, q.get("percent") === "1" ? s.percent + "%" : ""].filter(Boolean).join("  ");
+            $("fill").style.width = Math.max(0, Math.min(100, s.target > 0 ? s.value / s.target * 100 : 0)) + "%";
+            g.classList.toggle("paused", s.state === "paused");
+            g.classList.toggle("done", s.reached);
+          }
+          fetch("/goals", { cache: "no-store" }).then(r => r.json()).then(all => { all.forEach(take); if (g.hidden) $("help").textContent = id ? "Cuetra has no goal called " + id : "Add ?id=your-goal to the address"; }).catch(() => {});
+          Cuetra.on("goal", take);
         </script>
         """;
 

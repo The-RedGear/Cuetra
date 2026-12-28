@@ -1,31 +1,26 @@
 using Cuetra.Core.Chat;
 using Cuetra.Core.Events;
+using Cuetra.Core.Goals;
 using Cuetra.Core.Hosting;
 using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>The Chat window header strip: simple sub goal, combined daily goal, viewers, and the off switch.</summary>
+/// <summary>The Chat window header strip: the goal it shows, the old goals that moved to the Goals page, viewers, and the off switch.</summary>
 public class ChatHeaderTests
 {
     [Fact]
-    public async Task The_strip_starts_on_with_a_simple_sub_goal_and_viewers()
+    public async Task The_strip_starts_on_with_a_sub_goal_from_the_Goals_page_and_viewers()
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var look = host.Look.Settings;
         Assert.True(look.Header.StripOn);
         Assert.True(look.Header.ShowGoal);
-        Assert.Equal("simple", look.Header.GoalMode);
-        Assert.Equal(15, look.Header.SimpleGoal);
+        Assert.Equal(HeaderGoals.SubGoalId, look.Header.GoalId);
         Assert.True(look.Header.ShowViewers);
         Assert.False(look.Header.ShowCustom);
-        Assert.Equal(3500, look.Header.CombinedGoal);
-        Assert.Equal(1, look.Header.BitPoints);
-        Assert.Equal(300, look.Header.Tier1Sub);
-        Assert.Equal(500, look.Header.Tier2Sub);
-        Assert.Equal(1250, look.Header.Tier3Sub);
-        Assert.Equal(100, look.Header.DollarPoints);
+        Assert.Equal(new[] { HeaderGoals.SubGoalId }, host.Goals.All().Select(g => g.Id));
 
         var view = host.Header.View();
         Assert.True(view.Shown);
@@ -40,35 +35,38 @@ public class ChatHeaderTests
     }
 
     [Fact]
-    public async Task Simple_mode_follows_the_Twitch_sub_counter_and_a_custom_target()
+    public async Task A_simple_sub_goal_from_before_the_Goals_page_keeps_its_target_its_count_and_the_sub_counter()
     {
         using var d = new TempUserData();
+        await using (var before = new ShowHost(d.Paths, writeLogFiles: false)) before.SubCounter.Set(7, null, simulated: false);
+        OldSettings(d, h => h.SimpleGoal = 20);
+
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        var s = host.Look.Settings;
-        s.Header.SimpleGoal = 20;
-        host.Look.Save(s);
+        Assert.Equal("7 / 20 subs", host.Header.View().GoalValue);
+        Assert.Single(host.Goals.All());
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Moved there: Sub goal (7 / 20 subs)"));
 
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = EventTypes.Subscription, Actor = Make.Viewer("mira"), Data = new Dictionary<string, object?> { ["tier"] = "1000" } });
-        await Until(() => host.SubCounter.State.Count == 1);
-        var view = host.Header.View();
-        Assert.Equal("1 / 20 subs", view.GoalValue);
-        Assert.Equal(0.05, view.GoalFill, 3);
-        Assert.Equal(0, host.Header.State.CombinedScore);
+        await Until(() => host.Header.View().GoalValue == "8 / 20 subs");
+        Assert.Equal(0.4, host.Header.View().GoalFill, 3);
+        Assert.Equal(8, host.SubCounter.State.Count);
+
+        host.SubCounter.Set(3, null, simulated: false);   // the Set sub counter step still moves the bar
+        await Until(() => host.Header.View().GoalValue == "3 / 20 subs");
     }
 
     [Fact]
-    public async Task Advanced_mode_adds_each_input_with_the_amounts_you_set()
+    public async Task A_combined_daily_goal_from_before_the_Goals_page_keeps_its_amounts_and_its_score()
     {
         using var d = new TempUserData();
+        await using (new ShowHost(d.Paths, writeLogFiles: false)) { }
+        OldSettings(d, h => { h.GoalMode = "advanced"; h.CombinedGoal = 1000; h.BitPoints = 2; h.Tier1Sub = 50; h.DollarPoints = 10; h.RewardPoints = 7; h.SimpleGoal = 30; });
+        File.WriteAllText(Path.Combine(d.Paths.Services, "chat-header.json"), """{ "combinedScore": 420 }""");
+
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        var s = host.Look.Settings;
-        s.Header.GoalMode = "advanced";
-        s.Header.CombinedGoal = 1000;
-        s.Header.BitPoints = 2;
-        s.Header.Tier1Sub = 50;
-        s.Header.DollarPoints = 10;
-        s.Header.RewardPoints = 7;
-        host.Look.Save(s);
+        var view = host.Header.View();
+        Assert.Equal(("Daily goal", "420 / 1,000"), (view.GoalLabel, view.GoalValue));
+        Assert.Equal("0 / 30 subs", host.Goals.Get(HeaderGoals.SubGoalId)!.Display);   // the other goal he had set up is kept too
 
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "chat.cheer", Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["bits"] = 100 } });
         await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = EventTypes.Subscription, Actor = Make.Viewer("mira"), Data = new Dictionary<string, object?> { ["tier"] = "1000" } });
@@ -78,17 +76,34 @@ public class ChatHeaderTests
             Source = "cuetra", Type = Core.Rewards.RewardService.RedeemedType, Actor = Make.Viewer("priya"),
             Data = new Dictionary<string, object?> { ["redemptionSource"] = "points" },
         });
-        await Until(() => host.Header.State.CombinedScore == 200 + 50 + 50 + 7);
-
-        var view = host.Header.View();
-        Assert.Equal("Daily goal", view.GoalLabel);
-        Assert.Equal("307 / 1,000", view.GoalValue);
-
-        host.Header.ResetCombined();
-        Assert.Equal(0, host.Header.State.CombinedScore);
-        Assert.Equal("0 / 1,000", host.Header.View().GoalValue);
+        await Until(() => host.Header.View().GoalValue == $"{420 + 200 + 50 + 50 + 7} / 1,000");
+        Assert.Contains("420", File.ReadAllText(Path.Combine(d.Paths.Services, "chat-header.json")));   // the old file is left alone
     }
 
+    [Fact]
+    public async Task Moving_the_old_goal_happens_once_so_a_goal_he_deletes_stays_deleted()
+    {
+        using var d = new TempUserData();
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            host.Goals.Delete(HeaderGoals.SubGoalId);
+            Assert.False(host.Header.View().ShowGoal);
+            Assert.True(host.Header.View().Shown);   // the viewers are still there
+        }
+        await using var again = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.Empty(again.Goals.All());
+    }
+
+    /// <summary>Puts Chat settings back to how they were saved before the Goals page.</summary>
+    static void OldSettings(TempUserData d, Action<ChatHeaderSettings> change)
+    {
+        var look = new ChatLook(d.Paths.Services, new Core.Activity.ActivityLog());
+        var s = look.Settings;
+        s.Header.GoalId = null;
+        change(s.Header);
+        look.Save(s);
+        Directory.Delete(d.Paths.Goals, recursive: true);
+    }
     [Fact]
     public async Task Viewer_counts_from_each_platform_add_up_and_off_hides_the_strip()
     {
@@ -145,12 +160,11 @@ public class ChatHeaderTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("chat-header.json"));
         Assert.Equal("{ not json", File.ReadAllText(path));
-        var ex = Assert.Throws<InvalidOperationException>(() => host.Header.ResetCombined());
-        Assert.Contains("chat-header.json", ex.Message);
+        Assert.Equal("0 / 15 subs", host.Header.View().GoalValue);
     }
 
     [Fact]
-    public async Task Chat_settings_save_the_strip_and_the_Chat_window_follows()
+    public async Task Chat_settings_pick_the_goal_and_the_Chat_window_follows()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
@@ -161,16 +175,14 @@ public class ChatHeaderTests
             Assert.False(shell.Chat.Header.ShowKick);
 
             var page = new ChatSettingsViewModel(session, new PresentationTests.FakeShell(), shell.Chat);
-            page.HeaderAdvanced = true;
-            page.HeaderCombinedGoal = "4000";
-            page.HeaderBitPoints = "3";
+            var charity = session.Host.Goals.Save(new GoalDefinition { Name = "St. Jude", Type = GoalType.Counter, Target = 4000 });
+            Assert.Equal(new[] { "Sub goal", "St. Jude" }, page.HeaderGoalNames.TakeLast(2));
+            page.HeaderGoalIndex = page.HeaderGoalNames.ToList().IndexOf("St. Jude");
             page.HeaderCustom = true;
             page.HeaderCustomText = "New emote day";
-            Assert.Equal("advanced", session.Host.Look.Settings.Header.GoalMode);
-            Assert.Equal(4000, session.Host.Look.Settings.Header.CombinedGoal);
-            Assert.Equal(3, session.Host.Look.Settings.Header.BitPoints);
+            Assert.Equal(charity, session.Host.Look.Settings.Header.GoalId);
 
-            await PresentationTests.Until(() => shell.Chat.Header.GoalLabel == "Daily goal");
+            await PresentationTests.Until(() => shell.Chat.Header.GoalLabel == "St. Jude");
             Assert.Equal("0 / 4,000", shell.Chat.Header.GoalValue);
             Assert.True(shell.Chat.Header.ShowCustom);
             Assert.Equal("New emote day", shell.Chat.Header.CustomText);
@@ -179,7 +191,6 @@ public class ChatHeaderTests
             await PresentationTests.Until(() => !shell.Chat.HeaderShown);
         }
     }
-
     [Fact]
     public async Task A_platform_viewer_count_shows_only_while_that_platform_is_connected()
     {

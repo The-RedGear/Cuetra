@@ -1,10 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
-using Cuetra.Core.Activity;
 using Cuetra.Core.Events;
-using Cuetra.Core.Rewards;
-using Cuetra.Core.Storage;
-using Cuetra.Core.Viewers;
+using Cuetra.Core.Goals;
 
 namespace Cuetra.Core.Chat;
 
@@ -14,6 +10,10 @@ public sealed class ChatHeaderSettings
     /// <summary>The strip under the chat tabs. Off hides it completely. On by default, with a simple sub goal and viewers.</summary>
     public bool StripOn { get; set; } = true;
     public bool ShowGoal { get; set; } = true;
+    /// <summary>The goal from the Goals page the bar shows. Empty: none. Null: the settings below have not moved to the Goals page yet.</summary>
+    public string? GoalId { get; set; }
+
+    // From before the Goals page. Read once by HeaderGoals, then only kept so nothing that was set up is lost.
     /// <summary>simple: a plain sub count. advanced: a combined daily goal, like the Gearworks Goal Bar.</summary>
     public string GoalMode { get; set; } = "simple";
     /// <summary>Simple mode: how many Twitch subs this stream is aiming for.</summary>
@@ -54,12 +54,6 @@ public sealed class ChatHeaderSettings
     }
 }
 
-/// <summary>How much the combined goal has gathered, kept across restarts.</summary>
-public sealed record ChatHeaderState
-{
-    public int CombinedScore { get; init; }
-}
-
 /// <summary>What the Chat window draws in the header strip right now.</summary>
 public sealed record ChatHeaderView(
     bool Shown,
@@ -85,72 +79,35 @@ public sealed record ChatHeaderView(
 }
 
 /// <summary>
-/// The Chat window header strip: a simple Twitch sub goal, or a combined daily goal whose
-/// inputs you set, plus live viewer counts from Twitch, YouTube and Kick. Combined score lives
-/// in Services/chat-header.json. A broken file is reported and never overwritten.
+/// The Chat window header strip: a goal picked from the Goals page, live viewer counts from Twitch,
+/// YouTube and Kick, and a line of your own text.
 /// </summary>
 public sealed class ChatHeader : IDisposable
 {
-    const string FileName = "chat-header.json";
-
-    readonly string _path;
-    readonly EventBus _bus;
     readonly ChatLook _look;
     readonly ChatHub _chat;
-    readonly TwitchSubCounter _subs;
-    readonly ActivityLog _activity;
+    readonly GoalService _goals;
     readonly object _gate = new();
     readonly IDisposable _subscription;
-    readonly string? _broken;
-    ChatHeaderState _state = new();
     int? _twitch, _youtube, _kick;
 
-    public ChatHeader(string servicesDirectory, EventBus bus, ChatLook look, ChatHub chat, TwitchSubCounter subs, ActivityLog activity)
+    public ChatHeader(EventBus bus, ChatLook look, ChatHub chat, GoalService goals)
     {
-        Directory.CreateDirectory(servicesDirectory);
-        _path = Path.Combine(servicesDirectory, FileName);
-        _bus = bus;
         _look = look;
         _chat = chat;
-        _subs = subs;
-        _activity = activity;
-        try { _state = AtomicFile.ReadJson<ChatHeaderState>(_path) ?? new(); }
-        catch (JsonException ex)
-        {
-            _broken = $"Services/{FileName} could not be read ({ex.Message}). Fix or remove the file, then restart Cuetra; until then the combined goal is not saved.";
-            _activity.Error("chat", _broken);
-        }
+        _goals = goals;
         _look.Changed += Raise;
+        _goals.Changed += Raise;
         _chat.ConnectionChanged += OnConnection;
         _subscription = bus.Subscribe("chat-header", OnEventAsync);
     }
-
     public event Action? Changed;
-
-    public ChatHeaderState State { get { lock (_gate) return _state; } }
 
     public ChatHeaderView View()
     {
         var s = _look.Settings.Header.Normalized();
-        var shown = s.StripOn && (s.ShowGoal || s.ShowViewers || (s.ShowCustom && s.CustomText.Length > 0));
-        var advanced = s.GoalMode == "advanced";
-        int current, goal;
-        string label, value;
-        if (advanced)
-        {
-            current = State.CombinedScore;
-            goal = s.CombinedGoal;
-            label = "Daily goal";
-            value = $"{current.ToString("N0", CultureInfo.InvariantCulture)} / {goal.ToString("N0", CultureInfo.InvariantCulture)}";
-        }
-        else
-        {
-            current = _subs.State.Count;
-            goal = s.SimpleGoal;
-            label = "Sub goal";
-            value = $"{current} / {goal} subs";
-        }
-        var fill = goal <= 0 ? 0 : Math.Clamp(current / (double)goal, 0, 1);
+        var goal = s.ShowGoal && s.GoalId is { Length: > 0 } id ? _goals.Get(id) : null;
+        var shown = s.StripOn && (goal is not null || s.ShowViewers || (s.ShowCustom && s.CustomText.Length > 0));
         int? twitch, youtube, kick;
         lock (_gate) { twitch = _twitch; youtube = _youtube; kick = _kick; }
         var showTwitch = Connected("twitch");
@@ -163,44 +120,17 @@ public sealed class ChatHeader : IDisposable
         var watching = known.Count == 0 ? "-" : known.Sum().ToString(CultureInfo.InvariantCulture);
         var hint = ViewerHint(showTwitch, showYouTube, showKick, twitch, youtube, kick);
         return new ChatHeaderView(
-            shown, s.ShowGoal, label, value, fill,
+            shown, goal is not null, goal?.Name ?? "", goal?.Display ?? "", goal?.Fill ?? 0,
             s.ShowViewers, watching, showTwitch, showYouTube, showKick,
             Count(twitch), Count(youtube), Count(kick), hint,
             s.ShowCustom && s.CustomText.Length > 0, s.CustomText);
     }
 
-    /// <summary>Starts the combined goal over at 0. Simple mode is the sub counter, which has its own steps.</summary>
-    public void ResetCombined()
-    {
-        lock (_gate)
-        {
-            if (_broken is not null) throw new InvalidOperationException(_broken);
-            _state = new ChatHeaderState();
-            AtomicFile.WriteJson(_path, _state);
-        }
-        _activity.Info("chat", "The combined daily goal in the Chat window starts over at 0.");
-        Raise();
-    }
-
     Task OnEventAsync(ShowEvent ev, CancellationToken ct)
     {
-        if (ev.Simulated) return Task.CompletedTask;
-        if (Viewer(ev)) { Raise(); return Task.CompletedTask; }
-        if (ev.Source == "twitch" && ev.Type is EventTypes.Subscription or EventTypes.Resubscription or EventTypes.GiftSubscription)
-            Raise();
-        var s = _look.Settings.Header.Normalized();
-        if (s.GoalMode != "advanced") return Task.CompletedTask;
-        var add = Score(ev, s);
-        if (add <= 0) return Task.CompletedTask;
-        lock (_gate)
-        {
-            _state = _state with { CombinedScore = _state.CombinedScore + add };
-            if (_broken is null) AtomicFile.WriteJson(_path, _state);
-        }
-        Raise();
+        if (!ev.Simulated && Viewer(ev)) Raise();
         return Task.CompletedTask;
     }
-
     bool Viewer(ShowEvent ev)
     {
         var n = Number(ev.Data.GetValueOrDefault("viewerCount"));
@@ -226,38 +156,6 @@ public sealed class ChatHeader : IDisposable
                 return false;
         }
     }
-
-    /// <summary>Points one event adds to the combined goal, using the amounts in Chat settings.</summary>
-    public static int Score(ShowEvent ev, ChatHeaderSettings s)
-    {
-        if (ev.Type is "chat.cheer" && ev.Source == "twitch")
-            return Math.Max(0, Number(ev.Data.GetValueOrDefault("bits")) ?? 0) * s.BitPoints;
-
-        if (ev.Source == "twitch" && ev.Type is EventTypes.Subscription or EventTypes.Resubscription or EventTypes.GiftSubscription)
-            return TierPoints(ev.Data.GetValueOrDefault("tier")?.ToString() ?? "", s);
-
-        if (ev.Type is "chat.super-chat" or "chat.super-sticker")
-        {
-            var micros = Long(ev.Data.GetValueOrDefault("microAmount"));
-            if (micros <= 0) return 0;
-            return (int)Math.Min(int.MaxValue, micros * s.DollarPoints / 1_000_000L);
-        }
-
-        if (ev.Type is "channel-reward.reward-redemption") return s.RewardPoints;
-        if (ev.Source == RewardService.Source && ev.Type == RewardService.RedeemedType
-            && ev.Data.GetValueOrDefault("redemptionSource")?.ToString() != Redemption.FromTwitch)
-            return s.RewardPoints;
-
-        return 0;
-    }
-
-    static int TierPoints(string tier, ChatHeaderSettings s) => tier.Trim().ToLowerInvariant() switch
-    {
-        "2000" or "tier2" or "2" => s.Tier2Sub,
-        "3000" or "tier3" or "3" => s.Tier3Sub,
-        "prime" => s.PrimeSub,
-        _ => s.Tier1Sub,
-    };
 
     static string Count(int? n) => n is { } v ? v.ToString(CultureInfo.InvariantCulture) : "-";
 
@@ -301,19 +199,12 @@ public sealed class ChatHeader : IDisposable
         _ => int.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null,
     };
 
-    static long Long(object? value) => value switch
-    {
-        long l => l,
-        int i => i,
-        string s when long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) => n,
-        _ => long.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0,
-    };
-
     void Raise() => Changed?.Invoke();
 
     public void Dispose()
     {
         _look.Changed -= Raise;
+        _goals.Changed -= Raise;
         _chat.ConnectionChanged -= OnConnection;
         _subscription.Dispose();
     }

@@ -212,6 +212,17 @@ static class UiAudit
                 page.Close();
                 recipesPage.StepSearch = "";
             }
+            // The goal editor for each type, and for every goal there is.
+            foreach (var (name, goal, type) in Enum.GetValues<Core.Goals.GoalType>().Select(t => ($"New goal {t}", (Core.Goals.GoalDefinition?)null, t))
+                         .Concat(session.Host.Goals.All().Select(g => ($"{g.Name} Edit goal", (Core.Goals.GoalDefinition?)g.Definition, g.Definition.Type))))
+            {
+                var editor = new DialogWindow(new GoalEditorDialog(session.Host, goal, type, ui)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                editor.Show();
+                await Settle();
+                foreach (var f in Check(editor, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(editor, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                editor.Close();
+            }
             // Every reward's editor, and a new one, alongside the recipes with tabs.
             var units = recipes.Select(r => (Recipe: (Recipe?)r, Reward: (Core.Rewards.Reward?)null))
                 .Concat(session.Host.Rewards.Rewards.Prepend(null).Select(w => (Recipe: (Recipe?)null, Reward: w))).ToList();
@@ -1182,7 +1193,8 @@ static class UiAudit
     static double Measure(TextBlock t)
     {
         var ft = new FormattedText(t.Text, System.Globalization.CultureInfo.CurrentUICulture, t.FlowDirection,
-            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(t).PixelsPerDip);
+            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, null,
+            TextOptions.GetTextFormattingMode(t), VisualTreeHelper.GetDpi(t).PixelsPerDip);   // measured the way it is drawn, or whole-pixel text looks cut off
         return ft.WidthIncludingTrailingWhitespace + t.Padding.Left + t.Padding.Right;
     }
 
