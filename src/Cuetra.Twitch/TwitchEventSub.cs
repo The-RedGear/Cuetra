@@ -585,7 +585,7 @@ public sealed class TwitchEventSub : IAsyncDisposable
                     ("level", level), ("startedAt", Str(e, "started_at")), ("expiresAt", Str(e, "expires_at")), ("percent", percent),
                     ("percentDecimal", goal > 0 ? Math.Round(progress / (double)goal, 2) : 0.0), ("trainType", trainType),
                     ("isGoldenKappaTrain", trainType == "golden_kappa"), ("isTreasureTrain", trainType == "treasure"),
-                    ("isSharedTrain", Bool(e, "is_shared_train")), ("total", Int(e, "total")),
+                    ("isSharedTrain", Bool(e, "is_shared_train")), ("total", Int(e, "total")), ("goal", goal), ("progress", progress),
                 };
                 if (type.EndsWith(".begin")) { _lastHypeLevel = level; yield return Ev("hype-train.start", null, common); }
                 else if (type.EndsWith(".end")) { _lastHypeLevel = null; yield return Ev("hype-train.end", null, common); }

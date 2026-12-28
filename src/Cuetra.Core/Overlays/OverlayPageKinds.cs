@@ -97,10 +97,14 @@ public static partial class OverlayPageKinds
         var actions = ActionIds().Matches(code).Select(m => ((string?)m.Groups[1].Value, (string?)null)).ToList();
         foreach (Match m in ActionObjects().Matches(code))
         {
-            string? Of(string part) => IdOrName().Matches(m.Groups[1].Value).FirstOrDefault(x => x.Groups[1].Value == part)?.Groups[2].Value;
+            // The name is written here, or kept in a constant above.
+            string? Of(string part) => IdOrName().Matches(m.Groups[1].Value).FirstOrDefault(x => x.Groups[1].Value == part)?.Groups[2].Value
+                ?? (IdOrNameHeld().Matches(m.Groups[1].Value).FirstOrDefault(x => x.Groups[1].Value == part)?.Groups[2].Value is { } held ? Constants().Matches(code).FirstOrDefault(x => x.Groups[1].Value == held)?.Groups[2].Value : null);
             if (Of("id") is not null || Of("name") is not null) actions.Add((Of("id"), Of("name")));
         }
         var requests = OverlayAsk.Can.Keys.Where(r => Regex.IsMatch(code, $@"[""'`]{r}[""'`]|\b{char.ToLowerInvariant(r[0])}{r[1..]}\s*\(")).ToList();
+        if (Regex.IsMatch(code, @"\b7580\b")) requests.Add(OverlayAsk.SpeakerBot);
+        if (Regex.IsMatch(code, @"\b21213\b")) requests.Add(OverlayAsk.TikFinity);
         return (actions.Distinct().ToList(), requests);
     }
 
@@ -129,6 +133,25 @@ public static partial class OverlayPageKinds
     [GeneratedRegex("""(?:src|href|poster)\s*=\s*["']([^"'#?]+)""", RegexOptions.IgnoreCase)] private static partial Regex Attributes();
     [GeneratedRegex("""url\(\s*["']?([^"')#?]+)|@import\s+["']([^"'#?]+)""", RegexOptions.IgnoreCase)] private static partial Regex Urls();
     [GeneratedRegex("""["'`]([^"'`\s<>{}$?#]+\.(?:js|mjs|css|json|txt|csv|xml|png|jpe?g|gif|webp|avif|svg|mp3|wav|ogg|m4a|webm|mp4|woff2?|ttf|otf|html?))["'`?#]""", RegexOptions.IgnoreCase)] private static partial Regex Quoted();
+
+    [GeneratedRegex("""["'`](\.{0,2}/?(?:[\w\-. ]+/)*[\w\-. ]+)(/)?(?:["'`]|\$\{)""")] private static partial Regex Places();
+
+    /// <summary>
+    /// Folders under the page that its code builds file names in, like './locale' or `lang/${code}.json`. The
+    /// text has to have a slash in it: a plain word that happens to be a folder's name does not count.
+    /// </summary>
+    internal static IEnumerable<string> Folders(string page, string text)
+    {
+        var dir = Path.GetDirectoryName(page)!;
+        foreach (var name in Places().Matches(text).Where(m => m.Groups[2].Success || m.Groups[1].Value.Contains('/')).Select(m => m.Groups[1].Value).Distinct())
+        {
+            var full = Path.GetFullPath(Path.Combine(dir, name.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+            if (OverlayFiles.IsInside(dir, full) && Directory.Exists(full)) yield return full;
+        }
+    }
+
+    [GeneratedRegex("""\b(?:const|let|var)\s+([\w$]+)\s*=\s*["'`]([^"'`$]{1,200})["'`]""")] private static partial Regex Constants();
+    [GeneratedRegex("""["']?\b(id|name)["']?\s*:\s*([A-Za-z_$][\w$]*)\s*(?:[,}]|$)""")] private static partial Regex IdOrNameHeld();
 
     /// <summary>
     /// The files next to a page that it names, as full paths. Sure: named in a tag or a style, so the page

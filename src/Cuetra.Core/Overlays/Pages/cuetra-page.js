@@ -8,6 +8,16 @@
   var Native = window.WebSocket, home = 'ws://' + location.host + '/~cuetra/';
   var preview = !!window.__cuetraPreviewPage;
 
+  // ---- Options the page reads from its own address. What OBS has in the address wins, and a reload starts from that again.
+  (function () {
+    var o = page.options || {}, keys = Object.keys(o), was = history.state && typeof history.state.cuetra === 'string' ? history.state.cuetra : location.search;
+    if (!keys.length && was === location.search) return;
+    var q = new URLSearchParams(was);
+    keys.forEach(function (k) { if (!q.has(k)) q.set(k, o[k]); });
+    var all = q.toString();
+    try { history.replaceState({ cuetra: was }, '', location.origin + location.pathname + (all ? '?' + all : '') + location.hash); } catch (x) { console.error(x); }
+  })();
+
   // ---- Streamer.bot: a page's connection to it is answered by Cuetra. 4455 is OBS, which added pages may not control.
   function Socket(url, protocols) {
     var u = null;

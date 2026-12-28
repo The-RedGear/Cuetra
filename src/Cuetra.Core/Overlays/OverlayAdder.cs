@@ -19,6 +19,10 @@ public sealed record FoundOverlay(string Name, string Page, OverlayPageKind Kind
     public IReadOnlyList<(string? Id, string? Name)> Actions { get; init; } = Array.Empty<(string?, string?)>();
     /// <summary>What else it asks for that needs your permission, by request name (OverlayAsk.Can says what each means).</summary>
     public IReadOnlyList<string> Requests { get; init; } = Array.Empty<string>();
+    /// <summary>What it reads from its own address, shown as settings.</summary>
+    public IReadOnlyList<OverlayField> Options { get; init; } = Array.Empty<OverlayField>();
+    /// <summary>The message it waits for from Streamer.bot actions, when Cuetra can make recipes that send it.</summary>
+    public OverlayAlertMessage? Alerts { get; init; }
     public OverlayFit Fit => Notes.Any(n => n.Fit == OverlayFit.NeedsYou) ? OverlayFit.NeedsYou : Notes.Any(n => n.Fit == OverlayFit.Partly) ? OverlayFit.Partly : OverlayFit.Works;
 }
 
@@ -262,8 +266,13 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
             notes.Add(new(OverlayFit.Partly, "It connects with wss://, which goes to a server on the internet instead of Cuetra."));
         var name = stem.ToLowerInvariant() is "index" or "widget" or "html" or "main" or "overlay" ? Path.GetFileName(Path.GetDirectoryName(page)!) : stem;
         if (name.StartsWith("overlay-", StringComparison.Ordinal) && page.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) name = kind.Title();
+        var options = kind.IsWidget() || fragment ? Array.Empty<OverlayField>() : OverlayOptions.Of(page, root);
+        if (OverlayOptions.PlatformSwitches(options) is { Count: > 0 } off)
+            notes.Add(new(OverlayFit.Works, $"By itself it shows nothing until {off[0].Key} or another platform is turned on in its address. Cuetra turns on the platforms you have connected. All of its options are settings here, and the address in OBS stays the same."));
+        else if (options.Count > 0) notes.Add(new(OverlayFit.Works, "The options it reads from its address are settings here, and the address in OBS stays the same."));
+        var alerts = kind == OverlayPageKind.StreamerBot ? OverlayAlertMessage.In(code) : null;
         var wants = kind == OverlayPageKind.StreamerBot ? OverlayPageKinds.Wants(code) : (Array.Empty<(string?, string?)>(), Array.Empty<string>());
-        return new(name, rel(page), kind, notes) { Actions = wants.Actions, Requests = wants.Requests, Css = css is null ? null : rel(css), Js = js is null ? null : rel(js), Fields = fields is null ? null : rel(fields), IsFragment = widget && fragment };
+        return new(name, rel(page), kind, notes) { Options = options, Alerts = alerts, Actions = wants.Actions, Requests = wants.Requests, Css = css is null ? null : rel(css), Js = js is null ? null : rel(js), Fields = fields is null ? null : rel(fields), IsFragment = widget && fragment };
     }
 
     /// <summary>html, css, js or fields for the files widget sellers pack as HTML.txt, CSS.txt, JS.txt and FIELDS.txt. Null for anything else.</summary>
@@ -286,7 +295,8 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
     /// Otherwise Cuetra reads them where they are, and OBS follows every save.
     /// </summary>
     /// <param name="allow">Lets Streamer.bot pages do what their code says: run the recipes findRecipe gives for their actions, and make their other requests.</param>
-    public IReadOnlyList<OverlayEntry> Add(FoundOverlays found, bool copy, string? name = null, bool allow = false, Func<string?, string?, string?>? findRecipe = null)
+    /// <param name="platforms">The chats you have connected. A page that starts with every platform off gets these turned on, or Twitch when there are none.</param>
+    public IReadOnlyList<OverlayEntry> Add(FoundOverlays found, bool copy, string? name = null, bool allow = false, Func<string?, string?, string?>? findRecipe = null, IReadOnlyCollection<string>? platforms = null)
     {
         if (library.Broken) throw new ArgumentException($"Overlays/{OverlayLibrary.FileName} could not be read, so nothing can be added. Fix or delete that file first.");
         if (!found.CanLink) copy = true;
@@ -297,6 +307,8 @@ public sealed class OverlayAdder(OverlayLibrary library, UserDataPaths paths, Se
         {
             var c = new OverlayConnection { Kind = f.Kind, Root = root ?? "", Copied = copy && root is not null, SingleFile = found.SingleFile && !copy, Css = f.Css, Js = f.Js, Fields = f.Fields, IsFragment = f.IsFragment };
             var e = new OverlayEntry { Name = found.Items.Count == 1 && !string.IsNullOrWhiteSpace(name) ? name.Trim() : f.Name, Group = group, Path = root is null ? f.Page : library.StoredPath(Path.Combine(library.RootOf(c), f.Page)), Connected = c };
+            foreach (var (platform, key) in OverlayOptions.PlatformSwitches(f.Options))
+                if (platforms is { Count: > 0 } ? platforms.Contains(platform, StringComparer.OrdinalIgnoreCase) : platform == "twitch") c.Values[key] = true;
             if (allow)
             {
                 c.Allows.AddRange(f.Requests);
@@ -417,6 +429,7 @@ public static class OverlayFiles
             if (Path.GetExtension(f).ToLowerInvariant() is not (".html" or ".htm" or ".js" or ".mjs" or ".css") || new FileInfo(f).Length > 2 * 1024 * 1024) continue;
             var text = File.ReadAllText(f);
             foreach (var a in OverlayPageKinds.Asks(f, text, root)) next.Enqueue(a.Path);
+            foreach (var dir in OverlayPageKinds.Folders(page, text)) foreach (var x in Directory.GetFiles(dir)) next.Enqueue(x);
             // A script's file names are relative to the page, not to the script.
             if (!f.Equals(page, StringComparison.OrdinalIgnoreCase)) foreach (var a in OverlayPageKinds.Asks(page, text, root)) next.Enqueue(a.Path);
         }

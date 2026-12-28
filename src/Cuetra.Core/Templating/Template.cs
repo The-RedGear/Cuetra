@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace Cuetra.Core.Templating;
 
@@ -17,7 +19,12 @@ public static class Template
         Render(template, name => vars.TryGetValue(name, out var v) ? (true, v) : (false, null), out missing);
 
     /// <summary>Same, with a lookup function so names like global.x can come from somewhere other than a dictionary.</summary>
-    public static string Render(string? template, Func<string, (bool Found, object? Value)> lookup, out IReadOnlyList<string> missing)
+    public static string Render(string? template, Func<string, (bool Found, object? Value)> lookup, out IReadOnlyList<string> missing) => Render(template, lookup, out missing, json: false);
+
+    /// <summary>Same, for a template that is JSON: a value inside quotes is escaped, so a name or message with a " in it cannot break it.</summary>
+    public static string RenderJson(string? template, Func<string, (bool Found, object? Value)> lookup, out IReadOnlyList<string> missing) => Render(template, lookup, out missing, json: true);
+
+    static string Render(string? template, Func<string, (bool Found, object? Value)> lookup, out IReadOnlyList<string> missing, bool json)
     {
         var missingList = new List<string>();
         missing = missingList;
@@ -25,9 +32,12 @@ public static class Template
 
         var sb = new StringBuilder(template.Length + 16);
         var i = 0;
+        var quoted = false;
         while (i < template.Length)
         {
             var c = template[i];
+            if (json && quoted && c == '\\' && i + 1 < template.Length && template[i + 1] != '%') { sb.Append(c).Append(template[i + 1]); i += 2; continue; }
+            if (c == '"') quoted = !quoted;
             if (c != '%') { sb.Append(c); i++; continue; }
 
             if (i + 1 < template.Length && template[i + 1] == '%') { sb.Append('%'); i += 2; continue; }
@@ -39,7 +49,7 @@ public static class Template
                 var name = template.Substring(i + 1, end - i - 1);
                 var (found, value) = lookup(name);
                 if (found)
-                    sb.Append(Format(value));
+                    sb.Append(json && quoted ? JsonEncodedText.Encode(Format(value), JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString() : Format(value));
                 else
                 {
                     missingList.Add(name);

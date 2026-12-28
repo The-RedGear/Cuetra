@@ -353,6 +353,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 data["months"] = ParseInt(msg.Tag("msg-param-cumulative-months"));
                 data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
                 data["planName"] = msg.Tag("msg-param-sub-plan-name");
+                data["isPrime"] = msg.Tag("msg-param-sub-plan") == "Prime";
                 break;
             case "subgift":
                 type = EventTypes.GiftSubscription;
@@ -361,6 +362,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 data["recipientId"] = msg.Tag("msg-param-recipient-id");
                 data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
                 data["planName"] = msg.Tag("msg-param-sub-plan-name");
+                data["fromGiftBomb"] = msg.Tag("msg-param-community-gift-id").Length > 0;
                 break;
             case "raid":
                 type = EventTypes.Raid;

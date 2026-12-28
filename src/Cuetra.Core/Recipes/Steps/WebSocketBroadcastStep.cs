@@ -15,7 +15,7 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
     public static readonly StepInfo Info = new(StepKind, "Overlays", "Send to WebSocket apps",
         "Sends a message to every app connected to Connections > WebSocket server, like a Stream Deck plugin, a bot or your own page. Apps that listen for General.Custom (Streamer.bot pages) get it as that event; other apps get the text as written. Sets %websocketSent% to how many apps got it.",
         [
-            new("message", "Message", ArgKind.LongText, true, "Like {\"score\": %score%}. Any text works; with Must be JSON on, it has to be valid JSON.", "{\"event\": \"hello\"}"),
+            new("message", "Message", ArgKind.LongText, true, "Like {\"score\": %score%}. Any text works; with Must be JSON on, it has to be valid JSON, and names and messages between quotes are made safe for it.", "{\"event\": \"hello\"}"),
             new("json", "Must be JSON", ArgKind.Bool, false, "On: the step fails when the message is not valid JSON, so apps that read JSON never get a broken one.", "true"),
         ]);
 
@@ -28,8 +28,10 @@ internal sealed class WebSocketBroadcastStep : IStepHandler
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var message = ctx.RequireArg(step, "message");
-        await SendAsync(ctx, message, KitSteps.Bool(ctx, step, "json", true), Info.Title).ConfigureAwait(false);
+        var json = KitSteps.Bool(ctx, step, "json", true);
+        var raw = step.Arg("message");
+        if (string.IsNullOrWhiteSpace(raw)) throw new StepException($"{step.Kind} needs 'message'.");
+        await SendAsync(ctx, json ? ctx.RenderJson(raw) : ctx.Render(raw), json, Info.Title).ConfigureAwait(false);
         return StepOutcome.Continue;
     }
 

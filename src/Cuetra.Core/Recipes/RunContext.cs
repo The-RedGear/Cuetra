@@ -66,9 +66,14 @@ public sealed class RunContext
     internal (Recipe Recipe, Step Step)? FailedAt { get; set; }
 
     /// <summary>Expands %variables% and warns in Activity about any name that does not exist.</summary>
-    public string Render(string? template)
+    public string Render(string? template) => Render(template, json: false);
+
+    /// <summary>The same for text that is JSON: values inside quotes are escaped so they cannot break it.</summary>
+    public string RenderJson(string? template) => Render(template, json: true);
+
+    string Render(string? template, bool json)
     {
-        var text = Template.Render(template, Lookup, out var missing);
+        var text = json ? Template.RenderJson(template, Lookup, out var missing) : Template.Render(template, Lookup, out missing);
         if (missing.Count > 0)
             Activity.Warn("recipe", $"Unknown variable(s) {string.Join(", ", missing.Select(m => $"%{m}%"))} in \"{template}\"", RunId, simulated: Simulated);
         return text;

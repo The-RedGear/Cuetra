@@ -122,7 +122,7 @@ public static class Simulation
         EventTypes.Raid => new (string, object?)[] { ("viewers", 10) },
         EventTypes.Subscription => new (string, object?)[] { ("months", 1), ("tier", "1000") },
         EventTypes.Resubscription => new (string, object?)[] { ("months", 6), ("tier", "1000") },
-        EventTypes.GiftSubscription => new (string, object?)[] { ("recipient", "Lucky"), ("recipientUserName", "lucky"), ("tier", "1000") },
+        EventTypes.GiftSubscription => new (string, object?)[] { ("recipient", "Lucky"), ("recipientUserName", "lucky"), ("tier", "1000"), ("fromGiftBomb", false) },
         _ when type.StartsWith("goals.", StringComparison.OrdinalIgnoreCase) => new (string, object?)[]
         {
             ("goalId", "test-goal"), ("goalName", "Test goal"), ("goalType", "subs"), ("goalValue", type == Goals.GoalService.ReachedType ? "50" : type == Goals.GoalService.ResetType ? "0" : "25"),

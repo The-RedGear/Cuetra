@@ -30,12 +30,17 @@ public static class StreamerBotEvents
     public static JsonObject List() => new()
     {
         ["General"] = new JsonArray("Custom"),
-        ["Twitch"] = new JsonArray("ChatMessage", "ChatMessageDeleted", "ChatCleared", "Cheer", "Follow", "GiftBomb", "GiftSub", "Raid", "ReSub", "RewardRedemption", "Sub", "UserBanned", "UserTimedOut"),
-        ["YouTube"] = new JsonArray("Message", "SuperChat", "NewSponsor", "MemberMileStone", "MembershipGift"),
-        ["Kick"] = new JsonArray("ChatMessage"),
+        ["Twitch"] = Names("Twitch", "ChatMessage", "ChatMessageDeleted", "ChatCleared", "Cheer", "Follow", "GiftBomb", "GiftSub", "Raid", "ReSub", "RewardRedemption", "Sub", "UserBanned", "UserTimedOut"),
+        ["YouTube"] = Names("YouTube", "Message", "SuperChat", "NewSponsor", "MemberMileStone", "MembershipGift", "UserBanned", "UserTimedout"),
+        ["Kick"] = Names("Kick", "ChatMessage"),
         ["StreamElements"] = new JsonArray("Tip"),
         ["Streamlabs"] = new JsonArray("Donation"),
     };
+
+    static JsonArray Names(string source, params string[] own) => new(own.Concat(StreamerBotMore.Types(source)).Order(StringComparer.Ordinal).Select(t => (JsonNode)t).ToArray());
+
+    /// <summary>Twitch's chat does not say which moderator did it, so the name is empty. Pages read it without looking.</summary>
+    static JsonObject Nobody(OverlayMoment m) => new() { ["id"] = "", ["login"] = "", ["name"] = "", ["type"] = m.Platform };
 
     static (string Type, JsonObject Data)? Twitch(OverlayMoment m)
     {
@@ -72,12 +77,12 @@ public static class StreamerBotEvents
             case OverlayMomentKind.Redeem:
                 return ("RewardRedemption", With(new()
                 {
-                    ["redemptionId"] = m.Id, ["user"] = Person(m), ["status"] = "unfulfilled", ["userInput"] = m.Message, ["redeemedAt"] = Iso(m.At), ["counter"] = 1, ["userCounter"] = 1,
+                    ["redemptionId"] = m.Id, ["user"] = Person(m), ["status"] = "unfulfilled", ["userInput"] = m.Message, ["user_input"] = m.Message, ["user_name"] = m.User, ["user_login"] = m.Login, ["redeemedAt"] = Iso(m.At), ["counter"] = 1, ["userCounter"] = 1,
                     ["reward"] = new JsonObject { ["id"] = m.RewardId, ["title"] = m.Reward, ["cost"] = m.RewardCost, ["prompt"] = "" },
                 }));
             case OverlayMomentKind.Cleared: return ("ChatCleared", With(new()));
-            case OverlayMomentKind.Removed when m.RemovedIds.Count > 0: return ("ChatMessageDeleted", With(new() { ["messageId"] = m.RemovedIds[0], ["targetMessageId"] = m.RemovedIds[0], ["targetUser"] = Person(m), ["moderator"] = null }));
-            case OverlayMomentKind.Removed: return ("UserTimedOut", With(new() { ["targetUser"] = Person(m), ["user_login"] = m.Login, ["moderator"] = null, ["reason"] = "", ["duration"] = 0 }));
+            case OverlayMomentKind.Removed when m.RemovedIds.Count > 0: return ("ChatMessageDeleted", With(new() { ["messageId"] = m.RemovedIds[0], ["targetMessageId"] = m.RemovedIds[0], ["targetUser"] = Person(m), ["moderator"] = Nobody(m) }));
+            case OverlayMomentKind.Removed: return (m.Banned ? "UserBanned" : "UserTimedOut", With(new() { ["targetUser"] = Person(m), ["user_login"] = m.Login, ["moderator"] = Nobody(m), ["reason"] = m.Reason, ["duration"] = m.Seconds }));
             default: return null;
         }
     }
@@ -100,6 +105,7 @@ public static class StreamerBotEvents
             OverlayMomentKind.Tip => ("SuperChat", With(new() { ["message"] = m.Message, ["currencyCode"] = m.Currency, ["microAmount"] = (long)(m.Money * 1_000_000m), ["decimalAmount"] = m.Money, ["amount"] = m.MoneyText, ["tier"] = 1 })),
             OverlayMomentKind.Sub => ("NewSponsor", With(new() { ["levelName"] = "", ["isUpgrade"] = false })),
             OverlayMomentKind.Resub => ("MemberMileStone", With(new() { ["months"] = m.Months, ["message"] = m.Message, ["levelName"] = "" })),
+            OverlayMomentKind.Removed when m.RemovedIds.Count == 0 => (m.Banned ? "UserBanned" : "UserTimedout", With(new() { ["targetUser"] = Person(m), ["moderator"] = Nobody(m), ["duration"] = new JsonObject { ["seconds"] = m.Seconds } })),
             OverlayMomentKind.GiftBomb => ("MembershipGift", With(new() { ["giftId"] = m.Id, ["count"] = m.Amount, ["tier"] = "" })),
             _ => null,
         };
@@ -145,7 +151,7 @@ public static class StreamerBotEvents
 
     static JsonObject Person(OverlayMoment m) => new() { ["id"] = m.UserId, ["login"] = m.Login, ["name"] = m.User, ["type"] = m.Platform };
 
-    static JsonObject Viewer(OverlayMoment m) => new()
+    internal static JsonObject Viewer(OverlayMoment m) => new()
     {
         ["id"] = m.UserId, ["login"] = m.Login, ["name"] = m.User, ["type"] = m.Platform, ["role"] = Role(m), ["badges"] = Badges(m), ["color"] = m.Color ?? "",
         ["subscribed"] = m.Is(Roles.Subscriber), ["isSubscribed"] = m.Is(Roles.Subscriber), ["subscriptionTier"] = m.Is(Roles.Subscriber) ? "1000" : null, ["monthsSubscribed"] = 0,

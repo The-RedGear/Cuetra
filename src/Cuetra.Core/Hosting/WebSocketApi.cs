@@ -388,7 +388,7 @@ public sealed class WebSocketApi : IAsyncDisposable
             {
                 "GetActions" => GetActions(id),
                 "GetActiveViewers" => GetActiveViewers(id),
-                "GetBroadcaster" => GetBroadcaster(id),
+                "GetBroadcaster" => ForPage(GetBroadcaster(id)),
                 "GetCredits" => GetCredits(id),
                 "GetGlobals" => GetGlobals(id),
                 "GetGlobal" => GetGlobal(id, req),
@@ -679,6 +679,28 @@ public sealed class WebSocketApi : IAsyncDisposable
         }
         _host.Activity.Info("websocket", $"{who} sent a chat message over WebSocket.");
         return Ok(id);
+    }
+
+    /// <summary>
+    /// Pages read platforms.twitch.broadcastUser without looking whether it is there, and stop at the first
+    /// message when it is not. So every platform has a name here: yours, or the word Streamer while it is not
+    /// connected (an empty one would make every message look like it names you).
+    /// </summary>
+    static JsonObject ForPage(JsonObject answer)
+    {
+        var platforms = (JsonObject)answer["platforms"]!;
+        var mine = platforms.Select(p => p.Value?["broadcastUser"]?.ToString().TrimStart('#')).FirstOrDefault(n => n is { Length: > 0 }) ?? "Streamer";
+        foreach (var platform in new[] { "twitch", "youtube", "kick" })
+        {
+            var name = platforms[platform]?["broadcastUser"]?.ToString().TrimStart('#') is { Length: > 0 } own ? own : mine;
+            var login = name.ToLowerInvariant();
+            platforms[platform] = new JsonObject
+            {
+                ["broadcastUser"] = name, ["broadcastUserName"] = login, ["broadcastUserId"] = "", ["broadcasterLogin"] = login, ["broadcasterUserName"] = name, ["broadcasterUserId"] = "",
+                ["botUserName"] = platforms[platform]?["botUserName"]?.ToString() ?? "",
+            };
+        }
+        return answer;
     }
 
     JsonObject GetBroadcaster(string? id)

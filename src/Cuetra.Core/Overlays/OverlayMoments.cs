@@ -57,6 +57,10 @@ public sealed record OverlayMoment
 
     /// <summary>Removed: the message ids that are gone. Empty with a user: everything that user said.</summary>
     public IReadOnlyList<string> RemovedIds { get; init; } = Array.Empty<string>();
+    /// <summary>Removed with a user: banned for good, not timed out.</summary>
+    public bool Banned { get; init; }
+    public int Seconds { get; init; }
+    public string Reason { get; init; } = "";
 
     public bool Is(string role) => Roles.Contains(role, StringComparer.OrdinalIgnoreCase);
 
@@ -125,7 +129,7 @@ public sealed record OverlayMoment
                 var id = Text("targetMessageId");
                 return id.Length == 0 ? null : moment with { Kind = OverlayMomentKind.Removed, RemovedIds = new[] { id } };
             case "moderation.user-timed-out" or "moderation.user-banned" or "general.user-timed-out" or "general.user-banned":
-                return ev.Actor is null ? null : moment with { Kind = OverlayMomentKind.Removed };
+                return ev.Actor is null ? null : moment with { Kind = OverlayMomentKind.Removed, Banned = ev.Type.EndsWith("banned"), Seconds = (int)Number("duration", "banDuration"), Reason = Text("reason") };
         }
         if (!TipEvents.Is(ev.Source, ev.Type)) return null;
         var own = moment.Platform == TipEvents.StreamElements ? "tip" : "donation";

@@ -175,7 +175,9 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
     void OnEvent(ShowEvent ev)
     {
-        if (ev.Simulated || OverlayMoment.From(ev) is not { } m) return;
+        if (ev.Simulated) return;
+        if (StreamerBotMore.From(ev) is var (source, type, data)) _ = SendAsync(p => p.Session?.Wants(source, type) == true && (!p.Preview || PreviewLive), StreamerBotSession.Event(source, type, data), $"{source}.{type} (live)");
+        if (OverlayMoment.From(ev) is not { } m) return;
         m = _bombs.Mark(m);
         _ = DeliverAsync(m, p => !p.Preview || PreviewLive, count: true, "(live)");
     }
@@ -434,7 +436,7 @@ public sealed class AddedOverlayServer : IAsyncDisposable
     /// <summary>An overlay's settings and what they are set to, as the page gets them.</summary>
     internal (IReadOnlyList<OverlayField> Fields, JsonObject Json, IReadOnlyDictionary<string, string> Text) Settings(OverlayEntry e, OverlayConnection c)
     {
-        var fields = FieldsOf(c, out _);
+        var fields = FieldsOf(e, out _);
         var json = new JsonObject();
         var text = new Dictionary<string, string>();
         foreach (var f in fields)
@@ -448,10 +450,14 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
     public static string SecretName(string id, string field) => $"overlay-{id}-{OverlayFiles.SafeName(field)}";
 
-    /// <summary>The settings a widget has: its own fields, then the ones Cuetra gives Streamlabs boxes.</summary>
-    public IReadOnlyList<OverlayField> FieldsOf(OverlayConnection c, out string? problem)
+    /// <summary>The settings an overlay has: a widget's own fields with the ones Cuetra gives Streamlabs boxes, or the options any other page reads from its address.</summary>
+    public IReadOnlyList<OverlayField> FieldsOf(OverlayEntry e, out string? problem)
     {
         problem = null;
+        if (e.Connected is not { } c) return Array.Empty<OverlayField>();
+        if (!c.Kind.IsWidget() && c.Fields is null)
+            try { return c.WebAddress is null ? OverlayOptions.Of(_library.FullPathOf(e), _library.RootOf(c)) : Array.Empty<OverlayField>(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = ex.Message; return Array.Empty<OverlayField>(); }
         var list = new List<OverlayField>();
         if (OverlayFields.BuiltIn(c.Kind) is { } own) list.AddRange(OverlayFields.Read(own));
         if (c.Fields is { } file)
@@ -466,12 +472,42 @@ public sealed class AddedOverlayServer : IAsyncDisposable
         string? Part(string? file) => file is null ? null : Inside(_library.RootOf(c), file) is { } full ? File.ReadAllText(full) : null;
         var config = new JsonObject
         {
-            ["kind"] = c.Kind.ToString(), ["rev"] = Rev(e, c), ["fields"] = json, ["names"] = new JsonArray(CuetraPageEvents.Names.Select(n => (JsonNode)n).ToArray()),
+            ["kind"] = c.Kind.ToString(), ["rev"] = Rev(e, c), ["fields"] = c.Kind.IsWidget() || c.Fields is not null ? json : new JsonObject(), ["options"] = Options(e, c, fields, text), ["names"] = new JsonArray(CuetraPageEvents.Names.Select(n => (JsonNode)n).ToArray()),
         };
         if (c.Kind == OverlayPageKind.StreamElements) { config["session"] = _totals.Snapshot(); config["channel"] = Channel(); }
         var css = AddedOverlayPages.FontLinks(fields.Where(f => f.Type == "googleFont").Select(f => text[f.Key])) + (c.Kind == OverlayPageKind.StreamlabsAlerts ? AddedOverlayPages.AlertCss(text) : "") + Part(c.Css);
         var theme = c.UseTheme ? AddedOverlayPages.ThemeCss(_host.OverlayThemes.For("added")) : "";
         return AddedOverlayPages.Build(c, new(html, css.Length == 0 ? null : css, Part(c.Js), text, config, theme, site));
+    }
+
+    /// <summary>What goes in the page's own address: what a web page's address already had, then the options you changed.</summary>
+    JsonObject Options(OverlayEntry e, OverlayConnection c, IReadOnlyList<OverlayField> fields, IReadOnlyDictionary<string, string> text)
+    {
+        var o = new JsonObject();
+        if (c.WebAddress is not null && Uri.TryCreate(c.WebIsSecret ? _host.Secrets.Load(OverlayWeb.SecretName(e.Id)) : c.WebAddress, UriKind.Absolute, out var web))
+            foreach (var p in web.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2))) o[Uri.UnescapeDataString(p[0])] = p.Length > 1 ? Uri.UnescapeDataString(p[1].Replace('+', ' ')) : "";
+        if (c.Kind.IsWidget() || c.Fields is not null) return o;
+        foreach (var f in fields.Where(f => f.IsSecret && _host.Secrets.Load(SecretName(e.Id, f.Key)) is not null)) o[f.Key] = text[f.Key];
+        foreach (var (key, value) in c.Values) if (value is not null) o[key] = value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
+        return o;
+    }
+
+    /// <summary>
+    /// Takes the options from an address made by the page's own settings page, so you can keep using that.
+    /// The address in OBS stays Cuetra's. Returns how many it took.
+    /// </summary>
+    public int UseOptionsFrom(string id, string address)
+    {
+        var set = OverlayOptions.FromAddress(address);
+        if (set.Count == 0) throw new ArgumentException("That address has no options in it. They come after a ?, like Multi-Chat.html?showTwitch=true.");
+        var e = _library.Find(id) ?? throw new ArgumentException("That overlay is not on the list any more.");
+        var fields = FieldsOf(e, out _);
+        foreach (var (key, value) in set.Where(s => fields.Any(f => f.Key == s.Key && f.IsSecret))) _host.Secrets.Save(SecretName(id, key), value);
+        _library.Connect(id, c =>
+        {
+            c.Values = set.Where(s => !fields.Any(f => f.Key == s.Key && f.IsSecret)).GroupBy(s => s.Key).ToDictionary(g => g.Key, g => (JsonNode?)(g.Last().Value switch { "true" => JsonValue.Create(true), "false" => JsonValue.Create(false), var v => JsonValue.Create(v) }));
+        });
+        return set.Count;
     }
 
     string Channel() => _host.Chat.Connections.Where(s => !string.IsNullOrEmpty(s.Channel)).OrderBy(s => s.Platform == "twitch" ? 0 : 1).Select(s => s.Channel!.TrimStart('#')).FirstOrDefault() ?? "";
@@ -497,11 +533,13 @@ public sealed class AddedOverlayServer : IAsyncDisposable
         }
         var preview = req.Asked("preview") == "1";
         var isStreamerBot = req.Path == "/~cuetra/sb";
-        if (isStreamerBot && req.Asked("to") is { } wants) _wants[e.Id] = wants;
-        using var real = isStreamerBot && c.StreamerBotAddress is { } address ? await StreamerBotAsync(e, address, preview, token).ConfigureAwait(false) : null;
-        if (isStreamerBot && c.StreamerBotAddress is not null && real is null)
+        var other = isStreamerBot ? OtherApp(req.Asked("to")) : null;
+        if (isStreamerBot && other is null && req.Asked("to") is { } wants) _wants[e.Id] = wants;
+        var relay = other is not null ? req.Asked("to") : isStreamerBot ? c.StreamerBotAddress : null;
+        using var real = relay is null ? null : other is not null ? await OtherAppAsync(e, c, other, relay, preview, token).ConfigureAwait(false) : await StreamerBotAsync(e, relay, preview, token).ConfigureAwait(false);
+        if (relay is not null && real is null)
         {
-            // The page sees what it would without Cuetra when Streamer.bot is closed, and tries again its own way.
+            // The page sees what it would without Cuetra when that app is closed, and tries again its own way.
             await stream.WriteAsync("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), token).ConfigureAwait(false);
             return;
         }
@@ -559,7 +597,12 @@ public sealed class AddedOverlayServer : IAsyncDisposable
         // Chat and the viewers in it are what overlays hear anyway. The rest is asked for first.
         if (asked is "GetBroadcaster" or "GetCredits" or "GetActiveViewers") return await _host.WebSocket.AnswerPageAsync(asked, req, name).ConfigureAwait(false);
         if (!OverlayAsk.Can.TryGetValue(asked, out var what)) return Refuse(p, name, req, new(asked, "", asked, $"use {asked}, which Cuetra does not have", false));
-        if (!c.Allows.Contains(asked, StringComparer.OrdinalIgnoreCase)) return Refuse(p, name, req, new(asked, "", asked, what, true));
+        if (!c.Allows.Contains(asked, StringComparer.OrdinalIgnoreCase))
+        {
+            var no = Refuse(p, name, req, new(asked, "", asked, what, true));
+            // An empty list is an answer every page can take. A refused action stays an error, so a page can do it itself.
+            return asked switch { "GetGlobals" => StreamerBotSession.Ok(req["id"], ("variables", new JsonObject()), ("count", 0)), "GetActions" => StreamerBotSession.Ok(req["id"], ("actions", new JsonArray()), ("count", 0)), _ => no };
+        }
         if (p.Preview && asked is "SendMessage" or "ExecuteCodeTrigger")
         {
             Say(p.Id, OverlayLineKind.Note, $"In OBS this would {what}. The preview does not.");
@@ -592,13 +635,45 @@ public sealed class AddedOverlayServer : IAsyncDisposable
 
     JsonObject Refuse(Peer p, string name, JsonObject req, OverlayAsk ask)
     {
-        if (_asks.TryAdd((p.Id, ask.Request, ask.Key), ask))
+        Note(p.Id, name, ask, p.Preview);
+        return StreamerBotSession.Error(req["id"], $"Cuetra did not {ask.What}.");
+    }
+
+    void Note(string id, string name, OverlayAsk ask, bool preview)
+    {
+        if (_asks.TryAdd((id, ask.Request, ask.Key), ask))
         {
             _host.Activity.Warn("overlays", $"{name} asked to {ask.What}. {(ask.CanAllow ? "Cuetra did not do it, because you have not allowed it. Open its settings on Overlays > Workspace to choose." : "That part of it does nothing.")} The rest of the overlay still works.");
-            try { Asked?.Invoke(p.Id); } catch { }
+            try { Asked?.Invoke(id); } catch { }
         }
-        if (p.Preview) Say(p.Id, OverlayLineKind.Warning, $"Not allowed: {ask.What}.");
-        return StreamerBotSession.Error(req["id"], $"Cuetra did not {ask.What}.");
+        if (preview) Say(id, OverlayLineKind.Warning, $"Not allowed: {ask.What}.");
+    }
+
+    // ------------------------------------------------------------------ Speaker.bot and TikFinity
+
+    /// <summary>The other app a page is trying to reach, by its port. Null: it means Streamer.bot.</summary>
+    static string? OtherApp(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var u) ? u.Port switch { 7580 => OverlayAsk.SpeakerBot, 21213 => OverlayAsk.TikFinity, _ => null } : null;
+
+    async Task<ClientWebSocket?> OtherAppAsync(OverlayEntry e, OverlayConnection c, string app, string address, bool preview, CancellationToken token)
+    {
+        if (!c.Allows.Contains(app, StringComparer.OrdinalIgnoreCase)) { Note(e.Id, e.Name, new(app, "", app, OverlayAsk.Can[app], true), preview); return null; }
+        var ws = new ClientWebSocket();
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(4));
+            await ws.ConnectAsync(new Uri(address), limit.Token).ConfigureAwait(false);
+            _told.TryRemove(e.Id + app, out _);
+            if (preview) Say(e.Id, OverlayLineKind.Note, $"The page is connected to {app}.");
+            return ws;
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException && !token.IsCancellationRequested)
+        {
+            ws.Dispose();
+            if (preview) Say(e.Id, OverlayLineKind.Warning, $"{app} does not answer at {address}.");
+            if (_told.TryAdd(e.Id + app, 0)) _host.Activity.Warn("overlays", $"{e.Name} uses {app}, which does not answer at {address}. Open {app}. The rest of the overlay still works.");
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ the real Streamer.bot
@@ -741,10 +816,14 @@ public sealed record OverlayAsk(string Request, string Key, string Name, string 
 {
     public string? Recipe { get; init; }
 
+    /// <summary>Apps on your PC that a page can be allowed to talk to. The rest of what is in Can are Streamer.bot requests.</summary>
+    public const string SpeakerBot = "Speaker.bot", TikFinity = "TikFinity";
+
     /// <summary>What a page can be allowed to do besides running recipes, by Streamer.bot's request name.</summary>
     public static readonly IReadOnlyDictionary<string, string> Can = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["SendMessage"] = "send chat messages", ["GetGlobals"] = "read your global variables", ["GetGlobal"] = "read a global variable",
         ["GetActions"] = "read the names of your recipes", ["ExecuteCodeTrigger"] = "fire custom events",
+        [SpeakerBot] = "use Speaker.bot, which reads text out loud", [TikFinity] = "use TikFinity, which has your TikTok chat and gifts",
     };
 }

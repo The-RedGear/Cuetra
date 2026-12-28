@@ -1075,11 +1075,11 @@ public static class Catalog
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, "Core", "Watch time reached this stream", "A viewer has watched this stream for a time you pick, like 2h. Once per viewer per stream.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
             { Group = "Watch time", Variables = watch, Shared = user };
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
-            { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
+            { Group = "Subscriptions", Variables = new[] { "tier", "months", "isPrime" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
-            { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = chat, StreamerBotCode = 104 };
+            { Group = "Subscriptions", Variables = new[] { "tier", "months", "isPrime" }, Shared = chat, StreamerBotCode = 104 };
         yield return new("subgift", "Twitch", "Gift sub", "Someone gifts a sub.", TriggerKind.Event, "subgift", "twitch")
-            { Group = "Subscriptions", Variables = new[] { "recipient", "recipientUserName", "tier" }, Shared = user, StreamerBotCode = 105 };
+            { Group = "Subscriptions", Variables = new[] { "recipient", "recipientUserName", "tier", "fromGiftBomb" }, Shared = user, StreamerBotCode = 105 };
         yield return new("raid", "Twitch", "Raid", "Another channel raids you.", TriggerKind.Event, "raid", "twitch")
             { Group = "Raid", Variables = new[] { "viewers" }, Shared = user, StreamerBotCode = 107 };
 
