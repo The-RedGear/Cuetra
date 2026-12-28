@@ -889,7 +889,9 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Triggers" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
                                     <TextBox x:Name="TriggerSearchBox" Grid.Column="1" Style="{StaticResource SearchBox}" Tag="Search to add trigger..." MinHeight="32"
-                                             Text="{Binding TriggerSearch, UpdateSourceTrigger=PropertyChanged}">
+                                             Text="{Binding TriggerSearch, UpdateSourceTrigger=PropertyChanged}"
+                                             views:SearchDrop.Open="{Binding OpenTriggerSearch}" views:SearchDrop.Dismiss="{Binding DismissTriggerSearch}"
+                                             views:SearchDrop.Results="{Binding ElementName=TriggerSearchResults}">
                                         <TextBox.InputBindings>
                                             <KeyBinding Key="Enter" Command="{Binding PickTrigger}" />
                                             <KeyBinding Key="Escape" Command="{Binding ClearTriggerSearch}" />
@@ -953,7 +955,7 @@
                                 </DataGrid>
                             </DockPanel>
                             <!-- Search results drop down over the table -->
-                            <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="88,40,0,0" MinWidth="240" Width="{Binding ActualWidth, ElementName=TriggerSearchBox}" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            <Border x:Name="TriggerSearchResults" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="88,40,0,0" MinWidth="240" Width="{Binding ActualWidth, ElementName=TriggerSearchBox}" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="300" Visibility="{Binding HasTriggerMatches, Converter={StaticResource BoolToVisible}}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsControl ItemsSource="{Binding TriggerMatches}">
@@ -1000,8 +1002,10 @@
                                         <RadioButton Style="{StaticResource Segment}" Content="Nodes" GroupName="StepsView" IsChecked="{Binding ShowNodes}" ToolTip="Steps as boxes joined by wires. Same recipe, same file." />
                                     </StackPanel>
                                     <TextBlock Text="Steps" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                    <TextBox Style="{StaticResource SearchBox}" Tag="Search to add step..." MinHeight="32"
-                                             Text="{Binding StepSearch, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox x:Name="StepSearchBox" Style="{StaticResource SearchBox}" Tag="Search to add step..." MinHeight="32"
+                                             Text="{Binding StepSearch, UpdateSourceTrigger=PropertyChanged}"
+                                             views:SearchDrop.Open="{Binding OpenStepSearch}" views:SearchDrop.Dismiss="{Binding DismissStepSearch}"
+                                             views:SearchDrop.Results="{Binding ElementName=StepSearchResults}">
                                         <TextBox.InputBindings>
                                             <KeyBinding Key="Enter" Command="{Binding PickStep}" />
                                             <KeyBinding Key="Escape" Command="{Binding ClearStepSearch}" />
@@ -1049,7 +1053,7 @@
                                     </Border>
                                 </Grid>
                             </DockPanel>
-                            <Border VerticalAlignment="Top" Margin="64,40,40,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            <Border x:Name="StepSearchResults" VerticalAlignment="Top" Margin="64,40,40,0" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="4" MaxHeight="340" Visibility="{Binding HasStepMatches, Converter={StaticResource BoolToVisible}}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsControl ItemsSource="{Binding StepMatches}">
