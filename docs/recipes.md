@@ -614,6 +614,7 @@ All four carry the goal variables listed under the `goals.get` step. Any recipe 
 - **An event counts once**, also when a platform sends it again. A viewer who unfollows and follows again counts once per period.
 - **Starting over** uses this PC's time zone. If Cuetra was closed at that time, the goal starts over once when Cuetra opens. A daily goal keeps counting past midnight until its own time of day. Each stream starts over when you go live after being offline for more than 30 minutes, so a dropped connection does not reset it.
 - **Money** counts in the goal's own currency only. Cuetra does not convert: tips in another currency, or without one, are left out and the Goals page says how many. Picking another currency starts the goal over.
+- **Values** say what each thing adds: Goals > Values. A sub goal and a combined goal have them; other goals count one for one. In `goals.json` each part has `weight` points for every `per` (`"weight": 100, "per": 100` is 100 points for every 100 bits, and 50 bits add 50), and subs have `tier1`, `tier2`, `tier3` and `prime`, with `resubWorth` and `giftWorth` when those differ from a new sub. A new value counts from then on and leaves the count so far alone.
 - **Channel totals** follow the platform, so they never start over and the add, set and reset steps say so.
 - **Simulated** events and runs change no goal, unless Simulations change stats is on. Test tips from Streamlabs never do.
 - **Recipes that move their own goal** (Goal progress that runs Add to goal) are held to 20 times a second.
