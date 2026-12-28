@@ -102,12 +102,20 @@ public class GoalHostTests
         using var http = new HttpClient();
         var url = host.GoalOutputs.Url(id);
         Assert.EndsWith("/goal?id=bit-goal", url);
-        Assert.Contains("Cuetra.on(\"goal\"", await http.GetStringAsync(url));
+        var page = await http.GetStringAsync(url);
+        Assert.Contains("Cuetra.on(\"goal\"", page);
+        // Its look can be set from outside; until it is, each of these falls back to the page's own.
+        foreach (var name in new[] { "text", "box", "accent", "font", "corners", "line", "outline" }) Assert.Contains($"var(--cuetra-{name}, ", page);
         using (var goals = JsonDocument.Parse(await http.GetStringAsync(host.Overlay.Url.TrimEnd('/') + "/goals")))
         {
             var g = goals.RootElement.EnumerateArray().Single(e => e.GetProperty("id").GetString() == id);
             Assert.Equal((50m, 25, "#3BA7FF"), (g.GetProperty("value").GetDecimal(), g.GetProperty("percent").GetInt32(), g.GetProperty("color").GetString()));
+            Assert.False(g.GetProperty("colorPicked").GetBoolean());   // the usual blue, so a look set from outside may replace it
         }
+        var red = host.Goals.Get(id)!.Definition;
+        red.Color = "#FF0000";
+        host.Goals.Save(red);
+        Assert.Contains("\"color\":\"#FF0000\",\"colorPicked\":true", await http.GetStringAsync(host.Overlay.Url.TrimEnd('/') + "/goals"));
         host.Goals.Delete(id);
         await Until(() => LiveFile.Read(file) == "", "the emptied text file");
         Assert.Contains("\"deleted\"", await http.GetStringAsync(host.Overlay.Url.TrimEnd('/') + "/events?after=0"));

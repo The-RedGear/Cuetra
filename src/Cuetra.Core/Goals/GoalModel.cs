@@ -34,12 +34,20 @@ public sealed class GoalReset
     public bool IsScheduled => Every is not (GoalEvery.Never or GoalEvery.Stream);
 }
 
+/// <summary>What a sub of each tier is worth.</summary>
+public sealed record GoalTiers(decimal Tier1, decimal Tier2, decimal Tier3, decimal Prime)
+{
+    public decimal Of(string tier) => tier switch { "2" => Tier2, "3" => Tier3, "prime" => Prime, _ => Tier1 };
+}
+
 /// <summary>One thing a goal adds up, and how much each one is worth.</summary>
 public sealed class GoalPart
 {
     public GoalKind Kind { get; set; }
-    /// <summary>What one follower, sub, bit, unit of money or reward is worth. 1 outside combined goals.</summary>
+    /// <summary>What a follower, a reward or Per bits or money is worth. 1 outside combined goals, and unused for subs.</summary>
     public decimal Weight { get; set; } = 1;
+    /// <summary>How many bits, or how much money, Weight is for, like 100 bits. Fewer count in proportion.</summary>
+    public decimal Per { get; set; } = 1;
     /// <summary>Which platforms count. Null counts every one that can.</summary>
     public List<string>? Platforms { get; set; }
 
@@ -51,6 +59,10 @@ public sealed class GoalPart
     public decimal Tier2 { get; set; } = 1;
     public decimal Tier3 { get; set; } = 1;
     public decimal Prime { get; set; } = 1;
+    /// <summary>What resubs are worth, when that is not the same as a new sub. Null: the same.</summary>
+    public GoalTiers? ResubWorth { get; set; }
+    /// <summary>What gift subs are worth, when that is not the same as a new sub. Null: the same.</summary>
+    public GoalTiers? GiftWorth { get; set; }
 
     /// <summary>Bits: Custom Power-ups count too.</summary>
     public bool PowerUps { get; set; } = true;
@@ -59,6 +71,27 @@ public sealed class GoalPart
     public string Currency { get; set; } = "USD";
 
     public bool Takes(string platform) => Platforms is null || Platforms.Contains(platform, StringComparer.OrdinalIgnoreCase);
+
+    public GoalTiers SubWorth(GoalSubKind kind) =>
+        (kind switch { GoalSubKind.Resub => ResubWorth, GoalSubKind.Gift => GiftWorth, _ => null }) ?? new GoalTiers(Tier1, Tier2, Tier3, Prime);
+
+    public bool Counts(GoalSubKind kind) => kind switch { GoalSubKind.New => NewSubs, GoalSubKind.Resub => Resubs, GoalSubKind.Gift => Gifts, _ => true };
+
+    /// <summary>What this much of it adds to the goal.</summary>
+    public decimal Worth(decimal amount) => amount * Weight / Per;
+
+    /// <summary>
+    /// The values a goal has until they are changed. Alone, one counts as one. In a combined goal they are points,
+    /// the ones the Chat window's daily goal always used.
+    /// </summary>
+    public static GoalPart Usual(GoalKind kind, bool combined) => !combined ? new GoalPart { Kind = kind } : kind switch
+    {
+        GoalKind.Subs => new GoalPart { Kind = kind, Tier1 = 300, Tier2 = 500, Tier3 = 1250, Prime = 300 },
+        GoalKind.Bits => new GoalPart { Kind = kind, Weight = 100, Per = 100 },
+        GoalKind.Followers => new GoalPart { Kind = kind, Weight = 50 },
+        GoalKind.Rewards => new GoalPart { Kind = kind, Weight = 10 },
+        _ => new GoalPart { Kind = kind, Weight = 100 },
+    };
 }
 
 /// <summary>One goal as saved in Goals/goals.json. How far it is, is in progress.json.</summary>
@@ -85,6 +118,14 @@ public sealed class GoalDefinition
     public bool FollowsSubCounter { get; set; }
 
     public GoalDefinition Copy() => JsonSerializer.Deserialize<GoalDefinition>(JsonSerializer.Serialize(this, Json.Compact), Json.Compact)!;
+
+    /// <summary>What a new goal of this type counts.</summary>
+    public static List<GoalPart> UsualParts(GoalType type) => type switch
+    {
+        GoalType.Counter => [],
+        GoalType.Combined => [GoalPart.Usual(GoalKind.Subs, true), GoalPart.Usual(GoalKind.Bits, true), GoalPart.Usual(GoalKind.Tips, true)],
+        _ => [GoalPart.Usual(Enum.Parse<GoalKind>(type.ToString()), false)],
+    };
 
     /// <summary>The word after the numbers, or empty.</summary>
     public string UnitText => !string.IsNullOrWhiteSpace(Unit) ? Unit.Trim() : Type switch
@@ -222,6 +263,16 @@ public static class GoalMath
     {
         var unit = d.UnitText;
         return $"{Amount(value, currency)} / {Amount(target, currency)}{(unit.Length > 0 ? " " + unit : "")}";
+    }
+
+    /// <summary>
+    /// 1 point for 300 bits is a third for 100, which no decimal holds. Three of them must still make 1, so a sum
+    /// that is off by nothing but that is put right.
+    /// </summary>
+    public static decimal Tidy(decimal n)
+    {
+        var near = Math.Round(n, 9);
+        return Math.Abs(n - near) < 0.00000000000001m ? near : n;
     }
 
     /// <summary>A number for recipe variables: no thousands separators.</summary>

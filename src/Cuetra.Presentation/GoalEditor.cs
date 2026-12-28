@@ -1,185 +1,8 @@
 using System.Globalization;
-using Cuetra.Core.Chat;
 using Cuetra.Core.Goals;
 using Cuetra.Core.Hosting;
 
 namespace Cuetra.Presentation;
-
-/// <summary>One platform a goal can count, with a plain sentence about whether it works.</summary>
-public sealed class GoalPlatformChoice : ObservableObject
-{
-    bool _on;
-    string _text = "", _level = "idle";
-    bool _possible = true;
-
-    public required string Platform { get; init; }
-    public required string Name { get; init; }
-    /// <summary>What was picked. Kept while the platform cannot count, so switching back keeps it.</summary>
-    public bool On { get => _on; set { if (Set(ref _on, value)) Raise(nameof(Ticked)); } }
-    /// <summary>The checkbox: a platform that can never count is not ticked.</summary>
-    public bool Ticked { get => _on && _possible; set => On = value; }
-    public bool Possible { get => _possible; private set { if (Set(ref _possible, value)) Raise(nameof(Ticked)); } }
-    public string Text { get => _text; private set => Set(ref _text, value); }
-    public string Level { get => _level; private set => Set(ref _level, value); }
-
-    public void Show(GoalSourceStatus status)
-    {
-        Text = status.Text;
-        Level = GoalLooks.Level(status.Level);
-        Possible = status.Level != GoalSourceLevel.NotPossible;
-    }
-}
-
-/// <summary>One thing a goal counts, as edited: which platforms, what is included and what each is worth.</summary>
-public sealed class GoalPartEdit : ObservableObject
-{
-    static readonly ChatHeaderSettings Usual = new();
-    readonly GoalService _goals;
-    readonly GoalPart _original;
-    readonly bool _fresh;
-    bool _on, _weighted, _total, _tiers, _shown;
-    string _weight, _tier1, _tier2, _tier3, _prime, _currency;
-
-    public GoalPartEdit(GoalService goals, GoalKind kind, GoalPart? part)
-    {
-        _goals = goals;
-        Kind = kind;
-        _on = part is not null;
-        _fresh = part is null;
-        var p = _original = part ?? Suggested(kind);
-        _weight = GoalMath.Plain(p.Weight);
-        (_tier1, _tier2, _tier3, _prime) = (GoalMath.Plain(p.Tier1), GoalMath.Plain(p.Tier2), GoalMath.Plain(p.Tier3), GoalMath.Plain(p.Prime));
-        _tiers = p.Tier1 != p.Tier2 || p.Tier1 != p.Tier3 || p.Tier1 != p.Prime || p.Tier1 != 1;
-        (NewSubs, Resubs, Gifts, PowerUps, _currency) = (p.NewSubs, p.Resubs, p.Gifts, p.PowerUps, p.Currency);
-        Platforms = goals.Lines(kind, false).Select(l => new GoalPlatformChoice { Platform = l.Platform, Name = l.Name, On = p.Takes(l.Platform) }).ToList();
-        foreach (var c in Platforms) c.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GoalPlatformChoice.Ticked)) Raise(nameof(Problem)); };
-        Show(false, false);
-    }
-
-    // What the Chat window's combined goal has always used, for a combined goal that starts from nothing.
-    static GoalPart Suggested(GoalKind kind) => kind switch
-    {
-        GoalKind.Subs => new GoalPart { Kind = kind, Tier1 = Usual.Tier1Sub, Tier2 = Usual.Tier2Sub, Tier3 = Usual.Tier3Sub, Prime = Usual.PrimeSub },
-        GoalKind.Tips => new GoalPart { Kind = kind, Weight = Usual.DollarPoints },
-        GoalKind.Charity => new GoalPart { Kind = kind, Weight = Usual.DollarPoints },
-        GoalKind.Followers => new GoalPart { Kind = kind, Weight = 50 },
-        GoalKind.Rewards => new GoalPart { Kind = kind, Weight = Usual.RewardPoints },
-        _ => new GoalPart { Kind = kind },
-    };
-
-    public GoalKind Kind { get; }
-    public string Title => Kind switch { GoalKind.Rewards => "Rewards redeemed", GoalKind.Tips => "Tips", _ => Kind.ToString() };
-    public string Glyph => Kind == GoalKind.Rewards ? Glyphs.Star : GoalLooks.Glyph(Enum.Parse<GoalType>(Kind.ToString()));
-    public bool IsSubs => Kind == GoalKind.Subs;
-    public bool IsBits => Kind == GoalKind.Bits;
-    public bool IsTips => Kind == GoalKind.Tips;
-    /// <summary>"each is worth": per follower, per bit, per dollar.</summary>
-    public string WeightLabel => Kind switch
-    {
-        GoalKind.Followers => "points a follower", GoalKind.Bits => "points a bit", GoalKind.Tips => "points for each 1.00", GoalKind.Charity => "points for each 1.00", _ => "points each",
-    };
-
-    /// <summary>Counted, in a combined goal.</summary>
-    public bool On { get => _on; set { if (Set(ref _on, value)) RaiseShown(); } }
-    public string Weight { get => _weight; set => Set(ref _weight, value ?? ""); }
-    /// <summary>Subs have a value for each tier instead of one for all.</summary>
-    public bool ShowWeight => _weighted && !IsSubs && On;
-    public bool IsWeighted => _weighted;
-    public bool ShowBody => _on || !_weighted;
-    /// <summary>The platform lines with their sentences. In a combined goal they are chips, and only problems get a sentence.</summary>
-    public bool ShowLines => !_weighted;
-    public bool ShowSubOptions => IsSubs && !_total && ShowBody;
-    public bool ShowTiers => ShowSubOptions && (_weighted || _tiers);
-    public bool ShowTierSwitch => ShowSubOptions && !_weighted;
-    public bool ShowBitOptions => IsBits && ShowBody;
-    public bool ShowTipOptions => IsTips && ShowBody;
-
-    public bool NewSubs { get; set; }
-    public bool Resubs { get; set; }
-    public bool Gifts { get; set; }
-    public bool PowerUps { get; set; }
-    /// <summary>Tier 1, 2, 3 and Prime are worth different amounts.</summary>
-    public bool Tiers
-    {
-        get => _tiers;
-        set
-        {
-            if (!Set(ref _tiers, value)) return;
-            // The numbers Twitch itself uses for sub points, a good start to change.
-            if (value && _tier1 == _tier2 && _tier1 == _tier3) (Tier1, Tier2, Tier3, Prime) = ("1", "2", "6", "1");
-            RaiseShown();
-        }
-    }
-    public string Tier1 { get => _tier1; set => Set(ref _tier1, value ?? ""); }
-    public string Tier2 { get => _tier2; set => Set(ref _tier2, value ?? ""); }
-    public string Tier3 { get => _tier3; set => Set(ref _tier3, value ?? ""); }
-    public string Prime { get => _prime; set => Set(ref _prime, value ?? ""); }
-
-    public static IReadOnlyList<string> Currencies { get; } = ["USD", "EUR", "GBP", "CAD", "AUD", "BRL", "MXN", "JPY"];
-    public IReadOnlyList<string> CurrencyChoices => Currencies;
-    public string Currency { get => _currency; set { if (Set(ref _currency, value ?? "")) Raise(nameof(CurrencyHint)); } }
-    public string CurrencyHint => _fresh || _weighted || IsNewGoal || Currency.Trim().Equals(_original.Currency, StringComparison.OrdinalIgnoreCase)
-        ? "Others are left out, and the page says how many." : "Another currency starts this goal over at 0. What it got to stays in its history.";
-    /// <summary>Nothing was counted yet, so there is nothing to start over.</summary>
-    public bool IsNewGoal { get; init; }
-
-
-    public IReadOnlyList<GoalPlatformChoice> Platforms { get; }
-
-    /// <summary>In a combined goal: why nothing counts here right now. Null when something does.</summary>
-    public string? Problem => !_weighted || !_on || Platforms.Any(p => p is { Ticked: true, Level: "ok" }) ? null
-        : Platforms.FirstOrDefault(p => p is { Ticked: true, Level: "warn" })?.Text ?? Platforms.FirstOrDefault(p => !p.Possible)?.Text ?? "Pick a platform.";
-
-    /// <summary>Set by the editor: inside a combined goal, or a channel total.</summary>
-    public void Show(bool weighted, bool total)
-    {
-        // Until it is part of the goal, its worth follows the type: points in a combined goal, one for one alone.
-        if (_fresh && IsSubs && (weighted != _weighted || !_shown))
-        {
-            var p = weighted ? Suggested(Kind) : new GoalPart();
-            (Tier1, Tier2, Tier3, Prime) = (GoalMath.Plain(p.Tier1), GoalMath.Plain(p.Tier2), GoalMath.Plain(p.Tier3), GoalMath.Plain(p.Prime));
-            _tiers = false;
-            Raise(nameof(Tiers));
-        }
-        _shown = true;
-        (_weighted, _total) = (weighted, total);
-        foreach (var line in _goals.Lines(Kind, total))
-            Platforms.FirstOrDefault(p => p.Platform == line.Platform)?.Show(line.Status);
-        RaiseShown();
-    }
-
-    void RaiseShown()
-    {
-        foreach (var n in new[]
-        {
-            nameof(ShowWeight), nameof(IsWeighted), nameof(ShowBody), nameof(ShowLines), nameof(ShowSubOptions), nameof(ShowTiers), nameof(ShowTierSwitch), nameof(ShowBitOptions), nameof(ShowTipOptions), nameof(Problem),
-        }) Raise(n);
-    }
-
-    /// <summary>The part as edited. Throws with what to fix.</summary>
-    public GoalPart Build()
-    {
-        decimal Worth(string text, string what) => GoalEditorDialog.Number(text) ?? throw new ArgumentException($"{Title}: \"{text}\" is not a number for {what}.");
-        var part = new GoalPart
-        {
-            Kind = Kind, Weight = _weighted && !IsSubs ? Worth(Weight, "what each is worth") : 1,
-            NewSubs = NewSubs, Resubs = Resubs, Gifts = Gifts, PowerUps = PowerUps,
-            Currency = Currency.Trim(),
-        };
-        if (IsSubs && (_weighted || _tiers))
-            (part.Tier1, part.Tier2, part.Tier3, part.Prime) = (Worth(Tier1, "Tier 1"), Worth(Tier2, "Tier 2"), Worth(Tier3, "Tier 3"), Worth(Prime, "Prime"));
-        // Everything ticked is saved as "all", so a tip service added later counts without another visit here.
-        var picked = Platforms.Where(p => p.On).Select(p => p.Platform).ToList();
-        if (picked.Count < Platforms.Count)
-        {
-            // A platform saved earlier that is not here now, like a tip service that is signed out, stays picked.
-            if (_original.Platforms is { } saved) picked.AddRange(saved.Where(s => Platforms.All(p => !p.Platform.Equals(s, StringComparison.OrdinalIgnoreCase))));
-            if (!Platforms.Any(p => p.Ticked) && picked.Count == Platforms.Count(p => p.On)) throw new ArgumentException($"{Title}: pick at least one platform to count.");
-            part.Platforms = picked;
-        }
-        return part;
-    }
-}
 
 /// <summary>New goal and Edit goal: what it counts, its target, when it starts over and what happens at the target.</summary>
 public sealed class GoalEditorDialog : IconColorDialog
@@ -187,7 +10,8 @@ public sealed class GoalEditorDialog : IconColorDialog
     readonly ShowHost _host;
     readonly GoalDefinition _original;
     readonly bool _isNew;
-    readonly List<GoalPartEdit> _parts;
+    // What each type counts and what that is worth, so trying another type loses nothing.
+    readonly Dictionary<GoalType, List<GoalPart>> _parts = new();
     GoalType _type;
     string _name, _target, _unit, _startAt = "0", _at, _day, _nextTargets, _nextStep;
     int _countIndex, _every, _week, _month, _after;
@@ -213,8 +37,8 @@ public sealed class GoalEditorDialog : IconColorDialog
         _after = (int)d.AtTarget;
         _nextTargets = string.Join(", ", d.NextTargets.Select(GoalMath.Plain));
         _nextStep = d.NextStep == 0 ? "" : GoalMath.Plain(d.NextStep);
-        _parts = Enum.GetValues<GoalKind>().Select(k => new GoalPartEdit(host.Goals, k, d.Parts.FirstOrDefault(p => p.Kind == k)) { IsNewGoal = _isNew }).ToList();
-        if (_isNew) foreach (var p in _parts) p.On = p.Kind is GoalKind.Subs or GoalKind.Bits or GoalKind.Tips;
+        if (!_isNew) _parts[d.Type] = d.Parts;
+        EditValues = new RelayCommand(OpenValues);
         LoadIcons();
         ShowParts();
     }
@@ -278,19 +102,33 @@ public sealed class GoalEditorDialog : IconColorDialog
     public int CountIndex { get => _countIndex; set { if (value >= 0 && Set(ref _countIndex, value)) ShowParts(); } }
     bool IsTotal => CanTotal && _countIndex == 1;
 
-    /// <summary>What it counts: every kind for a combined goal, else the one its type is about.</summary>
-    public IReadOnlyList<GoalPartEdit> Parts => _type switch
+    /// <summary>What it counts and what each is worth, as it is now. Changed in the values window.</summary>
+    public List<GoalPart> Parts { get => _parts.TryGetValue(_type, out var p) ? p : _parts[_type] = GoalDefinition.UsualParts(_type); private set => _parts[_type] = value; }
+
+    GoalDefinition Draft() => new() { Name = Name, Type = _type, ChannelTotal = IsTotal, Parts = Parts, Target = Math.Max(Number(Target) ?? 0, 0) };
+
+    public RelayCommand EditValues { get; }
+    public string ValuesText => _type is GoalType.Combined or GoalType.Subs && !IsTotal ? "Values..." : _type == GoalType.Tips ? "Platforms and currency..." : "Platforms...";
+    public IReadOnlyList<GoalWorthRow> Worths => _type is GoalType.Combined or GoalType.Subs ? GoalWorth.Rows(Draft()) : [];
+
+    /// <summary>Each platform and whether it works. A combined goal has too many, so the values window says it there.</summary>
+    public IReadOnlyList<GoalSourceRow> Sources => (_type is GoalType.Combined or GoalType.Counter) ? new List<GoalSourceRow>()
+        : Parts.SelectMany(p => _host.Goals.Lines(p.Kind, IsTotal).Where(l => p.Takes(l.Platform))).Select(l => new GoalSourceRow(l.Name, l.Status.Text, GoalLooks.Level(l.Status.Level), "")).ToList();
+
+    void OpenValues()
     {
-        GoalType.Counter => [],
-        GoalType.Combined => _parts,
-        _ => _parts.Where(p => p.Kind.ToString() == _type.ToString()).ToList(),
-    };
+        var dialog = new GoalValuesDialog(_host.Goals, Draft(), counting: !_isNew && _type == _original.Type && IsTotal == _original.ChannelTotal);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        Parts = dialog.Result!;
+        ShowParts();
+    }
+
     public bool HasParts => _type != GoalType.Counter;
 
     void ShowParts()
     {
-        foreach (var p in _parts) p.Show(_type == GoalType.Combined, IsTotal);
-        foreach (var n in new[] { nameof(TypeHint), nameof(HasTypeHint), nameof(CanTotal), nameof(Parts), nameof(HasParts), nameof(CanReset), nameof(ShowStartAt), nameof(UnitHint), nameof(ResetHint) }) Raise(n);
+        foreach (var n in new[] { nameof(TypeHint), nameof(HasTypeHint), nameof(CanTotal), nameof(Parts), nameof(HasParts), nameof(Worths), nameof(Sources), nameof(ValuesText), nameof(CanReset), nameof(ShowStartAt), nameof(UnitHint), nameof(ResetHint) }) Raise(n);
         RaiseReset();
     }
 
@@ -384,7 +222,7 @@ public sealed class GoalEditorDialog : IconColorDialog
             d.Target = Number(Target) ?? throw new ArgumentException($"\"{Target}\" is not a number. Type the target, like 100.");
             d.Unit = Unit;
             d.ChannelTotal = IsTotal;
-            d.Parts = Parts.Where(p => _type != GoalType.Combined || p.On).Select(p => p.Build()).ToList();
+            d.Parts = Parts;
             if (ShowTime && !GoalCalendar.TryTime(At, out _)) throw new ArgumentException($"\"{At}\" is not a time of day. Try 4:00 AM.");
             if (ShowDay && (!int.TryParse(Day, out var day) || day is < 1 or > 31)) throw new ArgumentException("The day of the month is 1 to 31.");
             d.Reset = BuildReset();

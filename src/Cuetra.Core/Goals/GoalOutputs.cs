@@ -38,7 +38,7 @@ public sealed class GoalOutputs : IDisposable
     static object State(GoalSnapshot g) => new
     {
         id = g.Id, name = g.Name, type = g.Definition.Type.ToString().ToLowerInvariant(), state = g.State.ToString().ToLowerInvariant(),
-        value = g.Value, target = g.Target, left = g.Left, percent = g.Percent, reached = g.Reached, display = g.Display, color = g.Definition.Color ?? GoalDefinition.UsualColor(g.Definition.Type),
+        value = g.Value, target = g.Target, left = g.Left, percent = g.Percent, reached = g.Reached, display = g.Display, color = g.Definition.Color ?? GoalDefinition.UsualColor(g.Definition.Type), colorPicked = g.Definition.Color is not null,
     };
 
     void OnChanged()

@@ -1169,6 +1169,12 @@
 
     <!-- Goals: each row is its own rounded card. The gap is inside the row's box, so dragging over it still finds the row. -->
     <Style x:Key="GoalList" TargetType="ListBox" BasedOn="{StaticResource GroupedList}">
+        <!-- A virtualizing panel keeps the widest row it has seen, so after the window got narrower rows ran under the edge. -->
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="False" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></Setter.Value>
+        </Setter>
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
                 <Style TargetType="ListBoxItem">

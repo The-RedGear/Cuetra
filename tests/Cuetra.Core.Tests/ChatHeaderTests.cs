@@ -79,6 +79,31 @@ public class ChatHeaderTests
         });
         await Until(() => host.Header.View().GoalValue == $"{420 + 200 + 50 + 50 + 7} / 1,000");
         Assert.Contains("420", File.ReadAllText(Path.Combine(d.Paths.Services, "chat-header.json")));   // the old file is left alone
+        Assert.Contains(new GoalWorthRow("100 bits", "+200"), GoalWorth.Rows(host.Goals.Get(HeaderGoals.DailyGoalId)!.Definition));
+    }
+
+    [Fact]
+    public async Task What_was_set_in_Chat_settings_is_picked_in_its_dropdown_and_moves_only_once()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await session.DisposeAsync();
+        using (d)
+        {
+            OldSettings(d, h => { h.GoalMode = "advanced"; h.CombinedGoal = 1000; h.Tier1Sub = 50; h.Tier2Sub = 80; h.Tier3Sub = 200; h.PrimeSub = 40; h.BitPoints = 0; h.DollarPoints = 12; h.RewardPoints = 7; });
+            File.WriteAllText(Path.Combine(d.Paths.Services, "chat-header.json"), """{ "combinedScore": 420 }""");
+            for (var start = 0; start < 2; start++)   // the second start must not add or move anything
+            {
+                await using var again = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+                var ui = new PresentationTests.FakeShell();
+                var page = new ChatSettingsViewModel(again, ui, new ShellViewModel(again, ui).Chat);
+                Assert.Equal("Daily goal", page.HeaderGoalNames[page.HeaderGoalIndex]);
+                Assert.Contains("420 / 1,000", page.HeaderGoalLine);
+                Assert.Equal(["Daily goal"], again.Host.Goals.All().Select(g => g.Name));
+                Assert.Equal(
+                    [new("Tier 1 sub", "+50"), new("Tier 2 sub", "+80"), new("Tier 3 sub", "+200"), new("Prime sub", "+40"), new("100 bits", "+0"), new("$1 tip", "+12"), new("Reward", "+7")],
+                    GoalWorth.Rows(again.Host.Goals.Get(HeaderGoals.DailyGoalId)!.Definition));
+            }
+        }
     }
 
     [Fact]
@@ -177,7 +202,16 @@ public class ChatHeaderTests
 
             var page = new ChatSettingsViewModel(session, new PresentationTests.FakeShell(), shell.Chat);
             var charity = session.Host.Goals.Save(new GoalDefinition { Name = "St. Jude", Type = GoalType.Counter, Target = 4000 });
-            Assert.Equal(new[] { "Sub goal", "St. Jude" }, page.HeaderGoalNames.TakeLast(2));
+            Assert.Equal(new[] { "None", "Sub goal", "St. Jude" }, page.HeaderGoalNames);
+            Assert.Equal(1, page.HeaderGoalIndex);
+            page.HeaderGoalIndex = 0;
+            await PresentationTests.Until(() => !shell.Chat.Header.ShowGoal);
+            Assert.Equal(("", 0), (session.Host.Look.Settings.Header.GoalId, page.HeaderGoalIndex));
+            Assert.Equal("No goal bar in the Chat window.", page.HeaderGoalLine);
+            var opened = false;
+            page.OpenGoals = () => opened = true;
+            page.GoToGoals.Execute(null);
+            Assert.True(opened);
             page.HeaderGoalIndex = page.HeaderGoalNames.ToList().IndexOf("St. Jude");
             page.HeaderCustom = true;
             page.HeaderCustomText = "New emote day";
@@ -187,6 +221,17 @@ public class ChatHeaderTests
             Assert.Equal("0 / 4,000", shell.Chat.Header.GoalValue);
             Assert.True(shell.Chat.Header.ShowCustom);
             Assert.Equal("New emote day", shell.Chat.Header.CustomText);
+
+            // The goal used to have a switch of its own. Turned off there reads as None, and picking a goal shows it again.
+            var look = session.Host.Look.Settings;
+            look.Header.ShowGoal = false;
+            session.Host.Look.Save(look);
+            page = new ChatSettingsViewModel(session, new PresentationTests.FakeShell(), shell.Chat);
+            Assert.Equal(0, page.HeaderGoalIndex);
+            page.HeaderGoalIndex = 1;
+            await PresentationTests.Until(() => shell.Chat.Header is { ShowGoal: true, GoalLabel: "Sub goal" });
+            session.Host.Goals.Delete(HeaderGoals.SubGoalId);
+            Assert.Equal((0, 2), (page.HeaderGoalIndex, page.HeaderGoalNames.Count));   // a deleted goal reads as None
 
             page.HeaderOn = false;
             await PresentationTests.Until(() => !shell.Chat.HeaderShown);

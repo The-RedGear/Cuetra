@@ -400,6 +400,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>
     /// A goal bar for a browser source: /goal?id=sub-goal. Optional: size (text pixels), color (the text), bar
     /// (the filled part), font, align, title (0 hides the name), numbers (0 hides them), percent (1 shows it).
+    /// Its look can be set from outside with the --cuetra-... values. A bar color picked for the goal or in the
+    /// address comes before those, and the goal's usual color after.
     /// </summary>
     const string GoalPage = """
         <!doctype html>
@@ -407,16 +409,16 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         <title>Cuetra goal</title>
         <style>
           html, body { margin: 0; background: transparent; overflow: hidden; }
-          #g { padding: 10px 14px; font: 700 var(--size, 28px)/1.3 var(--font, system-ui, sans-serif); color: var(--color, white); text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+          #g { margin: 10px; padding: .35em .6em .5em; font: 700 var(--size, 28px)/1.3 var(--font, var(--cuetra-font, system-ui, sans-serif)); color: var(--color, var(--cuetra-text, white)); text-shadow: var(--cuetra-outline, 0 2px 6px rgba(0,0,0,.7)); background: var(--cuetra-box, transparent); border-radius: var(--cuetra-corners, 0); --fill: var(--bar, var(--cuetra-accent, var(--usual, #ff6b4a))); }
           #top { display: flex; gap: .6em; align-items: baseline; margin-bottom: .3em; }
           #n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           #v { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-          #bar { height: .7em; border-radius: 1em; background: rgba(10,12,18,.65); overflow: hidden; }
-          #fill { height: 100%; width: 0; min-width: .7em; border-radius: inherit; background: var(--bar, #ff6b4a); transition: width .6s ease-out; }
+          #bar { height: .7em; border-radius: 1em; background: var(--cuetra-line, rgba(10,12,18,.65)); overflow: hidden; }
+          #fill { height: 100%; width: 0; min-width: .7em; border-radius: inherit; background: var(--fill); transition: width .6s ease-out; }
           #g.empty #fill { min-width: 0; }
           #g.center #top { justify-content: center; } #g.center #v { margin-left: 0; }
           #g.paused #fill { opacity: .55; }
-          #g.done #bar { box-shadow: 0 0 .5em var(--bar, #ff6b4a); }
+          #g.done #bar { box-shadow: 0 0 .5em var(--fill); }
         </style>
         <div id="g" hidden><div id="top"><span id="n"></span><span id="v"></span></div><div id="bar"><div id="fill"></div></div></div>
         <div id="help" style="font:600 20px system-ui,sans-serif;color:white;text-shadow:0 2px 6px black"></div>
@@ -433,8 +435,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             $("help").textContent = "";
             g.hidden = s.state === "deleted";
             if (g.hidden) return;
-            const bar = q.get("bar") || s.color;
-            if (bar) g.style.setProperty("--bar", color(bar));
+            const bar = q.get("bar") || (s.colorPicked ? s.color : "");
+            g.style.setProperty("--usual", s.color);
+            if (bar) g.style.setProperty("--bar", color(bar)); else g.style.removeProperty("--bar");
             $("n").textContent = q.get("title") === "0" ? "" : q.get("title") || s.name;
             $("v").textContent = [q.get("numbers") === "0" ? "" : s.display, q.get("percent") === "1" ? s.percent + "%" : ""].filter(Boolean).join("  ");
             $("fill").style.width = Math.max(0, Math.min(100, s.target > 0 ? s.value / s.target * 100 : 0)) + "%";

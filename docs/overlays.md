@@ -226,7 +226,7 @@ Pick a goal on the Goals page and press OBS browser source or OBS text file to c
 
 **OBS Text sources.** Each goal has a file, like `UserData/Overlays/Text/goal-sub-goal.txt`, with `12 / 15 subs` in it.
 
-**Your own page.** `Cuetra.on('goal', g => ...)` runs when a goal changes, with `id`, `name`, `type`, `state`, `value`, `target`, `left`, `percent`, `reached`, `display` and `color`. A deleted goal sends `id` and the state `deleted`. A page that just opened reads them all from `/goals`.
+**Your own page.** `Cuetra.on('goal', g => ...)` runs when a goal changes, with `id`, `name`, `type`, `state`, `value`, `target`, `left`, `percent`, `reached`, `display`, `color` and `colorPicked` (false when it is the usual color for its type). A deleted goal sends `id` and the state `deleted`. A page that just opened reads them all from `/goals`.
 
 ## Leaderboard on stream
 

@@ -223,6 +223,16 @@ static class UiAudit
                 SaveWhole(editor, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
                 editor.Close();
             }
+            foreach (var g in session.Host.Goals.All().Where(g => g.Definition.Type != Core.Goals.GoalType.Counter))
+            {
+                var name = $"{g.Name} Values";
+                var values = new DialogWindow(new GoalValuesDialog(session.Host.Goals, g.Definition, counting: true)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                values.Show();
+                await Settle();
+                foreach (var f in Check(values, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(values, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                values.Close();
+            }
             // Every reward's editor, and a new one, alongside the recipes with tabs.
             var units = recipes.Select(r => (Recipe: (Recipe?)r, Reward: (Core.Rewards.Reward?)null))
                 .Concat(session.Host.Rewards.Rewards.Prepend(null).Select(w => (Recipe: (Recipe?)null, Reward: w))).ToList();

@@ -129,13 +129,12 @@ public class GoalPageTests
         {
             var editor = new GoalEditorDialog(session.Host, null, GoalType.Followers, ui);
             string? Try(Action change) { change(); editor.Ok.Execute(null); return editor.Accepted ? null : editor.Error; }
-            var platforms = editor.Parts.Single().Platforms;
-            Assert.Contains("YouTube does not tell apps about new subscribers", platforms.Single(p => p.Platform == "youtube").Text);
-            Assert.False(platforms.Single(p => p.Platform == "youtube").Possible);
-            Assert.False(platforms.Single(p => p.Platform == "kick").Possible);
-            Assert.Contains("Connections > Twitch", platforms.Single(p => p.Platform == "twitch").Text);
+            GoalSourceRow From(string name) => editor.Sources.Single(s => s.Name == name);
+            Assert.Contains("YouTube does not tell apps about new subscribers", From("YouTube").Text);
+            Assert.Equal(("idle", "idle"), (From("YouTube").Level, From("Kick").Level));
+            Assert.Contains("Connections > Twitch", From("Twitch").Text);
             editor.CountIndex = 1;
-            Assert.True(platforms.Single(p => p.Platform == "youtube").Possible);   // the channel total can be read
+            Assert.Equal("warn", From("YouTube").Level);   // the channel total can be read, once YouTube is connected
             Assert.False(editor.CanReset);
             editor.CountIndex = 0;
 
@@ -148,17 +147,101 @@ public class GoalPageTests
             Assert.True(editor.Accepted);
             Assert.Equal(new[] { 200m, 300m, 500m }, session.Host.Goals.Get(editor.SavedId)!.Definition.NextTargets);
 
-            // A combined goal needs something to add up; every part has its weight.
+            // A combined goal opens its values from here, and they are saved with it.
             editor = new GoalEditorDialog(session.Host, null, GoalType.Combined, ui);
-            foreach (var p in editor.Parts) p.On = false;
-            Assert.NotNull(Try(() => { }));
-            var bits = editor.Parts.Single(p => p.Kind == GoalKind.Bits);
-            Assert.Null(Try(() => { bits.On = true; bits.Weight = "0.5"; }));
+            Assert.Contains(new GoalWorthRow("Tier 3 sub", "+1,250"), editor.Worths);
+            ui.Answers.Enqueue(x =>
+            {
+                var values = (GoalValuesDialog)x;
+                foreach (var p in values.Parts) p.On = false;
+                Assert.Contains("Nothing is turned on", values.Example);
+                values.Ok.Execute(null);
+                Assert.Contains("at least one thing", values.Error);
+                var bits = values.Parts.Single(p => p.Kind == GoalKind.Bits);
+                (bits.On, bits.Weight) = (true, "50");
+                Assert.Null(values.KeepNote);   // nothing was counted yet
+                values.Ok.Execute(null);
+            });
+            editor.EditValues.Execute(null);
+            Assert.Equal([new("100 bits", "+50")], editor.Worths);
+            Assert.Null(Try(() => { }));
             await session.Host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "chat.cheer", Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["bits"] = 100 } });
             Assert.Equal(50, session.Host.Goals.Get(editor.SavedId)!.Value);
         }
     }
 
+    [Fact]
+    public async Task Values_have_a_window_of_their_own_that_leaves_what_was_counted_alone()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Goals;
+            var id = session.Host.Goals.Save(new GoalDefinition { Name = "Daily", Type = GoalType.Combined, Target = 1000, Parts = GoalDefinition.UsualParts(GoalType.Combined) });
+            Task Sub(string type, string tier) => session.Host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = type, Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["tier"] = tier } });
+            await Sub(EventTypes.Subscription, "1000");
+            await Until(() => page.Items.Any(i => i.Id == id && i.ValueText == "300"));
+            page.Selected = page.Items.Single(i => i.Id == id);
+            Assert.Contains(new GoalWorthRow("Tier 1 sub", "+300"), page.Selected.Worths);
+
+            ui.Answers.Enqueue(x =>
+            {
+                var v = (GoalValuesDialog)x;
+                Assert.Equal("Values: Daily", v.Title);
+                Assert.Equal("A Tier 3 sub adds 1,250. 500 bits add 500. A $5 tip adds 500. Together that is 2,250 of 1,000, or 225%.", v.Example);
+                Assert.Contains("already counted stays", v.KeepNote);
+                var subs = v.Parts.Single(p => p.Kind == GoalKind.Subs).SubRows;
+                subs[0].Tier3 = "25";
+                Assert.Equal(("25", "25"), (subs[1].Tier3, subs[2].Tier3));   // resubs and gifts go along while they are the same
+                subs[1].Tier3 = "10";
+                subs[0].Tier3 = "2.5";
+                Assert.Equal(("10", "2.5"), (subs[1].Tier3, subs[2].Tier3));
+                subs[2].On = false;
+                Assert.StartsWith("A Tier 3 sub adds 2.5.", v.Example);
+                v.Parts.Single(p => p.Kind == GoalKind.Rewards).On = true;
+                v.Parts.Single(p => p.Kind == GoalKind.Bits).Weight = "lots";
+                Assert.Contains("\"lots\" is not a number", v.Example);
+                v.Ok.Execute(null);
+                Assert.Contains("\"lots\" is not a number", v.Error);
+                v.Parts.Single(p => p.Kind == GoalKind.Bits).Weight = "3";
+                v.Parts.Single(p => p.Kind == GoalKind.Bits).Per = "0";
+                v.Ok.Execute(null);
+                Assert.Contains("above 0", v.Error);
+                v.Parts.Single(p => p.Kind == GoalKind.Bits).Per = "200";
+                session.Host.Goals.SetTarget(id, 2000);   // a recipe raises the target while the window is open
+                v.Ok.Execute(null);
+                Assert.True(v.Accepted, v.Error);
+            });
+            page.EditValues.Execute(null);
+            var g = session.Host.Goals.Get(id)!;
+            Assert.Equal((300m, 2000m), (g.Value, g.Target));
+            await Sub(EventTypes.Subscription, "3000");
+            await Sub(EventTypes.Resubscription, "3000");
+            await Sub(EventTypes.GiftSubscription, "3000");
+            Assert.Equal(312.5m, session.Host.Goals.Get(id)!.Value);
+
+            ui.Answers.Enqueue(x =>
+            {
+                var v = (GoalValuesDialog)x;
+                v.Restore.Execute(null);
+                Assert.Equal("1250", v.Parts.Single(p => p.Kind == GoalKind.Subs).SubRows[1].Tier3);
+                Assert.False(v.Parts.Single(p => p.Kind == GoalKind.Subs).SubRows[2].On);   // only numbers go back
+                v.Ok.Execute(null);
+            });
+            page.EditValues.Execute(null);
+            await Until(() => page.Selected!.Worths.Contains(new GoalWorthRow("100 bits", "+100")));
+            Assert.Contains(new GoalWorthRow("Tier 3 new sub or resub", "+1,250"), page.Selected!.Worths);
+
+            // A goal that shows money or a channel total has platforms to pick and no numbers.
+            var tips = new GoalValuesDialog(session.Host.Goals, new GoalDefinition { Name = "Mic", Type = GoalType.Tips, Parts = GoalDefinition.UsualParts(GoalType.Tips) }, counting: true);
+            Assert.False(tips.HasValues);
+            tips.Parts.Single().Currency = "EUR";
+            Assert.Contains("starts this goal over", tips.KeepNote);
+            foreach (var p in tips.Parts.Single().Platforms) p.Ticked = false;
+            tips.Ok.Execute(null);
+            Assert.Contains("at least one platform", tips.Error);
+        }
+    }
     [Fact]
     public async Task Editing_a_goal_keeps_its_count_and_a_goal_nothing_feeds_says_so()
     {

@@ -260,6 +260,18 @@ public sealed class GoalService : IDisposable
         return id;
     }
 
+    /// <summary>
+    /// Changes what counts and what it is worth, and nothing else, so a target a recipe changed meanwhile stays.
+    /// What was counted already is left alone.
+    /// </summary>
+    public void SetValues(string id, List<GoalPart> parts)
+    {
+        GoalDefinition g;
+        lock (_gate) g = (Find(id) ?? throw new InvalidOperationException("This goal was deleted meanwhile.")).Copy();
+        g.Parts = parts;
+        Save(g);
+    }
+
     void Edited(GoalDefinition g, GoalProgress p)
     {
         // A new schedule takes effect at its next time, never the moment it is saved.
@@ -282,30 +294,19 @@ public sealed class GoalService : IDisposable
         if (g.Target <= 0) throw new ArgumentException("The target is a number above 0.");
         if (g.Target > 1_000_000_000_000m) throw new ArgumentException("The target is too big.");
         if (g.Type == GoalType.Counter) { g.Parts.Clear(); g.ChannelTotal = false; }
-        else if (g.Type == GoalType.Combined)
-        {
-            g.ChannelTotal = false;
-            if (g.Parts.Count == 0) throw new ArgumentException("A combined goal adds up at least one thing. Turn one on.");
-        }
+        else if (g.Type == GoalType.Combined) g.ChannelTotal = false;
         else
         {
             var kind = Enum.Parse<GoalKind>(g.Type.ToString());
             g.Parts = [g.Parts.FirstOrDefault(p => p.Kind == kind) ?? new GoalPart { Kind = kind }];
-            g.Parts[0].Weight = 1;
+            g.Parts[0].Weight = g.Parts[0].Per = 1;
         }
         if (g.ChannelTotal)
         {
             if (g.Type is not (GoalType.Followers or GoalType.Subs or GoalType.Charity)) throw new ArgumentException("Only follower, sub and charity goals can show the channel total.");
             g.Reset.Every = GoalEvery.Never;   // a channel total has nothing to go back to
         }
-        foreach (var p in g.Parts)
-        {
-            p.Currency = (p.Currency ?? "").Trim().ToUpperInvariant();
-            if (p.Kind == GoalKind.Tips && (p.Currency.Length != 3 || !p.Currency.All(char.IsAsciiLetter))) throw new ArgumentException("The currency is three letters, like USD.");
-            if (p.Platforms is { Count: 0 }) throw new ArgumentException("Pick at least one platform to count.");
-            if (p.Kind == GoalKind.Subs && !g.ChannelTotal && !p.NewSubs && !p.Resubs && !p.Gifts) throw new ArgumentException("Subs: turn on new subs, resubs or gift subs.");
-            if (new[] { p.Weight, p.Tier1, p.Tier2, p.Tier3, p.Prime }.Any(w => w is < 0 or > 1_000_000_000m)) throw new ArgumentException("What something is worth is 0 or more.");
-        }
+        CheckParts(g);
         if (!GoalCalendar.TryTime(g.Reset.At, out var at)) throw new ArgumentException($"\"{g.Reset.At}\" is not a time of day. Try 4:00 AM.");
         g.Reset.At = at.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
         g.Reset.Day = Math.Clamp(g.Reset.Day, 1, 31);
@@ -322,6 +323,22 @@ public sealed class GoalService : IDisposable
             if (g.NextTargets.Count == 0 && g.NextStep == 0) throw new ArgumentException("Say which targets come next, or how much the target goes up by.");
         }
         else { g.NextTargets.Clear(); g.NextStep = 0; }
+    }
+
+    /// <summary>What it counts and what that is worth. Throws with what to fix.</summary>
+    public static void CheckParts(GoalDefinition g)
+    {
+        if (g.Type == GoalType.Combined && g.Parts.Count == 0) throw new ArgumentException("A combined goal adds up at least one thing. Turn one on.");
+        foreach (var p in g.Parts)
+        {
+            p.Currency = (p.Currency ?? "").Trim().ToUpperInvariant();
+            if (p.Kind == GoalKind.Tips && (p.Currency.Length != 3 || !p.Currency.All(char.IsAsciiLetter))) throw new ArgumentException("The currency is three letters, like USD.");
+            if (p.Platforms is { Count: 0 }) throw new ArgumentException("Pick at least one platform to count.");
+            if (p.Kind == GoalKind.Subs && !g.ChannelTotal && !p.NewSubs && !p.Resubs && !p.Gifts) throw new ArgumentException("Subs: turn on new subs, resubs or gift subs.");
+            var worths = new[] { GoalSubKind.New, GoalSubKind.Resub, GoalSubKind.Gift }.Select(p.SubWorth).SelectMany(t => new[] { t.Tier1, t.Tier2, t.Tier3, t.Prime }).Append(p.Weight);
+            if (worths.Any(w => w is < 0 or > 1_000_000_000m)) throw new ArgumentException("What something is worth is 0 or more, and at most a billion.");
+            if (p.Per is <= 0 or > 1_000_000_000m) throw new ArgumentException("\"For every\" is a number above 0, like 100 bits.");
+        }
     }
 
     string NewId(string name)
@@ -652,7 +669,8 @@ public sealed class GoalService : IDisposable
                     p.Skipped[money] = p.Skipped.GetValueOrDefault(money) + 1;
                     any = true;
                     continue;
-                }                var worth = Worth(part, gain) * part.Weight;
+                }
+                var worth = Worth(part, gain);
                 if (worth <= 0) continue;
                 if (!real)
                 {
@@ -661,8 +679,8 @@ public sealed class GoalService : IDisposable
                 }
                 any = true;
                 if (part.Kind == GoalKind.Charity && gain.Currency is { Length: > 0 } c) p.Currency = c.ToUpperInvariant();
-                p.By[by] = p.By.GetValueOrDefault(by) + worth;
-                Apply(g, p, p.Value + worth, new Cause(by, ev.Actor, ev.Channel, ev.Simulated));
+                p.By[by] = GoalMath.Tidy(p.By.GetValueOrDefault(by) + worth);
+                Apply(g, p, GoalMath.Tidy(p.Value + worth), new Cause(by, ev.Actor, ev.Channel, ev.Simulated));
                 p = State(g);
                 if (p.State != GoalState.Running) break;
             }
@@ -685,9 +703,8 @@ public sealed class GoalService : IDisposable
     static decimal Worth(GoalPart part, GoalGain gain) => part.Kind switch
     {
         GoalKind.Bits when gain.PowerUp && !part.PowerUps => 0,
-        GoalKind.Subs when gain.Sub == GoalSubKind.New && !part.NewSubs || gain.Sub == GoalSubKind.Resub && !part.Resubs || gain.Sub == GoalSubKind.Gift && !part.Gifts => 0,
-        GoalKind.Subs => gain.Amount * gain.Tier switch { "2" => part.Tier2, "3" => part.Tier3, "prime" => part.Prime, _ => part.Tier1 },
-        _ => gain.Amount,
+        GoalKind.Subs => part.Counts(gain.Sub) ? gain.Amount * part.SubWorth(gain.Sub).Of(gain.Tier) : 0,
+        _ => part.Worth(gain.Amount),
     };
 
     /// <summary>The Twitch sub counter was set by a step, or started over at its rollover number on this event.</summary>

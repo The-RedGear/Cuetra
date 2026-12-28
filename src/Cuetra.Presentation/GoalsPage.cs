@@ -134,6 +134,8 @@ public sealed class GoalRow : ObservableObject
 
     /// <summary>Why nothing moves it right now, in a sentence. Null while something can.</summary>
     public string? Problem => !_g.Stuck ? null
+        : _g.Sources.Where(s => s.Status.Level == GoalSourceLevel.NeedsSetup).ToList() is { Count: > 1 } waiting && waiting.Select(s => s.Name).Distinct().ToList() is { Count: > 1 } names
+            ? $"Nothing it counts is connected. Connect {string.Join(", ", names.Take(names.Count - 1))} or {names[^1]} on Connections."
         : _g.Sources.FirstOrDefault(s => s.Status.Level == GoalSourceLevel.NeedsSetup)?.Status.Text
             ?? _g.Sources.FirstOrDefault()?.Status.Text
             ?? "No platform sends Cuetra this yet. Add to it by hand or from a recipe.";
@@ -150,6 +152,11 @@ public sealed class GoalRow : ObservableObject
         return new GoalSourceRow(name, s.Status.Text, GoalLooks.Level(s.Status.Level), by == 0 ? "" : (by > 0 && !_g.Definition.ChannelTotal ? "+" : "") + GoalMath.Amount(by, _g.Currency));
     }).ToList();
     public bool HasSources => _g.Definition.Type != GoalType.Counter;
+    /// <summary>What everything is worth, when it can be changed.</summary>
+    public IReadOnlyList<GoalWorthRow> Worths => HasValues ? GoalWorth.Rows(_g.Definition) : [];
+    public bool HasValues => _g.Definition.Type is GoalType.Combined or GoalType.Subs && !_g.Definition.ChannelTotal;
+    public string ValuesText => HasValues ? "Values" : "Platforms";
+    public string ValuesTip => HasValues ? "Set what each sub, bit, tip and the rest is worth to this goal" : _g.Definition.Type == GoalType.Tips ? "Pick which platforms and which currency this goal counts" : "Pick which platforms this goal counts";
     public string CounterLine => "Only the buttons here and recipes move a counter.";
 
     public string? Skipped => _g.Skipped.Count == 0 ? null
@@ -209,6 +216,7 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
         Finish = new RelayCommand(p => Do(p, Goals.Finish));
         Reset = new RelayCommand(p => { if ((p ?? Selected) is GoalRow row) AskReset(row); });
         Edit = new RelayCommand(p => { if ((p ?? Selected) is GoalRow row) EditGoal(row); });
+        EditValues = new RelayCommand(p => { if ((p ?? Selected) is GoalRow row) OpenValues(row); });
         AddAmount = new RelayCommand(() => ByHand((id, n) => Goals.Add(id, n)));
         SubtractAmount = new RelayCommand(() => ByHand((id, n) => Goals.Add(id, -n)));
         SetAmount = new RelayCommand(() => ByHand((id, n) => Goals.Set(id, n)));
@@ -253,6 +261,7 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
     public RelayCommand Finish { get; }
     public RelayCommand Reset { get; }
     public RelayCommand Edit { get; }
+    public RelayCommand EditValues { get; }
     public RelayCommand AddAmount { get; }
     public RelayCommand SubtractAmount { get; }
     public RelayCommand SetAmount { get; }
@@ -387,6 +396,12 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
         _ui.ShowDialog(new GoalEditorDialog(_s.Host, row.Goal.Definition, row.Goal.Definition.Type, _ui));
     }
 
+    void OpenValues(GoalRow row)
+    {
+        Error = null;
+        _ui.ShowDialog(new GoalValuesDialog(Goals, row.Goal.Definition, parts => Goals.SetValues(row.Id, parts), counting: true));
+    }
+
     // ------------------------------------------------------------------ copy, paste, undo, menus
 
     /// <summary>Undo and redo for the goals themselves. How far they are is never undone.</summary>
@@ -469,6 +484,7 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
         var lines = new List<MenuEntry>
         {
             MenuEntry.Keyed("Edit...", () => EditGoal(g), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
+            MenuEntry.Do(g.HasValues ? "Values..." : "Platforms...", () => OpenValues(g), Glyphs.Sliders, g.HasSources),
             g.CanPause ? MenuEntry.Do("Pause", () => Pause.Execute(g), Glyphs.Pause) : MenuEntry.Do(g.Goal.State == GoalState.Finished ? "Start over" : "Resume", () => Start.Execute(g), Glyphs.Play),
             MenuEntry.Do("Finish now", () => Finish.Execute(g), Glyphs.Checklist, g.CanFinish),
             MenuEntry.Do("Reset to 0...", () => Reset.Execute(g), Glyphs.Reload, g.CanReset),

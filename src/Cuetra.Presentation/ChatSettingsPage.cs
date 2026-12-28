@@ -681,38 +681,39 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     // Header strip
     ChatHeaderSettings H => _x.Header ??= new();
     public bool HeaderOn { get => H.StripOn; set => Change(x => x.Header.StripOn = value); }
-    public bool HeaderGoal { get => H.ShowGoal; set => Change(x => x.Header.ShowGoal = value); }
     public bool HeaderViewers { get => H.ShowViewers; set => Change(x => x.Header.ShowViewers = value); }
     public bool HeaderCustom { get => H.ShowCustom; set => Change(x => x.Header.ShowCustom = value); }
     public string HeaderCustomText { get => H.CustomText; set => Change(x => x.Header.CustomText = value ?? ""); }
-    /// <summary>The goals from the Goals page, for the bar.</summary>
-    public IReadOnlyList<string> HeaderGoalNames { get; private set; } = [];
+    /// <summary>None, then the goals from the Goals page: what the bar shows.</summary>
+    public IReadOnlyList<string> HeaderGoalNames { get; private set; } = ["None"];
     public int HeaderGoalIndex
     {
-        get => Goals.ToList().FindIndex(g => g.Id.Equals(H.GoalId, StringComparison.OrdinalIgnoreCase));
-        // -1 only means the list was just filled again.
-        set { if (value >= 0 && Goals.ElementAtOrDefault(value) is { } g && !g.Id.Equals(H.GoalId, StringComparison.OrdinalIgnoreCase)) Change(x => x.Header.GoalId = g.Id); }
+        get => H.ShowGoal ? Goals.ToList().FindIndex(g => g.Id.Equals(H.GoalId, StringComparison.OrdinalIgnoreCase)) + 1 : 0;
+        set
+        {
+            // -1 only means the list was just filled again.
+            if (value < 0 || value == HeaderGoalIndex || value > 0 && Goals.ElementAtOrDefault(value - 1) is null) return;
+            var id = value == 0 ? "" : Goals[value - 1].Id;
+            Change(x => (x.Header.GoalId, x.Header.ShowGoal) = (id, true));
+            Raise(nameof(HeaderGoalLine));
+        }
     }
     IReadOnlyList<Cuetra.Core.Goals.GoalSnapshot> Goals => _s.Host.Goals.All();
-    public bool HasGoals => Goals.Count > 0;
-    public string HeaderGoalLine => !HasGoals ? "You have no goals yet. Make one on the Goals page."
-        : _s.Host.Goals.Get(H.GoalId) is { } g ? $"{g.Display}. Its target, what counts and when it starts over are on the Goals page."
-        : "Pick the goal the bar shows. Goals are made on the Goals page.";
+    public string HeaderGoalLine => HeaderGoalIndex > 0 ? $"{Goals[HeaderGoalIndex - 1].Display}. Its target and what everything is worth are on the Goals page."
+        : Goals.Count == 0 ? "You have no goals yet. Make one on the Goals page." : "No goal bar in the Chat window.";
 
     void RefreshGoals()
     {
         // The list is only filled again when a goal was added, renamed, moved or deleted, so it stays open while goals move.
-        var names = Goals.Select(g => g.Name).ToList();
+        var names = Goals.Select(g => g.Name).Prepend("None").ToList();
         if (!names.SequenceEqual(HeaderGoalNames))
         {
             HeaderGoalNames = names;
             Raise(nameof(HeaderGoalNames));
-            Raise(nameof(HasGoals));
         }
         Raise(nameof(HeaderGoalIndex));
         Raise(nameof(HeaderGoalLine));
     }
-
     /// <summary>Opens the Goals page. Set by the shell.</summary>
     public Action? OpenGoals { get; set; }
     public RelayCommand GoToGoals => _goToGoals ??= new RelayCommand(() => OpenGoals?.Invoke());
@@ -822,7 +823,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
             nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
-            nameof(HeaderOn), nameof(HeaderGoal), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText), nameof(HasGoals),
+            nameof(HeaderOn), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText),
         }) Raise(name);
         RefreshGoals();
         foreach (var r in _eventRows) r.Refresh();

@@ -227,6 +227,42 @@ public class GoalTests
     }
 
     [Fact]
+    public async Task Values_are_exact_and_resubs_and_gifts_can_have_their_own()
+    {
+        using var r = new Rig();
+        Task Bits(int n) => r.Send("twitch", "chat.cheer", "bo", null, false, ("bits", n));
+        Task Sub(string type, string tier) => r.Send("twitch", type, "mira", null, false, ("tier", tier));
+        GoalDefinition With(string name, params GoalPart[] parts) => new() { Name = name, Type = GoalType.Combined, Target = 1, Parts = parts.ToList() };
+        // A third of a point has no exact decimal, and three of them still reach 1.
+        var thirds = r.Goals.Save(With("Thirds", new GoalPart { Kind = GoalKind.Bits, Weight = 1, Per = 300 }));
+        var tenths = r.Goals.Save(With("Tenths", new GoalPart { Kind = GoalKind.Bits, Weight = 0.1m, Per = 100 }));
+        await Bits(100); await Bits(100);
+        Assert.False(r.Goals.Get(thirds)!.Reached);
+        await Bits(100);
+        Assert.Equal((1m, true), (r.Value(thirds), r.Goals.Get(thirds)!.Reached));
+        Assert.Equal(0.3m, r.Value(tenths));
+
+        var subs = r.Goals.Save(With("Subs", new GoalPart { Kind = GoalKind.Subs, Tier1 = 5, Tier2 = 10, Tier3 = 25, Prime = 4, ResubWorth = new(2, 3, 4, 1), GiftWorth = new(0, 6, 7, 0) }));
+        await Sub(EventTypes.Subscription, "3000");
+        await Sub(EventTypes.Subscription, "prime");
+        await Sub(EventTypes.Resubscription, "prime");
+        await Sub(EventTypes.GiftSubscription, "2000");
+        await Sub(EventTypes.GiftSubscription, "1000");   // worth nothing here
+        Assert.Equal(25 + 4 + 1 + 6, r.Value(subs));
+
+        // A new value counts from now on; what was counted stays.
+        var part = r.Goals.Get(subs)!.Definition.Parts[0];
+        part.Tier3 = 100;
+        r.Goals.SetValues(subs, [part]);
+        Assert.Equal(36, r.Value(subs));
+        await Sub(EventTypes.Subscription, "3000");
+        Assert.Equal(136, r.Value(subs));
+        Assert.Contains("0 or more", Assert.Throws<ArgumentException>(() => r.Goals.SetValues(subs, [new GoalPart { Kind = GoalKind.Subs, GiftWorth = new(-1, 0, 0, 0) }])).Message);
+        Assert.Contains("above 0", Assert.Throws<ArgumentException>(() => r.Goals.SetValues(subs, [new GoalPart { Kind = GoalKind.Bits, Per = 0 }])).Message);
+        Assert.Equal(136, r.Value(subs));
+    }
+
+    [Fact]
     public async Task Pause_holds_the_count_and_finish_ends_it_until_it_is_started()
     {
         using var r = new Rig();
