@@ -13,10 +13,10 @@ Cuetra is a reaction engine for live shows: an event comes in (a chat command, a
 - **Streamer.bot import**: paste an export string and your actions come over as recipes, with anything Cuetra cannot do yet kept as a clear, turned-off note.
 - **Cog Coins and other currencies.** Append-only ledger, race-safe spending, leaderboards.
 - **Activity.** Every match, skip (with the reason), step, and failure, grouped by run id. Saved to daily log files.
-- **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances.
+- **Simulate.** Push fake chat through your real recipes without posting to Twitch or changing real balances. It is a button on Recipes and in the Chat window, not a page.
 - **Timers**: countdowns, stopwatches and schedules ("Fridays at 7:30 PM") that recipes start and react to.
 - **Twitch accounts**: one sign-in for your channel, plus an optional bot account that sends what recipes say.
-- **Simulate, Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
+- **Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
 - **Desktop app** with a rail of five places, Ctrl+K to find and run anything, an Activity drawer, Chat in its own window, dark and light themes with an accent color you pick, and a **headless runner** for the terminal.
 
 The full honest list, including what is not built yet, is in [docs/STATUS.md](docs/STATUS.md).

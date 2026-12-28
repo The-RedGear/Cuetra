@@ -116,6 +116,31 @@ public sealed class ChatLine : ObservableObject
     public ChatMessage? Message { get; init; }
     public ShowEvent? Event { get; init; }
     public bool IsEvent => Event is not null;
+
+    /// <summary>A made-up line, like the ones in the Chat settings preview: its name opens nothing.</summary>
+    public bool IsSample { get; set; }
+    /// <summary>Who the line is about, for the viewer card. Null when it is nobody Cuetra can name, like an anonymous cheer.</summary>
+    public Actor? Viewer => !IsSample && (Message?.Author ?? Event?.Actor) is { } a && a.Platform.Length > 0 && (a.UserId.Length > 0 || a.Login.Length > 0) ? a : null;
+
+    // An event says who inside its headline ("Mia subscribed"), so the name is cut out of it to be clicked.
+    (int At, int Length)? _nameAt;
+    (int At, int Length) NameAt => _nameAt ??= FindName();
+    public string TextBeforeName => Text[..NameAt.At];
+    public string TextName => Text.Substring(NameAt.At, NameAt.Length);
+    public string TextAfterName => Text[(NameAt.At + NameAt.Length)..];
+
+    (int, int) FindName()
+    {
+        if (Event is null || Viewer is not { } who) return (0, 0);
+        foreach (var name in new[] { who.DisplayName, who.Login }.Where(n => n.Length > 0))
+            for (var at = Text.IndexOf(name, StringComparison.OrdinalIgnoreCase); at >= 0; at = Text.IndexOf(name, at + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                var end = at + name.Length;
+                // The whole word only: Mia is not in Miami.
+                if ((at == 0 || !char.IsLetterOrDigit(Text[at - 1])) && (end == Text.Length || !char.IsLetterOrDigit(Text[end]))) return (at, name.Length);
+            }
+        return (0, 0);
+    }
     /// <summary>For events: sub, raid, money, follow or other, which picks the card's color.</summary>
     public string EventKind { get; init; } = "";
     public string EventGlyph { get; init; } = "";
@@ -214,12 +239,16 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     bool _asBot = true;
     SlashCommand? _suggestion;
     ChatLookSettings _settings;
+    readonly ViewerLookups _lookups;
 
     public ChatViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
         _ui = ui;
         _settings = s.Host.Look.Settings;
+        _lookups = new ViewerLookups(s);
+        OpenViewer = new RelayCommand(o => { if (o is ChatLine { Viewer: not null } line) Card = new ViewerCard(_s, _ui, this, _lookups, line); });
+        CloseViewer = new RelayCommand(() => Card = null);
         _asBot = _settings.SendAsBot;
         Look.Apply(_settings, false);
         // The saved history: chat from before a restart is back, crossed out where a moderator removed it.
@@ -231,13 +260,13 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
-        s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; });
+        s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; Card?.LoadMessages(); });
         // Simulate chat went off: only real chat stays.
-        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); });
+        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); Card?.LoadMessages(); });
         s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
         StopFakeChat = new RelayCommand(() => FakeChat = false);
         _toasts = new ChatToastBoard(s.Host);
-        s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); _toasts.SeeChat(status); RefreshToasts(); });
+        s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); _toasts.SeeChat(status); RefreshToasts(); });
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuickActions);
         s.Host.Timers.Changed += () => ui.Post(RefreshToasts);
@@ -445,7 +474,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public string SimulateAs { get => _simulateAs; set => Set(ref _simulateAs, value); }
     string SimulatedName => string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim();
     /// <summary>With Simulate as a viewer on, quick actions run as a simulation, set off by that fake viewer.</summary>
-    Actor? ClickingAs => Simulate ? Core.Hosting.ShowHost.SimulatedViewer(SimulatedName) : null;
+    internal Actor? ClickingAs => Simulate ? Core.Hosting.ShowHost.SimulatedViewer(SimulatedName) : null;
     public string? Error { get => _error; private set => Set(ref _error, value); }
     /// <summary>A quiet line after a slash command or quick action worked.</summary>
     public string? Notice { get => _notice; private set => Set(ref _notice, value); }
@@ -480,6 +509,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         _all.Add(line);
         while (_all.Count > Max) _all.RemoveAt(0);
+        Card?.Heard(line);
         if (line.IsEvent && _tab != EventsTab && InFeed(line)) UnseenEvents++;
         if (!Visible(line)) return;
         if (NewestFirst)
@@ -530,7 +560,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var target = Data("targetMessageId");
         var user = ev.Actor;
         var hit = false;
-        foreach (var line in _all.Where(l => l.Message is { } m && string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && !l.IsDeleted))
+        // An open viewer card may show lines the chat view was cleared of: those are crossed out too.
+        var open = Card?.Messages.Where(c => c.InChat).Select(c => c.Line).ToList() ?? new List<ChatLine>();
+        foreach (var line in _all.Concat(open).Where(l => l.Message is { } m && string.Equals(m.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && !l.IsDeleted))
         {
             var m = line.Message!;
             var match = ev.Type switch
@@ -579,6 +611,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Raise(nameof(PlayerVisible));
         RaiseInputMotion();
         if (_emotePanel) RefreshEmotePanel();
+        Card?.LoadMessages();
     }
 
     ChatHighlight? HighlightFor(ChatMessage m) =>
@@ -610,6 +643,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             l.SetHighlight(ChatHighlights.Match(_settings, l.Message!, MyNames().Append(me), name => _s.Host.Variables.GetGlobal(name)?.Value));
             l.Actions = Array.Empty<QuickButton>();
+            l.IsSample = true;
         }
         return lines;
     }
@@ -1024,6 +1058,60 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         foreach (var n in new[] { nameof(InputMotion), nameof(InputMotionTiming), nameof(InputGlows), nameof(InputLifts), nameof(InputReactsToTyping), nameof(InputReactsToSend) }) Raise(n);
     }
 
+    // ---- The viewer card ----
+
+    ViewerCard? _card;
+    /// <summary>The card over the chat for the viewer whose name you clicked, or null.</summary>
+    public ViewerCard? Card
+    {
+        get => _card;
+        private set
+        {
+            var before = _card;
+            if (!Set(ref _card, value)) return;
+            before?.Dispose();
+            Raise(nameof(HasCard));
+        }
+    }
+    public bool HasCard => _card is not null;
+    /// <summary>Clicking a name, or View viewer in a line's menu. The parameter is the line.</summary>
+    public RelayCommand OpenViewer { get; }
+    /// <summary>X, Esc, or a click outside the card.</summary>
+    public RelayCommand CloseViewer { get; }
+
+    /// <summary>Everything this viewer said that chat still keeps, oldest first, also after Clear the view.</summary>
+    internal IEnumerable<ChatLine> LinesOf(Core.Points.ViewerKey key)
+    {
+        bool Theirs(ChatMessage? m) => m is not null && ViewerCard.KeyOf(m.Author) == key;
+        var shown = _all.Where(l => Theirs(l.Message)).ToList();
+        var ids = shown.Select(l => l.Message!.Id).ToHashSet();
+        foreach (var e in _s.Host.Chat.Lines.Where(e => Theirs(e.Message) && !ids.Contains(e.Message!.Id)))
+        {
+            var line = ToLine(e.Message!);
+            line.IsDeleted = e.Deleted;
+            shown.Add(line);
+        }
+        return shown.OrderBy(l => l.At);
+    }
+
+    /// <summary>
+    /// One of your own accounts. YouTube goes by channel id alone: names there are not unique, and someone
+    /// using yours is exactly who you may need to ban.
+    /// </summary>
+    internal bool IsMe(Actor a)
+    {
+        if (a.HasRole(Roles.Broadcaster)) return true;
+        bool Same(string? id, string? login) => a.UserId.Length > 0 && a.UserId == id || a.Login.Length > 0 && string.Equals(a.Login, login, StringComparison.OrdinalIgnoreCase);
+        if (a.Platform == "youtube") return a.UserId.Length > 0 && a.UserId == _s.YouTube.Account?.ChannelId;
+        return a.Platform switch
+            {
+                "twitch" => Same(_s.Twitch.Streamer?.UserId, _s.Twitch.Streamer?.Login) || Same(_s.Twitch.Bot?.UserId, _s.Twitch.Bot?.Login),
+                "kick" => Same(_s.Kick.Account?.UserId, _s.Kick.Account?.Slug),
+                _ => false,
+            }
+            || _s.Host.Chat.Connections.Any(c => string.Equals(c.Platform, a.Platform, StringComparison.OrdinalIgnoreCase) && (Same(null, c.Channel) || Same(null, c.Account)));
+    }
+
     // ---- Settings inside the window ----
 
     ChatSettingsViewModel? _chatSettings;
@@ -1039,6 +1127,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         {
             if (value && _chatSettings is null) return;
             if (!Set(ref _settingsOpen, value)) return;
+            if (value) Card = null;
             if (value) BuildSettingsPages();
             Raise(nameof(ChatOpen));
             Raise(nameof(RailShown));
@@ -1121,6 +1210,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             QuickActions.Add(Button(q, null, null));
         Raise(nameof(HasQuickActions));
         foreach (var line in _all) line.Actions = line.IsEvent ? EventActions(line) : MessageActions(line);
+        Card?.RefreshQuickActions();
     }
 
     QuickButton Button(QuickAction q, ChatMessage? message, ShowEvent? ev) =>
@@ -1248,6 +1338,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                 list.Add(MenuEntry.Quick(q.Label, () => Button(q, null, ev).Run.Execute(null), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
             if (quick.Count > 0) list.Add(MenuEntry.Separator);
         }
+        if (c.Viewer is not null) list.Add(MenuEntry.Do("View viewer", () => OpenViewer.Execute(c), Glyphs.User));
         list.Add(MenuEntry.Do("Copy message", () => _ui.CopyText(c.Text), Glyphs.Copy));
         list.Add(MenuEntry.Do("Copy name", () => _ui.CopyText(c.Author), Glyphs.Copy));
         list.Add(MenuEntry.Separator);

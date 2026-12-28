@@ -514,6 +514,14 @@ static class UiAudit
             chat.CloseSettings.Execute(null);
             chat.Draft = draft;
         }
+        // After both themes, because its extra sample lines would move the ones checked above.
+        chat.Draft = "";
+        foreach (var dark in typingOnly ? Array.Empty<bool>() : new[] { true, false })
+        {
+            shell.IsDark = dark;
+            await Settle();
+            total += await ViewerCardAsync(window, chat, host, dark ? "dark" : "light", folder, report);
+        }
         // Typing must keep up with the keyboard with a full chat history (2000 lines) and a big emote list.
         // Judged on the work the window's thread does for each key (layout, drawing, bindings); the
         // time until the next frame shows depends on how busy the PC is, so it is reported only.
@@ -579,6 +587,134 @@ static class UiAudit
         report.Insert(0, $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// The viewer card: opened by clicking a name in a message and in an event, then each tab at chat width,
+    /// wide and at the smallest size. Twitch, YouTube and Kick are stand-ins here, so nothing is looked up or sent.
+    /// </summary>
+    static async Task<int> ViewerCardAsync(Window window, ChatViewModel chat, Cuetra.Core.Hosting.ShowHost host, string theme, string folder, StringBuilder report)
+    {
+        var total = 0;
+        void Verdict(bool ok, string good, string bad)
+        {
+            report.AppendLine(ok ? $"{theme} viewer card: {good}" : $"[BROKEN] {theme} viewer card: {bad}");
+            if (!ok) total++;
+        }
+        var real = (host.Twitch.Execute, host.YouTube.Execute, host.Kick.Execute);
+        Task<IReadOnlyDictionary<string, string>> Answer(string kind, Dictionary<string, string> args, CancellationToken stop) => Task.FromResult<IReadOnlyDictionary<string, string>>(kind switch
+        {
+            "twitch.user-info" => new Dictionary<string, string>
+            {
+                ["targetUserName"] = args["user"], ["targetDescription"] = "Speedruns on weekends, cozy games the rest of the week. Always up for co-op.",
+                ["targetCreatedAt"] = "2019-03-04T10:00:00Z", ["targetType"] = "affiliate", ["targetIsFollowing"] = "true", ["targetIsSubscribed"] = "true",
+                ["targetSubscriptionTier"] = "1000", ["targetIsVip"] = "true", ["targetIsModerator"] = "false",
+            },
+            "twitch.follow-age" => new Dictionary<string, string> { ["followedAt"] = "2023-08-12T18:30:00Z" },
+            _ => new Dictionary<string, string>(),
+        });
+        host.Twitch.Execute = host.YouTube.Execute = host.Kick.Execute = Answer;
+        // Two buttons for viewers, one with a color of its own, so the row has something in it.
+        var scratch = new[] { ("audit-hug", "Hug", "heart", "#E0399F"), ("audit-star", "Star of the day", "star", "") }.Select(x => new Recipe
+        {
+            Id = x.Item1, Name = x.Item2,
+            Triggers = { new Cuetra.Core.Recipes.Trigger { Kind = TriggerKind.Event, Type = Cuetra.Core.Chat.QuickActions.Viewer, Name = x.Item2, Icon = x.Item3, Color = x.Item4 } },
+            Steps = { new Step { Kind = "log", Args = { ["message"] = x.Item2 } } },
+        }).ToList();
+        foreach (var r in scratch) host.Store.Save(r);
+        host.ReloadRecipes();
+        var bo = new Cuetra.Core.Events.Actor("twitch", "id-bo", "bo", "Bo", new[] { "subscriber" });
+        foreach (var (text, i) in new[] { "is the raid still on tonight?", "I can bring two friends if there is room for a full party, they are both new but they learn fast", "lol", "gg everyone" }.Select((t, i) => (t, i)))
+            await host.Chat.IngestAsync(new Cuetra.Core.Chat.ChatMessage($"card-{theme}-{i}", "twitch", "redgear", bo, text, DateTimeOffset.Now, "#7FB4FF",
+                Badges: new[] { new Cuetra.Core.Chat.ChatBadge("subscriber", "12", "Subscriber, 14 months") }));
+        await Settle();
+
+        // The real thing: what is under the mouse at the first letter of the name, and what a click there does.
+        async Task<bool> ClickName(string who, bool onEvent)
+        {
+            var row = chat.Messages.LastOrDefault(l => l.IsEvent == onEvent && l.Viewer?.Login == who);
+            var list = Walk(window).OfType<ListBox>().First(l => l.Name == "ChatList");
+            if (row is null) { Verdict(false, "", $"no line from {who} to click."); return false; }
+            list.ScrollIntoView(row);
+            await Settle();
+            var name = Walk(list).OfType<TextBlock>().Where(t => t.IsVisible).SelectMany(t => t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => (Block: t, Run: r)))
+                .FirstOrDefault(x => ReferenceEquals(ChatInlines.GetOpens(x.Run), row));
+            if (name.Run is null) { Verdict(false, "", $"the name of {who} is not clickable."); return false; }
+            var letter = name.Run.ContentStart.GetPositionAtOffset(1)!.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward);
+            var at = name.Block.TranslatePoint(new Point(letter.X - 2, letter.Y + letter.Height / 2), window);
+            var hit = window.InputHitTest(at);
+            Verdict(ReferenceEquals(hit, name.Run) && name.Run.Cursor == Cursors.Hand, $"the mouse over the name {name.Run.Text} is on the name, with the hand cursor.", $"the mouse over the name {name.Run.Text} is on {hit?.GetType().Name ?? "nothing"}.");
+            (hit ?? name.Run).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            await Settle();
+            Verdict(chat.Card?.Login == who, $"clicking {name.Run.Text} in {(onEvent ? "an event" : "a message")} opens the card.", $"clicking {name.Run.Text} did not open the card.");
+            return chat.Card is not null;
+        }
+        async Task Shot(string name)
+        {
+            await Settle();
+            await Task.Delay(300);
+            // Only the card: the chat behind it is dimmed and covered, and was checked on its own.
+            var host = Walk(window).OfType<ContentControl>().First(c => c.Name == "ViewerCardHost");
+            foreach (var f in Check(host, $"{theme} viewer card {name}").Distinct())
+            {
+                report.AppendLine($"[{f.Kind}] {theme} viewer card {name}: {f.Where}\n    {f.Detail}");
+                total++;
+            }
+            SaveWhole(window, Path.Combine(folder, $"{theme} Viewer card {name}.png"));
+        }
+
+        var (w, h) = (window.Width, window.Height);
+        if (await ClickName("mia", onEvent: true))
+        {
+            var dim = Walk(window).OfType<Border>().First(b => b.InputBindings.OfType<MouseBinding>().Any(m => m.Command == chat.CloseViewer));
+            dim.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+            await Settle();
+            Verdict(!chat.HasCard, "a click beside the card closes it.", "a click beside the card did not close it.");
+            chat.CloseViewer.Execute(null);
+        }
+        if (await ClickName("bo", onEvent: false) && chat.Card is { } card)
+        {
+            foreach (var (size, width, height) in new[] { ("460", w, h), ("wide", 980.0, h), ("smallest", window.MinWidth, window.MinHeight + 200) })
+            {
+                (window.Width, window.Height) = (width, height);
+                foreach (var tab in card.Tabs)
+                {
+                    card.Tab = tab;
+                    await Shot($"{size} {tab}");
+                }
+                card.Tab = ViewerCard.MessagesTab;
+            }
+            (window.Width, window.Height) = (w, h);
+            card.Timeouts.First(t => t.Seconds == 600).Run.Execute(null);
+            await Shot("460 timed out");
+            foreach (var f in ClickText(window, $"{theme} viewer card").Distinct())
+            {
+                report.AppendLine($"[{f.Kind}] {theme} viewer card: {f.Where}\n    {f.Detail}");
+                total++;
+            }
+            var root = Walk(window).OfType<ContentControl>().First(c => c.Name == "ViewerCardHost");
+            var inside = Keyboard.FocusedElement as DependencyObject;
+            var focused = Walk(root).OfType<Border>().FirstOrDefault(b => b.Focusable);
+            if (window.IsActive) Verdict(inside is not null && Walk(root).Contains(inside), "it has the keyboard, so Esc works right away.", "the keyboard is not on the card, so Esc would not reach it.");
+            if (focused is not null && PresentationSource.FromVisual(focused) is { } source)
+                focused.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.KeyDownEvent });
+            await Settle();
+            Verdict(!chat.HasCard, "Esc closes it.", "Esc did not close it.");
+            chat.CloseViewer.Execute(null);
+        }
+        // The other platforms offer less, and your own account nothing.
+        foreach (var who in new[] { "priya", "dex_k", "redgear" })
+        {
+            if (chat.Messages.LastOrDefault(l => l.Viewer?.Login == who) is not { } line) { Verdict(false, "", $"no line from {who}."); continue; }
+            chat.OpenViewer.Execute(line);
+            chat.Card!.Tab = ViewerCard.DetailsTab;
+            await Shot($"460 {line.Platform} {who}");
+            chat.CloseViewer.Execute(null);
+        }
+        foreach (var r in scratch) host.Store.Delete(r);
+        host.ReloadRecipes();
+        (host.Twitch.Execute, host.YouTube.Execute, host.Kick.Execute) = real;
+        return total;
     }
 
     /// <summary>

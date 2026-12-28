@@ -348,6 +348,71 @@ public sealed record TopList(string Title, IReadOnlyList<TopItem> Items)
     public bool IsEmpty => Items.Count == 0;
 }
 
+/// <summary>
+/// One viewer's totals as the Leaderboard counts them, ready to show. The full profile and the viewer
+/// card in the Chat window both read this, so they can never disagree.
+/// </summary>
+public sealed record ViewerNumbers(string Name, string Login, bool Present, DateTimeOffset? LastSeen, IReadOnlyList<string> Groups, ViewerStats Stats,
+    IReadOnlyList<StatSection> Sections, IReadOnlyList<TopList> Tops)
+{
+    public static ViewerNumbers For(Core.Hosting.ShowHost host, ViewerKey key)
+    {
+        var now = host.Time.GetUtcNow();
+        var row = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now).FirstOrDefault(r => r.Key == key);
+        var st = row?.Stats ?? host.ViewerHistory.Find(key) ?? new ViewerStats { Platform = key.Platform, UserId = key.UserId, Login = key.UserId };
+        var present = row?.Present == true;
+        var lastSeen = row?.LastSeen ?? st.LastSeen;
+
+        string N(long n) => n.ToString("N0", CultureInfo.CurrentCulture);
+        var points = host.Points.Currencies.Select(c =>
+        {
+            var name = string.IsNullOrWhiteSpace(c.PluralName) ? c.Id : c.PluralName;
+            var earned = st.PointsEarned.GetValueOrDefault(c.Id);
+            var spent = st.PointsSpent.GetValueOrDefault(c.Id);
+            return new StatTile(name, N(host.Points.Get(key, c.Id)), earned + spent > 0 ? $"{N(earned)} earned, {N(spent)} spent" : null);
+        }).ToList();
+        var tier = Tier(st.SubTier);
+        var sections = new[]
+        {
+            new StatSection("Points", points.Count > 0 ? points : new List<StatTile> { new("Points", "No currencies yet") }),
+            new StatSection("Time", new[]
+            {
+                new StatTile("Watch time", row is { WatchSeconds: > 0 } ? WatchTimeService.Format(row.WatchSeconds) : "None yet"),
+                new StatTile("Days active", N(st.DaysActive)),
+                new StatTile("First seen", st.FirstSeen is { } f ? Format.Day(f) : "Not yet", st.FirstSeen is { } f2 ? Format.Ago(f2, now) : null),
+                new StatTile("Last seen", present ? "In chat now" : Format.Ago(lastSeen, now)),
+                new StatTile("Last chat", st.LastChat is { } lc ? Format.Ago(lc, now) : "Never"),
+                new StatTile("Followed", st.FollowedAt is { } fo ? Format.Day(fo) : "Not seen"),
+            }),
+            new StatSection("Chat and recipes", new[]
+            {
+                new StatTile("Messages", N(st.Messages), st.Messages > 0 ? $"{N(st.Words)} words" : null),
+                new StatTile("Commands", N(st.Commands)),
+                new StatTile("Rewards", N(st.Rewards), st.ChannelPointsSpent > 0 ? $"{N(st.ChannelPointsSpent)} Channel Points" : null),
+                new StatTile("Recipes ran", N(st.RecipeRuns)),
+            }),
+            new StatSection("Support", new[]
+            {
+                new StatTile("Bits", N(st.Bits), st.Cheers > 0 ? $"{N(st.Cheers)} cheers" : null),
+                new StatTile("Subs", N(st.Subs), st.SubMonths > 0 ? $"{st.SubMonths} months{(tier.Length > 0 ? ", " + tier : "")}" : null),
+                new StatTile("Gifted subs", N(st.GiftedSubs), st.GiftBombs > 0 ? $"{N(st.GiftBombs)} gift bombs" : null),
+                new StatTile("Raids", N(st.Raids), st.RaidViewers > 0 ? $"{N(st.RaidViewers)} viewers brought" : null),
+            }),
+        };
+        static IReadOnlyList<TopItem> Top(Dictionary<string, long> m) => m.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(10).Select(kv => new TopItem(kv.Key, kv.Value)).ToList();
+        var tops = new[] { new TopList("Top commands", Top(st.CommandCounts)), new TopList("Top rewards", Top(st.RewardCounts)), new TopList("Top recipes", Top(st.RecipeCounts)) };
+        return new ViewerNumbers(row?.Name ?? (st.Name.Length > 0 ? st.Name : st.Login), row?.Login ?? st.Login, present, lastSeen,
+            ShownGroups(row?.Groups), st, sections, tops);
+    }
+
+    /// <summary>The groups worth showing: everyone is in Everyone.</summary>
+    public static IReadOnlyList<string> ShownGroups(IReadOnlyList<string>? groups) =>
+        (groups ?? Array.Empty<string>()).Where(g => !g.Equals("Everyone", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>"1000" as Twitch writes it, "Tier 1" as people do.</summary>
+    public static string Tier(string? tier) => tier switch { "1000" => "Tier 1", "2000" => "Tier 2", "3000" => "Tier 3", "prime" or "Prime" => "Prime", var t => t ?? "" };
+}
+
 /// <summary>A line on the profile's History tab.</summary>
 public sealed record HistoryRow(ViewerHistoryEntry Entry)
 {
@@ -467,53 +532,15 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
     {
         var host = _s.Host;
         var now = host.Time.GetUtcNow();
-        var row = ViewerBoard.Build(host.ViewerHistory, host.Points, host.WatchTime, host.Groups, now).FirstOrDefault(r => r.Key == _key);
-        var st = row?.Stats ?? host.ViewerHistory.Find(_key) ?? new ViewerStats { Platform = _key.Platform, UserId = _key.UserId, Login = _key.UserId };
-        Name = row?.Name ?? (st.Name.Length > 0 ? st.Name : st.Login);
-        Login = row?.Login ?? st.Login;
-        Present = row?.Present == true;
-        Groups = string.Join(", ", (row?.Groups ?? Array.Empty<string>()).Where(g => !g.Equals("Everyone", StringComparison.OrdinalIgnoreCase)));   // everyone is in Everyone
+        var numbers = ViewerNumbers.For(host, _key);
+        Name = numbers.Name;
+        Login = numbers.Login;
+        Present = numbers.Present;
+        Groups = string.Join(", ", numbers.Groups);
         Line = $"{Format.Platform(_key.Platform)}{(Login.Length > 0 && !Login.Equals(Name, StringComparison.OrdinalIgnoreCase) ? $", {Login}" : "")}, "
-            + (Present ? "in chat now" : $"last seen {Format.Ago(row?.LastSeen ?? st.LastSeen, now).ToLowerInvariant()}");
-
-        string N(long n) => n.ToString("N0", CultureInfo.CurrentCulture);
-        var points = host.Points.Currencies.Select(c =>
-        {
-            var name = string.IsNullOrWhiteSpace(c.PluralName) ? c.Id : c.PluralName;
-            var earned = st.PointsEarned.GetValueOrDefault(c.Id);
-            var spent = st.PointsSpent.GetValueOrDefault(c.Id);
-            return new StatTile(name, N(host.Points.Get(_key, c.Id)), earned + spent > 0 ? $"{N(earned)} earned, {N(spent)} spent" : null);
-        }).ToList();
-        var tier = st.SubTier switch { "1000" => "Tier 1", "2000" => "Tier 2", "3000" => "Tier 3", "prime" or "Prime" => "Prime", var t => t };
-        Sections = new[]
-        {
-            new StatSection("Points", points.Count > 0 ? points : new List<StatTile> { new("Points", "No currencies yet") }),
-            new StatSection("Time", new[]
-            {
-                new StatTile("Watch time", row is { WatchSeconds: > 0 } ? WatchTimeService.Format(row.WatchSeconds) : "None yet"),
-                new StatTile("Days active", N(st.DaysActive)),
-                new StatTile("First seen", st.FirstSeen is { } f ? Format.Day(f) : "Not yet", st.FirstSeen is { } f2 ? Format.Ago(f2, now) : null),
-                new StatTile("Last seen", Present ? "In chat now" : Format.Ago(row?.LastSeen ?? st.LastSeen, now)),
-                new StatTile("Last chat", st.LastChat is { } lc ? Format.Ago(lc, now) : "Never"),
-                new StatTile("Followed", st.FollowedAt is { } fo ? Format.Day(fo) : "Not seen"),
-            }),
-            new StatSection("Chat and recipes", new[]
-            {
-                new StatTile("Messages", N(st.Messages), st.Messages > 0 ? $"{N(st.Words)} words" : null),
-                new StatTile("Commands", N(st.Commands)),
-                new StatTile("Rewards", N(st.Rewards), st.ChannelPointsSpent > 0 ? $"{N(st.ChannelPointsSpent)} Channel Points" : null),
-                new StatTile("Recipes ran", N(st.RecipeRuns)),
-            }),
-            new StatSection("Support", new[]
-            {
-                new StatTile("Bits", N(st.Bits), st.Cheers > 0 ? $"{N(st.Cheers)} cheers" : null),
-                new StatTile("Subs", N(st.Subs), st.SubMonths > 0 ? $"{st.SubMonths} months{(tier.Length > 0 ? ", " + tier : "")}" : null),
-                new StatTile("Gifted subs", N(st.GiftedSubs), st.GiftBombs > 0 ? $"{N(st.GiftBombs)} gift bombs" : null),
-                new StatTile("Raids", N(st.Raids), st.RaidViewers > 0 ? $"{N(st.RaidViewers)} viewers brought" : null),
-            }),
-        };
-        static IReadOnlyList<TopItem> Top(Dictionary<string, long> m) => m.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(10).Select(kv => new TopItem(kv.Key, kv.Value)).ToList();
-        Tops = new[] { new TopList("Top commands", Top(st.CommandCounts)), new TopList("Top rewards", Top(st.RewardCounts)), new TopList("Top recipes", Top(st.RecipeCounts)) };
+            + (Present ? "in chat now" : $"last seen {Format.Ago(numbers.LastSeen, now).ToLowerInvariant()}");
+        Sections = numbers.Sections;
+        Tops = numbers.Tops;
 
         _all = host.ViewerHistory.Entries(_key);
         Variables = host.Variables.ViewerVariables.Where(v => v.Viewer == _key).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)

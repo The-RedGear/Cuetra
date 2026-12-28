@@ -119,7 +119,7 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
         MenuEntry.Do("Open chat in a window", () => _shell.OpenChat.Execute(null), Glyphs.Window),
-        MenuEntry.Do("Try a recipe without going live", () => _shell.OpenSimulate.Execute(null), Glyphs.Play),
+        MenuEntry.Do("Try a recipe without going live", () => _shell.Go(_shell.Find("Recipes")), Glyphs.Play),
         MenuEntry.Separator,
         MenuEntry.Do("Open Connections", () => OpenConnections.Execute(null), Glyphs.Link),
     };

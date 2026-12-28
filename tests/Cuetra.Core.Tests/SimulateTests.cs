@@ -1,3 +1,4 @@
+using Cuetra.Core.Events;
 using Cuetra.Core.Recipes;
 using Cuetra.Presentation;
 using static Cuetra.Core.Tests.PresentationTests;
@@ -148,6 +149,33 @@ public class SimulateTests
             await Until(() => page.LastResult?.Contains("recipe(s) ran") == true);
             Assert.Contains("2 recipe(s) ran", page.LastResult);
             Assert.True(Make.HasActivity(session.Host.Activity, "second raid recipe ran"));
+        }
+    }
+
+    [Fact]
+    public async Task Simulated_chat_runs_matching_recipes_skips_the_rest_and_shows_in_Chat()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            await session.Host.SimulateChatAsync("Tester", "!hello");
+            await session.Host.Runtime.DrainAsync();
+            Assert.Contains(session.Host.Runtime.History.Recent(), r => r.RecipeName == "Say hello");
+            Assert.Contains(session.Host.Runtime.History.Recent(), r => r.RecipeName == "Earn Cog Coins for chatting");
+            Assert.True(Make.HasActivity(session.Host.Activity, "Hi Tester, welcome in!"));
+            Assert.Contains(shell.Chat.Messages, m => m.Text == "!hello" && m.IsSimulated);
+
+            await session.Host.SimulateChatAsync("Rando", "!brb");
+            await session.Host.Runtime.DrainAsync();
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Category == "recipe.skip" && e.Message.Contains("needs role moderator"));
+
+            var over = session.Host.Runtime.Find("brb-over")!;
+            var timer = await session.Host.Runtime.SimulateTriggerAsync("brb-over", over.Triggers[0]);
+            Assert.True(timer.Success, timer.Error);
+            Assert.True(Make.HasActivity(session.Host.Activity, "And we're back!"));
+
+            var gift = new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = EventTypes.GiftSubscription };
+            Assert.Empty(await session.Host.SimulateEveryoneAsync(gift));
         }
     }
 }

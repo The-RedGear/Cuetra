@@ -16,7 +16,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## Summary
 
-133 work, 4 are covered differently, 312 are simulate only (in the trigger list, not received live yet).
+134 work, 4 are covered differently, 311 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
@@ -251,7 +251,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | Pay It Forward | Triggered when a user pays forward their gifted subscription | event `twitch` / `subscriptions.pay-it-forward` | Works (Twitch chat) | shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
 | Prime Paid Upgrade | Triggered when a user upgrades their Prime subscription to a Tier 1, 2, or 3 | event `twitch` / `subscriptions.prime-paid-upgrade` | Works (Twitch chat) | `systemMessage`, `upgradeTier`, `upgradeTierString`; shared: TwitchBroadcaster, TwitchUser | 0.2.5 |
 | Resubscription | Trigger for a Twitch Resubscription | event `twitch` / `resub` | Works | `tier`, `monthStreak`, `cumulative`, `isMultiMonth`, `multiMonthDuration`, `multiMonthTenure`, `streakShared`; shared: TwitchBroadcaster, TwitchUser, TwitchChat |  |
-| Sub Counter Rollover | Trigger for a Twitch Sub Counter Rollover | event `twitch` / `subscriptions.sub-counter-rollover` | Simulate only | `subCounter`, `rollover`, `rolloverCount`; shared: TwitchBroadcaster |  |
+| Sub Counter Rollover | Trigger for a Twitch Sub Counter Rollover | event `twitch` / `subscriptions.sub-counter-rollover` | Works (Twitch chat) | `subCounter`, `rollover`, `rolloverCount`; shared: TwitchBroadcaster |  |
 | Subscription | Trigger for a Twitch Subscription | event `twitch` / `sub` | Works | `tier`, `isMultiMonth`, `multiMonthDuration`, `multiMonthTenure`; shared: TwitchBroadcaster, TwitchUser, TwitchChat |  |
 
 ## YouTube

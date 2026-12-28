@@ -17,7 +17,7 @@ public sealed class StepRegistry
 {
     readonly Dictionary<string, IStepHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, Voice.SpeechQueue? speech = null, TwitchControl? twitch = null, PlatformControl? youtube = null, PlatformControl? kick = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null, Tools.QuoteBook? quotes = null, Tools.CreditsService? credits = null, AlertOverlay? overlay = null, Voice.VoiceStore? voices = null, Tools.FileWatchService? files = null, Tools.ProcessWatchService? processes = null, Viewers.ViewerHistory? history = null, Tools.CustomWebSockets? sockets = null, Tools.MidiService? midi = null, Tools.VoiceControl? voiceControl = null)
+    public static StepRegistry CreateDefault(ObsControl? obs = null, ObsControl? meld = null, ObsControl? streamlabs = null, SoundControl? sound = null, Voice.SpeechQueue? speech = null, TwitchControl? twitch = null, PlatformControl? youtube = null, PlatformControl? kick = null, Ai.AiReplies? ai = null, Viewers.ViewerGroups? groups = null, Tools.ShowTools? tools = null, Tools.ShowKit? kit = null, Events.EventBus? bus = null, SubathonControl? subathon = null, Viewers.WatchTimeService? watch = null, Tools.DiscordWebhooks? discord = null, KeyboardControl? keys = null, NotifyControl? notify = null, Storage.UserDataPaths? paths = null, Hosting.ShowSwitches? switches = null, Rewards.RewardService? rewards = null, Tools.QuoteBook? quotes = null, Tools.CreditsService? credits = null, AlertOverlay? overlay = null, Voice.VoiceStore? voices = null, Tools.FileWatchService? files = null, Tools.ProcessWatchService? processes = null, Viewers.ViewerHistory? history = null, Tools.CustomWebSockets? sockets = null, Tools.MidiService? midi = null, Tools.VoiceControl? voiceControl = null, Viewers.TwitchSubCounter? subCounter = null)
     {
         var r = new StepRegistry();
         foreach (var h in BuiltInSteps.All()) r.Register(h);
@@ -30,8 +30,11 @@ public sealed class StepRegistry
         foreach (var info in SpeechStep.Definitions) r.Register(new SpeechStep(info, speech, voices, paths));
         foreach (var h in UtilitySteps.All) r.Register(h);
         foreach (var info in TwitchStep.Definitions) r.Register(new TwitchStep(info, twitch));
+        foreach (var info in SubCounterStep.Definitions) r.Register(new SubCounterStep(info, subCounter));
         foreach (var info in PlatformSteps.YouTube) r.Register(new TwitchStep(info, youtube));
+        foreach (var info in YouTubeSteps.Definitions) r.Register(new TwitchStep(info, youtube));
         foreach (var info in PlatformSteps.Kick) r.Register(new TwitchStep(info, kick));
+        foreach (var info in KickStep.Definitions) r.Register(new KickStep(info, kick));
         r.Register(new Scripting.PythonStep());
         var csharp = new Scripting.CSharpStep();
         r.Register(csharp);

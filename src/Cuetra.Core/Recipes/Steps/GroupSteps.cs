@@ -51,9 +51,26 @@ static class GroupSteps
                 throw new StepException($"{title}: this run has no viewer. Trigger it from chat or an event with a viewer, or type a name in Viewer.");
             return (platform, runId, runLogin.ToLowerInvariant(), true);
         }
-        if (typed.Contains(' ')) throw new StepException($"{title}: \"{typed}\" is not one viewer name. Names have no spaces.");
+        if (IsYouTubeChannelId(typed))
+        {
+            var sameId = string.Equals(typed, runId, StringComparison.Ordinal);
+            return ("youtube", typed, typed, sameId);
+        }
+        if (typed.Contains(' ')) throw new StepException($"{title}: \"{typed}\" is not one viewer name. Names have no spaces. For a YouTube viewer, use their channel id (it starts with UC).");
         var same = string.Equals(typed, runLogin, StringComparison.OrdinalIgnoreCase);
         return (platform, same ? runId : null, typed.ToLowerInvariant(), same);
+    }
+
+    /// <summary>
+    /// YouTube channel ids start with UC and are 24 characters. Group steps keep those as YouTube
+    /// members even when this run started on another platform, so a recipe can add someone by id.
+    /// </summary>
+    internal static bool IsYouTubeChannelId(string value)
+    {
+        if (value.Length != 24 || !value.StartsWith("UC", StringComparison.Ordinal)) return false;
+        for (var i = 2; i < value.Length; i++)
+            if (!char.IsAsciiLetterOrDigit(value[i]) && value[i] is not '-' and not '_') return false;
+        return true;
     }
 
     internal static void Say(RunContext ctx, string text) =>

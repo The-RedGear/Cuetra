@@ -444,4 +444,69 @@ public class ViewerHistoryTests
         await Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("is not a time to count")), host);
         Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("\"Next week\" is not a time to count"));
     }
+
+    [Fact]
+    public async Task Leaderboard_on_stream_is_a_browser_source_json_events_and_a_text_file()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+        host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hello", 1);
+        host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "again", 1);
+        host.ViewerHistory.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Chat, "hi", 1);
+        host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Cheer, "", 300);
+        host.ViewerHistory.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Cheer, "", 500);
+
+        Assert.Contains("text/html", host.Overlay.Route("GET /leaderboard HTTP/1.1").Type);
+        Assert.Contains("/cuetra.js", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /leaderboard HTTP/1.1").Body));
+        var json = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /leaderboard.json?stat=bits&count=2 HTTP/1.1").Body);
+        Assert.Contains("\"stat\":\"bits\"", json);
+        Assert.Contains("\"user\":\"Bo\"", json);
+        Assert.Contains("\"value\":500", json);
+        Assert.Contains("\"user\":\"Ava\"", json);
+
+        var messages = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /leaderboard.json HTTP/1.1").Body);
+        Assert.Contains("\"stat\":\"messages\"", messages);
+        Assert.Contains("\"user\":\"Ava\"", messages);
+
+        host.LeaderboardOutputs.WriteTexts();
+        var dir = host.LeaderboardOutputs.TextFolder;
+        Assert.Equal("1. Ava (2)" + Environment.NewLine + "2. Bo (1)", File.ReadAllText(Path.Combine(dir, "leaderboard.txt")));
+        Assert.Equal("1. Ava (2)   |   2. Bo (1)", File.ReadAllText(Path.Combine(dir, "leaderboard-line.txt")));
+
+        host.LeaderboardOutputs.WriteTextFiles = false;
+        File.Delete(Path.Combine(dir, "leaderboard.txt"));
+        host.LeaderboardOutputs.WriteTexts();
+        Assert.False(File.Exists(Path.Combine(dir, "leaderboard.txt")));
+
+        host.LeaderboardOutputs.WriteTextFiles = true;
+        host.ViewerHistory.Record("twitch", "id-cy", "cy", "Cy", HistoryKinds.Chat, "hey", 1);
+        await Until(() => host.Overlay.EventsAfter(seq).Contains("\"user\":\"Cy\""), host);
+        var events = host.Overlay.EventsAfter(seq);
+        Assert.Contains("\"event\":\"leaderboard\"", events);
+        Assert.Contains("\"stat\":\"messages\"", events);
+    }
+
+    [Fact]
+    public async Task Leaderboard_on_stream_keeps_up_with_a_chat_that_never_pauses_without_an_event_per_message()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+        var file = Path.Combine(host.LeaderboardOutputs.TextFolder, "leaderboard.txt");
+
+        var messages = 0;
+        var written = false;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!written && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            for (var i = 0; i < 5; i++, messages++) host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hello", 1);
+            await Task.Delay(20);
+            written = File.Exists(file) && File.ReadAllText(file).StartsWith("1. Ava (", StringComparison.Ordinal);
+        }
+        Assert.True(written, "leaderboard.txt was never written while chat kept going");
+
+        var sent = host.Overlay.EventsAfter(seq).Split("\"event\":\"leaderboard\"").Length - 1;
+        Assert.True(sent <= clock.Elapsed / LeaderboardOutputs.Delay + 1, $"{sent} leaderboard events for {messages} messages");
+    }
 }

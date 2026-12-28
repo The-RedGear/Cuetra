@@ -54,17 +54,18 @@ public sealed class KickIntegration : IAsyncDisposable
     /// <summary>Runs one Kick step through Kick's official API, as the signed-in account.</summary>
     async Task<IReadOnlyDictionary<string, string>> RunStepAsync(string kind, Dictionary<string, string> args, CancellationToken ct)
     {
-        if (Account is not { } account) throw new StepException("Sign in to Kick on Connections > Kick first. Reading chat needs no sign-in, but changing anything does.");
-        async Task<string> Viewer()
-        {
-            var who = args["user"].Trim().TrimStart('@');
-            if (who.Length > 0 && who.All(char.IsDigit)) return who;
-            return Chat.FindViewer(who) ?? await Api.FindUserIdAsync(who, ct).ConfigureAwait(false)
-                ?? throw new StepException($"Kick has no user called {who}.");
-        }
-        int? Minutes(string key) => args.TryGetValue(key, out var m) ? int.Parse(m) : null;
         try
         {
+            if (kind == "kick.random-viewers") return PickRandomViewers(args);
+            if (Account is not { } account) throw new StepException("Sign in to Kick on Connections > Kick first. Reading chat needs no sign-in, but changing anything does.");
+            async Task<string> Viewer()
+            {
+                var who = args["user"].Trim().TrimStart('@');
+                if (who.Length > 0 && who.All(char.IsDigit)) return who;
+                return Chat.FindViewer(who) ?? await Api.FindUserIdAsync(who, ct).ConfigureAwait(false)
+                    ?? throw new StepException($"Kick has no user called {who}.");
+            }
+            int? Minutes(string key) => args.TryGetValue(key, out var m) ? int.Parse(m) : null;
             switch (kind)
             {
                 case "kick.ban": await Api.BanAsync(account.BroadcasterId, await Viewer().ConfigureAwait(false), null, args.GetValueOrDefault("reason"), ct).ConfigureAwait(false); break;
@@ -80,11 +81,91 @@ public sealed class KickIntegration : IAsyncDisposable
                     await Api.UpdateChannelAsync(null, found.Id, ct).ConfigureAwait(false);
                     return new Dictionary<string, string> { ["kickCategory"] = found.Name, ["kickCategoryId"] = found.Id.ToString() };
                 }
+                case "kick.broadcaster":
+                {
+                    var user = await Api.GetUserAsync(null, ct).ConfigureAwait(false)
+                        ?? throw new StepException("Get my channel info: Kick did not return the signed-in account. Sign in again on Connections > Kick.");
+                    var channel = await Api.GetChannelAsync(null, null, ct).ConfigureAwait(false);
+                    return new Dictionary<string, string>
+                    {
+                        ["broadcastUser"] = user.Name,
+                        ["broadcastUserName"] = channel?.Slug ?? account.Slug,
+                        ["broadcastUserId"] = user.UserId,
+                        ["broadcastUserProfileImage"] = user.ProfilePicture,
+                        ["broadcastDescription"] = channel?.Description ?? "",
+                        ["broadcastTitle"] = channel?.Title ?? "",
+                        ["broadcastGame"] = channel?.CategoryName ?? "",
+                        ["isLive"] = channel is { Live: true } ? "true" : "false",
+                        ["viewerCount"] = channel?.ViewerCount.Length > 0 ? channel.ViewerCount : "0",
+                        ["subscriberCount"] = channel?.SubscriberCount ?? "",
+                    };
+                }
+                case "kick.user-info":
+                {
+                    var who = args["user"].Trim().TrimStart('@');
+                    KickUserInfo user;
+                    KickChannelInfo? channel;
+                    if (args.GetValueOrDefault("by") == "id")
+                    {
+                        if (who.Length == 0 || !who.All(char.IsDigit))
+                            throw new StepException($"Get viewer info: Viewer must be a Kick user id when Look up by is id, not \"{who}\".");
+                        user = await Api.GetUserAsync(who, ct).ConfigureAwait(false)
+                            ?? throw new StepException($"Kick has no user with id {who}.");
+                        channel = await Api.GetChannelAsync(null, user.UserId, ct).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        channel = await Api.GetChannelAsync(who, null, ct).ConfigureAwait(false)
+                            ?? throw new StepException($"Kick has no user called {who}.");
+                        user = await Api.GetUserAsync(channel.BroadcasterId, ct).ConfigureAwait(false)
+                            ?? new KickUserInfo(channel.BroadcasterId, who, "");
+                    }
+                    return new Dictionary<string, string>
+                    {
+                        ["targetUser"] = user.Name.Length > 0 ? user.Name : channel?.Slug ?? who,
+                        ["targetUserName"] = channel?.Slug ?? "",
+                        ["targetUserId"] = user.UserId,
+                        ["targetProfileImage"] = user.ProfilePicture,
+                        ["targetDescription"] = channel?.Description ?? "",
+                        ["targetTitle"] = channel?.Title ?? "",
+                        ["targetGame"] = channel?.CategoryName ?? "",
+                        ["targetGameId"] = channel?.CategoryId ?? "",
+                        ["targetTags"] = channel?.Tags ?? "",
+                        ["targetNotChecked"] = "following, moderator, VIP, subscription",
+                    };
+                }
                 default: throw new StepException($"Cuetra does not know the Kick step {kind}.");
             }
         }
         catch (KickException ex) { throw new StepException(ex.Message); }
         return Nothing;
+    }
+
+    IReadOnlyDictionary<string, string> PickRandomViewers(Dictionary<string, string> args)
+    {
+        if (Chat.Status.State is ConnectionState.Disconnected)
+            throw new StepException("Pick random viewers: connect Kick on Connections > Kick first so Cuetra can see who has chatted.");
+        var youId = Account?.UserId ?? "";
+        var youSlug = KickApi.Slug(ChannelToRead);
+        var youName = Account?.Name ?? "";
+        var people = Chat.Chatters()
+            .Where(p => p.Id != youId
+                && (youSlug.Length == 0 || !string.Equals(p.Login, youSlug, StringComparison.OrdinalIgnoreCase))
+                && (youName.Length == 0 || !string.Equals(p.Name, youName, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        var picked = people.OrderBy(_ => Random.Shared.Next()).Take(int.Parse(args["count"])).ToList();
+        var vars = new Dictionary<string, string>
+        {
+            ["randomUsers"] = string.Join(", ", picked.Select(p => p.Name)),
+            ["randomUserCount"] = picked.Count.ToString(),
+        };
+        for (var i = 0; i < picked.Count; i++)
+        {
+            vars[$"randomUser{i}"] = picked[i].Name;
+            vars[$"randomUserName{i}"] = picked[i].Login;
+            vars[$"randomUserId{i}"] = picked[i].Id;
+        }
+        return vars;
     }
 
     public KickSettings Settings { get; private set; }

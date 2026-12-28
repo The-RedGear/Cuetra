@@ -352,12 +352,15 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                 type = msgId == "sub" ? EventTypes.Subscription : EventTypes.Resubscription;
                 data["months"] = ParseInt(msg.Tag("msg-param-cumulative-months"));
                 data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                data["planName"] = msg.Tag("msg-param-sub-plan-name");
                 break;
             case "subgift":
                 type = EventTypes.GiftSubscription;
                 data["recipient"] = msg.Tag("msg-param-recipient-display-name");
                 data["recipientUserName"] = msg.Tag("msg-param-recipient-user-name");
+                data["recipientId"] = msg.Tag("msg-param-recipient-id");
                 data["tier"] = Tier(msg.Tag("msg-param-sub-plan"));
+                data["planName"] = msg.Tag("msg-param-sub-plan-name");
                 break;
             case "raid":
                 type = EventTypes.Raid;

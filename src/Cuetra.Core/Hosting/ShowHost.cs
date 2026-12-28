@@ -43,6 +43,8 @@ public sealed class ShowHost : IAsyncDisposable
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
         Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
+        // Listens before the recipes do, so a recipe a sub sets off reads the count with that sub in it.
+        SubCounter = new TwitchSubCounter(Paths.Services, Bus, Activity);
         Files = new Tools.FileWatchService(Paths.Services, Bus, Activity);
         Processes = new Tools.ProcessWatchService(Paths.Services, Bus, Activity);
         Sockets = new Tools.CustomWebSockets(Paths.Connections, Bus, Activity);
@@ -70,7 +72,8 @@ public sealed class ShowHost : IAsyncDisposable
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
         };
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl);
+        LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -287,6 +290,8 @@ public sealed class ShowHost : IAsyncDisposable
     public WatchTimeService WatchTime { get; }
     /// <summary>Everything each viewer did, for the Leaderboard page (UserData/ViewerHistory).</summary>
     public ViewerHistory ViewerHistory { get; }
+    /// <summary>The Leaderboard on stream: /leaderboard, /leaderboard.json, leaderboard events and Overlays/Text/leaderboard.txt.</summary>
+    public LeaderboardOutputs LeaderboardOutputs { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
@@ -297,6 +302,8 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>End-of-stream credits: who followed, subbed, cheered, raided and chatted. Services/credits.json.</summary>
     public Tools.CreditsService Credits { get; }
+    /// <summary>Counts Twitch subs as they come in and remembers the latest one. Services/sub-counter.json.</summary>
+    public TwitchSubCounter SubCounter { get; }
 
     /// <summary>File and folder watchers and file tails on Recipes > Watchers. Services/file-watchers.json.</summary>
     public Tools.FileWatchService Files { get; }
@@ -517,6 +524,7 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
+        LeaderboardOutputs.Dispose();
         ViewerHistory.Dispose();
         CreditsOutputs.Dispose();
         SpeechOutputs.Dispose();
@@ -527,6 +535,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();
+        SubCounter.Dispose();
         Files.Dispose();
         Processes.Dispose();
         Sockets.Dispose();

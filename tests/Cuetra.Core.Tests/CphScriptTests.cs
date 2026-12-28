@@ -6,6 +6,7 @@ using Cuetra.Core.Recipes;
 using Cuetra.Core.Recipes.Scripting;
 using Cuetra.Core.Recipes.Steps;
 using Cuetra.Core.Variables;
+using Cuetra.Core.Viewers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -22,6 +23,7 @@ public class CphScriptTests : IAsyncLifetime
     ChatHub _chat = null!;
     PointsLedger _points = null!;
     VariableStore _vars = null!;
+    ViewerHistory _history = null!;
     RecipeRuntime _runtime = null!;
     FakeConnection _twitch = null!;
 
@@ -33,13 +35,15 @@ public class CphScriptTests : IAsyncLifetime
         _chat.Register(_twitch);
         _points = new PointsLedger(_data.Paths.Currencies, _log);
         _vars = new VariableStore(_data.Paths.Variables, _log);
-        _runtime = new RecipeRuntime(_log, _chat, _points, StepRegistry.CreateDefault(), variables: _vars);
+        _history = new ViewerHistory(_data.Paths.Root, null, _log);
+        _runtime = new RecipeRuntime(_log, _chat, _points, StepRegistry.CreateDefault(history: _history), variables: _vars);
         return Task.CompletedTask;
     }
 
     public async Task DisposeAsync()
     {
         await _runtime.DisposeAsync();
+        _history.Dispose();
         _points.Dispose();
         _data.Dispose();
     }
@@ -294,6 +298,53 @@ public class CphScriptTests : IAsyncLifetime
 
         var noStep = await Run(false, Recipe("e", "No step", Make.Step("code.csharp-method", ("code", "Other"), ("method", "Execute"))), Recipe("lib", "Library", library));
         Assert.Contains("no Run C# step is called Other", noStep.Error);
+    }
+
+    [Fact]
+    public async Task GetViewerStats_and_GetTopViewers_read_the_same_stats_the_steps_set()
+    {
+        _history.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Cheer, "", 300);
+        _history.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Cheer, "", 500);
+        _history.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hi there", 2);
+        _history.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Command, "!sipwater", 0, "Sip");
+
+        var code = """
+            using System.Linq;
+            public class CPHInline
+            {
+                public bool Execute()
+                {
+                    var ava = CPH.GetViewerStats("ava", "All time", "!sipwater");
+                    CPH.SetArgument("found", ava.Found);
+                    CPH.SetArgument("bits", ava.Bits);
+                    CPH.SetArgument("messages", ava.Messages);
+                    CPH.SetArgument("sips", ava.Count);
+                    CPH.SetArgument("topCmd", ava.TopCommand);
+                    var top = CPH.GetTopViewers("Bits", 2);
+                    CPH.SetArgument("first", top[0].User + " " + top[0].Value);
+                    CPH.SetArgument("places", top.Count);
+                    var missing = CPH.GetViewerStats("nobody");
+                    CPH.SetArgument("ghost", missing.Found + " " + missing.User);
+                    var me = CPH.GetViewerStats();
+                    CPH.SetArgument("me", me.User);
+                    return true;
+                }
+            }
+            """;
+        var result = await Run(false, Recipe("s", "Stats", CSharp(code), Make.Step("log", ("message", "%found% %bits% %messages% %sips% %topCmd% %first% %places% %ghost% %me% %statsBits%"))));
+
+        Assert.True(result.Success, result.Error + "\n" + Activity);
+        Assert.Contains("true 300 1 1 !sipwater Bo 500 2 False nobody zoë 0", Activity);
+    }
+
+    [Fact]
+    public async Task GetTopViewers_fails_on_a_stat_that_is_not_on_the_Leaderboard()
+    {
+        var result = await Run(false, Recipe("bad", "Bad", CSharp("""
+            public class CPHInline { public bool Execute() { CPH.GetTopViewers("fame"); return true; } }
+            """)));
+        Assert.False(result.Success);
+        Assert.Contains("is not a stat", result.Error);
     }
 
     [Fact]

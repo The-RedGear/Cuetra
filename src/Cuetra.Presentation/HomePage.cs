@@ -23,8 +23,8 @@ public sealed class HomeViewModel : PageViewModel
         {
             new GuideItem(Glyphs.Twitch, "Sign in with Twitch", "One sign-in connects your channel. Add a bot account if you want recipes to speak as someone else.",
                 new RelayCommand(() => shell.Go(twitch))),
-            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Fire a fake command, raid, sub or timer and see exactly which recipes react.",
-                new RelayCommand(() => shell.Go(shell.SimulateNode))),
+            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Nothing reaches chat or OBS.",
+                new RelayCommand(() => shell.Go(recipes))),
             new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
                 new RelayCommand(() => shell.Go(shell.UserDataNode))),
             new GuideItem(Glyphs.Activity, "See what Cuetra did and why", "Activity is the bar at the bottom of the window (Ctrl+J): every trigger, skip, step and error.",

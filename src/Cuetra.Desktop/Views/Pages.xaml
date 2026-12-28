@@ -2421,9 +2421,9 @@
                             Visibility="{Binding Look.ShowPlatform, Converter={StaticResource BoolToVisible}}">
                         <Image Source="{Binding PlatformLetter, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="3" Stretch="Uniform" />
                     </Border>
-                    <!-- One line: what happened, then what they said, muted. -->
+                    <!-- One line: what happened, then what they said, muted. The headline is in three pieces, so the name in it opens the viewer card. -->
                     <TextBlock TextWrapping="Wrap" FontSize="{Binding Look.TextSize}" LineHeight="{Binding Look.LineHeight}" FontFamily="{Binding Look.Font, TargetNullValue={StaticResource UiFont}}">
-                        <Run Text="{Binding Text, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding DetailSpaced, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" />
+                        <Run Text="{Binding TextBeforeName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding TextName, Mode=OneWay}" views:ChatInlines.Opens="{Binding}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding TextAfterName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding DetailSpaced, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
                 </DockPanel>
             </Border>
@@ -3416,6 +3416,268 @@
         </DockPanel>
     </DataTemplate>
 
+    <!-- The card that opens over the chat when you click a name. It has to fit a 460 px window, and the smallest one (360). -->
+    <DataTemplate DataType="{x:Type vm:ViewerCard}">
+        <DataTemplate.Resources>
+            <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Height" Value="26" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Margin" Value="0,0,4,4" />
+            </Style>
+        </DataTemplate.Resources>
+        <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="12"
+                Focusable="True" FocusVisualStyle="{x:Null}" views:FocusOnLoad.Enabled="True" AutomationProperties.Name="{Binding Name, StringFormat=Viewer card: {0}}">
+            <DockPanel Margin="14,14,14,12">
+                <!-- Who -->
+                <DockPanel DockPanel.Dock="Top">
+                    <Grid DockPanel.Dock="Left" Width="54" Height="52" Margin="0,0,12,0" VerticalAlignment="Top">
+                        <Grid Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <Ellipse Fill="{DynamicResource AccentSoftBrush}" />
+                            <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding PictureUrl, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                            <Ellipse Visibility="{Binding PictureUrl, Converter={StaticResource NullToCollapsed}}">
+                                <Ellipse.Fill>
+                                    <ImageBrush ImageSource="{Binding PictureUrl, TargetNullValue={x:Null}}" Stretch="UniformToFill" />
+                                </Ellipse.Fill>
+                            </Ellipse>
+                        </Grid>
+                        <Border Width="20" Height="20" CornerRadius="5" HorizontalAlignment="Right" VerticalAlignment="Bottom" ToolTip="{Binding PlatformName}"
+                                Background="{Binding Platform, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}">
+                            <Image Source="{Binding Platform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="4" Stretch="Uniform" />
+                        </Border>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <!-- The X sits over the top right corner -->
+                        <DockPanel Margin="0,0,30,0">
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" views:ChatInlines.Readable="{Binding Color}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="230" ToolTip="{Binding Name}" />
+                            <TextBlock Text="{Binding Login}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,2" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" ToolTip="{Binding Login}"
+                                       Visibility="{Binding ShowLogin, Converter={StaticResource BoolToVisible}}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" Margin="0,4,0,0" Visibility="{Binding HasChips, Converter={StaticResource BoolToVisible}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="5" Padding="6,1,7,1" Margin="0,0,5,4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"
+                                                       views:Tile.Ink="True" views:Tile.Empty="TextBrush" views:Tile.Color="{Binding Color}" />
+                                            <TextBlock Text="{Binding Text}" FontSize="11.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,0">
+                    <Button Style="{StaticResource LinkButton}" Content="Full profile" Command="{Binding OpenProfile}" Margin="0,0,16,4" ToolTip="Stats, history and groups, in a window of its own" />
+                    <Button Style="{StaticResource LinkButton}" Content="Notes" Command="{Binding Notes}" Margin="0,0,16,4" ToolTip="Your own notes and fields for this viewer" />
+                    <Button Style="{StaticResource LinkButton}" Content="Channel" Command="{Binding OpenChannel}" Margin="0,0,16,4" ToolTip="Open their channel in the browser"
+                            Visibility="{Binding CanOpenChannel, Converter={StaticResource BoolToVisible}}" />
+                    <Button Style="{StaticResource LinkButton}" Content="Twitch card" Command="{Binding OpenTwitchCard}" Margin="0,0,0,4" ToolTip="Twitch's own viewer card, in the browser"
+                            Visibility="{Binding CanOpenTwitchCard, Converter={StaticResource BoolToVisible}}" />
+                </WrapPanel>
+
+                <!-- Your quick actions for viewers -->
+                <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0" Visibility="{Binding HasQuickActions, Converter={StaticResource BoolToVisible}}">
+                    <ItemsControl ItemsSource="{Binding QuickActions}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding Run}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" Margin="0,0,6,4" Width="28" Height="28" Cursor="Hand"
+                                        FocusVisualStyle="{StaticResource FocusRing}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="7" views:Tile.Color="{Binding Color}" views:Tile.Empty="RaisedBrush"
+                                                    views:Motion.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                                                <Grid>
+                                                    <Border CornerRadius="7" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                                            views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                                                    <views:IconView Icon="{Binding Icon}" Size="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Style="{StaticResource IconButton}" views:RowMenu.DropDown="card-quick" Width="28" Height="28" Margin="0,0,0,4" ToolTip="More quick actions" AutomationProperties.Name="More quick actions"
+                            Visibility="{Binding HasCollapsed, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="&#xE712;" Style="{StaticResource Glyph}" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+
+                <!-- Moderation: one click each -->
+                <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0" Visibility="{Binding CanModerate, Converter={StaticResource BoolToVisible}}">
+                    <Button Style="{StaticResource CardButton}" Command="{Binding Ban}" ToolTip="{Binding BanTip}" AutomationProperties.Name="{Binding BanTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8F8;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="0,0,6,0" />
+                            <TextBlock Text="Ban" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource CardButton}" Content="Unban" Command="{Binding Unban}" ToolTip="{Binding UnbanTip}"
+                            Visibility="{Binding CanUnban, Converter={StaticResource BoolToVisible}}" />
+                    <Button Style="{StaticResource CardButton}" views:RowMenu.DropDown="card-shield" ToolTip="VIP, moderator, shoutout, warn" AutomationProperties.Name="More moderation"
+                            Visibility="{Binding HasShield, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEA18;" Style="{StaticResource Glyph}" FontSize="13" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="8" Margin="6,1,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <!-- Narrow enough that all eleven fit one row at 460 px -->
+                    <ItemsControl ItemsSource="{Binding Timeouts}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource CardButton}" Padding="5,0" Content="{Binding Label}" Command="{Binding Run}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding ModerationNote}" Style="{StaticResource Muted}" Margin="0,6,0,0"
+                           Visibility="{Binding ModerationNote, Converter={StaticResource NullToCollapsed}}" />
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Result}" FontSize="12.5" Foreground="{DynamicResource OkTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding Result, Converter={StaticResource NullToCollapsed}}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" AutomationProperties.LiveSetting="Assertive" />
+
+                <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" Margin="0,8,0,8" HorizontalAlignment="Left" FontSize="12.5"
+                         AutomationProperties.Name="Viewer card tabs" />
+
+                <Grid>
+                    <!-- Messages, newest first -->
+                    <Grid Visibility="{Binding OnMessages, Converter={StaticResource BoolToVisible}}">
+                        <ListBox ItemsSource="{Binding Messages}" Style="{StaticResource PlainList}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AlternationCount="2"
+                                 views:AutoScroll.Enabled="True" views:AutoScroll.NewestOnTop="True" AutomationProperties.Name="Their messages">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="views:RowMenu.Enabled" Value="True" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="6,4"><ContentPresenter /></Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AltRowBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Words" views:ChatInlines.When="{Binding When}" views:ChatInlines.Line="{Binding Line}" TextWrapping="Wrap" FontSize="{Binding Line.Look.TextSize}"
+                                               LineHeight="{Binding Line.Look.LineHeight}" Foreground="{DynamicResource TextBrush}" FontFamily="{Binding Line.Look.Font, TargetNullValue={StaticResource UiFont}}" />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Line.IsDeleted}" Value="True"><Setter TargetName="Words" Property="Opacity" Value="0.55" /></DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No messages from them yet." Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding NoMessages, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+
+                    <!-- Stats: the Leaderboard's numbers -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="2,0,0,6" />
+                                            <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource Panel}" Width="126" MinHeight="62" Margin="0,0,6,6" Padding="10,7" CornerRadius="8">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                                <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                                                <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"
+                                                                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding Tops}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource Panel}" Margin="0,0,6,6" Padding="10,7" CornerRadius="8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,1">
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
+                                                                <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Account details -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding OnDetails, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Margin="2,0,8,0">
+                            <TextBlock Text="Asking Twitch..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLooking, Converter={StaticResource BoolToVisible}}" />
+                            <DockPanel Margin="0,0,0,8" Visibility="{Binding LookupError, Converter={StaticResource NullToCollapsed}}">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource CardButton}" Content="Try again" Command="{Binding LookAgain}" Margin="10,0,0,0" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding LookupError, StringFormat=Could not look them up on Twitch: {0}}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Details}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,7">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="122" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                            <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Copy" Command="{Binding Copy}" Margin="10,0,0,0" VerticalAlignment="Top"
+                                                    AutomationProperties.Name="{Binding Title, StringFormat=Copy {0}}" Visibility="{Binding CanCopy, Converter={StaticResource BoolToVisible}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding DetailsNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding DetailsNote, Converter={StaticResource NullToCollapsed}}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ChatViewModel}">
         <DataTemplate.Resources>
             <!-- A rail of 34px icons: the selected one gets a soft tile and an accent bar on its left. -->
@@ -4106,6 +4368,27 @@
                         </ContentControl>
                     </ScrollViewer>
                 </DockPanel>
+
+                <!-- ============ The viewer card, over the dimmed chat ============ -->
+                <Grid Visibility="{Binding HasCard, Converter={StaticResource BoolToVisible}}" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+                    <Grid.InputBindings>
+                        <KeyBinding Key="Escape" Command="{Binding CloseViewer}" />
+                    </Grid.InputBindings>
+                    <Border Background="#80000000">
+                        <Border.InputBindings>
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding CloseViewer}" />
+                        </Border.InputBindings>
+                    </Border>
+                    <ContentControl x:Name="ViewerCardHost" Content="{Binding Card}" Focusable="False" Margin="10" MaxWidth="600" MaxHeight="760"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" views:RowMenu.Page="True" views:Motion.Enter="8" />
+                    <!-- Beside the card rather than in it: closing belongs to the chat. -->
+                    <Grid Margin="10" MaxWidth="600" MaxHeight="760">
+                        <Button Style="{StaticResource BoxButton}" Width="28" Height="28" Margin="0,8,8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Command="{Binding CloseViewer}"
+                                ToolTip="Close (Esc)" AutomationProperties.Name="Close viewer card">
+                            <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="11" />
+                        </Button>
+                    </Grid>
+                </Grid>
             </Grid>
         </DockPanel>
         <DataTemplate.Triggers>
@@ -4234,162 +4517,6 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </DockPanel>
-    </DataTemplate>
-
-    <!-- ===================== Simulate ===================== -->
-    <DataTemplate DataType="{x:Type vm:SimulateViewModel}">
-        <Grid Margin="24,18,24,18">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="440" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <!-- What to fire -->
-                <Border Style="{StaticResource Panel}" Padding="16,14,6,14">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <!-- Room between the fields and the scroll bar. -->
-                        <StackPanel Margin="0,0,12,0">
-                            <TextBlock Text="What happens" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding EventKinds}" SelectedItem="{Binding Kind}" />
-
-                            <StackPanel Visibility="{Binding HasUser, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Viewer" Style="{StaticResource Muted}" Margin="0,12,0,4" />
-                                <TextBox Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" Tag="Display name" />
-                                <WrapPanel Margin="0,8,0,0">
-                                    <CheckBox Style="{StaticResource Chip}" Content="Broadcaster" IsChecked="{Binding IsBroadcaster}" />
-                                    <CheckBox Style="{StaticResource Chip}" Content="Moderator" IsChecked="{Binding IsMod}" />
-                                    <CheckBox Style="{StaticResource Chip}" Content="VIP" IsChecked="{Binding IsVip}" />
-                                    <CheckBox Style="{StaticResource Chip}" Content="Subscriber" IsChecked="{Binding IsSubscriber}" />
-                                </WrapPanel>
-                            </StackPanel>
-
-                            <StackPanel Visibility="{Binding IsChat, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Message" Style="{StaticResource Muted}" Margin="0,10,0,4" />
-                                <TextBox Text="{Binding Message, UpdateSourceTrigger=PropertyChanged}" Tag="!hello">
-                                    <TextBox.InputBindings>
-                                        <KeyBinding Key="Enter" Command="{Binding Fire}" />
-                                    </TextBox.InputBindings>
-                                </TextBox>
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding IsRaid, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Raiding viewers" Style="{StaticResource Muted}" Margin="0,10,0,4" />
-                                <TextBox Text="{Binding Viewers, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding IsSub, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Tier (1, 2, 3 or prime) and months" Style="{StaticResource Muted}" Margin="0,10,0,4" />
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBox Text="{Binding Tier, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="0,0,8,0" />
-                                    <TextBox Text="{Binding Months, UpdateSourceTrigger=PropertyChanged}" Width="90" ToolTip="Months (resubs)" />
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding IsGift, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Gift goes to" Style="{StaticResource Muted}" Margin="0,10,0,4" />
-                                <TextBox Text="{Binding Recipient, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding IsTimer, Converter={StaticResource BoolToVisible}}">
-                                <TextBlock Text="Which timer finished" Style="{StaticResource Muted}" Margin="0,10,0,4" />
-                                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TimerIds}" SelectedItem="{Binding Timer}" />
-                            </StackPanel>
-
-                            <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="4" Padding="12,10" Margin="0,16,0,0">
-                                <DockPanel>
-                                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Live}" VerticalAlignment="Center" />
-                                    <StackPanel Margin="0,0,12,0">
-                                        <TextBlock Text="Run it for real" Style="{StaticResource RowTitle}" FontSize="13.5" />
-                                        <TextBlock Text="Off: nothing is posted and no points change. On: recipes really post to chat and change balances." Style="{StaticResource RowText}" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-
-                            <Button Command="{Binding Fire}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" Margin="0,14,0,0" MinHeight="38">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,8,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                    <TextBlock Text="Fire it" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
-                                       Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
-
-                <!-- Presets and results -->
-                <Grid Grid.Column="2" x:Name="SimulateRight">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="12" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Panel}" Padding="14,12,14,6">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Quick tests" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                            <!-- In a short window the tests scroll, so What happened keeps its room -->
-                            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                          MaxHeight="{Binding ActualHeight, ElementName=SimulateRight, Converter={StaticResource Fraction}, ConverterParameter=0.4}">
-                            <ItemsControl ItemsSource="{Binding Presets}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource FlatButton}" Margin="0,0,6,6" Padding="10,8" Height="Auto"
-                                                Background="{DynamicResource RowHoverBrush}" Command="{Binding DataContext.UsePreset, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding}" ToolTip="{Binding Description}">
-                                            <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-
-                    <Border Grid.Row="2" Style="{StaticResource Panel}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="What happened" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource RowText}" Margin="0,0,0,10"
-                                       Visibility="{Binding Summary, Converter={StaticResource NullToCollapsed}}" />
-                            <Grid>
-                                <TextBlock Text="Pick a quick test or set one up on the left, then press Fire it." Style="{StaticResource Muted}"
-                                           Visibility="{Binding Summary, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding Results}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="4" Padding="12,10" Margin="0,0,0,6">
-                                                    <StackPanel>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Outcome}" Tag="{Binding Level}" Style="{StaticResource LevelText}" FontWeight="SemiBold" FontSize="12.5" />
-                                                            <TextBlock Text="{Binding Recipe}" Style="{StaticResource RowTitle}" FontSize="13.5" />
-                                                        </DockPanel>
-                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource RowText}" />
-                                                        <ItemsControl ItemsSource="{Binding Output}" Margin="0,6,0,0">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <TextBlock Text="{Binding StringFormat='› {0}'}" FontSize="12.5"
-                                                                               Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap" Margin="0,1" />
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Grid>
-                        </DockPanel>
-                    </Border>
-                </Grid>
-            </Grid>
-        </Grid>
     </DataTemplate>
 
     <!-- ===================== User Data ===================== -->

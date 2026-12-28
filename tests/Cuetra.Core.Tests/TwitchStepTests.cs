@@ -32,6 +32,10 @@ public class TwitchStepTests
             if (path.StartsWith("search/categories")) return Reply(HttpStatusCode.OK, Data("""{"id":"509658","name":"Just Chatting"}"""));
             if (path == "channels?broadcaster_id=999" && request.Method == HttpMethod.Get)
                 return Reply(HttpStatusCode.OK, Data($$"""{"tags":{{JsonSerializer.Serialize(Tags)}},"game_name":"Art","title":"Painting"}"""));
+            if (path.StartsWith("moderation/suspicious_users") && request.Method == HttpMethod.Post)
+                return Reply(HttpStatusCode.OK, Data(body.Contains("RESTRICTED") ? """{"user_id":"111","status":"RESTRICTED","types":["MANUALLY_ADDED"]}""" : """{"user_id":"111","status":"ACTIVE_MONITORING","types":["MANUALLY_ADDED"]}"""));
+            if (path.StartsWith("moderation/suspicious_users") && request.Method == HttpMethod.Delete)
+                return Reply(HttpStatusCode.OK, Data("""{"user_id":"111","status":"NO_TREATMENT","types":[]}"""));
             if (path.StartsWith("clips")) return Reply(HttpStatusCode.Accepted, Data("""{"id":"FunnyClip","edit_url":"https://clips.twitch.tv/FunnyClip/edit"}"""));
             if (path.StartsWith("channels/followers?broadcaster_id=999&first=1")) return Reply(HttpStatusCode.OK, """{"total":1234,"data":[{"user_name":"Bo"}]}""");
             if (path.StartsWith("raids") && request.Method == HttpMethod.Post) return Reply(HttpStatusCode.Conflict, """{"error":"Conflict","status":409,"message":"The channel is already being raided."}""");
@@ -350,5 +354,42 @@ public class TwitchStepTests
         Assert.Contains("CPH.TwitchRemoveVip:", log);
         Assert.Contains(helix.Calls, c => c.Method == "POST" && c.Path == "channels/vips?broadcaster_id=999&user_id=111");
         Assert.Contains(helix.Calls, c => c.Method == "PATCH" && c.Path.StartsWith("channels?broadcaster_id=999") && c.Body.Contains("Painting a castle"));
+    }
+
+    [Fact]
+    public async Task Suspicious_viewers_can_be_monitored_restricted_and_cleared()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var helix = new FakeHelix();
+        var account = Streamer();
+        host.Twitch.Execute = new TwitchApi(new HttpClient(helix), "https://api.test/helix", () => "client-1", (_, _) => Task.FromResult(account)).RunAsync;
+
+        var result = await Run(host,
+            new Step { Kind = "twitch.suspicious", Args = { ["user"] = "ava", ["action"] = "restrict" } },
+            new Step { Kind = "log", Args = { ["message"] = "restrict %suspiciousStatus% %targetUser%" } },
+            new Step { Kind = "twitch.suspicious", Args = { ["user"] = "@ava", ["action"] = "monitor" } },
+            new Step { Kind = "log", Args = { ["message"] = "monitor %suspiciousStatus%" } },
+            new Step { Kind = "twitch.suspicious", Args = { ["user"] = "ava", ["action"] = "clear" } },
+            new Step { Kind = "log", Args = { ["message"] = "clear %suspiciousStatus%" } });
+        Assert.True(result.Success, result.Error);
+        var log = Logged(host);
+        Assert.Contains("restrict RESTRICTED Ava", log);
+        Assert.Contains("monitor ACTIVE_MONITORING", log);
+        Assert.Contains("clear NO_TREATMENT", log);
+        Assert.Contains(helix.Calls, c => c.Method == "POST" && c.Path == "moderation/suspicious_users?broadcaster_id=999&moderator_id=999" && c.Body.Contains("\"user_id\":\"111\"") && c.Body.Contains("\"status\":\"RESTRICTED\""));
+        Assert.Contains(helix.Calls, c => c.Method == "POST" && c.Body.Contains("\"status\":\"ACTIVE_MONITORING\""));
+        Assert.Contains(helix.Calls, c => c.Method == "DELETE" && c.Path == "moderation/suspicious_users?broadcaster_id=999&moderator_id=999&user_id=111");
+
+        var before = helix.Calls.Count;
+        host.Runtime.Load([new Recipe { Id = "sim", Name = "Sim", Steps = { new Step { Kind = "twitch.suspicious", Args = { ["user"] = "ava", ["action"] = "restrict" } } } }]);
+        Assert.True((await host.Runtime.RunAsync("sim", simulated: true)).Success);
+        Assert.Equal(before, helix.Calls.Count);
+
+        Assert.Contains("no Twitch account named \"nobody\"", (await Run(host, new Step { Kind = "twitch.suspicious", Args = { ["user"] = "nobody", ["action"] = "monitor" } })).Error);
+        Assert.Contains("must be one of monitor, restrict, clear", (await Run(host, new Step { Kind = "twitch.suspicious", Args = { ["user"] = "ava", ["action"] = "ban" } })).Error);
+
+        account.Scopes.Remove("moderator:manage:suspicious_users");
+        Assert.Contains("moderator:manage:suspicious_users", (await Run(host, new Step { Kind = "twitch.suspicious", Args = { ["user"] = "ava", ["action"] = "monitor" } })).Error);
     }
 }

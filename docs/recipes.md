@@ -214,8 +214,8 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 
 | Kind | Args | Sets |
 |---|---|---|
-| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true`, `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
-| `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI services > AI replies | `%aiReply%`, `%sent%` |
+| `chat.send` | `text` (up to 500 characters), optional `bot` (default true: as your bot; false: as you), `fallback` (default true: with no bot signed in, send as you), `pin: true` with `pinFor` (seconds, 30 to 1800, default 300) or `pinUntilEnd: true` (Twitch only; whoever sends must be you or a mod), `reply: true` (Twitch, YouTube and Kick: shows as a reply to the message that started the recipe), `platform`, `channel`, `optional: true` (do not fail the recipe if sending fails) | `%sent%`, `%messageId%`, `%sentAs%` (bot or broadcaster), `%pinnedUntil%` (a time, "stream end", or empty) |
+| `ai.reply` | optional `ask` (default `%rawInput%`), `personality` (a saved personality's name, or a %variable% with one; empty: your default), `extra` (added for this step only), `longest` (characters, 50 to 500; empty: the personality's limit), `send` (default true), `bot` (default true), `reply: true`, `speak: true` to read the answer aloud (`speakVoice` picks the voice), `wait: true` to hold the next step until that line has been said. The AI is only called when a recipe reaches this step, and never in a simulated run. Needs a key for the service on Connections > AI services > AI replies | `%aiReply%`, `%sent%`, `%speechId%` when it is read aloud |
 | `ai.ask` | `prompt`, optional `personality` (empty: none; `default`: your default), `instructions` (added after the personality), `longest` (20 to 4000, default 500), `saveAs` (a variable name, default `aiReply`). Sends nothing; use the answer in a later step. Line breaks are kept | `%aiReply%` (or your name) |
 | `ai.summarize` | optional `last` (messages, 5 to 300, default 50), `focus`, `personality` (write the summary in its voice; empty: plain), `longest`, `send: true` (to chat, up to 500 characters). Reads what Cuetra has seen in chat since it started, leaving out its own messages. Fails when chat has been quiet | `%aiSummary%`, `%aiMessages%`, `%sent%` |
 | `ai.moderate` | optional `message` (default `%rawInput%`), `rules` (default: no hate, slurs, harassment, sexual content, spam or scam links). An If / else: `then` runs for a flagged message, `else` for one that is fine. When Claude answers neither OK nor FLAG the step fails and nothing runs, so it never guesses. Cuetra takes no action itself | `%aiFlagged%`, `%aiReason%` |
@@ -270,7 +270,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `viewer.set` | `name`, `value`, optional `remember` (default true; false keeps it until Cuetra closes or `viewer.clear-temp`). For the viewer who triggered the recipe | `%value%`, `%viewer.name%` |
 | `viewer.add` | `name`, `amount`, optional `remember` | `%value%`, `%viewer.name%` |
 | `viewer.clear-temp` | Deletes every viewer variable set with `remember` false, for every viewer. Remembered ones stay | `%viewerVariablesCleared%` |
-| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create` | `%added%`, `%groupName%`, `%groupUser%` |
+| `group.add` | `group`, `user` (empty: the viewer who ran the recipe), `create`. The viewer's platform is the one that started the run (Twitch, YouTube or Kick); a YouTube channel id that starts with UC is always kept as YouTube | `%added%`, `%groupName%`, `%groupUser%` |
 | `group.remove` | `group`, `user` | `%removed%`, `%groupName%`, `%groupUser%` |
 | `group.if` | `group`, `user`; runs `then` or `else` | `%inGroup%`, `%groupName%`, `%groupUser%` |
 | `group.list` | `group` | `%groupCount%`, `%groupMembers%`, `%groupMember0%` and on |
@@ -279,8 +279,8 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `watchtime.get` | `user` | `%watchTime%` (seconds, all time), `%watchTimeDisplay%` (like `3h 20m`), `%watchTimeHours%`, `%streamWatchTime%`, `%streamWatchTimeDisplay%`, `%watchTimeLastSeen%` |
 | `watchtime.add` | `amount` (like `30m`, or `-15m` to take; never below zero), `user`. Counts for this stream and all time, and fires a milestone it crosses | the `%watchTime...%` variables |
 | `watchtime.reset` | `count` (`this stream`, or `all time and this stream`), `user`. Its milestones can fire again | the `%watchTime...%` variables |
-| `viewer.stats` | `user` (empty for the run's viewer, or a name like `%input0%`), `name` (optional: a command, reward or recipe to count), `period` (All time, This stream, Today, This week, This month or This year). Reads what the Leaderboard knows; changes nothing | `%statsFound%`, `%statsUser%`, `%statsMessages%`, `%statsWords%`, `%statsCommands%`, `%statsRewards%`, `%statsRecipes%`, `%statsBits%`, `%statsCheers%`, `%statsSubs%`, `%statsSubMonths%`, `%statsGiftedSubs%`, `%statsRaids%`, `%statsRaidViewers%`, `%statsChannelPoints%`, `%statsPointsEarned%`, `%statsPointsSpent%`, `%statsDaysActive%`, `%statsFirstSeen%`, `%statsFirstSeenAgo%`, `%statsLastSeen%`, `%statsLastSeenAgo%`, `%statsFollowed%`, `%statsTopCommand%`, `%statsTopReward%`, `%statsTopRecipe%`, `%statsCount%` |
-| `viewer.top` | `stat` (Messages, Words, Commands, Rewards, Recipes ran, Bits, Subs, Sub months, Gifted subs, Raids, Raid viewers, Channel Points spent, Points earned, Points spent, Days active, Watch time, or Uses of one command, reward or recipe), `name` (for Uses of), `count` (1 to 25, default 5), `present` (`true`: only who is in chat now), `period` (All time, This stream, Today, This week from Monday, This month or This year; watch time counts this stream or all time), `into` (default `top`). Viewers with 0 are left out | `%top%` (like `1. alice (120), 2. bob (90)`, or `nobody yet`), `%topCount%`, `%top1User%`, `%top1Value%`, `%top2User%`... (named after `into`) |
+| `viewer.stats` | `user` (empty for the run's viewer, or a name like `%input0%`), `name` (optional: a command, reward or recipe to count), `period` (All time, This stream, Today, This week, This month or This year). Reads what the Leaderboard knows; changes nothing. C# scripts use `CPH.GetViewerStats`; Python and JavaScript use `cuetra.step("viewer.stats")`. On stream: `/leaderboard`, `/leaderboard.json` and `Overlays/Text/leaderboard.txt` (docs/overlays.md) | `%statsFound%`, `%statsUser%`, `%statsMessages%`, `%statsWords%`, `%statsCommands%`, `%statsRewards%`, `%statsRecipes%`, `%statsBits%`, `%statsCheers%`, `%statsSubs%`, `%statsSubMonths%`, `%statsGiftedSubs%`, `%statsRaids%`, `%statsRaidViewers%`, `%statsChannelPoints%`, `%statsPointsEarned%`, `%statsPointsSpent%`, `%statsDaysActive%`, `%statsFirstSeen%`, `%statsFirstSeenAgo%`, `%statsLastSeen%`, `%statsLastSeenAgo%`, `%statsFollowed%`, `%statsTopCommand%`, `%statsTopReward%`, `%statsTopRecipe%`, `%statsCount%` |
+| `viewer.top` | `stat` (Messages, Words, Commands, Rewards, Recipes ran, Bits, Subs, Sub months, Gifted subs, Raids, Raid viewers, Channel Points spent, Points earned, Points spent, Days active, Watch time, or Uses of one command, reward or recipe), `name` (for Uses of), `count` (1 to 25, default 5), `present` (`true`: only who is in chat now), `period` (All time, This stream, Today, This week from Monday, This month or This year; watch time counts this stream or all time), `into` (default `top`). Viewers with 0 are left out. C# scripts use `CPH.GetTopViewers`; Python and JavaScript use `cuetra.step("viewer.top")` | `%top%` (like `1. alice (120), 2. bob (90)`, or `nobody yet`), `%topCount%`, `%top1User%`, `%top1Value%`, `%top2User%`... (named after `into`) |
 | `cooldown.if` | `name` (empty: this recipe; the same name in several recipes shares it), `everyone` and `each` in seconds, `modsSkip` (default true); runs `then` when ready (and starts the cooldown) or `else` | `%cooldownReady%`, `%cooldownLeft%` (seconds), `%cooldownLeftText%` like `1m 29s` |
 | `cooldown.reset` | `name` | `%cooldownsReset%` |
 | `points.reserve` | `currency`, `amount`; runs `then` when taken, `else` when they cannot afford it. Kept when the run finishes, given back when it fails, and given back on the next start if Cuetra stopped first | `%reserved%`, `%reservation%`, `%balance%` |
@@ -332,6 +332,17 @@ These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are
 | `slobs.source` | `scene`, `source`, `action`: `show`, `hide` or `toggle` | Shows or hides a source in that scene |
 | `slobs.mute`, `slobs.unmute` | `input` | Mutes or unmutes an audio source in the current scene |
 | `slobs.record`, `slobs.stream` | `action`: `start`, `stop` or `toggle` | Start does nothing if it is already running, stop does nothing if it is already off. Fails with a clear message while Streamlabs Desktop is still starting or stopping |
+| `slobs.get-scene` | none | Sets `%sdScene%` to the scene that is live |
+| `slobs.filter` | `scene`, `source`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a source on or off |
+| `slobs.scene-filter` | `scene`, `filter`, `action`: `enable`, `disable` or `toggle` | Turns a filter on a scene on or off |
+| `slobs.random-filter` | `scene`, optional `source`, `action`: `enable`, `disable` or `toggle` | Picks one filter at random on the source, or on the scene when Source is empty. Sets `%sdFilter%` |
+| `slobs.filters-off` | `scene`, `source` | Turns off every filter on that source |
+| `slobs.hide-group` | `scene`, `group` | Hides every source inside the group |
+| `slobs.random-source` | `scene`, `group` | Shows one source picked at random in the group and hides the rest. Sets `%sdSource%` |
+| `slobs.flip` | `scene`, `source`, `action`: `horizontal`, `vertical` or `both` | Mirrors the source. Running it again flips it back |
+| `slobs.rotate` | `scene`, `source`, `degrees` (-360 to 360), `additive` (default false) | Faces that angle, or turns by that many degrees from where it is now |
+| `slobs.browser-url` | `scene`, `source`, `url` | Points a Browser source at another web address (a full `http://` or `https://` address) |
+| `slobs.text` | `scene`, `source`, `text` | Changes what a Text (GDI+) source shows. Empty clears it |
 | `meld.scene` | `scene` | Shows the scene in Meld Studio |
 | `meld.layer` | `scene`, `layer`, `action`: `show`, `hide` or `toggle` | Shows or hides a layer in that scene |
 | `meld.mute` | `track`, `action`: `mute`, `unmute` or `toggle` | Changes an audio track. A global track is used before a layer's audio with the same name |
@@ -350,6 +361,10 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.marker` | optional `description` | `%markerId%`, `%markerSeconds%` |
 | `twitch.clip` | none | `%clipId%`, `%clipUrl%`, `%clipEditUrl%` |
 | `twitch.announce` | `message`, `color`: `primary`, `blue`, `green`, `orange` or `purple` | |
+| `twitch.clip-download` | `clip`, its id or link (default `%clipId%`). Your own channel's clips only. Needs a permission added on 27 December 2026: sign out and sign in again once | `%clipDownloadUrl%`, `%clipPortraitUrl%` (empty when Twitch has no tall version). Twitch's links stop working after a while, so use them right away |
+| `twitch.pin-get` | none | `%pinnedFound%`, `%pinnedMessage%`, `%pinnedMessageId%`, `%pinnedUser%`, `%pinnedUserName%`, `%pinnedUserId%`, `%pinnedBy%`, `%pinnedUntil%` (a time, "stream end", or empty) |
+| `twitch.pin-time` | optional `seconds` (30 to 1800, counted from now). Empty: until the stream ends. Fails when nothing is pinned | `%pinnedUntil%` |
+| `twitch.unpin` | none | `%unpinned%`, false when nothing was pinned |
 | `twitch.clear-chat` | none | |
 | `twitch.delete-message` | `message` (default `%msgId%`, the message that started the recipe) | |
 | `twitch.chat-mode` | `mode`: `emote-only`, `followers-only`, `slow`, `subscribers-only` or `unique`; `state`: `on` or `off`; optional `value` (followers-only: minutes; slow: seconds, default 30) | |
@@ -359,6 +374,7 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.unban` | `user`. Also ends a timeout | |
 | `twitch.warn` | `user`, `reason` | |
 | `twitch.vip`, `twitch.mod` | `user`, `action`: `add` or `remove` | |
+| `twitch.suspicious` | `user`, `action`: `monitor`, `restrict` or `clear`. Needs a permission added on 27 December 2026: sign out and sign in again once | `%suspiciousStatus%` (ACTIVE_MONITORING, RESTRICTED or NO_TREATMENT), `%targetUser%` |
 | `twitch.shoutout` | `channel` (default `%targetUser%`) | |
 | `twitch.raid` | `channel` | `%raidTarget%` |
 | `twitch.raid-cancel` | none | |
@@ -368,7 +384,48 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.followers` | none | `%followerCount%`, `%latestFollower%` |
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |
+| `twitch.latest-subscriber` | none. The last sub, resub or gift sub Cuetra saw itself, kept after a restart. Twitch's own list has no order | `%latestSubscriber.found%`, `%latestSubscriber.userName%`, `%latestSubscriber.userLogin%`, `%latestSubscriber.userId%`, `%latestSubscriber.tier%` (Tier1, Tier2, Tier3 or Prime), `%latestSubscriber.planName%`, `%latestSubscriber.isGift%` (then the name is who got the sub) |
+| `twitch.sub-counter-get` | none. Counts every sub, resub and gift sub in your chat while Cuetra runs | `%subCounter.count%`, `%subCounter.rollover%`, `%subCounter.rolloverCount%` |
+| `twitch.sub-counter-set` | `count` (0 or more), optional `rollover`: at that many subs the counter goes back to 0 and the Sub Counter Rollover trigger fires (0: never; empty: keeps what it was). Simulated runs change nothing | `%setResult%` and the same three |
+| `twitch.present-viewer` | `index`: a place in Twitch's list of who is in chat, counted from 0 (default 0) | `%presentUser%` (false when nobody is at that place), `%presentUserName%`, `%presentUserId%`, `%presentUserType%`, `%presentUsersCount%` |
 | `twitch.user-info` | `user` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetCreatedAt%`, `%targetProfileImage%`, `%targetGame%`, `%targetTitle%` |
+
+### YouTube
+
+These act on the signed-in channel from Connections > YouTube. Simulated runs send nothing. Ban, timeout, delete, title, description and polls need a live broadcast. Get my channel info works whenever you are signed in. A viewer can be their name as it last showed in chat, or their channel id (it starts with UC). YouTube's own reason is shown when it says no (a used-up daily limit, a poll already open). Starting or ending a poll costs 20 quota units on the Google app.
+
+Set title and set description are two steps. There is no combined "Set Title and Description" step: put one after the other.
+
+Viewer groups for a YouTube viewer are the same `group.add`, `group.remove` and `group.if` steps as for Twitch. A recipe started by YouTube chat already has `%platform%` = `youtube`. A channel id that starts with UC is stored as YouTube even when the run started somewhere else.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `youtube.title` | `title` (up to 100 characters) | |
+| `youtube.description` | `description` (up to 5000 characters) | |
+| `youtube.broadcaster` | none | `%broadcastUser%` (channel title), `%broadcastUserName%` (handle, without @), `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%` |
+| `youtube.poll-create` | `title` (the question, up to 100 characters), `choices` (2 to 4, commas or one per line, each up to 35 characters). YouTube allows one open poll at a time. There is no duration in YouTube's public API: End poll closes it | `%pollId%`, `%pollTitle%` |
+| `youtube.poll-end` | optional `id` (a poll message id, like `%pollId%`; empty is the last poll Cuetra started this session) | `%pollId%`, `%pollTitle%`, `%pollStatus%`, `%pollResults%` like `Pizza: 3, Tacos: 1` |
+| `youtube.delete-message` | `message` (default `%msgId%`) | |
+| `youtube.timeout` | `user` (default `%userName%`), `seconds` (1 to 86400) | |
+| `youtube.ban` | `user` | |
+
+### Kick
+
+These act through Kick's official API as the account you signed in with on Connections > Kick, except Pick random viewers, which uses people who have chatted since Cuetra connected. Simulated runs send nothing. A viewer can be written with or without `@`.
+
+| Kind | Args | Sets |
+|---|---|---|
+| `kick.title` | `title` | |
+| `kick.category` | `category`, its name as Kick shows it, at least 3 letters | `%kickCategory%`, `%kickCategoryId%` |
+| `kick.ban` | `user` (default `%userName%`), optional `reason` (up to 100 characters) | |
+| `kick.timeout` | `user`, `minutes` (1 to 10080), optional `reason` | |
+| `kick.unban` | `user`. Also ends a timeout | |
+| `kick.delete-message` | `message` (default `%msgId%`) | |
+| `kick.broadcaster` | none | `%broadcastUser%`, `%broadcastUserName%`, `%broadcastUserId%`, `%broadcastUserProfileImage%`, `%broadcastDescription%`, `%broadcastTitle%`, `%broadcastGame%`, `%isLive%`, `%viewerCount%`, `%subscriberCount%` |
+| `kick.user-info` | `user` (default `%userName%`), `by`: `name` or `id` | `%targetUser%`, `%targetUserName%`, `%targetUserId%`, `%targetDescription%`, `%targetProfileImage%`, `%targetGame%`, `%targetGameId%`, `%targetTitle%`, `%targetTags%`, `%targetNotChecked%` (following, moderator, VIP, subscription: Kick's official API does not return those) |
+| `kick.random-viewers` | `count` (1 to 100) | `%randomUsers%`, `%randomUserCount%`, `%randomUser0%`, `%randomUserName0%`, `%randomUserId0%` and on. Kick has no chatters list in its official API, so this is people who have chatted since Cuetra connected, never you |
+
+Chat reply on Kick is `chat.send` with `reply: true`: it replies to `%msgId%`, the message that started the recipe. Viewer groups for a Kick viewer are `group.add`, `group.remove` and `group.if` (the run's platform is Kick).
 
 ### Files and web
 

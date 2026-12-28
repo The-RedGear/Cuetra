@@ -164,6 +164,21 @@ public class StreamerBotImportTests
     }
 
     [Fact]
+    public void Twitch_pin_and_sub_counter_steps_come_over_and_ones_with_unknown_settings_stay_notes()
+    {
+        const string json = """
+        { "actions": [ { "id": "x", "name": "Pins", "subActions": [
+            { "type": 575, "index": 0 }, { "type": 578, "index": 1, "enabled": false }, { "type": 551, "index": 2 }, { "type": 509, "index": 3 },
+            { "type": 577, "index": 4 }, { "type": 552, "index": 5 }, { "type": 573, "index": 6 }, { "type": 550, "index": 7 }
+        ] } ] }
+        """;
+        var steps = Assert.Single(StreamerBotImport.Read(json).Recipes).Steps;
+        Assert.Equal(new[] { "twitch.pin-get", "twitch.unpin", "twitch.sub-counter-get", "twitch.latest-subscriber" }, steps.Take(4).Select(s => s.Kind).ToArray());
+        Assert.False(steps[1].Enabled);
+        Assert.All(steps.Skip(4), s => { Assert.Equal("log", s.Kind); Assert.False(s.Enabled); Assert.Contains("Not imported from Streamer.bot: Twitch", s.Arg("message")); });
+    }
+
+    [Fact]
     public async Task Import_page_reads_a_pasted_Streamer_bot_string_and_a_file()
     {
         var (session, _, ui, d) = await PresentationTests.Open();

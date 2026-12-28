@@ -279,28 +279,25 @@ public sealed class StreamlabsSession(ConnectionProfile profile, string? token, 
             {
                 var sources = await call("AudioService", "getSourcesForCurrentScene", []);
                 var input = Named(sources, args["input"], "audio source in the current scene");
-                await call(input.GetProperty("resourceId").GetString()!, "setMuted", [kind == "slobs.mute"]);
+                await call(Id(input), "setMuted", [kind == "slobs.mute"]);
                 break;
             }
             case "slobs.scene":
             {
                 var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
-                await call("ScenesService", "makeSceneActive", [scene.GetProperty("id").GetString()!]);
+                await call("ScenesService", "makeSceneActive", [Text(scene, "id")]);
                 break;
             }
             case "slobs.source":
             {
-                var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
-                var sceneResource = scene.TryGetProperty("resourceId", out var res) && res.GetString() is { Length: > 0 } given
-                    ? given : $"Scene[\"{scene.GetProperty("id").GetString()}\"]";
-                var item = Named(await call(sceneResource, "getItems", []), args["source"], $"source in the scene {args["scene"]}");
+                var item = await ItemInScene(args, call);
                 bool visible = action switch
                 {
                     "show" => true,
                     "hide" => false,
-                    _ => !(item.TryGetProperty("visible", out var v) && v.GetBoolean()),
+                    _ => !On(item),
                 };
-                await call(item.GetProperty("resourceId").GetString()!, "setVisibility", [visible]);
+                await call(Id(item), "setVisibility", [visible]);
                 break;
             }
             case "slobs.record":
@@ -319,8 +316,122 @@ public sealed class StreamlabsSession(ConnectionProfile profile, string? token, 
                 await call("StreamingService", stream ? "toggleStreaming" : "toggleRecording", []);
                 break;
             }
+            case "slobs.get-scene":
+            {
+                var current = await call("ScenesService", "activeScene", []);
+                var name = Text(current, "name");
+                if (name.Length == 0) throw new StepException("Streamlabs Desktop did not say which scene is live. Check it is open and try again.");
+                args["var:sdScene"] = name;
+                break;
+            }
+            case "slobs.filter":
+            {
+                var item = await ItemInScene(args, call);
+                var sourceId = SourceIdOf(item, args["source"]);
+                var filter = Named(await call("SourceFiltersService", "getFilters", [sourceId]), args["filter"], $"filter on {args["source"]}");
+                await SetFilter(call, sourceId, filter, action);
+                break;
+            }
+            case "slobs.scene-filter":
+            {
+                var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
+                var sourceId = Text(scene, "id");
+                var filter = Named(await call("SourceFiltersService", "getFilters", [sourceId]), args["filter"], $"filter on the scene {args["scene"]}");
+                await SetFilter(call, sourceId, filter, action);
+                break;
+            }
+            case "slobs.random-filter":
+            {
+                string sourceId, label;
+                if (args.GetValueOrDefault("source") is { Length: > 0 } source)
+                {
+                    sourceId = SourceIdOf(await ItemInScene(args, call), source);
+                    label = source;
+                }
+                else
+                {
+                    var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
+                    sourceId = Text(scene, "id");
+                    label = args["scene"];
+                }
+                var filters = ArrayOf(await call("SourceFiltersService", "getFilters", [sourceId]));
+                if (filters.Count == 0) throw new StepException($"Streamlabs Desktop has no filters on \"{label}\".");
+                var pick = filters[Random.Shared.Next(filters.Count)];
+                await SetFilter(call, sourceId, pick, action);
+                args["var:sdFilter"] = Text(pick, "name");
+                break;
+            }
+            case "slobs.filters-off":
+            {
+                var item = await ItemInScene(args, call);
+                var sourceId = SourceIdOf(item, args["source"]);
+                var filters = ArrayOf(await call("SourceFiltersService", "getFilters", [sourceId]));
+                if (filters.Count == 0) throw new StepException($"Streamlabs Desktop has no filters on \"{args["source"]}\".");
+                foreach (var filter in filters)
+                    await SetFilter(call, sourceId, filter, "disable");
+                break;
+            }
+            case "slobs.hide-group":
+            case "slobs.random-source":
+            {
+                var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
+                var folder = Named(await call(SceneResource(scene), "getFolders", []), args["group"], $"group in the scene {args["scene"]}");
+                var items = ArrayOf(await call(Id(folder), "getNestedItems", []));
+                var what = kind == "slobs.hide-group" ? "hide" : "pick from";
+                if (items.Count == 0) throw new StepException($"Streamlabs Desktop group \"{args["group"]}\" has no sources to {what}.");
+                var pick = kind == "slobs.random-source" ? items[Random.Shared.Next(items.Count)] : default;
+                foreach (var item in items)
+                    await call(Id(item), "setVisibility", [kind == "slobs.random-source" && Id(item) == Id(pick)]);
+                if (kind == "slobs.random-source") args["var:sdSource"] = Text(pick, "name");
+                break;
+            }
+            case "slobs.flip":
+            {
+                var item = await ItemInScene(args, call);
+                var resource = Id(item);
+                if (action is "horizontal" or "both") await call(resource, "flipX", []);
+                if (action is "vertical" or "both") await call(resource, "flipY", []);
+                break;
+            }
+            case "slobs.rotate":
+            {
+                if (!double.TryParse(args["degrees"], System.Globalization.CultureInfo.InvariantCulture, out var degrees) || degrees is < -360 or > 360)
+                    throw new StepException("Rotate source: choose -360 to 360 degrees.");
+                var item = await ItemInScene(args, call);
+                if (string.Equals(args.GetValueOrDefault("additive"), "true", StringComparison.OrdinalIgnoreCase))
+                    await call(Id(item), "rotate", [degrees]);
+                else
+                    await call(Id(item), "setTransform", [new { rotation = degrees }]);
+                break;
+            }
+            case "slobs.browser-url":
+            {
+                if (!Uri.TryCreate(args["url"], UriKind.Absolute, out _))
+                    throw new StepException($"Set browser source URL: \"{args["url"]}\" is not a full web address.");
+                var item = await ItemInScene(args, call);
+                await call(SourceResource(item, args["source"]), "updateSettings", [new { url = args["url"] }]);
+                break;
+            }
+            case "slobs.text":
+            {
+                var item = await ItemInScene(args, call);
+                await call(SourceResource(item, args["source"]), "updateSettings", [new { text = args.GetValueOrDefault("text") ?? "" }]);
+                break;
+            }
             default: throw new StepException($"Streamlabs Desktop cannot run {kind}.");
         }
+    }
+
+    static async Task<JsonElement> ItemInScene(Dictionary<string, string> args, Func<string, string, object[], Task<JsonElement>> call)
+    {
+        var scene = Named(await call("ScenesService", "getScenes", []), args["scene"], "scene");
+        return Named(await call(SceneResource(scene), "getItems", []), args["source"], $"source in the scene {args["scene"]}");
+    }
+
+    static async Task SetFilter(Func<string, string, object[], Task<JsonElement>> call, string sourceId, JsonElement filter, string action)
+    {
+        bool visible = action switch { "enable" => true, "disable" => false, _ => !On(filter) };
+        await call("SourceFiltersService", "setVisibility", [sourceId, Text(filter, "name"), visible]);
     }
 
     static JsonElement Named(JsonElement list, string name, string what)
@@ -330,4 +441,35 @@ public sealed class StreamlabsSession(ConnectionProfile profile, string? token, 
                 if (entry.TryGetProperty("name", out var n) && n.GetString() == name) return entry;
         throw new StepException($"Streamlabs Desktop has no {what} named \"{name}\". Names must match exactly.");
     }
+
+    static List<JsonElement> ArrayOf(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
+
+    static string Text(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
+
+    static bool On(JsonElement e) =>
+        e.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.True;
+
+    static string Id(JsonElement helper)
+    {
+        var id = Text(helper, "resourceId");
+        if (id.Length > 0) return id;
+        throw new StepException("Streamlabs Desktop did not give a resource id. Check the exact names and try again.");
+    }
+
+    static string SceneResource(JsonElement scene)
+    {
+        var id = Text(scene, "resourceId");
+        return id.Length > 0 ? id : $"Scene[\"{Text(scene, "id")}\"]";
+    }
+
+    static string SourceIdOf(JsonElement item, string name)
+    {
+        var id = Text(item, "sourceId");
+        if (id.Length > 0) return id;
+        throw new StepException($"Streamlabs Desktop did not give a source id for \"{name}\". Check the exact names and try again.");
+    }
+
+    static string SourceResource(JsonElement item, string name) => $"Source[\"{SourceIdOf(item, name)}\"]";
 }

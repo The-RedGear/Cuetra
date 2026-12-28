@@ -330,6 +330,20 @@ public static class StreamerBotImport
                     return note;
                 }
 
+                // The Twitch sub-actions without settings of their own. Their neighbors with settings
+                // (550, 552, 573, 577) stay notes until an export shows what those settings are called.
+                case 509: // Get Latest Subscriber
+                    _current.Add("Get Latest Subscriber gives the last sub Cuetra saw itself, so it is empty until someone subscribes while Cuetra runs.");
+                    return Make("twitch.latest-subscriber");
+                case 551: // Get Twitch Sub Counter Count
+                    _current.Add("The sub counter starts at 0 in Cuetra. Use Set sub counter once to bring your count over.");
+                    return Make("twitch.sub-counter-get");
+                case 575: // Get Pinned Chat Message
+                    _current.Add("Get Pinned Chat Message sets %pinnedMessage%, %pinnedUser% and more in Cuetra. Check the names where this recipe uses them.");
+                    return Make("twitch.pin-get");
+                case 578: // Unpin Chat Message
+                    return Make("twitch.unpin");
+
                 case 99900: // Group
                 {
                     var g = Make("group");

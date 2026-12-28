@@ -16,6 +16,11 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     public int? SliderTo { get; init; }
     /// <summary>Slider steps, like 30 for seconds in half minutes.</summary>
     public int Step { get; init; } = 1;
+    /// <summary>
+    /// For an optional number where leaving it empty means something. A %variable% that comes out
+    /// empty then stops the step, so a mistake is never taken for that meaning.
+    /// </summary>
+    public bool EmptyVariableStops { get; init; }
     /// <summary>"seconds": the slider reads 5 min, 1 min 30 s.</summary>
     public string? Unit { get; init; }
     /// <summary>Only shown in the editor while this switch is on, like Pin for under Pin it.</summary>
@@ -280,17 +285,22 @@ public static class Catalog
         ("twitch.branded", "Twitch", "Channel"),
         ("twitch.marker", "Twitch", "Channel"),
         ("twitch.clip", "Twitch", "Channel"),
+        ("twitch.clip-download", "Twitch", "Channel"),
         ("twitch.announce", "Twitch", "Chat"),
         ("twitch.chat-mode", "Twitch", "Chat"),
         ("twitch.shield", "Twitch", "Chat"),
         ("twitch.delete-message", "Twitch", "Chat"),
         ("twitch.clear-chat", "Twitch", "Chat"),
+        ("twitch.pin-get", "Twitch", "Chat"),
+        ("twitch.pin-time", "Twitch", "Chat"),
+        ("twitch.unpin", "Twitch", "Chat"),
         ("twitch.timeout", "Twitch", "Moderation"),
         ("twitch.ban", "Twitch", "Moderation"),
         ("twitch.unban", "Twitch", "Moderation"),
         ("twitch.warn", "Twitch", "Moderation"),
         ("twitch.vip", "Twitch", "Moderation"),
         ("twitch.mod", "Twitch", "Moderation"),
+        ("twitch.suspicious", "Twitch", "Moderation"),
         ("twitch.shoutout", "Twitch", "Raids and shoutouts"),
         ("twitch.raid", "Twitch", "Raids and shoutouts"),
         ("twitch.raid-cancel", "Twitch", "Raids and shoutouts"),
@@ -307,6 +317,9 @@ public static class Catalog
         ("twitch.prediction-get", "Twitch", "Polls and predictions"),
         ("youtube.title", "YouTube", "Channel"),
         ("youtube.description", "YouTube", "Channel"),
+        ("youtube.broadcaster", "YouTube", "Look up"),
+        ("youtube.poll-create", "YouTube", "Polls"),
+        ("youtube.poll-end", "YouTube", "Polls"),
         ("youtube.delete-message", "YouTube", "Moderation"),
         ("youtube.timeout", "YouTube", "Moderation"),
         ("youtube.ban", "YouTube", "Moderation"),
@@ -316,13 +329,20 @@ public static class Catalog
         ("kick.timeout", "Kick", "Moderation"),
         ("kick.ban", "Kick", "Moderation"),
         ("kick.unban", "Kick", "Moderation"),
+        ("kick.broadcaster", "Kick", "Look up"),
+        ("kick.random-viewers", "Kick", "Look up"),
+        ("kick.user-info", "Kick", "Look up"),
         ("twitch.followers", "Twitch", "Look up"),
         ("twitch.follow-age", "Twitch", "Look up"),
         ("twitch.subscribers", "Twitch", "Look up"),
+        ("twitch.latest-subscriber", "Twitch", "Look up"),
+        ("twitch.sub-counter-get", "Twitch", "Look up"),
+        ("twitch.sub-counter-set", "Twitch", "Look up"),
         ("twitch.broadcaster", "Twitch", "Look up"),
         ("twitch.stream-info", "Twitch", "Look up"),
         ("twitch.team", "Twitch", "Look up"),
         ("twitch.random-viewers", "Twitch", "Look up"),
+        ("twitch.present-viewer", "Twitch", "Look up"),
         ("twitch.charity", "Twitch", "Look up"),
         ("twitch.user-info", "Twitch", "Look up"),
 
@@ -358,6 +378,17 @@ public static class Catalog
         ("slobs.unmute", "Streaming apps", "Streamlabs Desktop"),
         ("slobs.stream", "Streaming apps", "Streamlabs Desktop"),
         ("slobs.record", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.get-scene", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.filter", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.scene-filter", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.random-filter", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.filters-off", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.hide-group", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.random-source", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.flip", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.rotate", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.browser-url", "Streaming apps", "Streamlabs Desktop"),
+        ("slobs.text", "Streaming apps", "Streamlabs Desktop"),
         ("meld.scene", "Streaming apps", "Meld Studio"),
         ("meld.layer", "Streaming apps", "Meld Studio"),
         ("meld.mute", "Streaming apps", "Meld Studio"),
@@ -442,7 +473,7 @@ public static class Catalog
             new("optional", "Keep going if sending fails", ArgKind.Bool),
             new("channel", "Channel", ArgKind.Text, Help: "Leave empty for your own channel."),
         }),
-        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Sets %aiReply%.", new ArgSpec[]
+        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Read it aloud can wait until the answer has been said. Sets %aiReply%.", new ArgSpec[]
         {
             new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
             new("service", "AI service", ArgKind.Choice, Help: "Claude, ChatGPT or OpenRouter. Default: the one picked on Connections > AI services.", Default: "Default", Choices: new[] { "Default", "Claude", "ChatGPT", "OpenRouter" }),
@@ -454,6 +485,7 @@ public static class Catalog
             new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
             new("speak", "Read it aloud", ArgKind.Bool, Help: "Also says the answer in the speech queue on the Voice page."),
             new("speakVoice", "Read it aloud with", ArgKind.Text, Help: "A voice from Voice > Voices. Empty: your default voice.") { ShownWhen = "speak" },
+            new("wait", "Wait until it ends", ArgKind.Bool, Default: "false", Help: "On: the next step waits until the answer has been said. Off: the recipe carries on while it is read.") { ShownWhen = "speak" },
         }),
         new("ai.ask", "AI", "Ask AI", "Asks Claude or ChatGPT anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
         {
@@ -911,8 +943,11 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.PointsSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.UtilitySteps.All.Select(h => h.Info))
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
+     .Concat(global::Cuetra.Core.Recipes.Steps.YouTubeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.Kick)
+     .Concat(global::Cuetra.Core.Recipes.Steps.KickStep.Definitions)
      .Append(global::Cuetra.Core.Recipes.Scripting.PythonStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.CSharpMethodStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.JavaScriptStep.Info).Append(global::Cuetra.Core.Recipes.Scripting.ProgramStep.Info).Append(global::Cuetra.Core.Recipes.Steps.KeyboardStep.Info).Append(global::Cuetra.Core.Recipes.Steps.NotifyStep.Info).Append(global::Cuetra.Core.Recipes.Steps.FetchStep.Info).Append(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.Info).ToArray();
 
     /// <summary>

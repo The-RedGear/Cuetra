@@ -40,7 +40,7 @@ public static class RowMenu
     /// <summary>True when something between the right-clicked element and the page host has its own menu.</summary>
     static bool HasOwnMenu(DependencyObject start, DependencyObject host)
     {
-        for (DependencyObject? d = start; d is not null && !ReferenceEquals(d, host); d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null && !ReferenceEquals(d, host); d = UiTree.Parent(d))
             if (d is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || d is FrameworkElement { ContextMenu: not null }) return true;
         return false;
     }
@@ -48,7 +48,7 @@ public static class RowMenu
     /// <summary>The page around a row, for the "This page" lines under the row's own.</summary>
     static IPageMenu? PageAround(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null; d = UiTree.Parent(d))
             if (d is ContentControl c && GetPage(c)) return c.Content as IPageMenu;
         return null;
     }
@@ -120,14 +120,14 @@ public static class RowMenu
     /// <summary>The nearest element, from <paramref name="start"/> up, that has a list menu key.</summary>
     static FrameworkElement? NearestList(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null; d = UiTree.Parent(d))
             if (d is FrameworkElement fe && GetList(fe) is not null) return fe;
         return null;
     }
 
     static IListMenus? FindMenus(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null; d = UiTree.Parent(d))
             if (d is FrameworkElement { DataContext: IListMenus menus }) return menus;
         return null;
     }
@@ -245,7 +245,7 @@ public static class RowMenu
 
     static void CloseMenus(DependencyObject from)
     {
-        for (DependencyObject? d = from; d is not null; d = Tree.LogicalFirst(d))
+        for (DependencyObject? d = from; d is not null; d = UiTree.LogicalFirst(d))
             if (d is ContextMenu cm) { cm.IsOpen = false; return; }
     }
 
@@ -355,14 +355,14 @@ public static class RowMenu
 
     static IRowMenus? FindPage(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null; d = UiTree.Parent(d))
             if (d is FrameworkElement { DataContext: IRowMenus page }) return page;
         return null;
     }
 
     static FrameworkElement? FindRowElement(DependencyObject start)
     {
-        for (DependencyObject? d = start; d is not null; d = Tree.Parent(d))
+        for (DependencyObject? d = start; d is not null; d = UiTree.Parent(d))
             if (d is FrameworkElement f && GetEnabled(f)) return f;
         return null;
     }
