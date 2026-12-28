@@ -179,7 +179,7 @@ public static class HelpTopics
         ["StreamDeckPage"] = T("Stream Deck", "Run recipes from Stream Deck keys and dials, and let recipes change those keys.", "Streamer.bot's own Stream Deck plugin cannot talk to Cuetra. Use the Cuetra plugin.",
             "Turn the Stream Deck server on. Leave host 127.0.0.1 and port 8059 unless Streamer.bot is already using that port.",
             "Open the plugin folder, copy it into the Stream Deck Plugins folder, and restart the Stream Deck software.",
-            "Drag an Action key onto a slot and pick a recipe from the list. The key uses that recipe's icon and color from Cuetra, including icons from icones.js.org. A Switch, Hold or Momentary key is colored when on and dark gray when off. Hold and release keeps it on while you hold the key.",
+            "Drag an Action key onto a slot and pick a recipe from the list. The key uses that recipe's icon and color from Cuetra, including icons from icones.js.org. Press, Release and Hold are tabs on the key. Copy the Button ID if a recipe step should change that key. A Switch, Hold or Momentary key is colored when on and dark gray when off. Hold and release keeps it on while you hold the key.",
             "Timer, Voice, Mode and Tag keys are Cuetra's own: a live timer, speech pause and skip, a reward mode, and a tag switch."),
         ["SettingsViewModel"] = T("Settings", "How Cuetra looks and behaves: theme, motion, backups and more.", null, "Change a setting: it saves right away."),
         ["ChatSettingsViewModel"] = T("Chat settings", "How the Chat window looks: highlights, events, text size, the header strip and more.", "Change a setting and see it in Chat right away.",

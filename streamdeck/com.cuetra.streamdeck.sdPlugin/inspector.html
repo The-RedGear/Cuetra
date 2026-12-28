@@ -4,167 +4,183 @@
   <meta charset="utf-8">
   <title>Cuetra</title>
   <style>
-    body { font: 12px sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 8px; }
-    label { display: block; margin: 8px 0 2px; color: #9a9a9a; }
-    input, select, textarea { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #eee; border: 1px solid #555; padding: 4px; }
-    textarea { min-height: 54px; }
-    .row { display: flex; gap: 6px; align-items: center; }
-    button { background: #ff6b4a; color: #111; border: 0; padding: 4px 8px; cursor: pointer; }
-    .muted { color: #9a9a9a; font-size: 11px; margin: 4px 0; }
-    details { margin-top: 10px; border-top: 1px solid #444; padding-top: 8px; }
-    summary { cursor: pointer; color: #eee; }
+    body { font: 12px sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 6px 8px; }
+    .row { display: grid; grid-template-columns: 78px 1fr; gap: 4px; align-items: center; margin: 3px 0; }
+    .row > span { color: #9a9a9a; text-align: right; }
+    input, select, textarea { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #eee; border: 1px solid #555; padding: 3px 4px; }
+    textarea { min-height: 36px; resize: vertical; }
+    .inline { display: flex; gap: 4px; align-items: center; }
+    .inline input, .inline select { flex: 1; min-width: 0; }
+    button { background: #3f3f3f; color: #eee; border: 0; padding: 3px 7px; cursor: pointer; }
+    button.icon { padding: 2px 5px; min-width: 22px; }
+    .tabs { display: flex; gap: 2px; margin: 6px 0 4px 82px; }
+    .tabs button { flex: 1; background: #3a3a3a; color: #bbb; }
+    .tabs button.on { background: #555; color: #fff; }
+    .head { margin: 6px 0 2px 82px; color: #eee; font-size: 11px; letter-spacing: 0.04em; }
+    .online { color: #fff; background: #a33; font-size: 10px; padding: 1px 4px; white-space: nowrap; }
+    .online.ok { background: #2d6a4f; }
+    .foot { display: flex; justify-content: space-between; margin-top: 8px; border-top: 1px solid #444; padding-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    td, th { border: 1px solid #555; padding: 2px 4px; }
+    th { color: #9a9a9a; font-weight: normal; text-align: left; }
+    .muted { color: #9a9a9a; font-size: 11px; margin: 2px 0 2px 82px; }
+    input[type=color] { width: 28px; height: 22px; padding: 0; flex: 0 0 28px; }
+    input[type=checkbox] { width: auto; }
+    .grow { flex: 1; }
   </style>
 </head>
 <body>
-  <p class="muted" id="status">Cuetra recipes show here once the plugin is connected.</p>
+  <div id="keyPane">
+    <div class="row"><span>Title</span><input id="title"></div>
+    <div class="row"><span>Button ID</span>
+      <div class="inline">
+        <input id="buttonId" readonly>
+        <button id="copyId" class="icon" type="button" title="Copy Button ID">Copy</button>
+        <button id="resetId" class="icon" type="button" title="Reset Button ID">New</button>
+      </div>
+    </div>
+    <div class="row"><span>Background</span>
+      <div class="inline">
+        <input id="bgColor" type="color" value="#1a1a1a" title="Background color">
+        <input id="bgImage" placeholder="Path, URL, data URI or SVG">
+      </div>
+    </div>
+    <div class="row"><span>Look</span>
+      <label class="inline"><input id="useLook" type="checkbox" checked> Icon and color from Cuetra</label>
+    </div>
+    <div class="row"><span>Cuetra</span>
+      <div class="inline">
+        <select id="instance"></select>
+        <span id="online" class="online">0 Online</span>
+        <button id="reconnect" class="icon" type="button" title="Reconnect">R</button>
+      </div>
+    </div>
 
-  <div id="recipeFields">
-    <label>Find a recipe</label>
-    <input id="recipeSearch" placeholder="Type a name">
-    <label>Recipe</label>
-    <select id="action"></select>
-    <label>Press</label>
-    <select id="press">
-      <option value="press">Press</option>
-      <option value="hold">Hold and release</option>
-    </select>
-    <p class="muted" id="pressHint">A Switch, Hold or Momentary key is colored when on and dark gray when off.</p>
-    <button id="test" type="button">Test</button>
+    <div id="cuetraFields" hidden>
+      <div id="timerFields" class="row"><span>Timer</span>
+        <div class="inline">
+          <select id="timer"></select>
+          <select id="timerPress">
+            <option value="toggle">Start or pause</option>
+            <option value="reset">Reset</option>
+          </select>
+        </div>
+      </div>
+      <div id="voiceFields" class="row" hidden><span>Voice</span>
+        <select id="voiceAction">
+          <option value="toggle">Pause or resume</option>
+          <option value="skip">Skip</option>
+          <option value="stop">Stop</option>
+        </select>
+      </div>
+      <div id="modeFields" class="row" hidden><span>Mode</span><select id="mode"></select></div>
+      <div id="tagFields" class="row" hidden><span>Tag</span><select id="tag"></select></div>
+    </div>
+
+    <div id="recipeFields">
+      <div class="head">Actions</div>
+      <div class="tabs" id="pressTabs">
+        <button type="button" data-slot="keydown" class="on">Press</button>
+        <button type="button" data-slot="keyup">Release</button>
+        <button type="button" data-slot="longpress">Hold</button>
+      </div>
+      <div class="tabs" id="switchTabs" hidden>
+        <button type="button" data-slot="off" class="on">Off</button>
+        <button type="button" data-slot="on">On</button>
+      </div>
+      <div class="row" id="dialRow" hidden><span>Dial</span>
+        <select id="dialInteraction">
+          <option value="dialPress">Press</option>
+          <option value="rotateUp">Turn up</option>
+          <option value="rotateDown">Turn down</option>
+          <option value="dialRelease">Release</option>
+          <option value="touchTap">Touch tap</option>
+          <option value="touchHold">Touch hold</option>
+        </select>
+      </div>
+      <div class="row"><span>Find</span><input id="recipeSearch" placeholder="Type a name"></div>
+      <div class="row"><span>Action</span>
+        <div class="inline">
+          <select id="action"></select>
+          <button id="test" class="icon" type="button" title="Test Action">Test</button>
+          <button id="clearAction" class="icon" type="button" title="Clear Selection">x</button>
+        </div>
+      </div>
+      <div class="row" id="holdRow"><span></span>
+        <label class="inline"><input id="holdRelease" type="checkbox"> Hold and release</label>
+      </div>
+      <div class="row"><span>Arguments</span>
+        <div>
+          <table>
+            <thead><tr><th>Type</th><th>Name</th><th>Value</th><th></th></tr></thead>
+            <tbody id="argRows"></tbody>
+          </table>
+          <button id="addArg" type="button">Add Argument</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="indicatorFields" hidden>
+      <div class="row"><span>Type</span>
+        <select id="indicatorType">
+          <option value="value">Value</option>
+          <option value="text">Text</option>
+          <option value="sparkline">Sparkline Chart</option>
+        </select>
+      </div>
+      <div class="row"><span>Value</span><input id="value"></div>
+      <div class="row" id="chartRow"><span>Chart Steps</span><input id="chartSteps" type="number" value="10"></div>
+      <div class="row"><span>Text Color</span><input id="textColor" type="color" value="#ffffff"></div>
+    </div>
+
+    <div id="dialValueFields" hidden>
+      <div class="row"><span>Type</span>
+        <select id="dialType">
+          <option value="indicator">Value Indicator</option>
+          <option value="value">Value</option>
+          <option value="text">Text</option>
+        </select>
+      </div>
+      <div class="row"><span>Value</span><input id="dialValue"></div>
+      <div class="row" id="rangeRow"><span>Min Max Step</span>
+        <div class="inline">
+          <input id="min" type="number" placeholder="Min">
+          <input id="max" type="number" placeholder="Max">
+          <input id="step" type="number" value="1" placeholder="Step">
+        </div>
+      </div>
+    </div>
+    <p class="muted" id="status"></p>
   </div>
 
-  <div id="cuetraFields" hidden>
-    <div id="timerFields">
-      <label>Timer</label>
-      <select id="timer"></select>
-      <label>Press</label>
-      <select id="timerPress">
-        <option value="toggle">Start or pause</option>
-        <option value="reset">Reset</option>
-      </select>
-    </div>
-    <div id="voiceFields" hidden>
-      <label>Voice</label>
-      <select id="voiceAction">
-        <option value="toggle">Pause or resume</option>
-        <option value="skip">Skip</option>
-        <option value="stop">Stop</option>
-      </select>
-    </div>
-    <div id="modeFields" hidden>
-      <label>Mode</label>
-      <select id="mode"></select>
-    </div>
-    <div id="tagFields" hidden>
-      <label>Tag</label>
-      <select id="tag"></select>
-    </div>
-  </div>
-
-  <label><input id="useLook" type="checkbox" checked> Use the icon and color from Cuetra</label>
-  <label>Title (optional)</label>
-  <input id="title" placeholder="Leave empty to use the recipe name">
-
-  <div id="indicatorFields" hidden>
-    <label>Type</label>
-    <select id="indicatorType">
-      <option value="value">Value</option>
-      <option value="text">Text</option>
-      <option value="sparkline">Sparkline Chart</option>
-    </select>
-    <label>Current Value</label>
-    <input id="value">
-    <label>Chart Steps</label>
-    <input id="chartSteps" type="number" value="10">
-    <label>Text Color</label>
-    <input id="textColor" value="#ffffff">
-  </div>
-
-  <div id="dialValueFields" hidden>
-    <label>Type</label>
-    <select id="dialType">
-      <option value="indicator">Value Indicator</option>
-      <option value="value">Value</option>
-      <option value="text">Text</option>
-    </select>
-    <label>Current Value</label>
-    <input id="dialValue">
-    <label>Min</label>
-    <input id="min" type="number">
-    <label>Max</label>
-    <input id="max" type="number">
-    <label>Step</label>
-    <input id="step" type="number" value="1">
-  </div>
-
-  <details>
-    <summary>More</summary>
-    <label>Button ID</label>
-    <div class="row">
-      <input id="buttonId">
-      <button id="copyId" type="button">Copy</button>
-      <button id="resetId" type="button">Reset</button>
-    </div>
-    <p class="muted">Copying a key keeps the old ID until you press Reset.</p>
-    <label>Background color</label>
-    <input id="bgColor" placeholder="#1a1a1a">
-    <label>Background image</label>
-    <input id="bgImage">
-    <label>Instance</label>
-    <select id="instance"></select>
-    <div id="keyFields">
-      <label>Other presses</label>
-      <select id="interaction">
-        <option value="keydown">Press</option>
-        <option value="longpress">Long press</option>
-        <option value="keyup">Release</option>
-      </select>
-      <label>Recipe for that press</label>
-      <select id="slotAction"></select>
-    </div>
-    <div id="switchFields" hidden>
-      <label>Switch side</label>
-      <select id="toggle">
-        <option value="on">On</option>
-        <option value="off">Off</option>
-      </select>
-      <label>Recipe for that side</label>
-      <select id="switchAction"></select>
-    </div>
-    <div id="dialFields" hidden>
-      <label>Dial move</label>
-      <select id="dialInteraction">
-        <option value="dialPress">Press</option>
-        <option value="rotateUp">Turn up</option>
-        <option value="rotateDown">Turn down</option>
-        <option value="dialRelease">Release</option>
-        <option value="touchTap">Touch tap</option>
-        <option value="touchHold">Touch hold</option>
-      </select>
-    </div>
-    <label>Arguments (name=value, one per line)</label>
-    <textarea id="args"></textarea>
-    <p class="muted" id="autoArgs">Always sent: sdButtonId</p>
-  </details>
-
-  <details>
-    <summary>Cuetra connection</summary>
-    <p class="muted">This PC uses 127.0.0.1 and port 8059 unless you changed Connections &gt; Stream Deck.</p>
+  <div id="globalPane" hidden>
     <div id="instanceList"></div>
-    <label>Name</label>
-    <input id="instName" placeholder="This PC">
-    <label>Host</label>
-    <input id="instHost" value="127.0.0.1">
-    <label>Port</label>
-    <input id="instPort" value="8059">
-    <button id="saveInst" type="button">Save instance</button>
-    <button id="reconnect" type="button">Reconnect</button>
-    <label>Number Locale</label>
-    <input id="locale" placeholder="en-US">
-    <button id="saveGlobal" type="button">Save</button>
+    <div class="row"><span>Name</span><input id="instName" placeholder="This PC"></div>
+    <div class="row"><span>Host</span><input id="instHost" value="127.0.0.1"></div>
+    <div class="row"><span>Port</span><input id="instPort" value="8059"></div>
+    <div class="row"><span></span>
+      <div class="inline">
+        <button id="saveInst" type="button">Save instance</button>
+        <button id="reconnectGlobal" type="button">Reconnect</button>
+      </div>
+    </div>
+    <div class="row"><span>Locale</span><input id="locale" placeholder="en-US"></div>
+    <div class="row"><span></span><button id="saveGlobal" type="button">Save</button></div>
+  </div>
+
+  <div id="ioPane" hidden>
     <textarea id="exportBox"></textarea>
-    <button id="exportBtn" type="button">Export</button>
     <button id="importBtn" type="button">Import</button>
-  </details>
+  </div>
+
+  <div class="foot">
+    <div>
+      <button id="importOpen" type="button">Import</button>
+      <button id="exportBtn" type="button">Export</button>
+    </div>
+    <button id="globalOpen" type="button">Global Settings</button>
+    <button id="backKey" type="button" hidden>Back</button>
+  </div>
   <script src="inspector.js"></script>
 </body>
 </html>

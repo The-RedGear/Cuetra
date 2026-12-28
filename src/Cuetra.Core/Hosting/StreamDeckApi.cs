@@ -143,6 +143,7 @@ public sealed class StreamDeckApi : IAsyncDisposable
             Problem = null;
             _host.Activity.Info("streamdeck", $"Stream Deck server on at {Address}");
             _liveTick = _host.Time.CreateTimer(_ => PushLive(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            KickIcons();
             _ = AcceptAsync(l, stop.Token);
         }
         catch (SocketException ex)
@@ -296,8 +297,8 @@ public sealed class StreamDeckApi : IAsyncDisposable
             return name switch
             {
                 "GetInfo" => Ok(id, ("info", Info())),
-                "GetActions" => await GetActions(id).ConfigureAwait(false),
-                "GetShow" => await GetShow(id).ConfigureAwait(false),
+                "GetActions" => GetActions(id),
+                "GetShow" => GetShow(id),
                 "DoAction" => DoAction(id, req, c),
                 "DoTimer" => DoTimer(id, req),
                 "DoVoice" => DoVoice(id, req),
@@ -330,9 +331,9 @@ public sealed class StreamDeckApi : IAsyncDisposable
 
     static JsonObject Error(string? id, string error) => new() { ["status"] = "error", ["id"] = id, ["error"] = error };
 
-    async Task<JsonObject> GetActions(string? id)
+    JsonObject GetActions(string? id)
     {
-        await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
+        KickIcons();
         var groups = _host.LastLoad.Groups ?? Array.Empty<Cuetra.Core.Recipes.RecipeGroup>();
         var list = new JsonArray();
         foreach (var r in _host.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
@@ -340,9 +341,9 @@ public sealed class StreamDeckApi : IAsyncDisposable
         return Ok(id, ("count", list.Count), ("actions", list));
     }
 
-    async Task<JsonObject> GetShow(string? id)
+    JsonObject GetShow(string? id)
     {
-        await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
+        KickIcons();
         var show = StreamDeckShow.Snapshot(_host);
         show["status"] = "ok";
         show["id"] = id;
@@ -411,16 +412,20 @@ public sealed class StreamDeckApi : IAsyncDisposable
     void OnRecipes(Cuetra.Core.Recipes.RecipeLoadReport _)
     {
         StreamDeckShow.ForgetMissedIcons();
+        KickIcons();
         PushLive();
     }
     void OnIcons()
     {
         StreamDeckShow.ForgetMissedIcons();
+        KickIcons();
         PushLive();
     }
 
     string? _lastLive;
     int _liveBusy;
+    int _iconBusy;
+    int _iconAgain;
 
     void PushLive()
     {
@@ -429,20 +434,52 @@ public sealed class StreamDeckApi : IAsyncDisposable
         _ = PushLiveAsync();
     }
 
-    async Task PushLiveAsync()
+    /// <summary>Downloads icones.js.org icons in the background so GetActions can list recipes at once.</summary>
+    void KickIcons()
+    {
+        if (!IsRunning) return;
+        if (Interlocked.CompareExchange(ref _iconBusy, 1, 0) != 0)
+        {
+            Interlocked.Exchange(ref _iconAgain, 1);
+            return;
+        }
+        _ = FetchIconsAsync();
+    }
+
+    async Task FetchIconsAsync()
     {
         try
         {
-            await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
+            do
+            {
+                Interlocked.Exchange(ref _iconAgain, 0);
+                await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
+                _lastLive = null;
+                PushLive();
+            } while (Interlocked.Exchange(ref _iconAgain, 0) == 1);
+        }
+        catch (Exception ex) { _host.Activity.Error("streamdeck", $"Stream Deck could not load icons: {ex.Message}"); }
+        finally
+        {
+            Interlocked.Exchange(ref _iconBusy, 0);
+            if (Interlocked.CompareExchange(ref _iconAgain, 0, 1) == 1) KickIcons();
+        }
+    }
+
+    Task PushLiveAsync()
+    {
+        try
+        {
             var show = StreamDeckShow.Snapshot(_host);
             show["event"] = "live";
             var text = show.ToJsonString();
-            if (text == _lastLive) return;
+            if (text == _lastLive) return Task.CompletedTask;
             _lastLive = text;
             _ = SendAsync(show);
         }
         catch (Exception ex) { _host.Activity.Error("streamdeck", $"Stream Deck live update failed: {ex.Message}"); }
         finally { Interlocked.Exchange(ref _liveBusy, 0); }
+        return Task.CompletedTask;
     }
 
     JsonObject DoAction(string? id, JsonObject req, Client c)

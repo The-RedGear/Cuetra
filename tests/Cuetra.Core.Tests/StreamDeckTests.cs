@@ -231,7 +231,7 @@ public class StreamDeckTests
         Assert.Contains("M12 2L2 22h20z", lights["iconSvg"]!.ToString());
         Assert.Contains("#ffffff", lights["iconSvg"]!.ToString());
         Assert.DoesNotContain("currentColor", lights["iconSvg"]!.ToString());
-        var cog = list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == "cog")!;
+        var cog = await WaitForIcon(plugin, "cog");
         Assert.Contains("<svg", cog["iconSvg"]!.ToString());
         Assert.Contains("M12 2L2 22h20z", cog["iconSvg"]!.ToString());
 
@@ -265,6 +265,51 @@ public class StreamDeckTests
             Task.FromResult(request.RequestUri!.AbsolutePath == "/mdi/triangle.svg"
                 ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2L2 22h20z"/></svg>""") }
                 : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("404") });
+    }
+
+    /// <summary>Holds the Iconify reply so a recipe list cannot wait on icon downloads.</summary>
+    sealed class SlowIconify : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), ct);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2L2 22h20z"/></svg>"""),
+            };
+        }
+    }
+
+    static async Task<JsonObject> WaitForIcon(Plugin plugin, string id)
+    {
+        JsonObject? row = null;
+        for (var i = 0; i < 80; i++)
+        {
+            var list = await plugin.Ask("GetActions");
+            row = (JsonObject)list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == id)!;
+            if (row["iconSvg"] is { } svg && svg.GetValueKind() != System.Text.Json.JsonValueKind.Null && svg.ToString().Contains("<svg"))
+                return row;
+            await Task.Delay(40);
+        }
+        Assert.Fail("GetActions never sent iconSvg for " + id + ". Last row: " + row);
+        return row!;
+    }
+
+    [Fact]
+    public async Task Recipe_list_returns_while_icones_icons_are_still_downloading()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Iconify = new Cuetra.Core.Icons.IconifyClient(new HttpClient(new SlowIconify()) { Timeout = TimeSpan.FromSeconds(20) });
+        host.Runtime.Load(new[] { new Recipe { Id = "lights", Name = "Lights", Icon = "mdi:wait-recipe", Color = "#3366FF" } });
+        On(host);
+        await using var plugin = await Plugin.Connect(host);
+        var list = await plugin.Ask("GetActions");
+        Assert.Equal("ok", list["status"]!.ToString());
+        Assert.Contains(list["actions"]!.AsArray(), a => a!["name"]!.ToString() == "Lights");
+        var show = await plugin.Ask("GetShow");
+        Assert.Equal("ok", show["status"]!.ToString());
+        Assert.Contains(show["recipes"]!.AsArray(), a => a!["name"]!.ToString() == "Lights");
     }
 
     [Fact]
@@ -488,6 +533,9 @@ public class StreamDeckTests
             assert.strictEqual(api.findRecipe({ recipes: [{ id: 'a', name: 'Lights' }] }, { id: 'a' }).name, 'Lights');
             assert.strictEqual(api.holdMode({ press: 'hold' }), true);
             assert.strictEqual(api.holdMode({}), false);
+            assert.strictEqual(api.recipesFromReply({ actions: [{ id: 'a', name: 'Lights' }] })[0].name, 'Lights');
+            assert.strictEqual(api.recipesFromReply({ recipes: [{ id: 'b', name: 'Cog' }] })[0].name, 'Cog');
+            assert.strictEqual(api.recipesFromReply({ actions: [] }).length, 0);
             assert.strictEqual(api.lookLit({ type: 'Switch', on: true, onOff: true, lit: true, enabled: true }), true);
             assert.strictEqual(api.lookLit({ type: 'Switch', on: false, onOff: true, lit: false, enabled: true }), false);
             assert.strictEqual(api.isOnOffType('Hold'), true);

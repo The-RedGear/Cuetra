@@ -21,6 +21,13 @@
     return !!(settings && settings.press === "hold");
   }
 
+  function recipesFromReply(reply) {
+    if (!reply) return [];
+    if (Array.isArray(reply.actions) && reply.actions.length) return reply.actions;
+    if (Array.isArray(reply.recipes) && reply.recipes.length) return reply.recipes;
+    return reply.actions || reply.recipes || [];
+  }
+
   function findRecipe(show, action) {
     if (!show || !action) return null;
     const list = show.recipes || show.actions || [];
@@ -98,7 +105,7 @@
   const api = {
     LONG_PRESS_MS: LONG_PRESS_MS, ACTIONS: ACTIONS, uuid: uuid, applyValue: applyValue, parseArgs: parseArgs,
     formatNumber: formatNumber, clamp: clamp, chosenKind: function (id) { return id || "any"; },
-    lookOn: lookOn, findRecipe: findRecipe, lookTitle: lookTitle, lookLit: lookLit, holdMode: holdMode, isOnOffType: isOnOffType
+    lookOn: lookOn, findRecipe: findRecipe, lookTitle: lookTitle, lookLit: lookLit, holdMode: holdMode, isOnOffType: isOnOffType, recipesFromReply: recipesFromReply
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CuetraDeck = api;
@@ -164,9 +171,16 @@
     const ws = new WebSocket("ws://" + inst.host + ":" + port + "/");
     ws._host = inst.host; ws._port = port; ws._id = key; ws._wait = {};
     sockets[key] = ws;
+    ws._actions = ws._actions || [];
+    ws._error = "";
     ws.onopen = function () {
-      ask(ws, "GetActions").then(function (r) { ws._actions = (r && r.actions) || []; pushInspector(); paintAll(); }).catch(function () {});
-      ask(ws, "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
+      ask(ws, "GetActions").then(function (r) {
+        ws._actions = recipesFromReply(r);
+        ws._error = "";
+        pushInspector();
+        paintAll();
+      }).catch(function (e) { ws._error = (e && e.message) || "timeout"; pushInspector(); });
+      ask(ws, "GetShow").then(function (r) { takeShow(r); }).catch(function (e) { ws._error = (e && e.message) || "timeout"; pushInspector(); });
       ask(ws, "StreamDeckInfo", { devices: lastDevices }).catch(function () {});
     };
     ws.onmessage = function (ev) {
@@ -186,7 +200,7 @@
       ws._wait[id] = function (msg) { if (msg.status === "error") reject(new Error(msg.error || "error")); else resolve(msg); };
       const body = Object.assign({ request: request, id: id }, extra || {});
       ws.send(JSON.stringify(body));
-      setTimeout(function () { if (ws._wait[id]) { delete ws._wait[id]; reject(new Error("timeout")); } }, 8000);
+      setTimeout(function () { if (ws._wait[id]) { delete ws._wait[id]; reject(new Error("timeout")); } }, 15000);
     });
   }
 
@@ -290,8 +304,9 @@
 
   function takeShow(next) {
     if (!next) return;
+    const recipes = recipesFromReply(next);
     show = {
-      recipes: next.recipes || next.actions || show.recipes,
+      recipes: recipes.length ? recipes : (show.recipes || []),
       timers: next.timers || show.timers,
       modes: next.modes || show.modes,
       tags: next.tags || show.tags,
@@ -541,13 +556,39 @@
     fire(k, slot, extra);
   }
 
+  function connectedCount() {
+    return instances().filter(function (i) { return sockets[i.id] && sockets[i.id].readyState === 1; }).length;
+  }
+
+  function listError() {
+    const ids = Object.keys(sockets);
+    for (let i = 0; i < ids.length; i++) {
+      if (sockets[ids[i]] && sockets[ids[i]]._error) return sockets[ids[i]]._error;
+    }
+    return "";
+  }
+
   function pushInspector() {
     const actions = [];
     Object.keys(sockets).forEach(function (id) {
       (sockets[id]._actions || []).forEach(function (a) { actions.push(a); });
     });
+    const list = actions.length ? actions : (show.recipes || []);
     Object.keys(keys).forEach(function (c) {
-      sendSd({ event: "sendToPropertyInspector", context: c, action: keys[c].action, payload: { actions: actions, instances: instances(), settings: keys[c].settings, global: globalSettings, show: show } });
+      sendSd({
+        event: "sendToPropertyInspector",
+        context: c,
+        action: keys[c].action,
+        payload: {
+          actions: list,
+          instances: instances(),
+          settings: keys[c].settings,
+          global: globalSettings,
+          show: show,
+          online: connectedCount(),
+          error: listError(),
+        },
+      });
     });
   }
 
@@ -579,6 +620,7 @@
         if (msg.action === ACTIONS.indicator) drawIndicator(k);
         if (msg.action === ACTIONS.controlDial) showDial(k);
         paintKey(k);
+        pushInspector();
       } else if (e === "willDisappear") {
         delete keys[msg.context];
       } else if (e === "didReceiveSettings") {
@@ -600,8 +642,12 @@
         const k = keyOf(msg.context);
         k.action = msg.action;
         Object.keys(sockets).forEach(function (id) {
-          ask(sockets[id], "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
-          ask(sockets[id], "GetActions").then(function (r) { sockets[id]._actions = r.actions || []; pushInspector(); }).catch(function () {});
+          ask(sockets[id], "GetShow").then(function (r) { takeShow(r); }).catch(function (err) { sockets[id]._error = (err && err.message) || "timeout"; pushInspector(); });
+          ask(sockets[id], "GetActions").then(function (r) {
+            sockets[id]._actions = recipesFromReply(r);
+            sockets[id]._error = "";
+            pushInspector();
+          }).catch(function (err) { sockets[id]._error = (err && err.message) || "timeout"; pushInspector(); });
         });
         pushInspector();
       } else if (e === "sendToPlugin") {
