@@ -1,170 +1,25 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Cuetra</title>
-  <style>
-    body { font: 12px sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 8px; }
-    label { display: block; margin: 8px 0 2px; color: #9a9a9a; }
-    input, select, textarea { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #eee; border: 1px solid #555; padding: 4px; }
-    textarea { min-height: 54px; }
-    .row { display: flex; gap: 6px; align-items: center; }
-    button { background: #ff6b4a; color: #111; border: 0; padding: 4px 8px; cursor: pointer; }
-    .muted { color: #9a9a9a; font-size: 11px; margin: 4px 0; }
-    details { margin-top: 10px; border-top: 1px solid #444; padding-top: 8px; }
-    summary { cursor: pointer; color: #eee; }
-  </style>
-</head>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cuetra</title><link rel="stylesheet" href="inspector.css"></head>
 <body>
-  <p class="muted" id="status">Cuetra recipes show here once the plugin is connected.</p>
-
-  <div id="recipeFields">
-    <label>Find a recipe</label>
-    <input id="recipeSearch" placeholder="Type a name">
-    <label>Recipe</label>
-    <select id="action"></select>
-    <label>Press</label>
-    <select id="press">
-      <option value="press">Press</option>
-      <option value="hold">Hold and release</option>
-    </select>
-    <p class="muted" id="pressHint">A Switch, Hold or Momentary key is colored when on and dark gray when off.</p>
-    <button id="test" type="button">Test</button>
-  </div>
-
-  <div id="cuetraFields" hidden>
-    <div id="timerFields">
-      <label>Timer</label>
-      <select id="timer"></select>
-      <label>Press</label>
-      <select id="timerPress">
-        <option value="toggle">Start or pause</option>
-        <option value="reset">Reset</option>
-      </select>
-    </div>
-    <div id="voiceFields" hidden>
-      <label>Voice</label>
-      <select id="voiceAction">
-        <option value="toggle">Pause or resume</option>
-        <option value="skip">Skip</option>
-        <option value="stop">Stop</option>
-      </select>
-    </div>
-    <div id="modeFields" hidden>
-      <label>Mode</label>
-      <select id="mode"></select>
-    </div>
-    <div id="tagFields" hidden>
-      <label>Tag</label>
-      <select id="tag"></select>
-    </div>
-  </div>
-
-  <label><input id="useLook" type="checkbox" checked> Use the icon and color from Cuetra</label>
-  <label>Title (optional)</label>
-  <input id="title" placeholder="Leave empty to use the recipe name">
-
-  <div id="indicatorFields" hidden>
-    <label>Type</label>
-    <select id="indicatorType">
-      <option value="value">Value</option>
-      <option value="text">Text</option>
-      <option value="sparkline">Sparkline Chart</option>
-    </select>
-    <label>Current Value</label>
-    <input id="value">
-    <label>Chart Steps</label>
-    <input id="chartSteps" type="number" value="10">
-    <label>Text Color</label>
-    <input id="textColor" value="#ffffff">
-  </div>
-
-  <div id="dialValueFields" hidden>
-    <label>Type</label>
-    <select id="dialType">
-      <option value="indicator">Value Indicator</option>
-      <option value="value">Value</option>
-      <option value="text">Text</option>
-    </select>
-    <label>Current Value</label>
-    <input id="dialValue">
-    <label>Min</label>
-    <input id="min" type="number">
-    <label>Max</label>
-    <input id="max" type="number">
-    <label>Step</label>
-    <input id="step" type="number" value="1">
-  </div>
-
-  <details>
-    <summary>More</summary>
-    <label>Button ID</label>
-    <div class="row">
-      <input id="buttonId">
-      <button id="copyId" type="button">Copy</button>
-      <button id="resetId" type="button">Reset</button>
-    </div>
-    <p class="muted">Copying a key keeps the old ID until you press Reset.</p>
-    <label>Background color</label>
-    <input id="bgColor" placeholder="#1a1a1a">
-    <label>Background image</label>
-    <input id="bgImage">
-    <label>Instance</label>
-    <select id="instance"></select>
-    <div id="keyFields">
-      <label>Other presses</label>
-      <select id="interaction">
-        <option value="keydown">Press</option>
-        <option value="longpress">Long press</option>
-        <option value="keyup">Release</option>
-      </select>
-      <label>Recipe for that press</label>
-      <select id="slotAction"></select>
-    </div>
-    <div id="switchFields" hidden>
-      <label>Switch side</label>
-      <select id="toggle">
-        <option value="on">On</option>
-        <option value="off">Off</option>
-      </select>
-      <label>Recipe for that side</label>
-      <select id="switchAction"></select>
-    </div>
-    <div id="dialFields" hidden>
-      <label>Dial move</label>
-      <select id="dialInteraction">
-        <option value="dialPress">Press</option>
-        <option value="rotateUp">Turn up</option>
-        <option value="rotateDown">Turn down</option>
-        <option value="dialRelease">Release</option>
-        <option value="touchTap">Touch tap</option>
-        <option value="touchHold">Touch hold</option>
-      </select>
-    </div>
-    <label>Arguments (name=value, one per line)</label>
-    <textarea id="args"></textarea>
-    <p class="muted" id="autoArgs">Always sent: sdButtonId</p>
-  </details>
-
-  <details>
-    <summary>Cuetra connection</summary>
-    <p class="muted">This PC uses 127.0.0.1 and port 8059 unless you changed Connections &gt; Stream Deck.</p>
-    <div id="instanceList"></div>
-    <label>Name</label>
-    <input id="instName" placeholder="This PC">
-    <label>Host</label>
-    <input id="instHost" value="127.0.0.1">
-    <label>Port</label>
-    <input id="instPort" value="8059">
-    <button id="saveInst" type="button">Save instance</button>
-    <button id="reconnect" type="button">Reconnect</button>
-    <label>Number Locale</label>
-    <input id="locale" placeholder="en-US">
-    <button id="saveGlobal" type="button">Save</button>
-    <textarea id="exportBox"></textarea>
-    <button id="exportBtn" type="button">Export</button>
-    <button id="importBtn" type="button">Import</button>
-  </details>
-  <script src="inspector.js"></script>
-</body>
-</html>
+<header><strong>Cuetra</strong><span id="status" role="status">Connecting...</span><button id="reconnect" class="quiet" title="Reconnect to Cuetra">Reconnect</button></header>
+<main>
+<div class="field"><label for="instance">Connection</label><select id="instance"></select></div>
+<section id="recipeFields"><h2>Recipe</h2>
+<div class="field"><label for="interaction">Interaction</label><select id="interaction"></select></div>
+<div class="picker"><label class="sr" for="recipeSearch">Search recipes</label><input id="recipeSearch" type="search" placeholder="Search recipes or folders" autocomplete="off"><div id="recipeResults" role="group" aria-label="Recipes"></div></div>
+<div class="selection"><div><strong id="selectedName">Choose a recipe</strong><small id="selectedMeta">Pick one from the list above.</small></div><button id="clearRecipe" class="quiet">Clear</button></div>
+<div class="toolbar"><button id="test">Test interaction</button><span id="testResult" role="status"></span></div>
+<div class="field" id="pressField"><label for="press">Key behavior</label><select id="press"><option value="press">Press</option><option value="hold">Hold and release</option></select></div>
+<details id="arguments"><summary>Arguments <span class="hint">Optional</span></summary><p class="help">Extra values sent with this interaction.</p><div id="argumentRows"></div><button id="addArgument" class="quiet">+ Add argument</button><p class="help" id="autoArgs"></p></details>
+</section>
+<section id="cuetraFields" hidden><h2>Control</h2>
+<div id="timerFields"><div class="field"><label for="timer">Timer</label><select id="timer"></select></div><div class="field"><label for="timerPress">Press</label><select id="timerPress"><option value="toggle">Start or pause</option><option value="reset">Reset</option></select></div></div>
+<div id="voiceFields"><div class="field"><label for="voiceAction">Press</label><select id="voiceAction"><option value="toggle">Pause or resume</option><option value="skip">Skip current line</option><option value="stop">Stop queue</option></select></div></div>
+<div id="modeFields" class="field"><label for="mode">Mode</label><select id="mode"></select></div>
+<div id="tagFields" class="field"><label for="tag">Tag</label><select id="tag"></select></div></section>
+<details id="displaySettings" hidden open><summary>Display</summary><div class="field"><label for="displayType">Style</label><select id="displayType"></select></div><div class="field"><label for="value">Current value</label><input id="value"></div><div id="chartField" class="field"><label for="chartSteps">Chart points</label><input id="chartSteps" type="number" min="2" max="1000"></div><div id="textColorField" class="field"><label for="textColor">Text color</label><input id="textColor" type="color"></div><div id="dialRange" class="range"><label>Min<input id="min" type="number"></label><label>Max<input id="max" type="number"></label><label>Step<input id="step" type="number" min="0.001" step="any"></label></div></details>
+<details><summary>Appearance</summary><label class="check"><input id="useLook" type="checkbox">Follow Cuetra icon and color</label><div class="field"><label for="title">Title</label><input id="title" placeholder="Use recipe name"></div><div class="field"><label for="bgColor">Background</label><input id="bgColor" placeholder="#1a1a1a"></div><div class="field"><label for="bgImage">Image</label><input id="bgImage" placeholder="File path or image URL"></div></details>
+<details><summary>Advanced</summary><label for="buttonId">Button ID</label><div class="idrow"><input id="buttonId"><button id="copyId" class="quiet">Copy</button><button id="resetId" class="quiet">New ID</button></div><p class="help">Keys with the same ID receive the same updates.</p></details>
+<details><summary>Manage connections</summary><div id="instanceList"></div><form id="instanceForm"><div class="field"><label for="instName">Name</label><input id="instName" placeholder="This PC" required></div><div class="field"><label for="instHost">Host</label><input id="instHost" value="127.0.0.1" required></div><div class="field"><label for="instPort">Port</label><input id="instPort" type="number" min="1" max="65535" value="8059" required></div><div class="toolbar"><button id="saveInst" type="submit">Add connection</button><button id="cancelInst" type="button" class="quiet" hidden>Cancel</button></div></form><div class="field"><label for="locale">Number locale</label><input id="locale" placeholder="en-US"></div><details><summary>Import / export</summary><label class="sr" for="exportBox">Connection settings JSON</label><textarea id="exportBox" rows="5" placeholder="Connection settings JSON"></textarea><div class="toolbar"><button id="exportBtn" class="quiet">Export</button><button id="importBtn" class="quiet">Import</button></div></details></details>
+<p id="message" role="status"></p>
+</main><script src="inspector.js"></script></body></html>

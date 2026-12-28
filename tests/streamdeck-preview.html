@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cuetra inspector preview</title><style>body{margin:0;background:#171717;color:#ddd;font:13px sans-serif;padding:20px}nav{display:flex;gap:8px;margin-bottom:14px}a{color:#ffb09f}iframe{width:360px;height:900px;border:1px solid #555;border-radius:8px}p{max-width:360px;color:#aaa}</style></head><body>
+<nav><a href="?type=action">Key</a><a href="?type=switch">Switch</a><a href="?type=control-dial">Dial</a><a href="?type=timer">Timer</a></nav>
+<p>Preview with sample data. Test requests stay inside this preview.</p>
+<iframe title="Cuetra property inspector" src="../streamdeck/com.cuetra.streamdeck.sdPlugin/inspector.html"></iframe>
+<script>
+document.querySelector('iframe').onload = function () {
+ const win = this.contentWindow;
+ class PreviewSocket {
+  constructor(){this.readyState=1;setTimeout(()=>this.onopen?.(),0)}
+  send(text){const m=JSON.parse(text);if(m.event==='getSettings')return;
+   if(m.event==='sendToPlugin' && m.payload.command==='test')this.emit({testResult:'Preview only. No recipe was run.'});
+   if(m.event==='getGlobalSettings')this.emit({global:{instances:[{id:'local',name:'Streaming PC',host:'127.0.0.1',port:8059}]},connections:[{id:'local',connected:true}],actions:[{id:'a',name:'Airhorn',group:'Soundboard',folder:'Alerts',type:'Normal',color:'#ffaa44'},{id:'b',name:'Studio lights',group:'Studio',folder:'Lighting',type:'Switch',display:'On',color:'#88bbff'},{id:'c',name:'Be right back',group:'Scenes',type:'Normal',color:'#99cc88'},{id:'d',name:'Microphone volume',group:'Studio',folder:'Audio',type:'Counter',display:'75',color:'#dd99ee'}],show:{timers:[{id:'break',name:'Break timer',display:'05:00'}],modes:['Live','Break'],tags:[{name:'Music',state:'auto'}]}});
+  }
+  emit(payload){this.onmessage?.({data:JSON.stringify({event:'sendToPropertyInspector',payload})})}
+ }
+ win.WebSocket=PreviewSocket;
+ const type=new URLSearchParams(location.search).get('type')||'action';
+ win.connectElgatoStreamDeckSocket(1234,'preview','registerPropertyInspector','{}',JSON.stringify({action:'com.cuetra.streamdeck.'+type,payload:{settings:{action:{id:'b',name:'Studio lights'},buttonId:'studio-lights',timer:'break'}}}));
+};
+</script></body></html>

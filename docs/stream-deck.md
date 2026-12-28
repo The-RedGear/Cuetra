@@ -34,9 +34,11 @@ The plugin lists the same five controls Streamer.bot documents:
 - **Action Dial** (Stream Deck +): Dial Rotate Up, Dial Rotate Down, Dial Press, Dial Release, Touch (Tap), Touch (Hold). Always sends `%sdButtonId%`.
 - **Control Dial** (Stream Deck +): the same six interactions. Always sends `%sdButtonId%`, `%value%` and `%ticks%`. Dial Settings: Value Indicator, Value or Text, Current Value, Min, Max, Step.
 
-The property inspector starts with the recipe list. Button ID, background, instance, extra presses and Arguments sit under More. Copying a key keeps the old ID until you press Reset. Give several keys the same ID and a recipe step changes all of them. Instance can be any connected Cuetra, all of them, or one named instance. Arguments are `name=value`, one per line.
+The property inspector starts with the connection and an Interaction selector. Pick Press, Long press or Release for a key, On or Off for a switch, or one of six dial interactions. Each interaction has its own recipe and optional argument rows. The searchable recipe browser groups recipes by category and folder, shows type and live state, and keeps the saved assignment when a search hides it or Cuetra disconnects. Clearing an interaction leaves it unassigned.
 
-Cuetra connection holds the instance list, Number Locale, import and export, and reconnect. Test runs the recipe you picked.
+Test interaction sends the selected interaction and its arguments. The result says whether Cuetra accepted the request or reports the connection error. It does not claim the recipe finished. Appearance contains Follow Cuetra, a title override and background options. Advanced holds Button ID, Copy and New ID. Keys with the same ID receive the same recipe updates.
+
+Manage connections holds named PCs, Number locale, and import and export. Connection status reflects the socket, including when Cuetra has no recipes. Existing settings remain compatible. Live recipe updates refresh the browser without replacing fields being typed into.
 
 ## Recipe steps
 

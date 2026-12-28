@@ -166,15 +166,20 @@
     sockets[key] = ws;
     ws.onopen = function () {
       ask(ws, "GetActions").then(function (r) { ws._actions = (r && r.actions) || []; pushInspector(); paintAll(); }).catch(function () {});
-      ask(ws, "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
+      ask(ws, "GetShow").then(function (r) { takeShow(r, ws); }).catch(function () {});
       ask(ws, "StreamDeckInfo", { devices: lastDevices }).catch(function () {});
     };
     ws.onmessage = function (ev) {
       let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg.id && ws._wait[msg.id]) { ws._wait[msg.id](msg); delete ws._wait[msg.id]; return; }
-      if (msg.event) onServerEvent(msg);
+      if (msg.event) onServerEvent(msg, ws);
     };
-    ws.onclose = function () { setTimeout(function () { connectInstance(inst); }, 2000); };
+    ws.onclose = function () {
+      pushInspector();
+      setTimeout(function () {
+        if (instances().some(function (i) { return i.id === inst.id && i.host === inst.host && i.port === inst.port; })) connectInstance(inst);
+      }, 2000);
+    };
     ws.onerror = function () { try { ws.close(); } catch (e) {} };
   }
 
@@ -190,7 +195,15 @@
     });
   }
 
-  function connectAll() { instances().forEach(connectInstance); }
+  function connectAll() {
+    Object.keys(sockets).forEach(function (id) {
+      if (!instances().some(function (i) { return i.id === id; })) {
+        sockets[id].close();
+        delete sockets[id];
+      }
+    });
+    instances().forEach(connectInstance);
+  }
 
   function ensureLocalInstance() {
     if (instances().length) return;
@@ -207,7 +220,7 @@
   }
 
   function mergeArgs(k, extra) {
-    const args = Object.assign({}, parseArgs(k.settings["args:" + (extra && extra._slot || "")] || k.settings.args || ""), extra || {});
+    const args = Object.assign({}, parseArgs(k.settings["args:" + (extra && extra._slot || "")] ?? k.settings.args ?? ""), extra || {});
     delete args._slot;
     args.sdButtonId = buttonId(k);
     return args;
@@ -215,7 +228,7 @@
 
   function slotAction(settings, slot) {
     const a = settings["action:" + slot];
-    if (a && (a.id || a.name)) return a;
+    if (Object.prototype.hasOwnProperty.call(settings, "action:" + slot)) return a && (a.id || a.name) ? a : null;
     if (slot === "keydown" || slot === "on" || slot === "off" || slot === "dialPress") return settings.action;
     return null;
   }
@@ -288,7 +301,7 @@
   }
   function buttonIdOf(k) { return (k.settings && k.settings.buttonId) || ""; }
 
-  function takeShow(next) {
+  function takeShow(next, source) {
     if (!next) return;
     show = {
       recipes: next.recipes || next.actions || show.recipes,
@@ -298,7 +311,10 @@
       mode: next.mode || show.mode,
       voice: next.voice || show.voice,
     };
-    Object.keys(sockets).forEach(function (id) { sockets[id]._actions = show.recipes; });
+    if (source) {
+      source._show = show;
+      source._actions = show.recipes;
+    }
     pushInspector();
     paintAll();
   }
@@ -380,8 +396,8 @@
     img.src = src;
   }
 
-  function onServerEvent(msg) {
-    if (msg.event === "live") { takeShow(msg); return; }
+  function onServerEvent(msg, source) {
+    if (msg.event === "live") { takeShow(msg, source); return; }
     const id = msg.buttonId;
     if (!id) return;
     matching(id).forEach(function (k) {
@@ -542,12 +558,15 @@
   }
 
   function pushInspector() {
-    const actions = [];
-    Object.keys(sockets).forEach(function (id) {
-      (sockets[id]._actions || []).forEach(function (a) { actions.push(a); });
-    });
     Object.keys(keys).forEach(function (c) {
-      sendSd({ event: "sendToPropertyInspector", context: c, action: keys[c].action, payload: { actions: actions, instances: instances(), settings: keys[c].settings, global: globalSettings, show: show } });
+      const actions = [];
+      chosen(keys[c].settings).forEach(function (i) {
+        const ws = sockets[i.id];
+        if (ws && ws.readyState === 1) (ws._actions || []).forEach(function (a) { actions.push(a); });
+      });
+      const connections = instances().map(function (i) { return { id: i.id, connected: !!(sockets[i.id] && sockets[i.id].readyState === 1) }; });
+      const selectedShow = chosen(keys[c].settings).map(function (i) { return sockets[i.id]; }).find(function (ws) { return ws && ws.readyState === 1 && ws._show; });
+      sendSd({ event: "sendToPropertyInspector", context: c, action: keys[c].action, payload: { actions: actions, connections: connections, instances: instances(), settings: keys[c].settings, global: globalSettings, show: selectedShow ? selectedShow._show : { timers: [], modes: [], tags: [] } } });
     });
   }
 
@@ -590,6 +609,7 @@
         if (msg.action === ACTIONS.indicator) drawIndicator(k);
         if (msg.action === ACTIONS.controlDial) showDial(k);
         paintKey(k);
+        pushInspector();
       } else if (e === "keyDown") onKeyDown(msg);
       else if (e === "keyUp") onKeyUp(msg);
       else if (e === "dialRotate") onDial(msg, (msg.payload.ticks || 0) >= 0 ? "rotateUp" : "rotateDown", msg.payload.ticks || 0);
@@ -600,7 +620,7 @@
         const k = keyOf(msg.context);
         k.action = msg.action;
         Object.keys(sockets).forEach(function (id) {
-          ask(sockets[id], "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
+            ask(sockets[id], "GetShow").then(function (r) { takeShow(r, sockets[id]); }).catch(function () {});
           ask(sockets[id], "GetActions").then(function (r) { sockets[id]._actions = r.actions || []; pushInspector(); }).catch(function () {});
         });
         pushInspector();
@@ -615,8 +635,19 @@
           instances().forEach(function (inst) { const ws = sockets[inst.id]; if (ws) try { ws.close(); } catch (err) {} connectInstance(inst); });
         } else if (p.command === "test") {
           const k = keyOf(msg.context);
-          if (holdMode(k.settings)) fireHold(k, "on");
-          else fire(k, p.slot || "keydown");
+          const slot = p.slot || "keydown";
+          const selected = slotAction(k.settings, slot);
+          const reply = function (text) { sendSd({ event: "sendToPropertyInspector", context: k.context, action: k.action, payload: { testResult: text } }); };
+          if (!selected) { reply("Choose a recipe first."); return; }
+          const targets = chosen(k.settings);
+          if (!targets.length) { reply("No Cuetra connection selected."); return; }
+          const extra = { _slot: slot, sdButtonId: buttonId(k) };
+          if (k.action === ACTIONS.sw) extra.state = slot === "on" ? "1" : "0";
+          if (k.action === ACTIONS.indicator || k.action === ACTIONS.controlDial) extra.value = String(k.settings.value ?? "");
+          if (k.action === ACTIONS.controlDial) extra.ticks = "0";
+          Promise.all(targets.map(function (i) {
+            return ask(sockets[i.id], "DoAction", { action: selected, args: mergeArgs(k, extra), buttonId: extra.sdButtonId });
+          })).then(function () { reply("Cuetra accepted the interaction."); }).catch(function (err) { reply("Test failed: " + err.message); });
         } else if (p.command === "resetId") {
           const k = keyOf(msg.context);
           k.settings.buttonId = uuid();
