@@ -1590,6 +1590,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
         { Via: "meld-webchannel" } => "Connect Meld Studio under Platforms on this computer.",
         { Via: "obs-websocket" } => "Connect OBS Studio in Settings to receive this live.",
         { Live: false } i => $"Cuetra does not receive this from {SourceName(i.Source)} yet. You can set it up now and test it with Simulate; it fires for real once that connection is built.",
+        { Via: "streamelements-astro" } => "Arrives while Cuetra is connected on Connections > StreamElements tips.",
+        { Via: "streamlabs-socket" } => "Arrives while Cuetra is connected on Connections > Streamlabs tips.",
         { Via: "kick-chat" } => "Arrives while Cuetra reads your Kick chat on Connections > Kick. No sign-in needed to read.",
         { Via: "youtube-api" } => "Arrives while Cuetra is signed in to YouTube on Connections > YouTube and you are live. Cuetra reads YouTube chat every few seconds, so it can arrive a little after it shows on YouTube.",
         { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Connections > Twitch so Cuetra can ask Twitch for it.",
@@ -1598,15 +1600,17 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     static string SourceName(string? source) => source switch
     {
-        "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", "obs" => "OBS", "cuetra" => "Cuetra itself", null => "this platform", _ => source,
+        "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", "obs" => "OBS", "cuetra" => "Cuetra itself", "streamelements" => "StreamElements", "streamlabs" => "Streamlabs", null => "this platform", _ => source,
     };
     public bool IsCommand => _original.Kind == TriggerKind.Command;
     public bool IsTimer => _original.Kind == TriggerKind.Timer;
     public bool IsEvent => _original.Kind == TriggerKind.Event;
-    public bool HasText => IsCommand || _type is "chat.message" or "chat.first" || IsSpeechMessage;
+    public bool HasText => IsCommand || _type is "chat.message" or "chat.first" || IsSpeechMessage || IsTip;
+    /// <summary>A tip comes with a message, from a name typed on a tip page instead of a viewer in chat.</summary>
+    bool IsTip => IsEvent && Cuetra.Core.Events.TipEvents.Is(_original.Source, Type.Trim());
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher;
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>

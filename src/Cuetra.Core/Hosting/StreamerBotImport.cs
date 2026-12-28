@@ -197,6 +197,10 @@ public static class StreamerBotImport
                 return;
             }
             if (!info.Live) _current.Add($"Trigger {info.Path} came over, but Cuetra does not receive it live yet. It runs from Simulate.");
+            // Streamer.bot does not document these fields, so any smallest or largest amount counts.
+            if (Events.TipEvents.Is(info.Source, info.Type) && t.Any(p => (p.Key.StartsWith("min", StringComparison.OrdinalIgnoreCase) || p.Key.StartsWith("max", StringComparison.OrdinalIgnoreCase))
+                    && p.Value is JsonValue v && v.TryGetValue<decimal>(out var limit) && limit > 0))
+                _current.Add($"Its {info.Title} trigger had a smallest or largest amount in Streamer.bot. In Cuetra it runs for every tip. Add an If step on %{info.AllVariables.First(v => v.EndsWith("Amount", StringComparison.Ordinal))}% to keep the limit.");
             var made = info.Create();
             made.Enabled = enabled;
             r.Triggers.Add(made);

@@ -435,7 +435,7 @@ public sealed class WebSocketApi : IAsyncDisposable
     public static string SourceName(string source) => source.ToLowerInvariant() switch
     {
         "twitch" => "Twitch", "youtube" => "YouTube", "kick" => "Kick", "obs" => "Obs", "streamlabs" or "slobs" => "Streamlabs",
-        "meld" => "Meld", "custom" => "General", "webhook" => "Webhook", "cuetra" => "Cuetra",
+        "streamelements" => "StreamElements", "meld" => "Meld", "custom" => "General", "webhook" => "Webhook", "cuetra" => "Cuetra",
         var other => other.Length == 0 ? "Cuetra" : char.ToUpperInvariant(other[0]) + other[1..],
     };
 

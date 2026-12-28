@@ -10,6 +10,7 @@
     <ProjectReference Include="..\Cuetra.Twitch\Cuetra.Twitch.csproj" />
     <ProjectReference Include="..\Cuetra.YouTube\Cuetra.YouTube.csproj" />
     <ProjectReference Include="..\Cuetra.Kick\Cuetra.Kick.csproj" />
+    <ProjectReference Include="..\Cuetra.Tips\Cuetra.Tips.csproj" />
     <ProjectReference Include="..\Cuetra.Mcp\Cuetra.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>

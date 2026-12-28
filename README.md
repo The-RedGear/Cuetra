@@ -45,6 +45,7 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `src/Cuetra.Twitch` | Twitch chat over IRC WebSocket, sign-in, sub and raid events. |
 | `src/Cuetra.YouTube` | YouTube live chat through the Data API v3: one-button Google sign-in (your own app under Advanced), reading and sending chat, Super Chats and memberships. Setup: docs/youtube-setup.md. |
 | `src/Cuetra.Kick` | Kick chat: read from the channel name with no sign-in, send through Kick's official API after pressing Sign in. Setup: docs/kick-setup.md. |
+| `src/Cuetra.Tips` | StreamElements and Streamlabs tips, each over the service's own WebSocket with a token pasted on its Connections page. |
 | `src/Cuetra.Presentation` | View models for the desktop app. Plain .NET, tested without a UI. |
 | `src/Cuetra.Desktop` | The WPF app. Layout and styling only. |
 | `src/Cuetra.Obs` | The streaming app protocols: OBS Studio WebSocket v5, Streamlabs Desktop and Meld Studio, shared by the desktop app and the runner. |

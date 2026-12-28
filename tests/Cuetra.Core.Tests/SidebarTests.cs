@@ -53,7 +53,7 @@ public class SidebarTests
                 Assert.True(pictures.Distinct().Count() == pictures.Count, $"Two pages in {place.Title} share an icon: {string.Join(", ", place.Children.GroupBy(c => c.HasMark ? c.Mark : c.Glyph).Where(g => g.Count() > 1).SelectMany(g => g).Select(c => c.Title))}");
             }
             var connections = shell.Nav.Single(n => n.Title == "Connections");
-            Assert.Equal(new[] { "T", "Y", "K", "obs studio", "streamlabs desktop", "discord", "stream deck" }, connections.Children.Where(c => c.HasMark).Select(c => c.Mark));
+            Assert.Equal(new[] { "T", "Y", "K", "obs studio", "streamlabs desktop", "streamlabs tips", "discord", "stream deck" }, connections.Children.Where(c => c.HasMark).Select(c => c.Mark));
         }
     }
 }

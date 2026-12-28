@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Cuetra.Presentation;
@@ -20,5 +21,17 @@ public static class SecretInput
     {
         if (d is not PasswordBox box || e.NewValue is not true) return;
         box.PasswordChanged += (_, _) => { if (box.DataContext is ISecretField dialog) dialog.Secret = box.Password; };
+
+        // A page that keeps nothing of a saved secret says so with PropertyChanged, and the box empties too.
+        INotifyPropertyChanged? page = null;
+        void Empty(object? _, PropertyChangedEventArgs c) { if (c.PropertyName == nameof(ISecretField.Secret) && box.Password.Length > 0) box.Clear(); }
+        void Follow(INotifyPropertyChanged? next)
+        {
+            if (page is not null) page.PropertyChanged -= Empty;
+            page = next;
+            if (page is not null) page.PropertyChanged += Empty;
+        }
+        box.Loaded += (_, _) => Follow(box.DataContext as INotifyPropertyChanged);
+        box.Unloaded += (_, _) => Follow(null);
     }
 }

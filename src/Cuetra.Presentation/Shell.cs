@@ -3,6 +3,7 @@ using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Twitch;
 using Cuetra.Kick;
+using Cuetra.Tips;
 using Cuetra.YouTube;
 
 namespace Cuetra.Presentation;
@@ -10,7 +11,7 @@ namespace Cuetra.Presentation;
 /// <summary>The running show: one host plus its platform integrations. Created once at startup.</summary>
 public sealed class AppSession : IAsyncDisposable
 {
-    public AppSession(ShowHost host, TwitchIntegration? twitch = null, YouTubeIntegration? youtube = null, KickIntegration? kick = null)
+    public AppSession(ShowHost host, TwitchIntegration? twitch = null, YouTubeIntegration? youtube = null, KickIntegration? kick = null, TipServices? tips = null)
     {
         Host = host;
         Meld = new MeldSettings(host);
@@ -19,6 +20,7 @@ public sealed class AppSession : IAsyncDisposable
         Twitch = twitch ?? new TwitchIntegration(host);
         YouTube = youtube ?? new YouTubeIntegration(host);
         Kick = kick ?? new KickIntegration(host);
+        Tips = tips ?? new TipServices(host);
         Commands = new ConsoleCommands(host);
         Ai = new AiAssistantsPage(host);
         AiServices = new AiServicesPage(host);
@@ -28,6 +30,8 @@ public sealed class AppSession : IAsyncDisposable
     public TwitchIntegration Twitch { get; }
     public YouTubeIntegration YouTube { get; }
     public KickIntegration Kick { get; }
+    /// <summary>StreamElements and Streamlabs tips.</summary>
+    public TipServices Tips { get; }
     public MeldSettings Meld { get; }
     public ObsSettings Obs { get; }
     public StreamlabsSettings Streamlabs { get; }
@@ -66,6 +70,7 @@ public sealed class AppSession : IAsyncDisposable
             try { await Kick.ConnectAsync(); }
             catch (Exception ex) { Host.Activity.Error("kick", ex.Message); }
         }
+        await Tips.StartAsync();
     }
 
     /// <summary>Re-reads every file you might have edited while Cuetra was open.</summary>
@@ -87,6 +92,7 @@ public sealed class AppSession : IAsyncDisposable
         await Twitch.DisposeAsync().ConfigureAwait(false);
         await YouTube.DisposeAsync().ConfigureAwait(false);
         await Kick.DisposeAsync().ConfigureAwait(false);
+        await Tips.DisposeAsync().ConfigureAwait(false);
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 }
@@ -220,6 +226,7 @@ public static class Glyphs
     public const string Twitch = "";       // chat bubble
     public const string Services = "";     // tiles
     public const string Timer = "";        // stopwatch
+    public const string Tips = "\uEB51";         // heart: tips
     public const string Coin = "";
     public const string Star = "\uE734";      // star: the Rewards page
     public const string Console = "";
@@ -393,6 +400,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var midiNode = new NavNode("MIDI", Glyphs.Music, midiPage) { TabFor = integrationsNode };
         var streamDeckPage = new StreamDeckPage(session.Host, ui);
         var streamDeckNode = new NavNode("Stream Deck", Glyphs.Sliders, streamDeckPage) { Mark = "stream deck", TabFor = integrationsNode };
+        StreamElements = new StreamElementsPage(session, ui);
+        var streamElementsNode = new NavNode(StreamElements.Title, Glyphs.Coin, StreamElements) { TabFor = integrationsNode };
+        StreamlabsTips = new StreamlabsTipsPage(session, ui);
+        var streamlabsTipsNode = new NavNode(StreamlabsTips.Title, Glyphs.Tips, StreamlabsTips) { Mark = "streamlabs tips", TabFor = integrationsNode };
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
         var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
@@ -450,13 +461,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, streamDeckNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
+            integrationsNode, streamElementsNode, streamlabsTipsNode, discordNode, aiServicesNode, aiNode, midiNode, streamDeckNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
             new(glyph, node.Title, line, node, status, Layout, node, canHide);
         var integrations = new ConnectionGroup(IntegrationsTitle, IntegrationsText, new[]
         {
+            Card(Glyphs.Coin, "Tips start your recipes, with the name, amount and message.", streamElementsNode, StreamElements.Connection, canHide: true),
+            Card(Glyphs.Tips, "Tips start your recipes, with the name, amount and message.", streamlabsTipsNode, StreamlabsTips.Connection, canHide: true),
             Card(Glyphs.Gamepad, "Post to your Discord server from recipes.", discordNode, DiscordStatus, canHide: true),
             Card(Glyphs.Music, "Pads, knobs and keys start recipes; recipes light pads.", midiNode, null, canHide: true),
             Card(Glyphs.Sliders, "Stream Deck keys and dials run recipes, and recipes change the keys.", streamDeckNode, StreamDeckStatus, canHide: true),
@@ -512,6 +525,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         midiPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         socketsPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         udpPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        StreamElements.NewRecipeFor = StreamlabsTips.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         if (chatSettingsNode.Page is ChatSettingsViewModel chatSettings)
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
@@ -585,6 +599,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
             new ConnectionItem(IntegrationsTitle, Glyphs.Ai, null, "", session.AiServices.Summary, aiServicesNode, () => session.AiServices.HasServices),
             new ConnectionItem(IntegrationsTitle, Glyphs.AiApps, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
+            new ConnectionItem(IntegrationsTitle, Glyphs.Coin, null, "", StreamElements.Connection, streamElementsNode, () => session.Tips.StreamElements.HasToken || StreamElements.Connection.IsOn),
+            new ConnectionItem(IntegrationsTitle, Glyphs.Tips, "streamlabs tips", "#1B3A32", StreamlabsTips.Connection, streamlabsTipsNode, () => session.Tips.Streamlabs.HasToken || StreamlabsTips.Connection.IsOn),
             new ConnectionItem(ServersTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
             new ConnectionItem(IntegrationsTitle, Glyphs.Chat, "discord", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
             new ConnectionItem(ServersTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
@@ -598,6 +614,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         session.AiServices.Summary.StatusChanged += () => ui.Post(UpdateConnection);
+        foreach (var page in new TipServicePage[] { StreamElements, StreamlabsTips }) page.Connection.StatusChanged += () => ui.Post(UpdateConnection);
         CheckServices();
     }
 
@@ -729,6 +746,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             foreach (var link in page.Links.ToList())
                 if (link.Connection.IsOn || link.Profile.AutoConnect)
                     await Try(link.Name, link.Connection, () => link.RestartAsync());
+        foreach (var (tips, page) in new (TipConnection, TipServicePage)[] { (_s.Tips.StreamElements, StreamElements), (_s.Tips.Streamlabs, StreamlabsTips) })
+            if (tips.IsRunning) await Try(tips.PageName, page.Connection, () => tips.ConnectAsync());
         if (_s.Ai.IsOn) await Try("AI apps", _s.Ai.Summary, () => _s.Ai.RestartAsync());
         _s.Host.Activity.Info("connections", done.Count == 0 ? "Refresh: nothing is switched on." : "Refreshed " + string.Join(", ", done) + ".");
         return done;
@@ -770,6 +789,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public event Action? CloseRequested;
     public ActivityViewModel Activity { get; }
     public TwitchViewModel Twitch { get; }
+    public StreamElementsPage StreamElements { get; }
+    public StreamlabsTipsPage StreamlabsTips { get; }
     public RecipesViewModel Recipes { get; }
     public TimersViewModel Timers { get; }
     public UserDataViewModel UserData { get; }
