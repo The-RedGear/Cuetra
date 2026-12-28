@@ -50,14 +50,15 @@ public sealed class ChatOverlay : IDisposable
     readonly AlertOverlay _overlay;
     readonly IDisposable _events;
     readonly object _gate = new();
-    readonly LinkedList<(ChatOverlayLine Line, string? UserId, string? Login)> _lines = new();
+    readonly LinkedList<(ChatOverlayLine Line, string? UserId, string? Login, bool Simulated)> _lines = new();
 
     public ChatOverlay(ChatHub chat, EventBus bus, ChatLook look, AlertOverlay overlay)
     {
         _look = look;
         _overlay = overlay;
         chat.MessageReceived += OnMessage;
-        chat.SimulatedRemoved += ids => { var gone = ids.ToHashSet(StringComparer.Ordinal); Remove(l => gone.Contains(l.Line.Id)); };
+        chat.SimulatedRemoved += gone => Remove(l => gone.Covers(l.Line.Id, l.Simulated));
+        chat.SimulatedEvent += OnEvent;
         _events = bus.Subscribe("chat-overlay", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         look.Changed += () => overlay.Send(SettingsEvent, Settings(look.Settings));
         overlay.ChatState = State;
@@ -81,13 +82,14 @@ public sealed class ChatOverlay : IDisposable
 
     void OnMessage(ChatMessage m)
     {
+        if (m.Note) return;   // for you, not for viewers
         var s = _look.Settings;
         if (s.HideBots && ChatHighlights.IsBot(s, m)) return;
         if (s.HideCommands && ChatHighlights.IsCommand(m)) return;
         var o = s.Overlay ?? new();
         var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl)).ToList();
         var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
-        Add(new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login);
+        Add(new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, m.Simulated);
     }
 
     void OnEvent(ShowEvent ev)
@@ -115,14 +117,14 @@ public sealed class ChatOverlay : IDisposable
         var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
         var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
         if (said.Length > 0) parts.Add(new(said, Said: true));
-        Add(new ChatOverlayLine("ev-" + Guid.NewGuid().ToString("N")[..12], "event", source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null);
+        Add(new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null, ev.Simulated);
     }
 
-    void Add(ChatOverlayLine line, string? userId, string? login)
+    void Add(ChatOverlayLine line, string? userId, string? login, bool simulated)
     {
         lock (_gate)
         {
-            _lines.AddLast((line, userId, login));
+            _lines.AddLast((line, userId, login, simulated));
             while (_lines.Count > Kept) _lines.RemoveFirst();
         }
         _overlay.Send(LineEvent, line);
@@ -132,7 +134,7 @@ public sealed class ChatOverlay : IDisposable
     /// <summary>A line came or went: Chat settings redraws its preview.</summary>
     public event Action? Changed;
 
-    void Remove(Func<(ChatOverlayLine Line, string? UserId, string? Login), bool> match, bool cleared = false)
+    void Remove(Func<(ChatOverlayLine Line, string? UserId, string? Login, bool Simulated), bool> match, bool cleared = false)
     {
         List<string> ids;
         lock (_gate)

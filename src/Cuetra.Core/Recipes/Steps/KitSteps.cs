@@ -496,7 +496,7 @@ sealed class KeywordSoundStep(ShowTools? tools, SoundControl? sound, Voice.Speec
         {
             var seconds = ToolSteps.Seconds(ctx, step, "cooldown", title);
             var perViewer = KitSteps.Bool(ctx, step, "perViewer", false);
-            var key = (ctx.Simulated ? "sim|" : "") + "kw|" + ctx.Recipe.Id + "|" + hit.Word.ToLowerInvariant() + (perViewer && ctx.Viewer is { } v ? "|" + v.Key.Platform + ":" + v.Key.UserId : "");
+            var key = (ctx.Simulated || ctx.Practice ? "sim|" : "") + "kw|" + ctx.Recipe.Id + "|" + hit.Word.ToLowerInvariant() + (perViewer && ctx.Viewer is { } v ? "|" + v.Key.Platform + ":" + v.Key.UserId : "");
             var left = t.Left(key, ctx.Now);
             var currency = ctx.OptionalArg(step, "currency")?.Trim() ?? "";
             var cost = (long)KitSteps.Decimal(ctx, step, "cost", 0, title);

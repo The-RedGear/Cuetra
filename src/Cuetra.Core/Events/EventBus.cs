@@ -23,6 +23,8 @@ public sealed class EventBus
 
     public async Task PublishAsync(ShowEvent ev, CancellationToken ct = default)
     {
+        // Raised by something a run from simulated chat is doing: simulated as well, whichever service raised it.
+        if (!ev.Practice && Recipes.PracticeScope.Current is not null) ev = ev with { Simulated = true, Practice = true };
         var handlers = _handlers; // snapshot, safe without the lock
         foreach (var h in handlers.Items)
         {

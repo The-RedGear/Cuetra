@@ -227,6 +227,14 @@ public sealed class SpamFilter
         return name;
     }
 
+    /// <summary>Would any rule that is on, for chat or voice, act on this text? For old messages Simulate chat may show again. Changes nothing.</summary>
+    public bool Catches(string text)
+    {
+        SpamFilterSettings s;
+        lock (_gate) s = _settings;
+        return s.Enabled && s.Rules.Any(r => r.Enabled && Check(r, text) is not null);
+    }
+
     /// <summary>A word rule is on for speech. CPH.TtsSpeak asks before it promises to filter.</summary>
     public bool FiltersSpeechWords { get { lock (_gate) return _settings.Enabled && _settings.Rules.Any(r => r.Enabled && r.ForVoice && r.IsWordList && r.Words.Count > 0); } }
 

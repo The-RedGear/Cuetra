@@ -74,7 +74,6 @@ public sealed class ShowHost : IAsyncDisposable
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);   // after the move, which saves the look: nothing is sent to OBS at startup
         GoalOutputs = new GoalOutputs(Goals, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Header = new ChatHeader(Bus, Look, Chat, Goals);
-        FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
         VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
@@ -110,6 +109,17 @@ public sealed class ShowHost : IAsyncDisposable
         {
             Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters")),
             StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
+        };
+        FakeChat = new ChatSimulator(Chat, Look, WatchTime, Bus, Activity,
+            new SavedChat(Chat, Paths.Chat, ViewerHistory, WatchTime, Look, Activity, filtered: text => Spam.Catches(text)))
+        {
+            StopWhatItStarted = () =>
+            {
+                Runtime.StopPractice();
+                Speech.StopPractice();
+                Kit.DropPracticeVotes();
+                Overlay.HidePracticeAlert();
+            },
         };
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
@@ -240,7 +250,7 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHeader Header { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
-    /// <summary>Simulate chat: fake lines from viewers you know, for the Chat window, the OBS dock and the chat browser source only.</summary>
+    /// <summary>Simulate chat: made-up lines from your past streams, for the Chat window, the OBS dock and the chat browser source only.</summary>
     public ChatSimulator FakeChat { get; }
 
     /// <summary>The chat window as an OBS dock, at /dock on the overlay server with its own key.</summary>

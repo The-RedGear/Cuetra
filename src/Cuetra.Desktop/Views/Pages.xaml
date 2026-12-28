@@ -2534,6 +2534,13 @@
                 <Setter TargetName="Line" Property="Opacity" Value="0.7" />
                 <Setter TargetName="Line" Property="FontStyle" Value="Italic" />
             </DataTrigger>
+            <!-- What a quick action on a simulated line would have done for real: it has to be read, so it is not faded. -->
+            <DataTrigger Binding="{Binding IsNote}" Value="True">
+                <Setter TargetName="Line" Property="Opacity" Value="1" />
+                <Setter TargetName="Line" Property="FontStyle" Value="Normal" />
+                <Setter TargetName="Msg" Property="Background" Value="{DynamicResource WarnSoftBrush}" />
+                <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
@@ -4094,6 +4101,8 @@
                                     AutomationProperties.Name="Chat settings" IsEnabled="{Binding CanOpenSettings}" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="15" />
                             </Button>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Content="Simulate" IsChecked="{Binding FakeChat}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"
+                                      ToolTip="Plays made-up chat from your past streams, to try your quick actions and overlays. Nothing is sent or saved." AutomationProperties.Name="Simulate chat" />
                     <!-- Which chat: All, each connected platform, Events. Tabs along the top, like Streamer.bot. -->
                     <ListBox Style="{StaticResource TopTabs}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" AutomationProperties.Name="Which chat">
                         <ListBox.ItemTemplate>
@@ -4203,12 +4212,32 @@
                             <TextBlock Text="{Binding Notice}" Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}"
                                        Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="2,0,0,6" TextWrapping="Wrap" />
 
-                            <!-- Simulate chat: fake lines from viewers you know, while it is on (the menu in the box turns it on). -->
+                            <!-- Why Simulate chat is off when you did not turn it off, like going live. -->
+                            <Border Visibility="{Binding FakeChatNotice, Converter={StaticResource NullToCollapsed}}" Background="{DynamicResource WarnSoftBrush}" CornerRadius="7" Padding="10,4,4,4" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Width="26" Height="26" Command="{Binding DismissFakeChatNotice}" ToolTip="Hide this" AutomationProperties.Name="Hide the Simulate chat notice">
+                                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                                    </Button>
+                                    <TextBlock Text="{Binding FakeChatNotice}" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,2,8,2" />
+                                </DockPanel>
+                            </Border>
+                            <!-- Simulate chat, while it is on: how fast it goes, and Stop. The switch at the top turns it on. -->
                             <Border Visibility="{Binding FakeChat, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource WarnSoftBrush}" CornerRadius="7" Padding="10,4,4,4" Margin="0,0,0,6">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="Stop" Command="{Binding StopFakeChat}" Padding="10,0" Height="24" FontSize="12" ToolTip="Stop and take the fake lines away"
+                                    <Button DockPanel.Dock="Right" Content="Stop" Command="{Binding StopFakeChat}" Padding="10,0" Height="24" FontSize="12" ToolTip="Stop and take the simulated lines away"
                                             AutomationProperties.Name="Stop simulated chat" />
-                                    <TextBlock Text="Simulated chat is playing, here and on your chat overlay." FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,4,0">
+                                        <StackPanel.Resources>
+                                            <Style TargetType="RadioButton" BasedOn="{StaticResource Segment}">
+                                                <Setter Property="FontSize" Value="12" />
+                                                <Setter Property="VerticalAlignment" Value="Center" />
+                                            </Style>
+                                        </StackPanel.Resources>
+                                        <RadioButton GroupName="FakeChatSpeed" Content="Slow" IsChecked="{Binding FakeChatSlow}" ToolTip="A quiet chat" AutomationProperties.Name="Simulated chat speed: slow" />
+                                        <RadioButton GroupName="FakeChatSpeed" Content="Normal" IsChecked="{Binding FakeChatNormal}" AutomationProperties.Name="Simulated chat speed: normal" />
+                                        <RadioButton GroupName="FakeChatSpeed" Content="Fast" IsChecked="{Binding FakeChatFast}" ToolTip="A busy chat" AutomationProperties.Name="Simulated chat speed: fast" />
+                                    </StackPanel>
+                                    <TextBlock Text="Simulated chat" ToolTip="It plays here, in the OBS dock and on your chat overlay. Nothing is sent or saved." FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                 </DockPanel>
                             </Border>
 

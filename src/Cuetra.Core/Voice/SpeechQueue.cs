@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Voice;
@@ -79,6 +80,16 @@ public sealed class SpeechMessage
     {
         Id = id; Text = text; Who = ShownWho = ask.Who; Platform = ask.Platform; Origin = ask.Origin; Created = created; Parts = parts;
         From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device;
+        if (PracticeScope.Current is { } scope) { Practice = true; PracticeRun = scope.Token; }
+    }
+    /// <summary>Asked for by a run set off from simulated chat. You hear it, but the events it raises are simulated too.</summary>
+    public bool Practice { get; private set; }
+    /// <summary>Cancelled when Simulate chat is turned off, for what its events set off.</summary>
+    internal CancellationToken PracticeRun { get; private set; }
+    internal SpeechMessage As(SpeechMessage original)
+    {
+        if (original.Practice) (Practice, PracticeRun) = (true, original.PracticeRun);
+        return this;
     }
     /// <summary>What asked for it: one of SpeechFrom's values.</summary>
     public string From { get; }
@@ -335,7 +346,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             var parts = old.Parts.Select(p => new SpeechPart(p.Voice, p.Text, p.Why, p.IsBleep, p.Sound)
                 { Audio = Task.FromResult(p.Recording!), SoundFile = p.SoundFile, SoundProblem = p.SoundProblem, IsPause = p.IsPause, SoundPitch = p.SoundPitch, SoundSpeed = p.SoundSpeed }).ToList();
             again = new SpeechMessage("s" + (++_next).ToString(System.Globalization.CultureInfo.InvariantCulture), old.Text,
-                new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id, ShownWho = old.ShownWho };
+                new SpeechAsk(old.Text, null, old.Who, old.Platform, "replay", From: SpeechFrom.Replay), _time.GetUtcNow(), parts) { ReplayOf = old.Id, ShownWho = old.ShownWho }.As(old);
             _all.Add(again);
             _busy = true;
             Trim();
@@ -397,6 +408,8 @@ public sealed class SpeechQueue : IAsyncDisposable
     internal async Task PlayPickedNowAsync(VoiceSound sound, SoundPick pick, string? device, string? who, CancellationToken ct, bool speechVolume)
     {
         var output = Output ?? throw new InvalidOperationException("Sounds can only be heard in the desktop app on Windows.");
+        // The sound can outlast the run that plays it, so its events get a scope of their own.
+        using var practice = PracticeScope.Current is { } from ? PracticeScope.Enter(from.Token) : null;
         var settings = _voices.Settings;
         var data = new Dictionary<string, object?>
         {
@@ -417,7 +430,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         var playback = output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100);
         // A recipe sound played right now takes over from the one before, like Play sound always has.
         IPlayback? before;
-        lock (_gate) { before = _now; _now = playback; }
+        lock (_gate) { before = _now; _now = playback; _nowPractice = practice is not null; }
         before?.Stop();
         var cut = false;
         using (playback)
@@ -431,6 +444,21 @@ public sealed class SpeechQueue : IAsyncDisposable
     }
 
     IPlayback? _now;
+    bool _nowPractice;
+
+    /// <summary>Simulate chat was turned off: what its quick actions are saying or playing stops, and what they queued goes. The rest stays.</summary>
+    public void StopPractice()
+    {
+        List<string> open;
+        IPlayback? now = null;
+        lock (_gate)
+        {
+            open = _all.Where(m => m.IsOpen && m.Practice).Select(m => m.Id).ToList();
+            if (_nowPractice) (now, _now, _nowPractice) = (_now, null, false);
+        }
+        now?.Stop();
+        foreach (var id in open) Remove(id);
+    }
 
     /// <summary>Keeps the next queued voice from playing until the sound a recipe is waiting on ends.</summary>
     public void HoldSpeechPlayback()
@@ -793,6 +821,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     async Task<SpeechAudio> MakeAsync(SpeechMessage m, SpeechPart part)
     {
+        using var practice = m.Practice ? PracticeScope.Enter(m.PracticeRun) : null;
         var ct = m.Cancel.Token;
         await _makers.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -878,6 +907,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     async Task PlayAsync(SpeechMessage m)
     {
+        using var practice = m.Practice ? PracticeScope.Enter(m.PracticeRun) : null;
         var pausedNow = false;
         SpeechPart? soundNow = null;
         var ct = m.Cancel.Token;

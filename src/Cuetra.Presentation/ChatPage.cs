@@ -108,6 +108,8 @@ public sealed class ChatLine : ObservableObject
     public string? Color { get; init; }
     public bool IsSelf { get; init; }
     public bool IsSimulated { get; init; }
+    /// <summary>What a quick action on a simulated line did not really do.</summary>
+    public bool IsNote => Message?.Note == true;
     public string Platform { get; init; } = "";
     /// <summary>One letter on a platform-colored tile, shown on the All tab.</summary>
     public string PlatformLetter => Platform.ToLowerInvariant() switch { "twitch" => "T", "youtube" => "Y", "kick" => "K", "" => "", _ => Platform[..1].ToUpperInvariant() };
@@ -120,7 +122,7 @@ public sealed class ChatLine : ObservableObject
     /// <summary>A made-up line, like the ones in the Chat settings preview: its name opens nothing.</summary>
     public bool IsSample { get; set; }
     /// <summary>Who the line is about, for the viewer card. Null when it is nobody Cuetra can name, like an anonymous cheer.</summary>
-    public Actor? Viewer => !IsSample && (Message?.Author ?? Event?.Actor) is { } a && a.Platform.Length > 0 && (a.UserId.Length > 0 || a.Login.Length > 0) ? a : null;
+    public Actor? Viewer => !IsSample && !IsNote && (Message?.Author ?? Event?.Actor) is { } a && a.Platform.Length > 0 && (a.UserId.Length > 0 || a.Login.Length > 0) ? a : null;
 
     // An event says who inside its headline ("Mia subscribed"), so the name is cut out of it to be clicked.
     (int At, int Length)? _nameAt;
@@ -261,10 +263,17 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
         s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; Card?.LoadMessages(); });
-        // Simulate chat went off: only real chat stays.
-        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.Message?.Simulated == true || l.Event?.Simulated == true); Rebuild(); Card?.LoadMessages(); });
-        s.Host.FakeChat.Changed += () => ui.Post(() => Raise(nameof(FakeChat)));
+        // Simulate chat went off, or a quick action moderated a simulated viewer: those lines go, real chat stays.
+        s.Host.Chat.SimulatedRemoved += gone => ui.Post(() =>
+        {
+            if (_all.RemoveAll(l => gone.Covers(l.Message?.Id ?? l.Event!.Id, l.IsSimulated)) == 0) return;
+            Rebuild();
+            Card?.LoadMessages();
+        });
+        s.Host.Chat.SimulatedEvent += ev => { if (ShowsInChat(ev)) ui.Post(() => Add(ToLine(ev))); };
+        s.Host.FakeChat.Changed += () => ui.Post(RefreshFakeChat);
         StopFakeChat = new RelayCommand(() => FakeChat = false);
+        DismissFakeChatNotice = new RelayCommand(s.Host.FakeChat.DismissNotice);
         _toasts = new ChatToastBoard(s.Host);
         s.Host.Chat.ConnectionChanged += status => ui.Post(() => { RefreshTargets(); Card?.RefreshModeration(); _toasts.SeeChat(status); RefreshToasts(); RaiseHeader(); });
         s.Host.Look.Changed += () => ui.Post(Redraw);
@@ -478,9 +487,27 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     /// <summary>When on, what you type goes through recipes as a fake viewer instead of to chat.</summary>
     public bool Simulate { get => _simulate; set { if (Set(ref _simulate, value)) Raise(nameof(Target)); } }
-    /// <summary>Simulate chat: fake lines from viewers you know play here, in the OBS dock and on the chat browser source. Off takes them away.</summary>
+    /// <summary>Simulate chat: made-up lines from your past streams play here, in the OBS dock and on the chat browser source. Off takes them away.</summary>
     public bool FakeChat { get => _s.Host.FakeChat.Running; set { if (value != FakeChat) _s.Host.FakeChat.Set(value); Raise(); } }
     public RelayCommand StopFakeChat { get; }
+    bool _fakeChatWas;
+    void RefreshFakeChat()
+    {
+        // A green line from before may talk about simulated chat as if nothing changed.
+        if (_fakeChatWas != FakeChat) Notice = null;
+        _fakeChatWas = FakeChat;
+        Raise(nameof(FakeChat));
+        Raise(nameof(FakeChatNotice));
+        Raise(nameof(FakeChatSlow));
+        Raise(nameof(FakeChatNormal));
+        Raise(nameof(FakeChatFast));
+    }
+    /// <summary>Why Simulate chat turned itself off or stayed off, like you going live.</summary>
+    public string? FakeChatNotice => _s.Host.FakeChat.Notice;
+    public RelayCommand DismissFakeChatNotice { get; }
+    public bool FakeChatSlow { get => _s.Host.FakeChat.Speed == ChatSimulator.Slow; set { if (value) _s.Host.FakeChat.Speed = ChatSimulator.Slow; } }
+    public bool FakeChatNormal { get => _s.Host.FakeChat.Speed == ChatSimulator.Normal; set { if (value) _s.Host.FakeChat.Speed = ChatSimulator.Normal; } }
+    public bool FakeChatFast { get => _s.Host.FakeChat.Speed == ChatSimulator.Fast; set { if (value) _s.Host.FakeChat.Speed = ChatSimulator.Fast; } }
     public string SimulateAs { get => _simulateAs; set => Set(ref _simulateAs, value); }
     string SimulatedName => string.IsNullOrWhiteSpace(SimulateAs) ? "Tester" : SimulateAs.Trim();
     /// <summary>With Simulate as a viewer on, quick actions run as a simulation, set off by that fake viewer.</summary>
@@ -556,6 +583,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     bool Visible(ChatLine line)
     {
         if (_tab == EventsTab) return line.IsEvent && InFeed(line);
+        if (line.IsNote) return true;   // it answers a click on whichever tab you are on
         if (_tab != AllTab && !string.Equals(line.Platform, _tab, StringComparison.OrdinalIgnoreCase)) return false;
         if (line.IsDeleted && _settings.RemoveDeleted) return false;
         if (line.Message is { } m)
@@ -661,7 +689,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     ChatLine ToLine(ChatMessage m)
     {
-        var bot = ChatHighlights.IsBot(_settings, m);
+        var bot = !m.Note && ChatHighlights.IsBot(_settings, m);
         var line = new ChatLine
         {
             Look = Look,
@@ -1303,7 +1331,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         if (row is not ChatLine c) return null;
         var list = new List<MenuEntry>();
-        if (c.Message is { } m)
+        if (c.Message is { Note: false } m)
         {
             // Your quick actions at the top: the ones set to Collapse first, as this is where they live.
             var quick = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)

@@ -71,6 +71,8 @@ public static class AutoScroll
         {
             // Only the reader's own scrolling counts; new lines growing the list do not.
             if (e.ExtentHeightChange != 0 && e.VerticalChange == 0) return;
+            // A notice under the list opened or closed: stay on the newest line instead of covering it.
+            if (e.ViewportHeightChange != 0 && !GetAway(list)) { ScrollToEnd(); return; }
             var away = !IsNearEnd();
             if (GetAway(list) == away) return;
             Settling = true;
