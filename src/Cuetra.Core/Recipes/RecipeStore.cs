@@ -131,6 +131,49 @@ public sealed partial class RecipeStore
     }
 
     /// <summary>
+    /// Moves recipe files from the first version of Cuetra (see FirstVersionRecipe) that this version
+    /// cannot load into <paramref name="folder"/>, a folder in Backups, unchanged. Everything else stays where it is, and
+    /// LoadAll reports its problems. Returns how many were moved.
+    /// </summary>
+    public int SetAsideFirstVersionRecipes(string folder)
+    {
+        var moved = 0;
+        foreach (var file in GroupFiles.RecipeFiles(_dir).ToList())
+        {
+            var name = Path.GetFileName(file);
+            try
+            {
+                var content = GroupFiles.Read(file);
+                if (content.IsGroupFile || !FirstVersionRecipe.Is(content.Root) || Loads(content.Root)) continue;
+                Directory.CreateDirectory(folder);
+                var stamp = $"{DateTime.Now:yyyy-MM-dd_HHmmss}_";
+                var kept = Path.Combine(folder, stamp + name);
+                for (var n = 2; File.Exists(kept); n++) kept = Path.Combine(folder, $"{stamp}{n}_{name}");
+                File.Move(file, kept);
+                moved++;
+                _activity.Info("recipes", $"{name} was moved to Backups/{Path.GetFileName(folder)}: it is from the first version of Cuetra and cannot run in this one. Nothing was deleted. The file is {kept}");
+            }
+            catch (JsonException) { }     // LoadAll reports it
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _activity.Error("recipes", $"{name} is still in Recipes. Cuetra could not check it or move it to {folder}: {ex.Message}");
+            }
+        }
+        return moved;
+    }
+
+    bool Loads(JsonObject root)
+    {
+        try
+        {
+            if (root.Deserialize<Recipe>(Json.Pretty) is not { } recipe) return false;
+            Upgrade(recipe);
+            return Validate(recipe).Count == 0;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>
     /// Folds old one-recipe files into their group's file. The original goes to Backups/Converted first.
     /// Files with problems are left where they are, so nothing is lost. Returns how many were moved.
     /// </summary>

@@ -151,6 +151,18 @@ public sealed class RecipeFolderRow : ObservableObject, IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.FolderMenu(this);
 }
 
+/// <summary>A file in Recipes with problems: its name, one line per problem, and a button that opens it.</summary>
+public sealed record RecipeProblemFile(string File, IReadOnlyList<string> Lines, RelayCommand Open)
+{
+    /// <summary>Problems are labeled "file" or "file > recipe": the file becomes the heading, the recipe starts its line.</summary>
+    public static IEnumerable<RecipeProblemFile> From(IEnumerable<RecipeProblem> problems, Action<string> open) =>
+        problems.Select(p => (Label: p.File.Split(" > ", 2), p.Message))
+            .GroupBy(p => p.Label[0], StringComparer.OrdinalIgnoreCase)
+            .Select(g => new RecipeProblemFile(g.Key,
+                g.Select(p => p.Label.Length > 1 ? $"{p.Label[1]}: {p.Message}" : p.Message).ToList(),
+                new RelayCommand(() => open(g.Key))));
+}
+
 public sealed record TriggerRow(string Kind, string What, string Source, string Criteria);
 
 public sealed partial class RecipesViewModel : PageViewModel
@@ -230,8 +242,9 @@ public sealed partial class RecipesViewModel : PageViewModel
 
     public ObservableCollection<TriggerItem> Triggers { get; } = new();
     public ObservableCollection<StepItem> Steps { get; } = new();
-    public ObservableCollection<string> Problems { get; } = new();
+    public ObservableCollection<RecipeProblemFile> Problems { get; } = new();
     public bool HasProblems => Problems.Count > 0;
+    public string ProblemsTitle => Problems.Count == 1 ? "1 recipe file has a problem" : $"{Problems.Count} recipe files have problems";
     public string Count => _all.Count == 0 ? "" : $"({_all.Count})";
 
     public string Filter { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(CanReorder)); Rebuild(); } } }
@@ -293,8 +306,9 @@ public sealed partial class RecipesViewModel : PageViewModel
             _all.Add(new RecipeRow(r, this));
         _groups = (report.Groups ?? Array.Empty<RecipeGroup>()).ToList();
         Problems.Clear();
-        foreach (var p in report.Problems) Problems.Add($"{p.File}: {p.Message}");
+        foreach (var f in RecipeProblemFile.From(report.Problems, file => _ui.OpenFile(Path.Combine(_s.Host.Paths.Recipes, file)))) Problems.Add(f);
         Raise(nameof(HasProblems));
+        Raise(nameof(ProblemsTitle));
         Raise(nameof(Count));
         Rebuild();
         Selected = Items.FirstOrDefault(i => i.Id == keep) ?? Items.FirstOrDefault();

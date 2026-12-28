@@ -26,11 +26,14 @@ public static class StarterContent
         if (GroupFiles.RecipeFiles(paths.Recipes).Any())
             return false;
 
-        AtomicFile.WriteJson(Path.Combine(paths.Recipes, RecipeStore.QueuesFile), new List<QueueDefinition>
-        {
-            new() { Name = "default", Blocking = false },
-            new() { Name = "alerts", Blocking = true },
-        });
+        // Queues you already made stay: the folder can be empty of recipes and still hold them.
+        var queues = Path.Combine(paths.Recipes, RecipeStore.QueuesFile);
+        if (!File.Exists(queues))
+            AtomicFile.WriteJson(queues, new List<QueueDefinition>
+            {
+                new() { Name = "default", Blocking = false },
+                new() { Name = "alerts", Blocking = true },
+            });
 
         foreach (var g in Recipes().GroupBy(r => r.Group))
             GroupFiles.WriteGroup(Path.Combine(paths.Recipes, GroupFiles.FileNameFor(g.Key)), g.Key, g);

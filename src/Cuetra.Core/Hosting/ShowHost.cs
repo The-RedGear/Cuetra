@@ -113,10 +113,12 @@ public sealed class ShowHost : IAsyncDisposable
         Variables.VariableChanged += ViewerHistory.OnVariable;
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
+        // Before the starters: a folder with only a first-version leftover counts as empty now, not at the next start.
+        SetAsideFirstVersionRecipes();
         if (StarterContent.InstallIfEmpty(Paths, Points, Timers))
             Activity.Info("host", "Installed starter recipes and Cog Coins. Open UserData/Recipes to see how they work.");
 
-        ReloadRecipes();
+        LoadRecipes();
         WatchScripts();
         WireCuetraEvents();
         Dock = new ChatDock(this);
@@ -384,6 +386,14 @@ public sealed class ShowHost : IAsyncDisposable
     internal TimeSpan ScriptQuietTime { get; set; } = TimeSpan.FromMilliseconds(500);
 
     public RecipeLoadReport ReloadRecipes()
+    {
+        SetAsideFirstVersionRecipes();
+        return LoadRecipes();
+    }
+
+    void SetAsideFirstVersionRecipes() => Store.SetAsideFirstVersionRecipes(Path.Combine(Paths.Backups, "Old recipes"));
+
+    RecipeLoadReport LoadRecipes()
     {
         // Recipe files dropped in the old one-recipe layout are folded into their group's file.
         try { Store.MoveSingleFilesIntoGroups(); }

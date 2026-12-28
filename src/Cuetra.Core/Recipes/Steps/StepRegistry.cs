@@ -82,6 +82,32 @@ public sealed class StepRegistry
 
     public IReadOnlyCollection<IStepHandler> All => _handlers.Values.OrderBy(h => h.Kind).ToArray();
 
+    /// <summary>The one kind that is a typo away (two letters off, one in a short name). Null when none is, or when two are equally close.</summary>
+    public string? ClosestKind(string kind)
+    {
+        var typed = kind.Trim().ToLowerInvariant();
+        var near = _handlers.Values.Where(h => h is not OldSoundStep)
+            .Select(h => (h.Kind, Off: Typos(typed, h.Kind.ToLowerInvariant())))
+            .Where(x => x.Off <= (x.Kind.Length <= 5 ? 1 : 2))
+            .OrderBy(x => x.Off).Take(2).ToList();
+        return near.Count == 0 || (near.Count == 2 && near[0].Off == near[1].Off) ? null : near[0].Kind;
+    }
+
+    /// <summary>How many letters to add, drop, change or swap with their neighbor to turn one word into the other.</summary>
+    static int Typos(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+            {
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+            }
+        return d[a.Length, b.Length];
+    }
+
     /// <summary>Walks a step tree and returns human-readable problems. Empty means valid.</summary>
     public IReadOnlyList<string> Validate(IEnumerable<Step> steps, string path = "steps")
     {
@@ -98,7 +124,7 @@ public sealed class StepRegistry
             var h = Find(step.Kind);
             if (h is null)
             {
-                problems.Add($"{here}: unknown step kind '{step.Kind}'. Known kinds: {string.Join(", ", _handlers.Keys.OrderBy(k => k))}.");
+                problems.Add($"{here}: unknown step kind '{step.Kind}'.{(ClosestKind(step.Kind) is { } close ? $" Did you mean '{close}'?" : "")}");
                 continue;
             }
             problems.AddRange(h.Validate(step).Select(p => $"{here} ({step.Kind}): {p}"));
