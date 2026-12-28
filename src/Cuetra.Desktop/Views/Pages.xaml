@@ -8682,10 +8682,7 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,3,0,8">
                         <Button DockPanel.Dock="Right" Command="{Binding UseEverywhere}" Content="{Binding UseText}" IsEnabled="{Binding CanUse}" Style="{StaticResource PrimaryButton}"
                                 Padding="14,3" MinHeight="32" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Overlays open in OBS change by themselves" />
-                        <WrapPanel>
-                            <ComboBox ItemsSource="{Binding Shows}" SelectedItem="{Binding Show}" Width="140" MinHeight="32" Margin="0,0,8,4" ToolTip="What the preview shows" AutomationProperties.Name="Show in the preview" />
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedItem="{Binding Back}" FontSize="12.5" ToolTip="The video behind the overlays, in the preview only" AutomationProperties.Name="Video behind the preview" />
-                        </WrapPanel>
+                        <ComboBox ItemsSource="{Binding Shows}" SelectedItem="{Binding Show}" Width="140" MinHeight="32" HorizontalAlignment="Left" VerticalAlignment="Top" ToolTip="What the preview shows" AutomationProperties.Name="Show in the preview" />
                     </DockPanel>
                     <StackPanel DockPanel.Dock="Bottom" MinHeight="48">
                         <TextBlock Text="{Binding NowText}" Style="{StaticResource Muted}" Margin="2,8,0,0" TextWrapping="Wrap" />

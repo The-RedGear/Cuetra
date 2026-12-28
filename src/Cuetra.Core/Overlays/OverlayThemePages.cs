@@ -132,22 +132,21 @@ static class OverlayThemePages
         """;
 
     /// <summary>
-    /// The preview: overlays over a busy, moving game picture made on the spot, so it needs no files.
-    /// show is all or one overlay, back is game, bright or dark.
+    /// The preview: overlays on a checkerboard, the usual sign for see-through, like the one on Workspace.
+    /// show is all or one overlay.
     /// </summary>
     public const string Scene = """
         <!doctype html>
         <meta charset="utf-8">
         <title>Cuetra theme preview</title>
         <style>
-          html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c10; }
+          html, body { margin: 0; height: 100%; overflow: hidden; background: repeating-conic-gradient(#36383e 0 25%, #2a2c31 0 50%) 0 0 / 16px 16px; }
           #scene { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; overflow: hidden; transform-origin: 0 0; }
-          canvas { position: absolute; inset: 0; }
           iframe { position: absolute; border: 0; background: transparent; }
         </style>
-        <div id="scene"><canvas id="game" width="1280" height="720"></canvas></div>
+        <div id="scene"></div>
         <script>
-          const q = new URLSearchParams(location.search), scene = document.getElementById('scene'), show = q.get('show') || 'all', back = q.get('back') || 'game';
+          const q = new URLSearchParams(location.search), scene = document.getElementById('scene'), show = q.get('show') || 'all';
           function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); scene.style.transform = `scale(${s}) translate(-50%,-50%)`; }
           addEventListener('resize', fit); fit();
           // Overlay: address options, then left, top, width, height.
@@ -174,52 +173,6 @@ static class OverlayThemePages
             Object.assign(f.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
             scene.appendChild(f);
           }
-          const g = document.getElementById('game').getContext('2d');
-          const rnd = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
-          function hills(base, tall, color, seed, move) {
-            g.fillStyle = color; g.beginPath(); g.moveTo(0, 720);
-            for (let x = 0; x <= 1280; x += 16) { const u = (x + move) / 160; g.lineTo(x, base - tall * (.5 + .3 * Math.sin(u + seed) + .2 * Math.sin(u * 2.7 + seed * 3))); }
-            g.lineTo(1280, 720); g.fill();
-          }
-          function draw(t) {
-            const move = t / 60, bright = back === 'bright', dark = back === 'dark';
-            const sky = g.createLinearGradient(0, 0, 0, 720);
-            const c = bright ? ['#ffffff', '#fdf6e3', '#f5fbff'] : dark ? ['#05060a', '#0b1020', '#101522'] : ['#3a78d8', '#9fd3f5', '#ffe3ad'];
-            c.forEach((x, i) => sky.addColorStop(i / 2, x));
-            g.fillStyle = sky; g.fillRect(0, 0, 1280, 720);
-            if (bright || dark) {
-              for (let i = 0; i < 70; i++) {
-                g.fillStyle = bright ? `rgba(${200 + rnd(i) * 55},${215 + rnd(i + 9) * 40},255,.55)` : `rgba(${40 + rnd(i) * 40},${50 + rnd(i + 9) * 40},90,.35)`;
-                const s = 20 + rnd(i + 3) * 120; g.fillRect((rnd(i + 5) * 1500 + move * (.3 + rnd(i))) % 1500 - 160, rnd(i + 7) * 720, s, s * .6);
-              }
-              return;
-            }
-            g.fillStyle = '#fff8d8'; g.beginPath(); g.arc(860, 150, 62, 0, 7); g.fill();
-            for (let i = 0; i < 9; i++) {
-              const x = (rnd(i) * 1500 + move * (.25 + rnd(i + 2) * .3)) % 1600 - 170, y = 40 + rnd(i + 4) * 190;
-              g.fillStyle = 'rgba(255,255,255,.9)';
-              for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x + k * 34, y + (k % 2) * 9, 26 + rnd(i * 5 + k) * 14, 0, 7); g.fill(); }
-            }
-            hills(430, 150, '#6f8fc4', 1, move * .3); hills(510, 150, '#3f7f6a', 4, move * .6);
-            for (let i = 0; i < 34; i++) {
-              const x = (i * 52 - move * .9 % 52 + rnd(i) * 20) - 40, y = 545 + rnd(i + 6) * 30, h = 70 + rnd(i + 8) * 90;
-              g.fillStyle = ['#1f5a3c', '#2d7a46', '#4fa04f', '#c96f2e'][i % 4];
-              g.beginPath(); g.moveTo(x, y); g.lineTo(x + 30, y - h); g.lineTo(x + 60, y); g.fill();
-            }
-            g.fillStyle = '#7ccf55'; g.fillRect(0, 560, 1280, 30); g.fillStyle = '#8a5a36'; g.fillRect(0, 590, 1280, 130);
-            const off = move * 2 % 80;
-            for (let r = 0; r < 4; r++) for (let x = -80; x < 1360; x += 80) {
-              g.fillStyle = (r + Math.round(x / 80)) % 2 ? '#9d6b42' : '#744a2c'; g.fillRect(x - off + (r % 2) * 40 + 80, 594 + r * 32, 76, 28);
-            }
-            for (let i = 0; i < 6; i++) {
-              const x = 420 + i * 74, y = 470 - Math.abs(Math.sin(t / 420 + i * .5)) * 26;
-              g.fillStyle = '#ffd23e'; g.beginPath(); g.ellipse(x, y, 15 * Math.abs(Math.cos(t / 300 + i)) + 3, 17, 0, 0, 7); g.fill();
-              g.strokeStyle = '#fff6c2'; g.lineWidth = 3; g.stroke();
-            }
-            const jump = Math.max(0, Math.sin(t / 420)) * 80;
-            g.fillStyle = '#e8453c'; g.fillRect(610, 494 - jump, 44, 40); g.fillStyle = '#ffe0c2'; g.fillRect(614, 466 - jump, 36, 30); g.fillStyle = '#24314f'; g.fillRect(612, 534 - jump, 16, 26); g.fillRect(636, 534 - jump, 16, 26);
-          }
-          (function frame(t) { draw(t || 0); setTimeout(() => requestAnimationFrame(frame), 40); })(0);
         </script>
         """;
 }

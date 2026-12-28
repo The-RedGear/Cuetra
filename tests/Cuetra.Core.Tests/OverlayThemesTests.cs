@@ -366,7 +366,10 @@ public class OverlayThemesTests
         Assert.Equal("#F4F6FF", page.Colors[0].Color);
 
         Assert.Equal("", Look(overlay, "chat").Rev);
+        Assert.EndsWith("/theme-preview?show=all", page.PreviewAddress);
         Assert.Equal(200, (int)HttpStatus(overlay, page.PreviewAddress));
+        page.Show = page.Shows.Single(x => x.Id == "chat");
+        Assert.EndsWith("/theme-preview?show=chat", page.PreviewAddress);
         page.Undo.Execute(null);
         Assert.False(page.HasUnsavedEdits);
         Assert.Equal(14, page.Corners);

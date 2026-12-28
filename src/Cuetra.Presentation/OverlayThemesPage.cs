@@ -16,7 +16,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
     /// <summary>Changes that are not saved, by the id of the theme they started from. Kept while you look at other themes.</summary>
     readonly Dictionary<string, OverlayTheme> _edits = new();
     ThemeCard _selected = null!;
-    ThemePreviewChoice _show, _back;
+    ThemePreviewChoice _show;
     string? _message, _note;
     bool _filling;
 
@@ -27,7 +27,6 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
         _url = s.Host.Overlay.Url.TrimEnd('/') + "/";
         Folder = s.Host.Paths.Overlays;
         _show = Shows[0];
-        _back = Backs[0];
         Colors =
         [
             new(this, "Text", t => t.Text, (t, c) => t.Text = c),
@@ -290,18 +289,16 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
     // ------------------------------------------------------------------ preview
 
     public IReadOnlyList<ThemePreviewChoice> Shows { get; } = [new("all", "All overlays"), .. OverlayTheme.Overlays.Select(o => new ThemePreviewChoice(o.Id, o.Title))];
-    public IReadOnlyList<ThemePreviewChoice> Backs { get; } = [new("game", "Game"), new("bright", "Bright"), new("dark", "Dark")];
     public ThemePreviewChoice Show { get => _show; set { if (value is not null && Set(ref _show, value)) Raise(nameof(PreviewAddress)); } }
-    public ThemePreviewChoice Back { get => _back; set { if (value is not null && Set(ref _back, value)) Raise(nameof(PreviewAddress)); } }
 
     /// <summary>UserData/Overlays, which names the preview's browser profile.</summary>
     public string Folder { get; }
 
-    /// <summary>The preview page. It follows the theme by itself, so this changes only with Show and Back.</summary>
-    public string PreviewAddress => $"{_url}theme-preview?show={_show.Id}&back={_back.Id}";
+    /// <summary>The preview page. It follows the theme by itself, so this changes only with Show.</summary>
+    public string PreviewAddress => $"{_url}theme-preview?show={_show.Id}";
 }
 
-/// <summary>What the preview shows, or what is behind it.</summary>
+/// <summary>What the preview shows: every overlay, or one.</summary>
 public sealed record ThemePreviewChoice(string Id, string Name) { public override string ToString() => Name; }
 
 /// <summary>A theme an overlay can have. A null id follows the theme on all overlays.</summary>
