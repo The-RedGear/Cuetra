@@ -117,13 +117,15 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds([int]$config.startSeconds)
     $healthy = $false
     while ([DateTime]::UtcNow -lt $deadline) {
+        # Asked before the file is looked at: a Cuetra that said it started and was then closed did start.
+        $exited = $launched.HasExited
         if ([IO.File]::Exists($config.health)) {
             $said = ''
             try { $said = ([IO.File]::ReadAllText($config.health)).Trim() } catch { }   # still being written
             if ($said -eq $config.version) { $healthy = $true; break }
-            if ($said.Length -gt 0 -and $launched.HasExited) { throw "The new Cuetra says it is v$said, not v$($config.version)." }
+            if ($said.Length -gt 0 -and $exited) { throw "The new Cuetra says it is v$said, not v$($config.version)." }
         }
-        if ($launched.HasExited) { throw "The new Cuetra closed while starting (exit code $($launched.ExitCode))." }
+        if ($exited) { throw "The new Cuetra closed while starting (exit code $($launched.ExitCode))." }
         Start-Sleep -Milliseconds 250
     }
     if (-not $healthy) { throw "The new Cuetra did not finish starting within $($config.startSeconds) seconds." }

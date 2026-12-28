@@ -49,12 +49,28 @@ public sealed class AppSession : IAsyncDisposable
     /// <summary>In-app updates from GitHub Releases. The desktop app sets it; tests and the runner leave it null.</summary>
     public Core.Updates.UpdateService? Updates { get; set; }
 
-    public async Task StartAsync()
+    /// <summary>How long Cuetra waits for its platforms before it counts as started without them.</summary>
+    public static readonly TimeSpan PlatformPatience = TimeSpan.FromSeconds(10);
+
+    /// <param name="started">
+    /// Called once Cuetra has started: when its platforms are done connecting, or after the patience when one
+    /// is slow to answer. Not called when starting failed.
+    /// </param>
+    public async Task StartAsync(Action? started = null, TimeSpan? patience = null)
     {
         Meld.Start();
         Obs.Start();
         Streamlabs.Start();
         Ai.Start();
+        var platforms = ConnectPlatformsAsync();
+        await Task.WhenAny(platforms, Task.Delay(patience ?? PlatformPatience));
+        if (platforms.IsCompleted) await platforms;   // throws when starting failed
+        started?.Invoke();
+        await platforms;
+    }
+
+    async Task ConnectPlatformsAsync()
+    {
         if (Twitch.Settings.AutoConnect && Twitch.EffectiveChannel.Length > 0)
         {
             try { await Twitch.ConnectAsync(); }

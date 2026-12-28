@@ -17,6 +17,7 @@ public partial class App : Application
     AppSession? _session;
     WpfShellServices? _services;
     string[] _args = [];
+    bool _opened;
     bool _handling;
 
     public static bool IsDark { get; private set; } = true;
@@ -146,14 +147,19 @@ public partial class App : Application
 
         // Settings > Windows: Chat and Event Feed open with Cuetra when asked (never in the audits above).
         shell.OpenStartupWindows();
-        await _session.StartAsync();
-        // Started by the update helper: tell it this version runs, so it keeps the update.
-        var updated = Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current);
+        await Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);   // throws when the window cannot be drawn
+        _opened = true;
+        // Started by the update helper: tell it this version runs, so it keeps the update. A slow platform
+        // does not hold this up for long: the helper puts the old version back after 90 seconds.
+        var updated = false;
+        await _session.StartAsync(() => updated = Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current));
         await shell.Updates.StartAsync(updated);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Closed by the streamer while a platform was still connecting: this version did open, so the update stays.
+        if (_opened && e.ApplicationExitCode == 0) Cuetra.Core.Updates.UpdateInstaller.SignalStarted(Cuetra.Core.Updates.AppVersion.Current);
         if (_session is not null)
         {
             // Run off the UI thread so nothing can deadlock waiting for the dispatcher we are blocking.
