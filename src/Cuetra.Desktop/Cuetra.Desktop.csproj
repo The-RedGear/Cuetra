@@ -24,6 +24,8 @@
   <!-- The update helper: Cuetra starts it as it closes to install a downloaded update (docs/updates.md). -->
   <ItemGroup>
     <None Include="ApplyUpdate.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Stream Deck plugin ships next to Cuetra.exe so the Stream Deck page can open it. -->
+    <None Include="..\..\streamdeck\com.cuetra.streamdeck.sdPlugin\**\*" CopyToOutputDirectory="PreserveNewest" Link="streamdeck\com.cuetra.streamdeck.sdPlugin\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

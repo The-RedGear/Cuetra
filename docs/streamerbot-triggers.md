@@ -16,7 +16,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## Summary
 
-134 work, 4 are covered differently, 311 are simulate only (in the trigger list, not received live yet).
+137 work, 4 are covered differently, 308 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
@@ -28,7 +28,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | [Meld Studio](#meld-studio) | 8 | 8 | 0 |
 | [Streamlabs Desktop](#streamlabs-desktop) | 7 | 7 | 0 |
 | [Integrations](#integrations) | 90 | 0 | 0 |
-| [Elgato](#elgato) | 128 | 0 | 0 |
+| [Elgato](#elgato) | 128 | 3 | 0 |
 | [Custom triggers](#custom-triggers) | 2 | 0 | 0 |
 
 ## Twitch
@@ -810,9 +810,9 @@ Open Streamlabs Desktop on this PC. In Connections > Streamlabs Desktop, enable 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Stream Deck Connected |  | event `elgato` / `stream-deck.connected` | Simulate only | none |  |
-| Stream Deck Disconnected |  | event `elgato` / `stream-deck.disconnected` | Simulate only | none |  |
-| Stream Deck Info |  | event `elgato` / `stream-deck.info` | Simulate only | none |  |
+| Stream Deck Connected |  | event `elgato` / `stream-deck.connected` | Works (Stream Deck plugin) | `streamDeckClient`, `streamDeckFrom` |  |
+| Stream Deck Disconnected |  | event `elgato` / `stream-deck.disconnected` | Works (Stream Deck plugin) | `streamDeckClient`, `streamDeckFrom` |  |
+| Stream Deck Info |  | event `elgato` / `stream-deck.info` | Works (Stream Deck plugin) | `streamDeckClient`, `streamDeckFrom`, `streamDeckInfo` |  |
 
 ### Studio
 

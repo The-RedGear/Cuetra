@@ -352,7 +352,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var watchersPage = new WatchersPage(session.Host, ui);
         var watchersNode = new NavNode("Watchers", Glyphs.Folder, watchersPage);
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
-        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Section = StreamAppsTitle };
+        var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Mark = "streamlabs desktop", Section = StreamAppsTitle };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
@@ -379,16 +379,18 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         TwitchNode = twitchNode;
 
         var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
-        var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { Section = StreamAppsTitle };
+        var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { Mark = "obs studio", Section = StreamAppsTitle };
         var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld) { Section = StreamAppsTitle };
         // Integrations is one tab of cards. Each integration's own page opens from its card and lights up that tab.
         var integrationsPage = new ConnectionsOverviewPage(IntegrationsTitle, null, Layout);
         var integrationsNode = new NavNode(IntegrationsTitle, Glyphs.Plug, integrationsPage) { Section = "" };
         var aiServicesNode = new NavNode("AI services", Glyphs.Ai, session.AiServices) { TabFor = integrationsNode };
         var aiNode = new NavNode("AI apps", Glyphs.AiApps, session.Ai) { TabFor = integrationsNode };
-        var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { TabFor = integrationsNode };
+        var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { Mark = "discord", TabFor = integrationsNode };
         var midiPage = new MidiPage(session.Host, ui);
         var midiNode = new NavNode("MIDI", Glyphs.Music, midiPage) { TabFor = integrationsNode };
+        var streamDeckPage = new StreamDeckPage(session.Host, ui);
+        var streamDeckNode = new NavNode("Stream Deck", Glyphs.Sliders, streamDeckPage) { Mark = "stream deck", TabFor = integrationsNode };
         var webhooksNode = new NavNode("Webhooks", Glyphs.Link, new WebhooksPage(session.Host, ui)) { Section = ServersTitle };
         var webSocketNode = new NavNode("WebSocket server", Glyphs.Network, new WebSocketPage(session.Host, ui)) { Section = ServersTitle };
         var httpNode = new NavNode("HTTP server", Glyphs.Globe, new HttpServerPage(session.Host, ui)) { Section = ServersTitle };
@@ -446,7 +448,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, currenciesNode, firstWordsNode, quotesNode, spamNode) { Caption = "Community" };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, overviewNode, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
+            integrationsNode, discordNode, aiServicesNode, aiNode, midiNode, streamDeckNode, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode) { Caption = "Set up" };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, consoleNode, AboutNode) { Pinned = true };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus? status, bool canHide = false) =>
@@ -455,6 +457,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         {
             Card(Glyphs.Gamepad, "Post to your Discord server from recipes.", discordNode, DiscordStatus, canHide: true),
             Card(Glyphs.Music, "Pads, knobs and keys start recipes; recipes light pads.", midiNode, null, canHide: true),
+            Card(Glyphs.Sliders, "Stream Deck keys and dials run recipes, and recipes change the keys.", streamDeckNode, StreamDeckStatus, canHide: true),
             Card(Glyphs.Ai, "Claude, ChatGPT or OpenRouter: the AI that answers your AI steps.", aiServicesNode, session.AiServices.Summary, canHide: true),
             Card(Glyphs.AiApps, "Let an AI app on this PC build and test recipes.", aiNode, session.Ai.Summary, canHide: true),
             new ConnectionCard(Glyphs.Voice, "Voice services", "ElevenLabs, Azure, Google, Polly and more, for Voice.", voiceServicesNode, VoiceServicesStatus, Layout, canHide: true),
@@ -574,13 +577,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
                 () => TwitchStatus.IsOn || session.Twitch.Streamer is not null || session.Twitch.Bot is not null),
             new ConnectionItem(PlatformsTitle, Glyphs.Live, "Y", "#FF0000", YouTube.Status, youTubeNode, () => YouTube.Status.IsOn),
             new ConnectionItem(PlatformsTitle, Glyphs.Chat, "K", "#0B0E0F", Kick.Status, kickNode, () => Kick.Status.IsOn),
-            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
-            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
+            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, "obs studio", "#302E31", session.Obs.Summary, obsNode, () => !session.Obs.IsEmpty),
+            new ConnectionItem(StreamAppsTitle, Glyphs.Plug, "streamlabs desktop", "#1B3A32", session.Streamlabs.Summary, slobsNode, () => !session.Streamlabs.IsEmpty),
             new ConnectionItem(StreamAppsTitle, Glyphs.Plug, null, "", session.Meld.Summary, meldNode, () => !session.Meld.IsEmpty),
             new ConnectionItem(IntegrationsTitle, Glyphs.Ai, null, "", session.AiServices.Summary, aiServicesNode, () => session.AiServices.HasServices),
             new ConnectionItem(IntegrationsTitle, Glyphs.AiApps, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
             new ConnectionItem(ServersTitle, Glyphs.Services, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
-            new ConnectionItem(IntegrationsTitle, Glyphs.Chat, "D", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
+            new ConnectionItem(IntegrationsTitle, Glyphs.Chat, "discord", "#5865F2", DiscordStatus, discordNode, () => session.Host.Discord.All.Count > 0),
             new ConnectionItem(ServersTitle, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
             new ConnectionItem(ServersTitle, Glyphs.Link, null, "", WebSocketStatus, webSocketNode, () => session.Host.WebSocket.Settings.Enabled),
         }.Concat(VoiceServiceItems(session.Host, voiceServicesNode)), RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(overviewNode));
@@ -588,6 +591,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Host.Webhooks.Changed += () => ui.Post(CheckServices);
         session.Host.Tunnel.Changed += () => ui.Post(CheckServices);
         session.Host.WebSocket.Changed += () => ui.Post(CheckServices);
+        session.Host.StreamDeck.Changed += () => ui.Post(CheckServices);
         session.Host.VoiceServices.Changed += () => ui.Post(CheckServices);
         session.Ai.Summary.StatusChanged += () => ui.Post(UpdateConnection);
         session.AiServices.Summary.StatusChanged += () => ui.Post(UpdateConnection);
@@ -655,6 +659,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     /// <summary>The WebSocket server: on, how many apps, or why it did not start.</summary>
     public PlatformStatus WebSocketStatus { get; } = new("WebSocket server");
+    public PlatformStatus StreamDeckStatus { get; } = new("Stream Deck");
 
     void CheckServices()
     {
@@ -688,6 +693,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         if (!ws.Settings.Enabled) WebSocketStatus.SetOff();
         else if (ws.Problem is { } wp) WebSocketStatus.SetProblem(wp);
         else WebSocketStatus.SetConnected(ws.Clients.Count == 0 ? ws.Address : Plural(ws.Clients.Count, "app") + " connected");
+        var deck = _s.Host.StreamDeck;
+        if (!deck.Settings.Enabled) StreamDeckStatus.SetOff();
+        else if (deck.Problem is { } dp) StreamDeckStatus.SetProblem(dp);
+        else StreamDeckStatus.SetConnected(deck.Clients.Count == 0 ? deck.Address : Plural(deck.Clients.Count, "plugin") + " connected");
         Connections?.Update();
     }
 

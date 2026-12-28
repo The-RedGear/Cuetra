@@ -198,6 +198,8 @@ A recipe with no triggers is allowed. It runs from the Simulate button or from a
 
 `voice-control.command` and `voice-control.dictation` (source `cuetra`) come from Voice > Voice control with `%spokenCommand%` (the phrase), `%spokenText%`, `%spokenTextConfidence%` (0 to 1), `%spokenTextConfidencePercent%`, `%spokenTextInput%` (what followed a Start phrase) and `%altPhraseText0%`, `%altPhraseConfidence0%`, `%altPhraseConfidencePercent0%` and up for what else it may have been. Command also has `%voiceCommandName%`; put a command's name in `eventName` to listen to that one.
 
+`stream-deck.connected`, `stream-deck.disconnected` and `stream-deck.info` (source `elgato`) come from the Stream Deck plugin on Connections > Stream Deck, with `%streamDeckClient%` and `%streamDeckFrom%`. Info also carries `%streamDeckInfo%`. See [stream-deck.md](stream-deck.md).
+
 `midi.message` (source `cuetra`) comes from the MIDI inputs on Connections > MIDI with Streamer.bot's variables: `%name%` (your name for the device), `%deviceName%`, `%commandCode%` (like `NoteOn`), `%commandCodeNum%`, `%channel%` (1 to 16), `%rawMessage%`, `%timestamp%`, and for notes `%noteName%`, `%noteNumber%`, `%velocity%`, `%velocityNormal%`, for controllers `%controllerName%`, `%controllerNumber%`, `%value%`, `%valueNormal%`. Put a device's name in `eventName` to listen to that one.
 
 `websocket.custom-server.connection-opened`, `.connection-closed` and `.message` (source `cuetra`) come from your servers on Connections > Custom WebSockets, with `%wsServerName%` and `%wsSessionId%`; Message adds `%data%` (also as `%message%`). `websocket.client.websocket-client-opened`, `-closed` and `-message` come from your clients, with `%wsClientName%`; Message adds `%message%`. Put a server's or client's name in `eventName` to listen to that one.
@@ -474,6 +476,20 @@ Chat reply on Kick is `chat.send` with `reply: true`: it replies to `%msgId%`, t
 | `midi.send` | `device`, `command` (`NoteOn`, `NoteOff`, `ControlChange`, `PatchChange`, `ChannelAfterTouch`, `PitchWheelChange`), `channel`, `data1`, `data2` | |
 | `websocket-client.send` | `client` (its name on Connections > Custom WebSockets), `message`. Fails when the client is not connected | |
 | `websocket-client.state` | `client`, `turn` (`on`, `off`, `toggle`). Saved | `%wsClientOn%` |
+
+### Stream Deck
+
+Add step > Stream Deck. Each step names a Button ID from the plugin. Several keys with the same ID all change. Simulated runs send nothing. See [stream-deck.md](stream-deck.md).
+
+| Kind | Args | Sets |
+|---|---|---|
+| `streamdeck.set-title` | `buttonId`, `title`, `state` (default 0) | |
+| `streamdeck.set-background` | `buttonId`, `image` (full path, URL, data URI or SVG), `color`, `state` (default 0) | |
+| `streamdeck.set-state` | `buttonId`, `state` (default 0) | |
+| `streamdeck.toggle-state` | `buttonId` | |
+| `streamdeck.set-value` | `buttonId`, `value` (a number, text, `+=1`, `-=1`, `*=2`, `/=2`, or empty to reset a sparkline) | |
+| `streamdeck.show-ok` | `buttonId` | |
+| `streamdeck.show-alert` | `buttonId` | |
 
 ### On and off
 

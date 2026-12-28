@@ -464,6 +464,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Kick" => Glyphs.Chat,
         "Files and web" => Glyphs.Folder,
         "This PC" => Glyphs.Platforms,
+        "Stream Deck" => Glyphs.Sliders,
         _ => null,
     };
 

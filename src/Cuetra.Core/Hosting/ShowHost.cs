@@ -123,10 +123,13 @@ public sealed class ShowHost : IAsyncDisposable
         WebSocket = new WebSocketApi(this);
         Http = new HttpApi(this);
         Udp = new UdpApi(this);
+        StreamDeck = new StreamDeckApi(this);
         if (Steps.Find(global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind) is global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep broadcast) broadcast.Server = WebSocket;
+        foreach (var step in Steps.All.OfType<global::Cuetra.Core.Recipes.Steps.StreamDeckSteps>()) step.Server = StreamDeck;
         if (writeLogFiles) _ = WebSocket.StartAsync();
         if (writeLogFiles) Http.Start();
         if (writeLogFiles) Udp.Start();
+        if (writeLogFiles) StreamDeck.Start();
         _ = PublishCuetraAsync("cuetra-started", null);
     }
 
@@ -226,6 +229,8 @@ public sealed class ShowHost : IAsyncDisposable
     public HttpApi Http { get; }
     /// <summary>Streamer.bot's UDP server: DoAction, and UDP message received for anything else.</summary>
     public UdpApi Udp { get; }
+    /// <summary>The Stream Deck server the Cuetra Stream Deck plugin connects to. Port 8059, like Streamer.bot.</summary>
+    public StreamDeckApi StreamDeck { get; }
 
     /// <summary>The clock everything uses; a test clock in tests.</summary>
     public TimeProvider Time { get; }
@@ -539,6 +544,7 @@ public sealed class ShowHost : IAsyncDisposable
         await WebSocket.DisposeAsync().ConfigureAwait(false);
         Http.Dispose();
         Udp.Dispose();
+        await StreamDeck.DisposeAsync().ConfigureAwait(false);
         Tunnel.Dispose();
         WebhookServer.Dispose();
         Credits.Dispose();

@@ -1,0 +1,113 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Actions": [
+    {
+      "Icon": "imgs/action",
+      "Name": "Action",
+      "States": [{ "Image": "imgs/action" }],
+      "Tooltip": "Run a Cuetra recipe when this key is pressed, held or released.",
+      "UUID": "com.cuetra.streamdeck.action",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/switch",
+      "Name": "Action Switch",
+      "States": [
+        { "Image": "imgs/switch-off", "Name": "Off" },
+        { "Image": "imgs/switch-on", "Name": "On" }
+      ],
+      "Tooltip": "Toggle a Cuetra recipe on and off.",
+      "UUID": "com.cuetra.streamdeck.switch",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/indicator",
+      "Name": "Status Indicator",
+      "States": [{ "Image": "imgs/indicator" }],
+      "Tooltip": "Show a live value from Cuetra, and run a recipe when pressed.",
+      "UUID": "com.cuetra.streamdeck.indicator",
+      "UserTitleEnabled": false
+    },
+    {
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "LongTouch": "Hold the touch strip",
+          "Push": "Press the dial",
+          "Rotate": "Turn the dial",
+          "Touch": "Tap the touch strip"
+        }
+      },
+      "Icon": "imgs/action-dial",
+      "Name": "Action Dial",
+      "States": [{ "Image": "imgs/action-dial" }],
+      "Tooltip": "Run up to six Cuetra recipes from a Stream Deck + dial.",
+      "UUID": "com.cuetra.streamdeck.action-dial"
+    },
+    {
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "LongTouch": "Hold the touch strip",
+          "Push": "Press the dial",
+          "Rotate": "Turn the dial",
+          "Touch": "Tap the touch strip"
+        }
+      },
+      "Icon": "imgs/control-dial",
+      "Name": "Control Dial",
+      "States": [{ "Image": "imgs/control-dial" }],
+      "Tooltip": "Show a value on a Stream Deck + dial and run recipes as it turns.",
+      "UUID": "com.cuetra.streamdeck.control-dial"
+    },
+    {
+      "Icon": "imgs/indicator",
+      "Name": "Timer",
+      "States": [{ "Image": "imgs/indicator" }],
+      "Tooltip": "Show a Cuetra timer and start or pause it.",
+      "UUID": "com.cuetra.streamdeck.timer",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/action",
+      "Name": "Voice",
+      "States": [{ "Image": "imgs/action" }],
+      "Tooltip": "Pause, skip or stop what Cuetra is reading aloud.",
+      "UUID": "com.cuetra.streamdeck.voice",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/switch",
+      "Name": "Mode",
+      "States": [{ "Image": "imgs/switch" }],
+      "Tooltip": "Switch the reward mode from Rewards > Modes.",
+      "UUID": "com.cuetra.streamdeck.mode",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/switch",
+      "Name": "Tag",
+      "States": [{ "Image": "imgs/switch" }],
+      "Tooltip": "Cycle a reward tag through auto, off and on.",
+      "UUID": "com.cuetra.streamdeck.tag",
+      "UserTitleEnabled": false
+    }
+  ],
+  "Author": "RedGear",
+  "Category": "Cuetra",
+  "CategoryIcon": "imgs/plugin",
+  "CodePath": "plugin.html",
+  "Description": "Run Cuetra recipes from Stream Deck keys and dials, and let recipes change the keys.",
+  "Icon": "imgs/plugin",
+  "Name": "Cuetra",
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "PropertyInspectorPath": "inspector.html",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "UUID": "com.cuetra.streamdeck",
+  "Version": "1.1.0.0"
+}

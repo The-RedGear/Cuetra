@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cuetra</title>
+  <style>
+    body { font: 12px sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 8px; }
+    label { display: block; margin: 8px 0 2px; color: #9a9a9a; }
+    input, select, textarea { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #eee; border: 1px solid #555; padding: 4px; }
+    textarea { min-height: 54px; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    button { background: #ff6b4a; color: #111; border: 0; padding: 4px 8px; cursor: pointer; }
+    .muted { color: #9a9a9a; font-size: 11px; }
+    #instances, #global { margin-top: 12px; border-top: 1px solid #444; padding-top: 8px; }
+  </style>
+</head>
+<body>
+  <label>Button ID</label>
+  <div class="row">
+    <input id="buttonId">
+    <button id="copyId" type="button">Copy</button>
+    <button id="resetId" type="button">Reset</button>
+  </div>
+  <p class="muted">Copying a key keeps the old ID until you press Reset.</p>
+
+  <label>Title</label>
+  <input id="title">
+
+  <label><input id="useLook" type="checkbox" checked> Use the recipe, group or folder look from Cuetra</label>
+
+  <label>Background color</label>
+  <input id="bgColor" placeholder="#1a1a1a">
+  <label>Background image (path, URL, data URI or SVG)</label>
+  <input id="bgImage">
+
+  <label>Instance</label>
+  <select id="instance"></select>
+
+  <div id="keyFields">
+    <label>Interaction</label>
+    <select id="interaction">
+      <option value="keydown">Key-Down</option>
+      <option value="longpress">Key-Down (Long Press)</option>
+      <option value="keyup">Key-Up</option>
+    </select>
+  </div>
+
+  <div id="switchFields" hidden>
+    <label>Toggle</label>
+    <select id="toggle">
+      <option value="on">Toggle On</option>
+      <option value="off">Toggle Off</option>
+    </select>
+  </div>
+
+  <div id="dialFields" hidden>
+    <label>Interaction</label>
+    <select id="dialInteraction">
+      <option value="rotateUp">Dial Rotate Up</option>
+      <option value="rotateDown">Dial Rotate Down</option>
+      <option value="dialPress">Dial Press</option>
+      <option value="dialRelease">Dial Release</option>
+      <option value="touchTap">Touch (Tap)</option>
+      <option value="touchHold">Touch (Hold)</option>
+    </select>
+  </div>
+
+  <div id="cuetraFields" hidden>
+    <label>Timer</label>
+    <select id="timer"></select>
+    <label>Timer press</label>
+    <select id="timerPress">
+      <option value="toggle">Start or pause</option>
+      <option value="reset">Reset</option>
+    </select>
+    <label>Voice</label>
+    <select id="voiceAction">
+      <option value="toggle">Pause or resume</option>
+      <option value="skip">Skip</option>
+      <option value="stop">Stop</option>
+    </select>
+    <label>Mode</label>
+    <select id="mode"></select>
+    <label>Tag</label>
+    <select id="tag"></select>
+  </div>
+
+  <label>Action</label>
+  <select id="action"></select>
+  <button id="test" type="button">Test</button>
+
+  <label>Arguments (name=value, one per line)</label>
+  <textarea id="args"></textarea>
+  <p class="muted" id="autoArgs">Always sent: sdButtonId</p>
+
+  <div id="indicatorFields" hidden>
+    <label>Type</label>
+    <select id="indicatorType">
+      <option value="sparkline">Sparkline Chart</option>
+      <option value="value">Value</option>
+      <option value="text">Text</option>
+    </select>
+    <label>Current Value</label>
+    <input id="value">
+    <label>Chart Steps</label>
+    <input id="chartSteps" type="number" value="10">
+    <label>Text Color</label>
+    <input id="textColor" value="#ffffff">
+  </div>
+
+  <div id="dialValueFields" hidden>
+    <label>Type</label>
+    <select id="dialType">
+      <option value="indicator">Value Indicator</option>
+      <option value="value">Value</option>
+      <option value="text">Text</option>
+    </select>
+    <label>Current Value</label>
+    <input id="dialValue">
+    <label>Min</label>
+    <input id="min" type="number">
+    <label>Max</label>
+    <input id="max" type="number">
+    <label>Step</label>
+    <input id="step" type="number" value="1">
+  </div>
+
+  <div id="global">
+    <strong>Cuetra instances</strong>
+    <p class="muted">Host and port of Connections &gt; Stream Deck. Default 127.0.0.1 and 8059.</p>
+    <div id="instanceList"></div>
+    <label>Name</label>
+    <input id="instName" placeholder="This PC">
+    <label>Host</label>
+    <input id="instHost" value="127.0.0.1">
+    <label>Port</label>
+    <input id="instPort" value="8059">
+    <button id="saveInst" type="button">Save instance</button>
+    <button id="reconnect" type="button">Reconnect</button>
+    <label>Number Locale</label>
+    <input id="locale" placeholder="en-US">
+    <button id="saveGlobal" type="button">Save global settings</button>
+    <p class="muted">Import and export instance list as JSON.</p>
+    <textarea id="exportBox"></textarea>
+    <button id="exportBtn" type="button">Export</button>
+    <button id="importBtn" type="button">Import</button>
+  </div>
+  <script src="inspector.js"></script>
+</body>
+</html>
