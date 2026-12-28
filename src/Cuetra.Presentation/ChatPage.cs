@@ -1258,7 +1258,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         if (!m.IsSelf && !m.Simulated)
         {
             list.Add(new("Reply", new IconImage("reply", "\uE97A", null), null, new RelayCommand(() => Draft = $"@{m.Author.DisplayName} " + Draft)));
-            list.Add(Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on)));
+            list.Add(Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on, SlashFrom.RealLine)));
             list.Add(Mod("Delete message", Glyphs.Delete, () => _s.Host.Slash.DeleteAsync(m)));
         }
         return list;
@@ -1269,7 +1269,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         if (line.Event is not { } ev) return Array.Empty<QuickButton>();
         var list = new List<QuickButton>();
         if (ev.Source == "twitch" && ev.Actor is { } who && ev.Type.Contains("raid"))
-            list.Add(Mod($"Shout out {who.DisplayName}", "\uE789", () => _s.Host.Slash.RunAsync($"/shoutout {who.Login}", new[] { "twitch" })));
+            list.Add(Mod($"Shout out {who.DisplayName}", "\uE789", () => _s.Host.Slash.RunAsync($"/shoutout {who.Login}", new[] { "twitch" }, ev.Simulated ? SlashFrom.SimulatedLine : SlashFrom.RealLine)));
         list.InsertRange(0, Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Event).Where(q => q.On(ev.Source) && !q.Collapsed).Select(q => Button(q, null, ev)));
         return list;
     }
@@ -1313,7 +1313,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                 foreach (var q in quick)
                     list.Add(MenuEntry.Quick(q.Label, () => _ = Run(async () =>
                     {
-                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author, simulateAs: ClickingAs);
+                        var r = await Core.Chat.QuickActions.RunAsync(_s.Host.Runtime, q, q.Where == Core.Chat.QuickActions.Message ? m : null, m.Author, simulateAs: ClickingAs, onSimulated: m.Simulated);
                         return new SlashResult(true, r.Success, r.Success ? $"Ran {q.Label}." : $"{q.Label} failed: {r.Error}", Quiet: r.Success);
                     }), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
                 list.Add(MenuEntry.Separator);
@@ -1358,7 +1358,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         return list;
     }
 
-    Task RunSlash(string line, IReadOnlyCollection<string> platforms) => Run(() => _s.Host.Slash.RunAsync(line, platforms));
+    Task RunSlash(string line, IReadOnlyCollection<string> platforms) => Run(() => _s.Host.Slash.RunAsync(line, platforms, SlashFrom.RealLine));
 
     async Task Run(Func<Task<SlashResult>> action)
     {

@@ -13,6 +13,12 @@ public sealed record SlashCommand(string Name, string Usage, string Help, bool I
 public sealed record SlashResult(bool Handled, bool Ok, string Message, bool Quiet = false);
 
 /// <summary>
+/// Where a slash command came from. A simulated viewer can carry a real person's name, so a typed command
+/// about someone who is in chat as a simulated viewer is only tried out. A button on a line knows which it is on.
+/// </summary>
+public enum SlashFrom { Typed, RealLine, SimulatedLine }
+
+/// <summary>
 /// Slash commands for the Chat window, like /title or /timeout. Each runs the same steps recipes
 /// use, on every chosen platform that has the step and is connected: /title changes Twitch, YouTube
 /// and Kick at once. Quick-action recipes for the chat bar are slash commands too, by their label.
@@ -20,7 +26,8 @@ public sealed record SlashResult(bool Handled, bool Ok, string Message, bool Qui
 /// </summary>
 public sealed class ChatSlash(ShowHost host)
 {
-    sealed record Built(string Name, string Usage, string Help, int MinArgs, Func<string[], string, Dictionary<string, List<Step>>> Steps);
+    /// <summary>OnSomeone: its first word is the viewer or channel it acts on.</summary>
+    sealed record Built(string Name, string Usage, string Help, int MinArgs, Func<string[], string, Dictionary<string, List<Step>>> Steps, bool OnSomeone = false);
 
     static Step S(string kind, params (string K, string V)[] args)
     {
@@ -45,20 +52,20 @@ public sealed class ChatSlash(ShowHost host)
             var reason = Rest(a, a.Length > 1 && int.TryParse(a[1].TrimEnd('s'), out int _) ? 2 : 1);
             var minutes = Math.Clamp((int.Parse(secs) + 59) / 60, 1, 10080).ToString();
             return On(("twitch", S("twitch.timeout", ("user", a[0]), ("seconds", secs), ("reason", reason))), ("youtube", S("youtube.timeout", ("user", a[0]), ("seconds", secs))), ("kick", S("kick.timeout", ("user", a[0]), ("minutes", minutes), ("reason", reason))));
-        }),
-        new("ban", "/ban <viewer> [reason]", "Ban a viewer", 1, (a, _) => On(("twitch", S("twitch.ban", ("user", a[0]), ("reason", Rest(a, 1)))), ("youtube", S("youtube.ban", ("user", a[0]))), ("kick", S("kick.ban", ("user", a[0]), ("reason", Rest(a, 1)))))),
-        new("unban", "/unban <viewer>", "Lift a ban or a timeout", 1, (a, _) => On(("twitch", S("twitch.unban", ("user", a[0]))), ("kick", S("kick.unban", ("user", a[0]))))),
-        new("shoutout", "/shoutout <channel>", "Twitch's shoutout card for another channel", 1, (a, _) => On(("twitch", S("twitch.shoutout", ("channel", a[0]))))),
-        new("raid", "/raid <channel>", "Raid another channel", 1, (a, _) => On(("twitch", S("twitch.raid", ("channel", a[0]))))),
+        }, OnSomeone: true),
+        new("ban", "/ban <viewer> [reason]", "Ban a viewer", 1, (a, _) => On(("twitch", S("twitch.ban", ("user", a[0]), ("reason", Rest(a, 1)))), ("youtube", S("youtube.ban", ("user", a[0]))), ("kick", S("kick.ban", ("user", a[0]), ("reason", Rest(a, 1))))), OnSomeone: true),
+        new("unban", "/unban <viewer>", "Lift a ban or a timeout", 1, (a, _) => On(("twitch", S("twitch.unban", ("user", a[0]))), ("kick", S("kick.unban", ("user", a[0])))), OnSomeone: true),
+        new("shoutout", "/shoutout <channel>", "Twitch's shoutout card for another channel", 1, (a, _) => On(("twitch", S("twitch.shoutout", ("channel", a[0])))), OnSomeone: true),
+        new("raid", "/raid <channel>", "Raid another channel", 1, (a, _) => On(("twitch", S("twitch.raid", ("channel", a[0])))), OnSomeone: true),
         new("unraid", "/unraid", "Cancel a raid that has not gone yet", 0, (_, _) => On(("twitch", S("twitch.raid-cancel")))),
         new("announce", "/announce <message>", "A highlighted announcement in Twitch chat", 1, (_, all) => On(("twitch", S("twitch.announce", ("message", all))))),
         new("marker", "/marker [description]", "Mark this moment in your Twitch VOD", 0, (_, all) => On(("twitch", S("twitch.marker", ("description", all))))),
         new("clip", "/clip", "Clip the last moments on Twitch", 0, (_, _) => On(("twitch", S("twitch.clip")))),
         new("ad", "/ad [30-180]", "Run an ad break on Twitch", 0, (a, _) => On(("twitch", S("twitch.ad", ("length", Seconds(a, 0, "60")))))),
-        new("vip", "/vip <viewer>", "Make a viewer a VIP", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "add"))))),
-        new("unvip", "/unvip <viewer>", "Take VIP away", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "remove"))))),
-        new("mod", "/mod <viewer>", "Make a viewer a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "add"))))),
-        new("unmod", "/unmod <viewer>", "Stop a viewer being a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "remove"))))),
+        new("vip", "/vip <viewer>", "Make a viewer a VIP", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "add")))), OnSomeone: true),
+        new("unvip", "/unvip <viewer>", "Take VIP away", 1, (a, _) => On(("twitch", S("twitch.vip", ("user", a[0]), ("action", "remove")))), OnSomeone: true),
+        new("mod", "/mod <viewer>", "Make a viewer a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "add")))), OnSomeone: true),
+        new("unmod", "/unmod <viewer>", "Stop a viewer being a moderator", 1, (a, _) => On(("twitch", S("twitch.mod", ("user", a[0]), ("action", "remove")))), OnSomeone: true),
         new("clear", "/clear", "Wipe Cuetra's chat history and clear Twitch chat for everyone", 0, (_, _) => On(("twitch", S("twitch.clear-chat")))),
         new("slow", "/slow [seconds]", "Slow mode on (30 seconds unless you say)", 0, (a, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "on"), ("value", Seconds(a, 0, "30")))))),
         new("slowoff", "/slowoff", "Slow mode off", 0, (_, _) => On(("twitch", S("twitch.chat-mode", ("mode", "slow"), ("state", "off"))))),
@@ -89,14 +96,19 @@ public sealed class ChatSlash(ShowHost host)
     /// Runs a typed line when it is a slash command. Platforms are the chats chosen in the Chat
     /// window, like twitch and youtube. Lines that are not commands come back unhandled.
     /// </summary>
-    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms) => await RunAsync(line, platforms, null).ConfigureAwait(false);
+    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms) => await RunAsync(line, platforms, null, SlashFrom.Typed).ConfigureAwait(false);
+
+    /// <summary>For a button or menu on a chat line, which knows whether that line is simulated.</summary>
+    public Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, SlashFrom from) => RunAsync(line, platforms, null, from);
 
     /// <summary>
     /// With <paramref name="simulateAs"/> (Simulate as a viewer is on), /run and your quick actions
     /// run as a simulation set off by that fake viewer. Every other line comes back unhandled, so it
     /// is posted as that viewer's simulated chat line.
     /// </summary>
-    public async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, Actor? simulateAs)
+    public Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, Actor? simulateAs) => RunAsync(line, platforms, simulateAs, SlashFrom.Typed);
+
+    async Task<SlashResult> RunAsync(string line, IReadOnlyCollection<string> platforms, Actor? simulateAs, SlashFrom from)
     {
         line = line.Trim();
         if (!line.StartsWith('/') || line.StartsWith("//")) return new(false, true, "");
@@ -125,8 +137,23 @@ public sealed class ChatSlash(ShowHost host)
         var cmd = Commands.FirstOrDefault(c => c.Name == name);
         if (cmd is null) return new(true, false, $"/{name} is not a command. Type / to see them all, or // to send a line that starts with /.");
         if (args.Length < cmd.MinArgs) return new(true, false, $"Use it like this: {cmd.Usage}");
+        if (cmd.OnSomeone && (from == SlashFrom.SimulatedLine || (from == SlashFrom.Typed && IsSimulatedInChat(args[0])))) return TriedOut(name, args[0], from);
         if (name == "clear") return await ClearAsync(cmd, args, all, platforms).ConfigureAwait(false);
         return await RunBuiltAsync(cmd, name, args, all, platforms).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether a simulated line in the Chat window is from this name, on any platform.</summary>
+    bool IsSimulatedInChat(string who) => host.Chat.Lines.Any(l => l.Simulated && (l.Message?.Author ?? l.Event?.Actor) is { } a
+        && (a.Login.Equals(who, StringComparison.OrdinalIgnoreCase) || a.DisplayName.Equals(who, StringComparison.OrdinalIgnoreCase)));
+
+    SlashResult TriedOut(string name, string who, SlashFrom from)
+    {
+        var what = $"Nothing was sent: {who} is a simulated viewer here, so /{name} was only tried out.";
+        host.Activity.Info("chat", $"[simulated] /{name} {who}. {what}", simulated: true);
+        if (from == SlashFrom.Typed)
+            what += host.FakeChat.Running ? " To do it to the real one, turn Simulate chat off first, or right-click one of their real messages."
+                : " To do it to the real one, right-click one of their real messages, or turn Simulate chat on and off again to clear the simulated lines.";
+        return new(true, true, what);
     }
 
     /// <summary>
@@ -161,6 +188,7 @@ public sealed class ChatSlash(ShowHost host)
     /// <summary>Removes one chat message on the platform it came from, from the Chat window.</summary>
     public async Task<SlashResult> DeleteAsync(ChatMessage message)
     {
+        if (message.Simulated) return new(true, false, "That is a simulated message, so there is nothing to delete on a platform.");
         var platform = message.Platform.ToLowerInvariant();
         if (platform is not ("twitch" or "youtube" or "kick")) return new(true, false, "Only Twitch, YouTube and Kick messages can be deleted.");
         if (Control(platform)?.Execute is null) return new(true, false, $"Deleting needs {Names([platform])} signed in. Sign in under Connections first.");

@@ -193,7 +193,7 @@ sealed class VoteOpenStep(ShowKit? kit) : IStepHandler
         var name = ToolSteps.Name(ctx, step, "vote", "vote");
         var options = KitSteps.Items(ctx.RequireArg(step, "options"));
         var seconds = ToolSteps.Seconds(ctx, step, "seconds", title);
-        var vote = k.OpenVote(name, options, KitSteps.Bool(ctx, step, "allowChange", false), seconds, ctx.Simulated);
+        var vote = k.OpenVote(name, options, KitSteps.Bool(ctx, step, "allowChange", false), seconds, ctx.Simulated, ctx.Practice);
         ctx.Vars["voteName"] = vote.Name;
         ctx.Vars["voteOptions"] = string.Join(", ", vote.Options.Select((o, i) => $"{i + 1}. {o.Text}"));
         ctx.Vars["voteSeconds"] = seconds;

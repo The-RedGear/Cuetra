@@ -43,8 +43,10 @@ public static class QuickActions
     /// With <paramref name="simulateAs"/> (Simulate as a viewer is on) it runs as a simulation, set
     /// off by that fake viewer: nothing reaches real chat, OBS or a platform. The clicked line's
     /// viewer stays the target.
+    /// A simulated message, event or viewer makes it a simulation too, and one that never changes stats. Say so with
+    /// <paramref name="onSimulated"/> when only the viewer is passed on from a simulated line.
     /// </summary>
-    public static Task<RunResult> RunAsync(RecipeRuntime runtime, QuickAction action, ChatMessage? message = null, Actor? viewer = null, ShowEvent? clicked = null, Actor? simulateAs = null)
+    public static Task<RunResult> RunAsync(RecipeRuntime runtime, QuickAction action, ChatMessage? message = null, Actor? viewer = null, ShowEvent? clicked = null, Actor? simulateAs = null, bool onSimulated = false)
     {
         var data = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["quickAction"] = action.Label };
         if (clicked is not null)
@@ -55,10 +57,12 @@ public static class QuickActions
         }
         var who = viewer ?? message?.Author ?? clicked?.Actor;
         // A button on a simulated line runs as a simulation: nothing reaches real chat, OBS or a platform.
-        var simulated = simulateAs is not null || message?.Simulated == true || clicked?.Simulated == true;
+        var practice = onSimulated || message?.Simulated == true || clicked?.Simulated == true || Simulation.IsSimulated(who);
+        var simulated = practice || simulateAs is not null;
         var ev = new ShowEvent
         {
             Simulated = simulated,
+            Practice = practice,
             Source = Source,
             Type = action.Where,
             Actor = simulateAs ?? who,
