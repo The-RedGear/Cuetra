@@ -10670,6 +10670,28 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- Rounded result bar. Any share above zero is at least a full dot, so a tiny one still has round ends. -->
+    <Style x:Key="PollBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TwitchTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" />
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left" MinWidth="8" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Value" Value="0">
+                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:PollCard}">
         <StackPanel>
             <Border Style="{StaticResource Panel}">
@@ -10705,8 +10727,7 @@
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
                                             </DockPanel>
-                                            <ProgressBar Value="{Binding Share, Mode=OneWay}" Maximum="1" Height="6" Margin="0,4,0,0" BorderThickness="0"
-                                                         Background="{DynamicResource RowHoverBrush}" Foreground="{DynamicResource TwitchTextBrush}" AutomationProperties.Name="{Binding Title}" />
+                                            <ProgressBar Value="{Binding Share, Mode=OneWay}" Maximum="1" Style="{StaticResource PollBar}" Margin="0,4,0,0" AutomationProperties.Name="{Binding Title}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </DataTemplate>
