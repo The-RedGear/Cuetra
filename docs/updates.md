@@ -26,7 +26,7 @@ The stage is part of the version and shows in the title bar. Which updates a cop
 - The button opens **Cuetra updates**: the versions, What's new and one button.
   1. **Update** downloads the new version while Cuetra keeps running, checks its size and SHA-256 against what GitHub lists, and checks every file name inside it.
   2. **Restart now** closes Cuetra the usual way (unsaved edits still ask first).
-  3. As Cuetra closes it backs up the show to `UserData\Backups\Auto` and starts `ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
+  3. As Cuetra closes it backs up the show to `UserData\Backups\Auto` and starts `update\ApplyUpdate.ps1`, which waits for Cuetra to close, backs up every program file it replaces, copies the new files in, and opens Cuetra again with the same command line (so `--userdata` stays the same).
   4. The new Cuetra tells the helper it started. If it does not within 90 seconds, or closes, the helper puts the old files back and opens the old Cuetra.
 - Activity (under Updates) says how it went: updated, or went back to the old version and why. A failed check or download is an Activity entry too.
 
@@ -66,7 +66,7 @@ A higher number is newer. For the same three numbers, publish alphas first, then
 
    For a later alpha, beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.
 
-   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip`, writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish.
+   This runs `tools\build.ps1` (build and every test), publishes Cuetra self-contained for Windows (streamers do not need .NET), writes `update-manifest.json`, packs `artifacts\release\<version>\Cuetra-Windows-x64.zip` with the update helper in `update\ApplyUpdate.ps1` (not at the zip root), writes cleaned `notes.md` beside it, prints the zip size and SHA-256, and tags `v` plus the version. If the version is newer than the one in `Directory.Build.props`, it also sets that file and commits `Version ...`. If the version is already the current one and `v` plus that version is not tagged yet, it tags without a version commit. Nothing leaves your PC; it prints the commands to publish. `gh` treats `[1]` in a file path as a wildcard, so the upload runs from the release folder and names only the zip.
 3. Publish: run the printed commands, or run the same line with `-Publish`, which pushes the branch and the tag and creates the GitHub release with the zip attached. Alpha and beta releases are created with `--prerelease`. A full release is not.
 
 `-DryRun` only builds the zip (stamped with the version you give) and changes nothing in the repo.
@@ -77,12 +77,12 @@ The release contract Cuetra checks:
 
 - A published release tagged `v` plus the version. Alpha and beta tags must be GitHub prereleases. A full release must not be a prerelease. Drafts are ignored.
 - An asset named exactly `Cuetra-Windows-x64.zip`, from `tools\release.ps1`. GitHub lists a SHA-256 `digest` for every uploaded asset; Cuetra will not install a file without one, or one that does not match.
-- Inside the zip, `update-manifest.json` with the same version and stage, plus `Cuetra.exe` and `ApplyUpdate.ps1`.
+- Inside the zip, `update-manifest.json` with the same version and stage, plus `Cuetra.exe` and `update/ApplyUpdate.ps1`. The update helper is not at the zip root. The published 0.1.0-alpha.1 only accepts a helper at the zip root, so it refuses these zips: download the next version by hand once. Updates after that work in the app.
 - The releases must be public: Cuetra asks GitHub without signing in. While `The-RedGear/Cuetra` is private, the check says it cannot find the releases, and nothing else happens.
 
 ## Code
 
 - `src/Cuetra.Core/Updates`: `AppVersion` and `ReleaseVersion` (version, stage, channel and window title), `ReleaseNotes` (GitHub markdown and the plain updates window), `UpdateClient` (GitHub Releases check and checked download), `UpdatePackage` (the zip checks), `UpdateInstaller` (plan for the helper, outcome), `UpdateService` (the flow, Activity entries).
-- `src/Cuetra.Desktop/ApplyUpdate.ps1`: the helper, Windows PowerShell 5.1.
+- `src/Cuetra.Desktop/ApplyUpdate.ps1`: the helper, Windows PowerShell 5.1. A release copies it to `update\ApplyUpdate.ps1` beside `Cuetra.exe`.
 - `src/Cuetra.Presentation/Updates.cs`: File > Updates, Settings > Updates, the top bar button and Cuetra updates.
 - Tests: `UpdateTests` checks version order, channel choice, changelog formatting and GitHub list parsing against a local fake of the GitHub Releases API (with the storage redirect), and runs the real helper on throwaway folders, once where the new version starts and once where it does not and the old files come back.

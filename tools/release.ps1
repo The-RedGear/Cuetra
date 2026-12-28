@@ -31,6 +31,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $props = [IO.Path]::Combine($root, 'Directory.Build.props')
 $asset = 'Cuetra-Windows-x64.zip'
+$helperRelative = 'update\ApplyUpdate.ps1'
+$helperOnDisk = @('update', 'ApplyUpdate.ps1')
 
 if ($Version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta)\.[1-9]\d*)?$') { throw "Version must look like 1.2.0, 1.2.0-alpha.1 or 1.2.0-beta.1. Got: $Version" }
 $channel = if ($Version -match '-alpha\.') { 'alpha' } elseif ($Version -match '-beta\.') { 'beta' } else { 'release' }
@@ -125,8 +127,13 @@ try {
     dotnet publish ([IO.Path]::Combine($root, 'src', 'Cuetra.Desktop', 'Cuetra.Desktop.csproj')) -c Release -r win-x64 --self-contained true -p:Version=$Version -o $app -nologo -v q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed. Nothing was released.' }
 
-    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1')) {
+    foreach ($needed in @('Cuetra.exe', 'Cuetra.CSharpWorker.exe')) {
         if (-not [IO.File]::Exists([IO.Path]::Combine($app, $needed))) { throw "$needed is missing from the published folder." }
+    }
+    $helperPath = [IO.Path]::Combine($app, $helperOnDisk[0], $helperOnDisk[1])
+    if (-not [IO.File]::Exists($helperPath)) { throw "$helperRelative is missing from the published folder." }
+    if ([IO.File]::Exists([IO.Path]::Combine($app, 'ApplyUpdate.ps1'))) {
+        throw 'ApplyUpdate.ps1 is at the root of the published folder. The release zip must keep the update helper in the update folder, not beside Cuetra.exe.'
     }
     foreach ($never in @('UserData', 'Updates', 'Backups')) {
         if ([IO.Directory]::Exists([IO.Path]::Combine($app, $never))) { throw "The published folder has a $never folder. A release must never carry show data." }
@@ -182,7 +189,8 @@ $preArg = if ($prerelease) { ' --prerelease' } else { '' }
 $commands = @(
     "git push origin $branch",
     "git push origin v$Version",
-    "gh release create v$Version `"$zip`" --repo The-RedGear/Cuetra --title `"Cuetra $Version`"$preArg $notesArg"
+    "Set-Location -LiteralPath '$($out.Replace("'", "''"))'",
+    "gh release create v$Version $asset --repo The-RedGear/Cuetra --title `"Cuetra $Version`"$preArg $notesArg"
 )
 
 if (-not $Publish) {
@@ -195,8 +203,11 @@ if (-not $Publish) {
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The gh command is not installed (https://cli.github.com). Run the commands above by hand, or upload the zip on the GitHub releases page.' }
 Invoke-Git push origin $branch
 Invoke-Git push origin "v$Version"
-$ghArgs = @('release', 'create', "v$Version", $zip, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $notesFile)
+$ghArgs = @('release', 'create', "v$Version", $asset, '--repo', 'The-RedGear/Cuetra', '--title', "Cuetra $Version", '--notes-file', $notesFile)
 if ($prerelease) { $ghArgs += '--prerelease' }
-& gh @ghArgs
+# gh expands wildcards in the file it uploads, so a full path with [1] in it finds nothing.
+# From the release folder the plain file name is enough.
+Push-Location -LiteralPath $out
+try { & gh @ghArgs } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw 'gh could not create the release. The tag is pushed; create the release on GitHub and attach the zip.' }
 Write-Host "Published Cuetra $Version. Copies installed from a release will offer it the next time they check."

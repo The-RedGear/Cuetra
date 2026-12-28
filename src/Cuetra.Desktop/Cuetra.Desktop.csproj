@@ -23,7 +23,7 @@
   </ItemGroup>
   <!-- The update helper: Cuetra starts it as it closes to install a downloaded update (docs/updates.md). -->
   <ItemGroup>
-    <None Include="ApplyUpdate.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ApplyUpdate.ps1" CopyToOutputDirectory="PreserveNewest" Link="update\ApplyUpdate.ps1" />
     <!-- The Stream Deck plugin ships next to Cuetra.exe so the Stream Deck page can open it. -->
     <None Include="..\..\streamdeck\com.cuetra.streamdeck.sdPlugin\**\*" CopyToOutputDirectory="PreserveNewest" Link="streamdeck\com.cuetra.streamdeck.sdPlugin\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

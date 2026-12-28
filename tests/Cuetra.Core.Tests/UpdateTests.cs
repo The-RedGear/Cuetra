@@ -314,7 +314,28 @@ public class UpdateTests
         File.WriteAllBytes(zip, MakePackage("1.2.0"));
         var files = UpdatePackage.Unpack(zip, Path.Combine(dir.Path, "s2"), "1.2.0");
         Assert.Contains(files, f => f.Path == "Cuetra.exe");
+        Assert.Contains(files, f => f.Path == UpdatePackage.HelperRelative);
+        Assert.DoesNotContain(files, f => f.Path == UpdatePackage.HelperName);
         Assert.Contains(files, f => f.Path == "lib/new.dll" && f.Sha256 == UpdatePackage.Sha256Of(Path.Combine(dir.Path, "s2", "lib", "new.dll")));
+    }
+
+    [Fact]
+    public void Package_without_the_helper_is_refused()
+    {
+        using var dir = new TempFolder();
+        var zip = Path.Combine(dir.Path, "p.zip");
+        File.WriteAllBytes(zip, MakePackage("1.2.0", helper: null));
+        Assert.Contains("does not match release v1.2.0", Assert.Throws<UpdateException>(() => UpdatePackage.Unpack(zip, Path.Combine(dir.Path, "s"), "1.2.0")).Message);
+    }
+
+    [Fact]
+    public void Package_still_accepts_the_helper_beside_Cuetra_exe()
+    {
+        using var dir = new TempFolder();
+        var zip = Path.Combine(dir.Path, "p.zip");
+        File.WriteAllBytes(zip, MakePackage("1.2.0", helper: UpdatePackage.HelperName));
+        var files = UpdatePackage.Unpack(zip, Path.Combine(dir.Path, "s"), "1.2.0");
+        Assert.Contains(files, f => f.Path == UpdatePackage.HelperName);
     }
 
     [Fact]
@@ -323,8 +344,32 @@ public class UpdateTests
         using var dir = new TempFolder();
         Assert.Contains("built from its source code", UpdateInstaller.WhyCannotInstall(dir.Path));
         File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.ManifestName), UpdatePackage.ManifestJson("1.0.0"));
+        Directory.CreateDirectory(Path.Combine(dir.Path, UpdatePackage.HelperFolder));
+        File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.HelperFolder, UpdatePackage.HelperName), "#");
+        Assert.Null(UpdateInstaller.WhyCannotInstall(dir.Path));
+    }
+
+    [Fact]
+    public void A_first_alpha_copy_with_the_helper_beside_the_exe_can_still_update()
+    {
+        using var dir = new TempFolder();
+        File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.ManifestName), UpdatePackage.ManifestJson("0.1.0-alpha.1"));
         File.WriteAllText(Path.Combine(dir.Path, UpdatePackage.HelperName), "#");
         Assert.Null(UpdateInstaller.WhyCannotInstall(dir.Path));
+        Assert.Equal(Path.Combine(dir.Path, UpdatePackage.HelperName), UpdatePackage.FindHelper(dir.Path));
+    }
+
+    [Fact]
+    public void Release_script_nests_the_helper_and_uploads_the_zip_by_name_from_its_folder()
+    {
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "release.ps1"));
+        Assert.Contains("update\\ApplyUpdate.ps1", script);
+        Assert.Contains("ApplyUpdate.ps1 is at the root of the published folder", script);
+        // gh expands wildcards in the asset path, so a full path under a folder named [1] matches nothing.
+        Assert.Contains("Push-Location -LiteralPath $out", script);
+        Assert.Contains("'create', \"v$Version\", $asset,", script);
+        Assert.DoesNotContain("WildcardPattern", script);
+        Assert.DoesNotContain("'Cuetra.exe', 'Cuetra.CSharpWorker.exe', 'ApplyUpdate.ps1'", script);
     }
 
     // ---------- the whole flow ----------
@@ -542,7 +587,7 @@ public class UpdateTests
         File.Copy(cmd, Path.Combine(install, "Cuetra.exe"));
         File.WriteAllText(Path.Combine(install, "lib", "core.dll"), "old");
         File.WriteAllText(Path.Combine(install, "UserData", "Recipes", "ungrouped.json"), "my show");
-        File.Copy(HelperScript(), Path.Combine(install, UpdatePackage.HelperName));
+        CopyHelper(install);
 
         var job = Path.Combine(root, "work", "job");
         var stage = Path.Combine(job, "stage");
@@ -596,19 +641,26 @@ public class UpdateTests
 
     static string HelperScript() => Path.Combine(RepoRoot(), "src", "Cuetra.Desktop", UpdatePackage.HelperName);
 
+    static void CopyHelper(string folder)
+    {
+        var dest = Path.Combine(folder, UpdatePackage.HelperFolder, UpdatePackage.HelperName);
+        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        File.Copy(HelperScript(), dest);
+    }
+
     /// <summary>A folder that looks like Cuetra installed from a release.</summary>
     static string InstallFolder(string root, string version)
     {
         var install = Path.Combine(root, "install");
         Directory.CreateDirectory(install);
         File.WriteAllText(Path.Combine(install, UpdatePackage.ManifestName), UpdatePackage.ManifestJson(version));
-        File.Copy(HelperScript(), Path.Combine(install, UpdatePackage.HelperName));
+        CopyHelper(install);
         File.WriteAllText(Path.Combine(install, "Cuetra.exe"), "old exe");
         return install;
     }
 
     /// <summary>An update file as tools\release.ps1 makes it.</summary>
-    static byte[] MakePackage(string version, (string Name, string Text)? extra = null)
+    static byte[] MakePackage(string version, (string Name, string Text)? extra = null, string? helper = UpdatePackage.HelperRelative)
     {
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
@@ -616,7 +668,7 @@ public class UpdateTests
             void Add(string name, string text) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(text); }
             Add("Cuetra.exe", "exe " + version);
             Add("lib/new.dll", "dll " + version);
-            Add(UpdatePackage.HelperName, "# helper");
+            if (helper is not null) Add(helper, "# helper");
             Add(UpdatePackage.ManifestName, UpdatePackage.ManifestJson(version));
             if (extra is { } e) Add(e.Name, e.Text);
         }
