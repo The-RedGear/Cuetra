@@ -220,6 +220,12 @@ public sealed class ShowKit
         lock (_gate) return (simulated ? _simVotes : _votes).TryGetValue(name, out var v) ? Copy(v) : null;
     }
 
+    /// <summary>Every open real chat vote, by name. Simulated votes stay off this list.</summary>
+    public IReadOnlyList<ChatVote> OpenVotes()
+    {
+        lock (_gate) return _votes.Values.Where(v => v.Open).Select(Copy).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     static ChatVote Copy(ChatVote v) => new()
     {
         Name = v.Name, AllowChange = v.AllowChange, Open = v.Open, Simulated = v.Simulated, EndsAt = v.EndsAt,
