@@ -638,6 +638,44 @@ public class RewardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_Rewards_list_searches_by_name_or_tag_and_the_editor_picks_created_names()
+    {
+        await Saved(new Reward { Name = "Hydrate", PointsCost = 5, Currency = "gears", Tags = { "Sound Effect" }, Modes = { "Default" } });
+        await Saved(new Reward { Name = "Song request", PointsCost = 5, Currency = "gears", Tags = { "TTS" } });
+        var ui = new PresentationTests.FakeShell();
+        var page = new RewardsPage(_host, ui);
+        await Until(() => page.Rewards.Count == 2);
+        page.Search = "hydrate";
+        Assert.Equal("Hydrate", Assert.Single(page.Rewards).Name);
+        page.Search = "tts";
+        Assert.Equal("Song request", Assert.Single(page.Rewards).Name);
+        page.Search = "";
+        Assert.Equal(2, page.Rewards.Count);
+
+        ui.Answers.Enqueue(d =>
+        {
+            var e = Assert.IsType<RewardEditorDialog>(d);
+            Assert.Contains("Sound Effect", e.TagPicker.Names());
+            Assert.Contains("Default", e.ModePicker.Names());
+            Assert.DoesNotContain("Default", e.ModePicker.Choices);
+            e.ModePicker.Choice = "Lobby";
+            Assert.Contains("Lobby", e.ModePicker.Names());
+            e.TagPicker.Choice = "TTS";
+            Assert.Contains("TTS", e.TagPicker.Names());
+            e.GamePicker.Typed = "Halo Infinite";
+            e.GamePicker.AddTyped.Execute(null);
+            Assert.Contains("Halo Infinite", e.GamePicker.Names());
+            e.Ok.Execute(null);
+            Assert.True(e.Accepted, e.Error);
+        });
+        page.Rewards.Single(r => r.Name == "Hydrate").Edit.Execute(null);
+        var saved = Rewards.Find("Hydrate")!;
+        Assert.Contains("Lobby", saved.Modes);
+        Assert.Contains("TTS", saved.Tags);
+        Assert.Contains("Halo Infinite", saved.Games);
+    }
+
+    [Fact]
     public async Task The_Rewards_page_adds_a_reward_for_both_kinds_of_points_and_works_the_queue()
     {
         var ui = new PresentationTests.FakeShell();
@@ -810,8 +848,14 @@ public class RewardTests : IAsyncLifetime
 
         var page = new RewardsPage(_host, new PresentationTests.FakeShell());
         await Until(() => page.TagRows.Any(t => t.Name == "Sound Effect" && t.State == "on"));
-        page.TagRows.Single(t => t.Name == "Sound Effect").Toggle.Execute(null);
+        var tags = new RewardsTagsPage(page);
+        Assert.Equal("Tags", tags.Title);
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetAuto.Execute(null);
         await Until(() => Rewards.TagState("Sound Effect") == "auto");
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetOff.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "off");
+        page.TagRows.Single(t => t.Name == "Sound Effect").SetOn.Execute(null);
+        await Until(() => Rewards.TagState("Sound Effect") == "on");
     }
 
     [Fact]
@@ -961,6 +1005,9 @@ public class RewardTests : IAsyncLifetime
 
         var ui = new PresentationTests.FakeShell();
         var page = new RewardsPage(_host, ui);
+        var modes = new RewardsModesPage(page);
+        Assert.Equal("Modes", modes.Title);
+        Assert.Equal("Sign in to Twitch", modes.Rewards.GameLine);
         Assert.Contains("Default", page.Modes);
         page.NewModeText = "Just Chatting";
         page.AddModeBox.Execute(null);

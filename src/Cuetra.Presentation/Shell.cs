@@ -358,6 +358,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
+        var modesNode = new NavNode("Modes", Glyphs.Filter, new RewardsModesPage(Rewards));
+        var tagsNode = new NavNode("Tags", Glyphs.Category, new RewardsTagsPage(Rewards));
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
@@ -416,7 +418,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
-        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, powerUpsNode, redemptionsNode, rewardChatNode);
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);

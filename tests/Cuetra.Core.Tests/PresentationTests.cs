@@ -160,7 +160,9 @@ public class PresentationTests
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
             Assert.False(shell.Find("Commands").HasChildren);
-            Assert.Equal(new[] { "Rewards", "Power Up Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
+            Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
+            Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Workspace", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Discord", "AI services", "AI apps", "MIDI", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" }, shell.ConnectionsPlace.Children.Select(c => c.Title));

@@ -8,13 +8,14 @@ namespace Cuetra.Presentation;
 /// <summary>
 /// Rewards: one list of rewards in their groups, each redeemed with Twitch Channel Points, with
 /// Cuetra points from chat, or both, and the rewards on Twitch that Cuetra did not make, which
-/// recipes can still react to. Redemptions and Redeem in chat are the place's other pages.
+/// recipes can still react to. Modes, Tags, Redemptions and Redeem in chat are the place's other pages.
 /// </summary>
 public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 {
     readonly ShowHost _host;
     readonly IShellServices? _ui;
     int _filter;
+    string _search = "";
     string _note = "";
     string _newMode = "", _newScene = "", _newTag = "";
     string _command, _listCommand;
@@ -40,6 +41,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         ResetCounts = new RelayCommand(() => { host.Rewards.ResetStream(); Note = "Counts start over: per-stream limits count from now."; });
         SaveCommands = new RelayCommand(SaveChatCommands);
         NewCategory = new RelayCommand(() => AddCategory());
+        NewFolder = new RelayCommand(AddFolderFromPage);
         NewTag = new RelayCommand(AddTag);
         NewMode = new RelayCommand(AddMode);
         NewScene = new RelayCommand(AddScene);
@@ -63,6 +65,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RelayCommand ResetCounts { get; }
     public RelayCommand SaveCommands { get; }
     public RelayCommand NewCategory { get; }
+    public RelayCommand NewFolder { get; }
     public RelayCommand NewTag { get; }
     public RelayCommand NewMode { get; }
     public RelayCommand NewScene { get; }
@@ -74,13 +77,38 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
     public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(Rewards)); Raise(nameof(Rows)); } } }
 
-    public IReadOnlyList<RewardRow> Rewards => _filter switch
+    public string Search
     {
-        1 => _all.Where(r => r.Reward.OnTwitch).ToList(),
-        2 => _all.Where(r => r.Reward.WithPoints).ToList(),
-        3 => _all.Where(r => r.Reward.Paused || !r.Reward.Enabled).ToList(),
-        _ => _all,
-    };
+        get => _search;
+        set
+        {
+            if (!Set(ref _search, value ?? "")) return;
+            Raise(nameof(Rewards));
+            Raise(nameof(Rows));
+        }
+    }
+
+    public IReadOnlyList<RewardRow> Rewards
+    {
+        get
+        {
+            IEnumerable<RewardRow> shown = _filter switch
+            {
+                1 => _all.Where(r => r.Reward.OnTwitch),
+                2 => _all.Where(r => r.Reward.WithPoints),
+                3 => _all.Where(r => r.Reward.Paused || !r.Reward.Enabled),
+                _ => _all,
+            };
+            var q = _search.Trim();
+            if (q.Length == 0) return shown.ToList();
+            return shown.Where(r => MatchesSearch(r, q)).ToList();
+        }
+    }
+
+    static bool MatchesSearch(RewardRow row, string q) =>
+        row.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+        || (row.Prompt ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)
+        || row.Reward.Tags.Any(t => t.Contains(q, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The list as shown: each category bar, folders inside it, then its rewards. With no category,
@@ -168,6 +196,23 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             return TwitchConnected ? "No game set" : "Sign in to Twitch";
         }
     }
+    public string HeldLine
+    {
+        get
+        {
+            var held = _all.Count(r => r.Hold is not null);
+            return held == 0 ? "No rewards held right now" : held == 1 ? "1 reward held right now" : $"{held} rewards held right now";
+        }
+    }
+    public string GameHint
+    {
+        get
+        {
+            var game = _host.Rewards.Rules.Game;
+            var shown = game.Length > 0 ? game + ", from Twitch" : GameLine;
+            return $"Game: {shown}. Modes, scenes, and game decide which rewards can be redeemed.";
+        }
+    }
 
     public bool HasNone => _all.Count == 0;
     public bool HasRewards => _all.Count > 0;
@@ -200,9 +245,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         MenuEntry.Keyed("New reward...", () => Edit(null), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
         MenuEntry.Do("New category...", () => NewCategory.Execute(null), Glyphs.Category),
-        MenuEntry.Do("New mode...", () => NewMode.Execute(null), Glyphs.Add),
-        MenuEntry.Do("New scene...", () => NewScene.Execute(null), Glyphs.Add),
-        MenuEntry.Do("New tag...", () => NewTag.Execute(null), Glyphs.Add),
+        MenuEntry.Do("New folder...", () => NewFolder.Execute(null), Glyphs.Folder),
         MenuEntry.Do("Sync with Twitch", () => Sync.Execute(null), Glyphs.Twitch),
         MenuEntry.Do("Start this stream's counts over", () => ResetCounts.Execute(null), null),
     }.Concat(_ui is null ? Array.Empty<MenuEntry>() : Edits.ListLines(EditsFor("")!, _ui)).ToList();
@@ -298,7 +341,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
         foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(Categories), nameof(Folders), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
-                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(ModeChips), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine) })
+                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(ModeChips), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine), nameof(HeldLine), nameof(GameHint) })
             Raise(name);
     }
 
@@ -326,6 +369,12 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     {
         var next = tag.State switch { "auto" => "off", "off" => "on", _ => "auto" };
         _ = SetTagAsync(tag.Name, next);
+    }
+
+    internal void SetTagState(RewardTagRow tag, string state)
+    {
+        if (string.Equals(tag.State, state, StringComparison.OrdinalIgnoreCase)) return;
+        _ = SetTagAsync(tag.Name, state);
     }
 
     async Task SetTagAsync(string tag, string state)
@@ -490,6 +539,21 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         try { await _host.Rewards.RemoveSceneAsync(name).ConfigureAwait(true); Note = $"Removed the scene {name}."; }
         catch (RewardException ex) { Note = ex.Message; }
         Refresh();
+    }
+
+    void AddFolderFromPage()
+    {
+        if (_ui is null) return;
+        var category = "";
+        if (Categories.Count == 1) category = Categories[0];
+        else if (Categories.Count > 1)
+        {
+            var pick = new PromptDialog("New folder", "Category", Categories[0], "Next", t => string.IsNullOrWhiteSpace(t) ? "Name the category this folder sits in." : null);
+            _ui.ShowDialog(pick);
+            if (!pick.Accepted || string.IsNullOrWhiteSpace(pick.Text)) return;
+            category = pick.Text.Trim();
+        }
+        AddFolder(category);
     }
 
     void AddCategory()
@@ -806,7 +870,7 @@ public sealed class RewardFolderRow : IHasMenu
     };
 }
 
-/// <summary>A mode or scene on the Rewards page. Click picks it, the x takes it off, double-click or right-click renames it.</summary>
+/// <summary>A mode or scene on Rewards > Modes. Use this mode or scene picks it. Rename and Remove change the name.</summary>
 public sealed class RewardNameChip : IHasMenu
 {
     readonly RewardsPage _page;
@@ -825,18 +889,20 @@ public sealed class RewardNameChip : IHasMenu
 
     public string Text { get; }
     public bool Current { get; }
+    public string UseLabel => _mode ? "Use this mode" : "Use this scene";
     public RelayCommand Pick { get; }
     public RelayCommand Rename { get; }
     public RelayCommand Remove { get; }
 
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
+        MenuEntry.Do(UseLabel, () => Pick.Execute(null), null),
         MenuEntry.Do("Rename...", () => Rename.Execute(null), Glyphs.Edit),
         MenuEntry.Do("Remove", () => Remove.Execute(null), Glyphs.Delete),
     };
 }
 
-/// <summary>One tag switch: auto, off, then on. Right-click to rename or remove it.</summary>
+/// <summary>One tag on Rewards > Tags: Auto, Off or On, then rename or remove.</summary>
 public sealed class RewardTagRow : IHasMenu
 {
     readonly RewardsPage _page;
@@ -847,17 +913,30 @@ public sealed class RewardTagRow : IHasMenu
         Name = name;
         State = state;
         Toggle = new RelayCommand(() => _page.SetTag(this));
+        SetAuto = new RelayCommand(() => _page.SetTagState(this, "auto"));
+        SetOff = new RelayCommand(() => _page.SetTagState(this, "off"));
+        SetOn = new RelayCommand(() => _page.SetTagState(this, "on"));
+        Rename = new RelayCommand(() => _page.RenameTag(this));
+        Remove = new RelayCommand(() => _page.RemoveTag(this));
     }
 
     public string Name { get; }
     public string State { get; }
     public string Label => State switch { "on" => $"{Name} on", "off" => $"{Name} off", _ => Name };
+    public bool IsAuto => State == "auto";
+    public bool IsOff => State == "off";
+    public bool IsOn => State == "on";
     public RelayCommand Toggle { get; }
+    public RelayCommand SetAuto { get; }
+    public RelayCommand SetOff { get; }
+    public RelayCommand SetOn { get; }
+    public RelayCommand Rename { get; }
+    public RelayCommand Remove { get; }
 
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
-        MenuEntry.Do("Rename...", () => _page.RenameTag(this), Glyphs.Edit),
-        MenuEntry.Do("Remove", () => _page.RemoveTag(this), Glyphs.Delete),
+        MenuEntry.Do("Rename...", () => Rename.Execute(null), Glyphs.Edit),
+        MenuEntry.Do("Remove", () => Remove.Execute(null), Glyphs.Delete),
     };
 }
 
@@ -976,6 +1055,7 @@ public sealed class RewardEditorDialog : IconColorDialog
     string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _modes = "", _modesOff = "", _blocks = "";
     bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts, _showLook;
     int _currency;
+    bool _pickerSync;
 
     public RewardEditorDialog(ShowHost host, Reward? reward, IShellServices ui, IReadOnlyList<string>? groups = null, IReadOnlyList<string>? categories = null, IReadOnlyList<string>? folders = null)
         : base(reward?.Icon ?? "star", reward?.Color, host.Icons, host.Iconify, ui)
@@ -1019,12 +1099,40 @@ public sealed class RewardEditorDialog : IconColorDialog
         _cooldown = r.CooldownSeconds.ToString();
         _maxStream = r.MaxPerStream.ToString();
         _maxViewer = r.MaxPerViewer.ToString();
+        var games = host.Rewards.Rewards.SelectMany(x => x.Games.Concat(x.GamesOff))
+            .Concat(new[] { host.Rewards.Rules.Game })
+            .Where(g => !string.IsNullOrWhiteSpace(g))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var others = host.Rewards.Rewards.Select(x => x.Name).Where(n => !string.Equals(n, r.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        TagPicker = MakePicker(host.Rewards.TagsInUse(), r.Tags, false, v => Tags = v);
+        TagsOffPicker = MakePicker(host.Rewards.TagsInUse(), r.TagsOff, false, v => TagsOff = v);
+        ModePicker = MakePicker(host.Rewards.ModesInUse(), r.Modes, false, v => Modes = v);
+        ModesOffPicker = MakePicker(host.Rewards.ModesInUse(), r.ModesOff, false, v => ModesOff = v);
+        ScenePicker = MakePicker(host.Rewards.ScenesInUse(), r.Scenes, false, v => Scenes = v);
+        ScenesOffPicker = MakePicker(host.Rewards.ScenesInUse(), r.ScenesOff, false, v => ScenesOff = v);
+        GamePicker = MakePicker(games, r.Games, true, v => Games = v);
+        GamesOffPicker = MakePicker(games, r.GamesOff, true, v => GamesOff = v);
+        BlocksPicker = MakePicker(others, r.Blocks, false, v => Blocks = v);
         LoadIcons();
+    }
+
+    RewardNamePicker MakePicker(IEnumerable<string> known, IEnumerable<string> picked, bool allowNew, Action<string> set)
+    {
+        var picker = new RewardNamePicker(known, picked, allowNew);
+        picker.Changed += () =>
+        {
+            if (_pickerSync) return;
+            _pickerSync = true;
+            set(picker.Joined);
+            _pickerSync = false;
+        };
+        return picker;
     }
 
     public override string Title => _isNew ? "New reward" : "Edit reward";
     public override string OkText => _isNew ? "Add reward" : "Save";
-    public override double Width => 640;
+    public override double Width => 680;
 
     /// <summary>The reward as saved, once Save worked.</summary>
     public Reward? Saved { get; private set; }
@@ -1049,15 +1157,33 @@ public sealed class RewardEditorDialog : IconColorDialog
     public IReadOnlyList<string> Categories { get; }
     public string Folder { get => _folder; set => Set(ref _folder, value ?? ""); }
     public IReadOnlyList<string> Folders { get; }
-    public string Tags { get => _tags; set => Set(ref _tags, value ?? ""); }
-    public string TagsOff { get => _tagsOff; set => Set(ref _tagsOff, value ?? ""); }
-    public string Games { get => _games; set => Set(ref _games, value ?? ""); }
-    public string GamesOff { get => _gamesOff; set => Set(ref _gamesOff, value ?? ""); }
-    public string Scenes { get => _scenes; set => Set(ref _scenes, value ?? ""); }
-    public string ScenesOff { get => _scenesOff; set => Set(ref _scenesOff, value ?? ""); }
-    public string Modes { get => _modes; set => Set(ref _modes, value ?? ""); }
-    public string ModesOff { get => _modesOff; set => Set(ref _modesOff, value ?? ""); }
-    public string Blocks { get => _blocks; set => Set(ref _blocks, value ?? ""); }
+    public string Tags { get => _tags; set => SetRule(ref _tags, value, TagPicker); }
+    public string TagsOff { get => _tagsOff; set => SetRule(ref _tagsOff, value, TagsOffPicker); }
+    public string Games { get => _games; set => SetRule(ref _games, value, GamePicker); }
+    public string GamesOff { get => _gamesOff; set => SetRule(ref _gamesOff, value, GamesOffPicker); }
+    public string Scenes { get => _scenes; set => SetRule(ref _scenes, value, ScenePicker); }
+    public string ScenesOff { get => _scenesOff; set => SetRule(ref _scenesOff, value, ScenesOffPicker); }
+    public string Modes { get => _modes; set => SetRule(ref _modes, value, ModePicker); }
+    public string ModesOff { get => _modesOff; set => SetRule(ref _modesOff, value, ModesOffPicker); }
+    public string Blocks { get => _blocks; set => SetRule(ref _blocks, value, BlocksPicker); }
+    public RewardNamePicker TagPicker { get; }
+    public RewardNamePicker TagsOffPicker { get; }
+    public RewardNamePicker ModePicker { get; }
+    public RewardNamePicker ModesOffPicker { get; }
+    public RewardNamePicker ScenePicker { get; }
+    public RewardNamePicker ScenesOffPicker { get; }
+    public RewardNamePicker GamePicker { get; }
+    public RewardNamePicker GamesOffPicker { get; }
+    public RewardNamePicker BlocksPicker { get; }
+
+    void SetRule(ref string field, string? value, RewardNamePicker picker)
+    {
+        if (!Set(ref field, value ?? "")) return;
+        if (_pickerSync || picker is null) return;
+        _pickerSync = true;
+        picker.Replace(Split(field));
+        _pickerSync = false;
+    }
     public bool KeepCount { get => _keepCount; set => Set(ref _keepCount, value); }
     public bool KeepViewerCounts { get => _keepViewerCounts; set => Set(ref _keepViewerCounts, value); }
     /// <summary>The Icon and color section is open. New rewards start with it open.</summary>
@@ -1126,15 +1252,15 @@ public sealed class RewardEditorDialog : IconColorDialog
             r.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
             r.Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim();
             r.Folder = string.IsNullOrWhiteSpace(Folder) ? null : Folder.Trim();
-            r.Tags = Split(Tags);
-            r.TagsOff = Split(TagsOff);
-            r.Games = Split(Games);
-            r.GamesOff = Split(GamesOff);
-            r.Scenes = Split(Scenes);
-            r.ScenesOff = Split(ScenesOff);
-            r.Modes = Split(Modes);
-            r.ModesOff = Split(ModesOff);
-            r.Blocks = Split(Blocks);
+            r.Tags = TagPicker.Names();
+            r.TagsOff = TagsOffPicker.Names();
+            r.Games = GamePicker.Names();
+            r.GamesOff = GamesOffPicker.Names();
+            r.Scenes = ScenePicker.Names();
+            r.ScenesOff = ScenesOffPicker.Names();
+            r.Modes = ModePicker.Names();
+            r.ModesOff = ModesOffPicker.Names();
+            r.Blocks = BlocksPicker.Names();
             r.KeepCount = KeepCount;
             r.KeepViewerCounts = KeepViewerCounts;
             r.TwitchCost = twitch;
@@ -1160,4 +1286,118 @@ public sealed class RewardEditorDialog : IconColorDialog
 
     static List<string> Split(string text) =>
         text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+}
+
+/// <summary>Names already created, picked onto one reward rule in the editor.</summary>
+public sealed class RewardNamePicker : ObservableObject
+{
+    readonly List<string> _known;
+    readonly List<string> _picked = new();
+    readonly bool _allowNew;
+    string _typed = "";
+    string? _choice;
+
+    public event Action? Changed;
+
+    public RewardNamePicker(IEnumerable<string> known, IEnumerable<string> picked, bool allowNew = false)
+    {
+        _allowNew = allowNew;
+        _known = known.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var name in picked)
+            AddQuiet(name);
+        foreach (var name in _picked)
+            if (!_known.Contains(name, StringComparer.OrdinalIgnoreCase)) _known.Add(name);
+        AddTyped = new RelayCommand(AddTypedName);
+    }
+
+    public bool AllowNew => _allowNew;
+    public IReadOnlyList<RewardPickItem> Picked => _picked.Select(n => new RewardPickItem(this, n)).ToList();
+    public bool HasPicked => _picked.Count > 0;
+    public IReadOnlyList<string> Choices => _known.Where(k => !_picked.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
+    public bool HasChoices => Choices.Count > 0;
+    public string Joined => string.Join(", ", _picked);
+    public string Typed { get => _typed; set => Set(ref _typed, value ?? ""); }
+    public RelayCommand AddTyped { get; }
+    public string? Choice
+    {
+        get => _choice;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) { _choice = null; Raise(nameof(Choice)); return; }
+            Add(value);
+            _choice = null;
+            Raise(nameof(Choice));
+        }
+    }
+
+    public List<string> Names() => _picked.ToList();
+
+    public void Replace(IEnumerable<string> names)
+    {
+        _picked.Clear();
+        foreach (var name in names) AddQuiet(name);
+        RaiseAll();
+    }
+
+    internal void Remove(string name)
+    {
+        _picked.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        RaiseAll();
+        Changed?.Invoke();
+    }
+
+    void AddTypedName()
+    {
+        var name = Typed.Trim();
+        if (name.Length == 0) return;
+        if (!_allowNew && !_known.Any(k => k.Equals(name, StringComparison.OrdinalIgnoreCase))) return;
+        Add(name);
+        Typed = "";
+    }
+
+    void Add(string name)
+    {
+        if (!AddQuiet(name)) return;
+        RaiseAll();
+        Changed?.Invoke();
+    }
+
+    bool AddQuiet(string name)
+    {
+        name = (name ?? "").Trim();
+        if (name.Length == 0) return false;
+        var existing = _known.FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            if (!_allowNew) return false;
+            _known.Add(name);
+        }
+        else name = existing;
+        if (_picked.Any(p => p.Equals(name, StringComparison.OrdinalIgnoreCase))) return false;
+        _picked.Add(name);
+        return true;
+    }
+
+    void RaiseAll()
+    {
+        Raise(nameof(Picked));
+        Raise(nameof(HasPicked));
+        Raise(nameof(Choices));
+        Raise(nameof(HasChoices));
+        Raise(nameof(Joined));
+    }
+}
+
+/// <summary>One name already picked in the reward editor. The x takes it off.</summary>
+public sealed class RewardPickItem
+{
+    public RewardPickItem(RewardNamePicker picker, string name)
+    {
+        Name = name;
+        Remove = new RelayCommand(() => picker.Remove(name));
+    }
+
+    public string Name { get; }
+    public RelayCommand Remove { get; }
 }
