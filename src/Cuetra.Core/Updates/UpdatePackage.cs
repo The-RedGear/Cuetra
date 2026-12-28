@@ -10,6 +10,7 @@ public sealed class UpdateManifest
 {
     public int Schema { get; set; } = 1;
     public string Version { get; set; } = "";
+    public string Channel { get; set; } = "";
     public string Platform { get; set; } = UpdatePackage.Platform;
     public string Executable { get; set; } = UpdatePackage.Executable;
 }
@@ -37,7 +38,11 @@ public static class UpdatePackage
     /// <summary>Top folders an update may never write into.</summary>
     public static readonly IReadOnlyList<string> Protected = ["UserData", "Updates", "Backups"];
 
-    public static string ManifestJson(string version) => JsonSerializer.Serialize(new UpdateManifest { Version = version }, Json);
+    public static string ManifestJson(string version)
+    {
+        var channel = ReleaseVersion.TryParse(version, out var parsed) ? AppVersion.NameOf(parsed.Channel) : "release";
+        return JsonSerializer.Serialize(new UpdateManifest { Version = version, Channel = channel }, Json);
+    }
 
     public static UpdateManifest? ReadManifest(string path)
     {
@@ -81,6 +86,7 @@ public static class UpdatePackage
             using (var r = new StreamReader(manifestEntry.Open())) manifest = JsonSerializer.Deserialize<UpdateManifest>(r.ReadToEnd(), Json);
             if (manifest is null || manifest.Schema != 1 || manifest.Platform != Platform || manifest.Executable != Executable
                 || !ReleaseVersion.TryParse(manifest.Version, out var mv) || !ReleaseVersion.TryParse(version, out var rv) || mv != rv
+                || !ChannelMatches(manifest, mv)
                 || !seen.Contains(Executable) || !seen.Contains(HelperName))
                 throw new UpdateException($"The update file does not match release v{version} or this copy of Cuetra, so Cuetra did not use it.");
 
@@ -101,6 +107,12 @@ public static class UpdatePackage
         {
             throw new UpdateException("The update file is damaged, so Cuetra did not use it. Try again later.", ex);
         }
+    }
+
+    static bool ChannelMatches(UpdateManifest manifest, ReleaseVersion version)
+    {
+        if (string.IsNullOrWhiteSpace(manifest.Channel)) return true;
+        return string.Equals(manifest.Channel, AppVersion.NameOf(version.Channel), StringComparison.OrdinalIgnoreCase);
     }
 
     public static string Sha256Of(string path)
