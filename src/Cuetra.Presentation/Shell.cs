@@ -384,6 +384,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
+        var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
@@ -443,7 +444,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, pollsNode);
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, creditsNode);
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);

@@ -468,6 +468,8 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         else dispatcher.BeginInvoke(action);
     }
 
+    public IReadOnlyList<string> InstalledFonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(f => !f.StartsWith('@')).Distinct().ToList();
+
     public void OpenFolder(string path)
     {
         Directory.CreateDirectory(path);

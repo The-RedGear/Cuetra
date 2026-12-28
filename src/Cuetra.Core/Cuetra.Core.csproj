@@ -15,6 +15,9 @@
     <!-- The Python side of the script contract, sent to Python with -c for every Run Python step. -->
     <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.py" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.py" />
     <EmbeddedResource Include="Recipes\Scripting\cuetra_runner.js" LogicalName="Cuetra.Core.Recipes.Scripting.cuetra_runner.js" />
+    <!-- Fonts for overlay themes, served to OBS by Cuetra so themes need no internet. SIL Open Font License, see OFL.txt. -->
+    <EmbeddedResource Include="Overlays\Fonts\*.woff2" LogicalName="Cuetra.Core.Overlays.Fonts.%(Filename)%(Extension)" />
+    <None Include="Overlays\Fonts\OFL.txt" Link="Assets\Fonts\OFL-overlays.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Ogg Vorbis sounds: Windows only reads .ogg with an optional Store add-on, so Cuetra decodes Vorbis itself.

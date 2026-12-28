@@ -328,6 +328,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         CopyOverlayUrl = new RelayCommand(() => { ui.CopyText(OverlayUrl); OverlayMessage = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenOverlay = new RelayCommand(() => ui.OpenUrl(OverlayUrl));
         s.Host.ChatOverlay.Changed += () => ui.Post(RefreshOverlayPreview);
+        s.Host.OverlayThemes.Changed += () => ui.Post(() => Raise(nameof(OverlayThemeNote)));
         CopyDockUrl = new RelayCommand(() => { ui.CopyText(_s.Host.Dock.Url); DockMessage = "Link copied. In OBS: Docks, Custom Browser Docks, name it Cuetra Chat, paste, Apply."; });
         NewDockLink = new RelayCommand(() =>
         {
@@ -393,6 +394,8 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public double OverlayPreviewSize => Math.Round(O.Size * 0.62, 1);
     public ObservableCollection<OverlayPreviewLine> OverlayPreview { get; } = new();
     public bool OverlayPreviewIsSample { get; private set; }
+    /// <summary>Set when a theme dresses the chat overlay: this small preview has no themes.</summary>
+    public string? OverlayThemeNote => _s.Host.OverlayThemes.For("chat") is { } t ? $"In OBS chat wears the {t.Name} theme. See it on Overlays > Themes." : null;
 
     static readonly (string Name, string Color, string Text, string Platform)[] SampleChat =
     {

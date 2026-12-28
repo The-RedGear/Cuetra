@@ -56,7 +56,7 @@ To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and appro
 | `tests/Cuetra.Core.Tests` | Tests, including Twitch against a local fake chat server. |
 | `docs/` | [Status](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md), [recipe format](docs/recipes.md), [Twitch setup](docs/twitch-setup.md). |
 
-Third-party packages outside the test project: AvalonEdit (MIT), the code editor, in Cuetra.Desktop only; Roslyn (MIT, Microsoft's C# compiler and formatter) and Newtonsoft.Json (MIT, for Streamer.bot style scripts), in Cuetra.CSharpWorker only. The reasons are next to them in the project files. Add another only with a strong, written reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it).
+Third-party packages outside the test project: AvalonEdit (MIT), the code editor, in Cuetra.Desktop only; Roslyn (MIT, Microsoft's C# compiler and formatter) and Newtonsoft.Json (MIT, for Streamer.bot style scripts), in Cuetra.CSharpWorker only. The reasons are next to them in the project files. Add another only with a strong, written reason. The Poppins font in `src/Cuetra.Desktop/Assets/Fonts` is under the SIL Open Font License (`OFL.txt` next to it), and so are the overlay theme fonts in `src/Cuetra.Core/Overlays/Fonts`.
 
 ## Rules for this repo
 

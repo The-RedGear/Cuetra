@@ -3010,6 +3010,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
+                <TextBlock Text="{Binding OverlayThemeNote}" Style="{StaticResource CsNote}" Margin="0,0,0,6" TextWrapping="Wrap"
+                           Visibility="{Binding OverlayThemeNote, Converter={StaticResource NullToCollapsed}}" />
                 <TextBlock Text="A sample until chat comes in. New lines show here as they reach OBS." Style="{StaticResource CsNote}" Margin="0,0,0,6"
                            Visibility="{Binding OverlayPreviewIsSample, Converter={StaticResource BoolToVisible}}" />
 
@@ -8479,6 +8481,223 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- ===================== Overlays > Themes ===================== -->
+    <!-- Pick, adjust and one overlay at a time on the left, live preview on the right. -->
+    <DataTemplate DataType="{x:Type vm:OverlayThemesPage}">
+        <DockPanel Margin="24,18,24,18">
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="324" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
+                </Grid.ColumnDefinitions>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,8,0">
+                        <ListBox ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,0,8"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Overlay themes">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="views:RowMenu.Enabled" Value="True" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="10" Padding="3" Background="Transparent">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Height="66" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{Binding Box, Converter={StaticResource HexToBrush}}" ToolTip="{Binding}">
+                                        <DockPanel Margin="10,8,8,8">
+                                            <StackPanel DockPanel.Dock="Left" Width="4" Margin="0,2,9,2">
+                                                <Border Height="29" Background="{Binding Accent, Converter={StaticResource HexToBrush}}" />
+                                                <Border Height="17" Background="{Binding Accent2, Converter={StaticResource HexToBrush}}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{Binding Text, Converter={StaticResource HexToBrush}}" />
+                                                <TextBlock Text="{Binding Detail}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                                           Foreground="{Binding DetailColor, Converter={StaticResource HexToBrush}}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Text="Pick a theme to change its colors, font and corners." Style="{StaticResource Muted}" Margin="4,2,0,4" TextWrapping="Wrap"
+                                   Visibility="{Binding CanAdjust, Converter={StaticResource InverseBoolToVisible}}" />
+
+                        <StackPanel Visibility="{Binding CanAdjust, Converter={StaticResource BoolToVisible}}">
+                            <Border Style="{StaticResource Panel}" Padding="14,12" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Colors}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,6">
+                                                    <DockPanel>
+                                                        <TextBox DockPanel.Dock="Right" Width="92" MinHeight="30" Padding="8,0" VerticalContentAlignment="Center" Text="{Binding Hex, UpdateSourceTrigger=PropertyChanged}"
+                                                                 AutomationProperties.Name="{Binding Title, StringFormat={}{0} color code}" />
+                                                        <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsOpen}" Width="44" Height="30" Margin="8,0,8,0" Cursor="Hand"
+                                                                      ToolTip="Pick a color" AutomationProperties.Name="{Binding Title, StringFormat=Pick the {0} color}">
+                                                            <ToggleButton.Template>
+                                                                <ControlTemplate TargetType="ToggleButton">
+                                                                    <Border x:Name="Bd" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+                                                                            Background="{Binding Color, Converter={StaticResource HexToBrush}, ConverterParameter=InputBrush}" />
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+                                                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </ToggleButton.Template>
+                                                        </ToggleButton>
+                                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                                                               Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
+                                                    <StackPanel Margin="0,6,0,4" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+                                                        <Grid Height="26">
+                                                            <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                                                                <Border.Background>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                                        <GradientStop Color="#FF0000" Offset="0" />
+                                                                        <GradientStop Color="#FFFF00" Offset="0.167" />
+                                                                        <GradientStop Color="#00FF00" Offset="0.333" />
+                                                                        <GradientStop Color="#00FFFF" Offset="0.5" />
+                                                                        <GradientStop Color="#0000FF" Offset="0.667" />
+                                                                        <GradientStop Color="#FF00FF" Offset="0.833" />
+                                                                        <GradientStop Color="#FF0000" Offset="1" />
+                                                                    </LinearGradientBrush>
+                                                                </Border.Background>
+                                                            </Border>
+                                                            <Slider Minimum="0" Maximum="360" Value="{Binding Hue}" Style="{StaticResource PickerSlider}" ToolTip="Hue" AutomationProperties.Name="Hue" />
+                                                        </Grid>
+                                                        <Grid Height="26">
+                                                            <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0" Background="{Binding HueColor, Converter={StaticResource HexToBrush}}" />
+                                                            <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                                                                <Border.Background>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                                        <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                                                    </LinearGradientBrush>
+                                                                </Border.Background>
+                                                            </Border>
+                                                            <Slider Minimum="0" Maximum="100" Value="{Binding Saturation}" Style="{StaticResource PickerSlider}" ToolTip="Saturation" AutomationProperties.Name="Saturation" />
+                                                        </Grid>
+                                                        <Grid Height="26">
+                                                            <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
+                                                                <Border.Background>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                                        <GradientStop Color="#000000" Offset="0" />
+                                                                        <GradientStop Color="#FFFFFF" Offset="1" />
+                                                                    </LinearGradientBrush>
+                                                                </Border.Background>
+                                                            </Border>
+                                                            <Slider Minimum="0" Maximum="100" Value="{Binding Brightness}" Style="{StaticResource PickerSlider}" ToolTip="Brightness" AutomationProperties.Name="Brightness" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel Margin="0,4,0,6">
+                                        <TextBlock Text="Font" Width="66" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center" />
+                                        <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding Font}" MinHeight="30" AutomationProperties.Name="Font"
+                                                  ToolTip="The first five come with Cuetra. The rest are the fonts on this PC, so OBS must run on this PC to show them." />
+                                    </DockPanel>
+                                    <DockPanel Height="30">
+                                        <TextBlock Text="Corners" Width="66" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CornersText}" Style="{StaticResource Muted}" Width="42" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Grid VerticalAlignment="Center">
+                                            <Border Height="6" CornerRadius="3" Background="{DynamicResource LineBrush}" Margin="6,0" />
+                                            <Slider Minimum="0" Maximum="40" SmallChange="1" LargeChange="4" Value="{Binding Corners}" Style="{StaticResource PickerSlider}" AutomationProperties.Name="Corners" />
+                                        </Grid>
+                                    </DockPanel>
+                                    <DockPanel Height="30">
+                                        <TextBlock Text="Solid box" Width="66" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SolidText}" Style="{StaticResource Muted}" Width="42" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Grid VerticalAlignment="Center">
+                                            <Border Height="6" CornerRadius="3" Background="{DynamicResource LineBrush}" Margin="6,0" />
+                                            <Slider Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" Value="{Binding Solid}" Style="{StaticResource PickerSlider}" AutomationProperties.Name="Solid box" />
+                                        </Grid>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel>
+                                <Button Command="{Binding Save}" Content="{Binding SaveText}" IsEnabled="{Binding CanSave}" Padding="12,3" MinHeight="32" Margin="0,0,6,6" />
+                                <Button Command="{Binding Undo}" Content="Undo changes" Padding="12,3" MinHeight="32" Margin="0,0,6,6"
+                                        Visibility="{Binding IsEdited, Converter={StaticResource BoolToVisible}}" />
+                                <Button Command="{Binding Rename}" Content="Rename" Padding="12,3" MinHeight="32" Margin="0,0,6,6"
+                                        Visibility="{Binding IsMine, Converter={StaticResource BoolToVisible}}" />
+                                <Button Command="{Binding Delete}" Content="Delete" Padding="12,3" MinHeight="32" Margin="0,0,6,6"
+                                        Visibility="{Binding IsMine, Converter={StaticResource BoolToVisible}}" />
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource Panel}" Padding="14,12,14,8" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="One overlay at a time" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding Overlays}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding Title}" Width="92" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center" />
+                                                <Button DockPanel.Dock="Right" Command="{Binding Copy}" Style="{StaticResource IconButton}" Content="&#xE8C8;" Margin="4,0,0,0"
+                                                        ToolTip="{Binding Address, StringFormat=Copy the address for OBS: {0}}" AutomationProperties.Name="{Binding Title, StringFormat=Copy the {0} address}" />
+                                                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinHeight="30" AutomationProperties.Name="{Binding Title, StringFormat={}{0} theme}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" /></DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <DockPanel Grid.Column="2">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,3,0,8">
+                        <Button DockPanel.Dock="Right" Command="{Binding UseEverywhere}" Content="{Binding UseText}" IsEnabled="{Binding CanUse}" Style="{StaticResource PrimaryButton}"
+                                Padding="14,3" MinHeight="32" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Overlays open in OBS change by themselves" />
+                        <ComboBox ItemsSource="{Binding Shows}" SelectedItem="{Binding Show}" Width="140" MinHeight="32" HorizontalAlignment="Left" VerticalAlignment="Top" ToolTip="What the preview shows" AutomationProperties.Name="Show in the preview" />
+                    </DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" MinHeight="48">
+                        <TextBlock Text="{Binding NowText}" Style="{StaticResource Muted}" Margin="2,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextBrush}" FontSize="13" Margin="2,4,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+                    </StackPanel>
+                    <views:OverlayThemePreview Background="{DynamicResource ChromeBrush}" CornerRadius="6" MinHeight="120" />
+                </DockPanel>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
     <!-- ===================== Overlays > Credits ===================== -->
     <DataTemplate DataType="{x:Type vm:CreditsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

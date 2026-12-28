@@ -134,15 +134,7 @@ public sealed class OverlayPreview : Border
                 vm.Note("The preview needs the Microsoft Edge WebView2 Runtime. Install it from Microsoft's WebView2 page, then reopen Cuetra.", problem: true);
                 return;
             }
-            // Its own browser profile per UserData folder, outside UserData, so the show data stays clean
-            // and two Cuetras (a test copy and the real one) never share a browser.
-            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(vm.Library.Folder.ToLowerInvariant())))[..12];
-            var profile = Path.Combine(Cuetra.Core.Storage.LocalData.Root, "OverlayPreview", key);
-            var env = await CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
-            {
-                // OBS has no tracking prevention, so the preview should not either (it fills the console with warnings about CDN scripts).
-                EnableTrackingPrevention = false,
-            });
+            var env = await BrowserAsync(vm.Library.Folder);
             var web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.Transparent };
             _frame.Child = web;
             await web.EnsureCoreWebView2Async(env);
@@ -173,6 +165,21 @@ public sealed class OverlayPreview : Border
         }
         catch (Exception ex) { Fail(vm, ex); }
         finally { _starting = false; }
+    }
+
+    /// <summary>
+    /// The browser every overlay preview runs in: its own profile per UserData folder, outside UserData, so the
+    /// show data stays clean and two Cuetras (a test copy and the real one) never share a browser.
+    /// </summary>
+    internal static Task<CoreWebView2Environment> BrowserAsync(string overlaysFolder)
+    {
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(overlaysFolder.ToLowerInvariant())))[..12];
+        var profile = Path.Combine(Cuetra.Core.Storage.LocalData.Root, "OverlayPreview", key);
+        return CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
+        {
+            // OBS has no tracking prevention, so the preview should not either (it fills the console with warnings about CDN scripts).
+            EnableTrackingPrevention = false,
+        });
     }
 
     /// <summary>The browser could not start: say so on the preview itself and in the console, and stop trying until Cuetra reopens.</summary>
