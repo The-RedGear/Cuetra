@@ -65,7 +65,7 @@ public sealed class StreamDeckApi : IAsyncDisposable
         host.Speech.Changed += PushLive;
         host.Rewards.Changed += PushLive;
         host.RecipesReloaded += OnRecipes;
-        host.Icons.Changed += PushLive;
+        host.Icons.Changed += OnIcons;
         try { _settings = AtomicFile.ReadJson<StreamDeckSettings>(_path) ?? new(); }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -296,8 +296,8 @@ public sealed class StreamDeckApi : IAsyncDisposable
             return name switch
             {
                 "GetInfo" => Ok(id, ("info", Info())),
-                "GetActions" => GetActions(id),
-                "GetShow" => GetShow(id),
+                "GetActions" => await GetActions(id).ConfigureAwait(false),
+                "GetShow" => await GetShow(id).ConfigureAwait(false),
                 "DoAction" => DoAction(id, req, c),
                 "DoTimer" => DoTimer(id, req),
                 "DoVoice" => DoVoice(id, req),
@@ -330,8 +330,9 @@ public sealed class StreamDeckApi : IAsyncDisposable
 
     static JsonObject Error(string? id, string error) => new() { ["status"] = "error", ["id"] = id, ["error"] = error };
 
-    JsonObject GetActions(string? id)
+    async Task<JsonObject> GetActions(string? id)
     {
+        await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
         var groups = _host.LastLoad.Groups ?? Array.Empty<Cuetra.Core.Recipes.RecipeGroup>();
         var list = new JsonArray();
         foreach (var r in _host.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
@@ -339,8 +340,9 @@ public sealed class StreamDeckApi : IAsyncDisposable
         return Ok(id, ("count", list.Count), ("actions", list));
     }
 
-    JsonObject GetShow(string? id)
+    async Task<JsonObject> GetShow(string? id)
     {
+        await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
         var show = StreamDeckShow.Snapshot(_host);
         show["status"] = "ok";
         show["id"] = id;
@@ -406,7 +408,16 @@ public sealed class StreamDeckApi : IAsyncDisposable
     }
 
     void OnRecipeState(string _) => PushLive();
-    void OnRecipes(Cuetra.Core.Recipes.RecipeLoadReport _) => PushLive();
+    void OnRecipes(Cuetra.Core.Recipes.RecipeLoadReport _)
+    {
+        StreamDeckShow.ForgetMissedIcons();
+        PushLive();
+    }
+    void OnIcons()
+    {
+        StreamDeckShow.ForgetMissedIcons();
+        PushLive();
+    }
 
     string? _lastLive;
     int _liveBusy;
@@ -415,8 +426,14 @@ public sealed class StreamDeckApi : IAsyncDisposable
     {
         if (!IsRunning) return;
         if (Interlocked.Exchange(ref _liveBusy, 1) == 1) return;
+        _ = PushLiveAsync();
+    }
+
+    async Task PushLiveAsync()
+    {
         try
         {
+            await StreamDeckShow.EnsureIconsAsync(_host).ConfigureAwait(false);
             var show = StreamDeckShow.Snapshot(_host);
             show["event"] = "live";
             var text = show.ToJsonString();
@@ -522,7 +539,7 @@ public sealed class StreamDeckApi : IAsyncDisposable
         _host.Speech.Changed -= PushLive;
         _host.Rewards.Changed -= PushLive;
         _host.RecipesReloaded -= OnRecipes;
-        _host.Icons.Changed -= PushLive;
+        _host.Icons.Changed -= OnIcons;
         Stop();
         await Task.CompletedTask;
     }

@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Cuetra.Core.Icons;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Timers;
@@ -12,6 +14,10 @@ namespace Cuetra.Core.Hosting;
 /// </summary>
 public static class StreamDeckShow
 {
+    static readonly ConcurrentDictionary<string, string> IconifySvg = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, byte> IconifyMiss = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, byte> IconTold = new(StringComparer.OrdinalIgnoreCase);
+
     public static JsonObject Snapshot(ShowHost host)
     {
         var groups = host.LastLoad.Groups ?? Array.Empty<RecipeGroup>();
@@ -54,6 +60,8 @@ public static class StreamDeckShow
         var folder = group?.Folders?.FirstOrDefault(f => f.Name.Equals(r.Folder ?? "", StringComparison.OrdinalIgnoreCase));
         var lookIcon = First(r.Icon, folder?.Icon, group?.Icon);
         var lookColor = First(r.Color, folder?.Color, group?.Color);
+        var onOff = RecipeStates.IsOnOff(r.Type);
+        var on = onOff && host.Runtime.StateBook.IndexOf(r) == 0;
         return new JsonObject
         {
             ["enabled"] = r.Enabled,
@@ -66,7 +74,9 @@ public static class StreamDeckShow
             ["type"] = RecipeStates.Title(r.Type),
             ["state"] = StateName(host, r),
             ["display"] = Display(host, r),
-            ["on"] = RecipeStates.IsOnOff(r.Type) && host.Runtime.StateBook.IndexOf(r) == 0,
+            ["on"] = on,
+            ["onOff"] = onOff,
+            ["lit"] = r.Enabled && (!onOff || on),
             ["icon"] = r.Icon ?? "",
             ["color"] = r.Color ?? "",
             ["groupIcon"] = group?.Icon ?? "",
@@ -90,6 +100,8 @@ public static class StreamDeckShow
         ["color"] = t.Color ?? "",
         ["iconSvg"] = IconSvg(host, t.Icon),
         ["group"] = t.Group ?? "",
+        ["lit"] = t.State == TimerState.Running,
+        ["onOff"] = true,
     };
 
     public static string Display(ShowHost host, Recipe r)
@@ -119,15 +131,95 @@ public static class StreamDeckShow
     static string StateName(ShowHost host, Recipe r) =>
         RecipeStates.RemembersState(r.Type) ? host.Runtime.StateBook.NameOf(r) ?? "" : Display(host, r);
 
+    /// <summary>Fetches any icones.js.org codes used as recipe, folder, group or timer icons.</summary>
+    public static async Task EnsureIconsAsync(ShowHost host)
+    {
+        var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in UsedIcons(host))
+            if (IconifyClient.ParseCode(name) is { } code)
+                codes.Add(code.Set + ":" + code.Name);
+        foreach (var code in codes)
+        {
+            if (IconifySvg.ContainsKey(code) || IconifyMiss.ContainsKey(code)) continue;
+            if (IconifyClient.ParseCode(code) is not { } parsed) continue;
+            try
+            {
+                var svg = await host.Iconify.FetchSvgAsync(parsed.Set, parsed.Name).ConfigureAwait(false);
+                IconifySvg[code] = PrepareSvg(svg);
+            }
+            catch (Exception ex) when (ex is IconException or HttpRequestException or IOException or TaskCanceledException)
+            {
+                IconifyMiss[code] = 1;
+                Tell(host, "iconify:" + code, $"Stream Deck could not load icon {code} from icones.js.org ({ex.Message}). Pick the icon again in Cuetra, or import it with Browse.");
+            }
+        }
+    }
+
+    public static void ForgetMissedIcons()
+    {
+        IconifyMiss.Clear();
+        IconTold.Clear();
+    }
+
     public static string? IconSvg(ShowHost host, string? icon)
     {
         if (string.IsNullOrWhiteSpace(icon)) return null;
         if (icon.StartsWith(IconLibrary.Prefix, StringComparison.OrdinalIgnoreCase))
         {
             var svg = host.Icons.ReadSvg(icon);
-            return string.IsNullOrWhiteSpace(svg) ? null : svg;
+            if (string.IsNullOrWhiteSpace(svg))
+            {
+                Tell(host, "custom:" + icon, $"Stream Deck could not find icon {icon}. Import it again in Cuetra.");
+                return null;
+            }
+            return PrepareSvg(svg);
+        }
+        if (IconifyClient.ParseCode(icon) is { } code)
+        {
+            var key = code.Set + ":" + code.Name;
+            return IconifySvg.TryGetValue(key, out var svg) ? svg : null;
         }
         return BuiltIn(icon);
+    }
+
+    /// <summary>Makes an SVG drawable on a Stream Deck key: a namespace, a size, and white instead of currentColor.</summary>
+    public static string PrepareSvg(string svg)
+    {
+        var text = svg.Trim();
+        if (!text.StartsWith("<svg", StringComparison.OrdinalIgnoreCase)) return text;
+        if (!text.Contains("xmlns=", StringComparison.OrdinalIgnoreCase))
+            text = text.Insert(4, " xmlns=\"http://www.w3.org/2000/svg\"");
+        text = text.Replace("currentColor", "#ffffff", StringComparison.OrdinalIgnoreCase);
+        text = SizeAttr(text, "width");
+        text = SizeAttr(text, "height");
+        return text;
+    }
+
+    static string SizeAttr(string svg, string name)
+    {
+        var pattern = name + "\\s*=\\s*\"[^\"]*\"";
+        if (Regex.IsMatch(svg, pattern, RegexOptions.IgnoreCase))
+            return Regex.Replace(svg, pattern, name + "=\"72\"", RegexOptions.IgnoreCase);
+        return svg.Insert(4, " " + name + "=\"72\"");
+    }
+
+    static IEnumerable<string> UsedIcons(ShowHost host)
+    {
+        foreach (var r in host.Runtime.Recipes)
+            if (!string.IsNullOrWhiteSpace(r.Icon)) yield return r.Icon;
+        foreach (var g in host.LastLoad.Groups ?? Array.Empty<RecipeGroup>())
+        {
+            if (!string.IsNullOrWhiteSpace(g.Icon)) yield return g.Icon!;
+            foreach (var f in g.Folders ?? new())
+                if (!string.IsNullOrWhiteSpace(f.Icon)) yield return f.Icon!;
+        }
+        foreach (var t in host.Timers.All())
+            if (!string.IsNullOrWhiteSpace(t.Icon)) yield return t.Icon!;
+    }
+
+    static void Tell(ShowHost host, string key, string message)
+    {
+        if (IconTold.TryAdd(key, 1)) host.Activity.Error("streamdeck", message);
     }
 
     static string? First(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));

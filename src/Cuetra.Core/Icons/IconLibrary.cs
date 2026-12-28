@@ -65,6 +65,7 @@ public sealed class IconLibrary
 
     public string? ReadSvg(string name)
     {
+        if (name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) name = name[Prefix.Length..];
         var path = PathFor(name);
         return File.Exists(path) ? File.ReadAllText(path) : null;
     }

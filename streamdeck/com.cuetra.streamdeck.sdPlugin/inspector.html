@@ -10,95 +10,66 @@
     textarea { min-height: 54px; }
     .row { display: flex; gap: 6px; align-items: center; }
     button { background: #ff6b4a; color: #111; border: 0; padding: 4px 8px; cursor: pointer; }
-    .muted { color: #9a9a9a; font-size: 11px; }
-    #instances, #global { margin-top: 12px; border-top: 1px solid #444; padding-top: 8px; }
+    .muted { color: #9a9a9a; font-size: 11px; margin: 4px 0; }
+    details { margin-top: 10px; border-top: 1px solid #444; padding-top: 8px; }
+    summary { cursor: pointer; color: #eee; }
   </style>
 </head>
 <body>
-  <label>Button ID</label>
-  <div class="row">
-    <input id="buttonId">
-    <button id="copyId" type="button">Copy</button>
-    <button id="resetId" type="button">Reset</button>
-  </div>
-  <p class="muted">Copying a key keeps the old ID until you press Reset.</p>
+  <p class="muted" id="status">Cuetra recipes show here once the plugin is connected.</p>
 
-  <label>Title</label>
-  <input id="title">
-
-  <label><input id="useLook" type="checkbox" checked> Use the recipe, group or folder look from Cuetra</label>
-
-  <label>Background color</label>
-  <input id="bgColor" placeholder="#1a1a1a">
-  <label>Background image (path, URL, data URI or SVG)</label>
-  <input id="bgImage">
-
-  <label>Instance</label>
-  <select id="instance"></select>
-
-  <div id="keyFields">
-    <label>Interaction</label>
-    <select id="interaction">
-      <option value="keydown">Key-Down</option>
-      <option value="longpress">Key-Down (Long Press)</option>
-      <option value="keyup">Key-Up</option>
+  <div id="recipeFields">
+    <label>Find a recipe</label>
+    <input id="recipeSearch" placeholder="Type a name">
+    <label>Recipe</label>
+    <select id="action"></select>
+    <label>Press</label>
+    <select id="press">
+      <option value="press">Press</option>
+      <option value="hold">Hold and release</option>
     </select>
-  </div>
-
-  <div id="switchFields" hidden>
-    <label>Toggle</label>
-    <select id="toggle">
-      <option value="on">Toggle On</option>
-      <option value="off">Toggle Off</option>
-    </select>
-  </div>
-
-  <div id="dialFields" hidden>
-    <label>Interaction</label>
-    <select id="dialInteraction">
-      <option value="rotateUp">Dial Rotate Up</option>
-      <option value="rotateDown">Dial Rotate Down</option>
-      <option value="dialPress">Dial Press</option>
-      <option value="dialRelease">Dial Release</option>
-      <option value="touchTap">Touch (Tap)</option>
-      <option value="touchHold">Touch (Hold)</option>
-    </select>
+    <p class="muted" id="pressHint">A Switch, Hold or Momentary key is colored when on and dark gray when off.</p>
+    <button id="test" type="button">Test</button>
   </div>
 
   <div id="cuetraFields" hidden>
-    <label>Timer</label>
-    <select id="timer"></select>
-    <label>Timer press</label>
-    <select id="timerPress">
-      <option value="toggle">Start or pause</option>
-      <option value="reset">Reset</option>
-    </select>
-    <label>Voice</label>
-    <select id="voiceAction">
-      <option value="toggle">Pause or resume</option>
-      <option value="skip">Skip</option>
-      <option value="stop">Stop</option>
-    </select>
-    <label>Mode</label>
-    <select id="mode"></select>
-    <label>Tag</label>
-    <select id="tag"></select>
+    <div id="timerFields">
+      <label>Timer</label>
+      <select id="timer"></select>
+      <label>Press</label>
+      <select id="timerPress">
+        <option value="toggle">Start or pause</option>
+        <option value="reset">Reset</option>
+      </select>
+    </div>
+    <div id="voiceFields" hidden>
+      <label>Voice</label>
+      <select id="voiceAction">
+        <option value="toggle">Pause or resume</option>
+        <option value="skip">Skip</option>
+        <option value="stop">Stop</option>
+      </select>
+    </div>
+    <div id="modeFields" hidden>
+      <label>Mode</label>
+      <select id="mode"></select>
+    </div>
+    <div id="tagFields" hidden>
+      <label>Tag</label>
+      <select id="tag"></select>
+    </div>
   </div>
 
-  <label>Action</label>
-  <select id="action"></select>
-  <button id="test" type="button">Test</button>
-
-  <label>Arguments (name=value, one per line)</label>
-  <textarea id="args"></textarea>
-  <p class="muted" id="autoArgs">Always sent: sdButtonId</p>
+  <label><input id="useLook" type="checkbox" checked> Use the icon and color from Cuetra</label>
+  <label>Title (optional)</label>
+  <input id="title" placeholder="Leave empty to use the recipe name">
 
   <div id="indicatorFields" hidden>
     <label>Type</label>
     <select id="indicatorType">
-      <option value="sparkline">Sparkline Chart</option>
       <option value="value">Value</option>
       <option value="text">Text</option>
+      <option value="sparkline">Sparkline Chart</option>
     </select>
     <label>Current Value</label>
     <input id="value">
@@ -125,9 +96,59 @@
     <input id="step" type="number" value="1">
   </div>
 
-  <div id="global">
-    <strong>Cuetra instances</strong>
-    <p class="muted">Host and port of Connections &gt; Stream Deck. Default 127.0.0.1 and 8059.</p>
+  <details>
+    <summary>More</summary>
+    <label>Button ID</label>
+    <div class="row">
+      <input id="buttonId">
+      <button id="copyId" type="button">Copy</button>
+      <button id="resetId" type="button">Reset</button>
+    </div>
+    <p class="muted">Copying a key keeps the old ID until you press Reset.</p>
+    <label>Background color</label>
+    <input id="bgColor" placeholder="#1a1a1a">
+    <label>Background image</label>
+    <input id="bgImage">
+    <label>Instance</label>
+    <select id="instance"></select>
+    <div id="keyFields">
+      <label>Other presses</label>
+      <select id="interaction">
+        <option value="keydown">Press</option>
+        <option value="longpress">Long press</option>
+        <option value="keyup">Release</option>
+      </select>
+      <label>Recipe for that press</label>
+      <select id="slotAction"></select>
+    </div>
+    <div id="switchFields" hidden>
+      <label>Switch side</label>
+      <select id="toggle">
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+      <label>Recipe for that side</label>
+      <select id="switchAction"></select>
+    </div>
+    <div id="dialFields" hidden>
+      <label>Dial move</label>
+      <select id="dialInteraction">
+        <option value="dialPress">Press</option>
+        <option value="rotateUp">Turn up</option>
+        <option value="rotateDown">Turn down</option>
+        <option value="dialRelease">Release</option>
+        <option value="touchTap">Touch tap</option>
+        <option value="touchHold">Touch hold</option>
+      </select>
+    </div>
+    <label>Arguments (name=value, one per line)</label>
+    <textarea id="args"></textarea>
+    <p class="muted" id="autoArgs">Always sent: sdButtonId</p>
+  </details>
+
+  <details>
+    <summary>Cuetra connection</summary>
+    <p class="muted">This PC uses 127.0.0.1 and port 8059 unless you changed Connections &gt; Stream Deck.</p>
     <div id="instanceList"></div>
     <label>Name</label>
     <input id="instName" placeholder="This PC">
@@ -139,12 +160,11 @@
     <button id="reconnect" type="button">Reconnect</button>
     <label>Number Locale</label>
     <input id="locale" placeholder="en-US">
-    <button id="saveGlobal" type="button">Save global settings</button>
-    <p class="muted">Import and export instance list as JSON.</p>
+    <button id="saveGlobal" type="button">Save</button>
     <textarea id="exportBox"></textarea>
     <button id="exportBtn" type="button">Export</button>
     <button id="importBtn" type="button">Import</button>
-  </div>
+  </details>
   <script src="inspector.js"></script>
 </body>
 </html>

@@ -162,6 +162,8 @@ public class StreamDeckTests
         Assert.Equal("star", lights["icon"]!.ToString());
         Assert.Equal("#3366FF", lights["lookColor"]!.ToString());
         Assert.Contains("<svg", lights["iconSvg"]!.ToString());
+        Assert.False(lights["lit"]!.GetValue<bool>());
+        Assert.True(lights["onOff"]!.GetValue<bool>());
         var deaths = list["actions"]!.AsArray().Single(a => a!["name"]!.ToString() == "Deaths")!;
         Assert.Equal("4", deaths["display"]!.ToString());
 
@@ -199,6 +201,70 @@ public class StreamDeckTests
             if (row["display"]!.ToString() == "On") again = (JsonObject)row;
         }
         Assert.NotNull(again);
+        Assert.True(again["lit"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Custom_and_icones_icons_reach_the_plugin_and_hold_turns_a_switch_on_then_off()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        const string svg = """<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2L2 22h20z"/></svg>""";
+        host.Icons.Import("sword", svg);
+        host.Iconify = new Cuetra.Core.Icons.IconifyClient(new HttpClient(new FakeIconify()));
+        host.Runtime.Load(new[]
+        {
+            new Recipe
+            {
+                Id = "lights", Name = "Lights", Type = RecipeType.Switch, Icon = "custom:sword", Color = "#3366FF",
+                States = new() { new RecipeState { Name = "On" }, new RecipeState { Name = "Off" } },
+            },
+            new Recipe { Id = "cog", Name = "Cog", Icon = "mdi:triangle", Color = "#FF6B4A" },
+        });
+        foreach (var r in host.Runtime.Recipes) RecipeStates.Normalize(r);
+        Assert.Contains("<svg", host.Icons.ReadSvg("custom:sword"));
+        On(host);
+        await using var plugin = await Plugin.Connect(host);
+
+        var list = await plugin.Ask("GetActions");
+        var lights = list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == "lights")!;
+        Assert.Contains("M12 2L2 22h20z", lights["iconSvg"]!.ToString());
+        Assert.Contains("#ffffff", lights["iconSvg"]!.ToString());
+        Assert.DoesNotContain("currentColor", lights["iconSvg"]!.ToString());
+        var cog = list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == "cog")!;
+        Assert.Contains("<svg", cog["iconSvg"]!.ToString());
+        Assert.Contains("M12 2L2 22h20z", cog["iconSvg"]!.ToString());
+
+        var on = await plugin.Ask("DoAction", new JsonObject
+        {
+            ["action"] = new JsonObject { ["id"] = "lights" },
+            ["args"] = new JsonObject { ["stateDo"] = "on" },
+        });
+        Assert.Equal("ok", on["status"]!.ToString());
+        await Until(host, () => host.Runtime.StateBook.IndexOf(host.Runtime.Recipes.Single(r => r.Id == "lights")) == 0);
+        var off = await plugin.Ask("DoAction", new JsonObject
+        {
+            ["action"] = new JsonObject { ["id"] = "lights" },
+            ["args"] = new JsonObject { ["stateDo"] = "off" },
+        });
+        Assert.Equal("ok", off["status"]!.ToString());
+        await Until(host, () => host.Runtime.StateBook.IndexOf(host.Runtime.Recipes.Single(r => r.Id == "lights")) == 1);
+
+        var missing = host.Icons.ReadSvg("custom:nope");
+        Assert.Null(missing);
+        host.Runtime.Load(new[] { new Recipe { Id = "gone", Name = "Gone", Icon = "custom:nope" } });
+        var gone = (await plugin.Ask("GetActions"))["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == "gone")!;
+        Assert.True(gone["iconSvg"] is null || gone["iconSvg"]!.GetValueKind() == System.Text.Json.JsonValueKind.Null);
+        Assert.Contains("could not find icon custom:nope", Log(host));
+    }
+
+    /// <summary>Answers like api.iconify.design: SVG for mdi/triangle, 404 for anything else.</summary>
+    sealed class FakeIconify : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath == "/mdi/triangle.svg"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2L2 22h20z"/></svg>""") }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("404") });
     }
 
     [Fact]
@@ -420,6 +486,12 @@ public class StreamDeckTests
             assert.strictEqual(api.lookTitle({ display: 'On', name: 'Lights' }), 'On');
             assert.strictEqual(api.lookTitle({ type: 'Router', name: 'Sounds' }), 'Router');
             assert.strictEqual(api.findRecipe({ recipes: [{ id: 'a', name: 'Lights' }] }, { id: 'a' }).name, 'Lights');
+            assert.strictEqual(api.holdMode({ press: 'hold' }), true);
+            assert.strictEqual(api.holdMode({}), false);
+            assert.strictEqual(api.lookLit({ type: 'Switch', on: true, onOff: true, lit: true, enabled: true }), true);
+            assert.strictEqual(api.lookLit({ type: 'Switch', on: false, onOff: true, lit: false, enabled: true }), false);
+            assert.strictEqual(api.isOnOffType('Hold'), true);
+            assert.strictEqual(api.isOnOffType('Cycle'), false);
             """;
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         start.ArgumentList.Add("-e");

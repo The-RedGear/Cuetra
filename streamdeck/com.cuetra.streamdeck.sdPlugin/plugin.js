@@ -17,6 +17,10 @@
     return !settings || settings.useLook !== "off";
   }
 
+  function holdMode(settings) {
+    return !!(settings && settings.press === "hold");
+  }
+
   function findRecipe(show, action) {
     if (!show || !action) return null;
     const list = show.recipes || show.actions || [];
@@ -28,6 +32,19 @@
     if (recipe.display) return String(recipe.display);
     if (recipe.type && recipe.type !== "Normal") return String(recipe.type);
     return recipe.name || "";
+  }
+
+  function lookLit(recipe) {
+    if (!recipe) return true;
+    if (recipe.enabled === false) return false;
+    if (recipe.lit === false) return false;
+    if (recipe.lit === true) return true;
+    if (recipe.onOff) return !!recipe.on;
+    return true;
+  }
+
+  function isOnOffType(type) {
+    return type === "Switch" || type === "Hold" || type === "Momentary";
   }
 
   function uuid() {
@@ -78,7 +95,11 @@
     try { return n.toLocaleString(locale || undefined); } catch (e) { return String(n); }
   }
 
-  const api = { LONG_PRESS_MS: LONG_PRESS_MS, ACTIONS: ACTIONS, uuid: uuid, applyValue: applyValue, parseArgs: parseArgs, formatNumber: formatNumber, clamp: clamp, chosenKind: function (id) { return id || "any"; }, lookOn: lookOn, findRecipe: findRecipe, lookTitle: lookTitle };
+  const api = {
+    LONG_PRESS_MS: LONG_PRESS_MS, ACTIONS: ACTIONS, uuid: uuid, applyValue: applyValue, parseArgs: parseArgs,
+    formatNumber: formatNumber, clamp: clamp, chosenKind: function (id) { return id || "any"; },
+    lookOn: lookOn, findRecipe: findRecipe, lookTitle: lookTitle, lookLit: lookLit, holdMode: holdMode, isOnOffType: isOnOffType
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CuetraDeck = api;
 
@@ -171,6 +192,12 @@
 
   function connectAll() { instances().forEach(connectInstance); }
 
+  function ensureLocalInstance() {
+    if (instances().length) return;
+    globalSettings.instances = [{ id: "local", name: "This PC", host: "127.0.0.1", port: 8059 }];
+    sendSd({ event: "setGlobalSettings", context: pluginUUID, payload: globalSettings });
+  }
+
   function runOn(settings, action, args) {
     if (!action || !(action.id || action.name)) return;
     chosen(settings).forEach(function (inst) {
@@ -189,7 +216,8 @@
   function slotAction(settings, slot) {
     const a = settings["action:" + slot];
     if (a && (a.id || a.name)) return a;
-    return settings.action;
+    if (slot === "keydown" || slot === "on" || slot === "off" || slot === "dialPress") return settings.action;
+    return null;
   }
 
   function drawIndicator(k) {
@@ -286,42 +314,57 @@
     if (k.action === ACTIONS.timer) {
       const t = (show.timers || []).find(function (x) { return x.id === k.settings.timer || x.name === k.settings.timer; });
       if (!t) return;
-      drawLook(k, t.iconSvg, t.color || "#1a1a1a", t.display || t.name, t.name);
+      drawLook(k, t.iconSvg, t.color || "#3B82F6", t.display || t.name, t.name, t.lit !== false && t.state === "Running");
       return;
     }
     if (k.action === ACTIONS.voice) {
       const v = show.voice || {};
       const label = k.settings.voiceAction === "skip" ? "Skip" : k.settings.voiceAction === "stop" ? "Stop" : (v.paused ? "Paused" : "Voice");
-      drawLook(k, null, v.paused ? "#5a3a12" : "#1a1a1a", v.paused ? "Paused" : String(v.waiting || 0), label);
+      drawLook(k, null, v.paused ? "#5a3a12" : "#3B82F6", v.paused ? "Paused" : String(v.waiting || 0), label, !v.paused);
       return;
     }
     if (k.action === ACTIONS.mode) {
       const on = show.mode && k.settings.mode && show.mode.toLowerCase() === String(k.settings.mode).toLowerCase();
-      drawLook(k, null, on ? "#2d6a4f" : "#1a1a1a", k.settings.mode || show.mode || "Mode", on ? "On" : "Mode");
+      drawLook(k, null, "#2d6a4f", k.settings.mode || show.mode || "Mode", on ? "On" : "Mode", !!on);
       return;
     }
     if (k.action === ACTIONS.tag) {
       const tag = (show.tags || []).find(function (x) { return x.name === k.settings.tag; });
       const state = tag ? tag.state : "auto";
-      drawLook(k, null, state === "on" ? "#2d6a4f" : state === "off" ? "#6a2d2d" : "#1a1a1a", state, k.settings.tag || "Tag");
+      drawLook(k, null, "#2d6a4f", state, k.settings.tag || "Tag", state === "on");
       return;
     }
     if (!recipe) return;
     const title = k.settings.title || lookTitle(recipe) || recipe.name;
-    drawLook(k, recipe.iconSvg, recipe.lookColor || recipe.color || "#1a1a1a", title, recipe.name);
-    if (k.action === ACTIONS.sw && (recipe.type === "Switch" || recipe.type === "Hold" || recipe.type === "Momentary")) {
+    drawLook(k, recipe.iconSvg, recipe.lookColor || recipe.color || "#3B82F6", title, recipe.name, lookLit(recipe));
+    if ((k.action === ACTIONS.sw || isOnOffType(recipe.type)) && isOnOffType(recipe.type)) {
       k.state = recipe.on ? 1 : 0;
       sendSd({ event: "setState", context: k.context, payload: { state: k.state } });
     }
   }
 
-  function drawLook(k, svg, color, title, fallback) {
+  function grayOff(ctx) {
+    try {
+      const img = ctx.getImageData(0, 0, 144, 144);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const y = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+        const v = Math.round(y * 0.42);
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {}
+  }
+
+  function drawLook(k, svg, color, title, fallback, lit) {
+    const on = lit !== false;
     const canvas = drawCanvas();
     const ctx = canvas.getContext("2d");
-    ctx.fillStyle = color || "#1a1a1a";
+    ctx.fillStyle = on ? (color || "#3B82F6") : "#1a1a1a";
     ctx.fillRect(0, 0, 144, 144);
     function finish() {
-      ctx.fillStyle = "#ffffff";
+      if (!on) grayOff(ctx);
+      ctx.fillStyle = on ? "#ffffff" : "#c8c8c8";
       ctx.textAlign = "center";
       ctx.font = "16px sans-serif";
       const text = String(title || fallback || "");
@@ -332,7 +375,7 @@
     if (!svg) { finish(); return; }
     const src = /^data:|^https?:/i.test(svg) ? svg : ("data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg))));
     const img = new Image();
-    img.onload = function () { ctx.drawImage(img, 36, 22, 72, 72); finish(); };
+    img.onload = function () { ctx.drawImage(img, 36, 18, 72, 72); finish(); };
     img.onerror = function () { finish(); };
     img.src = src;
   }
@@ -381,7 +424,15 @@
     if ((k.action === ACTIONS.indicator || k.action === ACTIONS.controlDial) && extra.value === undefined)
       extra.value = String(k.settings.value ?? "");
     const action = slotAction(k.settings, slot);
+    if (!action) return;
     const args = mergeArgs(k, Object.assign({ _slot: slot }, extra));
+    runOn(k.settings, action, args);
+  }
+
+  function fireHold(k, does) {
+    const action = k.settings.action || slotAction(k.settings, "keydown");
+    if (!action) return;
+    const args = mergeArgs(k, { stateDo: does });
     runOn(k.settings, action, args);
   }
 
@@ -426,8 +477,19 @@
     k.pressedAt = Date.now();
     k.longFired = false;
     buttonId(k);
-    if (msg.action === ACTIONS.sw) return;
+    if (msg.action === ACTIONS.sw) {
+      if (holdMode(k.settings)) {
+        fireHold(k, "on");
+      }
+      return;
+    }
     if (pressCuetra(k)) return;
+    if (holdMode(k.settings)) {
+      const recipe = findRecipe(show, k.settings.action || slotAction(k.settings, "keydown"));
+      if (recipe && isOnOffType(recipe.type)) fireHold(k, "on");
+      else fire(k, "keydown");
+      return;
+    }
     fire(k, "keydown");
     k.longTimer = setTimeout(function () {
       k.longFired = true;
@@ -440,6 +502,11 @@
     k.settings = Object.assign(k.settings, msg.payload.settings || {});
     if (k.longTimer) { clearTimeout(k.longTimer); k.longTimer = null; }
     if (msg.action === ACTIONS.timer || msg.action === ACTIONS.voice || msg.action === ACTIONS.mode || msg.action === ACTIONS.tag) return;
+    if (holdMode(k.settings)) {
+      const recipe = findRecipe(show, k.settings.action || slotAction(k.settings, "keydown"));
+      if (recipe && isOnOffType(recipe.type)) fireHold(k, "off");
+      return;
+    }
     if (msg.action === ACTIONS.sw) {
       k.state = msg.payload.state || 0;
       fire(k, k.state ? "on" : "off", { state: String(k.state) });
@@ -498,6 +565,7 @@
       if (e === "didReceiveGlobalSettings") {
         globalSettings = Object.assign({ instances: [], locale: "" }, msg.payload.settings || {});
         if (!Array.isArray(globalSettings.instances)) globalSettings.instances = [];
+        ensureLocalInstance();
         connectAll();
         pushInspector();
       } else if (e === "willAppear") {
@@ -547,7 +615,8 @@
           instances().forEach(function (inst) { const ws = sockets[inst.id]; if (ws) try { ws.close(); } catch (err) {} connectInstance(inst); });
         } else if (p.command === "test") {
           const k = keyOf(msg.context);
-          fire(k, p.slot || "keydown");
+          if (holdMode(k.settings)) fireHold(k, "on");
+          else fire(k, p.slot || "keydown");
         } else if (p.command === "resetId") {
           const k = keyOf(msg.context);
           k.settings.buttonId = uuid();
