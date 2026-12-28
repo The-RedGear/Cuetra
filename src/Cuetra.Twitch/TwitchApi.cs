@@ -649,6 +649,14 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps
         return new TwitchUser(Str(user, "id"), Str(user, "login"), Str(user, "display_name"), user.Clone());
     }
 
+    /// <summary>The channel title and game right now. Used when the streamer connects, so rewards know the game before the next category change.</summary>
+    public async Task<(string Title, string GameId, string GameName)> ReadChannelAsync(CancellationToken ct = default)
+    {
+        var me = await _account(false, ct).ConfigureAwait(false);
+        var channel = First(await Send(HttpMethod.Get, $"channels?broadcaster_id={Uri.EscapeDataString(me.UserId)}", null, ct).ConfigureAwait(false));
+        return (Str(channel, "title"), Str(channel, "game_id"), Str(channel, "game_name"));
+    }
+
     // ------------------------------------------------------------------ Channel Point rewards (the Rewards page)
 
     async Task<string> RewardsChannel(CancellationToken ct)

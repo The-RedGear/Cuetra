@@ -314,12 +314,18 @@ public sealed class TwitchIntegration : IAsyncDisposable
             // The Rewards page can now make and change Channel Point rewards: bring Twitch up to date.
             _host.Rewards.Twitch.Api = Api;
             _host.PowerUps.Twitch.Api = Api;
+            _host.Rewards.RefreshGame = ReadTwitchGameAsync;
+            await ReadTwitchGameAsync(ct).ConfigureAwait(false);
             _ = SyncRewardsAsync();
         }
         else
         {
             await EventSub.StopAsync().ConfigureAwait(false);
-            if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+            if (_host.Rewards.Twitch.Api == Api)
+            {
+                _host.Rewards.Twitch.Api = null;
+                _host.Rewards.RefreshGame = null;
+            }
             if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         }
         if (Streamer is not null || Bot is not null) StartChecks();
@@ -367,9 +373,28 @@ public sealed class TwitchIntegration : IAsyncDisposable
         catch (Exception ex) { _host.Activity.Error("rewards", $"Could not bring your Twitch rewards up to date: {ex.Message}"); }
     }
 
+    /// <summary>Reads the current title and game, shows the game on Rewards, and remembers it for the next channel update.</summary>
+    async Task ReadTwitchGameAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var channel = await Api.ReadChannelAsync(ct).ConfigureAwait(false);
+            EventSub.RememberChannel(channel.Title, channel.GameId, channel.GameName);
+            await _host.Rewards.SetGameAsync(channel.GameName, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _host.Activity.Error("rewards", $"Could not read the game on Twitch: {ex.Message}. Press Sync with Twitch to try again.");
+        }
+    }
+
     public async Task DisconnectAsync()
     {
-        if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+        if (_host.Rewards.Twitch.Api == Api)
+        {
+            _host.Rewards.Twitch.Api = null;
+            _host.Rewards.RefreshGame = null;
+        }
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.StopAsync().ConfigureAwait(false);
@@ -462,7 +487,11 @@ public sealed class TwitchIntegration : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
-        if (_host.Rewards.Twitch.Api == Api) _host.Rewards.Twitch.Api = null;
+        if (_host.Rewards.Twitch.Api == Api)
+        {
+            _host.Rewards.Twitch.Api = null;
+            _host.Rewards.RefreshGame = null;
+        }
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
         await EventSub.DisposeAsync().ConfigureAwait(false);

@@ -644,6 +644,7 @@ public class RewardTests : IAsyncLifetime
         var page = new RewardsPage(_host, ui);
         Assert.True(page.HasNone);
         Assert.Contains("not connected", page.TwitchLine);
+        Assert.Equal("Sign in to Twitch", page.GameLine);
 
         ui.Answers.Enqueue(d =>
         {
@@ -959,33 +960,60 @@ public class RewardTests : IAsyncLifetime
         Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
 
         var ui = new PresentationTests.FakeShell();
-        ui.Answers.Enqueue(dialog =>
-        {
-            ((PromptDialog)dialog).Text = "Just Chatting";
-            dialog.Ok.Execute(null);
-        });
         var page = new RewardsPage(_host, ui);
         Assert.Contains("Default", page.Modes);
-        page.NewMode.Execute(null);
-        await Until(() => page.Modes.Contains("Just Chatting"));
-        page.Mode = "Just Chatting";
+        page.NewModeText = "Just Chatting";
+        page.AddModeBox.Execute(null);
+        await Until(() => page.ModeChips.Any(c => c.Text == "Just Chatting"));
+        page.ModeChips.Single(c => c.Text == "Just Chatting").Pick.Execute(null);
         await Until(() => Rewards.Rules.Mode == "Just Chatting");
+        Assert.True(page.ModeChips.Single(c => c.Text == "Just Chatting").Current);
 
-        ui.Answers.Enqueue(dialog =>
-        {
-            ((PromptDialog)dialog).Text = "BRB";
-            dialog.Ok.Execute(null);
-        });
-        page.NewScene.Execute(null);
-        await Until(() => page.Scenes.Contains("BRB"));
-        page.Scene = "BRB";
+        page.NewSceneText = "BRB";
+        page.AddSceneBox.Execute(null);
+        await Until(() => page.SceneChips.Any(c => c.Text == "BRB"));
+        page.SceneChips.Single(c => c.Text == "BRB").Pick.Execute(null);
         await Until(() => Rewards.Rules.Scene == "BRB");
+        page.SceneChips.Single(c => c.Text == "BRB").Pick.Execute(null);
+        await Until(() => Rewards.Rules.Scene == "");
+
+        page.ModeChips.Single(c => c.Text == "Shared Chat").Remove.Execute(null);
+        await Until(() => !page.ModeChips.Any(c => c.Text == "Shared Chat"));
+        page.NewTagText = "Crowd";
+        page.AddTagBox.Execute(null);
+        await Until(() => page.TagRows.Any(t => t.Name == "Crowd"));
 
         await _host.DisposeAsync();
         _host = new ShowHost(_data.Paths, writeLogFiles: false);
         Assert.Contains("Just Chatting", Rewards.ModesInUse());
         Assert.Contains("BRB", Rewards.ScenesInUse());
         Assert.DoesNotContain("Lobby", Rewards.ModesInUse());
+        Assert.DoesNotContain("Shared Chat", Rewards.ModesInUse());
         Assert.DoesNotContain("Halo Ranked", Rewards.ModesInUse());
+        Assert.Contains("Crowd", Rewards.TagsInUse());
+    }
+
+    [Fact]
+    public async Task The_Rewards_page_shows_the_Twitch_game_and_holds_follow_a_category_change()
+    {
+        var shout = await Saved(new Reward { Name = "Shout", PointsCost = 5, Currency = "gears", GamesOff = { "Just Chatting" } });
+        var page = new RewardsPage(_host);
+        Assert.Equal("Sign in to Twitch", page.GameLine);
+
+        Rewards.Twitch.Api = new FakeTwitchRewards();
+        Rewards.RefreshGame = async ct => await Rewards.SetGameAsync("Halo Infinite", ct);
+        await Rewards.SyncTwitchAsync();
+        await Until(() => page.GameLine == "Halo Infinite");
+        Assert.Null(Rewards.HoldReason(Rewards.Find(shout.Id)!));
+
+        await _host.Bus.PublishAsync(new ShowEvent
+        {
+            Source = "twitch",
+            Type = "general.stream-update",
+            Data = new Dictionary<string, object?> { ["gameName"] = "Just Chatting", ["gameUpdate"] = true },
+        });
+        await Until(() => Rewards.Rules.Game == "Just Chatting");
+        Assert.Contains("Just Chatting", Rewards.HoldReason(Rewards.Find(shout.Id)!));
+        await Until(() => page.GameLine == "Just Chatting");
     }
 }

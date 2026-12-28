@@ -16,6 +16,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     readonly IShellServices? _ui;
     int _filter;
     string _note = "";
+    string _newMode = "", _newScene = "", _newTag = "";
     string _command, _listCommand;
     string? _commandError;
     List<RewardRow> _all = new();
@@ -41,18 +42,17 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         NewCategory = new RelayCommand(() => AddCategory());
         NewTag = new RelayCommand(AddTag);
         NewMode = new RelayCommand(AddMode);
-        RenameMode = new RelayCommand(RenameCurrentMode);
-        RemoveMode = new RelayCommand(() => _ = RemoveCurrentModeAsync());
         NewScene = new RelayCommand(AddScene);
-        RenameScene = new RelayCommand(RenameCurrentScene);
-        RemoveScene = new RelayCommand(() => _ = RemoveCurrentSceneAsync());
+        AddModeBox = new RelayCommand(AddTypedMode);
+        AddSceneBox = new RelayCommand(AddTypedScene);
+        AddTagBox = new RelayCommand(AddTypedTag);
         ApplyMode = new RelayCommand(() => _ = SetModeAsync());
         host.Rewards.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         Refresh();
     }
 
     public override string Title => "Rewards";
-    public override string? Subtitle => "Channel point rewards on Twitch, and the same rewards for viewers anywhere with your Cuetra points.";
+    public override string? Subtitle => "Channel Points on Twitch, and Cuetra points from any chat.";
 
     /// <summary>Makes a recipe with a Reward redeemed trigger set up for one reward. The shell fills it in.</summary>
     public Action<TriggerInfo, Action<Trigger>?>? NewRecipeFor { get; set; }
@@ -65,11 +65,10 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RelayCommand NewCategory { get; }
     public RelayCommand NewTag { get; }
     public RelayCommand NewMode { get; }
-    public RelayCommand RenameMode { get; }
-    public RelayCommand RemoveMode { get; }
     public RelayCommand NewScene { get; }
-    public RelayCommand RenameScene { get; }
-    public RelayCommand RemoveScene { get; }
+    public RelayCommand AddModeBox { get; }
+    public RelayCommand AddSceneBox { get; }
+    public RelayCommand AddTagBox { get; }
     public RelayCommand ApplyMode { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
@@ -142,6 +141,11 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     public IReadOnlyList<RewardTagRow> TagRows { get; private set; } = Array.Empty<RewardTagRow>();
     public bool HasTags => TagRows.Count > 0;
+    public IReadOnlyList<RewardNameChip> ModeChips { get; private set; } = Array.Empty<RewardNameChip>();
+    public IReadOnlyList<RewardNameChip> SceneChips { get; private set; } = Array.Empty<RewardNameChip>();
+    public string NewModeText { get => _newMode; set => Set(ref _newMode, value); }
+    public string NewSceneText { get => _newScene; set => Set(ref _newScene, value); }
+    public string NewTagText { get => _newTag; set => Set(ref _newTag, value); }
     public string Mode
     {
         get => _host.Rewards.Rules.Mode;
@@ -160,7 +164,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         get
         {
             var game = _host.Rewards.Rules.Game;
-            return game.Length > 0 ? game : "Game not known yet";
+            if (game.Length > 0) return game;
+            return TwitchConnected ? "No game set" : "Sign in to Twitch";
         }
     }
 
@@ -177,8 +182,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     public bool TwitchConnected => _host.Rewards.Twitch.Api is not null;
     public string TwitchLine => TwitchConnected
-        ? "Twitch is connected."
-        : "Twitch is not connected. Channel Points rewards are added when you sign in.";
+        ? "Twitch connected"
+        : "Twitch not connected";
 
     /// <summary>The last thing a button did, like a sync result.</summary>
     public string Note { get => _note; set { if (Set(ref _note, value)) Raise(nameof(HasNote)); } }
@@ -278,6 +283,10 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         _all = service.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new RewardRow(this, r, service.CountThisStream(r.Id), service.TwitchProblem(r.Id), service.Price(r.PointsCost ?? 0, r.Currency), _host, service.HoldReason(r))).ToList();
         TagRows = service.TagsInUse().Select(t => new RewardTagRow(this, t, service.TagState(t))).ToList();
+        var mode = service.Rules.Mode;
+        var scene = service.Rules.Scene;
+        ModeChips = service.ModesInUse().Select(m => new RewardNameChip(this, m, mode: true, current: m.Equals(mode, StringComparison.OrdinalIgnoreCase))).ToList();
+        SceneChips = service.ScenesInUse().Select(s => new RewardNameChip(this, s, mode: false, current: s.Equals(scene, StringComparison.OrdinalIgnoreCase))).ToList();
         Filters = new[]
         {
             $"All {_all.Count}", $"Twitch {_all.Count(r => r.Reward.OnTwitch)}", $"Cuetra points {_all.Count(r => r.Reward.WithPoints)}",
@@ -289,7 +298,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
         foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(Categories), nameof(Folders), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
-                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(Scene), nameof(Scenes), nameof(HasScene), nameof(GameLine) })
+                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(ModeChips), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine) })
             Raise(name);
     }
 
@@ -327,11 +336,21 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     void AddTag()
     {
+        if (NewTagText.Trim().Length > 0) { AddTypedTag(); return; }
         if (_ui is null) return;
         var dialog = new PromptDialog("New tag", "Tag name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the tag a name." : t.Trim().Length > 40 ? "A tag name can be 40 characters." : null);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
         try { _host.Rewards.AddTag(dialog.Text); Note = $"Added the tag {dialog.Text.Trim()}."; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    void AddTypedTag()
+    {
+        var name = NewTagText.Trim();
+        if (name.Length == 0) { Note = "Type a tag name, then press Enter."; return; }
+        try { _host.Rewards.AddTag(name); Note = $"Added the tag {name}."; NewTagText = ""; }
         catch (RewardException ex) { Note = ex.Message; }
         Refresh();
     }
@@ -379,6 +398,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     void AddMode()
     {
+        if (NewModeText.Trim().Length > 0) { AddTypedMode(); return; }
         if (_ui is null) return;
         var dialog = new PromptDialog("New mode", "Mode name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the mode a name." : t.Trim().Length > 80 ? "A mode name can be 80 characters." : null);
         _ui.ShowDialog(dialog);
@@ -388,13 +408,24 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Refresh();
     }
 
-    void RenameCurrentMode()
+    void AddTypedMode()
     {
-        if (_ui is null || Mode.Length == 0) return;
-        var dialog = new PromptDialog($"Rename {Mode}", "Mode name", Mode, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the mode a name." : t.Trim().Length > 80 ? "A mode name can be 80 characters." : null);
+        var name = NewModeText.Trim();
+        if (name.Length == 0) { Note = "Type a mode name, then press Enter."; return; }
+        try { _host.Rewards.AddMode(name); Note = $"Added the mode {name}."; NewModeText = ""; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    internal void PickMode(RewardNameChip chip) => _ = SetModeAsync(chip.Text);
+
+    internal void RenameMode(RewardNameChip chip)
+    {
+        if (_ui is null) return;
+        var dialog = new PromptDialog($"Rename {chip.Text}", "Mode name", chip.Text, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the mode a name." : t.Trim().Length > 80 ? "A mode name can be 80 characters." : null);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        _ = RenameModeAsync(Mode, dialog.Text);
+        _ = RenameModeAsync(chip.Text, dialog.Text);
     }
 
     async Task RenameModeAsync(string from, string to)
@@ -404,13 +435,10 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Refresh();
     }
 
-    async Task RemoveCurrentModeAsync()
+    internal void RemoveMode(RewardNameChip chip) => _ = RemoveModeAsync(chip.Text);
+
+    async Task RemoveModeAsync(string name)
     {
-        if (_ui is null || Mode.Length == 0) return;
-        var name = Mode;
-        var c = new ConfirmDialog("Remove mode", $"Remove the mode {name}? Rewards that still use it have to be changed first.", "Remove");
-        _ui.ShowDialog(c);
-        if (!c.Accepted) return;
         try { await _host.Rewards.RemoveModeAsync(name).ConfigureAwait(true); Note = $"Removed the mode {name}."; }
         catch (RewardException ex) { Note = ex.Message; }
         Refresh();
@@ -418,6 +446,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     void AddScene()
     {
+        if (NewSceneText.Trim().Length > 0) { AddTypedScene(); return; }
         if (_ui is null) return;
         var dialog = new PromptDialog("New scene", "Scene name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the scene a name." : t.Trim().Length > 80 ? "A scene name can be 80 characters." : null);
         _ui.ShowDialog(dialog);
@@ -427,14 +456,24 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Refresh();
     }
 
-    void RenameCurrentScene()
+    void AddTypedScene()
+    {
+        var name = NewSceneText.Trim();
+        if (name.Length == 0) { Note = "Type a scene name, then press Enter."; return; }
+        try { _host.Rewards.AddScene(name); Note = $"Added the scene {name}."; NewSceneText = ""; }
+        catch (RewardException ex) { Note = ex.Message; }
+        Refresh();
+    }
+
+    internal void PickScene(RewardNameChip chip) => _ = SetSceneAsync(chip.Current ? "" : chip.Text);
+
+    internal void RenameScene(RewardNameChip chip)
     {
         if (_ui is null) return;
-        if (Scene.Length == 0) { Note = "Pick a scene first."; return; }
-        var dialog = new PromptDialog($"Rename {Scene}", "Scene name", Scene, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the scene a name." : t.Trim().Length > 80 ? "A scene name can be 80 characters." : null);
+        var dialog = new PromptDialog($"Rename {chip.Text}", "Scene name", chip.Text, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the scene a name." : t.Trim().Length > 80 ? "A scene name can be 80 characters." : null);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        _ = RenameSceneAsync(Scene, dialog.Text);
+        _ = RenameSceneAsync(chip.Text, dialog.Text);
     }
 
     async Task RenameSceneAsync(string from, string to)
@@ -444,14 +483,10 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Refresh();
     }
 
-    async Task RemoveCurrentSceneAsync()
+    internal void RemoveScene(RewardNameChip chip) => _ = RemoveSceneAsync(chip.Text);
+
+    async Task RemoveSceneAsync(string name)
     {
-        if (_ui is null) return;
-        if (Scene.Length == 0) { Note = "Pick a scene first."; return; }
-        var name = Scene;
-        var c = new ConfirmDialog("Remove scene", $"Remove the scene {name}? Rewards that still use it have to be changed first.", "Remove");
-        _ui.ShowDialog(c);
-        if (!c.Accepted) return;
         try { await _host.Rewards.RemoveSceneAsync(name).ConfigureAwait(true); Note = $"Removed the scene {name}."; }
         catch (RewardException ex) { Note = ex.Message; }
         Refresh();
@@ -768,6 +803,36 @@ public sealed class RewardFolderRow : IHasMenu
     public IReadOnlyList<MenuEntry> BuildMenu() => new[]
     {
         MenuEntry.Do("New reward in this folder...", () => _page.Edit(null, Group), Glyphs.Add),
+    };
+}
+
+/// <summary>A mode or scene on the Rewards page. Click picks it, the x takes it off, double-click or right-click renames it.</summary>
+public sealed class RewardNameChip : IHasMenu
+{
+    readonly RewardsPage _page;
+    readonly bool _mode;
+
+    internal RewardNameChip(RewardsPage page, string text, bool mode, bool current)
+    {
+        _page = page;
+        _mode = mode;
+        Text = text;
+        Current = current;
+        Pick = new RelayCommand(() => { if (_mode) _page.PickMode(this); else _page.PickScene(this); });
+        Rename = new RelayCommand(() => { if (_mode) _page.RenameMode(this); else _page.RenameScene(this); });
+        Remove = new RelayCommand(() => { if (_mode) _page.RemoveMode(this); else _page.RemoveScene(this); });
+    }
+
+    public string Text { get; }
+    public bool Current { get; }
+    public RelayCommand Pick { get; }
+    public RelayCommand Rename { get; }
+    public RelayCommand Remove { get; }
+
+    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
+    {
+        MenuEntry.Do("Rename...", () => Rename.Execute(null), Glyphs.Edit),
+        MenuEntry.Do("Remove", () => Remove.Execute(null), Glyphs.Delete),
     };
 }
 

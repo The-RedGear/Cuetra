@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Presentation;
 using Cuetra.Twitch;
 using static Cuetra.Core.Tests.EventSubTests;
 using static Cuetra.Core.Tests.PresentationTests;
@@ -82,6 +83,8 @@ public class TwitchSignInTests
             {
                 if (!Access.ContainsKey(Bearer())) return Json(HttpStatusCode.Unauthorized, """{ "error": "Unauthorized", "status": 401, "message": "Invalid OAuth token" }""");
                 if (url.AbsolutePath.EndsWith("/streams/markers")) return Json(HttpStatusCode.OK, """{ "data": [ { "id": "m1", "position_seconds": 5 } ] }""");
+                if (url.AbsolutePath.EndsWith("/channels") && request.Method == HttpMethod.Get)
+                    return Json(HttpStatusCode.OK, """{ "data": [ { "broadcaster_id": "1", "title": "Live", "game_id": "509658", "game_name": "Just Chatting" } ] }""");
                 return Json(request.Method == HttpMethod.Post ? HttpStatusCode.Accepted : HttpStatusCode.OK, """{ "data": [] }""");
             }
             throw new InvalidOperationException("The test reached a real address: " + url);
@@ -157,6 +160,7 @@ public class TwitchSignInTests
         await using var rig = await Open(signedIn: true);
         var twitch = rig.Integration;
         await twitch.ConnectAsync();
+        Assert.Equal("Just Chatting", rig.Host.Rewards.Rules.Game);
         var first = twitch.Streamer!;
         var oldToken = first.AccessToken;
         var oldRefresh = first.RefreshToken!;
@@ -246,6 +250,18 @@ public class TwitchSignInTests
         Assert.Null(twitch.Auth.LoadAccount(TwitchRole.Streamer));
         Assert.Contains(rig.Host.Activity.Snapshot(), e => e.Level == Cuetra.Core.Activity.ActivityLevel.Error
             && e.Message.Contains("Twitch no longer accepts this sign-in") && e.Message.Contains("Sign in again on Connections > Twitch"));
+    }
+
+    [Fact]
+    public async Task Connecting_Twitch_reads_the_current_game_for_rewards()
+    {
+        await using var rig = await Open(signedIn: true);
+        Assert.Equal("", rig.Host.Rewards.Rules.Game);
+        await rig.Integration.ConnectAsync();
+        Assert.Equal("Just Chatting", rig.Host.Rewards.Rules.Game);
+        var page = new RewardsPage(rig.Host);
+        Assert.Equal("Just Chatting", page.GameLine);
+        Assert.Equal("Twitch connected", page.TwitchLine);
     }
 
     [Fact]

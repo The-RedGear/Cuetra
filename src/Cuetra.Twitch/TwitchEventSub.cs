@@ -139,6 +139,9 @@ public sealed class TwitchEventSub : IAsyncDisposable
     public IReadOnlyCollection<string> Subscribed => _subscribed;
     readonly HashSet<string> _subscribed = new(StringComparer.Ordinal);
 
+    /// <summary>Remembers the title and game already read, so the next channel update can tell what changed.</summary>
+    public void RememberChannel(string title, string gameId, string gameName) => _lastChannel = (title, gameId, gameName);
+
     /// <summary>Permissions the sign-in is missing, so some events are off until the streamer signs in again.</summary>
     public IReadOnlyList<string> MissingScopes { get; private set; } = Array.Empty<string>();
 

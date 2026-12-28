@@ -74,6 +74,9 @@ public sealed partial class RewardService : IDisposable
     /// <summary>Talks to Twitch while the streamer is signed in.</summary>
     public TwitchRewardsControl Twitch { get; } = new();
 
+    /// <summary>Reads the channel game from Twitch. Set while the streamer is signed in.</summary>
+    public Func<CancellationToken, Task>? RefreshGame;
+
     /// <summary>Raised after every change to rewards or redemptions. UI code must marshal.</summary>
     public event Action? Changed;
 
@@ -467,6 +470,14 @@ public sealed partial class RewardService : IDisposable
     public async Task<string> SyncTwitchAsync(CancellationToken ct = default)
     {
         if (Twitch.Api is not { } api) return "Twitch is not connected. Sign in as the streamer on Connections > Twitch, then sync again.";
+        if (RefreshGame is { } readGame)
+        {
+            try { await readGame(ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _activity.Error("rewards", $"Could not read the game on Twitch: {ex.Message}");
+            }
+        }
         IReadOnlyList<TwitchRewardInfo> listed;
         try { listed = await api.ListAsync(ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -573,8 +584,13 @@ public sealed partial class RewardService : IDisposable
             if (ev.Type == EventTypes.ChatMessage) await OnChatAsync(ev, ct).ConfigureAwait(false);
             else if (ev.Source == "twitch" && ev.Type == "channel-reward.reward-redemption") await OnTwitchRedeemAsync(ev, ct).ConfigureAwait(false);
             else if (ev.Source == "twitch" && ev.Type == "channel-reward.reward-redemption-updated") OnTwitchUpdated(ev);
-            else if (ev.Type == "channel.stream-online" && !ev.Simulated) ResetStream();
-            else if (ev.Type == "general.stream-update" && ev.Data.GetValueOrDefault("gameUpdate") is true or "true" or "True")
+            else if (ev.Type == "channel.stream-online" && !ev.Simulated)
+            {
+                ResetStream();
+                var liveGame = ev.Data.GetValueOrDefault("game")?.ToString() ?? ev.Data.GetValueOrDefault("gameName")?.ToString();
+                if (!string.IsNullOrWhiteSpace(liveGame)) await SetGameAsync(liveGame, ct).ConfigureAwait(false);
+            }
+            else if (ev.Type == "general.stream-update" && (ev.Data.GetValueOrDefault("gameUpdate") is true or "true" or "True" || ev.Data.ContainsKey("gameName")))
                 await SetGameAsync(ev.Data.GetValueOrDefault("gameName")?.ToString() ?? "", ct).ConfigureAwait(false);
             else if (ev.Source == "obs" && ev.Type == "scene-changed")
                 await SetSceneAsync(ev.Data.GetValueOrDefault("obs.sceneName")?.ToString() ?? "", ct).ConfigureAwait(false);
