@@ -249,7 +249,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
         if (CanUse) menu.Add(MenuEntry.Do(UseText, () => UseEverywhere.Execute(null), Glyphs.Overlay));
         if (CanAdjust) menu.Add(MenuEntry.Do("Save as a new theme...", () => SaveAsNew.Execute(null)));
         if (IsEdited) menu.Add(MenuEntry.Do("Undo changes", () => Undo.Execute(null)));
-        menu.Add(MenuEntry.Sub("Copy the address for OBS", Glyphs.Copy, Overlays.Select(o => MenuEntry.Do(o.Title, () => o.Copy.Execute(null))).ToArray()));
+        menu.Add(MenuEntry.Sub("Copy OBS address", Glyphs.Copy, Overlays.Select(o => MenuEntry.Do(o.Title, () => o.Copy.Execute(null))).ToArray()));
         return menu;
     }
 
@@ -347,7 +347,14 @@ public sealed class ThemeColor(OverlayThemesPage page, string title, Func<Overla
         get => _hex;
         set
         {
-            if (!Set(ref _hex, value ?? "")) return;
+            var typed = value ?? "";
+            // A double-click selects only the digits, so a pasted "#14B8A6" lands after the old #.
+            if (typed.StartsWith("##", StringComparison.Ordinal)) typed = "#" + typed.TrimStart('#');
+            if (!Set(ref _hex, typed))
+            {
+                if (typed != value) Raise();
+                return;
+            }
             Raise(nameof(Problem));
             if (OverlayColors.Normalize(_hex) is { } color) page.Adjust(t => write(t, color));
         }

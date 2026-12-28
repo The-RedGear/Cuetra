@@ -357,6 +357,10 @@ public class OverlayThemesTests
         Assert.True(page.IsEdited && page.HasUnsavedEdits);
 
         // Half a color code changes nothing and says what to type.
+        page.Colors[3].Hex = "##14b8a6";
+        Assert.Equal("#14b8a6", page.Colors[3].Hex);
+        Assert.Equal("#14B8A6", page.Colors[3].Color);
+
         page.Colors[0].Hex = "#12";
         Assert.NotNull(page.Colors[0].Problem);
         Assert.Equal("#F4F6FF", page.Colors[0].Color);
@@ -420,7 +424,7 @@ public class OverlayThemesTests
         Assert.Equal(chat.Address, ui.Clipboard);
 
         ui.Clipboard = null;
-        page.PageMenu().Single(m => m.Header == "Copy the address for OBS").Children!.Single(m => m.Header == "Chat").Command!.Execute(null);
+        page.PageMenu().Single(m => m.Header == "Copy OBS address").Children!.Single(m => m.Header == "Chat").Command!.Execute(null);
         Assert.Equal(chat.Address, ui.Clipboard);
 
         chat.Choice = chat.Choices.Single(c => c.Id == "neon");
