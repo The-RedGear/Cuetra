@@ -32,7 +32,7 @@ Owner: RedGear (GitHub `The-RedGear`). Twitch is the first platform; YouTube, Ki
 1. One real slice at a time. Nothing is "done" unless it runs end to end and has a test. Never mark stubs done.
 2. Every behavior change gets a test in `tests/Cuetra.Core.Tests`. Platforms are tested against a local fake of the platform (a real socket), not just parsing.
 3. `Cuetra.Core` has no UI or platform code. `Cuetra.Presentation` has no WPF types. `Cuetra.Desktop` is XAML and thin glue.
-4. User data lives under `UserData`, written with `AtomicFile`. Secrets go through `SecretStore`. Nothing fails silently: every problem is a readable Activity entry naming the file or recipe.
+4. User data lives under `UserData`, written with `AtomicFile`. `ShowLocation` picks the folder: a release keeps `UserData` and `Backups` beside `Cuetra.exe`, everything else keeps Backups inside `UserData`, so always use `Paths.Backups`. For a trial, set `CUETRA_LOCALDATA` to a scratch folder so nothing touches the real `%LocalAppData%\Cuetra`. Secrets go through `SecretStore`. Nothing fails silently: every problem is a readable Activity entry naming the file or recipe.
 5. No scripts that generate source files. No NuGet packages without a written reason.
 6. **Zero em dashes and zero en dashes** anywhere a person reads: UI, docs, comments, commit messages, Activity text. Use commas, colons, periods or a plain hyphen. Scan for them before every commit.
 7. `docs/STATUS.md` is updated in the same change as the code.

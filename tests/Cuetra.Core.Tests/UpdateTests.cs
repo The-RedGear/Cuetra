@@ -713,6 +713,49 @@ public class UpdateTests
         Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_update_from_alpha_3_brings_the_LocalAppData_show_beside_Cuetra_exe(bool startsFine)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine);
+        // 0.1.0-alpha.3: program files in app, no show beside Cuetra.exe, and the show with its backups in LocalAppData.
+        Directory.Delete(Path.Combine(plan.Install, "UserData"), recursive: true);
+        Directory.Delete(Path.Combine(plan.Install, "Backups"), recursive: true);
+        Directory.CreateDirectory(Path.Combine(plan.Install, "app"));
+        File.WriteAllText(Path.Combine(plan.Install, "app", "Cuetra.dll"), "old");
+        File.WriteAllText(Path.Combine(plan.Install, UpdatePackage.ManifestName), UpdatePackage.ManifestJson("0.1.0-alpha.3"));
+        Directory.CreateDirectory(Path.Combine(plan.Stage, "app"));
+        File.WriteAllText(Path.Combine(plan.Stage, "app", "Cuetra.dll"), "new");
+        File.WriteAllText(Path.Combine(plan.Stage, UpdatePackage.ManifestName), UpdatePackage.ManifestJson("0.1.0-alpha.4"));
+        foreach (var name in new[] { "app/Cuetra.dll", UpdatePackage.ManifestName })
+            plan.Files.Add(new StagedFile(name, UpdatePackage.Sha256Of(Path.Combine(plan.Stage, name.Replace('/', '\\')))));
+        var local = Path.Combine(dir.Path, "LocalAppData", "Cuetra");
+        var old = new UserDataPaths(Path.Combine(local, "UserData")).EnsureCreated();
+        File.WriteAllText(Path.Combine(old.Recipes, "ungrouped.json"), "my show");
+        Directory.CreateDirectory(Path.Combine(old.Backups, "Auto"));
+        File.WriteAllText(Path.Combine(old.Backups, "Auto", "before-update.zip"), "my backup");
+
+        var outcome = await RunHelper(plan, job);
+
+        // The helper never makes or fills these folders, whichever way the update went.
+        Assert.Equal(startsFine ? "success" : "rolled-back", outcome.State);
+        Assert.False(Directory.Exists(Path.Combine(plan.Install, "UserData")));
+        Assert.False(Directory.Exists(Path.Combine(plan.Install, "Backups")));
+        Assert.Equal(startsFine ? "new" : "old", File.ReadAllText(Path.Combine(plan.Install, "app", "Cuetra.dll")));
+        if (!startsFine) return;
+
+        var show = ShowLocation.Open(null, null, plan.Install, local);
+
+        Assert.Equal(Path.Combine(plan.Install, "UserData"), show.Paths.Root);
+        Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
+        Assert.Equal("my backup", File.ReadAllText(Path.Combine(plan.Install, "Backups", "Auto", "before-update.zip")));
+        Assert.Equal("my show", File.ReadAllText(Path.Combine(old.Recipes, "ungrouped.json")));
+        Assert.Equal("my backup", File.ReadAllText(Path.Combine(old.Backups, "Auto", "before-update.zip")));
+    }
+
     /// <summary>
     /// A throwaway install whose Cuetra.exe is a copy of cmd.exe, so the helper really starts a
     /// program: the "new Cuetra" writes its version to the health file, or exits without it.
