@@ -280,7 +280,7 @@ public sealed class PlatformLogoConverter : IValueConverter
         "watson" => Watson.Value,
         "d" or "discord" => Discord.Value,
         "obs studio" or "obs" => Obs.Value,
-        "streamlabs desktop" or "streamlabs" => Streamlabs.Value,
+        "streamlabs desktop" or "streamlabs" or "streamlabs tips" => Streamlabs.Value,
         "stream deck" or "elgato" => Elgato.Value,
         _ => null,
     };
@@ -294,7 +294,7 @@ public sealed class PlatformLogoConverter : IValueConverter
             "shown" => logo is null ? Visibility.Collapsed : Visibility.Visible,
             "tile" => (value as string)?.Trim().ToLowerInvariant() switch { "t" or "twitch" => TwitchPurple, "k" or "kick" => KickBlack, "y" or "youtube" => YouTubeRed,
                 "elevenlabs" => ElevenLabsBlack, "google" => GoogleWhite, "polly" => AwsNavy, "azure" => AzureBlue, "watson" => WatsonBlue,
-                "d" or "discord" => DiscordBlurple, "obs studio" or "obs" => ObsDark, "streamlabs desktop" or "streamlabs" => StreamlabsDark,
+                "d" or "discord" => DiscordBlurple, "obs studio" or "obs" => ObsDark, "streamlabs desktop" or "streamlabs" or "streamlabs tips" => StreamlabsDark,
                 "stream deck" or "elgato" => ElgatoBlack, _ => null },
             _ => logo,
         };

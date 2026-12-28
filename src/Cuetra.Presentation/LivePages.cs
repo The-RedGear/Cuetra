@@ -135,6 +135,8 @@ public sealed class ActivityViewModel : PageViewModel, IRowMenus, IPageMenu
             "points" => (Glyphs.Coin, "Points", "Points"),
             "timer" => (Glyphs.Timer, "Timer", "Timers"),
             "twitch" => (Glyphs.Twitch, "Twitch", "Connections"),
+            "streamelements" => (Glyphs.Tips, "StreamElements", "Connections"),
+            "streamlabs" => (Glyphs.Tips, "Streamlabs", "Connections"),
             "connection" => (Glyphs.Plug, "Connection", "Connections"),
             "import" => (Glyphs.Import, "Import", "Other"),
             "ai" => (Glyphs.Ai, "AI", "AI"),

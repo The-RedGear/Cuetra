@@ -38,7 +38,7 @@ public sealed class FeedEntry : ObservableObject
         Event = ev;
         Title = title;
         Glyph = glyph;
-        Detail = string.Join(": ", new[] { ev.Actor?.DisplayName, ev.Text }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        Detail = string.Join(": ", new[] { TipEvents.Line(ev) ?? ev.Actor?.DisplayName, ev.Text }.Where(t => !string.IsNullOrWhiteSpace(t)));
         Time = ev.At.ToLocalTime().ToString("t");
     }
 
@@ -281,6 +281,7 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
     static string GlyphFor(ShowEvent ev) => ev.Source switch
     {
         "twitch" => Glyphs.Twitch,
+        _ when TipEvents.Is(ev.Source, ev.Type) => Glyphs.Tips,
         "obs" or "slobs" or "streamlabs" or "meld" => Glyphs.Live,
         _ when ev.Type == EventTypes.Manual => Glyphs.Play,
         _ => Glyphs.Activity,

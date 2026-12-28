@@ -28,6 +28,7 @@ public static class Simulation
             TriggerKind.Timer => new ShowEvent { Source = TimerService.Source, Type = TimerService.FinishedType, Simulated = true, Data = WithDefaults(data, ("timerId", "*"), ("timerName", "Test timer")) },
             TriggerKind.Command => Chat(s.User, s.Roles, text ?? "!test", data),
             _ when info.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" => Chat(s.User, s.Roles, text ?? "hello", data, info.Type == "*" ? EventTypes.ChatMessage : info.Type!, info.Source),
+            _ when TipEvents.Is(info.Source, info.Type) => TipEvents.Sample(info.Source!, s.User, text, data),
             _ => new ShowEvent
             {
                 Source = info.Source ?? "twitch", Type = info.Type!, Actor = ActorFor(s.User, s.Roles, PlatformOf(info.Source)), Channel = "simulated", Text = text,
@@ -49,6 +50,7 @@ public static class Simulation
         },
         _ when t.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" or null =>
             Chat("Tester", t.Roles, string.IsNullOrEmpty(t.TextContains) ? "hello" : $"hello {t.TextContains}", new(), t.Type is EventTypes.FirstWords ? EventTypes.FirstWords : EventTypes.ChatMessage, t.Source),
+        _ when TipEvents.Is(t.Source, t.Type) => TipEvents.Sample(t.Source!, null, string.IsNullOrEmpty(t.TextContains) ? null : $"Great stream! {t.TextContains}"),
         _ => TriggerEvent(t),
     };
 

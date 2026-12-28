@@ -165,7 +165,7 @@ public class PresentationTests
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Workspace", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Discord", "AI services", "AI apps", "MIDI", "Stream Deck", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "StreamElements tips", "Streamlabs tips", "Discord", "AI services", "AI apps", "MIDI", "Stream Deck", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
 

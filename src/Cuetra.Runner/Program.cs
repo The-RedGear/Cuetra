@@ -77,6 +77,10 @@ if (connect && kick.Settings.AutoConnect && kick.HasChannel)
     catch (Exception ex) { Console.WriteLine(ex.Message); }
 }
 
+// Tips: StreamElements and Streamlabs, with the tokens saved on their pages in the desktop app.
+await using var tips = new Cuetra.Tips.TipServices(host);
+if (connect) await tips.StartAsync();
+
 // OBS: the default connection from Connections > OBS Studio, the same one the desktop app uses.
 await using var obs = connect ? ObsClient.FromSaved(host) : null;
 if (obs is not null)

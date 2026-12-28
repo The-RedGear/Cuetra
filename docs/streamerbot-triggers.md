@@ -16,7 +16,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 
 ## Summary
 
-137 work, 4 are covered differently, 308 are simulate only (in the trigger list, not received live yet).
+143 work, 4 are covered differently, 302 are simulate only (in the trigger list, not received live yet).
 
 | Area | Triggers | Works | Covered differently |
 |---|---|---|---|
@@ -27,7 +27,7 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | [OBS Studio](#obs-studio) | 9 | 9 | 0 |
 | [Meld Studio](#meld-studio) | 8 | 8 | 0 |
 | [Streamlabs Desktop](#streamlabs-desktop) | 7 | 7 | 0 |
-| [Integrations](#integrations) | 90 | 0 | 0 |
+| [Integrations](#integrations) | 90 | 6 | 0 |
 | [Elgato](#elgato) | 128 | 3 | 0 |
 | [Custom triggers](#custom-triggers) | 2 | 0 | 0 |
 
@@ -628,10 +628,10 @@ Open Streamlabs Desktop on this PC. In Connections > Streamlabs Desktop, enable 
 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
-| Connected | Trigger for when StreamElements is Connected | event `streamelements` / `connected` | Simulate only | none | 0.2.1 |
-| Disconnected | Trigger for when StreamElements is Disconnected | event `streamelements` / `disconnected` | Simulate only | none | 0.2.1 |
+| Connected | Trigger for when StreamElements is Connected | event `streamelements` / `connected` | Works (StreamElements WebSocket) | none | 0.2.1 |
+| Disconnected | Trigger for when StreamElements is Disconnected | event `streamelements` / `disconnected` | Works (StreamElements WebSocket) | none | 0.2.1 |
 | Merch | Trigger for when a Merch item is bought in StreamElements | event `streamelements` / `merch` | Simulate only | `merchUsername`, `merchAvatar`, `merchAmount`, `merchCurrency`, `merchMessage`, `merchQuantity`, `merchItems`, `merchItem#.name`, `merchItem#.price`, `merchItem#.quantity` | 0.2.1 |
-| Tip | Trigger for a StreamElements Tip | event `streamelements` / `tip` | Simulate only | `tipUsername`, `tipAvatar`, `tipAmount`, `tipCurrency`, `tipMessage` | 0.2.1 |
+| Tip | Trigger for a StreamElements Tip | event `streamelements` / `tip` | Works (StreamElements WebSocket) | `tipUsername`, `tipAvatar`, `tipAmount`, `tipCurrency`, `tipMessage` | 0.2.1 |
 
 ### Streamerbot remote
 
@@ -646,9 +646,9 @@ Open Streamlabs Desktop on this PC. In Connections > Streamlabs Desktop, enable 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
 | Charity Donation | Trigger for when a charity donation occurs through Streamlabs | event `streamlabs` / `charity-donation` | Simulate only | `charityDonationFrom`, `charityDonationAmount`, `charityDonationCurrency`, `charityDonationFormattedAmount`, `charityDonationMessage`, `charityDonationGif`, `charityDonationIconClassName`, `charityDonationCreatedAt` | 0.2.3 |
-| Connected | Trigger for when Streamlabs is Connected | event `streamlabs` / `connected` | Simulate only | none | 0.2.1 |
-| Disconnected | Trigger for when Streamlabs is Disconnected | event `streamlabs` / `disconnected` | Simulate only | none | 0.2.1 |
-| Donation | Trigger for a Streamlabs Donation | event `streamlabs` / `donation` | Simulate only | `donationFrom`, `donationAmount`, `donationCurrency`, `donationFormattedAmount`, `donationMessage` |  |
+| Connected | Trigger for when Streamlabs is Connected | event `streamlabs` / `connected` | Works (Streamlabs Socket API) | none | 0.2.1 |
+| Disconnected | Trigger for when Streamlabs is Disconnected | event `streamlabs` / `disconnected` | Works (Streamlabs Socket API) | none | 0.2.1 |
+| Donation | Trigger for a Streamlabs Donation | event `streamlabs` / `donation` | Works (Streamlabs Socket API) | `donationFrom`, `donationAmount`, `donationCurrency`, `donationFormattedAmount`, `donationMessage` |  |
 | Merchandise | Trigger for when a Merchandise item is bought in Streamlabs | event `streamlabs` / `merchandise` | Simulate only | `merchandiseFrom`, `merchandiseMessage`, `merchandiseProduct`, `merchandiseImageUrl`, `merchandiseImageEscaped` |  |
 
 ### Streamloots
