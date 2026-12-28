@@ -2,7 +2,7 @@ using Cuetra.Core.Moderation;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Closer match on the Spam filter page: what it catches, what it leaves alone, and what it puts in place.</summary>
+/// <summary>Closer match on the Spam filter and Word filter pages: what it catches, what it leaves alone, and what it puts in place.</summary>
 public class WordMatcherTests
 {
     static readonly WordMatcher Filter = new(["ass", "shit", "*fuck*", "dick", "tit", "cunt", "whore", "hell", "god", "rapist", "bitch", "piss*", "heck off", "\u99AC\u9E7F"]);
