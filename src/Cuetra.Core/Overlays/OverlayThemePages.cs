@@ -110,6 +110,7 @@ static class OverlayThemePages
           const answers = {
             '/alert': () => { const at = (now() - opened) % 6000, n = Math.floor((now() - opened) / 6000); return at > 5200 ? null : { message: alerts[n % 3], until: now() + 700 }; },
             '/timers': () => [{ id: 'preview', mode: 'countdown', state: 'running', endsAt: ends, now: now(), display: '1:23:45' }],
+            '/goals': () => [{ id: 'preview', name: 'Sub goal', state: 'active', value: 34, target: 50, percent: 68, reached: false, display: '34 / 50', color: '#ff6b4a', colorPicked: false }],
             '/voice.json': () => spoken,
             '/credits.json': () => ({ sections: [
               { title: 'New subscribers', entries: [{ name: 'NovaPlays' }, { name: 'quietstorm' }] },
@@ -155,6 +156,7 @@ static class OverlayThemePages
             alerts: ['', 296, 14, 650, 200],
             leaderboard: ['size=22&align=right', 936, 14, 330, 320],
             chat: ['size=19&max=6', 12, 190, 420, 518],
+            goal: ['id=preview&size=26', 446, 270, 480, 130],
             captions: ['size=30', 410, 520, 560, 190],
             credits: ['size=17&speed=26', 950, 344, 310, 376],
           };
@@ -163,6 +165,7 @@ static class OverlayThemePages
             alerts: ['', 140, 270, 1000, 220],
             leaderboard: ['size=38&align=center', 0, 120, 1280, 520],
             chat: ['max=12', 340, 20, 600, 690],
+            goal: ['id=preview&size=54', 190, 260, 900, 220],
             captions: ['size=44', 120, 300, 1040, 330],
             credits: ['size=32&speed=60', 240, 0, 800, 720],
           };

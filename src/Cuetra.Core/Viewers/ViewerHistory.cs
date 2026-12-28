@@ -191,6 +191,18 @@ public sealed class ViewerHistory : IDisposable
         lock (_gate) return _stats.TryGetValue(key, out var s) ? s.Copy() : null;
     }
 
+    /// <summary>Something from every viewer's totals, without copying them. Read what you need and keep nothing else.</summary>
+    internal IReadOnlyList<T> Select<T>(Func<ViewerStats, T> pick)
+    {
+        lock (_gate) return _stats.Values.Select(pick).ToList();
+    }
+
+    /// <summary>The same for one viewer, or null.</summary>
+    internal T? Find<T>(ViewerKey key, Func<ViewerStats, T> pick) where T : class
+    {
+        lock (_gate) return _stats.TryGetValue(key, out var s) ? pick(s) : null;
+    }
+
     /// <summary>A viewer's kept history, oldest first.</summary>
     public IReadOnlyList<ViewerHistoryEntry> Entries(ViewerKey key)
     {

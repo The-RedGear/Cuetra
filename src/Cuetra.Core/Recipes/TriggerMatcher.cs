@@ -77,6 +77,10 @@ internal static class TriggerMatcher
                 // A subathon trigger can watch one subathon (its id in Timer), or any with * or nothing.
                 if (trigger.Type.StartsWith("subathon.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
                     && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Timers.Subathon.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // A goal trigger can watch one goal (its id in Timer), and Goal milestone one percentage (in At).
+                if (trigger.Type.StartsWith("goals.", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trigger.Timer) && trigger.Timer.Trim() != "*"
+                    && !string.Equals(trigger.Timer.Trim(), ev.Data.GetValueOrDefault(Goals.GoalService.IdKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                if (Catalog.NeedsPercent(trigger.Type) && (Goals.GoalMath.Mark(trigger.At) is not { } percent || Goals.GoalMath.Mark(ev.Data.GetValueOrDefault(Goals.GoalService.MarkKey)?.ToString()) != percent)) return Result.No;
                 break;
 
             default:

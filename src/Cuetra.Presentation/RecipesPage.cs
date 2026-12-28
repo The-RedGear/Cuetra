@@ -813,7 +813,10 @@ public sealed partial class RecipesViewModel : PageViewModel
     /// <summary>A reward's name from its id, for trigger lines. Twitch's own rewards are stored by title already.</summary>
     internal string RewardName(string id) => _s.Host.Rewards.Find(id)?.Name ?? id;
 
-    internal static TriggerRow Describe(Trigger t, Func<string, string>? rewardName = null)
+    /// <summary>A goal's name from its id, for trigger lines.</summary>
+    internal string GoalName(string id) => _s.Host.Goals.Get(id)?.Name ?? id;
+
+    internal static TriggerRow Describe(Trigger t, Func<string, string>? rewardName = null, Func<string, string>? goalName = null)
     {
         var criteria = new List<string>();
         if (t.Roles is { Count: > 0 } r) criteria.Add("roles: " + string.Join(", ", r));
@@ -827,6 +830,14 @@ public sealed partial class RecipesViewModel : PageViewModel
             TriggerKind.Timer => new TriggerRow("Timer", t.Timer == "*" ? "any timer finished" : $"{t.Timer} finished", "Cuetra", string.Join("; ", criteria)),
             _ when t.Type == Core.Rewards.RewardService.RedeemedType => new TriggerRow("Event",
                 t.Reward is { Length: > 0 } rw && rw != "*" ? $"{rewardName?.Invoke(rw) ?? rw} redeemed" : "any reward redeemed", "Cuetra", string.Join("; ", criteria)),
+            _ when t.Type?.StartsWith("goals.", StringComparison.OrdinalIgnoreCase) == true => new TriggerRow("Event",
+                (t.Timer is { Length: > 0 } goal && goal != "*" ? goalName?.Invoke(goal) ?? goal : "any goal") + t.Type.ToLowerInvariant() switch
+                {
+                    Core.Goals.GoalService.MilestoneType => $" gets to {t.At}%",
+                    Core.Goals.GoalService.ReachedType => " is reached",
+                    Core.Goals.GoalService.ResetType => " starts over",
+                    _ => " moves",
+                }, "Cuetra", string.Join("; ", criteria)),
             _ => new TriggerRow("Event", t.Type == Core.Events.EventTypes.FirstWords ? "first words" : t.Type ?? "", source, string.Join("; ", criteria)),
         };
     }

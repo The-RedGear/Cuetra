@@ -12,8 +12,8 @@ namespace Cuetra.Core.Tests;
 /// <summary>Themes for the overlays Cuetra serves to OBS: what pages get, what is saved, and the Themes page.</summary>
 public class OverlayThemesTests
 {
-    static readonly string[] Addresses = ["/", "/chat", "/timer?id=brb&size=80", "/leaderboard?align=right", "/voice/captions", "/credits"];
-    static readonly string[] Ids = ["alerts", "chat", "timer", "leaderboard", "captions", "credits"];
+    static readonly string[] Addresses = ["/", "/chat", "/timer?id=brb&size=80", "/leaderboard?align=right", "/voice/captions", "/credits", "/goal?id=sub-goal"];
+    static readonly string[] Ids = ["alerts", "chat", "timer", "leaderboard", "captions", "credits", "goal"];
 
     static string Get(AlertOverlay overlay, string address)
     {
@@ -69,6 +69,39 @@ public class OverlayThemesTests
             foreach (var a in Addresses) Assert.Contains("--cuetra-accent:#00E1FF", StyleOf(Get(overlay, a)));
             themes.UseEverywhere(OverlayThemes.Original);
             Assert.Equal(before, Addresses.Select(a => Get(overlay, a)));
+        }
+    }
+
+    [Fact]
+    public void The_goal_bar_wears_a_theme_and_keeps_a_color_picked_for_the_goal()
+    {
+        using var d = new TempUserData();
+        var (overlay, themes, _) = Serve(d);
+        using (overlay)
+        {
+            themes.UseEverywhere("midnight");
+            var page = Get(overlay, "/goal?id=sub-goal");
+            Assert.Contains("#g{background:", StyleOf(page));
+            Assert.Contains("--fill: var(--bar, var(--cuetra-accent,", page);
+            Assert.DoesNotContain("--bar", StyleOf(page));
+        }
+    }
+
+    [Fact]
+    public void Every_overlay_a_theme_can_dress_is_in_the_preview_with_sample_data()
+    {
+        using var d = new TempUserData();
+        var (overlay, _, _) = Serve(d);
+        using (overlay)
+        {
+            var scene = Get(overlay, "/theme-preview?show=all");
+            foreach (var o in OverlayTheme.Overlays)
+            {
+                // Once in the picture of all of them, once alone.
+                Assert.Equal(2, Regex.Matches(scene, $@"^\s+{o.Id}: \[", RegexOptions.Multiline).Count);
+                Assert.Contains("window.__cuetraPreview", Get(overlay, "/theme-preview/" + o.Id));
+            }
+            Assert.Contains("'/goals': () => [{ id: 'preview'", Get(overlay, "/theme-preview/goal"));
         }
     }
 
@@ -343,7 +376,7 @@ public class OverlayThemesTests
         var overlay = session.Host.Overlay;
         Assert.True(page.Selected.IsOriginal);
         Assert.False(page.CanAdjust);
-        Assert.Equal(6, page.Overlays.Count);
+        Assert.Equal(7, page.Overlays.Count);
 
         Pick(page, "midnight");
         var (rev, css) = Look(overlay, "chat", "", "/theme-preview/theme.json");

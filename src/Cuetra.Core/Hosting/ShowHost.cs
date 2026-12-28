@@ -1,4 +1,5 @@
 using Cuetra.Core.Viewers;
+using Cuetra.Core.Goals;
 using Cuetra.Core.Icons;
 using Cuetra.Core.Variables;
 using Cuetra.Core.Activity;
@@ -53,16 +54,24 @@ public sealed class ShowHost : IAsyncDisposable
         VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
-        Header = new ChatHeader(Paths.Services, Bus, Look, Chat, SubCounter, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
         Overlay.Themes = OverlayThemes = new Overlays.OverlayThemes(Paths.Overlays, Activity);
-        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
+        Polls = new Rewards.PollService(Paths.Rewards, Twitch, Bus, Activity, time);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
+        // Counts before the recipes run, so a recipe a sub sets off reads the goal with that sub in it.
+        Goals = new GoalService(Paths.Goals, Bus, Activity, time, runLoop: time is null) { CountSimulated = () => Runtime?.SimulationsAffectStats == true };
+        foreach (var source in GoalSources.BuiltIn(Chat, Twitch, YouTube, Kick)) Goals.AddSource(source);
+        WatchTime.LiveChanged += Goals.SetLive;
+        SubCounter.CountSet += Goals.OnSubCounterSet;
+        HeaderGoals.Move(Look, Goals, SubCounter, Paths.Services, Activity);
+        ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);   // after the move, which saves the look: nothing is sent to OBS at startup
+        GoalOutputs = new GoalOutputs(Goals, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Header = new ChatHeader(Bus, Look, Chat, Goals);
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Activity);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
@@ -76,8 +85,10 @@ public sealed class ShowHost : IAsyncDisposable
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
         };
+        // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
+        GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals);
         Steps.Register(Overlay);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
@@ -101,9 +112,10 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
-        Runtime.HostValues = name => Voice.VoiceVariables.Get(Voices, name);
+        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
+        Goals.Marks = id => GoalService.MarksIn(Runtime.Recipes, id);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
         Runtime.RecipeMatched += ViewerHistory.OnRecipe;
         // Once: what Cuetra kept from before viewer history existed (saved chat, the points ledger).
@@ -122,6 +134,7 @@ public sealed class ShowHost : IAsyncDisposable
             Activity.Info("host", "Installed starter recipes and Cog Coins. Open UserData/Recipes to see how they work.");
 
         LoadRecipes();
+        Goals.StartPublishing();   // after the recipes: a reset missed while Cuetra was closed reaches them
         WatchScripts();
         WireCuetraEvents();
         Dock = new ChatDock(this);
@@ -137,6 +150,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (writeLogFiles) Udp.Start();
         if (writeLogFiles) StreamDeck.Start();
         _ = PublishCuetraAsync("cuetra-started", null);
+        if (time is null) GroupRules.Start();
     }
 
     // ------------------------------------------------------------------ Cuetra's own triggers
@@ -145,6 +159,8 @@ public sealed class ShowHost : IAsyncDisposable
     // for one name in a second, the rest are dropped (once, with a warning).
     const int VariableEventsPerSecond = 20;
     readonly Dictionary<string, (DateTimeOffset Window, int Count)> _variableEvents = new(StringComparer.OrdinalIgnoreCase);
+
+    const int GroupUsersNamed = 100;
 
     void WireCuetraEvents()
     {
@@ -181,10 +197,17 @@ public sealed class ShowHost : IAsyncDisposable
             }
             _ = PublishCuetraAsync(type, data);
         };
-        Groups.GroupChanged += (what, group, login) =>
+        Groups.GroupChanged += (what, group, who) =>
         {
             var data = new Dictionary<string, object?> { ["group.id"] = group, ["group.name"] = group };
-            if (login is not null) { data["group.user.count"] = 1; data["group.user0.userName"] = login; data["group.user0.user"] = login; }
+            if (who.Count > 0) data["group.user.count"] = who.Count;
+            // New rules can add thousands at once: the count says how many, and the first ones get variables.
+            for (var i = 0; i < Math.Min(who.Count, GroupUsersNamed); i++)
+            {
+                data[$"group.user{i}.userName"] = data[$"group.user{i}.user"] = who[i].Login;
+                data[$"group.user{i}.userType"] = who[i].Platform;
+                if (who[i].UserId.Length > 0) data[$"group.user{i}.userId"] = who[i].UserId;
+            }
             _ = PublishCuetraAsync("groups." + what, data);
         };
         Quotes.QuoteEvent += (what, quote) => _ = PublishCuetraAsync(what == "added" ? "quotes.quote-added" : "quotes.show-quote", QuoteData(quote));
@@ -205,7 +228,11 @@ public sealed class ShowHost : IAsyncDisposable
     public ChatHub Chat { get; }
     /// <summary>Badges and emotes for the Chat window, with a switch for each emote extension.</summary>
     public ChatLook Look { get; }
-    /// <summary>The Chat window header strip: sub goal or combined daily goal, and live viewer counts.</summary>
+    /// <summary>The Goals page: follower, sub, bits, tip, charity, counter and combined goals. UserData/Goals.</summary>
+    public GoalService Goals { get; }
+    /// <summary>Goals on browser sources (/goal, the goal event) and in Overlays/Text files for OBS.</summary>
+    public GoalOutputs GoalOutputs { get; }
+    /// <summary>The Chat window header strip: a goal from the Goals page, and live viewer counts.</summary>
     public ChatHeader Header { get; }
     /// <summary>Chat on a browser source: /chat on the overlay server.</summary>
     public ChatOverlay ChatOverlay { get; }
@@ -302,6 +329,8 @@ public sealed class ShowHost : IAsyncDisposable
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
     public ViewerGroups Groups { get; }
+    /// <summary>Rules that fill your own viewer groups from watch time, messages, balances and more.</summary>
+    public GroupRules GroupRules { get; }
     public FirstWordsService FirstWords { get; }
     /// <summary>How long each viewer has been in chat, this stream and all time, with milestones.</summary>
     public WatchTimeService WatchTime { get; }
@@ -314,6 +343,9 @@ public sealed class ShowHost : IAsyncDisposable
     public Rewards.RewardService Rewards { get; }
     /// <summary>Custom Power-ups on the Rewards place.</summary>
     public Rewards.PowerUpService PowerUps { get; }
+
+    /// <summary>Twitch polls and predictions run by hand, and the saved ones.</summary>
+    public Rewards.PollService Polls { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
@@ -503,8 +535,10 @@ public sealed class ShowHost : IAsyncDisposable
         Variables.Reload();
         Icons.Reload();
         Groups.Reload();
+        GroupRules.Check();
         FirstWords.Reload();
         Spam.Reload();
+        Goals.Reload();
         var problems = recipes.Problems.Select(p => p.File).Distinct().Count();
         var summary = $"Reloaded {recipes.Recipes.Count} recipe(s), {Math.Max(timers, 0)} timer(s), {currencies} currenc{(currencies == 1 ? "y" : "ies")}"
                       + (problems > 0 ? $". {problems} recipe file(s) have problems, see Recipes." : ".");
@@ -548,8 +582,10 @@ public sealed class ShowHost : IAsyncDisposable
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
+        GroupRules.Dispose();
         Rewards.Dispose();
         PowerUps.Dispose();
+        Polls.Dispose();
         FakeChat.Dispose();
         WatchTime.Dispose();
         LeaderboardOutputs.Dispose();
@@ -565,6 +601,8 @@ public sealed class ShowHost : IAsyncDisposable
         WebhookServer.Dispose();
         Credits.Dispose();
         Header.Dispose();
+        GoalOutputs.Dispose();
+        Goals.Dispose();
         SubCounter.Dispose();
         Files.Dispose();
         Processes.Dispose();

@@ -37,6 +37,7 @@ public sealed class OverlayTheme
         new("alerts", "Alerts", ""),
         new("timer", "Timers", "timer"),
         new("leaderboard", "Leaderboard", "leaderboard"),
+        new("goal", "Goals", "goal"),
         new("captions", "Captions", "voice/captions"),
         new("credits", "Credits", "credits"),
     ];

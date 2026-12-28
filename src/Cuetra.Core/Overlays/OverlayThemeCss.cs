@@ -26,6 +26,7 @@ public static class OverlayThemeCss
             "alerts" => "main:not(:empty)",
             "timer" => "#t span:not(:empty)",
             "leaderboard" => "#box",
+            "goal" => "#g",
             "captions" => "#c.box span.t",
             "credits" => "#roll",
             _ => null,

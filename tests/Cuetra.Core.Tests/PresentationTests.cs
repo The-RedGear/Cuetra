@@ -155,12 +155,12 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Recipes", "Commands", "Timers", "Rewards", "Viewers", "Overlays", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Live", "Recipes", "Commands", "Timers", "Goals", "Rewards", "Viewers", "Overlays", "Voice", "Connections" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
             Assert.False(shell.Find("Commands").HasChildren);
-            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Polls and predictions" }, shell.Nav.Single(n => n.Title == "Rewards").Children.Select(c => c.Title));
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));

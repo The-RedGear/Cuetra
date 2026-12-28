@@ -12,7 +12,7 @@ namespace Cuetra.Core.Tests;
 public class BackupRestoreTests
 {
     static readonly string[] EveryFolder =
-        ["Recipes", "Scripts", "Currencies", "Timers", "Connections", "Variables", "Icons", "Groups", "Services", "Overlays", "Chat", "Rewards", "Files", "Voice", "ViewerProfiles", "ViewerHistory"];
+        ["Recipes", "Scripts", "Currencies", "Timers", "Connections", "Variables", "Icons", "Groups", "Services", "Overlays", "Chat", "Rewards", "Goals", "Files", "Voice", "ViewerProfiles", "ViewerHistory"];
 
     [Fact]
     public async Task Everything_in_the_show_comes_back_and_sign_ins_stay()

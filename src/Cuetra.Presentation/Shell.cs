@@ -105,6 +105,8 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>What the ? next to the page title teaches.</summary>
     public virtual HelpTopic? Help => HelpTopics.For(this);
     public virtual void OnShown() { }
+    /// <summary>Another page took its place. For pages that keep asking for news only while on screen.</summary>
+    public virtual void OnHidden() { }
 }
 
 /// <summary>A page with edits that are not saved until you press Save (or the page's own save button).</summary>
@@ -256,6 +258,7 @@ public static class Glyphs
     public const string Add = "\uE710";
     public const string Filter = "\uE71C";
     public const string Edit = "\uE70F";
+    public const string Goal = "\uE7C1";        // flag: the Goals page
     public const string Calendar = "\uE787";
     public const string Copy = "\uE8C8";
     public const string Quote = "\uE90A";     // speech bubble with lines
@@ -275,6 +278,7 @@ public static class Glyphs
     // Pages in the menu: each its own picture, so a list of pages reads at a glance.
     public const string RunHistory = "\uE81C";   // clock with an arrow back
     public const string List = "\uE8FD";
+    public const string Poll = "\uE9D2";       // bars: polls and predictions
     public const string Checklist = "\uE9D5";
     public const string Conversation = "\uE8F2";
     public const string Person = "\uE716";
@@ -363,6 +367,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var twitchNode = new NavNode("Twitch", Glyphs.Twitch, Twitch) { Mark = "T", Section = PlatformsTitle, PlatformId = "twitch" };
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Mark = "streamlabs desktop", Section = StreamAppsTitle };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers);
+        Goals = new GoalsViewModel(session, ui);
+        var goalsNode = new NavNode("Goals", Glyphs.Goal, Goals);
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
@@ -372,6 +378,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
+        var pollsPage = new PollsPage(session.Host, ui) { GoToTwitch = () => Go(twitchNode) };
+        var pollsNode = new NavNode("Polls and predictions", Glyphs.Poll, pollsPage);
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
@@ -434,7 +442,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
-        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode);
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, pollsNode);
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
@@ -507,7 +515,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { live, recipesPlace, commandsNode, timersNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
+        Nav = new[] { live, recipesPlace, commandsNode, timersNode, goalsNode, rewardsPlace, viewersPlace, overlaysPlace, voicePlace, ConnectionsPlace };
         BottomNav = new[] { SettingsNode };
         Layout.Changed += () => ui.Post(ApplyLayout);
         ApplyLayout();
@@ -520,6 +528,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Twitch.OpenPage = name => { if (AllNodes.FirstOrDefault(n => n.Title == name && n.Page is not null) is { } node) Go(node); };
         Twitch.NewRecipeFor = info => { if (Recipes.NewRecipeWith(info)) Go(recipesNode); };
         Timers.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
+        Goals.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         WatchTime.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         watchersPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         voiceControlPage.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
@@ -531,6 +540,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         {
             Chat.Settings = chatSettings;   // the gear in the Chat window opens these same settings inside it
             chatSettings.NewRecipeFor = info => { if (!Recipes.NewRecipeWith(info)) return false; Go(recipesNode); return true; };
+            chatSettings.OpenGoals = () => Go(goalsNode);
             chatSettings.OpenRecipe = id => OpenRecipe(id, edit: false);
         }
         Rewards.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
@@ -794,6 +804,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public StreamlabsTipsPage StreamlabsTips { get; }
     public RecipesViewModel Recipes { get; }
     public TimersViewModel Timers { get; }
+    public GoalsViewModel Goals { get; }
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;
@@ -819,7 +830,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         get => _current;
         private set
         {
+            var before = _current;
             if (!Set(ref _current, value)) return;
+            before?.OnHidden();
             value.OnShown();
             // The player always shows on the Voice pages, like Yaploq's.
             if (Player is not null) Player.OnVoicePage = value is VoicePageBase or VoiceServicesPage;

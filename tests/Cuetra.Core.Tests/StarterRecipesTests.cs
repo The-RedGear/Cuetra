@@ -104,7 +104,7 @@ public class StarterRecipesTests
             Assert.DoesNotContain('\u2013', starter.Title + starter.Blurb);
         }
         Assert.Equal(StarterRecipes.All.Count, StarterRecipes.Added(s.Host.Paths).Count);
-        foreach (var page in new[] { StarterRecipes.Voice, StarterRecipes.Sounds, StarterRecipes.Points, StarterRecipes.Timers, StarterRecipes.Quotes, StarterRecipes.Rewards, StarterRecipes.Commands })
+        foreach (var page in new[] { StarterRecipes.Voice, StarterRecipes.Sounds, StarterRecipes.Points, StarterRecipes.Timers, StarterRecipes.Quotes, StarterRecipes.Rewards, StarterRecipes.Commands, StarterRecipes.Goals })
             Assert.NotEmpty(StarterRecipes.For(page));
         Assert.Contains("Added the starter recipe !voice: viewers pick their voice", string.Join("\n", s.Host.Activity.Snapshot().Select(e => e.Message)));
     }
@@ -373,7 +373,7 @@ public class StarterRecipesTests
         var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "src", "Cuetra.Desktop", "Views", "Pages.xaml"));
         System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var placed = xaml.Descendants().Where(e => e.Name.LocalName == "ContentControl" && (string?)e.Attribute("Content") == "{Binding Starters}").ToList();
-        var pages = new[] { "CommandsViewModel", "TimersViewModel", "CurrenciesViewModel", "QuotesPage", "VoiceSpeakPage", "VoiceSoundsPage", "RewardsPage" };
+        var pages = new[] { "CommandsViewModel", "TimersViewModel", "CurrenciesViewModel", "QuotesPage", "VoiceSpeakPage", "VoiceSoundsPage", "RewardsPage", "GoalsViewModel" };
         Assert.Equal(pages.Length, placed.Count);
         foreach (var page in pages)
         {

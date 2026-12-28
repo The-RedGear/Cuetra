@@ -3,54 +3,97 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Rewards;
 using Cuetra.Twitch;
 
 namespace Cuetra.Core.Tests;
 
+/// <summary>Twitch's polls and predictions for one channel (999): one of each at a time, with the refusals Twitch gives.</summary>
+internal sealed class FakePolls : HttpMessageHandler
+{
+    public JsonObject? Poll, Prediction;
+    public readonly List<string> Bodies = new();
+    public Func<DateTimeOffset> Now = () => DateTimeOffset.UtcNow;
+    /// <summary>The answer to every call, when Twitch says no.</summary>
+    public (HttpStatusCode Code, string Reason)? Refuse;
+    /// <summary>No internet.</summary>
+    public bool Down;
+    public int Reads;
+
+    public string Status(PollKind kind) => (kind == PollKind.Poll ? Poll : Prediction)!["status"]!.GetValue<string>();
+    public void Vote(int choice, int votes) => Poll!["choices"]![choice]!["votes"] = votes;
+    public void Bet(int outcome, int points, int people)
+    {
+        Prediction!["outcomes"]![outcome]!["channel_points"] = points;
+        Prediction["outcomes"]![outcome]!["users"] = people;
+    }
+
+    /// <summary>Someone starts one on the Twitch dashboard.</summary>
+    public void Elsewhere(PollKind kind, string id, string title, params string[] options)
+    {
+        if (kind == PollKind.Poll) Poll = NewPoll(id, title, options, 120);
+        else Prediction = NewPrediction(id, title, options, 120);
+    }
+
+    // Twitch writes times with nine digits after the second.
+    string Stamp() => Now().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff", System.Globalization.CultureInfo.InvariantCulture) + "00Z";
+
+    JsonObject NewPoll(string id, string title, IEnumerable<string> choices, int seconds) => new()
+    {
+        ["id"] = id, ["title"] = title, ["status"] = "ACTIVE", ["duration"] = seconds, ["started_at"] = Stamp(),
+        ["choices"] = new JsonArray(choices.Select((c, i) => (JsonNode)new JsonObject { ["id"] = "c" + i, ["title"] = c, ["votes"] = 0 }).ToArray()),
+    };
+
+    JsonObject NewPrediction(string id, string title, IEnumerable<string> outcomes, int seconds) => new()
+    {
+        ["id"] = id, ["title"] = title, ["status"] = "ACTIVE", ["winning_outcome_id"] = null, ["prediction_window"] = seconds, ["created_at"] = Stamp(),
+        ["outcomes"] = new JsonArray(outcomes.Select((o, i) => (JsonNode)new JsonObject { ["id"] = "o" + i, ["title"] = o, ["users"] = 0, ["channel_points"] = 0 }).ToArray()),
+    };
+
+    static HttpResponseMessage No(HttpStatusCode code, string reason) =>
+        new(code) { Content = new StringContent(new JsonObject { ["status"] = (int)code, ["message"] = reason }.ToJsonString(), Encoding.UTF8, "application/json") };
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.PathAndQuery.Replace("/helix/", "");
+        var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct))!.AsObject();
+        if (body is not null) Bodies.Add(body.ToJsonString()); else Interlocked.Increment(ref Reads);
+        if (Down) throw new HttpRequestException("No such host is known.");
+        if (Refuse is { } no) return No(no.Code, no.Reason);
+        static HttpResponseMessage Data(JsonObject? item) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["data"] = item is null ? new JsonArray() : new JsonArray(item.DeepClone()) }.ToJsonString(), Encoding.UTF8, "application/json") };
+        if (path.StartsWith("polls") && request.Method == HttpMethod.Post)
+        {
+            if (Poll?["status"]!.GetValue<string>() == "ACTIVE") return No(HttpStatusCode.BadRequest, "one at a time");
+            Poll = NewPoll("poll1", body!["title"]!.GetValue<string>(), body["choices"]!.AsArray().Select(c => c!["title"]!.GetValue<string>()), body["duration"]!.GetValue<int>());
+            return Data(Poll);
+        }
+        if (path.StartsWith("polls") && request.Method == HttpMethod.Patch) { Poll!["status"] = body!["status"]!.GetValue<string>(); return Data(Poll); }
+        if (path.StartsWith("polls?broadcaster_id=999")) return Data(Asked(path, Poll));
+        if (path.StartsWith("predictions") && request.Method == HttpMethod.Post)
+        {
+            if (Prediction?["status"]!.GetValue<string>() is "ACTIVE" or "LOCKED") return No(HttpStatusCode.BadRequest, "one at a time");
+            Prediction = NewPrediction("pred1", body!["title"]!.GetValue<string>(), body["outcomes"]!.AsArray().Select(o => o!["title"]!.GetValue<string>()), body["prediction_window"]!.GetValue<int>());
+            return Data(Prediction);
+        }
+        if (path.StartsWith("predictions") && request.Method == HttpMethod.Patch)
+        {
+            Prediction!["status"] = body!["status"]!.GetValue<string>();
+            if (body["winning_outcome_id"] is { } w) Prediction["winning_outcome_id"] = w.GetValue<string>();
+            return Data(Prediction);
+        }
+        if (path.StartsWith("predictions?broadcaster_id=999")) return Data(Asked(path, Prediction));
+        return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"message":"not here"}""") };
+    }
+
+    // Asked for one by id, as Twitch does: nothing comes back when it is not that one.
+    static JsonObject? Asked(string path, JsonObject? item) =>
+        path.Contains("&id=") && item is not null && !path.EndsWith("&id=" + item["id"]!.GetValue<string>()) ? null : item;
+}
+
 /// <summary>Poll and prediction steps against a local Helix that keeps one poll and one prediction the way Twitch does.</summary>
 public class TwitchPollTests
 {
-    sealed class FakePolls : HttpMessageHandler
-    {
-        public JsonObject? Poll, Prediction;
-        public readonly List<string> Bodies = new();
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            var path = request.RequestUri!.PathAndQuery.Replace("/helix/", "");
-            var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct))!.AsObject();
-            if (body is not null) Bodies.Add(body.ToJsonString());
-            static HttpResponseMessage Data(JsonObject? item) =>
-                new(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["data"] = item is null ? new JsonArray() : new JsonArray(item.DeepClone()) }.ToJsonString(), Encoding.UTF8, "application/json") };
-            if (path.StartsWith("polls") && request.Method == HttpMethod.Post)
-            {
-                var choices = new JsonArray(body!["choices"]!.AsArray().Select((c, i) => (JsonNode)new JsonObject { ["id"] = "c" + i, ["title"] = c!["title"]!.GetValue<string>(), ["votes"] = 0 }).ToArray());
-                Poll = new JsonObject { ["id"] = "poll1", ["title"] = body["title"]!.GetValue<string>(), ["status"] = "ACTIVE", ["choices"] = choices };
-                return Data(Poll);
-            }
-            if (path.StartsWith("polls") && request.Method == HttpMethod.Patch) { Poll!["status"] = body!["status"]!.GetValue<string>(); return Data(Poll); }
-            if (path.StartsWith("polls?broadcaster_id=999")) return Data(Asked(path, Poll));
-            if (path.StartsWith("predictions") && request.Method == HttpMethod.Post)
-            {
-                var outcomes = new JsonArray(body!["outcomes"]!.AsArray().Select((o, i) => (JsonNode)new JsonObject { ["id"] = "o" + i, ["title"] = o!["title"]!.GetValue<string>(), ["users"] = 0, ["channel_points"] = 0 }).ToArray());
-                Prediction = new JsonObject { ["id"] = "pred1", ["title"] = body["title"]!.GetValue<string>(), ["status"] = "ACTIVE", ["winning_outcome_id"] = null, ["outcomes"] = outcomes };
-                return Data(Prediction);
-            }
-            if (path.StartsWith("predictions") && request.Method == HttpMethod.Patch)
-            {
-                Prediction!["status"] = body!["status"]!.GetValue<string>();
-                if (body["winning_outcome_id"] is { } w) Prediction["winning_outcome_id"] = w.GetValue<string>();
-                return Data(Prediction);
-            }
-            if (path.StartsWith("predictions?broadcaster_id=999")) return Data(Asked(path, Prediction));
-            return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"message":"not here"}""") };
-        }
-
-        // Asked for one by id, as Twitch does: nothing comes back when it is not that one.
-        static JsonObject? Asked(string path, JsonObject? item) =>
-            path.Contains("&id=") && item is not null && !path.EndsWith("&id=" + item["id"]!.GetValue<string>()) ? null : item;
-    }
-
     readonly FakePolls _helix = new();
 
     async Task<(RunResult Result, ShowHost Host, string Log)> Run(TempUserData temp, IEnumerable<string>? scopes, params Step[] steps)

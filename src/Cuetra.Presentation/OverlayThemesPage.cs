@@ -278,7 +278,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
         _ui.Post(() => Try(() => _themes.UseOn(overlay.Id, choice.Id)));
     }
 
-    internal string AddressOf(ThemedOverlay overlay) => _url + overlay.Path + (overlay.Id == "timer" ? "?id=your-timer" : "");
+    internal string AddressOf(ThemedOverlay overlay) => _url + overlay.Path + overlay.Id switch { "timer" => "?id=your-timer", "goal" => "?id=your-goal", _ => "" };
 
     internal void Copy(ThemedOverlay overlay)
     {
