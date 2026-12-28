@@ -27,7 +27,7 @@ public sealed class UpdateService
 
     /// <param name="work">Where downloads and update helpers go, outside the install folder and UserData.</param>
     /// <param name="install">The folder Cuetra.exe runs from.</param>
-    public UpdateService(UpdateClient client, string work, string install, ActivityLog activity, UserDataPaths paths, string current)
+    public UpdateService(UpdateClient client, string work, string install, ActivityLog activity, UserDataPaths paths, string current, ReleaseChannel? channel = null)
     {
         _client = client;
         _work = Path.GetFullPath(work);
@@ -35,11 +35,15 @@ public sealed class UpdateService
         _activity = activity;
         _paths = paths;
         Current = current;
+        Channel = channel ?? AppVersion.ChannelOrDefault(null, current);
         InstallBlocker = UpdateInstaller.WhyCannotInstall(_install);
         Message = "Check GitHub for a new version of Cuetra.";
     }
 
     public string Current { get; }
+
+    /// <summary>Which releases this copy looks for: alpha, beta or release. Saved in preferences.</summary>
+    public ReleaseChannel Channel { get; set; }
     public string ReleasesPage => _client.Source.ReleasesPage;
     public string OutcomePath => Path.Combine(_work, "outcome.json");
 
@@ -76,7 +80,8 @@ public sealed class UpdateService
         Set(UpdateState.Checking, "Checking GitHub for updates...");
         try
         {
-            var result = await _client.CheckAsync(Current, ct).ConfigureAwait(false);
+            var used = Channel;
+            var result = await _client.CheckAsync(Current, used, ct).ConfigureAwait(false);
             Last = result;
             var message = result.Available && result.Asset is not null && InstallBlocker is not null
                 ? $"Cuetra v{result.Version} is out. {InstallBlocker}"
@@ -84,6 +89,7 @@ public sealed class UpdateService
             if (result.Available) _activity.Info("Updates", message);
             else if (!quiet) _activity.Info("Updates", message);
             Set(result.Available ? UpdateState.Available : UpdateState.UpToDate, message);
+            if (Channel != used) return await CheckAsync(quiet, ct).ConfigureAwait(false);
             return result;
         }
         catch (UpdateException ex)

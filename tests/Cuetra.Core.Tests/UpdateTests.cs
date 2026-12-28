@@ -50,6 +50,8 @@ public class UpdateTests
             Assert.Equal($"Cuetra v{AppVersion.Current} ({AppVersion.ChannelName})", shell.Settings.Updates.VersionText);
             Assert.Equal(AppVersion.Display, shell.Home.Version);
             Assert.Equal("alpha", shell.Updates.Channel);
+            Assert.Equal("alpha", shell.Updates.Stage);
+            Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Updates...");
             Assert.False(shell.Updates.ShowBadge);
         }
     }
@@ -80,6 +82,11 @@ public class UpdateTests
         Assert.False(alpha2.VisibleTo(ReleaseChannel.Beta));
         Assert.False(beta1.VisibleTo(ReleaseChannel.Release));
         Assert.False(alpha2.VisibleTo(ReleaseChannel.Release));
+        Assert.True(AppVersion.TryParseChannel("Beta", out var betaChannel));
+        Assert.Equal(ReleaseChannel.Beta, betaChannel);
+        Assert.False(AppVersion.TryParseChannel("stable", out _));
+        Assert.Equal(ReleaseChannel.Alpha, AppVersion.ChannelOrDefault("", "0.1.0-alpha.1"));
+        Assert.Equal(ReleaseChannel.Release, AppVersion.ChannelOrDefault("release", "0.1.0-alpha.1"));
 
         Assert.False(ReleaseVersion.TryParse("v1.2.0-rc.1", out _));
         Assert.False(ReleaseVersion.TryParse("0.1.0-alpha", out _));
@@ -147,6 +154,61 @@ public class UpdateTests
             Assert.True(fromAlpha.Available);
             Assert.Equal("0.1.0-alpha.2", fromAlpha.Version);
         }
+    }
+
+    [Fact]
+    public async Task Check_follows_the_chosen_channel_not_only_the_installed_stage()
+    {
+        using var gh = new FakeGitHub();
+        gh.Releases.Add(gh.Release("v0.1.0-alpha.2", MakePackage("0.1.0-alpha.2"), notes: "Alpha notes.", prerelease: true));
+        gh.Releases.Add(gh.Release("v0.1.0-beta.1", MakePackage("0.1.0-beta.1"), notes: "Beta notes.", prerelease: true));
+        gh.Releases.Add(gh.Release("v1.0.0", MakePackage("1.0.0"), notes: "Release notes."));
+
+        var stayOnRelease = await gh.Client().CheckAsync("0.1.0-alpha.1", ReleaseChannel.Release);
+        Assert.True(stayOnRelease.Available);
+        Assert.Equal("1.0.0", stayOnRelease.Version);
+        Assert.Equal("Release notes.", stayOnRelease.Notes);
+
+        var tryBeta = await gh.Client().CheckAsync("1.0.0", ReleaseChannel.Beta);
+        Assert.False(tryBeta.Available);
+        Assert.Equal("Cuetra is up to date (v1.0.0, beta).", tryBeta.Message);
+
+        var tryAlpha = await gh.Client().CheckAsync("0.1.0", ReleaseChannel.Alpha);
+        Assert.True(tryAlpha.Available);
+        Assert.Equal("1.0.0", tryAlpha.Version);
+
+        var hideDev = await gh.Client().CheckAsync("1.0.0", ReleaseChannel.Release);
+        Assert.False(hideDev.Available);
+        Assert.Equal("Cuetra is up to date (v1.0.0, release).", hideDev.Message);
+    }
+
+    [Fact]
+    public void Changelog_notes_hide_markdown_marks_in_the_app_and_stay_clean_for_GitHub()
+    {
+        const string raw = """
+            # What's new
+
+            - **Profile page.** Shows your channel.
+            - See the [releases](https://github.com/The-RedGear/Cuetra/releases) and `Cuetra.exe`.
+            <br>A second line.
+            """;
+
+        var github = ReleaseNotes.ForGitHub(raw);
+        Assert.Contains("## What's new", github);
+        Assert.Contains("- **Profile page.** Shows your channel.", github);
+        Assert.DoesNotContain("<br>", github);
+        Assert.DoesNotContain("# What's new", github.Replace("## What's new", ""));
+
+        var plain = ReleaseNotes.ToPlain(raw);
+        Assert.Contains("What's new", plain);
+        Assert.Contains("Profile page. Shows your channel.", plain);
+        Assert.Contains("See the releases and Cuetra.exe.", plain);
+        Assert.DoesNotContain("**", plain);
+        Assert.DoesNotContain("`", plain);
+        Assert.DoesNotContain("](", plain);
+        Assert.DoesNotContain("#", plain);
+        Assert.Contains(ReleaseNotes.ForApp(raw), line => line.IsHeading && line.Text == "What's new");
+        Assert.Contains(ReleaseNotes.ForApp(raw), line => line.IsBullet && line.Display.StartsWith("•", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -367,6 +429,8 @@ public class UpdateTests
             seen = (UpdateDialog)d;
             Assert.Equal("Update", seen.OkText);
             Assert.Equal("What changed.", seen.Notes);
+            Assert.Equal("A new version is ready", seen.Heading);
+            Assert.Contains("Installed 1.0.0", seen.VersionLine);
             seen.Ok.Execute(null);                       // starts the download, the window stays open
             Until(() => service.State == UpdateState.Ready).GetAwaiter().GetResult();
             Assert.Equal("Restart now", seen.OkText);
@@ -381,6 +445,44 @@ public class UpdateTests
 
         updates.CheckOnStart = false;
         Assert.False(check);
+    }
+
+    [Fact]
+    public async Task File_updates_window_shows_plain_notes_and_the_channel_choice()
+    {
+        using var gh = new FakeGitHub();
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        gh.Releases.Add(gh.Release("v1.0.0", MakePackage("1.0.0"), notes: "## What's new\n\n- **Saved shows.** Recipes stay put."));
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), dir.Path, new ActivityLog(), data.Paths, "1.0.0");
+        var ui = new FakeShell();
+        var channel = "release";
+        var updates = new UpdatesViewModel(service, ui, () => true, _ => { }, () => channel, on => channel = on);
+
+        await updates.CheckAsync(quiet: false);
+        Assert.Equal(UpdateState.UpToDate, updates.State);
+
+        UpdateDialog? seen = null;
+        ui.Answers.Enqueue(d =>
+        {
+            seen = (UpdateDialog)d;
+            Assert.Equal("Cuetra updates", seen.Title);
+            Assert.Equal("You are up to date", seen.Heading);
+            Assert.Contains("Installed 1.0.0", seen.VersionLine);
+            Assert.Contains("release channel", seen.VersionLine);
+            Assert.DoesNotContain("**", seen.Notes);
+            Assert.Contains("Saved shows. Recipes stay put.", seen.Notes);
+            Assert.Equal("release", seen.ChannelId);
+            seen.Cancel.Execute(null);
+        });
+        updates.Open.Execute(null);
+        Assert.NotNull(seen);
+
+        updates.ChannelId = "alpha";
+        Assert.Equal("alpha", channel);
+        Assert.Equal("alpha", updates.Channel);
+        await Until(() => updates.State is UpdateState.UpToDate or UpdateState.Available or UpdateState.Failed);
+        Assert.Equal(ReleaseChannel.Alpha, service.Channel);
     }
 
     // ---------- the real helper ----------

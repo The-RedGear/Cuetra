@@ -49,6 +49,9 @@ public sealed class Preferences
     /// <summary>Settings > Updates: look for a new version on GitHub each time Cuetra starts.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Settings > Updates: alpha, beta or release. Empty follows the stage of this copy.</summary>
+    public string UpdateChannel { get; set; } = "";
+
     public static Preferences Load(string path)
     {
         try { return AtomicFile.ReadJson<Preferences>(path) ?? new(); }

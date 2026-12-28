@@ -216,6 +216,7 @@ public class OrderingTests
             // Save, Chat and Variables are top bar buttons now, and the Window menu is gone.
             Assert.Null(shell.ListMenu("window"));
             Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Save and back up");
+            Assert.Contains(shell.ListMenu("file")!, m => m.Header == "Updates...");
             shell.OpenChat.Execute(null);
             Assert.Contains("Cuetra Chat", ui.Windows);
             shell.Search.Open();

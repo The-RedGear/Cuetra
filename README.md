@@ -33,7 +33,7 @@ dotnet run --project src\Cuetra.Runner -- --channel yourchannel   :: headless
 
 Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in the `UserData` folder next to it (ignored by git), so recipe files added there show up when you press Reload. It rebuilds the code already on disk and does not fetch GitHub. Recipes are built in the app and saved one file per category. Started any other way, Cuetra uses `%LocalAppData%\Cuetra\UserData`, or a `UserData` folder beside the exe, or `--userdata <path>`. On first run it adds Cog Coins, two timers and eight starter recipes.
 
-A copy installed from a GitHub release shows its version and stage (alpha, beta or release) in the title bar. Settings > Updates checks GitHub and can install a newer matching release. See [docs/updates.md](docs/updates.md).
+A copy installed from a GitHub release shows its version and stage (alpha, beta or release) in the title bar. File > Updates opens the updates window, with What's new and a channel choice so alphas and betas can stay hidden. Settings > Updates checks GitHub and can install a newer matching release. See [docs/updates.md](docs/updates.md).
 
 To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
 

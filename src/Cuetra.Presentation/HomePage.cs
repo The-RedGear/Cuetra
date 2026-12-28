@@ -94,7 +94,7 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         MenuEntry.Do("Variables", () => OpenVariables.Execute(null), Glyphs.Variables),
         MenuEntry.Separator,
         MenuEntry.Do("Put back missing starter recipes", () => RestoreStarter.Execute(null), Glyphs.Reload),
-        MenuEntry.Do("Check for updates", () => _shell.Updates.Check.Execute(null), Glyphs.Reload),
+        MenuEntry.Do("Updates...", () => _shell.Updates.Open.Execute(null), Glyphs.Reload),
     };
 
     /// <summary>Settings > Navigation: a row per place, each with its pages behind a chevron.</summary>

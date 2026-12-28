@@ -1,7 +1,7 @@
 Cuetra
 
 To open the app: double-click "Run Cuetra.cmd". It builds the code already on disk and opens Cuetra. It does not fetch GitHub.
-A copy installed from a GitHub release updates from Settings > Updates. See docs\updates.md.
+A copy installed from a GitHub release updates from File > Updates or Settings > Updates. See docs\updates.md.
 Your show (recipes, timers, points, sign-ins) lives in the UserData folder next to it.
 
 Needs the .NET 8 SDK once: https://dotnet.microsoft.com/download/dotnet/8.0

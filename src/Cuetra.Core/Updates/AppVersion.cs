@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Cuetra.Core.Updates;
 
-/// <summary>Alpha, beta, or a full release. A copy only takes updates from its own stage or a later one.</summary>
+/// <summary>Alpha, beta, or a full release. The chosen update channel decides which of these a copy may take.</summary>
 public enum ReleaseChannel
 {
     Alpha = 1,
@@ -59,6 +59,33 @@ public static class AppVersion
         ReleaseChannel.Beta => "beta",
         _ => "release",
     };
+
+    /// <summary>Reads alpha, beta or release. Anything else is not a channel.</summary>
+    public static bool TryParseChannel(string? text, out ReleaseChannel channel)
+    {
+        switch ((text ?? "").Trim().ToLowerInvariant())
+        {
+            case "alpha": channel = ReleaseChannel.Alpha; return true;
+            case "beta": channel = ReleaseChannel.Beta; return true;
+            case "release": channel = ReleaseChannel.Release; return true;
+            default: channel = ReleaseChannel.Release; return false;
+        }
+    }
+
+    /// <summary>The saved channel, or the stage of this copy when nothing is saved yet.</summary>
+    public static ReleaseChannel ChannelOrDefault(string? saved, string current)
+    {
+        if (TryParseChannel(saved, out var chosen)) return chosen;
+        return ReleaseVersion.TryParse(current, out var version) ? version.Channel : ReleaseChannel.Release;
+    }
+
+    /// <summary>What the channel dropdown says this choice does.</summary>
+    public static string ChannelHelp(ReleaseChannel channel) => channel switch
+    {
+        ReleaseChannel.Alpha => "Alphas, betas and full releases. Early builds can break.",
+        ReleaseChannel.Beta => "Betas and full releases. Alphas stay hidden.",
+        _ => "Full releases only. Alphas and betas stay hidden.",
+    };
 }
 
 /// <summary>
@@ -83,11 +110,11 @@ public readonly record struct ReleaseVersion(int Major, int Minor, int Patch, Re
         return true;
     }
 
-    /// <summary>True when a copy on <paramref name="installed"/> may take this version as an update.</summary>
-    public bool VisibleTo(ReleaseChannel installed) => Channel switch
+    /// <summary>True when a copy set to <paramref name="wanted"/> may take this version as an update.</summary>
+    public bool VisibleTo(ReleaseChannel wanted) => Channel switch
     {
-        ReleaseChannel.Alpha => installed == ReleaseChannel.Alpha,
-        ReleaseChannel.Beta => installed is ReleaseChannel.Alpha or ReleaseChannel.Beta,
+        ReleaseChannel.Alpha => wanted == ReleaseChannel.Alpha,
+        ReleaseChannel.Beta => wanted is ReleaseChannel.Alpha or ReleaseChannel.Beta,
         _ => true,
     };
 
