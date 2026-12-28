@@ -4,6 +4,7 @@ let action = "";
 let settings = {};
 let globalSettings = { instances: [], locale: "" };
 let actions = [];
+let show = { timers: [], modes: [], tags: [] };
 let editingId = "";
 
 function send(msg) { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify(msg)); }
@@ -23,7 +24,8 @@ function fillActions() {
   actions.forEach(function (a) {
     const o = document.createElement("option");
     o.value = a.id;
-    o.textContent = (a.group ? a.group + " / " : "") + a.name + (a.enabled === false ? " (off)" : "");
+    const kind = a.type && a.type !== "Normal" ? " (" + a.type + (a.display ? " " + a.display : "") + ")" : "";
+    o.textContent = (a.group ? a.group + " / " : "") + a.name + kind + (a.enabled === false ? " (off)" : "");
     sel.appendChild(o);
   });
   sel.value = current.id || "";
@@ -56,14 +58,32 @@ function fillInstances() {
   });
 }
 
+function fillNamed(id, rows, valueKey, labelKey, current) {
+  const sel = $(id);
+  sel.innerHTML = "<option value=\"\">(none)</option>";
+  (rows || []).forEach(function (row) {
+    const o = document.createElement("option");
+    o.value = row[valueKey] || row;
+    o.textContent = row[labelKey] || row;
+    sel.appendChild(o);
+  });
+  sel.value = current || "";
+}
+
 function showKind() {
   const isSwitch = action === "com.cuetra.streamdeck.switch";
   const isDial = action === "com.cuetra.streamdeck.action-dial" || action === "com.cuetra.streamdeck.control-dial";
-  $("keyFields").hidden = isSwitch || isDial;
+  const cuetra = action === "com.cuetra.streamdeck.timer" || action === "com.cuetra.streamdeck.voice" || action === "com.cuetra.streamdeck.mode" || action === "com.cuetra.streamdeck.tag";
+  $("keyFields").hidden = isSwitch || isDial || cuetra;
   $("switchFields").hidden = !isSwitch;
   $("dialFields").hidden = !isDial;
+  $("cuetraFields").hidden = !cuetra;
   $("indicatorFields").hidden = action !== "com.cuetra.streamdeck.indicator";
   $("dialValueFields").hidden = action !== "com.cuetra.streamdeck.control-dial";
+  $("action").hidden = cuetra;
+  fillNamed("timer", show.timers, "id", "name", settings.timer);
+  fillNamed("mode", (show.modes || []).map(function (m) { return { id: m, name: m }; }), "id", "name", settings.mode);
+  fillNamed("tag", (show.tags || []).map(function (t) { return { id: t.name, name: t.name + " (" + t.state + ")" }; }), "id", "name", settings.tag);
   $("autoArgs").textContent = action === "com.cuetra.streamdeck.switch" ? "Always sent: sdButtonId, state"
     : action === "com.cuetra.streamdeck.indicator" ? "Always sent: sdButtonId, value"
     : action === "com.cuetra.streamdeck.control-dial" ? "Always sent: sdButtonId, value, ticks"
@@ -82,6 +102,12 @@ function readForm() {
   settings.bgColor = $("bgColor").value;
   settings.bgImage = $("bgImage").value;
   settings.instance = $("instance").value;
+  settings.useLook = $("useLook").checked ? "on" : "off";
+  settings.timer = $("timer").value;
+  settings.timerPress = $("timerPress").value;
+  settings.voiceAction = $("voiceAction").value;
+  settings.mode = $("mode").value;
+  settings.tag = $("tag").value;
   const s = slot();
   settings["args:" + s] = $("args").value;
   const picked = actions.find(function (a) { return a.id === $("action").value; });
@@ -104,6 +130,9 @@ function readForm() {
 function showSettings() {
   $("buttonId").value = settings.buttonId || "";
   $("title").value = settings.title || "";
+  $("useLook").checked = settings.useLook !== "off";
+  $("timerPress").value = settings.timerPress || "toggle";
+  $("voiceAction").value = settings.voiceAction || "toggle";
   $("bgColor").value = settings.bgColor || "";
   $("bgImage").value = settings.bgImage || "";
   $("indicatorType").value = settings.indicatorType || "value";
@@ -117,6 +146,7 @@ function showSettings() {
   $("step").value = settings.step || "1";
   $("locale").value = globalSettings.locale || "";
   fillInstances();
+  showKind();
   loadSlot();
 }
 
@@ -138,6 +168,7 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
     if (msg.event === "didReceiveGlobalSettings") { globalSettings = msg.payload.settings || { instances: [] }; showSettings(); }
     if (msg.event === "sendToPropertyInspector") {
       actions = msg.payload.actions || actions;
+      if (msg.payload.show) show = msg.payload.show;
       if (msg.payload.settings) settings = msg.payload.settings;
       if (msg.payload.global) globalSettings = msg.payload.global;
       showSettings();
@@ -145,7 +176,7 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
   };
 }
 
-["buttonId", "title", "bgColor", "bgImage", "instance", "args", "indicatorType", "value", "chartSteps", "textColor", "dialType", "dialValue", "min", "max", "step"].forEach(function (id) {
+["buttonId", "title", "bgColor", "bgImage", "instance", "args", "indicatorType", "value", "chartSteps", "textColor", "dialType", "dialValue", "min", "max", "step", "useLook", "timer", "timerPress", "voiceAction", "mode", "tag"].forEach(function (id) {
   document.addEventListener("change", function (e) { if (e.target && e.target.id === id) { readForm(); save(); } });
 });
 $("interaction").onchange = $("toggle").onchange = $("dialInteraction").onchange = function () { loadSlot(); };

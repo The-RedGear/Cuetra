@@ -132,8 +132,138 @@ public class StreamDeckTests
         var off = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["name"] = "Sleeping" } });
         Assert.Contains("turned off", off["error"]!.ToString());
         await plugin.Send("not json");
-        var bad = await plugin.Next();
+        JsonObject bad;
+        do { bad = await plugin.Next(); } while (bad["event"] is not null && bad["id"] is null);
         Assert.Equal("error", bad["status"]!.ToString());
+    }
+
+    [Fact]
+    public async Task Show_lists_recipe_looks_types_timers_modes_and_voice()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[]
+        {
+            new Recipe
+            {
+                Id = "lights", Name = "Lights", Group = "Scenes", Type = RecipeType.Switch, Icon = "star", Color = "#3366FF",
+                States = new() { new RecipeState { Name = "On" }, new RecipeState { Name = "Off" } },
+            },
+            new Recipe { Id = "count", Name = "Deaths", Type = RecipeType.Counter, CountBy = "1" },
+        });
+        foreach (var r in host.Runtime.Recipes) RecipeStates.Normalize(r);
+        host.Runtime.StateBook.SetCount("count", 4);
+        var timer = host.Timers.Upsert(new Cuetra.Core.Timers.TimerDefinition { Id = "deck", Name = "Deck timer", DurationSeconds = 90, Icon = "timer", Color = "#FF6B4A" });
+        On(host);
+        await using var plugin = await Plugin.Connect(host);
+        var list = await plugin.Ask("GetActions");
+        var lights = list["actions"]!.AsArray().Single(a => a!["name"]!.ToString() == "Lights")!;
+        Assert.Equal("Switch", lights["type"]!.ToString());
+        Assert.Equal("star", lights["icon"]!.ToString());
+        Assert.Equal("#3366FF", lights["lookColor"]!.ToString());
+        Assert.Contains("<svg", lights["iconSvg"]!.ToString());
+        var deaths = list["actions"]!.AsArray().Single(a => a!["name"]!.ToString() == "Deaths")!;
+        Assert.Equal("4", deaths["display"]!.ToString());
+
+        var show = await plugin.Ask("GetShow");
+        Assert.Equal("ok", show["status"]!.ToString());
+        Assert.Contains(show["timers"]!.AsArray(), t => t!["name"]!.ToString() == timer.Name);
+        Assert.True(show["modes"]!.AsArray().Count > 0);
+        Assert.NotNull(show["voice"]);
+
+        var started = await plugin.Ask("DoTimer", new JsonObject { ["timer"] = timer.Name, ["press"] = "start" });
+        Assert.Equal("ok", started["status"]!.ToString());
+        Assert.Equal("Running", started["timer"]!["state"]!.ToString());
+        var paused = await plugin.Ask("DoTimer", new JsonObject { ["timer"] = timer.Id });
+        Assert.Equal("Paused", paused["timer"]!["state"]!.ToString());
+
+        var mode = show["modes"]![0]!.ToString();
+        var setMode = await plugin.Ask("DoMode", new JsonObject { ["mode"] = mode });
+        Assert.Equal(mode, setMode["mode"]!.ToString());
+
+        var voice = await plugin.Ask("DoVoice", new JsonObject { ["action"] = "toggle" });
+        Assert.Equal("ok", voice["status"]!.ToString());
+        Assert.True(host.Speech.IsPaused);
+        await plugin.Ask("DoVoice", new JsonObject { ["action"] = "toggle" });
+        Assert.False(host.Speech.IsPaused);
+
+        var ran = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "lights" }, ["buttonId"] = "sw-1" });
+        Assert.Equal("ok", ran["status"]!.ToString());
+        await Until(host, () => host.Runtime.StateBook.IndexOf(host.Runtime.Recipes.Single(r => r.Id == "lights")) == 0);
+        JsonObject? again = null;
+        for (var i = 0; i < 20 && again is null; i++)
+        {
+            var live = await plugin.NextEvent();
+            if (live["event"]!.ToString() != "live") continue;
+            var row = live["recipes"]!.AsArray().Single(a => a!["id"]!.ToString() == "lights")!;
+            if (row["display"]!.ToString() == "On") again = (JsonObject)row;
+        }
+        Assert.NotNull(again);
+    }
+
+    [Fact]
+    public async Task Recipe_types_show_their_live_state_on_the_plugin()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "scenes", Name = "Scenes", Type = RecipeType.Cycle, States = new() { new() { Name = "Game" }, new() { Name = "BRB" } } },
+            new Recipe { Id = "shutter", Name = "Shutter", Type = RecipeType.Hold, HoldSeconds = 5, States = new() { new() { Name = "On" }, new() { Name = "Off" } } },
+            new Recipe { Id = "train", Name = "Train", Type = RecipeType.Momentary, States = new() { new() { Name = "On" }, new() { Name = "Off" } } },
+            new Recipe { Id = "show", Name = "Show", Type = RecipeType.Stages, States = new() { new() { Name = "Off air" }, new() { Name = "Game", AfterSeconds = 8, Then = "Off air" } } },
+            new Recipe { Id = "sfx", Name = "Sounds", Type = RecipeType.Router, RouteOn = "%input0%", States = new() { new() { Name = "Airhorn" }, new() { Name = "Else", Match = "*" } } },
+            new Recipe { Id = "intro", Name = "Intro", Type = RecipeType.Timeline, States = new() { new() { Name = "Music", At = 0 }, new() { Name = "Logo", At = 8 } } },
+            new Recipe { Id = "prizes", Name = "Prizes", Type = RecipeType.Deck, Draw = DeckDraw.Random, States = new() { new() { Name = "Hat" }, new() { Name = "Mug" } } },
+            new Recipe { Id = "count", Name = "Deaths", Type = RecipeType.Counter, CountBy = "1" },
+        });
+        foreach (var r in host.Runtime.Recipes) RecipeStates.Normalize(r);
+        On(host);
+        await using var plugin = await Plugin.Connect(host);
+
+        JsonNode Row(JsonObject list, string id) => list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == id)!;
+        async Task<JsonNode> After(string id)
+        {
+            var ran = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = id } });
+            Assert.Equal("ok", ran["status"]!.ToString());
+            await host.Runtime.DrainAsync();
+            return Row(await plugin.Ask("GetActions"), id);
+        }
+
+        Assert.Equal("Cycle", Row(await plugin.Ask("GetActions"), "scenes")["type"]!.ToString());
+        Assert.Equal("Game", (await After("scenes"))["display"]!.ToString());
+        Assert.Equal("BRB", (await After("scenes"))["display"]!.ToString());
+
+        var hold = await After("shutter");
+        Assert.Equal("Hold", hold["type"]!.ToString());
+        Assert.True(hold["on"]!.GetValue<bool>());
+        Assert.Matches(@"^\d:\d{2}$", hold["display"]!.ToString());
+
+        Assert.Equal("On", (await After("train"))["display"]!.ToString());
+        Assert.Equal("Off", (await After("train"))["display"]!.ToString());
+
+        Assert.Equal("Off air", (await After("show"))["display"]!.ToString());
+        var stage = await After("show");
+        Assert.Equal("Stages", stage["type"]!.ToString());
+        Assert.StartsWith("Game", stage["display"]!.ToString());
+
+        Assert.Equal("Router", Row(await plugin.Ask("GetActions"), "sfx")["display"]!.ToString());
+
+        var started = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "intro" } });
+        Assert.Equal("ok", started["status"]!.ToString());
+        for (var i = 0; i < 100 && !host.Runtime.IsTimelineRunning("intro"); i++) await Task.Delay(20);
+        Assert.True(host.Runtime.IsTimelineRunning("intro"), "Activity so far:\n" + Log(host));
+        Assert.Equal("Running", Row(await plugin.Ask("GetActions"), "intro")["display"]!.ToString());
+        var stopped = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "intro" }, ["args"] = new JsonObject { ["stateDo"] = "stop" } });
+        Assert.Equal("ok", stopped["status"]!.ToString());
+        for (var i = 0; i < 100 && host.Runtime.IsTimelineRunning("intro"); i++) await Task.Delay(20);
+        Assert.False(host.Runtime.IsTimelineRunning("intro"), "Activity so far:\n" + Log(host));
+        Assert.Equal("Ready", Row(await plugin.Ask("GetActions"), "intro")["display"]!.ToString());
+
+        var prize = await After("prizes");
+        Assert.Contains(prize["display"]!.ToString(), new[] { "Hat", "Mug" });
+
+        Assert.Equal("1", (await After("count"))["display"]!.ToString());
     }
 
     [Fact]
@@ -284,6 +414,12 @@ public class StreamDeckTests
             assert.deepStrictEqual(api.parseArgs('who=Sam\ncount=2\nbad\n=no'), { who: 'Sam', count: '2' });
             assert.strictEqual(api.clamp(12, 0, 10), 10);
             assert.strictEqual(api.ACTIONS.action, 'com.cuetra.streamdeck.action');
+            assert.strictEqual(api.ACTIONS.timer, 'com.cuetra.streamdeck.timer');
+            assert.strictEqual(api.lookOn({}), true);
+            assert.strictEqual(api.lookOn({ useLook: 'off' }), false);
+            assert.strictEqual(api.lookTitle({ display: 'On', name: 'Lights' }), 'On');
+            assert.strictEqual(api.lookTitle({ type: 'Router', name: 'Sounds' }), 'Router');
+            assert.strictEqual(api.findRecipe({ recipes: [{ id: 'a', name: 'Lights' }] }, { id: 'a' }).name, 'Lights');
             """;
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         start.ArgumentList.Add("-e");

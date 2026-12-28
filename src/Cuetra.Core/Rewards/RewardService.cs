@@ -82,6 +82,8 @@ public sealed partial class RewardService : IDisposable
 
     public IReadOnlyList<Reward> Rewards { get { lock (_gate) return _file.Rewards.Select(r => r.Copy()).ToList(); } }
     public string Command { get { lock (_gate) return _file.Command; } }
+    /// <summary>The mode the stream is in, from Rewards > Modes.</summary>
+    public string CurrentMode { get { lock (_gate) return string.IsNullOrWhiteSpace(_rules.Mode) ? "Default" : _rules.Mode; } }
     public string ListCommand { get { lock (_gate) return _file.ListCommand; } }
     public DateTimeOffset? StreamStarted { get { lock (_gate) return _file.StreamStarted; } }
 

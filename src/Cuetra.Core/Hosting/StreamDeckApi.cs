@@ -52,12 +52,20 @@ public sealed class StreamDeckApi : IAsyncDisposable
     StreamDeckSettings _settings;
     TcpListener? _listener;
     CancellationTokenSource? _stop;
+    ITimer? _liveTick;
     int _nextClient;
 
     public StreamDeckApi(ShowHost host)
     {
         _host = host;
         _path = Path.Combine(host.Paths.Connections, FileName);
+        host.Runtime.StateBook.Changed += OnRecipeState;
+        host.Timers.Changed += PushLive;
+        host.Timers.Ticked += PushLive;
+        host.Speech.Changed += PushLive;
+        host.Rewards.Changed += PushLive;
+        host.RecipesReloaded += OnRecipes;
+        host.Icons.Changed += PushLive;
         try { _settings = AtomicFile.ReadJson<StreamDeckSettings>(_path) ?? new(); }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -134,6 +142,7 @@ public sealed class StreamDeckApi : IAsyncDisposable
             Port = ((IPEndPoint)l.LocalEndpoint).Port;
             Problem = null;
             _host.Activity.Info("streamdeck", $"Stream Deck server on at {Address}");
+            _liveTick = _host.Time.CreateTimer(_ => PushLive(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             _ = AcceptAsync(l, stop.Token);
         }
         catch (SocketException ex)
@@ -146,8 +155,9 @@ public sealed class StreamDeckApi : IAsyncDisposable
 
     void Stop()
     {
-        TcpListener? l; CancellationTokenSource? stop; List<Client> clients;
-        lock (_gate) { l = _listener; stop = _stop; _listener = null; _stop = null; clients = _clients.ToList(); _clients.Clear(); }
+        TcpListener? l; CancellationTokenSource? stop; List<Client> clients; ITimer? tick;
+        lock (_gate) { l = _listener; stop = _stop; tick = _liveTick; _listener = null; _stop = null; _liveTick = null; clients = _clients.ToList(); _clients.Clear(); }
+        tick?.Dispose();
         if (l is null) return;
         stop!.Cancel();
         l.Stop();
@@ -287,7 +297,12 @@ public sealed class StreamDeckApi : IAsyncDisposable
             {
                 "GetInfo" => Ok(id, ("info", Info())),
                 "GetActions" => GetActions(id),
+                "GetShow" => GetShow(id),
                 "DoAction" => DoAction(id, req, c),
+                "DoTimer" => DoTimer(id, req),
+                "DoVoice" => DoVoice(id, req),
+                "DoMode" => await DoMode(id, req).ConfigureAwait(false),
+                "DoTag" => await DoTag(id, req).ConfigureAwait(false),
                 "StreamDeckInfo" => StreamDeckInfo(id, req, c),
                 "" => Error(id, "Say which request, like {\"request\":\"GetActions\",\"id\":\"1\"}."),
                 _ => Error(id, $"Cuetra's Stream Deck server does not have the {name} request. See docs/stream-deck.md."),
@@ -317,14 +332,100 @@ public sealed class StreamDeckApi : IAsyncDisposable
 
     JsonObject GetActions(string? id)
     {
+        var groups = _host.LastLoad.Groups ?? Array.Empty<Cuetra.Core.Recipes.RecipeGroup>();
         var list = new JsonArray();
         foreach (var r in _host.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
-            list.Add(new JsonObject
-            {
-                ["enabled"] = r.Enabled, ["group"] = r.Group ?? "", ["id"] = r.Id, ["name"] = r.Name,
-                ["subaction_count"] = r.Steps.Count, ["trigger_count"] = r.Triggers.Count,
-            });
+            list.Add(StreamDeckShow.RecipeJson(_host, r, groups));
         return Ok(id, ("count", list.Count), ("actions", list));
+    }
+
+    JsonObject GetShow(string? id)
+    {
+        var show = StreamDeckShow.Snapshot(_host);
+        show["status"] = "ok";
+        show["id"] = id;
+        return show;
+    }
+
+    JsonObject DoTimer(string? id, JsonObject req)
+    {
+        var name = req["timer"]?.ToString()?.Trim() ?? "";
+        var timer = _host.Timers.All().FirstOrDefault(t => t.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException(name.Length == 0 ? "Pick a timer." : $"There is no timer {name}.");
+        var press = (req["press"]?.ToString() ?? "toggle").Trim().ToLowerInvariant();
+        var snap = press switch
+        {
+            "start" or "resume" => _host.Timers.Start(timer.Id),
+            "pause" => _host.Timers.Pause(timer.Id),
+            "reset" => _host.Timers.Reset(timer.Id),
+            _ => timer.State == Cuetra.Core.Timers.TimerState.Running ? _host.Timers.Pause(timer.Id) : _host.Timers.Start(timer.Id),
+        };
+        _host.Activity.Info("streamdeck", $"Stream Deck {(press is "reset" ? "reset" : snap.State == Cuetra.Core.Timers.TimerState.Running ? "started" : "paused")} {snap.Name}.");
+        return Ok(id, ("timer", StreamDeckShow.TimerJson(_host, snap)));
+    }
+
+    JsonObject DoVoice(string? id, JsonObject req)
+    {
+        var action = (req["action"]?.ToString() ?? "").Trim().ToLowerInvariant();
+        var q = _host.Speech;
+        switch (action)
+        {
+            case "pause": q.Pause(); break;
+            case "resume": q.Resume(); break;
+            case "toggle" or "toggle pause": if (q.IsPaused) q.Resume(); else q.Pause(); break;
+            case "skip": q.Skip(); break;
+            case "stop": q.StopAll(); break;
+            default: throw new ArgumentException("Voice keys pause, resume, skip or stop speech.");
+        }
+        _host.Activity.Info("streamdeck", $"Stream Deck {action} speech.");
+        return Ok(id);
+    }
+
+    async Task<JsonObject> DoMode(string? id, JsonObject req)
+    {
+        var mode = req["mode"]?.ToString()?.Trim() ?? "";
+        if (mode.Length == 0) throw new ArgumentException("Pick a mode from Rewards > Modes.");
+        await _host.Rewards.SetModeAsync(mode).ConfigureAwait(false);
+        _host.Activity.Info("streamdeck", $"Stream Deck set the reward mode to {mode}.");
+        return Ok(id, ("mode", _host.Rewards.CurrentMode));
+    }
+
+    async Task<JsonObject> DoTag(string? id, JsonObject req)
+    {
+        var tag = req["tag"]?.ToString()?.Trim() ?? "";
+        if (tag.Length == 0) throw new ArgumentException("Pick a tag from Rewards > Tags.");
+        var state = req["state"]?.ToString()?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(state))
+        {
+            var now = _host.Rewards.TagState(tag);
+            state = now == "auto" ? "off" : now == "off" ? "on" : "auto";
+        }
+        await _host.Rewards.SetTagAsync(tag, state).ConfigureAwait(false);
+        _host.Activity.Info("streamdeck", $"Stream Deck set the {tag} tag to {state}.");
+        return Ok(id, ("tag", tag), ("state", state));
+    }
+
+    void OnRecipeState(string _) => PushLive();
+    void OnRecipes(Cuetra.Core.Recipes.RecipeLoadReport _) => PushLive();
+
+    string? _lastLive;
+    int _liveBusy;
+
+    void PushLive()
+    {
+        if (!IsRunning) return;
+        if (Interlocked.Exchange(ref _liveBusy, 1) == 1) return;
+        try
+        {
+            var show = StreamDeckShow.Snapshot(_host);
+            show["event"] = "live";
+            var text = show.ToJsonString();
+            if (text == _lastLive) return;
+            _lastLive = text;
+            _ = SendAsync(show);
+        }
+        catch (Exception ex) { _host.Activity.Error("streamdeck", $"Stream Deck live update failed: {ex.Message}"); }
+        finally { Interlocked.Exchange(ref _liveBusy, 0); }
     }
 
     JsonObject DoAction(string? id, JsonObject req, Client c)
@@ -340,7 +441,18 @@ public sealed class StreamDeckApi : IAsyncDisposable
         if (req["buttonId"]?.ToString() is { Length: > 0 } button) vars["sdButtonId"] = button;
         vars["streamDeckClient"] = c.Id;
         _host.Activity.Info("streamdeck", $"Stream Deck ran {recipe.Name}.");
-        _ = _host.Runtime.RunAsync(recipe.Id, vars);
+        if (Cuetra.Core.Recipes.RecipeStates.HasStates(recipe))
+        {
+            var does = vars.GetValueOrDefault(Cuetra.Core.Recipes.RecipeStates.DoVariable)?.ToString()?.Trim();
+            // A Stream Deck key is one press. Momentary recipes normally wait for a start trigger and
+            // a matching end trigger, so a key flips them instead of only turning them on.
+            if (string.IsNullOrWhiteSpace(does))
+                does = recipe.Type == Cuetra.Core.Recipes.RecipeType.Momentary
+                    ? Cuetra.Core.Recipes.RecipeStates.Flip
+                    : Cuetra.Core.Recipes.RecipeStates.DefaultDoes(recipe.Type);
+            _ = _host.Runtime.SetStateAsync(recipe.Id, does, vars: vars);
+        }
+        else _ = _host.Runtime.RunAsync(recipe.Id, vars);
         return Ok(id);
     }
 
@@ -404,6 +516,13 @@ public sealed class StreamDeckApi : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _host.Runtime.StateBook.Changed -= OnRecipeState;
+        _host.Timers.Changed -= PushLive;
+        _host.Timers.Ticked -= PushLive;
+        _host.Speech.Changed -= PushLive;
+        _host.Rewards.Changed -= PushLive;
+        _host.RecipesReloaded -= OnRecipes;
+        _host.Icons.Changed -= PushLive;
         Stop();
         await Task.CompletedTask;
     }

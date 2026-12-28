@@ -26,6 +26,8 @@
   <label>Title</label>
   <input id="title">
 
+  <label><input id="useLook" type="checkbox" checked> Use the recipe, group or folder look from Cuetra</label>
+
   <label>Background color</label>
   <input id="bgColor" placeholder="#1a1a1a">
   <label>Background image (path, URL, data URI or SVG)</label>
@@ -61,6 +63,26 @@
       <option value="touchTap">Touch (Tap)</option>
       <option value="touchHold">Touch (Hold)</option>
     </select>
+  </div>
+
+  <div id="cuetraFields" hidden>
+    <label>Timer</label>
+    <select id="timer"></select>
+    <label>Timer press</label>
+    <select id="timerPress">
+      <option value="toggle">Start or pause</option>
+      <option value="reset">Reset</option>
+    </select>
+    <label>Voice</label>
+    <select id="voiceAction">
+      <option value="toggle">Pause or resume</option>
+      <option value="skip">Skip</option>
+      <option value="stop">Stop</option>
+    </select>
+    <label>Mode</label>
+    <select id="mode"></select>
+    <label>Tag</label>
+    <select id="tag"></select>
   </div>
 
   <label>Action</label>

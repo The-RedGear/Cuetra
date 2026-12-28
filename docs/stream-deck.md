@@ -14,6 +14,16 @@ The WebSocket server on port 8080 is a different door. Streamer.bot's Stream Dec
 
 The plugin is not on the Elgato Marketplace. Real Stream Deck hardware has not been tried yet.
 
+## Cuetra keys
+
+These keys are Cuetra's own. They are not on Streamer.bot's Stream Deck plugin.
+
+- **Look from Cuetra.** An Action key can draw the recipe's icon and color, or its folder or group look when the recipe has none. The recipe list in the property inspector names the type and the live state. The key title follows the recipe type: On or Off for a Switch, Hold or Momentary, the state name for a Cycle or Stages recipe, the count for a Counter, the last card for a Deck, Running or Ready for a Timeline, Router for a Router, and the time left while a Hold is on or a stage is about to move on. A press does what Run does for that type: a Switch flips, a Cycle or Stages recipe goes to the next state, a Hold turns on, a Momentary flips, a Counter adds Count by, a Deck draws a card, a Timeline starts. A second press starts a running Timeline from the top. To stop a Timeline, put `stateDo=stop` in Arguments. A Router key needs the value it routes on, like `input0=airhorn`. The look updates as soon as the recipe changes, and Hold and stage clocks update every second.
+- **Timer.** Pick a timer. The key shows its live time. Press to start or pause, or set the press to Reset.
+- **Voice.** Pause or resume speech, skip the line being read, or stop the queue. The key shows Paused or how many lines wait.
+- **Mode.** Pick a mode from Rewards > Modes. Press to switch the stream to that mode. The current mode lights the key.
+- **Tag.** Pick a tag from Rewards > Tags. Each press cycles auto, off and on, and the key shows that switch.
+
 ## Keys and dials
 
 The plugin lists the same five controls Streamer.bot documents:
@@ -55,12 +65,19 @@ Requests are JSON objects with `request` and `id`. Replies carry the same `id` a
 | Request | What it does |
 |---|---|
 | `GetInfo` | Name, version and instance id. |
-| `GetActions` | Recipes as `actions`: `id`, `name`, `group`, `enabled`, `subaction_count`, `trigger_count`. |
+| `GetActions` | Recipes as `actions`: `id`, `name`, `group`, `folder`, `enabled`, `type`, `state`, `display`, `on`, `icon`, `color`, `lookIcon`, `lookColor`, `iconSvg`, `subaction_count`, `trigger_count`. |
+| `GetShow` | Recipes, timers, reward modes, the current mode, tags and the speech queue, for the Cuetra keys. |
 | `DoAction` | Runs a recipe by `action.id` or `action.name`. `args` become variables. `buttonId` becomes `%sdButtonId%`. |
+| `DoTimer` | `timer` is a timer id or name. `press` is `toggle` (default), `start`, `pause` or `reset`. |
+| `DoVoice` | `action` is `toggle`, `pause`, `resume`, `skip` or `stop`. |
+| `DoMode` | `mode` is a mode from Rewards > Modes. |
+| `DoTag` | `tag` is a tag from Rewards > Tags. Leave `state` empty to cycle auto, off and on, or set `state` to one of those. |
 | `StreamDeckInfo` | The plugin sends `devices`. Fires Stream Deck Info. |
 | `ResolveImage` | Turns a path, URL, data URI or SVG into a data URI the plugin can draw. |
 
 Recipe steps push `{ "event": "setTitle" | "setBackground" | "setState" | "toggleState" | "setValue" | "showOk" | "showAlert", "buttonId": "..." }` to every connected plugin.
+
+While a plugin is connected, Cuetra also pushes `{ "event": "live", ... }` with the same fields as `GetShow` whenever a recipe state, timer, reward mode, tag or the speech queue changes, and as a timer's shown time changes.
 
 Pages from other sites get 403. Settings live in `Connections/streamdeck.json`. A broken file is never written over.
 

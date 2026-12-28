@@ -7,7 +7,28 @@
     indicator: "com.cuetra.streamdeck.indicator",
     actionDial: "com.cuetra.streamdeck.action-dial",
     controlDial: "com.cuetra.streamdeck.control-dial",
+    timer: "com.cuetra.streamdeck.timer",
+    voice: "com.cuetra.streamdeck.voice",
+    mode: "com.cuetra.streamdeck.mode",
+    tag: "com.cuetra.streamdeck.tag",
   };
+
+  function lookOn(settings) {
+    return !settings || settings.useLook !== "off";
+  }
+
+  function findRecipe(show, action) {
+    if (!show || !action) return null;
+    const list = show.recipes || show.actions || [];
+    return list.find(function (r) { return (action.id && r.id === action.id) || (action.name && r.name === action.name); }) || null;
+  }
+
+  function lookTitle(recipe) {
+    if (!recipe) return "";
+    if (recipe.display) return String(recipe.display);
+    if (recipe.type && recipe.type !== "Normal") return String(recipe.type);
+    return recipe.name || "";
+  }
 
   function uuid() {
     if (root.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -57,7 +78,7 @@
     try { return n.toLocaleString(locale || undefined); } catch (e) { return String(n); }
   }
 
-  const api = { LONG_PRESS_MS: LONG_PRESS_MS, ACTIONS: ACTIONS, uuid: uuid, applyValue: applyValue, parseArgs: parseArgs, formatNumber: formatNumber, clamp: clamp, chosenKind: function (id) { return id || "any"; } };
+  const api = { LONG_PRESS_MS: LONG_PRESS_MS, ACTIONS: ACTIONS, uuid: uuid, applyValue: applyValue, parseArgs: parseArgs, formatNumber: formatNumber, clamp: clamp, chosenKind: function (id) { return id || "any"; }, lookOn: lookOn, findRecipe: findRecipe, lookTitle: lookTitle };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CuetraDeck = api;
 
@@ -68,6 +89,7 @@
   const keys = {};
   const sockets = {};
   let globalSettings = { instances: [], locale: "", title: "" };
+  let show = { recipes: [], timers: [], modes: [], tags: [], mode: "", voice: {} };
 
   function sendSd(msg) { if (sd && sd.readyState === 1) sd.send(JSON.stringify(msg)); }
 
@@ -122,7 +144,8 @@
     ws._host = inst.host; ws._port = port; ws._id = key; ws._wait = {};
     sockets[key] = ws;
     ws.onopen = function () {
-      ask(ws, "GetActions").then(function (r) { ws._actions = (r && r.actions) || []; pushInspector(); }).catch(function () {});
+      ask(ws, "GetActions").then(function (r) { ws._actions = (r && r.actions) || []; pushInspector(); paintAll(); }).catch(function () {});
+      ask(ws, "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
       ask(ws, "StreamDeckInfo", { devices: lastDevices }).catch(function () {});
     };
     ws.onmessage = function (ev) {
@@ -237,7 +260,85 @@
   }
   function buttonIdOf(k) { return (k.settings && k.settings.buttonId) || ""; }
 
+  function takeShow(next) {
+    if (!next) return;
+    show = {
+      recipes: next.recipes || next.actions || show.recipes,
+      timers: next.timers || show.timers,
+      modes: next.modes || show.modes,
+      tags: next.tags || show.tags,
+      mode: next.mode || show.mode,
+      voice: next.voice || show.voice,
+    };
+    Object.keys(sockets).forEach(function (id) { sockets[id]._actions = show.recipes; });
+    pushInspector();
+    paintAll();
+  }
+
+  function paintAll() {
+    Object.keys(keys).forEach(function (c) { paintKey(keys[c]); });
+  }
+
+  function paintKey(k) {
+    if (!k || !lookOn(k.settings)) return;
+    if (k.settings.bgImage) return;
+    const recipe = findRecipe(show, (k.settings.action || {}));
+    if (k.action === ACTIONS.timer) {
+      const t = (show.timers || []).find(function (x) { return x.id === k.settings.timer || x.name === k.settings.timer; });
+      if (!t) return;
+      drawLook(k, t.iconSvg, t.color || "#1a1a1a", t.display || t.name, t.name);
+      return;
+    }
+    if (k.action === ACTIONS.voice) {
+      const v = show.voice || {};
+      const label = k.settings.voiceAction === "skip" ? "Skip" : k.settings.voiceAction === "stop" ? "Stop" : (v.paused ? "Paused" : "Voice");
+      drawLook(k, null, v.paused ? "#5a3a12" : "#1a1a1a", v.paused ? "Paused" : String(v.waiting || 0), label);
+      return;
+    }
+    if (k.action === ACTIONS.mode) {
+      const on = show.mode && k.settings.mode && show.mode.toLowerCase() === String(k.settings.mode).toLowerCase();
+      drawLook(k, null, on ? "#2d6a4f" : "#1a1a1a", k.settings.mode || show.mode || "Mode", on ? "On" : "Mode");
+      return;
+    }
+    if (k.action === ACTIONS.tag) {
+      const tag = (show.tags || []).find(function (x) { return x.name === k.settings.tag; });
+      const state = tag ? tag.state : "auto";
+      drawLook(k, null, state === "on" ? "#2d6a4f" : state === "off" ? "#6a2d2d" : "#1a1a1a", state, k.settings.tag || "Tag");
+      return;
+    }
+    if (!recipe) return;
+    const title = k.settings.title || lookTitle(recipe) || recipe.name;
+    drawLook(k, recipe.iconSvg, recipe.lookColor || recipe.color || "#1a1a1a", title, recipe.name);
+    if (k.action === ACTIONS.sw && (recipe.type === "Switch" || recipe.type === "Hold" || recipe.type === "Momentary")) {
+      k.state = recipe.on ? 1 : 0;
+      sendSd({ event: "setState", context: k.context, payload: { state: k.state } });
+    }
+  }
+
+  function drawLook(k, svg, color, title, fallback) {
+    const canvas = drawCanvas();
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = color || "#1a1a1a";
+    ctx.fillRect(0, 0, 144, 144);
+    function finish() {
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "16px sans-serif";
+      const text = String(title || fallback || "");
+      if (text) ctx.fillText(text, 72, 128, 132);
+      sendSd({ event: "setImage", context: k.context, payload: { image: canvas.toDataURL("image/png") } });
+      if (!k.settings.title && text) sendSd({ event: "setTitle", context: k.context, payload: { title: text } });
+    }
+    if (!svg) { finish(); return; }
+    const src = /^data:|^https?:/i.test(svg) ? svg : ("data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg))));
+    const img = new Image();
+    img.onload = function () { ctx.drawImage(img, 36, 22, 72, 72); finish(); };
+    img.onerror = function () { finish(); };
+    img.src = src;
+  }
+
   function onServerEvent(msg) {
+    if (msg.event === "live") { takeShow(msg); return; }
     const id = msg.buttonId;
     if (!id) return;
     matching(id).forEach(function (k) {
@@ -284,6 +385,27 @@
     runOn(k.settings, action, args);
   }
 
+  function pressCuetra(k) {
+    const inst = chosen(k.settings);
+    if (k.action === ACTIONS.timer) {
+      inst.forEach(function (i) { ask(sockets[i.id], "DoTimer", { timer: k.settings.timer, press: k.settings.timerPress || "toggle" }).catch(function () {}); });
+      return true;
+    }
+    if (k.action === ACTIONS.voice) {
+      inst.forEach(function (i) { ask(sockets[i.id], "DoVoice", { action: k.settings.voiceAction || "toggle" }).catch(function () {}); });
+      return true;
+    }
+    if (k.action === ACTIONS.mode) {
+      inst.forEach(function (i) { ask(sockets[i.id], "DoMode", { mode: k.settings.mode }).catch(function () {}); });
+      return true;
+    }
+    if (k.action === ACTIONS.tag) {
+      inst.forEach(function (i) { ask(sockets[i.id], "DoTag", { tag: k.settings.tag }).catch(function () {}); });
+      return true;
+    }
+    return false;
+  }
+
   function showDial(k) {
     const type = k.settings.dialType || "indicator";
     const n = Number(k.settings.value);
@@ -305,6 +427,7 @@
     k.longFired = false;
     buttonId(k);
     if (msg.action === ACTIONS.sw) return;
+    if (pressCuetra(k)) return;
     fire(k, "keydown");
     k.longTimer = setTimeout(function () {
       k.longFired = true;
@@ -316,6 +439,7 @@
     const k = keyOf(msg.context);
     k.settings = Object.assign(k.settings, msg.payload.settings || {});
     if (k.longTimer) { clearTimeout(k.longTimer); k.longTimer = null; }
+    if (msg.action === ACTIONS.timer || msg.action === ACTIONS.voice || msg.action === ACTIONS.mode || msg.action === ACTIONS.tag) return;
     if (msg.action === ACTIONS.sw) {
       k.state = msg.payload.state || 0;
       fire(k, k.state ? "on" : "off", { state: String(k.state) });
@@ -356,7 +480,7 @@
       (sockets[id]._actions || []).forEach(function (a) { actions.push(a); });
     });
     Object.keys(keys).forEach(function (c) {
-      sendSd({ event: "sendToPropertyInspector", context: c, action: keys[c].action, payload: { actions: actions, instances: instances(), settings: keys[c].settings, global: globalSettings } });
+      sendSd({ event: "sendToPropertyInspector", context: c, action: keys[c].action, payload: { actions: actions, instances: instances(), settings: keys[c].settings, global: globalSettings, show: show } });
     });
   }
 
@@ -386,6 +510,7 @@
         if (k.settings.bgImage || k.settings.bgColor) applyBackground(k, k.settings.bgImage, k.settings.bgColor);
         if (msg.action === ACTIONS.indicator) drawIndicator(k);
         if (msg.action === ACTIONS.controlDial) showDial(k);
+        paintKey(k);
       } else if (e === "willDisappear") {
         delete keys[msg.context];
       } else if (e === "didReceiveSettings") {
@@ -396,6 +521,7 @@
         if (k.settings.bgImage || k.settings.bgColor) applyBackground(k, k.settings.bgImage, k.settings.bgColor);
         if (msg.action === ACTIONS.indicator) drawIndicator(k);
         if (msg.action === ACTIONS.controlDial) showDial(k);
+        paintKey(k);
       } else if (e === "keyDown") onKeyDown(msg);
       else if (e === "keyUp") onKeyUp(msg);
       else if (e === "dialRotate") onDial(msg, (msg.payload.ticks || 0) >= 0 ? "rotateUp" : "rotateDown", msg.payload.ticks || 0);
@@ -406,6 +532,7 @@
         const k = keyOf(msg.context);
         k.action = msg.action;
         Object.keys(sockets).forEach(function (id) {
+          ask(sockets[id], "GetShow").then(function (r) { takeShow(r); }).catch(function () {});
           ask(sockets[id], "GetActions").then(function (r) { sockets[id]._actions = r.actions || []; pushInspector(); }).catch(function () {});
         });
         pushInspector();

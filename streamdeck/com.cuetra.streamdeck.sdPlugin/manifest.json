@@ -61,6 +61,38 @@
       "States": [{ "Image": "imgs/control-dial" }],
       "Tooltip": "Show a value on a Stream Deck + dial and run recipes as it turns.",
       "UUID": "com.cuetra.streamdeck.control-dial"
+    },
+    {
+      "Icon": "imgs/indicator",
+      "Name": "Timer",
+      "States": [{ "Image": "imgs/indicator" }],
+      "Tooltip": "Show a Cuetra timer and start or pause it.",
+      "UUID": "com.cuetra.streamdeck.timer",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/action",
+      "Name": "Voice",
+      "States": [{ "Image": "imgs/action" }],
+      "Tooltip": "Pause, skip or stop what Cuetra is reading aloud.",
+      "UUID": "com.cuetra.streamdeck.voice",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/switch",
+      "Name": "Mode",
+      "States": [{ "Image": "imgs/switch" }],
+      "Tooltip": "Switch the reward mode from Rewards > Modes.",
+      "UUID": "com.cuetra.streamdeck.mode",
+      "UserTitleEnabled": false
+    },
+    {
+      "Icon": "imgs/switch",
+      "Name": "Tag",
+      "States": [{ "Image": "imgs/switch" }],
+      "Tooltip": "Cycle a reward tag through auto, off and on.",
+      "UUID": "com.cuetra.streamdeck.tag",
+      "UserTitleEnabled": false
     }
   ],
   "Author": "RedGear",
@@ -77,5 +109,5 @@
   "SDKVersion": 2,
   "Software": { "MinimumVersion": "6.4" },
   "UUID": "com.cuetra.streamdeck",
-  "Version": "1.0.0.0"
+  "Version": "1.1.0.0"
 }
