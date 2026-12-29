@@ -254,19 +254,16 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         _asBot = _settings.SendAsBot;
         Look.Apply(_settings, false);
         // The saved history: chat from before a restart is back, crossed out where a moderator removed it.
-        foreach (var e in s.Host.Chat.Lines)
-        {
-            var line = e.Message is { } m ? ToLine(m) : ToLine(e.Event!);
-            line.IsDeleted = e.Deleted;
-            _all.Add(line);
-        }
+        foreach (var e in s.Host.Chat.Lines) _all.Add(FromHistory(e));
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
         s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; Card?.LoadMessages(); });
         // Simulate chat went off, or a quick action moderated a simulated viewer: those lines go, real chat stays.
+        // A long simulation pushes real lines out of this list, so when it ends the list is read again from chat history.
         s.Host.Chat.SimulatedRemoved += gone => ui.Post(() =>
         {
-            if (_all.RemoveAll(l => gone.Covers(l.Message?.Id ?? l.Event!.Id, l.IsSimulated)) == 0) return;
+            if (gone.All) { _all.Clear(); foreach (var e in s.Host.Chat.Lines) _all.Add(FromHistory(e)); }
+            else if (_all.RemoveAll(l => gone.Covers(l.Message?.Id ?? l.Event!.Id, l.IsSimulated)) == 0) return;
             Rebuild();
             Card?.LoadMessages();
         });
@@ -724,6 +721,14 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     static (string Source, string Type) Origin(ShowEvent ev) => (ev.Source, ev.Type);
 
     bool InFeed(ChatLine line) => line.Event is { } ev && ChatEvents.InFeed(_settings, Origin(ev).Source, Origin(ev).Type);
+
+    /// <summary>A line from chat history, crossed out where a moderator removed it.</summary>
+    ChatLine FromHistory(ChatHistoryEntry e)
+    {
+        var line = e.Message is { } m ? ToLine(m) : ToLine(e.Event!);
+        line.IsDeleted = e.Deleted;
+        return line;
+    }
 
     ChatLine ToLine(ShowEvent ev)
     {

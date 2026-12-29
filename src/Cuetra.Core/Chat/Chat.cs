@@ -420,7 +420,12 @@ public sealed class ChatHub
         lock (_gate)
         {
             _history.AddLast(entry);
-            while (_history.Count > _capacity) _history.RemoveFirst();
+            // Simulated lines have room of their own, as many as real ones, so a long simulation never pushes real chat out.
+            // Past that, the oldest simulated line goes. Real chat keeps the newest lines it always kept.
+            var same = 0;
+            for (var n = _history.Last; n is not null; n = n.Previous) if (n.Value.Simulated == entry.Simulated) same++;
+            for (var n = _history.First; same > _capacity && n is not null; n = n.Next)
+                if (n.Value.Simulated == entry.Simulated) { _history.Remove(n); same--; }
             _store?.Append(entry);
         }
     }
