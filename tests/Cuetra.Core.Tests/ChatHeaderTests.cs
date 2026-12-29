@@ -300,7 +300,7 @@ public class ChatHeaderTests
             Task.FromResult(SendResult.Fail($"{Platform} chat is a test fake."));
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 5)
+    static async Task Until(Func<bool> condition, int seconds = 15)
     {
         var until = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition())

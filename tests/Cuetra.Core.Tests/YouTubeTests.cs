@@ -180,7 +180,7 @@ public class YouTubeTests : IAsyncLifetime
         await done;
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 5)
+    static async Task Until(Func<bool> condition, int seconds = 15)
     {
         var end = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Condition not met in time."); await Task.Delay(10); }

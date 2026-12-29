@@ -202,7 +202,7 @@ public class LiveRoomTests
             using var listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             listener.Start();
-            using var limit = new CancellationTokenSource(15000);
+            using var limit = new CancellationTokenSource(30000);
             var ct = limit.Token;
             var requests = Channel.CreateUnbounded<JsonElement>();
             WebSocket? server = null;

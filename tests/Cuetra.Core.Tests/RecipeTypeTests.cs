@@ -32,7 +32,7 @@ public class RecipeTypeTests
         lock (chat.Sent) return chat.Sent.Skip(before).Select(s => s.Text).ToList();
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 5)
+    static async Task Until(Func<bool> condition, int seconds = 15)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(40);

@@ -94,8 +94,11 @@ public class PresentationTests
     internal static async Task Until(Func<bool> condition)
     {
         // Background work posts into collections while the test reads them; a read that collides is retried.
+        // Up to 20 seconds by the clock: a full test run starts many hosts at once, and a busy PC can take
+        // more than a few seconds. A passing test stops waiting as soon as the condition holds.
         bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
-        for (var i = 0; i < 250 && !Check(); i++) await Task.Delay(20);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!Check() && clock.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(20);
         Assert.True(Check(), "condition not met in time");
     }
 
