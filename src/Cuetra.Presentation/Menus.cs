@@ -167,7 +167,7 @@ public abstract class DialogViewModel : ObservableObject
 
     protected DialogViewModel()
     {
-        Ok = new RelayCommand(() => { if (TryAccept()) Close(true); });
+        Ok = new RelayCommand(() => { if (CanOk && TryAccept()) Close(true); }, () => CanOk);
         Cancel = new RelayCommand(() => Close(false));
         Other = new RelayCommand(() => { OtherPicked = true; Close(false); });
     }
@@ -187,6 +187,13 @@ public abstract class DialogViewModel : ObservableObject
     public virtual string OkText => "Save";
     public virtual string CancelText => "Cancel";
     public virtual double Width => 460;
+
+    /// <summary>A fixed width for the main button, so a label that changes as the dialog goes never resizes it. Null: as wide as its text.</summary>
+    public virtual double? OkWidth => null;
+
+    /// <summary>False greys the main button out while there is nothing it can do (Downloading, Checking). Call RefreshOk when it changes.</summary>
+    public virtual bool CanOk => true;
+    protected void RefreshOk() => Ok.NotifyCanExecuteChanged();
 
     /// <summary>What this dialog is for, behind a ? beside the title, so the dialog itself stays short.</summary>
     public virtual string? HelpTip => null;

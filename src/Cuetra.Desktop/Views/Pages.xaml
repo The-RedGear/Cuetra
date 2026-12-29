@@ -5455,66 +5455,157 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Cuetra updates: status, installed version, which builds to look for, what's new without markdown marks. -->
+    <!-- Cuetra updates: one status card for every state (with the goal bar while downloading), the versions,
+         the channel, and what's new without markdown marks. The main button in the footer keeps one width. -->
     <DataTemplate DataType="{x:Type vm:UpdateDialog}">
         <StackPanel>
-            <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding VersionLine}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
-                <StackPanel>
-                    <TextBlock Text="{Binding Message}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
-                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,10,0,0"
-                                 Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}" />
-                </StackPanel>
+            <Border Style="{StaticResource Panel}" Padding="16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border x:Name="UpdTile" Width="40" Height="40" CornerRadius="10" BorderThickness="1" VerticalAlignment="Top"
+                            Background="{DynamicResource RowHoverBrush}" BorderBrush="{DynamicResource LineBrush}">
+                        <TextBlock x:Name="UpdGlyph" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Detail}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <!-- The percent has its own slot with figures of one width, so neither it nor the button moves. -->
+                    <Grid Grid.Row="1" Grid.Column="1" Margin="14,12,0,0" Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="48" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressBar Style="{StaticResource GoalBar}" Height="8" Value="{Binding ProgressFraction, Mode=OneWay}" AutomationProperties.Name="Download progress" />
+                        <TextBlock Grid.Column="1" Text="{Binding PercentText}" TextAlignment="Right" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextBrush}" />
+                    </Grid>
+                </Grid>
             </Border>
-            <TextBlock Text="Which builds to look for" Style="{StaticResource RowTitle}" Margin="0,16,0,0" />
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" IsEnabled="{Binding CanChangeChannel}">
-                <RadioButton Style="{StaticResource Segment}" Content="Release" GroupName="UpdateChannel"
-                             IsChecked="{Binding IsReleaseChannel}" AutomationProperties.Name="Release channel"
-                             ToolTip="Full releases only. Alphas and betas stay hidden." />
-                <RadioButton Style="{StaticResource Segment}" Content="Beta" GroupName="UpdateChannel"
-                             IsChecked="{Binding IsBetaChannel}" AutomationProperties.Name="Beta channel"
-                             ToolTip="Betas and full releases. Alphas stay hidden." />
-                <RadioButton Style="{StaticResource Segment}" Content="Alpha" GroupName="UpdateChannel"
-                             IsChecked="{Binding IsAlphaChannel}" AutomationProperties.Name="Alpha channel"
-                             ToolTip="Alphas, betas and full releases. Early builds can break." />
-            </StackPanel>
-            <TextBlock Text="{Binding ChannelHelp}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
-            <StackPanel Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
+
+            <!-- Installed, and the new version beside it when there is one. -->
+            <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,16,0,0"
+                    Visibility="{Binding ShowVersions, Converter={StaticResource BoolToVisible}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Installed" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource FaintBrush}" />
+                        <TextBlock Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding InstalledVersion, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <Run Text="{Binding InstalledStage, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                        </TextBlock>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="&#xE72A;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource FaintBrush}" Margin="12,0"
+                               Visibility="{Binding ShowNewVersion, Converter={StaticResource BoolToVisible}}" />
+                    <StackPanel Grid.Column="2" Visibility="{Binding ShowNewVersion, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="New" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource FaintBrush}" />
+                        <TextBlock Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding NewVersionText, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <Run Text="{Binding NewDate, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                        </TextBlock>
+                    </StackPanel>
+                    <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="10" Padding="10,2" Background="{DynamicResource OkSoftBrush}"
+                            Visibility="{Binding IsLatest, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="Latest" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource OkTextBrush}" />
+                    </Border>
+                </Grid>
+            </Border>
+
+            <StackPanel Visibility="{Binding ShowChannel, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}" Padding="8,2" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding CanChangeChannel}">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <RadioButton Style="{StaticResource Segment}" Content="Release" GroupName="UpdateChannel"
+                                     IsChecked="{Binding IsReleaseChannel}" AutomationProperties.Name="Release channel"
+                                     ToolTip="Full releases only. Alphas and betas stay hidden." />
+                        <RadioButton Style="{StaticResource Segment}" Content="Beta" GroupName="UpdateChannel"
+                                     IsChecked="{Binding IsBetaChannel}" AutomationProperties.Name="Beta channel"
+                                     ToolTip="Betas and full releases. Alphas stay hidden." />
+                        <RadioButton Style="{StaticResource Segment}" Content="Alpha" GroupName="UpdateChannel" Margin="0,0,-4,0"
+                                     IsChecked="{Binding IsAlphaChannel}" AutomationProperties.Name="Alpha channel"
+                                     ToolTip="Alphas, betas and full releases. Early builds can break." />
+                    </StackPanel>
+                    <TextBlock Text="Update channel" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock Text="{Binding ChannelHelp}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding ShowNotes, Converter={StaticResource BoolToVisible}}" Margin="0,16,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource LinkButton}" FontSize="13"
+                            VerticalAlignment="Center" ToolTip="Every Cuetra release on GitHub" />
                     <TextBlock Text="What's new" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                 </DockPanel>
-                <TextBlock Text="{Binding NotesTitle}" Style="{StaticResource RowText}" Margin="0,4,0,0" />
-                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,8,0,0">
-                    <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" Padding="12,10">
-                        <ItemsControl ItemsSource="{Binding NoteLines}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,6"
-                                               Foreground="{DynamicResource TextBrush}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsHeading}" Value="True">
-                                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                                        <Setter Property="FontSize" Value="14" />
-                                                        <Setter Property="Margin" Value="0,4,0,8" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0">
+                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Margin="0,0,0,6">
+                                <Run Text="{Binding NotesTitle, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                <Run Text="  " />
+                                <Run Text="{Binding NotesDate, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource FaintBrush}" />
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding NoteLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,4"
+                                                   Foreground="{DynamicResource TextBrush}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                            <Setter Property="Margin" Value="0,6,0,4" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </ScrollViewer>
                 </Border>
             </StackPanel>
-            <Button Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource FlatButton}"
-                    HorizontalAlignment="Left" Padding="0,2" Margin="0,12,0,0"
-                    Visibility="{Binding HasNotes, Converter={StaticResource InverseBoolToVisible}}" />
+            <Button Content="Releases page" Command="{Binding OpenReleases}" Style="{StaticResource LinkButton}" FontSize="13"
+                    HorizontalAlignment="Left" Margin="0,16,0,0"
+                    Visibility="{Binding ShowReleasesLink, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tone}" Value="Accent">
+                <Setter TargetName="UpdTile" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                <Setter TargetName="UpdTile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter TargetName="UpdGlyph" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Ok">
+                <Setter TargetName="UpdTile" Property="Background" Value="{DynamicResource OkSoftBrush}" />
+                <Setter TargetName="UpdTile" Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+                <Setter TargetName="UpdGlyph" Property="Foreground" Value="{DynamicResource OkTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Error">
+                <Setter TargetName="UpdTile" Property="Background" Value="{DynamicResource ErrorSoftBrush}" />
+                <Setter TargetName="UpdTile" Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+                <Setter TargetName="UpdGlyph" Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:ConfirmDialog}">
@@ -13266,7 +13357,7 @@
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{Binding Updates.BadgeText}" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                            <Button Content="{Binding Updates}" ContentTemplate="{StaticResource UpdateBadge}" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
                                     Visibility="{Binding Updates.ShowBadge, Converter={StaticResource BoolToVisible}}" />
                             <Button Content="Updates" Command="{Binding Updates.Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
                             <Button Content="Check now" Command="{Binding Updates.Check}" />

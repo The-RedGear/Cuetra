@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: Cuetra updates</title>
+<style>
+  @font-face { font-family: Pop; src: url("../../src/Cuetra.Desktop/Assets/Fonts/Poppins_400Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: Pop; src: url("../../src/Cuetra.Desktop/Assets/Fonts/Poppins_500Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: Pop; src: url("../../src/Cuetra.Desktop/Assets/Fonts/Poppins_600SemiBold.ttf"); font-weight: 600; }
+  :root { --page:#0e0e10; }
+  body { margin: 0; background: var(--page); font: 13px Pop, sans-serif; padding: 28px; }
+  h1 { font: 600 16px Pop; color: #F4F4F6; margin: 0 0 4px; }
+  .sub { color: #85858F; font-size: 12px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 520px); gap: 24px; align-items: start; }
+  .cap { color: #85858F; font-size: 12px; margin: 0 0 6px; letter-spacing: .02em; }
+
+  .dark  { --chrome:#131315; --content:#19191C; --card:#222226; --input:#141416; --line:#46464D; --pline:#33333A; --text:#F4F4F6; --muted:#B4B4BC; --faint:#85858F;
+           --accent:#FF6B4A; --onaccent:#1A0D09; --track:rgba(255,255,255,.11); --chip:#3E3E45; --sel:#43302B;
+           --okfill:rgba(94,211,154,.14); --okline:rgba(94,211,154,.35); --ok:#5ED39A;
+           --acfill:rgba(255,107,74,.14); --acline:rgba(255,107,74,.38); --act:#FF8466;
+           --erfill:rgba(242,105,92,.14); --erline:rgba(242,105,92,.38); --er:#F2695C;
+           --nefill:rgba(255,255,255,.06); --neline:#46464D; --ne:#F4F4F6; }
+  .light { --chrome:#EEEBED; --content:#F8F6F7; --card:#FFFFFF; --input:#FFFFFF; --line:#CFC8CC; --pline:#DCD6D9; --text:#1D191B; --muted:#5C5459; --faint:#6F676C;
+           --accent:#E0482A; --onaccent:#FFFFFF; --track:rgba(42,10,16,.10); --chip:#E2DEE0; --sel:#FBE0D8;
+           --okfill:rgba(23,102,63,.09); --okline:rgba(23,102,63,.30); --ok:#17663F;
+           --acfill:rgba(224,72,42,.09); --acline:rgba(224,72,42,.32); --act:#B8361C;
+           --erfill:rgba(201,53,53,.09); --erline:rgba(201,53,53,.32); --er:#C93535;
+           --nefill:rgba(0,0,0,.04); --neline:#CFC8CC; --ne:#1D191B; }
+
+  .win { background: var(--content); color: var(--text); border: 1px solid var(--pline); border-radius: 14px; overflow: hidden; box-shadow: 0 16px 48px #0009; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 16px 20px 8px 24px; }
+  .head .t { font-size: 16px; font-weight: 600; }
+  .help { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-size: 11px; display: grid; place-items: center; }
+  .head .x { margin-left: auto; color: var(--muted); font: 12px "Segoe Fluent Icons"; }
+  .body { padding: 8px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 14px 24px; background: var(--chrome); border-top: 1px solid var(--pline); }
+  .btn { height: 32px; box-sizing: border-box; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); display: inline-flex; align-items: center; justify-content: center; font-weight: 500; min-width: 90px; }
+  .btn.p { width: 156px; background: var(--accent); border-color: var(--accent); color: var(--onaccent); font-weight: 600; }
+  .btn.p.off { opacity: .55; }
+
+  .status { background: var(--card); border: 1px solid var(--pline); border-radius: 10px; padding: 16px; display: grid; grid-template-columns: 40px 1fr; column-gap: 14px; row-gap: 12px; }
+  .tile { width: 40px; height: 40px; border-radius: 10px; box-sizing: border-box; display: grid; place-items: center; font: 18px "Segoe Fluent Icons"; border: 1px solid; }
+  .tile.ok { background: var(--okfill); border-color: var(--okline); color: var(--ok); }
+  .tile.ac { background: var(--acfill); border-color: var(--acline); color: var(--act); }
+  .tile.er { background: var(--erfill); border-color: var(--erline); color: var(--er); }
+  .tile.ne { background: var(--nefill); border-color: var(--neline); color: var(--ne); }
+  .status .h { font-size: 16px; font-weight: 600; line-height: 22px; }
+  .status .m { color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 19px; }
+  .prog { grid-column: 2; display: grid; grid-template-columns: 1fr 44px; align-items: center; column-gap: 12px; }
+  .bar { height: 8px; border-radius: 4px; background: var(--track); position: relative; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); min-width: 8px; }
+  .pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+  .pct.faint { color: var(--muted); font-weight: 500; }
+
+  .vers { display: grid; grid-template-columns: 1fr 28px 1fr; align-items: center; border: 1px solid var(--pline); border-radius: 10px; padding: 12px 16px; }
+  .vers.one { grid-template-columns: 1fr auto; }
+  .lab { font-size: 12px; color: var(--faint); font-weight: 500; }
+  .ver { font-size: 14px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .ver small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .arrow { font: 14px "Segoe Fluent Icons"; color: var(--faint); text-align: center; }
+  .chip { font-size: 12px; padding: 2px 10px; border-radius: 10px; background: var(--okfill); color: var(--ok); font-weight: 500; }
+
+  .row { display: flex; align-items: center; gap: 12px; }
+  .row .k { font-size: 14px; font-weight: 600; }
+  .seg { margin-left: auto; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 4px 14px; color: var(--muted); font-size: 13px; }
+  .seg span + span { border-left: 1px solid var(--line); }
+  .seg span.on { background: var(--sel); color: var(--text); font-weight: 500; }
+  .seg.dis { opacity: .5; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: -10px; }
+
+  .link { margin-left: auto; color: var(--act); font-size: 13px; font-weight: 500; }
+  .link b { font: 11px "Segoe Fluent Icons"; margin-left: 4px; }
+  .notes { background: var(--input); border: 1px solid var(--pline); border-radius: 10px; padding: 12px 14px; margin-top: -8px; }
+  .notes .nh { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  .notes ul { margin: 0; padding-left: 16px; color: var(--text); }
+  .notes li { margin: 0 0 4px; line-height: 19px; }
+  .notes li::marker { color: var(--faint); }
+  .notes .date { color: var(--faint); font-size: 12px; font-weight: 400; margin-left: 8px; }
+
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: var(--chrome); border: 1px solid var(--pline); color: var(--text); }
+  .tb { height: 30px; box-sizing: border-box; border-radius: 6px; background: var(--accent); color: var(--onaccent); font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; padding: 0 12px; gap: 8px; }
+  .tb .n { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .tb .mini { width: 46px; height: 4px; border-radius: 2px; background: rgba(0,0,0,.25); position: relative; }
+  .light .tb .mini { background: rgba(255,255,255,.35); }
+  .tb .mini i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--onaccent); }
+  .note { color: #B4B4BC; font-size: 12.5px; line-height: 1.6; max-width: 520px; }
+  .note b { color: #F4F4F6; font-weight: 600; }
+</style></head>
+<body>
+<h1>Cuetra updates, revamped</h1>
+<p class="sub">One status card for every state, the shared goal bar for the download, the percent in a fixed slot beside the bar, and one main button that keeps the same width in every state.</p>
+
+<div class="grid">
+
+<!-- 1. A new version is ready (dark) -->
+<div class="dark"><p class="cap">Dark: a new version is ready</p>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ac">&#xE896;</div>
+      <div><div class="h">A new version is ready</div><div class="m">Update downloads it while Cuetra keeps running.</div></div></div>
+    <div class="vers"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div>
+      <div class="arrow">&#xE72A;</div>
+      <div><div class="lab">New</div><div class="ver">v0.1.0-alpha.11<small>28 Dec</small></div></div></div>
+    <div class="row"><span class="k">Update channel</span><div class="seg"><span>Release</span><span>Beta</span><span class="on">Alpha</span></div></div>
+    <div class="hint">Alphas, betas and full releases. Early builds can break.</div>
+    <div class="row"><span class="k">What's new</span><span class="link">Releases page<b>&#xE8A7;</b></span></div>
+    <div class="notes"><div class="nh">Cuetra 0.1.0-alpha.11<span class="date">28 Dec</span></div>
+      <ul><li>Sound effects can go up to 200% volume.</li><li>The updates window has a new look.</li><li>Chat keeps its history after a restart.</li></ul></div>
+  </div>
+  <div class="foot"><span class="btn">Close</span><span class="btn p">Update</span></div>
+</div></div>
+
+<!-- 2. Downloading (dark) -->
+<div class="dark"><p class="cap">Dark: downloading (button stays put, percent beside the bar)</p>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ac">&#xE896;</div>
+      <div><div class="h">Downloading v0.1.0-alpha.11</div><div class="m">You can keep using Cuetra.</div></div>
+      <div class="prog"><div class="bar"><i style="width:37%"></i></div><div class="pct">37%</div></div></div>
+    <div class="vers"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div>
+      <div class="arrow">&#xE72A;</div>
+      <div><div class="lab">New</div><div class="ver">v0.1.0-alpha.11<small>28 Dec</small></div></div></div>
+    <div class="row"><span class="k">Update channel</span><div class="seg dis"><span>Release</span><span>Beta</span><span class="on">Alpha</span></div></div>
+    <div class="hint">Alphas, betas and full releases. Early builds can break.</div>
+    <div class="row"><span class="k">What's new</span><span class="link">Releases page<b>&#xE8A7;</b></span></div>
+    <div class="notes"><div class="nh">Cuetra 0.1.0-alpha.11<span class="date">28 Dec</span></div>
+      <ul><li>Sound effects can go up to 200% volume.</li><li>The updates window has a new look.</li></ul></div>
+  </div>
+  <div class="foot"><span class="btn">Stop download</span><span class="btn p off">Downloading</span></div>
+</div></div>
+
+<!-- 3. Checking the file / ready (dark) -->
+<div class="dark"><p class="cap">Dark: checking the download, then ready to restart</p>
+<div class="win" style="margin-bottom:16px">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ac">&#xE83D;</div>
+      <div><div class="h">Checking the download</div><div class="m">Making sure every file is safe before it installs.</div></div>
+      <div class="prog"><div class="bar"><i style="width:100%"></i></div><div class="pct">100%</div></div></div>
+  </div>
+  <div class="foot"><span class="btn">Stop download</span><span class="btn p off">Checking...</span></div>
+</div>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ok">&#xE73E;</div>
+      <div><div class="h">Ready to restart</div><div class="m">Cuetra backs up your show, installs v0.1.0-alpha.11 and opens again.</div></div></div>
+    <div class="vers"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div>
+      <div class="arrow">&#xE72A;</div>
+      <div><div class="lab">New</div><div class="ver">v0.1.0-alpha.11<small>28 Dec</small></div></div></div>
+  </div>
+  <div class="foot"><span class="btn">Close</span><span class="btn p">Restart now</span></div>
+</div></div>
+
+<!-- 4. Up to date (light) -->
+<div class="light"><p class="cap">Light: up to date</p>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ok">&#xE73E;</div>
+      <div><div class="h">You are up to date</div><div class="m">v0.1.0-alpha.10 is the newest Alpha version.</div></div></div>
+    <div class="vers one"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div><span class="chip">Latest</span></div>
+    <div class="row"><span class="k">Update channel</span><div class="seg"><span>Release</span><span>Beta</span><span class="on">Alpha</span></div></div>
+    <div class="hint">Alphas, betas and full releases. Early builds can break.</div>
+    <div class="row"><span class="k">What's new</span><span class="link">Releases page<b>&#xE8A7;</b></span></div>
+    <div class="notes"><div class="nh">Cuetra 0.1.0-alpha.10<span class="date">27 Dec</span></div>
+      <ul><li>Sound effects can go up to 200% volume.</li></ul></div>
+  </div>
+  <div class="foot"><span class="btn">Close</span><span class="btn p">Check for updates</span></div>
+</div></div>
+
+<!-- 5. Downloading (light) -->
+<div class="light"><p class="cap">Light: downloading</p>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ac">&#xE896;</div>
+      <div><div class="h">Downloading v0.1.0-alpha.11</div><div class="m">You can keep using Cuetra.</div></div>
+      <div class="prog"><div class="bar"><i style="width:82%"></i></div><div class="pct">82%</div></div></div>
+    <div class="vers"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div>
+      <div class="arrow">&#xE72A;</div>
+      <div><div class="lab">New</div><div class="ver">v0.1.0-alpha.11<small>28 Dec</small></div></div></div>
+    <div class="row"><span class="k">Update channel</span><div class="seg dis"><span>Release</span><span>Beta</span><span class="on">Alpha</span></div></div>
+    <div class="hint">Alphas, betas and full releases. Early builds can break.</div>
+  </div>
+  <div class="foot"><span class="btn">Stop download</span><span class="btn p off">Downloading</span></div>
+</div></div>
+
+<!-- 6. Checking and failed (light) -->
+<div class="light"><p class="cap">Light: checking, and a check that failed</p>
+<div class="win" style="margin-bottom:16px">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile ne">&#xE895;</div>
+      <div><div class="h">Checking for updates</div><div class="m">Asking GitHub for the newest Alpha version.</div></div></div>
+  </div>
+  <div class="foot"><span class="btn">Close</span><span class="btn p off">Checking...</span></div>
+</div>
+<div class="win">
+  <div class="head"><span class="t">Cuetra updates</span><span class="help">?</span><span class="x">&#xE711;</span></div>
+  <div class="body">
+    <div class="status"><div class="tile er">&#xE7BA;</div>
+      <div><div class="h">Could not check for updates</div><div class="m">GitHub did not answer. Check your internet and try again.</div></div></div>
+    <div class="vers one"><div><div class="lab">Installed</div><div class="ver">v0.1.0-alpha.10<small>Alpha</small></div></div></div>
+  </div>
+  <div class="foot"><span class="btn">Close</span><span class="btn p">Try again</span></div>
+</div></div>
+
+<!-- Top bar -->
+<div class="dark" style="grid-column: 1 / span 2"><p class="cap">Top bar button: same width the whole download, number in a fixed slot</p>
+<div class="topbar" style="gap:24px">
+  <span class="tb">Update to v0.1.0-alpha.11</span>
+  <span class="tb">Updating <span class="mini"><i style="width:7%"></i></span><span class="n">7%</span></span>
+  <span class="tb">Updating <span class="mini"><i style="width:100%"></i></span><span class="n">100%</span></span>
+  <span class="tb">Restart to update</span>
+</div></div>
+<div class="note"><b>What changes:</b> one status card with a tinted icon for every state; versions side by side; the download uses Cuetra's goal bar with the percent in a fixed, tabular slot; the main button is one fixed width and never shows a number. Behavior stays the same: Update, Stop download, Restart now, channel switch and the Releases page work as today.</div>
+</div>
+</body></html>

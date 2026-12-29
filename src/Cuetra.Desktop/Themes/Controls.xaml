@@ -7,6 +7,7 @@
     <local:PillCornersConverter x:Key="PillCorners" />
     <local:NotConverter x:Key="HelpNot" />
     <local:NullToCollapsedConverter x:Key="NullToCollapsedLocal" />
+    <BooleanToVisibilityConverter x:Key="BoolToVisibleLocal" />
 
     <!-- Poppins ships inside the app (Assets/Fonts, SIL Open Font License), so it looks the same on every PC. -->
     <FontFamily x:Key="UiFont">/Cuetra;component/Assets/Fonts/#Poppins</FontFamily>
@@ -1496,4 +1497,16 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- The Update button's face (top bar and Settings), bound to UpdatesViewModel. While downloading it says
+         "Updating" with a small goal bar and the percent in a slot of fixed width, so the button never resizes. -->
+    <DataTemplate x:Key="UpdateBadge">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding BadgeText}" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowBadgeProgress, Converter={StaticResource BoolToVisibleLocal}}">
+                <ProgressBar Style="{StaticResource GoalBar}" Width="46" Height="4" Margin="10,0,0,0" Value="{Binding BadgeFraction, Mode=OneWay}"
+                             Background="#40000000" Foreground="{DynamicResource OnAccentBrush}" AutomationProperties.Name="Update download progress" />
+                <TextBlock Text="{Binding BadgePercent}" Width="38" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
 </ResourceDictionary>
