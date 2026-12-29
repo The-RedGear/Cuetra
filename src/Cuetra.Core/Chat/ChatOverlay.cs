@@ -44,8 +44,10 @@ public sealed record ChatOverlayLine(string Id, string Kind, string Platform, st
 /// </summary>
 public sealed class ChatOverlay : IDisposable
 {
-    public const string LineEvent = "chat.line", RemovedEvent = "chat.removed", ClearedEvent = "chat.cleared", SettingsEvent = "chat.settings";
-    const int Kept = 50;
+    public const string LineEvent = "chat.line", RemovedEvent = "chat.removed", ClearedEvent = "chat.cleared", SettingsEvent = "chat.settings", ReloadEvent = "chat.reload";
+    /// <summary>Lines kept for a page that opens now.</summary>
+    public const int Kept = 50;
+    readonly ChatHub _chat;
     readonly ChatLook _look;
     readonly AlertOverlay _overlay;
     readonly IDisposable _events;
@@ -54,10 +56,16 @@ public sealed class ChatOverlay : IDisposable
 
     public ChatOverlay(ChatHub chat, EventBus bus, ChatLook look, AlertOverlay overlay)
     {
+        _chat = chat;
         _look = look;
         _overlay = overlay;
         chat.MessageReceived += OnMessage;
-        chat.SimulatedRemoved += gone => Remove(l => gone.Covers(l.Line.Id, l.Simulated));
+        chat.SimulatedRemoved += gone =>
+        {
+            Remove(l => gone.Covers(l.Line.Id, l.Simulated));
+            // A long simulation pushes real lines off the overlay. When it ends, they come back from chat history.
+            if (gone.All) Refill();
+        };
         chat.SimulatedEvent += OnEvent;
         _events = bus.Subscribe("chat-overlay", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         look.Changed += () => overlay.Send(SettingsEvent, Settings(look.Settings));
@@ -129,6 +137,39 @@ public sealed class ChatOverlay : IDisposable
             while (_lines.Count > Kept) _lines.RemoveFirst();
         }
         _overlay.Send(LineEvent, line);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Reads the newest real lines of chat history again, and has open pages do the same.</summary>
+    void Refill()
+    {
+        var s = _look.Settings;
+        var o = s.Overlay ?? new();
+        var kept = new List<(ChatOverlayLine, string?, string?, bool)>();
+        foreach (var e in _chat.Lines.Where(e => !e.Simulated))
+        {
+            if (e.Message is { Note: false } m && !(s.HideBots && ChatHighlights.IsBot(s, m)) && !(s.HideCommands && ChatHighlights.IsCommand(m)))
+            {
+                var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl)).ToList();
+                var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
+                kept.Add((new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, false));
+            }
+            else if (e.Event is { } ev && o.Events && ChatEvents.InChat(s, ev.Source, ev.Type))
+            {
+                string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+                var kind = ChatEvents.Kind(ev.Type);
+                var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
+                var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
+                if (said.Length > 0) parts.Add(new(said, Said: true));
+                kept.Add((new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", kind == "reward" ? Data("platform") : ev.Source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null, false));
+            }
+        }
+        lock (_gate)
+        {
+            _lines.Clear();
+            foreach (var l in kept.TakeLast(Kept)) _lines.AddLast(l);
+        }
+        _overlay.Send(ReloadEvent, new { });
         Changed?.Invoke();
     }
 
