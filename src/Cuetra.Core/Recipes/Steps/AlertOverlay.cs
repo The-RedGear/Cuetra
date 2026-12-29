@@ -643,6 +643,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           Cuetra.on('chat.removed', drop);
           Cuetra.on('chat.cleared', drop);
           Cuetra.on('chat.settings', apply);
+          // Simulate chat ended: the lines from before it are back in /chat.json, even ones that had scrolled away.
+          Cuetra.on('chat.reload', () => { list.replaceChildren(); fetch('/chat.json', { cache: 'no-store' }).then(r => r.json()).then(st => { apply(st.settings); (st.lines || []).forEach(add); }).catch(() => {}); });
           theme.onChange(() => list.querySelectorAll('.n').forEach(n => n.style.color = theme.readable(n.dataset.color)));
         </script>
         """;

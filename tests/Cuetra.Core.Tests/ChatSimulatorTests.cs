@@ -321,4 +321,43 @@ public class ChatSimulatorTests
             Assert.DoesNotContain(host.ChatOverlay.Lines, l => l.Id == real.Message!.Id);
         }
     }
+
+    // ---- Real chat after a long simulation
+
+    [Fact]
+    public async Task After_a_long_simulation_turning_it_off_brings_real_chat_back_everywhere()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            // More real lines than any of the lists keeps, so the simulation has to push some of them out.
+            var real = new List<string>();
+            for (var i = 0; i < ChatHub.KeptLines + 5; i++)
+            {
+                var m = Make.Chat("mia", "real " + i);
+                real.Add(m.Id);
+                await host.Chat.IngestAsync(m);
+            }
+            using var http = new HttpClient { BaseAddress = new Uri(host.Overlay.Url) };
+            http.DefaultRequestHeaders.Add("X-Dock-Key", host.Dock.Key);
+            async Task<List<string>> DockIds() => JsonDocument.Parse(await http.GetStringAsync("dock/state")).RootElement.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("id").GetString()!).ToList();
+            var dockBefore = await DockIds();
+
+            host.FakeChat.Set(true);
+            // Longer than every list: the overlay keeps 50, the dock 200, the Chat window and chat history 2000.
+            for (var i = 0; i < ChatHub.KeptLines + 5; i++) host.FakeChat.Play();
+            await PresentationTests.Until(() => shell.Chat.Messages.Count > 0 && shell.Chat.Messages.All(l => l.IsSimulated));
+            host.FakeChat.Set(false);
+            await PresentationTests.Until(() => shell.Chat.Messages.All(l => !l.IsSimulated));
+
+            var newest = real.TakeLast(50).ToList();
+            Assert.Equal(real.TakeLast(ChatHub.KeptLines), host.Chat.Lines.Select(l => l.Id));
+            Assert.Equal(newest, host.ChatOverlay.Lines.Select(l => l.Id));
+            Assert.Equal(real.TakeLast(200), await DockIds());
+            Assert.Equal(dockBefore, await DockIds());
+            var shown = shell.Chat.Messages.Select(l => l.Message!.Id).ToList();
+            Assert.Equal(real.TakeLast(ChatHub.KeptLines), shell.Chat.NewestFirst ? shown.AsEnumerable().Reverse() : shown);
+        }
+    }
 }

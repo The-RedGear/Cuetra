@@ -326,8 +326,12 @@ public sealed class ChatDock : IDisposable
                 }
                 n = next;
             }
+            // A long simulation pushes real lines out of the dock's list. When it ends, the list is read again from chat history,
+            // and open docks load it anew.
+            if (gone.All) { _lines.Clear(); _messages.Clear(); _cards.Clear(); Restore(); }
         }
         if (ids.Count > 0) Push(new { t = "gone", ids, remove = true });
+        if (gone.All) Push(new { t = "state" });
     }
 
     object FakeChat(bool on)
