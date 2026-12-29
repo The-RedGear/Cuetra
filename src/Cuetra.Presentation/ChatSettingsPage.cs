@@ -656,6 +656,10 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public double TextSize { get => _x.TextSize; set => Change(x => x.TextSize = (int)Math.Round(value)); }
     public bool AlternateRows { get => _x.AlternateRows; set => Change(x => x.AlternateRows = value); }
     public bool AnimateEmotes { get => _x.AnimateEmotes; set => Change(x => x.AnimateEmotes = value); }
+    // Show GIFs: GIFs viewers send play, show their first frame, or show their name only.
+    public bool GifAnimated { get => _x.Gifs == ChatGifs.Animated; set { if (value) Change(x => x.Gifs = ChatGifs.Animated); } }
+    public bool GifStill { get => _x.Gifs == ChatGifs.Still; set { if (value) Change(x => x.Gifs = ChatGifs.Still); } }
+    public bool GifName { get => _x.Gifs == ChatGifs.NameOnly; set { if (value) Change(x => x.Gifs = ChatGifs.NameOnly); } }
     public bool NewestFirst { get => _x.NewestFirst; set => Change(x => x.NewestFirst = value); }
     public bool SpacingCompact { get => _x.Spacing == "compact"; set { if (value) Change(x => x.Spacing = "compact"); } }
     public bool SpacingComfortable { get => _x.Spacing == "comfortable"; set { if (value) Change(x => x.Spacing = "comfortable"); } }
@@ -829,7 +833,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             nameof(Font), nameof(AlternateRows), nameof(AnimateEmotes), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
-            nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
+            nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(GifAnimated), nameof(GifStill), nameof(GifName), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
             nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
             nameof(HeaderOn), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText),
         }) Raise(name);

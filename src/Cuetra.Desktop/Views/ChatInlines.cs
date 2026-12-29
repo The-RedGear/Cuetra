@@ -198,8 +198,18 @@ public static class ChatInlines
             block.Inlines.Add(new Run("  "));
         }
         var words = block.Inlines.Count;
-        foreach (var p in line.Parts)
+        for (var n = 0; n < line.Parts.Count; n++)
         {
+            var p = line.Parts[n];
+            if (p.IsGif && p.ImageUrl is { } gifUrl)
+            {
+                // On a line of its own, in a box of fixed height, so chat does not jump when it arrives.
+                if (Failed.Contains(gifUrl) || Picture(gifUrl, GifPixels) is not { } still) { block.Inlines.Add(new Run("GIF: " + p.Text)); continue; }
+                block.Inlines.Add(new LineBreak());
+                block.Inlines.Add(new InlineUIContainer(GifBox(block, line, p, gifUrl, still)) { BaselineAlignment = BaselineAlignment.Bottom });
+                if (n < line.Parts.Count - 1) block.Inlines.Add(new LineBreak());
+                continue;
+            }
             if (p.ImageUrl is { } url && Picture(url) is { } img && !Failed.Contains(url))
             {
                 if (img.IsDownloading)
@@ -229,6 +239,38 @@ public static class ChatInlines
             if (Brush(line.HighlightColor) is { } hc) run.Foreground = new SolidColorBrush(Readable(hc.Color, Background(block), 6));
             block.Inlines.Add(run);
         }
+    }
+
+    /// <summary>How tall a GIF shows in chat, and how tall its picture is read (twice that, for sharp screens).</summary>
+    internal const int GifShown = 112, GifPixels = 224;
+
+    static FrameworkElement GifBox(TextBlock block, ChatLine line, Cuetra.Core.Chat.ChatPart p, string url, BitmapImage picture)
+    {
+        var tip = $"{p.Text}  (GIF)";
+        if (picture.IsDownloading)
+        {
+            // Not here yet: a box the same height with its name, swapped for the picture when it arrives.
+            picture.DownloadCompleted += (_, _) => { if (GetLine(block) == line) Build(block, line); };
+            picture.DownloadFailed += (_, _) => { Failed.Add(url); if (GetLine(block) == line) Build(block, line); };
+            var wait = new Border
+            {
+                Height = GifShown, Width = GifShown * 4 / 3, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 4, 0, 2), ToolTip = tip,
+                Child = new TextBlock { Text = "GIF: " + p.Text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 11, LineHeight = double.NaN,
+                    Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center },
+            };
+            wait.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            ((TextBlock)wait.Child).SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+            return wait;
+        }
+        var image = new Image { Height = GifShown, Stretch = Stretch.Uniform, MaxWidth = GifShown * 3, ToolTip = tip };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        if (p.Still) image.Source = picture;   // Show GIFs: Still keeps the first frame
+        else
+        {
+            AnimatedImage.SetGifHeight(image, GifPixels);
+            AnimatedImage.SetUrl(image, url);
+        }
+        return new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 4, 0, 2), ClipToBounds = true, Child = image, HorizontalAlignment = HorizontalAlignment.Left };
     }
 
     static FrameworkElement Badge(BadgeView b)
@@ -293,7 +335,10 @@ public static class ChatInlines
     }
 
     /// <summary>An emote or badge picture, loaded once and shared. Null for anything but an https address.</summary>
-    internal static BitmapImage? Picture(string url)
+    /// <summary>How tall emote pictures are read, enough for the large size on a sharp screen.</summary>
+    internal const int EmotePixels = 56;
+
+    internal static BitmapImage? Picture(string url, int pixels = EmotePixels)
     {
         if (Cache.TryGetValue(url, out var cached)) return cached;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
@@ -302,7 +347,7 @@ public static class ChatInlines
             var img = new BitmapImage();
             img.BeginInit();
             img.UriSource = uri;
-            img.DecodePixelHeight = 56;
+            img.DecodePixelHeight = pixels;
             img.CacheOption = BitmapCacheOption.OnLoad;
             img.EndInit();
             if (Cache.Count > 4000) Cache.Clear();

@@ -363,6 +363,11 @@ static class UiAudit
         foreach (var m in lines.Skip(2).Take(2)) await host.Chat.IngestAsync(m);
         await host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "twitch", Type = "raid", Actor = Who("twitch", "ava"), Data = new Dictionary<string, object?> { ["viewers"] = 48 } });
         await host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "youtube", Type = "chat.super-chat", Actor = Who("youtube", "sam"), Text = "$5.00 for the snacks" });
+        // A Twitch chat GIF, in the shape Twitch documents: its words are the message, the gifs tag says where.
+        const string gifWords = "[Y A Y Yes GIF by Djemilah Birnie]";
+        await host.Chat.IngestAsync(new Cuetra.Core.Chat.ChatMessage("a6", "twitch", "redgear", Who("twitch", "lena", "subscriber"), gifWords, now, "#C792EA",
+            Badges: new[] { new Cuetra.Core.Chat.ChatBadge("subscriber", "3000", "Tier 3 subscriber") },
+            Gifs: Cuetra.Core.Chat.ChatGifs.ParseTwitch("0-33|joSNxeswxuc74Juo8X|https://media4.giphy.com/media/joSNxeswxuc74Juo8X/giphy.gif", gifWords)));
         await host.Chat.IngestAsync(lines[4]);
         chat.Draft = "/ti";
         await Task.Delay(6000);   // emote and badge pictures come from the platforms' servers

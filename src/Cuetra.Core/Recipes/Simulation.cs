@@ -55,7 +55,7 @@ public static class Simulation
             Data = new Dictionary<string, object?> { ["timerId"] = t.Timer is null or "*" ? "test" : t.Timer, ["timerName"] = t.Timer ?? "Test timer" },
         },
         _ when t.Type is EventTypes.ChatMessage or EventTypes.FirstWords or "*" or null =>
-            Chat("Tester", t.Roles, string.IsNullOrEmpty(t.TextContains) ? "hello" : $"hello {t.TextContains}", new(), t.Type is EventTypes.FirstWords ? EventTypes.FirstWords : EventTypes.ChatMessage, t.Source),
+            Chat("Tester", t.Roles, string.IsNullOrEmpty(t.TextContains) ? "hello" : $"hello {t.TextContains}", new(), t.Type is EventTypes.FirstWords ? EventTypes.FirstWords : EventTypes.ChatMessage, t.Source, gif: t.Gif == "with"),
         _ when TipEvents.Is(t.Source, t.Type) => TipEvents.Sample(t.Source!, null, string.IsNullOrEmpty(t.TextContains) ? null : $"Great stream! {t.TextContains}"),
         _ => TriggerEvent(t),
     };
@@ -117,11 +117,17 @@ public static class Simulation
         return "Sample " + name.Replace('#', '0');
     }
 
-    static ShowEvent Chat(string? user, IReadOnlyCollection<string>? roles, string text, Dictionary<string, object?> data, string type = EventTypes.ChatMessage, string? source = null)
+    static ShowEvent Chat(string? user, IReadOnlyCollection<string>? roles, string text, Dictionary<string, object?> data, string type = EventTypes.ChatMessage, string? source = null, bool gif = false)
     {
         var platform = PlatformOf(source is { Length: > 0 } and not "*" ? source : null);
+        // Like a real chat message: the GIF variables are always there. A trigger that wants a GIF gets a sample one.
+        var gifs = gif ? new[] { new global::Cuetra.Core.Chat.ChatGif(0, text.Length, "sample-gif", SampleGifUrl, "Sample GIF") } : null;
+        foreach (var (k, v) in global::Cuetra.Core.Chat.ChatGifs.Variables(gifs)) data.TryAdd(k, v);
         return new() { Source = platform, Type = type, Actor = ActorFor(user, roles, platform), Channel = "simulated", Text = text, Simulated = true, Data = data };
     }
+
+    /// <summary>The picture a simulated GIF message points at. Nothing is fetched while simulating.</summary>
+    public const string SampleGifUrl = "https://media.giphy.com/media/sample/giphy.gif";
 
     static (string, object?)[] Samples(string type) => type switch
     {

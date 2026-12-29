@@ -31,8 +31,8 @@ public sealed class ChatOverlaySettings
     }
 }
 
-/// <summary>A piece of a line: text, an emote picture, or what the viewer said with an event.</summary>
-public sealed record ChatOverlayPart(string Text, string? Emote = null, bool Said = false);
+/// <summary>A piece of a line: text, an emote picture, a GIF ("play" or "still" in Gif, its picture in Emote), or what the viewer said with an event.</summary>
+public sealed record ChatOverlayPart(string Text, string? Emote = null, bool Said = false, string? Gif = null);
 
 /// <summary>One line the chat overlay shows: a message, or an event card.</summary>
 public sealed record ChatOverlayLine(string Id, string Kind, string Platform, string Name, string? Color, IReadOnlyList<ChatOverlayPart> Parts, IReadOnlyList<string> Badges, long At, string? EventKind = null);
@@ -95,7 +95,7 @@ public sealed class ChatOverlay : IDisposable
         if (s.HideBots && ChatHighlights.IsBot(s, m)) return;
         if (s.HideCommands && ChatHighlights.IsCommand(m)) return;
         var o = s.Overlay ?? new();
-        var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl)).ToList();
+        var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl, Gif: ChatLook.GifShow(p))).ToList();
         var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
         Add(new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, m.Simulated);
     }
@@ -150,7 +150,7 @@ public sealed class ChatOverlay : IDisposable
         {
             if (e.Message is { Note: false } m && !(s.HideBots && ChatHighlights.IsBot(s, m)) && !(s.HideCommands && ChatHighlights.IsCommand(m)))
             {
-                var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl)).ToList();
+                var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl, Gif: ChatLook.GifShow(p))).ToList();
                 var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
                 kept.Add((new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, false));
             }

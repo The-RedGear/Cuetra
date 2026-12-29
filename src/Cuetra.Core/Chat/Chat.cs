@@ -19,7 +19,8 @@ public sealed record ChatMessage(
     bool Returning = false,
     int Bits = 0,
     string? RewardId = null,
-    string? ReplyTo = null)
+    string? ReplyTo = null,
+    IReadOnlyList<ChatGif>? Gifs = null)
 {
     /// <summary>What a run from simulated chat did not really do. Shows in the Chat window and the OBS dock, never on the chat overlay.</summary>
     public bool Note { get; init; }
@@ -365,6 +366,7 @@ public sealed class ChatHub
             Channel = message.Channel,
             Text = message.Text,
             Simulated = message.Simulated,
+            Data = ChatGifs.Variables(message.Gifs),
         }, ct).ConfigureAwait(false);
     }
 

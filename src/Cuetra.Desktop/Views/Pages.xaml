@@ -3304,6 +3304,19 @@
                 <Border Style="{StaticResource CsRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGifs" Content="Play" IsChecked="{Binding GifAnimated}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGifs" Content="Still" IsChecked="{Binding GifStill}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsGifs" Content="Name only" IsChecked="{Binding GifName}" Margin="0" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="GIFs" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Also the OBS dock and chat overlay" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Compact" IsChecked="{Binding SpacingCompact}" />
                             <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Comfortable" IsChecked="{Binding SpacingComfortable}" />
                             <RadioButton Style="{StaticResource CsSegment}" GroupName="CsSpacing" Content="Roomy" IsChecked="{Binding SpacingRoomy}" Margin="0" />
@@ -6521,6 +6534,10 @@
                         <TextBox Text="{Binding TextContains, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" />
                     </StackPanel>
                 </Grid>
+                <StackPanel Visibility="{Binding HasGif, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                    <TextBlock Text="GIFs" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding GifChoices}" SelectedItem="{Binding Gif}" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="GIFs" />
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <TextBlock Text="Who can use it" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                     <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" Tag="None ticked: everyone. You always can, as the broadcaster." />

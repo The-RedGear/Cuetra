@@ -378,6 +378,9 @@ public sealed class Trigger
     /// <summary>For chat-based triggers: only match when the message contains this text (case-insensitive).</summary>
     public string? TextContains { get; set; }
 
+    /// <summary>For chat message triggers: "with" matches only messages with a GIF, "without" only ones without. Empty is any.</summary>
+    public string? Gif { get; set; }
+
     /// <summary>Ignore events whose actor login is in the host's bot list. Default true.</summary>
     public bool IgnoreBots { get; set; } = true;
 
