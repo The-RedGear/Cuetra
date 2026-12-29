@@ -873,13 +873,24 @@ static class UiAudit
         {
             shell.IsDark = dark;
             var theme = dark ? "dark" : "light";
-            var cases = new (string Name, Func<LookDialog> Make)[]
+            var none = Array.Empty<string>();
+            var cases = new (string Name, Func<DialogViewModel> Make)[]
             {
                 ("Picker no look", () => new LookDialog("Icon and color: Hydrate", "Hydrate", null, null, "", host.Icons, host.Iconify, ui)),
                 ("Picker star blue", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "star", "#3BA7FF", "", host.Icons, host.Iconify, ui)),
                 ("Picker search", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "trophy", "#F2C14E", "", host.Icons, host.Iconify, ui) { IconSearch = "tro" }),
                 ("Picker import", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "heart", "#FF5FA2", "", host.Icons, host.Iconify, ui) { ShowImport = true }),
                 ("Picker category", () => new LookDialog("Icon and color: Points", "Points", null, "#4CC38A", Glyphs.Category, host.Icons, host.Iconify, ui)),
+                // Every editor's one Icon and color row at the top, and the color-only window it opens for Power-ups.
+                ("Editor recipe", () => new RecipeEditorDialog(shell.Recipes.Items.First().Recipe, none, new[] { "default" }, host.Store, host.Icons, host.Iconify, ui) { Icon = "star", Color = "#3BA7FF" }),
+                ("Editor reward", () => new RewardEditorDialog(host, null, ui)),
+                ("Editor goal", () => new GoalEditorDialog(host, null, Core.Goals.GoalType.Followers, ui)),
+                ("Editor power-up", () => new PowerUpEditorDialog(host, null, ui) { Color = "#4CC38A" }),
+                ("Editor voice", () => new VoiceEditorDialog(host, null, ui) { Name = "Bot" }),
+                ("Picker power-up", () => new LookDialog(new PowerUpEditorDialog(host, null, ui) { Color = "#4CC38A" })),
+                ("Editor step chat header", () => new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"),
+                    new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "Make sure to watch %user%'s clip!", ["untilDone"] = "true", ["icon"] = "megaphone", ["color"] = "#EB0028" } },
+                    new EditorChoices(none, none, none), host.Steps, isNew: false, ui) { Header = host.Header, Icons = host.Icons, Iconify = host.Iconify }),
             };
             foreach (var (name, make) in cases)
             {

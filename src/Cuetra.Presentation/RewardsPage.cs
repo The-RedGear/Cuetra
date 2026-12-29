@@ -1053,7 +1053,7 @@ public sealed class RewardEditorDialog : IconColorDialog
     readonly bool _isNew;
     string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "", _category = "", _folder = "";
     string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _modes = "", _modesOff = "", _blocks = "";
-    bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts, _showLook;
+    bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts;
     int _currency;
     bool _pickerSync;
 
@@ -1086,7 +1086,6 @@ public sealed class RewardEditorDialog : IconColorDialog
         _blocks = string.Join(", ", r.Blocks);
         _keepCount = r.KeepCount;
         _keepViewerCounts = r.KeepViewerCounts;
-        _showLook = _isNew;
         _onTwitch = _isNew ? host.Rewards.Twitch.Api is not null : r.OnTwitch;
         _withPoints = _isNew || r.WithPoints;
         _twitchCost = (r.TwitchCost ?? 500).ToString();
@@ -1187,9 +1186,6 @@ public sealed class RewardEditorDialog : IconColorDialog
     public bool KeepCount { get => _keepCount; set => Set(ref _keepCount, value); }
     public bool KeepViewerCounts { get => _keepViewerCounts; set => Set(ref _keepViewerCounts, value); }
     /// <summary>The Icon and color section is open. New rewards start with it open.</summary>
-    public bool ShowLook { get => _showLook; set => Set(ref _showLook, value); }
-    public RelayCommand ToggleLook => _toggleLook ??= new RelayCommand(() => ShowLook = !ShowLook);
-    RelayCommand? _toggleLook;
     public bool OnTwitch { get => _onTwitch; set { if (Set(ref _onTwitch, value)) { Raise(nameof(NameTooLong)); Raise(nameof(PromptTooLong)); } } }
     public bool WithPoints { get => _withPoints; set { if (Set(ref _withPoints, value)) Raise(nameof(ChatExample)); } }
     public string TwitchCost { get => _twitchCost; set => Set(ref _twitchCost, value); }

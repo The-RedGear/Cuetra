@@ -171,8 +171,10 @@ public sealed class PowerUpEditorDialog : IconColorDialog
     public override string Title => _isNew ? "New Power Up reward" : "Edit Power Up reward";
     public override string OkText => _isNew ? "Add Power Up" : "Save";
     public override double Width => 580;
+    public override bool ColorOnly => true;
+    public override string PreviewName => _name.Trim().Length == 0 ? "New Power Up" : _name.Trim();
 
-    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(PreviewName)); } }
     public string Prompt { get => _prompt; set => Set(ref _prompt, value); }
     public string Bits { get => _bits; set => Set(ref _bits, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }

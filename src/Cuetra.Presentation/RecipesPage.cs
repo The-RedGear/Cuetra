@@ -1062,6 +1062,33 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     /// <summary>False where something always needs an icon (rewards); Clear then puts back FallbackIcon.</summary>
     protected virtual bool AllowNoIcon => true;
 
+    /// <summary>
+    /// The one Change button on an editor's Icon and color row: opens the shared Icon and color window
+    /// with what is picked now, and keeps what you pick there.
+    /// </summary>
+    public RelayCommand ChangeLook => _changeLook ??= new RelayCommand(() =>
+    {
+        var d = new LookDialog(this);
+        _ui.ShowDialog(d);
+        if (!d.Accepted) return;
+        Icon = d.Result.Icon ?? "";
+        Color = d.Result.Color ?? "";
+    });
+    RelayCommand? _changeLook;
+
+    /// <summary>Only a color here, no icon (Power-ups): the row and the window show just colors.</summary>
+    public virtual bool ColorOnly => false;
+    public string LookTitle => ColorOnly ? "Color" : "Icon and color";
+    public string ChangeLookName => ColorOnly ? "Change color" : "Change icon and color";
+
+    // What the Icon and color window needs to list the same choices this editor has.
+    internal IReadOnlyList<IconChoice> LookExtras => ExtraChoices().ToList();
+    internal bool LookAllowsNoIcon => AllowNoIcon;
+    internal string LookFallback => FallbackIcon;
+    internal IconLibrary LookLibrary => _icons;
+    internal IconifyClient LookIconify => _iconify;
+    internal IShellServices LookUi => _ui;
+
     public bool HasColor => NormalizedColor() is { Length: > 0 };
     /// <summary>Nothing picked at all: the preview shows a dashed outline where the tile would be.</summary>
     public bool IsBare => !HasColor && IconImage.IsNone;
@@ -1077,6 +1104,7 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
             var hex = NormalizedColor();
             var color = hex is null ? "color not valid yet" : hex.Length == 0 ? "no color"
                 : NamedColor.Presets.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))?.Name ?? hex;
+            if (ColorOnly) return char.ToUpperInvariant(color[0]) + color[1..];
             return char.ToUpperInvariant(icon[0]) + icon[1..] + ", " + color;
         }
     }
@@ -1472,6 +1500,18 @@ public sealed class RecipeEditorDialog : IconColorDialog
 public sealed class LookDialog : IconColorDialog
 {
     readonly string _defaultGlyph;
+    readonly IconColorDialog? _owner;
+
+    /// <summary>Opened from an editor's Change button: the same choices as that editor, its name in the preview.</summary>
+    public LookDialog(IconColorDialog owner)
+        : base(owner.Icon, owner.Color, owner.LookLibrary, owner.LookIconify, owner.LookUi)
+    {
+        _owner = owner;
+        Title = owner.LookTitle;
+        Name = owner.PreviewName;
+        _defaultGlyph = "";
+        LoadIcons();
+    }
 
     public LookDialog(string title, string name, string? icon, string? color, string defaultGlyph, IconLibrary icons, IconifyClient iconify, IShellServices ui)
         : base(icon ?? "", color, icons, iconify, ui)
@@ -1486,14 +1526,18 @@ public sealed class LookDialog : IconColorDialog
     public override double Width => 580;
     public string Name { get; }
 
-    public override IconImage IconImage => Icon.Length == 0 ? Default : base.IconImage;
+    public override IconImage IconImage => Icon.Length == 0 && AllowNoIcon ? Default : base.IconImage;
     public override string PreviewName => Name;
+    public override bool ColorOnly => _owner?.ColorOnly ?? false;
 
-    /// <summary>What no icon looks like here: nothing for recipes and commands, the folder or tag glyph for folders and categories.</summary>
-    IconImage Default => _defaultGlyph.Length == 0 ? IconImage.None : new IconImage("", _defaultGlyph, null);
+    /// <summary>What no icon looks like here: nothing for recipes and commands, the folder or tag glyph for folders and categories, a goal's usual icon.</summary>
+    IconImage Default => _owner is not null ? _owner.LookExtras.FirstOrDefault(c => c.Id.Length == 0)?.Image ?? IconImage.None
+        : _defaultGlyph.Length == 0 ? IconImage.None : new IconImage("", _defaultGlyph, null);
 
-    protected override IEnumerable<IconChoice> ExtraChoices() => new[] { new IconChoice("", _defaultGlyph.Length == 0 ? "No icon" : "Default", Default) };
-    protected override string FallbackIcon => "";
+    protected override IEnumerable<IconChoice> ExtraChoices() => _owner is not null ? _owner.LookExtras
+        : new[] { new IconChoice("", _defaultGlyph.Length == 0 ? "No icon" : "Default", Default) };
+    protected override bool AllowNoIcon => _owner?.LookAllowsNoIcon ?? true;
+    protected override string FallbackIcon => _owner?.LookFallback ?? "";
 
     /// <summary>What was picked. Icon is null for the default; Color is null for the usual color.</summary>
     public (string? Icon, string? Color) Result { get; private set; }

@@ -15,7 +15,7 @@ public sealed class GoalEditorDialog : IconColorDialog
     GoalType _type;
     string _name, _target, _unit, _startAt = "0", _at, _day, _nextTargets, _nextStep;
     int _countIndex, _every, _week, _month, _after;
-    bool _showLook, _named, _targeted, _colored;
+    bool _named, _targeted, _colored;
 
     public GoalEditorDialog(ShowHost host, GoalDefinition? goal, GoalType type, IShellServices ui)
         : base(goal?.Icon ?? "", goal?.Color is { Length: > 0 } c ? c : GoalLooks.Color(type), host.Icons, host.Iconify, ui)
@@ -59,9 +59,6 @@ public sealed class GoalEditorDialog : IconColorDialog
     // ------------------------------------------------------------------ name and look
 
     public string Name { get => _name; set { if (Set(ref _name, value ?? "")) _named = true; } }
-    public bool ShowLook { get => _showLook; set => Set(ref _showLook, value); }
-    public RelayCommand ToggleLook => _toggleLook ??= new RelayCommand(() => ShowLook = !ShowLook);
-    RelayCommand? _toggleLook;
     /// <summary>No icon picked means the picture of its type.</summary>
     public override IconImage IconImage => Icon.Length == 0 ? new IconImage("", GoalLooks.Glyph(_type), null) : base.IconImage;
     protected override IEnumerable<IconChoice> ExtraChoices() => [new IconChoice("", "The usual icon", new IconImage("", GoalLooks.Glyph(_type), null))];

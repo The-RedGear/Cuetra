@@ -6176,6 +6176,29 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- Icon and color on one line at the top of an editor: the icon on its color, what is picked, and one
+         Change button that opens the Icon and color window. A step's row adds {x} for %variables%. -->
+    <DataTemplate x:Key="LookRow">
+        <DockPanel Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Content="Change" Command="{Binding ChangeLook}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                    AutomationProperties.Name="{Binding ChangeLookName}" />
+            <ToggleButton DockPanel.Dock="Right" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="8,0,0,0" VerticalAlignment="Center"
+                          ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+                          Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
+            <Grid Width="36" Height="36" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Border CornerRadius="8" views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding IconImage.IsNone}" views:Tile.Solid="{Binding ColorOnly}">
+                    <views:IconView Icon="{Binding IconImage}" Size="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Rectangle RadiusX="8" RadiusY="8" Stroke="{DynamicResource LineBrush}" StrokeThickness="1.5" StrokeDashArray="3 2"
+                           Visibility="{Binding IsBare, Converter={StaticResource BoolToVisible}}" />
+            </Grid>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding LookTitle}" Style="{StaticResource Muted}" FontSize="12" />
+                <TextBlock Text="{Binding LookSummary}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
     <!-- Icon and color for anything with a look: recipes, categories, folders, commands, voices, sounds,
          rewards, quick actions. A live preview of the row on top, with Clear, then the picker. -->
     <DataTemplate DataType="{x:Type vm:LookDialog}">
@@ -6204,13 +6227,25 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
+            <ContentPresenter Content="{Binding}">
+                <ContentPresenter.Style>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="ContentTemplate" Value="{StaticResource IconColorPicker}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ColorOnly}" Value="True">
+                                <Setter Property="ContentTemplate" Value="{StaticResource ColorPicker}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentPresenter.Style>
+            </ContentPresenter>
         </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:RecipeEditorDialog}">
         <StackPanel>
-            <!-- Icon and color, name, enabled: labels on one line, controls on the next, all centered -->
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}" />
+            <!-- Name and enabled: labels on one line, controls on the next, all centered -->
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -6223,11 +6258,6 @@
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <TextBlock Grid.Column="2" Text="Enabled" Style="{StaticResource Muted}" Margin="20,0,0,4" HorizontalAlignment="Right" />
-                <Border Grid.Row="1" Width="40" Height="40" CornerRadius="8" Margin="0,0,12,0" ToolTip="Icon and color, picked below"
-                        views:Tile.Color="{Binding Color}">
-                    <views:IconView Icon="{Binding IconImage}" Size="20"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True"
                          Height="40" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center" />
                 <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding Enabled}" Margin="20,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -6289,8 +6319,6 @@
                     <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding HoldAgainChoices}" SelectedIndex="{Binding HoldAgainIndex}" HorizontalAlignment="Left" />
                 </StackPanel>
             </Grid>
-
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
 
             <TextBlock Text="Cooldown" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <Grid Margin="0,0,0,12">
@@ -6485,6 +6513,27 @@
                 <TextBlock Text="{Binding HelpText}" Visibility="{Binding HelpInline, Converter={StaticResource BoolToVisible}}"
                            Style="{StaticResource OptionText}" />
             </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- A step's icon and color on one line at the top. With {x}, both are boxes for %variables%. -->
+    <DataTemplate DataType="{x:Type vm:FieldLookRow}">
+        <StackPanel Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}"
+                              Visibility="{Binding UseVariable, Converter={StaticResource InverseBoolToVisible}}" />
+            <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource StepFieldCell}" Focusable="False" Margin="0,0,-14,0"
+                          Visibility="{Binding UseVariable, Converter={StaticResource BoolToVisible}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Margin" Value="0,0,14,0" />
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
+            </ItemsControl>
         </StackPanel>
     </DataTemplate>
 
@@ -10932,6 +10981,7 @@
 
     <DataTemplate DataType="{x:Type vm:VoiceEditorDialog}">
         <StackPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}" />
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -11004,8 +11054,6 @@
                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" Content="On for chat" AutomationProperties.Name="On for chat" />
                 </StackPanel>
             </Grid>
-
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
 
             <DockPanel Margin="0,12,0,0">
                 <Button DockPanel.Dock="Left" Command="{Binding Preview}" Padding="12,3" MinHeight="30">
@@ -12105,13 +12153,13 @@
 
     <DataTemplate DataType="{x:Type vm:PowerUpEditorDialog}">
         <StackPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}" />
             <TextBlock Text="Name" Style="{StaticResource Muted}" />
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up name" Margin="0,4,0,10" />
             <TextBlock Text="Bits" Style="{StaticResource Muted}" />
             <TextBox Text="{Binding Bits, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bits" Margin="0,4,0,10" />
             <TextBlock Text="Description, optional" Style="{StaticResource Muted}" />
             <TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Power Up description" Margin="0,4,0,10" />
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ColorPicker}" Margin="0,0,0,4" />
             <CheckBox IsChecked="{Binding Enabled}" Content="Turned on" Margin="0,0,0,6" />
             <CheckBox IsChecked="{Binding AsksForText}" Content="Viewer types a message" />
         </StackPanel>
@@ -12717,11 +12765,8 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:GoalEditorDialog}">
         <StackPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}" />
             <DockPanel>
-                <Button Width="44" Height="44" Padding="0" Margin="0,0,12,0" VerticalAlignment="Bottom" Command="{Binding ToggleLook}"
-                        ToolTip="Icon and color" AutomationProperties.Name="Icon and color" views:Tile.Color="{Binding Color}">
-                    <views:IconView Icon="{Binding IconImage}" Size="21" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Button>
                 <StackPanel DockPanel.Dock="Right" Width="108" Margin="10,0,0,0">
                     <TextBlock Text="Unit" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                     <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding UnitHint}" Height="44" MinHeight="0" Padding="10,0" VerticalContentAlignment="Center" AutomationProperties.Name="Word after the numbers" ToolTip="The word after the numbers, like subs. Leave it empty for the usual one." />
@@ -12735,9 +12780,6 @@
                     <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" Height="44" MinHeight="0" Padding="12,0" FontSize="15" VerticalContentAlignment="Center" AutomationProperties.Name="Goal name" />
                 </StackPanel>
             </DockPanel>
-            <Border Style="{StaticResource EditorCard}" Padding="14,12" Margin="0,12,0,0" Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisible}}">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}" />
-            </Border>
 
             <TextBlock Text="What it counts" Style="{StaticResource EditorSection}" />
             <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TypeNames}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" AutomationProperties.Name="What it counts" />
@@ -12793,7 +12835,8 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:RewardEditorDialog}">
         <StackPanel>
-            <!-- Name with its icon, and Twitch's length limit -->
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LookRow}" />
+            <!-- Name, and Twitch's length limit -->
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -12803,10 +12846,6 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Button Grid.RowSpan="2" Width="44" Height="44" Padding="0" Margin="0,0,12,0" VerticalAlignment="Bottom" Command="{Binding ToggleLook}"
-                        ToolTip="Icon and color" AutomationProperties.Name="Icon and color" views:Tile.Color="{Binding Color}">
-                    <views:IconView Icon="{Binding IconImage}" Size="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Button>
                 <DockPanel Grid.Column="1" Margin="0,0,0,4">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding NameCount}">
                         <TextBlock.Style>
@@ -13067,22 +13106,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Icon and color: open for a new reward, folded otherwise -->
-            <Button Command="{Binding ToggleLook}" Style="{StaticResource FlatButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0,6" Margin="0,14,0,6"
-                    AutomationProperties.Name="Icon and color">
-                <DockPanel>
-                    <TextBlock x:Name="LookChevron" DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" VerticalAlignment="Center" />
-                    <TextBlock Text="Icon and color" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                </DockPanel>
-            </Button>
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource IconColorPicker}"
-                              Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding ShowLook}" Value="False">
-                <Setter TargetName="LookChevron" Property="Text" Value="&#xE76C;" />
-            </DataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- Connections > Voice services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->
