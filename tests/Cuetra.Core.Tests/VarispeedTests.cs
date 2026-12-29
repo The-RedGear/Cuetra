@@ -265,12 +265,10 @@ public class VarispeedTests
     [Fact]
     public async Task Pitch_and_speed_are_two_options_that_start_off()
     {
+        // Play sound keeps pitch and speed in its Filters now; Keyword sounds keeps its two switches.
         var args = Cuetra.Core.Recipes.Steps.SoundStep.Definitions[0].Args;
-        foreach (var (on, box) in new[] { ("varyPitch", "pitch"), ("varySpeed", "speed") })
-        {
-            Assert.Equal("false", Assert.Single(args, a => a.Name == on).Default);
-            Assert.Equal(on, Assert.Single(args, a => a.Name == box).ShownWhen);
-        }
+        Assert.Equal(ArgKind.Filters, Assert.Single(args, a => a.Name == "filters").Kind);
+        Assert.DoesNotContain(args, a => a.Name is "varyPitch" or "pitch" or "varySpeed" or "speed");
         Assert.Contains(Catalog.Steps.Single(st => st.Kind == "sound.keyword").Args, a => a.Name == "varySpeed");
 
         // A pitch or speed typed while its switch is off does nothing.
@@ -288,11 +286,13 @@ public class VarispeedTests
     [Fact]
     public void A_step_saved_with_one_switch_gets_one_for_each()
     {
+        // Play sound: the one switch becomes a Pitch filter (no speed was set), and the old settings go.
         var both = new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["vary"] = "true", ["pitch"] = "2", ["speed"] = "" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(both));
         Assert.False(both.Args.ContainsKey("vary"));
-        Assert.Equal("true", both.Arg("varyPitch"));
-        Assert.Null(both.Arg("varySpeed"));
+        Assert.Null(both.Arg("varyPitch"));
+        var filter = Assert.Single(AudioFilter.Parse(both.Arg("filters"), "test"));
+        Assert.Equal(("pitch", "2"), (filter.Type, filter.Settings["semitones"]));
         var keyword = new Step { Kind = "sound.keyword", Args = { ["vary"] = "%on%", ["speed"] = "90" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(keyword));
         Assert.Equal("%on%", keyword.Arg("varySpeed"));
@@ -300,68 +300,58 @@ public class VarispeedTests
         var off = new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["vary"] = "false", ["pitch"] = "2" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(off));
         Assert.Null(off.Arg("varyPitch"));
+        Assert.Null(off.Arg("filters"));
         Assert.False(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(off));
     }
 
     [Fact]
-    public async Task The_Sounds_editor_has_both_switches_off_until_you_turn_them_on()
+    public async Task The_Sounds_editor_has_no_filters_until_you_add_pitch_or_speed()
     {
         await using var s = new Setup();
         var file = s.Wav("boom.wav");
         var ui = new PresentationTests.FakeShell();
         Cuetra.Core.Voice.VoiceSound Boom() => s.Host.Voices.FindSound("Boom")!;
+        string Column() => new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText;
 
         var add = new Cuetra.Presentation.SoundEditorDialog(s.Host, null, ui) { Name = "Boom" };
         add.Files.Add(new Cuetra.Presentation.SoundFileRow(new SoundFile { Path = file }));
-        Assert.False(add.VaryPitch);
-        Assert.False(add.VarySpeed);
-        add.PitchLow = 5;                       // moved while off: still plays as recorded
-        add.SpeedLow = 60;
+        Assert.True(add.Filters.IsEmpty);
         add.Ok.Execute(null);
         Assert.True(add.Accepted, add.Error);
-        Assert.Equal((0, 0, 100, 100), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Empty(Boom().Filters);
+        Assert.Equal("", Column());
 
-        // Pitch only.
+        // Pitch, from Add filter, set to a range.
         var edit = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        edit.VaryPitch = true;
-        edit.PitchLow = -3;
-        edit.PitchHigh = 4;
-        Assert.Equal("-3 to +4", edit.PitchText);
-        edit.PitchHigh = -5;                    // past Lowest: Lowest moves along
-        Assert.Equal((-5.0, -5.0), (edit.PitchLow, edit.PitchHigh));
-        edit.PitchHigh = 3;
+        edit.Filters.PickGroups.SelectMany(g => g.Items).Single(i => i.Name == "Pitch").Pick.Execute(null);
+        var pitch = edit.Filters.Rows.Single();
+        Assert.True(pitch.Expanded);
+        pitch.Settings[0].SliderValue = -5;
+        pitch.Settings[1].SliderValue = 3;
+        Assert.False(edit.Filters.PickGroups.SelectMany(g => g.Items).Single(i => i.Name == "Pitch").CanPick);   // grayed once added
         edit.Ok.Execute(null);
         Assert.True(edit.Accepted, edit.Error);
-        Assert.Equal((-5.0, 3.0, 100.0, 100.0), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Equal("-5 to 3", Boom().Filters.Single().Settings["semitones"]);
+        Assert.Equal((0, 0, 100, 100), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Equal("Pitch", Column());
 
-        // Speed too, on its own switch.
+        // Speed after it, then turned off: saved, but the column leaves it out.
         var speed = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        Assert.True(speed.VaryPitch);
-        Assert.False(speed.VarySpeed);
-        speed.VarySpeed = true;
-        speed.SpeedLow = 83;                    // to the nearest 5
-        speed.SpeedHigh = 120;
-        Assert.Equal("85% to 120%", speed.SpeedText);
+        speed.Filters.Add(Cuetra.Core.Voice.AudioFilter.New(Cuetra.Core.Voice.AudioFilterKinds.Find("speed")!));
+        speed.Filters.Rows[1].On = false;
         speed.Ok.Execute(null);
-        Assert.True(speed.Accepted, speed.Error);
-        Assert.Equal((85.0, 120.0), (Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("-5 to +3, 85% to 120%", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
+        Assert.Equal(new[] { "pitch", "speed" }, Boom().Filters.Select(f => f.Type));
+        Assert.Equal("false", Boom().Filters[1].On);
+        Assert.Equal("Pitch", Column());
 
-        // Pitch off, speed kept.
-        var again = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        again.VaryPitch = false;
-        again.Ok.Execute(null);
-        Assert.Equal((0, 0, 85.0, 120.0), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("85% to 120%", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
-
-        // Both off: plays as recorded, and the column is blank.
+        // Removed: plays as recorded again.
         var off = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        Assert.False(off.VaryPitch);
-        Assert.True(off.VarySpeed);
-        off.VarySpeed = false;
+        off.Filters.Rows[0].Remove.Execute(null);
+        off.Filters.Rows[0].Remove.Execute(null);
+        Assert.True(off.Filters.IsEmpty);
         off.Ok.Execute(null);
-        Assert.Equal((100.0, 100.0), (Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
+        Assert.Empty(Boom().Filters);
+        Assert.Equal("", Column());
     }
 
     [Fact]
@@ -426,10 +416,10 @@ public class VarispeedTests
         // From a variable: the run fails and says which recipe.
         var (ok, log) = await s.Run(new() { ["p"] = "loud" }, ("source", "your sound"), ("sound", "Boom"), ("varyPitch", "true"), ("pitch", "%p%"));
         Assert.False(ok);
-        Assert.Contains("Boom alert failed: Play sound: pitch should be semitones like 2 or -3 to 3, not \"loud\".", log);
+        Assert.Contains("Boom alert failed: Play sound: Pitch should be a number or a range like -3 to 3, not \"loud\".", log);
         (ok, log) = await s.Run(new() { ["sp"] = "snail" }, ("source", "a file"), ("path", file), ("varySpeed", "true"), ("speed", "%sp%"));
         Assert.False(ok);
-        Assert.Contains("Boom alert failed: Play sound: speed should be a percent like 120 or 90 to 110, not \"snail\".", log);
+        Assert.Contains("Boom alert failed: Play sound: Speed should be a number or a range like 90 to 110, not \"snail\".", log);
         Assert.Empty(s.Output.Audio);
 
         // Typed in the step: the editor says so before it runs.
@@ -438,12 +428,9 @@ public class VarispeedTests
         Assert.Contains(handler.Validate(step), e => e.Contains("-12 to +12"));
         step.Args["pitch"] = "%p%";
         Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
-        step.Args["pitch"] = "";
-        Assert.Contains(handler.Validate(step), e => e.Contains("type a pitch like 2 or -3 to 3, or turn off Change pitch"));
         step.Args["varyPitch"] = "false";
-        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
+        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("Pitch"));
         step.Args["varySpeed"] = "true";
-        Assert.Contains(handler.Validate(step), e => e.Contains("type a speed like 120 or 90 to 110, or turn off Change speed"));
         step.Args["speed"] = "500";
         Assert.Contains(handler.Validate(step), e => e.Contains("50% to 200%"));
 

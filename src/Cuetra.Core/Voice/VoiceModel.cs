@@ -35,10 +35,12 @@ public sealed class VoiceAlias
     public bool ViewersCanPick { get; set; } = true;
     /// <summary>An output device name, or empty to play where the Output tab says.</summary>
     public string? Output { get; set; }
+    /// <summary>Audio filters run on every clip this voice reads, top to bottom. Empty plays it as the engine made it.</summary>
+    public List<AudioFilter> Filters { get; set; } = new();
 
     public const string WindowsEngineId = "windows";
 
-    public VoiceAlias Copy() => (VoiceAlias)MemberwiseClone();
+    public VoiceAlias Copy() { var c = (VoiceAlias)MemberwiseClone(); c.Filters = (Filters ?? new()).Select(f => f.Copy()).ToList(); return c; }
 }
 
 /// <summary>The Output tab, and which voice is the default.</summary>
@@ -138,11 +140,16 @@ public sealed class VoiceSound
     /// <summary>Vary speed, in percent from 50 to 200, on its own: the pitch stays. Both 100: the speed as recorded.</summary>
     public double SpeedLow { get; set; } = 100;
     public double SpeedHigh { get; set; } = 100;
+    /// <summary>
+    /// Audio filters, top to bottom, each time it plays. Vary pitch and Vary speed saved above move in
+    /// here as Pitch and Speed filters when the sounds load (AudioFilterChain.UpgradeSound).
+    /// </summary>
+    public List<AudioFilter> Filters { get; set; } = new();
 
     public static readonly string[] Extensions = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".wma"];
     public const long MaxFileBytes = 64L * 1024 * 1024;
     public static readonly TimeSpan MaxLength = TimeSpan.FromMinutes(5);
-    public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.Select(f => f.Copy()).ToList(); c.CensorWords = CensorWords.ToList(); return c; }
+    public VoiceSound Copy() { var c = (VoiceSound)MemberwiseClone(); c.Files = Files.Select(f => f.Copy()).ToList(); c.CensorWords = CensorWords.ToList(); c.Filters = (Filters ?? new()).Select(f => f.Copy()).ToList(); return c; }
 
     /// <summary>True when this time it keeps quiet instead of playing a file.</summary>
     public bool PausesFor(bool forViewer) => Mode switch
@@ -170,10 +177,12 @@ public sealed class SoundFile
     /// <summary>For a folder: shuffle (none repeats until all have played), random or in order.</summary>
     public string Order { get; set; } = "shuffle";
     public bool Subfolders { get; set; }
+    /// <summary>For a folder: the sounds inside with their own volume and weight. Files not listed play at 100% and weight 1.</summary>
+    public List<FolderSound> Sounds { get; set; } = new();
     public static readonly string[] Orders = ["shuffle", "random", "in order"];
     [System.Text.Json.Serialization.JsonIgnore]
     public string Name => System.IO.Path.GetFileName(Path.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : Path;
-    public SoundFile Copy() => (SoundFile)MemberwiseClone();
+    public SoundFile Copy() { var c = (SoundFile)MemberwiseClone(); c.Sounds = (Sounds ?? new()).Select(x => x.Copy()).ToList(); return c; }
     public static implicit operator SoundFile(string path) => new() { Path = path };
 }
 

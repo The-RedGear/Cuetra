@@ -1,0 +1,226 @@
+using System.Collections.ObjectModel;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Voice;
+
+namespace Cuetra.Presentation;
+
+/// <summary>A preset in the list on Voice > Audio filters.</summary>
+public sealed class FilterPresetRow(AudioFilterPreset preset, string used) : ObservableObject
+{
+    public AudioFilterPreset Preset { get; } = preset;
+    public string Name => Preset.Name;
+    public IReadOnlyList<string> Chips => Preset.Filters.Select(f => AudioFilterKinds.Find(f.Type)?.Name ?? f.Type).ToList();
+    public string Used { get; } = used;
+    public string Glyph => FilterLooks.Glyph(AudioFilter.PresetType);
+    public string Color => FilterLooks.PresetColor;
+}
+
+/// <summary>A built-in filter on Voice > Audio filters.</summary>
+public sealed record BuiltInFilterRow(string Name, string Blurb, string Glyph, string Color);
+
+/// <summary>
+/// Voice > Audio filters: the built-in filters, and presets the streamer makes (a named chain of
+/// filters, like Cave = Reverb + Low-pass) to pick anywhere a filter can be picked. A preset is
+/// saved as you change it. Sounds, voices and steps keep its id, so a new name reaches them all.
+/// </summary>
+public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
+{
+    readonly AudioFilterPresets _presets;
+    FilterPresetRow? _selected;
+    FiltersEditor? _editor;
+    string _name = "";
+    string? _trySound;
+    bool _loading;
+    CancellationTokenSource? _try;
+
+    public AudioFiltersPage(ShowHost host, IShellServices ui) : base(host, ui)
+    {
+        _presets = host.FilterPresets;
+        BuiltIns = AudioFilterKinds.All.Select(k => new BuiltInFilterRow(k.Name, k.Blurb, FilterLooks.Glyph(k.Id), FilterLooks.Color(k.Group))).ToList();
+        New = new RelayCommand(NewPreset);
+        Duplicate = new RelayCommand(() => { if (_selected is { } r) DuplicatePreset(r.Preset); }, () => _selected is not null);
+        Delete = new RelayCommand(() => { if (_selected is { } r) DeletePreset(r.Preset); }, () => _selected is not null);
+        Hear = new AsyncCommand(TryAsync, ex => ui.Post(() => Note.Error(ex.Message)), () => _selected is not null) { Restartable = true };
+        _presets.Changed += () => ui.Post(Refresh);
+        Store.Changed += () => ui.Post(() => { Raise(nameof(TrySounds)); Raise(nameof(HasTrySounds)); });
+        Refresh();
+    }
+
+    public override string Title => "Audio filters";
+    public override string? Subtitle => "Save a chain of filters as a preset. Pick it anywhere.";
+
+    public ObservableCollection<FilterPresetRow> Presets { get; } = new();
+    public bool HasNone => Presets.Count == 0;
+    public IReadOnlyList<BuiltInFilterRow> BuiltIns { get; }
+
+    public FilterPresetRow? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (!Set(ref _selected, value)) return;
+            Load(value?.Preset);
+            Duplicate.NotifyCanExecuteChanged(); Delete.NotifyCanExecuteChanged(); Hear.NotifyCanExecuteChanged();
+        }
+    }
+    public bool HasSelected => _selected is not null;
+
+    /// <summary>The selected preset's filters. No presets inside a preset.</summary>
+    public FiltersEditor? Editor { get => _editor; private set => Set(ref _editor, value); }
+
+    public string Name
+    {
+        get => _name;
+        set { if (Set(ref _name, value ?? "")) SaveNow(); }
+    }
+
+    public string UsedText => _selected is null ? "" : "Changes reach every sound, voice and step that uses " + _selected.Name + ".";
+
+    /// <summary>Your sounds, to hear the preset on.</summary>
+    public IReadOnlyList<string> TrySounds => Store.Sounds.Where(s => s.Enabled && s.Mode == SoundMode.Sound).Select(s => s.Name).ToList();
+    public bool HasTrySounds => TrySounds.Count > 0;
+    public string? TrySound { get => _trySound ?? TrySounds.FirstOrDefault(); set => Set(ref _trySound, value); }
+
+    public RelayCommand New { get; }
+    public RelayCommand Duplicate { get; }
+    public RelayCommand Delete { get; }
+    public AsyncCommand Hear { get; }
+
+    void Refresh()
+    {
+        var keep = _selected?.Preset.Id;
+        var usage = Usage();
+        Presets.Clear();
+        foreach (var p in _presets.All.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            Presets.Add(new FilterPresetRow(p, usage.GetValueOrDefault(p.Id) is { } u ? "Used by " + u : "Not used yet"));
+        Raise(nameof(HasNone));
+        var again = Presets.FirstOrDefault(r => r.Preset.Id == keep) ?? Presets.FirstOrDefault();
+        if (again?.Preset.Id != _selected?.Preset.Id || again is null) Selected = again;
+        else { _selected = again; Raise(nameof(Selected)); Raise(nameof(UsedText)); }
+    }
+
+    void Load(AudioFilterPreset? p)
+    {
+        _loading = true;
+        _name = p?.Name ?? "";
+        Raise(nameof(Name));
+        if (p is null) Editor = null;
+        else
+        {
+            var editor = new FiltersEditor(p.Filters, null, variables: false, offerPresets: false);
+            editor.Changed += SaveNow;
+            Editor = editor;
+        }
+        Raise(nameof(HasSelected)); Raise(nameof(UsedText));
+        _loading = false;
+    }
+
+    /// <summary>Saves the selected preset as it stands. A name that cannot be used says why and waits.</summary>
+    void SaveNow()
+    {
+        if (_loading || _selected is null || _editor is null) return;
+        var p = _selected.Preset.Copy();
+        p.Name = _name.Trim();
+        p.Filters = _editor.ToList();
+        if (_presets.Problem(p) is { } problem) { Note.Error(problem); return; }
+        Note.Clear();
+        _loading = true;
+        try { _presets.Save(p); }
+        catch (InvalidOperationException ex) { Note.Error(ex.Message); }
+        catch (IOException ex) { Note.Error("Could not save it: " + ex.Message); }
+        finally { _loading = false; }
+    }
+
+    void NewPreset()
+    {
+        var name = Unique("New preset");
+        var p = new AudioFilterPreset { Name = name };
+        Try(() => _presets.Save(p));
+        Selected = Presets.FirstOrDefault(r => r.Preset.Id == p.Id);
+    }
+
+    void DuplicatePreset(AudioFilterPreset source)
+    {
+        var p = source.Copy();
+        p.Id = Guid.NewGuid().ToString("N")[..12];
+        p.Name = Unique(source.Name + " copy");
+        Try(() => _presets.Save(p));
+        Selected = Presets.FirstOrDefault(r => r.Preset.Id == p.Id);
+    }
+
+    void DeletePreset(AudioFilterPreset p)
+    {
+        var used = Usage().GetValueOrDefault(p.Id);
+        var ask = new ConfirmDialog("Delete preset", used is null ? $"Delete {p.Name}?" : $"{p.Name} is used by {used}. They will play without it until you pick another. Delete it?", "Delete");
+        _ui.ShowDialog(ask);
+        if (!ask.Accepted) return;
+        _presets.Delete(p.Id);
+        Note.Ok($"Deleted {p.Name}.");
+    }
+
+    string Unique(string name)
+    {
+        bool Taken(string n) => _presets.Find(n) is not null || AudioFilterKinds.Find(n) is not null;
+        if (!Taken(name)) return name;
+        for (var i = 2; ; i++) if (!Taken($"{name} {i}")) return $"{name} {i}";
+    }
+
+    async Task TryAsync()
+    {
+        _try?.Cancel();
+        _try = new CancellationTokenSource();
+        if (_selected is null || _editor is null) return;
+        var name = TrySound ?? throw new InvalidOperationException("Add a sound on Voice > Sounds to hear the preset on.");
+        var sound = Store.FindSound(name) ?? throw new InvalidOperationException($"There is no sound called {name}.");
+        sound.Filters = _editor.ToList();
+        (sound.PitchLow, sound.PitchHigh, sound.SpeedLow, sound.SpeedHigh) = (0, 0, 100, 100);
+        await Queue.PreviewSoundAsync(sound, _try.Token);
+    }
+
+    /// <summary>Who uses each preset, by id: "2 sounds, 1 recipe".</summary>
+    Dictionary<string, string> Usage()
+    {
+        var counts = new Dictionary<string, (int Sounds, int Voices, int Recipes)>();
+        void Count(IEnumerable<AudioFilter> filters, int s, int v, int r, HashSet<string>? seen = null)
+        {
+            foreach (var f in filters.Where(f => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)))
+                if (_presets.Find(f.Settings.GetValueOrDefault("preset")) is { } p && (seen is null || seen.Add(p.Id)))
+                {
+                    var c = counts.GetValueOrDefault(p.Id);
+                    counts[p.Id] = (c.Sounds + s, c.Voices + v, c.Recipes + r);
+                }
+        }
+        foreach (var s in Store.Sounds) Count(s.Filters, 1, 0, 0);
+        foreach (var v in Store.All) Count(v.Filters, 0, 1, 0);
+        foreach (var recipe in _host.Runtime.Recipes)
+        {
+            var seen = new HashSet<string>();
+            foreach (var step in Walk(recipe.Steps))
+            {
+                List<AudioFilter> list;
+                try { list = AudioFilter.Parse(step.Arg("filters"), recipe.Name); } catch (InvalidOperationException) { continue; }
+                Count(list, 0, 0, 1, seen);
+            }
+        }
+        static string Part(int n, string one) => n == 0 ? "" : n == 1 ? "1 " + one : $"{n} {one}s";
+        return counts.ToDictionary(kv => kv.Key, kv => string.Join(", ", new[] { Part(kv.Value.Sounds, "sound"), Part(kv.Value.Voices, "voice"), Part(kv.Value.Recipes, "recipe") }.Where(x => x.Length > 0)));
+    }
+
+    static IEnumerable<Step> Walk(IEnumerable<Step>? steps)
+    {
+        foreach (var s in steps ?? [])
+        {
+            yield return s;
+            foreach (var c in Walk(s.Then).Concat(Walk(s.Else)).Concat(Walk(s.Steps))) yield return c;
+        }
+    }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => [MenuEntry.Do("New preset", NewPreset, Glyphs.Add)];
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not FilterPresetRow r ? null :
+    [
+        MenuEntry.Do("Duplicate", () => DuplicatePreset(r.Preset), Glyphs.Copy),
+        MenuEntry.Do("Delete...", () => DeletePreset(r.Preset), Glyphs.Delete),
+    ];
+}

@@ -34,6 +34,18 @@ public sealed class VoiceStore
         _file.Sounds ??= new();
         _file.Pronunciations ??= new();
         foreach (var s in _file.Sounds.Where(s => string.Equals(s.Color, VoiceSound.OldDefaultColor, StringComparison.OrdinalIgnoreCase))) s.Color = null;
+        // Vary pitch and Vary speed from before filters open as Pitch and Speed filters.
+        foreach (var s in _file.Sounds)
+        {
+            AudioFilterChain.UpgradeSound(s);
+            foreach (var f in s.Filters) f.Settings = new(f.Settings ?? new(), StringComparer.OrdinalIgnoreCase);
+            foreach (var file in s.Files) file.Sounds ??= new();
+        }
+        foreach (var v in _file.Voices)
+        {
+            v.Filters ??= new();
+            foreach (var f in v.Filters) f.Settings = new(f.Settings ?? new(), StringComparer.OrdinalIgnoreCase);
+        }
         _file.RoleVoices = new Dictionary<string, string>(_file.RoleVoices ?? new(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -181,6 +193,7 @@ public sealed class VoiceStore
         if (v.Volume is < 0 or > VoiceAlias.MaxVolume) return $"Volume goes from 0 to {VoiceAlias.MaxVolume}%.";
         if (!string.IsNullOrEmpty(v.Color) && !Colors.IsMatch(v.Color)) return "The color must look like #3FA36B, or be empty for no color.";
         if ((v.Group?.Length ?? 0) > 60 || (v.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
+        if (AudioFilterChain.Check(v.Filters, null, "Filters").FirstOrDefault() is { } badFilter) return badFilter;
         lock (_gate)
         {
             if (_file.Voices.FirstOrDefault(o => o.Id != v.Id && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
@@ -230,6 +243,9 @@ public sealed class VoiceStore
             return "Speed goes from 50% to 200%.";
         if (s.SpeedLow > s.SpeedHigh) return "Speed: put the slower number first, like 90% to 110%.";
         if (s.Mode != SoundMode.Pause && s.Files.Count > 0 && !s.Files.Any(f => f.Enabled)) return "Turn on at least one file, or the sound has nothing to play.";
+        if (AudioFilterChain.Check(s.Filters, null, "Filters").FirstOrDefault() is { } badFilter) return badFilter;
+        foreach (var folder in s.Files.Where(f => f.Folder))
+            if (FolderSounds.Check(folder.Sounds, folder.Name).FirstOrDefault() is { } badSound) return badSound;
         if (s.CensorWords.Count > 100) return "Use at most 100 words to replace.";
         if (s.CensorWords.FirstOrDefault(w => w.Length > 60 || w.IndexOfAny(new[] { '[', ']' }) >= 0) is { } badWord) return $"\"{badWord}\" cannot be replaced: keep words under 60 characters, without [ or ].";
         lock (_gate)

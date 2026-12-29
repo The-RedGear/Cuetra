@@ -28,6 +28,9 @@ public static class StepLayout
                 case Shape.Slider:
                     rows.Add(new FieldSliderRow(f));
                     break;
+                case Shape.Editor:
+                    rows.Add(new FieldEditorRow(f));
+                    break;
                 case Shape.Short when i + 1 < fields.Count && KindOf(fields[i + 1]) == Shape.Short && fields[i + 1].Spec.Section is null:
                     rows.Add(new FieldPairRow(f, fields[++i]));
                     break;
@@ -48,11 +51,12 @@ public static class StepLayout
         return list;
     }
 
-    internal enum Shape { Short, Wide, Slider, Switch }
+    internal enum Shape { Short, Wide, Slider, Switch, Editor }
 
     internal static Shape KindOf(ArgField f) => f.Spec switch
     {
         { Kind: ArgKind.Bool } => Shape.Switch,
+        { Kind: ArgKind.Filters or ArgKind.FolderSounds } => Shape.Editor,
         { Kind: ArgKind.Number, Min: not null } s when s.Max is not null || s.SliderTo is not null => Shape.Slider,
         { Kind: ArgKind.LongText } => Shape.Wide,
         { Browse: not null } => Shape.Wide,
@@ -98,4 +102,10 @@ public sealed class FieldSliderRow(ArgField field) : FieldRow(new[] { field })
 /// <summary>Switches side by side as small chips.</summary>
 public sealed class FieldChipRow(IReadOnlyList<ArgField> chips) : FieldRow(chips)
 {
+}
+
+/// <summary>A setting with an editor of its own across the whole width: a Filters section, or the sounds in a folder.</summary>
+public sealed class FieldEditorRow(ArgField field) : FieldRow(new[] { field })
+{
+    public ArgField Field { get; } = field;
 }

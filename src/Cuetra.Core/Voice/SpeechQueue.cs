@@ -21,7 +21,7 @@ public enum SpeechStatus { Waiting, Making, Speaking, Done, Failed, Skipped, Cle
 /// <param name="Roles">The viewer's roles, for role voices.</param>
 public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100,
     int PitchChange = 0, string? Device = null, SpeechPriority Priority = SpeechPriority.Normal, bool UseFilter = true, string? From = null,
-    string? Login = null, IReadOnlyList<string>? Roles = null);
+    string? Login = null, IReadOnlyList<string>? Roles = null, IReadOnlyList<AudioFilter>? Filters = null);
 
 /// <summary>Normal waits its turn; Next goes before everything waiting; Now also stops what is speaking.</summary>
 public enum SpeechPriority { Normal, Next, Now }
@@ -79,7 +79,7 @@ public sealed class SpeechMessage
     internal SpeechMessage(string id, string text, SpeechAsk ask, DateTimeOffset created, IReadOnlyList<SpeechPart> parts)
     {
         Id = id; Text = text; Who = ShownWho = ask.Who; Platform = ask.Platform; Origin = ask.Origin; Created = created; Parts = parts;
-        From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device;
+        From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device; Filters = ask.Filters;
         if (PracticeScope.Current is { } scope) { Practice = true; PracticeRun = scope.Token; }
     }
     /// <summary>Asked for by a run set off from simulated chat. You hear it, but the events it raises are simulated too.</summary>
@@ -91,6 +91,8 @@ public sealed class SpeechMessage
         if (original.Practice) (Practice, PracticeRun) = (true, original.PracticeRun);
         return this;
     }
+    /// <summary>Audio filters from the Speak step, run on every part after the voice's or sound's own.</summary>
+    internal IReadOnlyList<AudioFilter>? Filters { get; }
     /// <summary>What asked for it: one of SpeechFrom's values.</summary>
     public string From { get; }
     /// <summary>Where it plays when set: "preview" or a device's name. Null uses the voice's own output.</summary>
@@ -380,13 +382,13 @@ public sealed class SpeechQueue : IAsyncDisposable
         foreach (var part in parts)
         {
             ct.ThrowIfCancellationRequested();
-            if (part.Sound is { } sound) clips.Add(LoadSound(sound, ask.Who is { Length: > 0 }).Audio);
+            if (part.Sound is { } sound) clips.Add(LoadSound(sound, ask.Who is { Length: > 0 }, extra: ask.Filters).Audio);
             else if (part.IsBleep) clips.Add(Bleep());
             else
             {
                 var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
                 var audio = await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false);
-                clips.Add(Ready(audio, part.Voice).WithVolume(part.Voice.Volume));
+                clips.Add(Voiced(audio, part.Voice, ask.Filters).WithVolume(part.Voice.Volume));
             }
         }
         return SpeechAudio.Join(clips);
@@ -535,7 +537,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
         var engine = Engine(voice.Engine) ?? throw new InvalidOperationException(NoEngine(voice.Engine));
         var said = Pronouncer.Apply(Readable(text), voice, _voices.Pronunciations, _random);
-        var audio = Ready(await engine.SynthesizeAsync(said, voice, ct).ConfigureAwait(false), voice);
+        var audio = Voiced(await engine.SynthesizeAsync(said, voice, ct).ConfigureAwait(false), voice, null, preview: true);
         var settings = _voices.Settings;
         using var playback = output.Play(audio, settings.PreviewDevice, PlayVolume(voice, settings));
         using var reg = ct.Register(playback.Stop);
@@ -831,7 +833,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
             if (part.Sound is { } sound)
             {
-                var pick = LoadSound(sound, m.Who is { Length: > 0 });
+                var pick = LoadSound(sound, m.Who is { Length: > 0 }, extra: m.Filters);
                 lock (_gate) { part.SoundFile = pick.File; part.SoundProblem = pick.Problem; part.IsPause = pick.Pause; part.SoundPitch = pick.Pitch; part.SoundSpeed = pick.Speed; }
                 return pick.Audio;
             }
@@ -839,11 +841,11 @@ public sealed class SpeechQueue : IAsyncDisposable
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
             Raise();
             SpeechAudio audio;
-            try { audio = await SayAsync(part, ct).ConfigureAwait(false); }
+            try { audio = await SayAsync(part, m.Filters, ct).ConfigureAwait(false); }
             catch (Exception ex) when (part.Fallback is not null && !ct.IsCancellationRequested)
             {
                 UseFallback(m, part, ex.Message);
-                audio = await SayAsync(part, ct).ConfigureAwait(false);
+                audio = await SayAsync(part, m.Filters, ct).ConfigureAwait(false);
             }
             lock (_gate)
             {
@@ -856,10 +858,41 @@ public sealed class SpeechQueue : IAsyncDisposable
         finally { _makers.Release(); }
     }
 
-    async Task<SpeechAudio> SayAsync(SpeechPart part, CancellationToken ct)
+    async Task<SpeechAudio> SayAsync(SpeechPart part, IReadOnlyList<AudioFilter>? extra, CancellationToken ct)
     {
         var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
-        return Ready(await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false), part.Voice);
+        return Voiced(await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false), part.Voice, extra);
+    }
+
+    /// <summary>A voice's clip made ready (Ready), then through the voice's filters and a Speak step's on top.</summary>
+    SpeechAudio Voiced(SpeechAudio raw, VoiceAlias voice, IReadOnlyList<AudioFilter>? extra, bool preview = false)
+    {
+        var audio = Ready(raw, voice);
+        var chain = (voice.Filters ?? new()).Concat(extra ?? []).ToList();
+        return chain.Count == 0 ? audio : Filtered(audio, chain, $"The voice {voice.Name}", preview).Audio;
+    }
+
+    /// <summary>The streamer's presets from Voice > Audio filters, for preset filters.</summary>
+    public AudioFilterPresets? FilterPresets { get; set; }
+    /// <summary>Fills in global %variables% in filter and folder settings of sounds and voices. Set by the host.</summary>
+    public Func<string, string>? RenderGlobals { get; set; }
+
+    /// <summary>
+    /// Audio through a chain. A chain that cannot run (a missing preset, a value out of range) warns in
+    /// Activity, naming what it was for, and the audio plays without filters.
+    /// </summary>
+    (SpeechAudio Audio, double Pitch, double Speed) Filtered(SpeechAudio audio, IReadOnlyList<AudioFilter> chain, string what, bool preview)
+    {
+        List<ReadyFilter> ready;
+        try { lock (_random) ready = AudioFilterChain.Prepare(chain, RenderGlobals, FilterPresets, _random, what); }
+        catch (InvalidOperationException ex)
+        {
+            if (preview) throw;
+            _activity.Warn("voice", ex.Message + " It played without filters.");
+            return (audio, 0, 100);
+        }
+        var (pitch, speed) = AudioFilterChain.PitchAndSpeed(ready);
+        return (AudioFilterChain.Run(audio, ready), pitch, speed);
     }
 
     /// <summary>A viewer's or role's voice that is missing: the default voice reads it, and Activity says why.</summary>
@@ -1209,7 +1242,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     static SpeechAudio Silence(double seconds) => new(new byte[(int)Math.Round(seconds * 22050) * 2], 22050, 1, 16);
 
-    internal SoundPick LoadSound(VoiceSound sound, bool forViewer, bool preview = false)
+    internal SoundPick LoadSound(VoiceSound sound, bool forViewer, bool preview = false, IReadOnlyList<AudioFilter>? extra = null)
     {
         if (!preview && sound.PausesFor(forViewer)) return new(Silence(Math.Clamp(sound.PauseSeconds, 0.1, 60)), "", null, true);
         SoundPick Quiet(string problem)
@@ -1230,11 +1263,24 @@ public sealed class SpeechQueue : IAsyncDisposable
             chosen = found.First(f => (roll -= Math.Clamp(f.Weight, 1, 100)) < 0);
         }
         var path = chosen.Path;
+        var fileVolume = chosen.Volume;
         if (chosen.Folder)
         {
-            var (inside, problem) = Folders.Pick(chosen.Path, chosen.Order, chosen.Subfolders);
+            // Each sound in the folder can have its own volume and weight; files not listed play at 100% and weight 1.
+            var listed = new Dictionary<string, (int Volume, int Weight)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in chosen.Sounds ?? [])
+            {
+                var filled = RenderGlobals is null ? item : new FolderSound { File = item.File, Volume = RenderGlobals(item.Volume ?? ""), Weight = RenderGlobals(item.Weight ?? "") };
+                try { listed[item.File] = FolderSounds.Read(filled, $"The sound {sound.Name}"); }
+                catch (InvalidOperationException ex) { return Quiet(ex.Message); }
+            }
+            (string? File, string? Problem) picked;
+            lock (_random) picked = Folders.Pick(chosen.Path, chosen.Order, chosen.Subfolders, listed.Count == 0 ? null : listed.ToDictionary(k => k.Key, k => k.Value.Weight, StringComparer.OrdinalIgnoreCase), _random);
+            var (inside, problem) = picked;
             if (problem is not null) return Quiet($"The sound {sound.Name}: {problem}");
             path = inside!;
+            if (listed.TryGetValue(FolderSounds.Relative(chosen.Path, path), out var own))
+                fileVolume = Math.Clamp(fileVolume * own.Volume / 100, 0, VoiceAlias.MaxVolume);
         }
         var info = new FileInfo(path);
         if (info.Length > VoiceSound.MaxFileBytes) return Quiet($"{info.Name} for the sound {sound.Name} is over 64 MB. Use a shorter or smaller file.");
@@ -1255,13 +1301,15 @@ public sealed class SpeechQueue : IAsyncDisposable
             Varispeed.CheckSpeed(sound.SpeedLow, sound.SpeedHigh, $"The sound {sound.Name}");
         }
         catch (InvalidOperationException ex) { return Quiet(ex.Message); }
-        double pitch, speed;
-        lock (_random)
+        // The sound's filters (with Vary pitch and speed from before filters), then a Speak step's.
+        var chain = AudioFilterChain.ForSound(sound).Concat(extra ?? []).ToList();
+        double pitch = 0, speed = 100;
+        if (chain.Count > 0)
         {
-            pitch = Varispeed.Pick(sound.PitchLow, sound.PitchHigh, _random);
-            speed = Varispeed.Pick(sound.SpeedLow, sound.SpeedHigh, _random, 0);
+            try { (audio, pitch, speed) = Filtered(audio, chain, $"The sound {sound.Name}", preview); }
+            catch (InvalidOperationException ex) { return Quiet(ex.Message); }
         }
-        return new(AtVolume(Varispeed.Apply(audio, pitch, speed), chosen.Volume, sound.Volume), path, null, false, pitch, speed);
+        return new(AtVolume(audio, fileVolume, sound.Volume), path, null, false, pitch, speed);
     }
 
     /// <summary>

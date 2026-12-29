@@ -221,7 +221,7 @@ public class VoicePagesTests
             Assert.Contains("VoiceStudio", shell.Overview.Card("Voice services").Status.Detail);
 
             var voice = shell.Nav.Single(n => n.Title == "Voice");
-            Assert.Equal(new[] { "Speak", "Queue", "Voices", "Viewer voices", "Sounds", "Pronunciation", "Output" }, voice.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Speak", "Queue", "Voices", "Viewer voices", "Sounds", "Audio filters", "Pronunciation", "Output" }, voice.Children.Select(c => c.Title));
             shell.Go(voice.Children[0]);
             Assert.True(shell.Player.Visible);
             shell.Go(shell.Find("Voice services"));   // Test on a service speaks, so its buttons are there too

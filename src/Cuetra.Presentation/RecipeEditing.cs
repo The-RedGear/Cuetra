@@ -774,7 +774,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
     {
-        var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew, _ui, EditSound, MakeSoundFrom, PreviewSound, _s.Host.Voices)
+        var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew, _ui, EditSound, MakeSoundFrom, PreviewSound, _s.Host.Voices,
+            _s.Host.FilterPresets, (sound, ct) => _s.Host.Speech.PreviewSoundAsync(sound, ct))
         {
             ShowWeight = showWeight,
             Variables = Panel(),
@@ -1246,7 +1247,15 @@ public sealed class ArgField : ObservableObject
         get => _value.Trim().Length == 0 ? Choices.FirstOrDefault() : Choices.FirstOrDefault(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? _value;
         set { if (value is not null) Value = value == Choices.FirstOrDefault() ? "" : value; }
     }
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor;
+
+    // ---- a Filters section or a folder's list of sounds, with editors of their own
+
+    public bool IsEditor => Spec.Kind is ArgKind.Filters or ArgKind.FolderSounds;
+    /// <summary>The Filters section, for a Filters setting.</summary>
+    public FiltersEditor? Filters { get; internal set; }
+    /// <summary>The sounds in the folder, for Play sound's folder list.</summary>
+    public FolderSoundsEditor? FolderList { get; internal set; }
 
     // ---- short choices as side-by-side buttons (Your sound | A file | A folder)
 
@@ -1324,8 +1333,10 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     bool _enabled;
 
     public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew, IShellServices? ui = null, Action<string>? editSound = null,
-        Func<Step, string?>? makeSound = null, Func<VoiceSound, Task>? previewSound = null, VoiceStore? voices = null)
+        Func<Step, string?>? makeSound = null, Func<VoiceSound, Task>? previewSound = null, VoiceStore? voices = null,
+        AudioFilterPresets? presets = null, Func<VoiceSound, CancellationToken, Task>? previewFile = null)
     {
+        step = PlaySound.Upgraded(step);
         _info = info;
         _original = step;
         _registry = registry;
@@ -1410,6 +1421,31 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         {
             Sets = () => PlaySound.Sets(source.Value, when.Value);
             foreach (var f in new[] { source, when }) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Raise(nameof(SetsText)); };
+        }
+        foreach (var f in Fields.Where(f => f.Spec.Kind == ArgKind.Filters))
+        {
+            List<AudioFilter> start;
+            try { start = AudioFilter.Parse(f.Value, f.Spec.Label); }
+            catch (InvalidOperationException ex) { start = new(); Error = ex.Message; }
+            var editor = new FiltersEditor(start, presets, variables: true);
+            editor.Changed += () => f.Value = editor.ToJson();
+            f.Filters = editor;
+        }
+        if (Fields.FirstOrDefault(f => f.Spec.Kind == ArgKind.FolderSounds) is { } listField && Fields.FirstOrDefault(f => f.Spec.Browse == "folder") is { } folderBox)
+        {
+            List<FolderSound> saved;
+            try { saved = FolderSounds.Parse(listField.Value, "Play sound"); }
+            catch (InvalidOperationException ex) { saved = new(); Error = ex.Message; }
+            var sub = Fields.FirstOrDefault(f => f.Spec.Name == "subfolders");
+            var list = new FolderSoundsEditor(saved, variables: true,
+                previewFile is null ? null : (path, volume, ct) => previewFile(new VoiceSound { Name = Path.GetFileNameWithoutExtension(path), Files = [path], Volume = volume }, ct),
+                message => { if (_ui is not null) _ui.Post(() => Error = message); else Error = message; });
+            list.Load(folderBox.Value, sub?.BoolValue == true);
+            list.Changed += () => listField.Value = list.ToJson();
+            void Reload(object? _, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(ArgField.Value)) list.Load(folderBox.Value, sub?.BoolValue == true); }
+            folderBox.PropertyChanged += Reload;
+            if (sub is not null) sub.PropertyChanged += Reload;
+            listField.FolderList = list;
         }
         if (CanTestSound)
             TestSound = new AsyncCommand(TestSoundAsync, ex => { if (_ui is not null) _ui.Post(() => Error = ex.Message); else Error = ex.Message; }) { Restartable = true };

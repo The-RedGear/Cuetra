@@ -24,6 +24,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("rate", "Speed", ArgKind.Number, Default: "0", Help: "Added to the voice's own speed. 0 keeps it.") { Min = -10, Max = 10, Section = "Sound" },
             new("pitch", "Pitch", ArgKind.Number, Default: "0", Help: "Added to the voice's own pitch. Some online voices have no pitch.") { Min = -10, Max = 10 },
             new("volume", "Volume (%)", ArgKind.Number, Default: "100", Help: "Of the voice's own volume.") { Min = 0, Max = 100 },
+            new("filters", "Filters", ArgKind.Filters, Help: "Audio filters on this message, after the voice's own. [sound] tags in it get them too."),
             new("filter", "Spam filter", ArgKind.Bool, Default: "true", Help: "Rules set to Voice or Both check this text.") { Section = "Queue" },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false"),
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Not queued when the queue already has this many waiting. Empty always queues.") { Min = 1, SliderTo = 20 }]),
@@ -54,6 +55,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("rate", "Speed change", ArgKind.Number, Default: "0") { Min = -10, Max = 10 },
             new("pitch", "Pitch change", ArgKind.Number, Default: "0") { Min = -10, Max = 10 },
             new("volume", "Volume (%)", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            new("filters", "Filters", ArgKind.Filters, Help: "Audio filters on the saved speech, after each voice's own."),
             new("filter", "Use the spam filter", ArgKind.Bool, Default: "true")]),
         new("tts.wait", "Sound", "Wait for speech", "Hold the recipe until a message has been said, or until nothing is left to say, then carry on. Sets %speechStatus% (done, skipped, failed or cleared) and %speechTimedOut%.", [
             new("until", "Wait until", ArgKind.Choice, true, Default: WaitFor[0], Choices: WaitFor),
@@ -75,7 +77,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public string Summary => info.Description;
     public IEnumerable<string> Validate(Step step) => Kind switch
     {
-        "tts.speak" or "tts.save" => BuiltInSteps.Need(step, "text"),
+        "tts.speak" or "tts.save" => BuiltInSteps.Need(step, "text").Concat(SoundStep.CheckFilters(step.Arg("filters"), queue?.FilterPresets, Kind == "tts.speak" ? "Speak text" : "Save speech to file")),
         "tts.control" or "tts.viewer-voice" or "tts.voice-for" => BuiltInSteps.Need(step, "action"),
         _ => [],
     };
@@ -197,6 +199,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         var filterRaw = ctx.OptionalArg(step, "filter")?.Trim();
         var filter = string.IsNullOrEmpty(filterRaw) || (bool.TryParse(filterRaw, out var f) ? f : throw new StepException($"{title}: Use the spam filter should be true or false, not \"{filterRaw}\"."));
         var voice = ctx.OptionalArg(step, "voice")?.Trim();
+        var audioFilters = SoundStep.RenderFilters(ctx, step, queue?.FilterPresets, title);
         ctx.Vars["speechFile"] = full;
         if (ctx.Simulated)
         {
@@ -208,7 +211,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         try
         {
             audio = await Need(title).RenderAsync(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice, Var(ctx, "user"), Var(ctx, "platform"),
-                $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, UseFilter: filter, From: SpeechFrom.Recipe), ctx.CancellationToken).ConfigureAwait(false);
+                $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, UseFilter: filter, From: SpeechFrom.Recipe, Filters: audioFilters), ctx.CancellationToken).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         try
@@ -446,7 +449,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         {
             message = queueNow.Speak(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice,
                 who, Var("platform"), $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, device,
-                ctx.QueueSpeechOnly ? SpeechPriority.Normal : priority, filter, from, login, roles));
+                ctx.QueueSpeechOnly ? SpeechPriority.Normal : priority, filter, from, login, roles, SoundStep.RenderFilters(ctx, step, queueNow.FilterPresets, title)));
         }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         ctx.Vars["speechId"] = message.Id;
