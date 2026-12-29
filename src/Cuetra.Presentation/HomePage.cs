@@ -26,7 +26,7 @@ public sealed class HomeViewModel : PageViewModel, IPageMenu
         {
             new GuideItem(Glyphs.Twitch, "Sign in with Twitch", "One sign-in connects your channel. Add a bot account if you want recipes to speak as someone else.",
                 new RelayCommand(() => shell.Go(twitch))),
-            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Nothing reaches chat or OBS.",
+            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Chat is not sent. Scenes and the other steps on this PC still run.",
                 new RelayCommand(() => shell.Go(recipes))),
             new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
                 new RelayCommand(() => shell.Go(shell.UserDataNode))),

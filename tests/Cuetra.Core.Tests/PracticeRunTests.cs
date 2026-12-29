@@ -95,6 +95,7 @@ public class PracticeRunTests
 
     [Theory]
     [InlineData("obs.stream", null), InlineData("meld.stream", null), InlineData("slobs.stream", null)]
+    [InlineData("obs.record", null), InlineData("meld.record", null), InlineData("slobs.record", null)]
     [InlineData("obs.raw", "StartStream"), InlineData("obs.raw", "ToggleStream"), InlineData("obs.raw", "StartOutput"), InlineData("obs.raw", "TriggerHotkeyByName")]
     [InlineData("obs.raw", "CallVendorRequest"), InlineData("obs.raw", "%request%"), InlineData("obs.raw", null)]
     public void Going_live_and_off_air_is_never_for_real(string kind, string? request)

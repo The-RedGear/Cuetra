@@ -144,8 +144,9 @@ public class ObsEditorTests
             session.Host.Store.Save(recipe);
             session.Host.ReloadRecipes();
             Assert.True((await session.Host.Runtime.SimulateAsync(recipe.Id, new SimScenario { Message = "!obssim" })).Success);
-            Assert.True(Make.HasActivity(session.Host.Activity, "[simulated] would Switch scene"));
-            Assert.False(commands.Reader.TryRead(out _));
+            Assert.True(commands.Reader.TryRead(out var switched));
+            Assert.Equal("SetCurrentProgramScene", switched);
+            Assert.DoesNotContain(session.Host.Activity.Snapshot(), e => e.Message.Contains("would Switch scene"));
 
             await link.StopAsync();
             limit.Cancel();

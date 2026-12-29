@@ -108,7 +108,7 @@ public class KitStepsTests : IAsyncLifetime
     // ------------------------------------------------------------------ overlay
 
     [Fact]
-    public async Task Send_to_overlay_reaches_pages_with_numbered_events_and_simulating_sends_nothing()
+    public async Task Send_to_overlay_reaches_pages_with_numbered_events_and_Simulate_sends_for_real()
     {
         var start = Events(-1);
         Assert.Equal(0, start.GetProperty("events").GetArrayLength());
@@ -121,8 +121,10 @@ public class KitStepsTests : IAsyncLifetime
                 Make.Step("overlay.send", ("event", "wheel"), ("data", "picked: %picked%\nspins: 3\nfast: true\ncode: 007"))),
         });
         await _host.Runtime.SimulateTriggerAsync("spin", _host.Runtime.Recipes.Single().Triggers[0]);
-        Assert.Equal(0, Events(seq).GetProperty("events").GetArrayLength());
-        Assert.True(Make.HasActivity(_host.Activity, "would send wheel"));
+        var simulated = Events(seq).GetProperty("events").EnumerateArray().Where(x => x.GetProperty("event").GetString() == "wheel").ToList();
+        Assert.Single(simulated);
+        Assert.False(Make.HasActivity(_host.Activity, "would send wheel"));
+        seq = simulated[0].GetProperty("seq").GetInt64();
 
         await Chat("ava", "!spin");
         // The viewer also joins the Chat credits, which sends credits events; only the wheel one is from the step.

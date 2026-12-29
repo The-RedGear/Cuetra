@@ -183,7 +183,7 @@ public class CommandsPageTests
             Assert.Empty(twitch.Sent);                       // simulated: nothing went to chat
 
             Click(page.MenuFor(row), "Simulate", "Second");
-            await PresentationTests.Until(() => page.Message == "Simulated !hi: Second. See Activity for what each step would do.");
+            await PresentationTests.Until(() => page.Message == "Simulated !hi: Second. See Activity for what each step did.");
             Assert.Equal(0, page.Items.First(r => r.Command == "!hi").Used);   // simulating does not count a use
         }
     }

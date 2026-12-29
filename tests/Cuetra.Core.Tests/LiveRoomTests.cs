@@ -38,6 +38,9 @@ public class LiveRoomTests
             var live = shell.Live;
             Assert.Same(shell.Home, shell.Current); // Home is the first thing you see
             Assert.Contains(shell.HomeNode, shell.Nav);
+            var tryRecipes = shell.Home.Guide.Single(g => g.Title == "Try your recipes without going live");
+            Assert.Contains("Scenes and the other steps on this PC still run", tryRecipes.Description);
+            Assert.DoesNotContain("Nothing reaches chat or OBS", tryRecipes.Description);
             Assert.False(live.HasApp);
             Assert.True(live.FeedEmpty);
 
