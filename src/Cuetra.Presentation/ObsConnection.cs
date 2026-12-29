@@ -94,6 +94,11 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         public override void Inputs(IReadOnlyList<string> inputs) => link.Inputs = inputs;
         public override void Streaming(bool on) => link.Streaming = on ? "Live" : "Off";
         public override void Recording(bool on) => link.Recording = on ? "Recording" : "Off";
+        public override void Running(bool stream, TimeSpan time)
+        {
+            if (stream) link.StreamingSince = DateTime.UtcNow - time;
+            else link.RecordingSince = DateTime.UtcNow - time;
+        }
         public override Task Emit(string type, Dictionary<string, object?> data) => link.Emit("obs", type, data);
         public override void Log(string text) => link.Log(text);
         public override void LogError(string text) => link.LogError(text);

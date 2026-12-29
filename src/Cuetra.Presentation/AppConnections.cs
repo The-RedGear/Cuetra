@@ -82,8 +82,19 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     // What the app is doing right now, for the live panel. Updated from the connection's own thread.
     public string Version { get => _version; protected internal set => Set(ref _version, value); }
     public string Scene { get => _scene; protected internal set => Set(ref _scene, value); }
-    public string Streaming { get => _streaming; protected internal set => Set(ref _streaming, value); }
-    public string Recording { get => _recording; protected internal set => Set(ref _recording, value); }
+    public string Streaming
+    {
+        get => _streaming;
+        protected internal set { var was = _streaming; if (Set(ref _streaming, value)) StreamingSince = value != "Live" ? null : was == "Live" ? StreamingSince : DateTime.UtcNow; }
+    }
+    public string Recording
+    {
+        get => _recording;
+        protected internal set { var was = _recording; if (Set(ref _recording, value)) RecordingSince = value != "Recording" ? null : was == "Recording" ? RecordingSince : DateTime.UtcNow; }
+    }
+    /// <summary>When the stream or recording started, as far as Cuetra knows. OBS says how long it has run when Cuetra connects.</summary>
+    public DateTime? StreamingSince { get; protected internal set; }
+    public DateTime? RecordingSince { get; protected internal set; }
     /// <summary>Sources (or layers) in the current scene.</summary>
     public IReadOnlyList<string> Items { get => _items; protected internal set => Set(ref _items, value); }
     public abstract string ItemsLabel { get; }

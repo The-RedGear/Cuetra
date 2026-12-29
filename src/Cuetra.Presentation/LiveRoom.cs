@@ -60,6 +60,17 @@ public sealed class FeedEntry : ObservableObject
     }
 }
 
+/// <summary>One filter button over the mixer: its name, how many inputs it would show, and whether it is the one picked.</summary>
+public sealed class AudioFilterChip(string name, System.Windows.Input.ICommand pick) : ObservableObject
+{
+    int _count;
+    bool _on;
+    public string Name { get; } = name;
+    public System.Windows.Input.ICommand Pick { get; } = pick;
+    public int Count { get => _count; set => Set(ref _count, value); }
+    public bool IsOn { get => _on; set => Set(ref _on, value); }
+}
+
 /// <summary>
 /// Live: the control room. Scenes, an audio mixer, Go live and Record for the app you stream with, and
 /// a feed of what just happened with what Cuetra did about it. Nothing reacted? Automate makes a
@@ -100,7 +111,8 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
     bool _shown, _metersOn = true;
     Action<bool>? _saveMeters;
     AppLink? _metering;
-    IDisposable? _ticker;
+    IDisposable? _ticker, _clock;
+    double _pageWidth, _audioWidth;
 
     public LiveRoomViewModel(AppSession s, IShellServices ui, ShellViewModel shell, IReadOnlyList<GuideItem> guide)
     {
@@ -118,6 +130,7 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
         PickAudioFilter = new RelayCommand(p => { if (p is string f) AudioFilter = f; });
         ClearSceneSearch = new RelayCommand(() => SceneSearch = "");
         ClearAudioSearch = new RelayCommand(() => AudioSearch = "");
+        FilterChips = AudioFilters.Select(f => new AudioFilterChip(f, new RelayCommand(() => AudioFilter = f)) { IsOn = f == "All" }).ToList();
 
         foreach (var page in _pages)
         {
@@ -193,9 +206,17 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
     public string AudioFilter
     {
         get => _audioFilter;
-        set { if (AudioFilters.Contains(value) && Set(ref _audioFilter, value)) { _audioDirty = true; Refresh(); } }
+        set
+        {
+            if (!AudioFilters.Contains(value) || !Set(ref _audioFilter, value)) return;
+            foreach (var chip in FilterChips) chip.IsOn = chip.Name == value;
+            _audioDirty = true;
+            Refresh();
+        }
     }
     public RelayCommand PickAudioFilter { get; }
+    /// <summary>The All, In use, Muted and Hearing buttons over the mixer, with how many each would show.</summary>
+    public IReadOnlyList<AudioFilterChip> FilterChips { get; }
     public int InUseCount => _audioItems.Count(a => a.InUse);
     public int MutedCount => _audioItems.Count(a => a.Muted);
     public int HearingCount => _audioItems.Count(a => a.Hearing);
@@ -241,13 +262,71 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
     {
         _shown = true;
         WatchMeters();
+        _clock ??= _ui.Every(TimeSpan.FromSeconds(1), RaiseTimes);
+        RaiseTimes();
     }
 
     public override void OnHidden()
     {
         _shown = false;
         WatchMeters();
+        _clock?.Dispose();
+        _clock = null;
     }
+
+    // ---- Stream and recording time ----
+
+    public string StreamTime => Running(_app?.StreamingSince);
+    public string RecordTime => Running(_app?.RecordingSince);
+    public bool HasStreamTime => IsStreaming && _app?.StreamingSince is not null;
+    public bool HasRecordTime => IsRecording && _app?.RecordingSince is not null;
+
+    static string Running(DateTime? since)
+    {
+        if (since is not { } at) return "";
+        var t = DateTime.UtcNow - at;
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        return $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+
+    void RaiseTimes()
+    {
+        Raise(nameof(StreamTime));
+        Raise(nameof(RecordTime));
+        Raise(nameof(HasStreamTime));
+        Raise(nameof(HasRecordTime));
+    }
+
+    // ---- Fitting the window ----
+
+    /// <summary>The page's width, from the view. Narrow windows get narrower side columns, and below 900 the feed hides (Activity still has it).</summary>
+    public double PageWidth
+    {
+        get => _pageWidth;
+        set
+        {
+            if (Math.Abs(_pageWidth - value) < 1) return;
+            _pageWidth = value;
+            foreach (var n in new[] { nameof(PageWidth), nameof(ShowFeed), nameof(SceneColumnWidth), nameof(FeedColumnWidth) }) Raise(n);
+        }
+    }
+    public bool ShowFeed => _pageWidth <= 0 || _pageWidth >= 900;
+    public double SceneColumnWidth => _pageWidth is > 0 and < 1180 ? 240 : 300;
+    public double FeedColumnWidth => _pageWidth is > 0 and < 1180 ? 220 : 260;
+    /// <summary>The mixer's width, from the view. Narrow: each input takes two lines, with the meter and volume under its name.</summary>
+    public double AudioWidth
+    {
+        get => _audioWidth;
+        set
+        {
+            if (Math.Abs(_audioWidth - value) < 1) return;
+            var was = WideStrips;
+            _audioWidth = value;
+            Raise(nameof(AudioWidth));
+            if (was != WideStrips) Raise(nameof(WideStrips));
+        }
+    }
+    public bool WideStrips => _audioWidth <= 0 || _audioWidth >= 620;
 
     static string AppTitle(AppLink link) => link switch
     {
@@ -301,6 +380,8 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
 
     void RaiseCounts()
     {
+        foreach (var chip in FilterChips)
+            chip.Count = chip.Name switch { "In use" => InUseCount, "Muted" => MutedCount, "Hearing" => HearingCount, _ => _audioItems.Count };
         Raise(nameof(InUseCount));
         Raise(nameof(MutedCount));
         Raise(nameof(HearingCount));
@@ -345,6 +426,7 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
         RaiseCounts();
         foreach (var name in new[] { nameof(HasAudio), nameof(IsStreaming), nameof(IsRecording), nameof(StreamText), nameof(RecordText),
             nameof(AppName), nameof(PickedApp), nameof(SceneCount), nameof(AudioCount), nameof(NestingNote), nameof(HasNestingNote) }) Raise(name);
+        RaiseTimes();
         if (rebound) foreach (var name in new[] { nameof(SceneList), nameof(AudioList), nameof(SceneItems), nameof(AudioItems), nameof(Scenes), nameof(Audio) }) Raise(name);
     }
 

@@ -52,10 +52,10 @@ public class LiveRoomLoadTests(ITestOutputHelper output)
 /// <summary>The Live audio mixer against the fake OBS: state, controls, level meters and how often they redraw.</summary>
 public class LiveAudioTests
 {
-    static async Task<(AppSession Session, ShellViewModel Shell, PresentationTests.FakeShell Ui, TempUserData Data, BusyObs Obs, AppLink Link)> Connect(int scenes = 6, int audio = 8)
+    static async Task<(AppSession Session, ShellViewModel Shell, PresentationTests.FakeShell Ui, TempUserData Data, BusyObs Obs, AppLink Link)> Connect(int scenes = 6, int audio = 8, TimeSpan? streamFor = null)
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
-        var obs = new BusyObs(scenes, audio, 2);
+        var obs = new BusyObs(scenes, audio, 2) { StreamFor = streamFor };
         var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Busy", Port = obs.Port, RetrySeconds = 1 }, null);
         link.Start();
         await PresentationTests.Until(() => shell.Live.HasApp && shell.Live.AudioItems.Count == audio && shell.Live.App?.NestingKnown == true);
@@ -84,7 +84,7 @@ public class LiveAudioTests
             Assert.Equal(obs.AudioInputs, live.AudioItems.Select(r => r.Name));   // no image without audio
             Assert.Equal(("Muted", "muted"), (rows["Audio 01"].State, rows["Audio 01"].StateKind));        // i = 0: muted
             Assert.Equal(("In use", "on"), (rows["Audio 02"].State, rows["Audio 02"].StateKind));          // i = 1: on air
-            Assert.Equal(("Not in a scene on air", "idle"), (rows["Audio 04"].State, rows["Audio 04"].StateKind)); // i = 3: not on air
+            Assert.Equal(("Not on air", "idle"), (rows["Audio 04"].State, rows["Audio 04"].StateKind)); // i = 3: not on air
             Assert.True(rows["Audio 01"].MonitorAndOutput);
             Assert.True(rows["Audio 02"].MonitorOff);
             Assert.Equal("-0.5 dB", rows["Audio 02"].VolumeText);
@@ -103,7 +103,7 @@ public class LiveAudioTests
 
             // OBS says an input left the scene on air, and that one was unmuted elsewhere.
             await obs.Event("InputActiveStateChanged", new { inputName = "Audio 02", videoActive = false, videoShowing = false });
-            await PresentationTests.Until(() => row.State == "Not in a scene on air");
+            await PresentationTests.Until(() => row.State == "Not on air");
             row.Toggle.Execute(null);
             Assert.Equal("ToggleInputMute", (await Next(obs, "ToggleInputMute")).GetProperty("requestType").GetString());
             await PresentationTests.Until(() => row.Muted && row.State == "Muted");
@@ -164,8 +164,8 @@ public class LiveAudioTests
             live.OnShown();
             await PresentationTests.Until(() => (obs.Subscriptions & (1 << 16)) != 0);
             Assert.NotEqual(0, obs.Subscriptions & (1 << 17));   // In use comes from InputActiveStateChanged
-            Assert.Equal(tickers + 1, ui.Tickers.Count);
-            var tick = ui.Tickers[^1];
+            Assert.Equal(tickers + 2, ui.Tickers.Count);   // the meters, and the stream clock
+            var tick = ui.Tickers[tickers];   // the meters start first
 
             // Ten rows are on screen. OBS sends levels many more times than the meters redraw.
             foreach (var row in live.AudioItems.Take(10)) row.OnScreen = true;
@@ -229,5 +229,41 @@ public class LiveAudioTests
         Assert.Contains("-100 to 26 dB", loud.Message);
         var odd = await Assert.ThrowsAsync<Cuetra.Core.Recipes.StepException>(() => Cuetra.Obs.ObsSession.Apply("obs.monitor", new() { ["input"] = "Mic", ["action"] = "loud" }, Request));
         Assert.Contains("off, monitor only or monitor and output", odd.Message);
+    }
+
+    [Fact]
+    public async Task The_top_bar_shows_how_long_the_stream_has_run_as_OBS_says_on_connect()
+    {
+        var (session, shell, _, d, obs, _) = await Connect(streamFor: new TimeSpan(1, 42, 7));
+        await using (session) using (d) await using (obs)
+        {
+            var live = shell.Live;
+            await PresentationTests.Until(() => live.HasStreamTime);
+            Assert.StartsWith("1:42:", live.StreamTime);
+            Assert.False(live.HasRecordTime);
+            Assert.Equal("", live.RecordTime);
+        }
+    }
+
+    [Fact]
+    public async Task Filter_chips_count_their_inputs_and_show_only_those()
+    {
+        var (session, shell, _, d, obs, _) = await Connect();
+        await using (session) using (d) await using (obs)
+        {
+            var live = shell.Live;
+            var chips = live.FilterChips.ToDictionary(c => c.Name);
+            // 8 inputs: i = 0 muted, i = 0 and 5 heard, i = 0, 3 and 6 not on air.
+            Assert.Equal((8, 5, 2, 2), (chips["All"].Count, chips["In use"].Count, chips["Muted"].Count, chips["Hearing"].Count));
+            Assert.True(chips["All"].IsOn);
+
+            chips["Muted"].Pick.Execute(null);
+            Assert.Equal("Muted", live.AudioFilter);
+            Assert.True(chips["Muted"].IsOn);
+            Assert.False(chips["All"].IsOn);
+            var shown = live.AudioList!.Rows.OfType<LiveAudioRow>().Select(r => r.Name).ToList();
+            Assert.Equal(["Audio 01", "Audio 08"], shown);
+            Assert.Equal(8, chips["All"].Count);   // the counts do not change with the filter
+        }
     }
 }

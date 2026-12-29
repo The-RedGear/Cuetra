@@ -896,6 +896,63 @@ static class UiAudit
         Application.Current.Shutdown();
     }
 
+    /// <summary>
+    /// Live with a busy sample show: 60 scenes and 40 inputs with moving levels, both themes, the full and
+    /// the smallest window, and the mixer filtered and scrolled. Connects to nothing.
+    /// </summary>
+    public static async Task LiveAsync(MainWindow window, ShellViewModel shell, AppSession session, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var obs = session.Obs.AddConnection(new Cuetra.Core.Hosting.ConnectionProfile { Name = "Main", Port = 4455, AutoConnect = false }, null);
+        LiveSample.Fill(obs);
+        obs.Connection.SetConnected("This PC, port 4455");
+        var frame = 0;
+        var pulse = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, (_, _) => LiveSample.Pulse(obs, frame++), window.Dispatcher);
+        pulse.Start();
+        shell.ActivityOpen = false;
+        shell.Go(shell.Find("Live"));
+        var live = shell.Live;
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            foreach (var (w, h) in new[] { (1440.0, 900.0), (window.MinWidth, window.MinHeight) })
+            {
+                window.WindowState = WindowState.Normal;
+                (window.Width, window.Height) = (w, h);
+                foreach (var (view, setup) in new (string, Action)[]
+                {
+                    ("all", () => live.AudioFilter = "All"),
+                    ("muted", () => live.AudioFilter = "Muted"),
+                    ("scrolled", () =>
+                    {
+                        live.AudioFilter = "All";
+                        foreach (var v in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible && v.ScrollableHeight > 0)) v.ScrollToVerticalOffset(v.ScrollableHeight / 2);
+                    }),
+                })
+                {
+                    setup();
+                    await Settle();
+                    await Task.Delay(300);
+                    var name = $"{(dark ? "dark" : "light")} {w}x{h} {view}";
+                    foreach (var f in Check(window, name).Distinct())
+                    {
+                        report.AppendLine($"[{f.Kind}] {name}: {f.Where}\n    {f.Detail}");
+                        total++;
+                    }
+                    Save(window, Path.Combine(folder, name + ".png"));
+                }
+                foreach (var v in Walk(window).OfType<ScrollViewer>()) v.ScrollToHome();
+            }
+        }
+        pulse.Stop();
+        var drawn = live.AudioItems.Count(r => r.OnScreen);
+        report.Insert(0, $"Cuetra Live audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings. {drawn} of {live.AudioItems.Count} inputs on screen at the end.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
     static void SaveElement(FrameworkElement el, string back, string path)
     {
         var dpi = VisualTreeHelper.GetDpi(el);

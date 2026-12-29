@@ -103,7 +103,7 @@ public sealed class LiveAudioRow : ObservableObject, IGroupedItem, IHasMenu
     /// <summary>True while it is in a scene on air, null when the app does not say.</summary>
     public bool? Active => _source.Active;
     public bool InUse => _source.Active == true;
-    public string State => Muted ? "Muted" : _source.Active switch { true => "In use", false => "Not in a scene on air", null => "On" };
+    public string State => Muted ? "Muted" : _source.Active switch { true => "In use", false => "Not on air", null => "On" };
     /// <summary>muted, on or idle: the color of the dot by the state.</summary>
     public string StateKind => Muted ? "muted" : _source.Active == false ? "idle" : "on";
 

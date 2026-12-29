@@ -19,7 +19,7 @@ OBS Event (`obs:event`) fires for every subscribed event, including those with d
 
 ## Live: scenes and audio
 
-Live shows every scene and every input with audio. For each input it shows whether it is in a scene on air (OBS's `InputActiveStateChanged`), its mute state, its volume and its monitoring, and you can change all of them there. Level bars come from OBS's `InputVolumeMeters`, which Cuetra asks for only while Live is open and Level meters is on, and stops asking for when you leave. Levels never reach triggers or Activity. After the first load, a change to one input or one scene updates that row only.
+Live shows every scene and every input with audio. For each input it shows whether it is in a scene on air (OBS's `InputActiveStateChanged`), its mute state, its volume and its monitoring, and you can change all of them there. Level bars come from OBS's `InputVolumeMeters`, which Cuetra asks for only while Live is open and Level meters is on, and stops asking for when you leave. Levels never reach triggers or Activity. After the first load, a change to one input or one scene updates that row only. The top bar shows how long the stream and the recording have run, from OBS's `outputDuration` when Cuetra connects.
 
 ## Headless runner
 

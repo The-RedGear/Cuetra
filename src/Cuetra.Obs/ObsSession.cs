@@ -37,6 +37,8 @@ public abstract class ObsListener
     /// <summary>Every input OBS has, with or without audio. Recipe editors pick sources from this.</summary>
     public virtual void Inputs(IReadOnlyList<string> inputs) { }
     public virtual void Streaming(bool on) { }
+    /// <summary>How long the stream (or the recording) has been running, when OBS says so on connect.</summary>
+    public virtual void Running(bool stream, TimeSpan time) { }
     public virtual void Recording(bool on) { }
     /// <summary>An OBS trigger: connected, scene-changed, streaming-started and so on.</summary>
     public abstract Task Emit(string type, Dictionary<string, object?> data);
@@ -272,6 +274,8 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                     {
                         if (answered == "live:stream") listener.Streaming(active.GetBoolean());
                         else listener.Recording(active.GetBoolean());
+                        if (active.ValueKind == JsonValueKind.True && result.TryGetProperty("outputDuration", out var ran) && ran.TryGetDouble(out var ms))
+                            listener.Running(answered == "live:stream", TimeSpan.FromMilliseconds(ms));
                     }
                     else if (answered == "live:scenes" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("scenes", out var sceneList))
                     {

@@ -115,6 +115,12 @@ public partial class App : Application
             await Views.UiAudit.ConnectionsAsync(window, shell, _session, connAudit);
             return;
         }
+        // --ui-audit-live folder: Live with a busy sample show, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-live") is { } liveAudit)
+        {
+            await Views.UiAudit.LiveAsync(window, shell, _session, liveAudit);
+            return;
+        }
         // --ui-audit-chat folder: the Chat window with sample chat, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-chat") is { } chatAudit)
         {

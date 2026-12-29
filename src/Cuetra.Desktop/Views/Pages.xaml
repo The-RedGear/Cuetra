@@ -146,30 +146,94 @@
         </Setter>
     </Style>
 
-    <DataTemplate DataType="{x:Type vm:LiveRoomViewModel}">
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="200" />
-                <ColumnDefinition Width="240" MinWidth="160" />
-            </Grid.ColumnDefinitions>
+    <!-- Live: the mixer's lines. Each input draws its own card, so the line around it stays plain. -->
+    <Style x:Key="LiveStrips" TargetType="ListBox" BasedOn="{StaticResource GroupedList}">
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="views:RowMenu.Enabled" Value="True" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter x:Name="Root" />
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Converter={StaticResource RowKind}}" Value="category">
+                                        <Setter TargetName="Root" Property="Margin" Value="0,7,0,4" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
-            <!-- Left: the app you stream with -->
-            <DockPanel Margin="24,18,20,0">
-                <Grid DockPanel.Dock="Top" Margin="0,0,0,14">
-                    <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Live" Style="{StaticResource PageTitle}" />
-                            <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="12,2,0,0" />
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource RowText}" Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
-                            <Run Text="Controlling" /><Run Text=" " /><Run Text="{Binding AppName, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
-                        </TextBlock>
-                        <TextBlock Text="Your show, right now." Style="{StaticResource RowText}" Visibility="{Binding HasApp, Converter={StaticResource InverseBoolToVisible}}" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+    <!-- Live: one monitor button (off, monitor only, monitor and output). Lit while it is the one in use. -->
+    <Style x:Key="MonitorButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverOverlayBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ChipBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Monitor only, and monitor and output: lit coral, because then you hear it. -->
+    <Style x:Key="HearButton" TargetType="Button" BasedOn="{StaticResource MonitorButton}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate DataType="{x:Type vm:LiveRoomViewModel}">
+        <Grid views:SizeReport.Width="{Binding PageWidth, Mode=TwoWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top: which app, how long you have been live, Record and Go live -->
+            <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1">
+                <DockPanel Margin="24,16,24,14">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                 Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,14,0" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                   Visibility="{Binding HasStreamTime, Converter={StaticResource BoolToVisible}}">
+                            <Run Text="Live" /><Run Text=" " /><Run Text="{Binding StreamTime, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                        </TextBlock>
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,14,0" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                   Visibility="{Binding HasRecordTime, Converter={StaticResource BoolToVisible}}">
+                            <Run Text="Recording" /><Run Text=" " /><Run Text="{Binding RecordTime, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                        </TextBlock>
                         <ComboBox ItemsSource="{Binding Apps}" SelectedItem="{Binding PickedApp}" DisplayMemberPath="Name" Width="170" Height="34" Margin="0,0,8,0"
-                                  ToolTip="Which connection Live controls" x:Name="AppPicker"
+                                  ToolTip="Which connection Live controls" x:Name="AppPicker" AutomationProperties.Name="Connection"
                                   Visibility="{Binding HasManyApps, Converter={StaticResource BoolToVisible}}" />
                         <Button Command="{Binding ToggleRecord}" Height="34" Padding="14,0" Margin="0,0,8,0" MinWidth="96">
                             <StackPanel Orientation="Horizontal">
@@ -191,127 +255,184 @@
                             <TextBlock Text="{Binding StreamText}" />
                         </Button>
                     </StackPanel>
-                </Grid>
-
-                <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="4"
-                        Padding="12,8" Margin="0,0,0,12" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" FontSize="13" />
-                </Border>
-
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="0,0,0,24">
-                        <!-- Nothing connected yet: say what Live is for, and the first steps -->
-                        <StackPanel Visibility="{Binding HasApp, Converter={StaticResource InverseBoolToVisible}}">
-                            <Border Background="{DynamicResource HeroBrush}" CornerRadius="6" Padding="28,24" ClipToBounds="True">
-                                <Grid>
-                                    <TextBlock Text="&#xE93E;" FontFamily="{StaticResource IconFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" Opacity="0.07"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-30,10,-30" />
-                                    <StackPanel>
-                                        <TextBlock Text="Connect the app you stream with" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="OBS Studio, Streamlabs Desktop or Meld Studio. Then switch scenes, mute audio, go live and record from here, and see what your recipes do as it happens."
-                                                   FontSize="13.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,6,0,16" />
-                                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding OpenConnections}" Content="Open Connections" HorizontalAlignment="Left" Height="34" Padding="18,0" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <TextBlock Text="Get started" Style="{StaticResource SectionTitle}" />
-                            <ItemsControl ItemsSource="{Binding Guide}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource ListRowButton}" Command="{Binding Open}" Content="{Binding}" ContentTemplate="{StaticResource LinkRowContent}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-
-                        <!-- Connected: scenes and audio, grouped like Commands -->
-                        <StackPanel Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
-                            <DockPanel Margin="0,0,0,8">
-                                <Button DockPanel.Dock="Right" Content="New category" Command="{Binding NewSceneCategory}" Height="28" Padding="10,0" />
-                                <TextBlock Text="Scenes" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding NestingNote}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       Visibility="{Binding HasNestingNote, Converter={StaticResource BoolToVisible}}" />
-                            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="80">
-                                <ListBox ItemsSource="{Binding SceneList.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="scenes" views:DragRows.List="True"
-                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Scenes" />
-                            </Border>
-                            <DockPanel Margin="0,14,0,8">
-                                <Button DockPanel.Dock="Right" Content="New category" Command="{Binding NewAudioCategory}" Height="28" Padding="10,0"
-                                        Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}" />
-                                <TextBlock Text="Audio" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="80" Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}">
-                                <ListBox ItemsSource="{Binding AudioList.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="audio" views:DragRows.List="True"
-                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Audio" />
-                            </Border>
-                            <TextBlock Text="No audio to show for this connection yet." Style="{StaticResource RowText}"
-                                       Visibility="{Binding HasAudio, Converter={StaticResource InverseBoolToVisible}}" />
-                        </StackPanel>
-                    </Grid>
-                </ScrollViewer>
-            </DockPanel>
-
-            <!-- Right: what just happened, and what Cuetra did about it -->
-            <Border Grid.Column="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Margin="18,22,18,10">
-                        <TextBlock Text="Just happened" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                        <TextBlock Text="Events and what your recipes did with them." Style="{StaticResource RowText}" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Live" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                        <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="12,2,0,0" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="14,2,0,0" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
+                            <Run Text="Controlling" /><Run Text=" " /><Run Text="{Binding AppName, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                        </TextBlock>
+                        <TextBlock Text="Your show, right now." Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="14,2,0,0"
+                                   Visibility="{Binding HasApp, Converter={StaticResource InverseBoolToVisible}}" />
                     </StackPanel>
-                    <Grid>
-                        <TextBlock Text="Nothing yet. Raids, subs, scene changes and tests show up here as they happen, with what your recipes did. Nothing reacted? Automate makes a recipe for it."
-                                   Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="18,6,18,0"
-                                   Visibility="{Binding FeedEmpty, Converter={StaticResource BoolToVisible}}" />
-                        <ItemsControl ItemsSource="{Binding Feed}">
-                            <ItemsControl.Template>
-                                <ControlTemplate TargetType="ItemsControl">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter Margin="10,0,10,16" /></ScrollViewer>
-                                </ControlTemplate>
-                            </ItemsControl.Template>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="1" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="6"
+                    Padding="12,8" Margin="24,12,24,0" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" FontSize="13" />
+            </Border>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Nothing connected yet: say what Live is for, and the first steps -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasApp, Converter={StaticResource InverseBoolToVisible}}">
+                    <StackPanel Margin="24,18,20,24">
+                        <Border Background="{DynamicResource HeroBrush}" CornerRadius="10" Padding="28,24" ClipToBounds="True">
+                            <Grid>
+                                <TextBlock Text="&#xE93E;" FontFamily="{StaticResource IconFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" Opacity="0.07"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-30,10,-30" />
+                                <StackPanel>
+                                    <TextBlock Text="Connect the app you stream with" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="OBS Studio, Streamlabs Desktop or Meld Studio. Then switch scenes, mix your audio, go live and record from here."
+                                               FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,6,0,16" />
+                                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding OpenConnections}" Content="Open Connections" HorizontalAlignment="Left" Height="34" Padding="18,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="Get started" Style="{StaticResource SectionTitle}" />
+                        <ItemsControl ItemsSource="{Binding Guide}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{DynamicResource RowBrush}" CornerRadius="4" Padding="12,10" Margin="0,0,0,6">
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,12,0" />
-                                            <StackPanel>
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="11.5" Foreground="{DynamicResource FaintBrush}" />
-                                                    <TextBlock DockPanel.Dock="Right" Text="Test" FontSize="11.5" Foreground="{DynamicResource WarnBrush}" Margin="0,0,8,0"
-                                                               Visibility="{Binding Simulated, Converter={StaticResource BoolToVisible}}" />
-                                                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding Detail}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis"
-                                                           Visibility="{Binding Detail, Converter={StaticResource NullToCollapsed}}" />
-                                                <TextBlock Text="{Binding Outcome}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding CanFix}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                                    <Button Style="{StaticResource LinkButton}" Content="Automate" Command="{Binding Automate}" Margin="0,0,14,0"
-                                                            ToolTip="Make a recipe that runs when this happens"
-                                                            Visibility="{Binding CanAutomate, Converter={StaticResource BoolToVisible}}" />
-                                                    <Button Style="{StaticResource LinkButton}" Content="Fix" Command="{Binding Fix}"
-                                                            ToolTip="Open the recipe that failed"
-                                                            Visibility="{Binding CanFix, Converter={StaticResource BoolToVisible}}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
+                                    <Button Style="{StaticResource ListRowButton}" Command="{Binding Open}" Content="{Binding}" ContentTemplate="{StaticResource LinkRowContent}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </Grid>
-                </DockPanel>
-            </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Connected: scenes and the mixer, each scrolling on its own -->
+                <Grid Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Width="{Binding SceneColumnWidth}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,1,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="16,14,10,10">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" views:RowMenu.DropDown="scenes"
+                                        ToolTip="New category, new folder, fold all" AutomationProperties.Name="Scene list options" />
+                                <TextBlock Text="Scenes" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SceneCount}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="8,2,0,0" />
+                            </DockPanel>
+                            <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Find a scene" Height="32" Margin="16,0,16,10"
+                                     Text="{Binding SceneSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Find a scene" />
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding NestingNote}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="16,0,16,8"
+                                       Visibility="{Binding HasNestingNote, Converter={StaticResource BoolToVisible}}" />
+                            <ListBox ItemsSource="{Binding SceneList.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="scenes" views:DragRows.List="True"
+                                     VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Scenes" Margin="2,0,2,0" />
+                        </DockPanel>
+                    </Border>
+
+                    <DockPanel Grid.Column="1">
+                        <DockPanel DockPanel.Dock="Top" Margin="16,14,12,10">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" views:RowMenu.DropDown="audio" Margin="8,0,0,0"
+                                    ToolTip="New category, new folder, level meters" AutomationProperties.Name="Audio list options" />
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding MetersOn}" Content="Level meters" VerticalAlignment="Center"
+                                      ToolTip="Live sound levels from OBS, only while Live is open" AutomationProperties.Name="Level meters"
+                                      Visibility="{Binding HasMixer, Converter={StaticResource BoolToVisible}}" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Audio" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AudioCount}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="8,2,12,0" />
+                                <ItemsControl ItemsSource="{Binding FilterChips}" VerticalAlignment="Center" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="LiveAudioFilter" IsChecked="{Binding IsOn}" Command="{Binding Pick}"
+                                                         FontSize="12" AutomationProperties.Name="{Binding Name}">
+                                                <TextBlock>
+                                                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Count, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" />
+                                                </TextBlock>
+                                            </RadioButton>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Find an audio source" Height="32" Margin="16,0,16,8" Width="340" HorizontalAlignment="Left"
+                                 Text="{Binding AudioSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Find an audio source"
+                                 Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock DockPanel.Dock="Top" Text="No audio to show for this connection yet." Style="{StaticResource RowText}" Margin="16,4,16,0"
+                                   Visibility="{Binding HasAudio, Converter={StaticResource InverseBoolToVisible}}" />
+                        <ListBox ItemsSource="{Binding AudioList.Rows}" Style="{StaticResource LiveStrips}" views:RowMenu.List="audio" views:DragRows.List="True"
+                                 views:SizeReport.Width="{Binding AudioWidth, Mode=TwoWay}" AutomationProperties.Name="Audio" Margin="2,0,2,0"
+                                 Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}" />
+                    </DockPanel>
+                </Grid>
+
+                <!-- Right: what just happened, and what Cuetra did about it -->
+                <Border Grid.Column="1" Width="{Binding FeedColumnWidth}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1,0,0,0"
+                        Visibility="{Binding ShowFeed, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Just happened" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="16,14,16,10" />
+                        <Grid>
+                            <TextBlock Text="Nothing yet. Raids, subs, scene changes and tests show up here with what your recipes did."
+                                       Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="16,6,16,0"
+                                       Visibility="{Binding FeedEmpty, Converter={StaticResource BoolToVisible}}" />
+                            <ListBox ItemsSource="{Binding Feed}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Just happened" Padding="10,0,10,16">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource RowBrush}" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,12,0" />
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource FaintBrush}" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="Test" FontSize="12" Foreground="{DynamicResource WarnBrush}" Margin="0,0,8,0"
+                                                                   Visibility="{Binding Simulated, Converter={StaticResource BoolToVisible}}" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding Detail, Converter={StaticResource NullToCollapsed}}" />
+                                                    <TextBlock Text="{Binding Outcome}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding CanFix}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button Style="{StaticResource LinkButton}" Content="Automate" Command="{Binding Automate}" Margin="0,0,14,0"
+                                                                ToolTip="Make a recipe that runs when this happens"
+                                                                Visibility="{Binding CanAutomate, Converter={StaticResource BoolToVisible}}" />
+                                                        <Button Style="{StaticResource LinkButton}" Content="Fix" Command="{Binding Fix}"
+                                                                ToolTip="Open the recipe that failed"
+                                                                Visibility="{Binding CanFix, Converter={StaticResource BoolToVisible}}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
         </Grid>
     </DataTemplate>
 
@@ -619,7 +740,7 @@
 
     <!-- Live: a scene row. Click to switch. On air stays obvious after a color is set. -->
     <DataTemplate DataType="{x:Type vm:LiveSceneRow}">
-        <Button Command="{Binding Show}" Cursor="Hand" Focusable="False" AutomationProperties.Name="{Binding Name}" Padding="0" Background="Transparent" BorderThickness="0">
+        <Button Command="{Binding Show}" Cursor="Hand" Focusable="False" AutomationProperties.Name="{Binding Name}" Padding="0" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch">
             <Grid Height="40" Margin="8,0,8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -653,38 +774,109 @@
         </Button>
     </DataTemplate>
 
-    <!-- Live: an audio input. Click to mute. Muted stays obvious after a color is set. -->
+    <!-- Live: an audio input as a mixer strip: on air dot, level bars, volume, mute and who hears it.
+         A narrow mixer puts the bars and the volume on a second line. Without OBS only mute shows. -->
     <DataTemplate DataType="{x:Type vm:LiveAudioRow}">
-        <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" AutomationProperties.Name="{Binding Name}" Padding="0" Background="Transparent" BorderThickness="0">
-            <Grid Height="40" Margin="8,0,8,0">
+        <Border x:Name="Strip" views:LiveMeters.Track="True" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1"
+                CornerRadius="10" Padding="0,8,10,8" Margin="12,0,12,6" AutomationProperties.Name="{Binding Name}">
+            <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition x:Name="NameColumn" Width="1.1*" MinWidth="96" MaxWidth="220" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <DockPanel>
-                    <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
-                    <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel VerticalAlignment="Center">
+                    <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" MinWidth="10" />
+                    <Border Width="24" Height="24" CornerRadius="6" VerticalAlignment="Center"
                             views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding Image.IsNone}">
                         <views:IconView Icon="{Binding Image}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
-                               Margin="10,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                 </DockPanel>
-                <TextBlock Grid.Column="1" Text="{Binding State}" FontSize="12" VerticalAlignment="Center" Margin="8,0,4,0">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Muted}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+                <StackPanel x:Name="NamePart" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,10,0">
+                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" Margin="0,1,6,0" />
+                        <TextBlock x:Name="StateText" Text="{Binding State}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="MeterPart" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0"
+                            Visibility="{Binding HasMixer, Converter={StaticResource BoolToVisible}}" ToolTip="Sound level, left and right">
+                    <views:MeterBar Height="6" Level="{Binding LevelLeft}" Peak="{Binding Peak}" Dim="{Binding Muted}"
+                                    Track="{DynamicResource ChipBrush}" PeakBrush="{DynamicResource TextBrush}" />
+                    <views:MeterBar Height="6" Margin="0,3,0,0" Level="{Binding LevelRight}" Peak="{Binding Peak}" Dim="{Binding Muted}"
+                                    Track="{DynamicResource ChipBrush}" PeakBrush="{DynamicResource TextBrush}" />
+                </StackPanel>
+                <DockPanel x:Name="VolumePart" Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0"
+                           Visibility="{Binding HasMixer, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding VolumeText}" Width="54" TextAlignment="Right" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.05" Value="{Binding VolumePosition}"
+                            AutomationProperties.Name="Volume" ToolTip="Volume" Margin="0,0,6,0" />
+                </DockPanel>
+                <Button x:Name="MuteButton" Grid.Column="4" Command="{Binding Toggle}" Width="32" Height="32" Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"
+                        ToolTip="{Binding MuteText}" AutomationProperties.Name="{Binding MuteText}">
+                    <TextBlock x:Name="MuteGlyph" Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                </Button>
+                <Border Grid.Column="5" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Height="32" Margin="0,0,6,0" VerticalAlignment="Center"
+                        ClipToBounds="True" Visibility="{Binding HasMixer, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource MonitorButton}" Command="{Binding SetMonitor}" CommandParameter="off" Tag="{Binding MonitorOff}"
+                                ToolTip="Monitor off: only your stream hears it" AutomationProperties.Name="Monitor off">
+                            <Grid>
+                                <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                <Line X1="1" Y1="1" X2="14" Y2="14" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" />
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource HearButton}" Command="{Binding SetMonitor}" CommandParameter="monitor" Tag="{Binding MonitorOnly}"
+                                ToolTip="Monitor only: only you hear it" AutomationProperties.Name="Monitor only">
+                            <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                        </Button>
+                        <Button Style="{StaticResource HearButton}" Command="{Binding SetMonitor}" CommandParameter="both" Tag="{Binding MonitorAndOutput}"
+                                ToolTip="Monitor and output: you and your stream hear it" AutomationProperties.Name="Monitor and output">
+                            <Grid>
+                                <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="0,0,5,4" />
+                                <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="6" Style="{StaticResource IconButton}" Content="&#xE712;" views:RowMenu.More="True" VerticalAlignment="Center"
+                        ToolTip="More: category, icon and color" AutomationProperties.Name="More" />
             </Grid>
-        </Button>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding StateKind}" Value="idle">
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource FaintBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StateKind}" Value="muted">
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource ErrorBrush}" />
+                <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Muted}" Value="True">
+                <Setter TargetName="MuteGlyph" Property="Text" Value="&#xE74F;" />
+                <Setter TargetName="MuteGlyph" Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                <Setter TargetName="MuteButton" Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding DataContext.WideStrips, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
+                <Setter TargetName="NamePart" Property="Grid.ColumnSpan" Value="3" />
+                <Setter TargetName="NameColumn" Property="MaxWidth" Value="10000" />
+                <Setter TargetName="MeterPart" Property="Grid.Row" Value="1" />
+                <Setter TargetName="MeterPart" Property="Grid.Column" Value="1" />
+                <Setter TargetName="MeterPart" Property="Grid.ColumnSpan" Value="2" />
+                <Setter TargetName="MeterPart" Property="Margin" Value="10,10,14,0" />
+                <Setter TargetName="VolumePart" Property="Grid.Row" Value="1" />
+                <Setter TargetName="VolumePart" Property="Grid.Column" Value="3" />
+                <Setter TargetName="VolumePart" Property="Grid.ColumnSpan" Value="4" />
+                <Setter TargetName="VolumePart" Property="Margin" Value="0,10,0,0" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- The same category bar and folder line for Timers, Commands and Queues. -->

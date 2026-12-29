@@ -19,6 +19,9 @@ internal sealed class BusyObs : IAsyncDisposable
     readonly Task _serving;
     WebSocket? _server;
 
+    /// <summary>Set before connecting: the stream is live and has been for this long.</summary>
+    public TimeSpan? StreamFor { get; set; }
+
     public int Port { get; } = TestPorts.Free();
     public List<string> Scenes { get; }
     public List<string> AudioInputs { get; }
@@ -138,7 +141,8 @@ internal sealed class BusyObs : IAsyncDisposable
         switch (type)
         {
             case "GetCurrentProgramScene": answer = new { currentProgramSceneName = Current }; break;
-            case "GetStreamStatus" or "GetRecordStatus": answer = new { outputActive = false }; break;
+            case "GetStreamStatus": answer = StreamFor is { } ran ? new { outputActive = true, outputDuration = ran.TotalMilliseconds } : new { outputActive = false, outputDuration = 0.0 }; break;
+            case "GetRecordStatus": answer = new { outputActive = false, outputDuration = 0.0 }; break;
             case "GetSceneList": answer = new { scenes = Scenes.Select((s, i) => new { sceneName = s, sceneIndex = Scenes.Count - 1 - i }).ToArray() }; break;
             case "GetInputList": answer = new { inputs = AudioInputs.Concat(OtherInputs).Select(n => new { inputName = n }).ToArray() }; break;
             case "GetSceneItemList": Interlocked.Increment(ref SceneItemListAsks); answer = new { sceneItems = SceneItems(Str("sceneName") ?? "") }; break;
