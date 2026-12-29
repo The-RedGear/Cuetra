@@ -313,12 +313,13 @@ public class SoundTests
         Assert.Contains("cannot find", dlg.Error);
         Assert.Contains("gone.wav", dlg.Error);
 
-        // Simulate still does not play the sound. Test sound in the editor is the manual play.
+        // Simulate on Recipes plays the sound, because it stays on this PC.
         var before = s.Output.Played.Count;
         s.Host.Runtime.Load([new Recipe { Id = "p", Name = "Sounds", Steps = { new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["path"] = path } } } }]);
         var sim = await s.Host.Runtime.SimulateAsync("p", new SimScenario());
         Assert.True(sim.Success, sim.Error);
-        Assert.Equal(before, s.Output.Played.Count);
-        Assert.True(Make.HasActivity(s.Host.Activity, "would play"));
+        await PresentationTests.Until(() => s.Output.Played.Count > before);
+        Assert.Contains("HORN", s.Output.Texts);
+        Assert.False(Make.HasActivity(s.Host.Activity, "would play"));
     }
 }

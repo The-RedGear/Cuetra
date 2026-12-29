@@ -96,7 +96,7 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
                 throw new StepException($"{Kind}: choose {string.Join(", ", choices)}.");
         if (ctx.Simulated)
         {
-            // Simulation sends no commands. Say what would have happened, so a Simulate is not only "Run" and "Done".
+            // A step that stays simulated sends no command. Say what would have happened.
             var detail = string.Join(", ", args.Where(a => a.Key != "connection").Select(a => $"{a.Key} {a.Value}"));
             var app = Kind.StartsWith("meld.", StringComparison.Ordinal) ? "meld" : Kind.StartsWith("slobs.", StringComparison.Ordinal) ? "slobs" : "obs";
             ctx.Activity.Info(app, detail.Length == 0 ? $"[simulated] would {info.Title}" : $"[simulated] would {info.Title}: {detail}", ctx.RunId, simulated: true);
