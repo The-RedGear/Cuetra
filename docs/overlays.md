@@ -49,7 +49,7 @@ A page only gets events sent after it opened. If OBS reloads the page, it starts
 | `score` | Add to score, Reset scores | `board`, `top`: the first 10 as `rank`, `name`, `score` |
 | `leaderboard` | Viewer history or watch time changes, at most about once a second | the default ranking (messages, top 10, all time): `stat`, `statTitle`, `period`, `periodTitle`, `count`, `presentOnly`, `name`, `entries` (`rank`, `user`, `login`, `platform`, `userId`, `value`, `display`). A page with its own `?stat=` should re-read `/leaderboard.json` |
 
-Simulated runs never send to overlays. Activity says what they would have sent.
+Simulated runs do not send to overlays. Activity says what they would have sent. The exception is a quick action on a line from Simulate chat: it sends for real, so you can see it.
 
 ## Send to overlay
 

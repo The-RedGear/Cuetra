@@ -19,7 +19,21 @@ public sealed record ChatMessage(
     bool Returning = false,
     int Bits = 0,
     string? RewardId = null,
-    string? ReplyTo = null);
+    string? ReplyTo = null)
+{
+    /// <summary>What a run from simulated chat did not really do. Shows in the Chat window and the OBS dock, never on the chat overlay.</summary>
+    public bool Note { get; init; }
+}
+
+/// <summary>Simulated lines that left chat. All: every one there is, so a view drops whatever it still has marked simulated.</summary>
+public sealed record SimulatedGone(IReadOnlySet<string> Ids, bool All)
+{
+    /// <summary>Views name an event's line "ev-" and the event's id.</summary>
+    public const string EventLine = "ev-";
+
+    public bool Covers(string lineId, bool simulated) => (All && simulated) || Ids.Contains(lineId)
+        || (lineId.StartsWith(EventLine, StringComparison.Ordinal) && Ids.Contains(lineId[EventLine.Length..]));
+}
 
 public enum ConnectionState { Disconnected, Connecting, Connected, ReadOnly, Reconnecting, AuthFailed, Failed }
 
@@ -186,8 +200,20 @@ public sealed class ChatHub
         get { lock (_gate) return _history.ToArray(); }
     }
 
-    /// <summary>Simulated lines were taken away (Simulate chat turned off): their ids, for the Chat window, the dock and the browser source.</summary>
-    public event Action<IReadOnlyCollection<string>>? SimulatedRemoved;
+    /// <summary>Simulated lines were taken away (Simulate chat turned off, or one was moderated), for the Chat window, the dock and the browser source.</summary>
+    public event Action<SimulatedGone>? SimulatedRemoved;
+
+    /// <summary>
+    /// A simulated event to draw in chat. It does not go over the event bus, so nothing that counts or
+    /// reacts to events hears of it.
+    /// </summary>
+    public event Action<ShowEvent>? SimulatedEvent;
+
+    /// <summary>
+    /// Held while a simulated line is added or taken away and the views are told. Without it a line on its
+    /// way in could reach a view just after that view was told to drop them all, and stay there.
+    /// </summary>
+    readonly object _simulatedGate = new();
 
     /// <summary>
     /// A simulated line that shows in chat and nowhere else: Simulate chat's fake lines. It is kept in
@@ -196,23 +222,64 @@ public sealed class ChatHub
     public void ShowSimulated(ChatMessage message)
     {
         if (!message.Simulated) throw new ArgumentException("Only simulated lines can be shown without going to recipes.", nameof(message));
-        Remember(message);
+        lock (_simulatedGate) Remember(message);
+    }
+
+    /// <summary>The same for an event, like a raid.</summary>
+    public void ShowSimulated(ShowEvent ev)
+    {
+        if (!ev.Simulated) throw new ArgumentException("Only simulated events can be shown without going to recipes.", nameof(ev));
+        lock (_simulatedGate)
+        {
+            Keep(new ChatHistoryEntry(ev));
+            try { SimulatedEvent?.Invoke(ev); } catch { }
+        }
+    }
+
+    /// <summary>Says in chat what a run from simulated chat did not really do. Nothing once that run was stopped.</summary>
+    public void ShowNote(string text, CancellationToken run = default)
+    {
+        lock (_simulatedGate)
+        {
+            if (run.IsCancellationRequested) return;
+            Remember(new ChatMessage("sim-" + Guid.NewGuid().ToString("n"), "cuetra", ChatSimulator.Channel,
+                new Actor("cuetra", "self", "cuetra", "Only simulated", Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true) { Note = true });
+        }
     }
 
     /// <summary>Takes every simulated line out of the history, so only real chat is left. Returns how many went.</summary>
-    public int RemoveSimulated()
+    public int RemoveSimulated() => RemoveSimulated(_ => true, all: true);
+
+    /// <summary>A simulated message was deleted: it leaves chat everywhere. Returns 0 when the id is not one.</summary>
+    public int RemoveSimulatedMessage(string id) => RemoveSimulated(e => e.Message?.Id == id, all: false);
+
+    /// <summary>A simulated viewer was timed out or banned: their lines leave chat everywhere. A real viewer's never do.</summary>
+    public int RemoveSimulatedFrom(string who)
     {
-        List<string> ids;
-        lock (_gate)
+        who = who.Trim().TrimStart('@');
+        bool Is(string s) => s.Equals(who, StringComparison.OrdinalIgnoreCase);
+        return RemoveSimulated(e => e.Message is { IsSelf: false } m && (Is(m.Author.Login) || Is(m.Author.DisplayName) || Is(m.Author.UserId)), all: false);
+    }
+
+    int RemoveSimulated(Func<ChatHistoryEntry, bool> match, bool all)
+    {
+        lock (_simulatedGate)
         {
-            ids = _history.Where(e => e.Simulated).Select(e => e.Id).ToList();
-            if (ids.Count == 0) return 0;
-            var keep = _history.Where(e => !e.Simulated).ToList();
-            _history.Clear();
-            foreach (var e in keep) _history.AddLast(e);
+            HashSet<string> ids;
+            lock (_gate)
+            {
+                ids = _history.Where(e => e.Simulated && match(e)).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+                for (var n = _history.First; n is not null;)
+                {
+                    var next = n.Next;
+                    if (n.Value.Simulated && ids.Contains(n.Value.Id)) _history.Remove(n);
+                    n = next;
+                }
+            }
+            // After /clear the history is empty while the overlay still shows its lines, so "all" is always said.
+            if (all || ids.Count > 0) try { SimulatedRemoved?.Invoke(new SimulatedGone(ids, all)); } catch { }
+            return ids.Count;
         }
-        try { SimulatedRemoved?.Invoke(ids); } catch { }
-        return ids.Count;
     }
 
     /// <summary>Empties the Chat window and the dock, also after a restart. Saved chat logs stay. Nothing is sent to any chat.</summary>
@@ -310,10 +377,16 @@ public sealed class ChatHub
 
         if (simulated)
         {
+            // From a run Simulate chat set off: when that is turned off, nothing of it may show up any more.
+            var scope = Recipes.PracticeScope.Current?.Token ?? default;
             var how = (options.AsBot ? "" : " as broadcaster") + (options.Pin ? options.PinSeconds is { } s ? $", pinned for {s} s" : ", pinned until the stream ends" : "");
             _activity.Info("chat.send", $"[simulated] {platform}/{channel}{how}: {text}", runId, simulated: true);
-            Remember(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel,
-                new Actor(platform, "self", "cuetra", "Cuetra (simulated)", Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true));
+            lock (_simulatedGate)
+            {
+                scope.ThrowIfCancellationRequested();
+                Remember(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel,
+                    new Actor(platform, "self", "cuetra", "Cuetra (simulated)", Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true));
+            }
             return new SendResult(true)
             {
                 MessageId = "simulated-" + Guid.NewGuid().ToString("n")[..8],

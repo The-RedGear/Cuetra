@@ -6,9 +6,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Hosting;
 using Cuetra.Core.Storage;
 using Cuetra.Core.Updates;
 using Cuetra.Presentation;
+using Cuetra.Twitch;
 using static Cuetra.Core.Tests.PresentationTests;
 
 namespace Cuetra.Core.Tests;
@@ -666,12 +668,72 @@ public class UpdateTests
 
         var outcome = await RunHelper(plan, job);
 
-        Assert.Equal("success", outcome.State);
+        Assert.True(outcome.State == "success", $"{outcome.State}: {outcome.Message}");
         Assert.Equal("new", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
         Assert.Equal("added", File.ReadAllText(Path.Combine(plan.Install, "lib", "added.dll")));
         Assert.Equal("my show", File.ReadAllText(Path.Combine(plan.Install, "UserData", "Recipes", "ungrouped.json")));
         Assert.Equal("my backup", File.ReadAllText(Path.Combine(plan.Install, "Backups", "Manual", "one.zip")));
         Assert.Equal("old", File.ReadAllText(Path.Combine(plan.Rollback, "lib", "core.dll")));
+    }
+
+    /// <summary>
+    /// The new Cuetra can say it started and be closed again between two looks by the helper. It did start,
+    /// so the update stays. The pause makes that moment long enough to land in every time.
+    /// </summary>
+    [Fact]
+    public async Task Helper_keeps_the_update_when_the_new_Cuetra_started_and_was_closed_right_away()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine: true);
+        var helper = Path.Combine(plan.Install, UpdatePackage.HelperFolder, UpdatePackage.HelperName);
+        var lines = File.ReadAllLines(helper).ToList();
+        var gone = lines.FindIndex(l => l.Contains("throw \"The new Cuetra closed while starting"));
+        Assert.True(gone > 0, "the helper no longer checks for a Cuetra that closed while starting");
+        lines.Insert(gone, "        Start-Sleep -Milliseconds 1500");
+        File.WriteAllLines(helper, lines);
+
+        var outcome = await RunHelper(plan, job);
+
+        Assert.True(outcome.State == "success", $"{outcome.State}: {outcome.Message}");
+        Assert.Equal("new", File.ReadAllText(Path.Combine(plan.Install, "lib", "core.dll")));
+    }
+
+    /// <summary>
+    /// The helper puts the old version back after 90 seconds, so a Twitch that answers slowly must not keep
+    /// Cuetra from saying it started. One that answers in time is waited for, so a crash while connecting still counts.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cuetra_counts_as_started_after_connecting_or_when_Twitch_takes_too_long(bool slow)
+    {
+        using var data = new TempUserData();
+        var host = new ShowHost(data.Paths, writeLogFiles: false);
+        var silent = new SilentTwitch();
+        using var http = new HttpClient(silent);
+        var twitch = new TwitchIntegration(host, http);
+        twitch.Auth.SaveAccount(new TwitchAccount { Login = "theredgear", UserId = "1", AccessToken = "tok" }, TwitchRole.Streamer);
+        await using var session = new AppSession(host, twitch);
+        var told = 0;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var start = session.StartAsync(() => { told++; started.SetResult(); }, slow ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(5));
+        await silent.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (slow) await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        else Assert.False(started.Task.IsCompleted);
+
+        Assert.False(start.IsCompleted);
+        silent.Answer.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+        await start.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, told);
+    }
+
+    sealed class SilentTwitch : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<HttpResponseMessage> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { Asked.TrySetResult(); return Answer.Task; }
     }
 
     [Fact]
@@ -741,7 +803,7 @@ public class UpdateTests
         var outcome = await RunHelper(plan, job);
 
         // The helper never makes or fills these folders, whichever way the update went.
-        Assert.Equal(startsFine ? "success" : "rolled-back", outcome.State);
+        Assert.True(outcome.State == (startsFine ? "success" : "rolled-back"), $"{outcome.State}: {outcome.Message}");
         Assert.False(Directory.Exists(Path.Combine(plan.Install, "UserData")));
         Assert.False(Directory.Exists(Path.Combine(plan.Install, "Backups")));
         Assert.Equal(startsFine ? "new" : "old", File.ReadAllText(Path.Combine(plan.Install, "app", "Cuetra.dll")));

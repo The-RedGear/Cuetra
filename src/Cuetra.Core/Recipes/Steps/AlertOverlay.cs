@@ -104,9 +104,22 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         _ = Accept(stop.Token);
     }
 
-    public void Show(string message) => current = JsonSerializer.Serialize(new {
-        message, until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds()
-    });
+    volatile string? practiceAlert;
+
+    public void Show(string message, bool practice = false)
+    {
+        var alert = JsonSerializer.Serialize(new { message, until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds() });
+        practiceAlert = practice ? alert : null;
+        current = alert;
+    }
+
+    /// <summary>Simulate chat was turned off: an alert one of its quick actions shows goes away.</summary>
+    public void HidePracticeAlert()
+    {
+        if (practiceAlert is not { } alert) return;
+        practiceAlert = null;
+        Interlocked.CompareExchange(ref current, "null", alert);
+    }
 
     async Task Accept(CancellationToken token)
     {
@@ -686,7 +699,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             if(a && a.until>Date.now()){
               box.textContent=a.message;
               clearTimeout(timer); timer=setTimeout(()=>box.textContent='',a.until-Date.now());
-            }
+            } else box.textContent='';
           } finally {setTimeout(poll,400)}
         } poll();</script>
         """;
@@ -698,7 +711,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var message = ctx.RequireArg(step, "message");
-        if (!ctx.Simulated) Show(message);
+        if (!ctx.Simulated) Show(message, ctx.Practice);
         ctx.Activity.Info("overlay", "Browser alert: " + message, ctx.RunId, simulated: ctx.Simulated);
         return Task.FromResult(StepOutcome.Continue);
     }

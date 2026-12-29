@@ -122,8 +122,9 @@ public sealed class EventFeedViewModel : PageViewModel, IPageMenu
             return Task.CompletedTask;
         });
         s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); });
-        // Simulate chat went off: only real events stay, as in the Chat window.
-        s.Host.Chat.SimulatedRemoved += _ => ui.Post(() => { _all.RemoveAll(l => l.IsSimulated); Rebuild(); });
+        // Simulate chat plays events too, and takes them away when it goes off, as in the Chat window.
+        s.Host.Chat.SimulatedEvent += ev => { if (ChatEvents.Eligible(ev.Source, ev.Type)) ui.Post(() => Add(ToLine(ev))); };
+        s.Host.Chat.SimulatedRemoved += gone => ui.Post(() => { if (_all.RemoveAll(l => gone.Covers(l.Event.Id, l.IsSimulated)) > 0) Rebuild(); });
         // Chat settings decide which events go to the Events tab, and so here too.
         s.Host.Look.Changed += () => ui.Post(Redraw);
         s.Host.RecipesReloaded += _ => ui.Post(RefreshActions);

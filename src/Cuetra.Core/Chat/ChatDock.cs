@@ -50,6 +50,7 @@ public sealed class ChatDock : IDisposable
         host.Look.Changed += OnLook;
         host.Speech.Changed += OnSpeech;
         host.Chat.SimulatedRemoved += OnSimulatedRemoved;
+        host.Chat.SimulatedEvent += OnEvent;
         host.FakeChat.Changed += OnFakeChat;
         _events = host.Bus.Subscribe("chat-dock", (ev, _) => { OnEvent(ev); return Task.CompletedTask; });
         _overlay.Dock = HandleAsync;
@@ -142,23 +143,26 @@ public sealed class ChatDock : IDisposable
         var badges = s.Badges ? _host.Look.BadgesFor(m).Select(b => new DockBadge(b.ImageUrl, b.Title ?? b.Set)).ToList() : new List<DockBadge>();
         var names = _host.Chat.Connections.SelectMany(c => new[] { c.Channel, c.Account }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!);
         var hl = m.IsSelf ? null : ChatHighlights.Match(s, m, names, name => _host.Variables.GetGlobal(name)?.Value);
-        return new DockLine(m.Id, "chat", m.Platform, m.Author.DisplayName, m.Author.Login, s.OwnNameColors ? m.Color : null, parts, badges,
+        return new DockLine(m.Id, m.Note ? "note" : "chat", m.Platform, m.Author.DisplayName, m.Author.Login, s.OwnNameColors ? m.Color : null, parts, badges,
             m.At.ToUnixTimeMilliseconds(), m.IsSelf, m.Simulated, hl is null ? null : ChatHighlights.Label(hl.Kind, m), hl?.Color, null);
     }
 
     void OnEvent(ShowEvent ev)
     {
         string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        // A simulated one is about simulated lines only.
+        bool About(DockLine l) => (l.Simulated || !ev.Simulated) && string.Equals(l.Platform, ev.Source, StringComparison.OrdinalIgnoreCase);
         switch (ev.Type)
         {
             case "moderation.chat-message-deleted":
-                if (Data("targetMessageId") is { Length: > 0 } id) Gone(l => l.Id == id);
+                if (Data("targetMessageId") is { Length: > 0 } id) Gone(l => (l.Simulated || !ev.Simulated) && l.Id == id);
                 return;
             case "moderation.user-timed-out" or "moderation.user-banned":
-                if (ev.Actor is { } who) Gone(l => l.Kind == "chat" && string.Equals(l.Platform, ev.Source, StringComparison.OrdinalIgnoreCase) && string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase));
+                if (ev.Actor is { } who) Gone(l => l.Kind == "chat" && About(l) && string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase));
                 return;
             case "moderation.chat-cleared":
-                Push(new { t = "cleared", platform = ev.Source });
+                if (ev.Simulated) Gone(l => l.Kind == "chat" && About(l));
+                else Push(new { t = "cleared", platform = ev.Source });
                 return;
         }
         if (EventLine(ev, _host.Look.Settings) is { } line) Add(line, null, ev);
@@ -173,7 +177,7 @@ public sealed class ChatDock : IDisposable
         var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
         var parts = new List<DockPart> { new(ChatEvents.Headline(ev)) };
         if (said.Length > 0) parts.Add(new(said, Said: true));
-        return new DockLine("ev-" + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", ev.Actor?.Login ?? "", null, parts,
+        return new DockLine(SimulatedGone.EventLine + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", ev.Actor?.Login ?? "", null, parts,
             Array.Empty<DockBadge>(), ev.At.ToUnixTimeMilliseconds(), false, ev.Simulated, null, null, kind);
     }
 
@@ -261,6 +265,8 @@ public sealed class ChatDock : IDisposable
             },
             player = Player(),
             fakeChat = _host.FakeChat.Running,
+            fakeChatSpeed = _host.FakeChat.Speed,
+            fakeChatNotice = _host.FakeChat.Notice,
             allow = new { moderation = s.DockModeration, quick = s.DockQuickActions },
             targets,
             quick = new { message = Slots(QuickActions.Message), global = Slots(QuickActions.Global), viewer = Slots(QuickActions.Viewer), @event = Slots(QuickActions.Event) },
@@ -302,27 +308,40 @@ public sealed class ChatDock : IDisposable
 
     void OnFakeChat() => Push(new { t = "state" });
 
-    /// <summary>Simulate chat went off: the dock drops every simulated line too.</summary>
-    void OnSimulatedRemoved(IReadOnlyCollection<string> ids)
+    /// <summary>Simulate chat went off, or a quick action moderated a simulated viewer: the dock drops those lines too.</summary>
+    void OnSimulatedRemoved(SimulatedGone gone)
     {
-        var gone = ids.ToHashSet(StringComparer.Ordinal);
+        var ids = new List<string>();
         lock (_gate)
         {
             for (var n = _lines.First; n is not null;)
             {
                 var next = n.Next;
-                if (gone.Contains(n.Value.Id) || n.Value.Simulated) _lines.Remove(n);
+                if (gone.Covers(n.Value.Id, n.Value.Simulated))
+                {
+                    _lines.Remove(n);
+                    _messages.Remove(n.Value.Id);
+                    _cards.Remove(n.Value.Id);
+                    ids.Add(n.Value.Id);
+                }
                 n = next;
             }
-            foreach (var id in gone) { _messages.Remove(id); _cards.Remove(id); }
         }
-        Push(new { t = "gone", ids, remove = true });
+        if (ids.Count > 0) Push(new { t = "gone", ids, remove = true });
     }
 
     object FakeChat(bool on)
     {
-        _host.FakeChat.Set(on);
-        return Done(on ? "Simulate chat is on. Fake lines show here, in the Chat window and on the chat browser source." : "Simulate chat is off. Only real chat shows.");
+        if (on && !_host.FakeChat.Start()) return Failed(_host.FakeChat.Notice ?? "Simulate chat could not be turned on.");
+        if (!on) _host.FakeChat.Stop();
+        return Done(on ? "Simulate chat is on. Made-up lines show here, in the Chat window and on the chat browser source." : "Simulate chat is off. Only real chat shows.");
+    }
+
+    object FakeChatSpeed(string speed)
+    {
+        if (!ChatSimulator.Speeds.Contains(speed)) return Failed("The speed is slow, normal or fast.");
+        _host.FakeChat.Speed = speed;
+        return Done();
     }
 
     /// <summary>The dock's player buttons: back (play the last one again), pause or resume, skip, stop, and remove one queued message.</summary>
@@ -401,6 +420,7 @@ public sealed class ChatDock : IDisposable
                 ("POST", "/dock/emote-used") => Ok(UsedEmote(Str(body, "code"))),
                 ("POST", "/dock/player") => Ok(PlayerAction(Str(body, "action"), Str(body, "id"))),
                 ("POST", "/dock/fake-chat") => Ok(FakeChat(Bool(body, "on"))),
+                ("POST", "/dock/fake-chat-speed") => Ok(FakeChatSpeed(Str(body, "speed"))),
                 _ => Problem("404 Not Found", "Not found"),
             };
         }
@@ -625,6 +645,7 @@ public sealed class ChatDock : IDisposable
         _watch.Dispose();
         _host.Speech.Changed -= OnSpeech;
         _host.Chat.SimulatedRemoved -= OnSimulatedRemoved;
+        _host.Chat.SimulatedEvent -= OnEvent;
         _host.FakeChat.Changed -= OnFakeChat;
         if (_overlay.Dock == HandleAsync) _overlay.Dock = null;
     }
