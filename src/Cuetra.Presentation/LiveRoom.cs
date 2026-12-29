@@ -465,12 +465,30 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
         _looks = new LiveLooks(LiveLooks.FileFor(folder, app.Profile.Id), _s.Host.Activity);
         _scenes = new GroupedList<LiveSceneRow>(new ListGroups(LiveLooks.GroupsFile(folder, app.Profile.Id, "scenes"), _s.Host.Activity),
             "scene", "scenes", _s, _ui, (row, group, folderName) => SaveScene(row.Name, group, folderName, LookOfScene(row.Name).Icon, LookOfScene(row.Name).Color),
-            m => Problem = m, Rebuild);
+            m => Problem = m, Rebuild)
+        {
+            Reorder = (row, other, after) => { Join(row, other, SaveScene, LookOfScene); _looks!.MoveScene(row.Name, other.Name, after, _sceneItems.Select(i => i.Name).ToList()); },
+        };
         _audio = new GroupedList<LiveAudioRow>(new ListGroups(LiveLooks.GroupsFile(folder, app.Profile.Id, "audio"), _s.Host.Activity),
             "input", "inputs", _s, _ui, (row, group, folderName) => SaveAudio(row.Name, group, folderName, LookOfAudio(row.Name).Icon, LookOfAudio(row.Name).Color),
-            m => Problem = m, Rebuild);
+            m => Problem = m, Rebuild)
+        {
+            Reorder = (row, other, after) => { Join(row, other, SaveAudio, LookOfAudio); _looks!.MoveAudio(row.Name, other.Name, after, _audioItems.Select(i => i.Name).ToList()); },
+        };
         return true;
     }
+
+    /// <summary>Dropped next to another row: it also joins that row's category and folder.</summary>
+    static void Join(IGroupedItem row, IGroupedItem other, Action<string, string?, string?, string?, string?> save, Func<string, LiveLook> lookOf)
+    {
+        if (string.Equals(row.Group, other.Group, StringComparison.OrdinalIgnoreCase) && string.Equals(row.Folder, other.Folder, StringComparison.OrdinalIgnoreCase)) return;
+        var name = NameOf(row);
+        var look = lookOf(name);
+        save(name, Empty(other.Group), Empty(other.Folder), look.Icon, look.Color);
+    }
+
+    static string NameOf(IGroupedItem row) => row switch { LiveSceneRow s => s.Name, LiveAudioRow a => a.Name, _ => throw new ArgumentException("Not a Live row.") };
+    static string? Empty(string s) => s.Length == 0 ? null : s;
 
     void BuildScenes(AppLink app)
     {
@@ -484,9 +502,10 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
             ? AppTitle(app) + " cannot tell nested scenes apart. Group those scenes by hand." : null;
 
         var nestedKids = app.NestingKnown ? app.NestedScenes : new Dictionary<string, IReadOnlyList<string>>();
+        _nestKids = app.NestingKnown && _sceneSearch.Trim().Length == 0 ? nestedKids : null;
         var nestedOnly = new HashSet<string>(nestedKids.Values.SelectMany(v => v), StringComparer.Ordinal);
         var search = _sceneSearch.Trim();
-        foreach (var name in app.Scenes)
+        foreach (var name in _looks?.SortScenes(app.Scenes) ?? app.Scenes)
         {
             if (search.Length > 0)
             {
@@ -494,13 +513,30 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
                 continue;
             }
             var look = LookOfScene(name);
-            var filed = look.Group is not null || look.Folder is not null || look.Icon is not null || look.Color is not null;
-            if (app.NestingKnown && nestedOnly.Contains(name) && !filed) continue;
+            if (app.NestingKnown && nestedOnly.Contains(name) && !Filed(look)) continue;
             _sceneItems.Add(MakeScene(app, name, nested: false, look));
         }
-        _scenes!.Build(_sceneItems, filtering: search.Length > 0);
-        if (app.NestingKnown && search.Length == 0) InsertNested(app, nestedKids);
+        _scenes!.Built = AddNested;
+        _scenes.Build(_sceneItems, filtering: search.Length > 0);
         Raise(nameof(SceneItems));
+    }
+
+    /// <summary>A scene put in a category or folder, or given an icon or color, is listed where it was put, never also under another scene.</summary>
+    static bool Filed(LiveLook look) => look.Group is not null || look.Folder is not null || look.Icon is not null || look.Color is not null;
+
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? _nestKids;
+    readonly HashSet<string> _openNested = new(StringComparer.Ordinal);
+
+    void AddNested()
+    {
+        if (_nestKids is { } kids && _app is { } app) InsertNested(app, kids);
+    }
+
+    /// <summary>Opens or closes the scenes listed under a scene.</summary>
+    internal void ToggleNested(LiveSceneRow row)
+    {
+        if (!_openNested.Remove(row.Name)) _openNested.Add(row.Name);
+        _scenes?.Redraw();
     }
 
     void BuildAudio(AppLink app)
@@ -509,7 +545,9 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
         _audioDirty = false;
         _builtAudio = app.Audio;
         var search = _audioSearch.Trim();
-        _audioItems = app.Audio.Select(input => MakeAudio(app, input, LookOfAudio(input.Name))).ToList();
+        var byName = app.Audio.GroupBy(a => a.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var ordered = _looks is null ? app.Audio : _looks.SortAudio(app.Audio.Select(a => a.Name)).Distinct(StringComparer.Ordinal).Select(n => byName[n]).ToList();
+        _audioItems = ordered.Select(input => MakeAudio(app, input, LookOfAudio(input.Name))).ToList();
         var shown = _audioItems.Where(row => (search.Length == 0 || row.Name.Contains(search, StringComparison.OrdinalIgnoreCase)) && _audioFilter switch
         {
             "In use" => row.InUse,
@@ -536,9 +574,13 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
     {
         seen ??= new HashSet<string>(StringComparer.Ordinal) { parent.Name };
         if (!kids.TryGetValue(parent.Name, out var nested) || nested.Count == 0) return at;
-        foreach (var child in nested)
+        var shown = nested.Where(c => known.Contains(c) && !seen.Contains(c) && !Filed(LookOfScene(c))).Distinct(StringComparer.Ordinal).ToList();
+        parent.Kids = shown.Count;
+        parent.KidsOpen = _openNested.Contains(parent.Name);
+        if (!parent.KidsOpen) return at;
+        foreach (var child in shown)
         {
-            if (!known.Contains(child) || !seen.Add(child)) continue;
+            if (!seen.Add(child)) continue;
             var row = MakeScene(app, child, nested: true, LookOfScene(child));
             row.Indent = parent.Indent + 18;
             rows.Insert(++at, row);
@@ -715,7 +757,7 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, ILi
         _ => false,
     };
 
-    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => dragged switch
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => target is LiveSceneRow { Nested: true } ? null : dragged switch
     {
         LiveSceneRow => _scenes?.DropAt(dragged, target, wanted),
         LiveAudioRow => _audio?.DropAt(dragged, target, wanted),

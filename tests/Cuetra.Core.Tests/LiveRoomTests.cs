@@ -193,9 +193,9 @@ public class LiveRoomTests
     }
 
     [Fact]
-    public async Task Nested_scenes_show_under_their_parent_and_still_switch()
+    public async Task Nested_scenes_fold_under_their_parent_switch_and_leave_when_filed()
     {
-        var (session, shell, _, d) = await PresentationTests.Open();
+        var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var port = TestPorts.Free();
@@ -254,14 +254,36 @@ public class LiveRoomTests
 
             Assert.DoesNotContain(live.SceneItems, s => s.Name == "Cam Pack");
             var show = live.SceneList!.Rows.OfType<LiveSceneRow>().Single(s => s.Name == "Show" && !s.Nested);
+            // The scenes inside a scene start folded under it, with a count.
+            Assert.Equal(1, show.Kids);
+            Assert.False(show.KidsOpen);
+            Assert.DoesNotContain(live.SceneList.Rows.OfType<LiveSceneRow>(), s => s.Nested);
+            show.ToggleKids.Execute(null);
+            Assert.True(show.KidsOpen);
             var nested = live.SceneList.Rows.OfType<LiveSceneRow>().Single(s => s.Name == "Cam Pack" && s.Nested);
             Assert.True(live.SceneList.Rows.IndexOf(nested) > live.SceneList.Rows.IndexOf(show));
+            Assert.Equal(show.Indent + 18, nested.Indent);
             Assert.False(live.HasNestingNote);
+
+            // Folding and unfolding the list keeps them (it used to drop them).
+            live.SceneList.SetAllCollapsed(true);
+            live.SceneList.SetAllCollapsed(false);
+            Assert.Single(live.SceneList.Rows.OfType<LiveSceneRow>(), s => s.Name == "Cam Pack" && s.Nested);
 
             nested.Show.Execute(null);
             var switched = await requests.Reader.ReadAsync(ct);
             Assert.Equal("SetCurrentProgramScene", switched.GetProperty("requestType").GetString());
             Assert.Equal("Cam Pack", switched.GetProperty("requestData").GetProperty("sceneName").GetString());
+
+            // Put in a category, the inner scene is listed there and only there, not again under Show.
+            ui.Answers.Enqueue(x => { ((PromptDialog)x).Text = "Packs"; x.Ok.Execute(null); });
+            var category = live.MenuFor(nested)!.Single(m => m.Header == "Category").Children!.Single(m => m.Header == "New category...");
+            category.Command!.Execute(null);
+            await PresentationTests.Until(() => live.SceneList!.Rows.OfType<LiveSceneRow>().Any(s => s.Name == "Cam Pack" && !s.Nested));
+            var rows = live.SceneList!.Rows.OfType<LiveSceneRow>().ToList();
+            Assert.Single(rows, s => s.Name == "Cam Pack");
+            Assert.Equal("Packs", rows.Single(s => s.Name == "Cam Pack").Group);
+            Assert.Equal(0, rows.Single(s => s.Name == "Show").Kids);
 
             await link.StopAsync();
         }

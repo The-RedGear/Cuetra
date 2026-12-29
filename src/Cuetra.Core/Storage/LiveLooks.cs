@@ -24,6 +24,7 @@ public sealed class LiveLooks
     readonly object _gate = new();
     Dictionary<string, LiveLook> _scenes = new(StringComparer.Ordinal);
     Dictionary<string, LiveLook> _audio = new(StringComparer.Ordinal);
+    List<string> _sceneOrder = new(), _audioOrder = new();
     bool _broken;
 
     public LiveLooks(string path, ActivityLog activity)
@@ -52,10 +53,50 @@ public sealed class LiveLooks
     public void SetAudio(string name, string? group, string? folder, string? icon, string? color) =>
         Set(_audio, name, group, folder, icon, color);
 
+    /// <summary>
+    /// Puts names in the order they were dragged into on Live. Names never dragged keep the app's
+    /// order, after the ones that were.
+    /// </summary>
+    public IReadOnlyList<string> SortScenes(IEnumerable<string> names) => Sort(_sceneOrder, names);
+    public IReadOnlyList<string> SortAudio(IEnumerable<string> names) => Sort(_audioOrder, names);
+
+    /// <summary>Moves a scene just before or after another, in the order shown now, and saves it.</summary>
+    public void MoveScene(string name, string other, bool after, IReadOnlyList<string> shown) => Move(_sceneOrder, name, other, after, shown);
+    public void MoveAudio(string name, string other, bool after, IReadOnlyList<string> shown) => Move(_audioOrder, name, other, after, shown);
+
+    IReadOnlyList<string> Sort(List<string> order, IEnumerable<string> names)
+    {
+        var list = names.ToList();
+        lock (_gate)
+        {
+            if (order.Count == 0) return list;
+            var at = order.Select((n, i) => (n, i)).GroupBy(p => p.n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().i, StringComparer.Ordinal);
+            return list.Select((n, i) => (n, i)).OrderBy(p => at.TryGetValue(p.n, out var k) ? k : int.MaxValue).ThenBy(p => p.i).Select(p => p.n).ToList();
+        }
+    }
+
+    void Move(List<string> order, string name, string other, bool after, IReadOnlyList<string> shown)
+    {
+        RefuseIfBroken();
+        lock (_gate)
+        {
+            // Start from what is on screen, so names the app added since keep their place.
+            var next = shown.Concat(order).Distinct(StringComparer.Ordinal).Where(n => n != name).ToList();
+            var i = next.IndexOf(other);
+            if (i < 0) throw new ArgumentException($"{other} is not in the list any more.");
+            next.Insert(after ? i + 1 : i, name);
+            order.Clear();
+            order.AddRange(next);
+        }
+        Save();
+    }
+
     sealed class FileShape
     {
         public Dictionary<string, LiveLook> Scenes { get; set; } = new();
         public Dictionary<string, LiveLook> Audio { get; set; } = new();
+        public List<string>? SceneOrder { get; set; }
+        public List<string>? AudioOrder { get; set; }
     }
 
     void Load()
@@ -66,6 +107,8 @@ public sealed class LiveLooks
             var file = AtomicFile.ReadJson<FileShape>(_path) ?? new();
             _scenes = Copy(file.Scenes);
             _audio = Copy(file.Audio);
+            _sceneOrder = file.SceneOrder?.Where(n => !string.IsNullOrEmpty(n)).ToList() ?? new();
+            _audioOrder = file.AudioOrder?.Where(n => !string.IsNullOrEmpty(n)).ToList() ?? new();
             _broken = false;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
@@ -75,14 +118,17 @@ public sealed class LiveLooks
         }
     }
 
+    void RefuseIfBroken()
+    {
+        if (!_broken) return;
+        var problem = $"Could not save {System.IO.Path.GetFileName(_path)}: the file could not be read, so Cuetra left it as it is. Fix or delete it, then try again.";
+        _activity.Error("live", problem);
+        throw new InvalidOperationException(problem);
+    }
+
     void Set(Dictionary<string, LiveLook> into, string name, string? group, string? folder, string? icon, string? color)
     {
-        if (_broken)
-        {
-            var problem = $"Could not save {System.IO.Path.GetFileName(_path)}: the file could not be read, so Cuetra left it as it is. Fix or delete it, then try again.";
-            _activity.Error("live", problem);
-            throw new InvalidOperationException(problem);
-        }
+        RefuseIfBroken();
         lock (_gate)
         {
             into[name] = new LiveLook
@@ -99,7 +145,12 @@ public sealed class LiveLooks
     void Save()
     {
         FileShape shape;
-        lock (_gate) shape = new FileShape { Scenes = Copy(_scenes), Audio = Copy(_audio) };
+        lock (_gate) shape = new FileShape
+        {
+            Scenes = Copy(_scenes), Audio = Copy(_audio),
+            SceneOrder = _sceneOrder.Count == 0 ? null : _sceneOrder.ToList(),
+            AudioOrder = _audioOrder.Count == 0 ? null : _audioOrder.ToList(),
+        };
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);

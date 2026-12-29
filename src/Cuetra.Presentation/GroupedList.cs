@@ -128,6 +128,12 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
     /// </summary>
     public Action<T, T, bool>? Reorder { get; set; }
 
+    /// <summary>Called after every build, also a fold or unfold, so a page can add rows of its own (Live's scenes inside scenes).</summary>
+    public Action? Built { get; set; }
+
+    /// <summary>Builds the rows again from the same items, like a fold does.</summary>
+    public void Redraw() => Rebuild();
+
     /// <summary>"Add timer here" and the like, on a category or folder menu. Gets the category and folder.</summary>
     public Func<string, string?, IEnumerable<MenuEntry>>? AddHere { get; set; }
 
@@ -180,6 +186,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
                 if (!folded) Rows.Add(i);
             }
         }
+        Built?.Invoke();
     }
 
     void Rebuild() => Build(_items, _filtering);

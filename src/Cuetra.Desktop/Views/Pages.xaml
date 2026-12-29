@@ -752,6 +752,23 @@
                             views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding Image.IsNone}">
                         <views:IconView Icon="{Binding Image}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
+                    <!-- Scenes inside this one: folded under it until opened. -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding ToggleKids}" Padding="6,2" Margin="0,0,4,0" VerticalAlignment="Center"
+                            ToolTip="{Binding KidsText}" AutomationProperties.Name="{Binding KidsText}" Visibility="{Binding HasKids, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Kids}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBlock FontSize="10" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                        <Setter Property="Text" Value="&#xE76C;" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding KidsOpen}" Value="True"><Setter Property="Text" Value="&#xE70D;" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
                     <TextBlock Text="{Binding Name}" FontSize="13.5" VerticalAlignment="Center"
                                Margin="10,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}">
                         <TextBlock.Style>

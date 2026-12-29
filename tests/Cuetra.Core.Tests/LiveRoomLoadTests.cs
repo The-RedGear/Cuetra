@@ -130,6 +130,35 @@ public class LiveAudioTests
     }
 
     [Fact]
+    public async Task Inputs_drag_into_a_new_order_that_is_saved()
+    {
+        var (session, shell, _, d, obs, link) = await Connect();
+        await using (session) using (d) await using (obs)
+        {
+            var live = shell.Live;
+            string[] Shown() => live.AudioList!.Rows.OfType<LiveAudioRow>().Select(r => r.Name).ToArray();
+            var first = Shown();
+            Assert.Equal("Audio 01", first[0]);
+
+            // Audio 05 dropped before Audio 01 goes to the top; Audio 01 dropped after Audio 03 moves down.
+            var five = live.AudioItems.Single(r => r.Name == "Audio 05");
+            var one = live.AudioItems.Single(r => r.Name == "Audio 01");
+            Assert.True(live.CanDrag(five));
+            Assert.Equal(DropPlace.Before, live.DropAt(five, one, DropPlace.Before));
+            live.Drop(five, one, DropPlace.Before);
+            await PresentationTests.Until(() => Shown()[0] == "Audio 05");
+            live.Drop(live.AudioItems.Single(r => r.Name == "Audio 01"), live.AudioItems.Single(r => r.Name == "Audio 03"), DropPlace.After);
+            await PresentationTests.Until(() => Shown().Take(4).SequenceEqual(new[] { "Audio 05", "Audio 02", "Audio 03", "Audio 01" }));
+            var order = Shown();
+
+            // The order is saved per connection, so it comes back next time.
+            var saved = new Cuetra.Core.Storage.LiveLooks(Cuetra.Core.Storage.LiveLooks.FileFor(session.Host.Paths.Live, link.Profile.Id), new Cuetra.Core.Activity.ActivityLog());
+            Assert.Equal(order, saved.SortAudio(obs.AudioInputs));
+            await link.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Dragging_the_volume_sends_only_the_newest_volume_while_one_is_on_its_way()
     {
         var (session, shell, _, d, obs, link) = await Connect();

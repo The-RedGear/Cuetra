@@ -45,6 +45,18 @@ public sealed class LiveSceneRow : ObservableObject, IGroupedItem, IHasMenu
     public ListLook Look => ListLook.Of(Group, Image.IsNone ? null : Image.Id, Color, Folder);
     public string State => IsCurrent ? "On air" : Nested ? "Inside another scene" : "";
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.MenuFor(this) ?? [];
+
+    int _kids;
+    bool _kidsOpen;
+
+    /// <summary>How many scenes inside this one are listed under it. They show only once it is opened.</summary>
+    public int Kids { get => _kids; internal set { if (Set(ref _kids, value)) { Raise(nameof(HasKids)); Raise(nameof(KidsText)); } } }
+    public bool HasKids => _kids > 0;
+    public bool KidsOpen { get => _kidsOpen; internal set { if (Set(ref _kidsOpen, value)) Raise(nameof(KidsText)); } }
+    public string KidsText => _kidsOpen ? $"Hide the {Plural(_kids)} inside" : $"Show the {Plural(_kids)} inside";
+    static string Plural(int n) => n == 1 ? "scene" : $"{n} scenes";
+    public ICommand ToggleKids => _toggle ??= new RelayCommand(() => _page.ToggleNested(this));
+    ICommand? _toggle;
 }
 
 /// <summary>
