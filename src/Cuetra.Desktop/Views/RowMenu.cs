@@ -162,7 +162,7 @@ public static class RowMenu
     {
         var el = (FrameworkElement)sender;
         var row = el.DataContext;
-        IReadOnlyList<MenuEntry>? entries = row switch
+        IReadOnlyList<MenuEntry>? entries = ManyMenu(el, row) ?? row switch
         {
             IHasMenu m => m.BuildMenu(),
             null => null,
@@ -367,10 +367,25 @@ public static class RowMenu
         return null;
     }
 
+    /// <summary>Right-click inside a selection of several rows: the page's menu for all of them, or null.</summary>
+    static IReadOnlyList<MenuEntry>? ManyMenu(FrameworkElement el, object? row)
+    {
+        if (row is null || el is not ListBoxItem || ItemsControl.ItemsControlFromItemContainer(el) is not ListBox { SelectionMode: not SelectionMode.Single } lb) return null;
+        if (lb.SelectedItems.Count < 2 || !lb.SelectedItems.Contains(row)) return null;
+        for (DependencyObject? d = lb; d is not null; d = UiTree.Parent(d))
+            if (d is FrameworkElement { DataContext: IManyRowMenus page }) return page.MenuForMany(lb.SelectedItems.Cast<object>().ToList());
+        return null;
+    }
+
     static void SelectOnRightClick(object sender, MouseButtonEventArgs e)
     {
         switch (sender)
         {
+            // A list that selects several: right-click inside the selection keeps it, outside picks just that row.
+            case ListBoxItem { IsSelected: true } li when ItemsControl.ItemsControlFromItemContainer(li) is ListBox { SelectionMode: not SelectionMode.Single }: break;
+            case ListBoxItem li when ItemsControl.ItemsControlFromItemContainer(li) is ListBox { SelectionMode: not SelectionMode.Single } many:
+                many.SelectedItem = many.ItemContainerGenerator.ItemFromContainer(li);
+                break;
             case ListBoxItem li: li.IsSelected = true; break;
             case DataGridRow dr: dr.IsSelected = true; break;
         }

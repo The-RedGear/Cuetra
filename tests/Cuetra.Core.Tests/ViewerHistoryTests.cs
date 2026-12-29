@@ -27,7 +27,9 @@ public class ViewerHistoryTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        host.Store.Save(Make.Command("wave", "!wave", Make.Step("points.add", ("currency", "cogCoins"), ("amount", "7"))));
+        var wave = Make.Command("wave", "!wave", Make.Step("points.add", ("currency", "cogCoins"), ("amount", "7")));
+        wave.TrackOnLeaderboards = true;   // recipe stats count only tracked recipes
+        host.Store.Save(wave);
         host.ReloadRecipes();
         var ava = new ViewerKey("twitch", "id-ava");
 
@@ -249,6 +251,10 @@ public class ViewerHistoryTests
             for (var i = 0; i < 3; i++) h.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hi " + i, 1, at: old);
             h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Chat, "here now", 2);
             h.Record("twitch", "id-bo", "bo", "Bo", HistoryKinds.Command, "!lurk", detail: "Lurk");
+            var lurk = Make.Command("lurk", "!lurk");
+            (lurk.Name, lurk.TrackOnLeaderboards) = ("Lurk", true);   // recipe stats count only tracked recipes
+            session.Host.Store.Save(lurk);
+            session.Host.ReloadRecipes();
             session.Host.Variables.SetViewer(new("twitch", "id-bo"), "bo", "deaths", "4");
 
             var page = new LeaderboardPage(session, ui);
@@ -314,7 +320,9 @@ public class ViewerHistoryTests
         host.Store.Save(Make.Command("topsip", "!topsip",
             Make.Step("viewer.top", ("stat", "Uses of one command, reward or recipe"), ("name", "!sipwater"), ("into", "h")),
             Make.Step("chat.send", ("text", "%h%"))));
-        host.Store.Save(Make.Command("sipwater", "!sipwater"));
+        var sip = Make.Command("sipwater", "!sipwater");
+        sip.TrackOnLeaderboards = true;   // recipe stats count only tracked recipes
+        host.Store.Save(sip);
         host.ReloadRecipes();
         List<string> Sent() { lock (twitch.Sent) return twitch.Sent.Select(x => x.Text).ToList(); }
 

@@ -165,7 +165,7 @@ public sealed record RecipeProblemFile(string File, IReadOnlyList<string> Lines,
 
 public sealed record TriggerRow(string Kind, string What, string Source, string Criteria);
 
-public sealed partial class RecipesViewModel : PageViewModel
+public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
 {
 
     readonly AppSession _s;
@@ -512,6 +512,7 @@ public sealed partial class RecipesViewModel : PageViewModel
             MenuEntry.Check("Random", row.Recipe.Random, () => Change(row, r => r.Random = !r.Random)),
             MenuEntry.Check("Concurrent", row.Recipe.Concurrent, () => Change(row, r => r.Concurrent = !r.Concurrent)),
             MenuEntry.Check("Exclude from History", row.Recipe.ExcludeFromHistory, () => Change(row, r => r.ExcludeFromHistory = !r.ExcludeFromHistory)),
+            MenuEntry.Check(LeaderboardTracking.Title, row.Recipe.TrackOnLeaderboards, () => SetTracked(new[] { row }, !row.Recipe.TrackOnLeaderboards)),
             MenuEntry.Check("Log skips to Activity", row.Recipe.LogSkips, () => Change(row, r => r.LogSkips = !r.LogSkips)),
             MenuEntry.Separator,
             MenuEntry.Do("Add to export", () => ExportRequested?.Invoke(new[] { row.Id }), Glyphs.Export),
@@ -742,6 +743,42 @@ public sealed partial class RecipesViewModel : PageViewModel
     }, reload: true);
 
     internal void SetEnabled(RecipeRow row, bool enabled) => Change(row, r => r.Enabled = enabled);
+
+    /// <summary>Track on leaderboards for one or many recipes at once, saved and kept for Undo.</summary>
+    public void SetTracked(IEnumerable<RecipeRow> rows, bool on)
+    {
+        var list = rows.Where(r => r.Recipe.TrackOnLeaderboards != on).ToList();
+        if (list.Count == 0) return;
+        Act(() =>
+        {
+            foreach (var r in list)
+            {
+                r.Recipe.TrackOnLeaderboards = on;
+                _s.Host.Store.Save(r.Recipe);
+            }
+        }, reload: true, what: on ? "track on leaderboards" : "stop tracking on leaderboards");
+        var what = list.Count == 1 ? list[0].Name : $"{list.Count} recipes";
+        LastResult = on ? $"{what} now count on the Leaderboard, past runs included." : $"{what} no longer count on the Leaderboard. Their runs are still kept.";
+    }
+
+    /// <summary>The menu for several selected recipes: what can change for all of them at once.</summary>
+    public IReadOnlyList<MenuEntry>? MenuForMany(IReadOnlyList<object> rows)
+    {
+        var recipes = rows.OfType<RecipeRow>().ToList();
+        if (recipes.Count < 2) return null;
+        var allTracked = recipes.All(r => r.Recipe.TrackOnLeaderboards);
+        var allOn = recipes.All(r => r.Enabled);
+        return new[]
+        {
+            MenuEntry.Check(LeaderboardTracking.Title, allTracked, () => SetTracked(recipes, !allTracked)),
+            MenuEntry.Check("Enabled", allOn, () => Act(() =>
+            {
+                foreach (var r in recipes.Where(r => r.Recipe.Enabled == allOn)) { r.Recipe.Enabled = !allOn; _s.Host.Store.Save(r.Recipe); }
+            }, reload: true)),
+            MenuEntry.Separator,
+            MenuEntry.Do($"Add {recipes.Count} recipes to export", () => ExportRequested?.Invoke(recipes.Select(r => r.Id).ToList()), Glyphs.Export),
+        };
+    }
 
     /// <summary>Changes one recipe, saves its file and reloads. If saving fails nothing changes.</summary>
     void Change(RecipeRow row, Action<Recipe> change) => Act(() =>
@@ -1265,7 +1302,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
     readonly Recipe _recipe;
     readonly RecipeStore _store;
     string _name, _group, _queue, _globalCd, _userCd, _holdSeconds;
-    bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory;
+    bool _enabled, _logSkips, _modsBypass, _alwaysRun, _random, _concurrent, _excludeFromHistory, _trackOnLeaderboards;
     int _type, _holdAgain;
 
     public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
@@ -1284,6 +1321,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _random = recipe.Random;
         _concurrent = recipe.Concurrent;
         _excludeFromHistory = recipe.ExcludeFromHistory;
+        _trackOnLeaderboards = recipe.TrackOnLeaderboards;
         _globalCd = (recipe.Cooldown?.GlobalSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
         _userCd = (recipe.Cooldown?.UserSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
         _modsBypass = recipe.Cooldown?.ModsBypass ?? true;
@@ -1314,6 +1352,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public bool Random { get => _random; set => Set(ref _random, value); }
     public bool Concurrent { get => _concurrent; set => Set(ref _concurrent, value); }
     public bool ExcludeFromHistory { get => _excludeFromHistory; set => Set(ref _excludeFromHistory, value); }
+    public bool TrackOnLeaderboards { get => _trackOnLeaderboards; set => Set(ref _trackOnLeaderboards, value); }
+    public string TrackHelp => LeaderboardTracking.Help;
     public string GlobalCooldown { get => _globalCd; set => Set(ref _globalCd, value); }
     public string UserCooldown { get => _userCd; set => Set(ref _userCd, value); }
     public bool ModsBypass { get => _modsBypass; set => Set(ref _modsBypass, value); }
@@ -1389,6 +1429,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _recipe.Random = Random;
         _recipe.Concurrent = Concurrent;
         _recipe.ExcludeFromHistory = ExcludeFromHistory;
+        _recipe.TrackOnLeaderboards = TrackOnLeaderboards;
         _recipe.Cooldown = g == 0 && u == 0 ? null : new Cooldown { GlobalSeconds = g, UserSeconds = u, ModsBypass = ModsBypass };
         if (type != _recipe.Type)
         {

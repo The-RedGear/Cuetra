@@ -112,6 +112,7 @@ To add your own icon: Edit recipe > **Import icon**. Type the icon's code from [
 | `random` | Runs one of its top-level steps, picked at random. Activity says which |
 | `concurrent` | Starts all top-level steps at the same time. Each step gets its own copy of the variables, so a value set in one step is not seen by the others |
 | `excludeFromHistory` | Its runs are left out of Run History and the queue counts. Activity still shows them |
+| `trackOnLeaderboards` | Its runs count toward the Leaderboard's recipe stats: Recipes ran, Commands, top recipe and top command, uses of one command or recipe, the /leaderboard overlay, leaderboard.txt, Get viewer stats, Top viewers by a stat and the CPH stats methods. Off for new recipes, starter recipes and every recipe file without the setting, so a recipe that runs for everyone (like Earn Cog Coins for chatting) does not crowd the board. Runs are recorded either way, so turning it on later counts its past runs too. Right-click several selected recipes (Ctrl or Shift click) > **Track on leaderboards** to set many at once |
 
 Right-click a recipe, a category or a folder > **Icon and color...** to give it its own icon (any built-in or imported one) and color, with a live preview; **Clear** goes back to none. New recipes have no icon and no color until you pick one, and the `icon` and `color` fields are left out of their files. Categories are listed in `UserData/Recipes/_groups.json` (name, icon, color, collapsed, and folders with their own name, icon, color and collapsed). A category named in a recipe but missing there still shows up.
 
@@ -178,6 +179,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
   "random": false,                    // run one top-level step, picked at random
   "concurrent": false,                // start all top-level steps at once
   "excludeFromHistory": false,        // keep its runs out of Run History
+  "trackOnLeaderboards": false,       // count its runs on the Leaderboard (off if left out)
   "folder": "Mods",                   // optional, a folder inside the category
   "simulateMode": "selected",         // selected, inOrder or random
   "scenarios": [ { "name": "Mod says hi", "enabled": true, "trigger": "command", "user": "ModMan", "roles": [ "moderator" ], "message": "!hello" } ]

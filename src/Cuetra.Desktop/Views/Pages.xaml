@@ -1020,7 +1020,7 @@
                                 <TextBlock Grid.Column="3" Text="On" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
-                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes" views:DragRows.List="True" views:WheelToPage.Enabled="True">
+                        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Extended" Style="{StaticResource GroupedList}" views:RowMenu.List="recipes" views:DragRows.List="True" views:WheelToPage.Enabled="True">
                             <ListBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Edit}" />
                                 <KeyBinding Key="F2" Command="{Binding Edit}" />
@@ -1765,6 +1765,14 @@
                     <views:BindingProxy x:Key="LeaderProxy" Data="{Binding}" />
                 </DockPanel.Resources>
                 <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <!-- Recipe stats count only recipes with Track on leaderboards on. Says so while none is. -->
+                <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4"
+                        Padding="12,8" Margin="0,0,0,10" Visibility="{Binding NothingTracked, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding NothingTrackedText}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="8,0,0,0" VerticalAlignment="Center" Tag="{Binding TrackHelp}" />
+                    </StackPanel>
+                </Border>
                 <!-- Search, the present switch, and sorting. Wraps onto a second line in a small window. -->
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <TextBox Style="{StaticResource SearchBox}" Tag="Find a viewer" Width="240" MinHeight="32" Margin="0,0,10,6" VerticalAlignment="Center"
@@ -5983,6 +5991,13 @@
                         <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="Log skips" Style="{StaticResource OptionTitle}" />
                             <TextBlock Text="Off for recipes that fire on every message." Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,5,14,5">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding TrackOnLeaderboards}" VerticalAlignment="Center" AutomationProperties.Name="Track on leaderboards" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="Track on leaderboards" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
+                            <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="7,0,0,0" VerticalAlignment="Center" Tag="{Binding TrackHelp}" />
                         </StackPanel>
                     </DockPanel>
                 </UniformGrid>

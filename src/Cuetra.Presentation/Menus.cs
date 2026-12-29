@@ -132,6 +132,12 @@ public interface IRowMenus
     IReadOnlyList<MenuEntry>? MenuFor(object row);
 }
 
+/// <summary>A page whose list can select several rows: the menu for right-clicking a selection of more than one. Null falls back to the row's own menu.</summary>
+public interface IManyRowMenus
+{
+    IReadOnlyList<MenuEntry>? MenuForMany(IReadOnlyList<object> rows);
+}
+
 /// <summary>Finds a menu line by its path of headers, for tests ("Group", "Alerts").</summary>
 public static class MenuExtensions
 {
