@@ -46,6 +46,9 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
     /// </summary>
     public static bool Upgrade(Step step) => UpgradeVary(step) | UpgradeKind(step) | UpgradeFilters(step);
 
+    /// <summary>Only the pitch and speed part of Upgrade, for the step window.</summary>
+    internal static bool UpgradePitchAndSpeed(Step step) => UpgradeVary(step) | UpgradeFilters(step);
+
     /// <summary>
     /// Change pitch and Change speed from before filters become a Pitch and a Speed filter in Filters,
     /// with the same values (a %variable% switch stays the filter's on switch).
@@ -497,6 +500,14 @@ public static class PlaySound
 {
     /// <summary>Play: one of your sounds from Voice > Sounds.</summary>
     public const string YourSound = SoundStep.YourSound;
+
+    /// <summary>The step as its window opens it: old pitch and speed switches as Pitch and Speed filters. Nothing else changes, and the step itself is left as it is.</summary>
+    public static Step Upgraded(Step step)
+    {
+        var copy = new Step { Kind = step.Kind, Weight = step.Weight, Enabled = step.Enabled, Then = step.Then, Else = step.Else, Steps = step.Steps, Node = step.Node,
+            Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
+        return SoundStep.UpgradePitchAndSpeed(copy) ? copy : step;
+    }
 
     /// <summary>The variables Play sound sets, for the line under its settings.</summary>
     public static string Sets(string? source, string? when)

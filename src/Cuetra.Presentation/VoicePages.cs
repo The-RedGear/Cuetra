@@ -683,8 +683,12 @@ public sealed class VoiceEditorDialog : IconColorDialog
         Outputs = new[] { SameAsOutput }.Concat(SafeDevices(host)).ToList();
         _output = _original.Output is { } o && Outputs.Contains(o) ? o : SameAsOutput;
         Preview = new AsyncCommand(_ => PreviewAsync(), ex => ui.Post(() => Note = ex.Message));
+        Filters = new FiltersEditor(_original.Filters, host.FilterPresets, variables: false);
         LoadIcons();
     }
+
+    /// <summary>The Filters section: everything this voice reads goes through these.</summary>
+    public FiltersEditor Filters { get; }
 
     const string SameAsOutput = "Same as Output";
 
@@ -778,6 +782,7 @@ public sealed class VoiceEditorDialog : IconColorDialog
         v.Pitch = (int)_pitch;
         v.Volume = (int)_volume;
         v.Normalize = _normalize;
+        v.Filters = Filters.ToList();
         v.Enabled = Enabled;
         v.Output = Output == SameAsOutput ? null : Output;
         v.Icon = Icon.Length == 0 ? null : Icon;
@@ -1329,17 +1334,8 @@ public sealed class SoundRow : ObservableObject, IGroupedItem
     public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%" + (Sound.Volume > 100 ? ", boosted" : "");
     /// <summary>Over 100%: louder than the file, held under clipping.</summary>
     public bool Boosted => Sound.Volume > 100;
-    /// <summary>Empty for a sound that plays as recorded, so the column stays quiet.</summary>
-    public string PitchText
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (Varispeed.Label(Sound.PitchLow, Sound.PitchHigh) is not "off" and var pitch) parts.Add(pitch);
-            if (!(Sound.SpeedLow == 100 && Sound.SpeedHigh == 100)) parts.Add(Varispeed.SpeedLabel(Sound.SpeedLow, Sound.SpeedHigh));
-            return string.Join(", ", parts);
-        }
-    }
+    /// <summary>The sound's filters, "Pitch, Echo". Empty for a sound that plays as recorded, so the column stays quiet.</summary>
+    public string PitchText => AudioFilterChain.Names(AudioFilterChain.ForSound(Sound).Where(f => !string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase)).ToList());
     public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) _page.SetEnabled(this, value); } }
 }
 
@@ -1520,11 +1516,24 @@ public sealed class SoundFileRow : ObservableObject
     double _volume, _weight;
     int _order;
     bool _subfolders;
-    public SoundFileRow(SoundFile f)
+    bool _expanded;
+    public SoundFileRow(SoundFile f, Func<string, int, CancellationToken, Task>? play = null, Action<string>? onError = null)
     {
         Path = f.Path; _enabled = f.Enabled; _volume = f.Volume; _weight = Math.Clamp(f.Weight, 1, 100); WeightMax = Math.Max(10, _weight);
         IsFolder = f.Folder; _subfolders = f.Subfolders; _order = Math.Max(0, Array.IndexOf(SoundFile.Orders, f.Order));
+        if (IsFolder)
+        {
+            FolderList = new FolderSoundsEditor(f.Sounds, variables: false, play, onError);
+            FolderList.Load(Path, _subfolders);
+        }
+        ToggleOpen = new RelayCommand(() => Expanded = !Expanded);
     }
+
+    /// <summary>A folder opens to every sound inside, each with play, volume and weight.</summary>
+    public FolderSoundsEditor? FolderList { get; }
+    public bool Expanded { get => _expanded; set { if (Set(ref _expanded, value && IsFolder)) { Raise(nameof(Chevron)); if (!_expanded) FolderList?.StopAll(); } } }
+    public string Chevron => _expanded ? "\uE70D" : "\uE76C";
+    public RelayCommand ToggleOpen { get; }
     public string Path { get; }
     public string Name => IsFolder ? System.IO.Path.GetFileName(Path.TrimEnd('\\')) + " folder · " + CountText : System.IO.Path.GetFileName(Path);
     public bool Missing => IsFolder ? !Directory.Exists(Path) : !File.Exists(Path);
@@ -1533,7 +1542,7 @@ public sealed class SoundFileRow : ObservableObject
     public bool IsFolder { get; }
     public static IReadOnlyList<string> OrderChoices { get; } = new[] { "Shuffle", "Random", "In order" };
     public int Order { get => _order; set => Set(ref _order, Math.Clamp(value, 0, 2)); }
-    public bool Subfolders { get => _subfolders; set { if (Set(ref _subfolders, value)) { Raise(nameof(Name)); Raise(nameof(SubfoldersText)); } } }
+    public bool Subfolders { get => _subfolders; set { if (Set(ref _subfolders, value)) { Raise(nameof(Name)); Raise(nameof(SubfoldersText)); FolderList?.Load(Path, value); } } }
     public string SubfoldersText => _subfolders ? "Subfolders on" : "Subfolders off";
     string CountText
     {
@@ -1554,7 +1563,7 @@ public sealed class SoundFileRow : ObservableObject
     /// <summary>The slider goes to 10, or further for a file already picked more often than that.</summary>
     public double WeightMax { get; private set; } = 10;
     public SoundFile ToFile() => new() { Path = Path, Enabled = _enabled, Volume = (int)_volume, Weight = (int)_weight,
-        Folder = IsFolder, Order = SoundFile.Orders[_order], Subfolders = _subfolders };
+        Folder = IsFolder, Order = SoundFile.Orders[_order], Subfolders = _subfolders, Sounds = FolderList?.ToList() ?? new() };
 }
 
 /// <summary>
@@ -1568,8 +1577,7 @@ public sealed class SoundEditorDialog : DialogViewModel
     readonly VoiceSound _original;
     readonly bool _isNew;
     string _name, _words, _pause, _device;
-    double _volume, _pitchLow, _pitchHigh, _speedLow, _speedHigh;
-    bool _varyPitch, _varySpeed;
+    double _volume;
     int _mode;
     SoundFileRow? _selectedFile;
 
@@ -1586,16 +1594,13 @@ public sealed class SoundEditorDialog : DialogViewModel
         _original = sound?.Copy() ?? new VoiceSound();
         _name = _original.Name;
         _volume = _original.Volume;
-        // Each is off unless this sound already varies it: most sounds play as recorded.
-        _varyPitch = _original.PitchLow != 0 || _original.PitchHigh != 0;
-        (_pitchLow, _pitchHigh) = _varyPitch ? (_original.PitchLow, _original.PitchHigh) : (-2, 2);
-        _varySpeed = !(_original.SpeedLow == 100 && _original.SpeedHigh == 100);
-        (_speedLow, _speedHigh) = _varySpeed ? (_original.SpeedLow, _original.SpeedHigh) : (90, 110);
+        // Nothing shows until a filter is added. Vary pitch and speed from before filters open as filters.
+        Filters = new FiltersEditor(AudioFilterChain.ForSound(_original), host.FilterPresets, variables: false);
         _mode = (int)_original.Mode;
         _pause = _original.PauseSeconds.ToString("0.#", CultureInfo.CurrentCulture);
         _words = string.Join(", ", _original.CensorWords);
         Enabled = _original.Enabled;
-        foreach (var f in _original.Files) Files.Add(new SoundFileRow(f));
+        foreach (var f in _original.Files) Files.Add(Row(f));
         var devices = new List<string> { SameAsSpeech, Core.Voice.SpeechFrom.PreviewOutput };
         try { devices.AddRange(host.Speech.Output?.Devices() ?? Array.Empty<string>()); } catch (InvalidOperationException) { }
         _device = _original.Device switch
@@ -1613,6 +1618,12 @@ public sealed class SoundEditorDialog : DialogViewModel
         Preview = new AsyncCommand(_ => PreviewAsync(), ex => ui.Post(() => Error = ex.Message), _ => Files.Count > 0 && PlaysFiles) { Restartable = true };
         Files.CollectionChanged += (_, _) => Preview.NotifyCanExecuteChanged();
     }
+
+    SoundFileRow Row(SoundFile f) => new(f, (path, volume, ct) => _host.Speech.PreviewSoundAsync(new VoiceSound { Name = Path.GetFileNameWithoutExtension(path), Files = [path], Volume = volume }, ct),
+        message => _ui.Post(() => Error = message));
+
+    /// <summary>The Filters section: each play runs these, top to bottom.</summary>
+    public FiltersEditor Filters { get; }
 
     public override string Title => _isNew ? "Add sound" : "Edit sound";
     public override string OkText => _isNew ? "Add" : "Save";
@@ -1639,34 +1650,6 @@ public sealed class SoundEditorDialog : DialogViewModel
     /// <summary>Over 100%: louder than the file, held under clipping.</summary>
     public bool Boosted => _volume > 100;
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%" + (_volume > 100 ? ", boosted" : "");
-    /// <summary>Off by default. On: each play picks a pitch from Lowest to Highest, and the length stays.</summary>
-    public bool VaryPitch { get => _varyPitch; set => Set(ref _varyPitch, value); }
-    /// <summary>Off by default. On: each play picks a speed from Slowest to Fastest, and the pitch stays.</summary>
-    public bool VarySpeed { get => _varySpeed; set => Set(ref _varySpeed, value); }
-    /// <summary>Percent, 50 to 200, in steps of 5.</summary>
-    public double SpeedLow
-    {
-        get => _speedLow;
-        set { if (Set(ref _speedLow, Math.Clamp(Math.Round(value / 5) * 5, Varispeed.SlowestSpeed, Varispeed.FastestSpeed))) { if (_speedHigh < _speedLow) { _speedHigh = _speedLow; Raise(nameof(SpeedHigh)); } Raise(nameof(SpeedText)); } }
-    }
-    public double SpeedHigh
-    {
-        get => _speedHigh;
-        set { if (Set(ref _speedHigh, Math.Clamp(Math.Round(value / 5) * 5, Varispeed.SlowestSpeed, Varispeed.FastestSpeed))) { if (_speedLow > _speedHigh) { _speedLow = _speedHigh; Raise(nameof(SpeedLow)); } Raise(nameof(SpeedText)); } }
-    }
-    public string SpeedText => Varispeed.SpeedLabel(_speedLow, _speedHigh);
-    /// <summary>Semitones, -12 to 12. Moving one past the other moves the other along.</summary>
-    public double PitchLow
-    {
-        get => _pitchLow;
-        set { if (Set(ref _pitchLow, Math.Clamp(Math.Round(value * 2) / 2, -12, 12))) { if (_pitchHigh < _pitchLow) { _pitchHigh = _pitchLow; Raise(nameof(PitchHigh)); } Raise(nameof(PitchText)); } }
-    }
-    public double PitchHigh
-    {
-        get => _pitchHigh;
-        set { if (Set(ref _pitchHigh, Math.Clamp(Math.Round(value * 2) / 2, -12, 12))) { if (_pitchLow > _pitchHigh) { _pitchLow = _pitchHigh; Raise(nameof(PitchLow)); } Raise(nameof(PitchText)); } }
-    }
-    public string PitchText => Varispeed.Label(_pitchLow, _pitchHigh) is "off" ? "0" : Varispeed.Label(_pitchLow, _pitchHigh);
     public IReadOnlyList<string> Devices { get; }
     public string Device { get => _device; set { if (value is not null) Set(ref _device, value); } }
     /// <summary>Words that play this sound in their place, separated by commas or new lines.</summary>
@@ -1682,7 +1665,12 @@ public sealed class SoundEditorDialog : DialogViewModel
     void DoAddFolder()
     {
         if (_ui.PickFolder("Pick a folder of sounds") is not { } path) return;
-        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(new SoundFileRow(new SoundFile { Path = path, Folder = true }));
+        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            var row = Row(new SoundFile { Path = path, Folder = true });
+            row.Expanded = true;   // a new folder opens to its sounds
+            Files.Add(row);
+        }
         if (_name.Trim().Length == 0) Name = Path.GetFileName(path.TrimEnd('\\'));
         Raise(nameof(HasFiles));
         Raise(nameof(HasFolders));
@@ -1691,7 +1679,7 @@ public sealed class SoundEditorDialog : DialogViewModel
     void DoAddFile()
     {
         if (_ui.PickOpenFile("Pick a sound", "Sounds (*.wav;*.mp3;*.flac;*.ogg;*.m4a;*.wma)|*.wav;*.mp3;*.flac;*.ogg;*.m4a;*.wma") is not { } path) return;
-        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(new SoundFileRow(new SoundFile { Path = path }));
+        if (!Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) Files.Add(Row(new SoundFile { Path = path }));
         if (_name.Trim().Length == 0) Name = Path.GetFileNameWithoutExtension(path);
         Raise(nameof(HasFiles));
     }
@@ -1709,8 +1697,8 @@ public sealed class SoundEditorDialog : DialogViewModel
         s.Name = _name.Trim();
         s.Files = Files.Select(f => f.ToFile()).ToList();
         s.Volume = (int)_volume;
-        (s.PitchLow, s.PitchHigh) = _varyPitch ? (_pitchLow, _pitchHigh) : (0, 0);
-        (s.SpeedLow, s.SpeedHigh) = _varySpeed ? (_speedLow, _speedHigh) : (100, 100);
+        s.Filters = Filters.ToList();
+        (s.PitchLow, s.PitchHigh, s.SpeedLow, s.SpeedHigh) = (0, 0, 100, 100);
         s.Enabled = Enabled;
         s.Mode = (SoundMode)_mode;
         if (double.TryParse(_pause.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var secs)) s.PauseSeconds = secs;

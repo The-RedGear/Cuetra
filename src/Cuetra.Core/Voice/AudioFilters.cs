@@ -241,7 +241,7 @@ public static class AudioFilterChain
     /// <summary>"Reverb, Echo" for Activity and the folded preset row.</summary>
     public static string Names(IEnumerable<AudioFilter> filters, AudioFilterPresets? presets = null) =>
         string.Join(", ", filters.Select(f => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
-            ? f.Settings.GetValueOrDefault("preset") ?? "Preset"
+            ? (presets?.Find(f.Settings.GetValueOrDefault("preset"))?.Name ?? f.Settings.GetValueOrDefault("preset") ?? "Preset")
             : AudioFilterKinds.Find(f.Type)?.Name ?? f.Type));
 
     /// <summary>

@@ -305,64 +305,53 @@ public class VarispeedTests
     }
 
     [Fact]
-    public async Task The_Sounds_editor_has_both_switches_off_until_you_turn_them_on()
+    public async Task The_Sounds_editor_has_no_filters_until_you_add_pitch_or_speed()
     {
         await using var s = new Setup();
         var file = s.Wav("boom.wav");
         var ui = new PresentationTests.FakeShell();
         Cuetra.Core.Voice.VoiceSound Boom() => s.Host.Voices.FindSound("Boom")!;
+        string Column() => new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText;
 
         var add = new Cuetra.Presentation.SoundEditorDialog(s.Host, null, ui) { Name = "Boom" };
         add.Files.Add(new Cuetra.Presentation.SoundFileRow(new SoundFile { Path = file }));
-        Assert.False(add.VaryPitch);
-        Assert.False(add.VarySpeed);
-        add.PitchLow = 5;                       // moved while off: still plays as recorded
-        add.SpeedLow = 60;
+        Assert.True(add.Filters.IsEmpty);
         add.Ok.Execute(null);
         Assert.True(add.Accepted, add.Error);
-        Assert.Equal((0, 0, 100, 100), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Empty(Boom().Filters);
+        Assert.Equal("", Column());
 
-        // Pitch only.
+        // Pitch, from Add filter, set to a range.
         var edit = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        edit.VaryPitch = true;
-        edit.PitchLow = -3;
-        edit.PitchHigh = 4;
-        Assert.Equal("-3 to +4", edit.PitchText);
-        edit.PitchHigh = -5;                    // past Lowest: Lowest moves along
-        Assert.Equal((-5.0, -5.0), (edit.PitchLow, edit.PitchHigh));
-        edit.PitchHigh = 3;
+        edit.Filters.PickGroups.SelectMany(g => g.Items).Single(i => i.Name == "Pitch").Pick.Execute(null);
+        var pitch = edit.Filters.Rows.Single();
+        Assert.True(pitch.Expanded);
+        pitch.Settings[0].SliderValue = -5;
+        pitch.Settings[1].SliderValue = 3;
+        Assert.False(edit.Filters.PickGroups.SelectMany(g => g.Items).Single(i => i.Name == "Pitch").CanPick);   // grayed once added
         edit.Ok.Execute(null);
         Assert.True(edit.Accepted, edit.Error);
-        Assert.Equal((-5.0, 3.0, 100.0, 100.0), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Equal("-5 to 3", Boom().Filters.Single().Settings["semitones"]);
+        Assert.Equal((0, 0, 100, 100), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
+        Assert.Equal("Pitch", Column());
 
-        // Speed too, on its own switch.
+        // Speed after it, then turned off: saved, but the column leaves it out.
         var speed = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        Assert.True(speed.VaryPitch);
-        Assert.False(speed.VarySpeed);
-        speed.VarySpeed = true;
-        speed.SpeedLow = 83;                    // to the nearest 5
-        speed.SpeedHigh = 120;
-        Assert.Equal("85% to 120%", speed.SpeedText);
+        speed.Filters.Add(Cuetra.Core.Voice.AudioFilter.New(Cuetra.Core.Voice.AudioFilterKinds.Find("speed")!));
+        speed.Filters.Rows[1].On = false;
         speed.Ok.Execute(null);
-        Assert.True(speed.Accepted, speed.Error);
-        Assert.Equal((85.0, 120.0), (Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("-5 to +3, 85% to 120%", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
+        Assert.Equal(new[] { "pitch", "speed" }, Boom().Filters.Select(f => f.Type));
+        Assert.Equal("false", Boom().Filters[1].On);
+        Assert.Equal("Pitch", Column());
 
-        // Pitch off, speed kept.
-        var again = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        again.VaryPitch = false;
-        again.Ok.Execute(null);
-        Assert.Equal((0, 0, 85.0, 120.0), (Boom().PitchLow, Boom().PitchHigh, Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("85% to 120%", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
-
-        // Both off: plays as recorded, and the column is blank.
+        // Removed: plays as recorded again.
         var off = new Cuetra.Presentation.SoundEditorDialog(s.Host, Boom(), ui);
-        Assert.False(off.VaryPitch);
-        Assert.True(off.VarySpeed);
-        off.VarySpeed = false;
+        off.Filters.Rows[0].Remove.Execute(null);
+        off.Filters.Rows[0].Remove.Execute(null);
+        Assert.True(off.Filters.IsEmpty);
         off.Ok.Execute(null);
-        Assert.Equal((100.0, 100.0), (Boom().SpeedLow, Boom().SpeedHigh));
-        Assert.Equal("", new Cuetra.Presentation.VoiceSoundsPage(s.Host, ui).Rows.Single(r => r.Name == "Boom").PitchText);
+        Assert.Empty(Boom().Filters);
+        Assert.Equal("", Column());
     }
 
     [Fact]

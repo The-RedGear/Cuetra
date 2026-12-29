@@ -19,12 +19,13 @@ public sealed class CompactStepsTests
             FieldPairRow p => string.Join(" | ", p.Fields.Select(f => f.Spec.Name)),
             FieldSliderRow s => "slider " + s.Field.Spec.Name,
             FieldChipRow c => "chips " + string.Join(" ", c.Fields.Select(f => f.Spec.Name)),
+            FieldEditorRow e => "editor " + e.Field.Spec.Name,
             _ => "?",
         };
         Assert.Equal(new[]
         {
             "text", "voice | playOn", "priority | who",
-            "## Sound", "slider rate", "slider pitch", "slider volume",
+            "## Sound", "slider rate", "slider pitch", "slider volume", "editor filters",
             "## Queue", "chips filter wait", "slider maxWaiting",
         }, dlg.Rows.Select(Show));
 

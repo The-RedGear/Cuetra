@@ -133,6 +133,12 @@ public partial class App : Application
             await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
             return;
         }
+        // --ui-audit-sounds folder: Edit sound, the Add filter picker, Play sound and Edit voice with filters, both themes. Plays nothing.
+        if (ArgValue(e.Args, "--ui-audit-sounds") is { } soundsAudit)
+        {
+            await Views.UiAudit.SoundsAsync(shell, _session, _services, soundsAudit);
+            return;
+        }
         // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
         {

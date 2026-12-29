@@ -332,7 +332,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
 | `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |
 | `score.reset` | `board` | `%scoreCleared%` |
-| `sound.play` | `source`: `your sound` (`sound`, a name from Voice > Sounds), `a file` (`path`) or `a folder` (`folder`, with `order`: `shuffle` plays each once before repeats, `random` or `in order`, and `subfolders`). `when`: `right now` (takes over from the last sound a recipe played) or `after the speech queue`. `volume` (0 to 200; over 100 boosts the audio, with a limiter), `playOn`, `wait`. When `wait` is true and the next step is Speak text or Read chat message, that voice is made while the sound plays and starts as soon as the sound ends. `varyPitch` (default `false`) turns on `pitch` (semitones, `2` or `-3 to 3`, -12 to 12; the length stays) and `varySpeed` (default `false`) turns on `speed` (percent, `120` or `90 to 110`, 50 to 200; the pitch stays), each for this play in place of that part of the sound's own setting; a range picks a new point each play. Steps saved with the older single `vary` switch are upgraded to these. Paths take %variables%; once filled in they must still be a WAV, MP3, FLAC, M4A or WMA on a drive inside this PC, with no links. A folder is read each time. Old `sound.folder` and `tts.sound` steps open as this step with their settings | `%soundName%`, `%soundFile%` (file name), `%soundPath%`, `%soundPitch%` (semitones), `%soundSpeed%` (percent), and `%speechId%` after the queue |
+| `sound.play` | `source`: `your sound` (`sound`, a name from Voice > Sounds), `a file` (`path`) or `a folder` (`folder`, with `order`: `shuffle` plays each once before repeats, `random` or `in order`, and `subfolders`). `when`: `right now` (takes over from the last sound a recipe played) or `after the speech queue`. `volume` (0 to 200; over 100 boosts the audio, with a limiter), `playOn`, `wait`. When `wait` is true and the next step is Speak text or Read chat message, that voice is made while the sound plays and starts as soon as the sound ends. `filters`: a list of audio filters (see Audio filters below); a Pitch or Speed filter here replaces that part of the sound's own filters, and the others run after the sound's. `folderSounds` (with a folder): a list of `{ "file": "airhorn.wav", "volume": "150", "weight": "2" }`, file relative to the folder, volume 0 to 200, weight 0 to 100 (0 never plays), each taking %variables%; files not listed play at 100% and weight 1. Steps saved with `varyPitch`/`pitch` and `varySpeed`/`speed`, or the older single `vary` switch, open with those as Pitch and Speed filters. Paths take %variables%; once filled in they must still be a WAV, MP3, FLAC, M4A or WMA on a drive inside this PC, with no links. A folder is read each time. Old `sound.folder` and `tts.sound` steps open as this step with their settings | `%soundName%`, `%soundFile%` (file name), `%soundPath%`, `%soundPitch%` (semitones), `%soundSpeed%` (percent), and `%speechId%` after the queue |
 | `sound.stop` | Stops the sound a recipe is playing right now. Speech goes on | |
 | `sound.keyword` | `keywords` (lines of `keyword = C:\Sounds\file.mp3`; a keyword matches as a whole word or phrase, first line first), `cooldown` seconds per keyword, `perViewer`, optional `currency` and `cost`, `volume`, `varyPitch`, `pitch`, `varySpeed` and `speed` like `sound.play` (with either on, the file plays through Cuetra where speech plays), `text` (default the chat message); runs `then` when it played or `else` | `%keyword%`, `%keywordSound%`, `%keywordPlayed%`, `%keywordWhy%` (`no keyword`, `on cooldown`, `cannot afford`), `%keywordLeft%`, `%balance%`, and `%soundPitch%` `%soundSpeed%` with either switch on |
 
@@ -711,3 +711,31 @@ Every AI step (`ai.reply`, `ai.ask`, `ai.summarize`, `ai.moderate`) also takes `
 ### Saved personalities
 
 Personalities live in `Connections/ai-replies.json` under `personalities` (each a `name` and a `text`), with `default` naming the one AI reply uses when its step picks none. Edit them on Connections > AI services. Renaming one there renames it in every step that picks it. Recipes from before saved personalities used `useOwn: true` with `own` on AI reply: when recipes load, that text is saved as a personality named after the recipe and the step picks it by name. If AI flags a message takes no personality, because its answer has to be exactly OK or FLAG.
+
+## Audio filters
+
+`sound.play`, `tts.speak` and `tts.save` take `filters`, a JSON list run top to bottom. Each filter has a `type`, an `on` switch (`true`, `false` or a %variable%) and `settings`; every value is text, so any of them can be a %variable%.
+
+```json
+[
+  { "type": "pitch", "on": "true", "settings": { "semitones": "-3 to 3" } },
+  { "type": "echo", "on": "true", "settings": { "delay": "%echoDelay%", "repeats": "40", "mix": "50" } },
+  { "type": "preset", "on": "true", "settings": { "preset": "Cave" } }
+]
+```
+
+| Type | Settings |
+|---|---|
+| `pitch` | `semitones` -12 to 12, or a range like `-3 to 3` (a new pitch each play, the length stays) |
+| `speed` | `percent` 50 to 200, or a range like `90 to 110` (the pitch stays) |
+| `reverb` | `room` 0 to 100, `mix` 0 to 100 |
+| `echo` | `delay` 20 to 1500 ms, `repeats` 0 to 90, `mix` 0 to 100 |
+| `lowpass` | `cutoff` 100 to 12000 Hz |
+| `highpass` | `cutoff` 40 to 5000 Hz |
+| `telephone` | `mix` 0 to 100 |
+| `distortion` | `drive` 0 to 100, `mix` 0 to 100 |
+| `robot` | `tone` 20 to 300 Hz, `mix` 0 to 100 |
+| `lofi` | `bits` 2 to 16, `rate` 2000 to 22050 |
+| `preset` | `preset`: a preset's name or id from Voice > Audio filters (saved in `Voice/filter-presets.json`) |
+
+A setting left out uses its default. A value out of range, a preset that does not exist, or more than 20 filters fails the step with the recipe's name.

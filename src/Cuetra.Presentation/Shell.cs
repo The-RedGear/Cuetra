@@ -520,9 +520,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var soundsPage = new VoiceSoundsPage(session.Host, ui);
         soundsPage.Starters.Attach(session.Starters);
         var voiceSoundsNode = new NavNode("Sounds", Glyphs.Music, soundsPage);
+        var voiceFiltersNode = new NavNode("Audio filters", Glyphs.Sliders, new AudioFiltersPage(session.Host, ui));
         var voicePronunciationNode = new NavNode("Pronunciation", Glyphs.Edit, new VoicePronunciationPage(session.Host, ui));
         // Cuetra talking to viewers. What the streamer says to Cuetra is under Controls, and the online services are connections.
-        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voiceQueueNode, voicesNode, voiceViewersNode, voiceSoundsNode, voicePronunciationNode, voiceOutputNode) { Group = LookGroup };
+        var voicePlace = new NavNode("Voice", Glyphs.Voice, speakPage, voiceSpeakNode, voiceQueueNode, voicesNode, voiceViewersNode, voiceSoundsNode, voiceFiltersNode, voicePronunciationNode, voiceOutputNode) { Group = LookGroup };
         speakPage.GoServices = () => Go(voiceServicesNode);
         speakPage.GoQueue = () => Go(voiceQueueNode);
         voiceServicesPage.AddVoice = () => { Go(voicesNode); voicesPage.Edit(null); };

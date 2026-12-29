@@ -858,6 +858,88 @@ static class UiAudit
     }
 
     /// <summary>
+    /// Sounds and audio filters, in both themes: Edit sound with a folder opened to its sounds and a
+    /// Filters section, the Add filter picker, a Play sound step from a folder, and Edit voice. Makes a
+    /// folder of short tones and a Cave preset in the audit's own UserData. Every dialog is cancelled.
+    /// </summary>
+    public static async Task SoundsAsync(ShellViewModel shell, AppSession session, IShellServices ui, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var host = session.Host;
+        var sounds = Path.Combine(host.Paths.Root, "audit-stingers");
+        Directory.CreateDirectory(sounds);
+        foreach (var n in new[] { "airhorn.wav", "bonk.wav", "crowd cheer.wav", "drum roll.wav" })
+        {
+            var frames = 2205;
+            var pcm = new byte[frames * 2];
+            for (var i = 0; i < frames; i++) { var v = (short)(Math.Sin(i * 0.12) * 8000); pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8); }
+            File.WriteAllBytes(Path.Combine(sounds, n), new Core.Voice.SpeechAudio(pcm, 22050, 1, 16).ToWav());
+        }
+        if (host.FilterPresets.Find("Cave") is null)
+            host.FilterPresets.Save(new Core.Voice.AudioFilterPreset { Name = "Cave", Filters = [Core.Voice.AudioFilter.New(Core.Voice.AudioFilterKinds.Find("reverb")!), Core.Voice.AudioFilter.New(Core.Voice.AudioFilterKinds.Find("lowpass")!)] });
+        var cave = host.FilterPresets.Find("Cave")!;
+
+        async Task Shoot(string theme, string name, DialogViewModel dialog, Action<DialogViewModel>? after = null)
+        {
+            var w = new DialogWindow(dialog) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            w.Show();
+            await Settle();
+            after?.Invoke(dialog);
+            await Settle();
+            await Task.Delay(250);
+            foreach (var f in Check(w, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+            SaveWhole(w, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+            // An open popup (the Add filter picker) is its own window: saved as its own picture.
+            foreach (var (pop, i) in Walk(w).OfType<Popup>().Where(p => p.IsOpen && p.Child is FrameworkElement).Select((p, i) => (p, i)))
+            {
+                foreach (var f in Check(pop.Child, name + " popup").Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name} popup: {f.Where}\n    {f.Detail}"); total++; }
+                SaveElement((FrameworkElement)pop.Child, Path.Combine(folder, $"{theme} {Safe(name)} popup {i + 1}.png"));
+            }
+            w.Close();
+        }
+
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            var theme = dark ? "dark" : "light";
+            var sound = new Core.Voice.VoiceSound { Name = "Stinger", Files = [new Core.Voice.SoundFile { Path = sounds, Folder = true,
+                Sounds = [new Core.Voice.FolderSound { File = "airhorn.wav", Weight = "3" }, new Core.Voice.FolderSound { File = "bonk.wav", Volume = "60", Weight = "0" }] }] };
+            sound.Filters.Add(new Core.Voice.AudioFilter { Type = "pitch", Settings = { ["semitones"] = "-3 to 3" } });
+            sound.Filters.Add(Core.Voice.AudioFilter.Preset(cave.Id));
+            await Shoot(theme, "Edit sound folder and filters", new SoundEditorDialog(host, sound, ui), d =>
+            {
+                var e = (SoundEditorDialog)d;
+                e.Files[0].Expanded = true;
+                e.Filters.Rows[0].Expanded = true;
+            });
+            await Shoot(theme, "Add filter picker", new SoundEditorDialog(host, sound, ui), d => ((SoundEditorDialog)d).Filters.PickerOpen = true);
+
+            var step = new Core.Recipes.Step { Kind = "sound.play", Args = { ["source"] = "a folder", ["folder"] = sounds,
+                ["folderSounds"] = Core.Voice.FolderSounds.ToJson([new Core.Voice.FolderSound { File = "crowd cheer.wav", Volume = "%cheerVolume%", Weight = "2" }]),
+                ["filters"] = Core.Voice.AudioFilter.ToJson([new Core.Voice.AudioFilter { Type = "echo", Settings = { ["delay"] = "300", ["repeats"] = "40", ["mix"] = "50" } }]) } };
+            var none = Array.Empty<string>();
+            await Shoot(theme, "Edit step Play sound folder", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), step, new EditorChoices(none, none, none), host.Steps, isNew: false, ui,
+                presets: host.FilterPresets), d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "filters").Filters!.Rows[0].Expanded = true);
+            var empty = new Core.Recipes.Step { Kind = "sound.play" };
+            await Shoot(theme, "Edit step Play sound no filters", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), empty, new EditorChoices(none, none, none), host.Steps, isNew: true, ui,
+                presets: host.FilterPresets));
+            await Shoot(theme, "Edit voice filters", new VoiceEditorDialog(host, null, ui), d =>
+            {
+                var v = (VoiceEditorDialog)d;
+                v.Name = "Bot";
+                v.Filters.Add(Core.Voice.AudioFilter.New(Core.Voice.AudioFilterKinds.Find("robot")!));
+                v.Filters.Add(Core.Voice.AudioFilter.New(Core.Voice.AudioFilterKinds.Find("telephone")!));
+                v.Filters.Rows[1].Expanded = false;
+            });
+        }
+        report.Insert(0, $"Cuetra sounds and filters audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
     /// The top bar's Connections menu, open, with sample statuses (nothing connects), in both themes:
     /// checked like a page and saved as pictures of the top bar and of the menu.
     /// </summary>
