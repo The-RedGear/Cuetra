@@ -14,7 +14,31 @@ internal sealed class DesktopSound(Dispatcher dispatcher, Action<string> report)
         // Windows Media cannot read Ogg by itself, so an .ogg is turned into a WAV first, off the UI thread.
         if (path is not null && path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
             path = await Task.Run(() => OggAsWav(path), token).ConfigureAwait(false);
+        // MediaPlayer.Volume cannot go above 1, so a boost over 100% is written into the audio first.
+        if (path is not null && volume > 100)
+        {
+            path = await Task.Run(() => BoostedAsWav(path, volume), token).ConfigureAwait(false);
+            volume = 100;
+        }
         await dispatcher.InvokeAsync(() => Start(path, volume, wait, token), DispatcherPriority.Normal, token).Task.Unwrap().ConfigureAwait(false);
+    }
+
+    /// <summary>The file at a volume over 100%, as a WAV in Windows' temp folder. The limiter keeps it from clipping.</summary>
+    internal static string BoostedAsWav(string path, int volume)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new InvalidOperationException($"Cannot play {path}: the file is not there.");
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{info.FullName}|{info.LastWriteTimeUtc.Ticks}|{info.Length}|{volume}")))[..20];
+        var folder = Path.Combine(Path.GetTempPath(), "Cuetra", "boost");
+        var wav = Path.Combine(folder, id + ".wav");
+        if (File.Exists(wav)) return wav;
+        Directory.CreateDirectory(folder);
+        var data = File.ReadAllBytes(path);
+        var decoder = Core.Voice.AudioFormats.IsWav(data) || Core.Voice.AudioFormats.IsOggVorbis(data) ? null : new MediaFoundationDecoder();
+        var part = wav + ".part";
+        File.WriteAllBytes(part, Core.Voice.AudioLevel.BoostedWav(data, volume, decoder, $"the sound {info.Name}"));   // a cache copy in temp, not a show file
+        File.Move(part, wav, overwrite: true);
+        return wav;
     }
 
     /// <summary>The .ogg as a WAV in Windows' temp folder, made once per file and change time.</summary>

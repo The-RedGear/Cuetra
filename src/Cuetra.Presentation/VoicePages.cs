@@ -1326,7 +1326,9 @@ public sealed class SoundRow : ObservableObject, IGroupedItem
             var n => Sound.Files.Any(f => f.Enabled && f.Folder) ? $"{n} files and folders, one at random" : $"{n} files, one at random",
         } + (Sound.CensorWords.Count > 0 ? $" · replaces {Sound.CensorWords.Count} word{(Sound.CensorWords.Count == 1 ? "" : "s")}" : "");
     public bool Missing => Sound.Mode != SoundMode.Pause && Sound.Files.Any(f => f.Enabled && !(f.Folder ? Directory.Exists(f.Path) : File.Exists(f.Path)));
-    public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public string VolumeText => Sound.Volume.ToString(CultureInfo.CurrentCulture) + "%" + (Sound.Volume > 100 ? ", boosted" : "");
+    /// <summary>Over 100%: louder than the file, held under clipping.</summary>
+    public bool Boosted => Sound.Volume > 100;
     /// <summary>Empty for a sound that plays as recorded, so the column stays quiet.</summary>
     public string PitchText
     {
@@ -1542,8 +1544,11 @@ public sealed class SoundFileRow : ObservableObject
         }
     }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
-    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
-    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(Math.Clamp(value, 0, VoiceAlias.MaxVolume)))) { Raise(nameof(VolumeText)); Raise(nameof(Boosted)); } } }
+    public double MaxVolume => VoiceAlias.MaxVolume;
+    /// <summary>Over 100%: louder than the file, held under clipping.</summary>
+    public bool Boosted => _volume > 100;
+    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%" + (_volume > 100 ? ", boosted" : "");
     public double Weight { get => _weight; set { if (Set(ref _weight, Math.Clamp(Math.Round(value), 1, 100))) Raise(nameof(WeightText)); } }
     public string WeightText => "x" + _weight.ToString(CultureInfo.CurrentCulture);
     /// <summary>The slider goes to 10, or further for a file already picked more often than that.</summary>
@@ -1629,8 +1634,11 @@ public sealed class SoundEditorDialog : DialogViewModel
     public bool HasFiles => Files.Count > 0;
     public bool HasFolders => Files.Any(f => f.IsFolder);
     public SoundFileRow? SelectedFile { get => _selectedFile; set => Set(ref _selectedFile, value); }
-    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
-    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(Math.Clamp(value, 0, VoiceAlias.MaxVolume)))) { Raise(nameof(VolumeText)); Raise(nameof(Boosted)); } } }
+    public double MaxVolume => VoiceAlias.MaxVolume;
+    /// <summary>Over 100%: louder than the file, held under clipping.</summary>
+    public bool Boosted => _volume > 100;
+    public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%" + (_volume > 100 ? ", boosted" : "");
     /// <summary>Off by default. On: each play picks a pitch from Lowest to Highest, and the length stays.</summary>
     public bool VaryPitch { get => _varyPitch; set => Set(ref _varyPitch, value); }
     /// <summary>Off by default. On: each play picks a speed from Slowest to Fastest, and the pitch stays.</summary>

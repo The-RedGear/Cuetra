@@ -75,7 +75,7 @@ public class SoundTests
     [InlineData("https://example.org/test.wav", "10")]
     [InlineData(@"\\server\music\test.wav", "10")]
     [InlineData(@"C:\audio\{message}.wav", "10")]
-    [InlineData(@"C:\audio\ok.wav", "101")]
+    [InlineData(@"C:\audio\ok.wav", "201")]
     [InlineData(@"C:\audio\notes.txt", "50")]
     [InlineData("test.wav", "50")]
     public void Rejects_files_that_are_not_sounds_on_this_PC(string path, string volume)

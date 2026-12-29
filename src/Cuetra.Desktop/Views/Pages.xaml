@@ -10277,7 +10277,7 @@
                 <ColumnDefinition Width="1.8*" />
                 <ColumnDefinition Width="1.2*" />
                 <ColumnDefinition Width="2.2*" />
-                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="118" />
                 <ColumnDefinition Width="1.2*" />
                 <ColumnDefinition Width="60" />
             </Grid.ColumnDefinitions>
@@ -10294,7 +10294,7 @@
                            Visibility="{Binding Missing, Converter={StaticResource BoolToVisible}}" ToolTip="A file was moved or deleted. Edit the sound to pick it again." />
                 <TextBlock Text="{Binding FilesText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <TextBlock Grid.Column="3" Text="{Binding VolumeText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding VolumeText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="4" Text="{Binding PitchText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <CheckBox Grid.Column="5" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="On" />
         </Grid>
@@ -10343,7 +10343,7 @@
                                     <ColumnDefinition Width="1.8*" />
                                     <ColumnDefinition Width="1.2*" />
                                     <ColumnDefinition Width="2.2*" />
-                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="118" />
                                     <ColumnDefinition Width="1.2*" />
                                     <ColumnDefinition Width="60" />
                                 </Grid.ColumnDefinitions>
@@ -10403,7 +10403,7 @@
                         <Grid DockPanel.Dock="Top" Margin="10,8,10,0" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisible}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="152" />
+                                <ColumnDefinition Width="200" />
                                 <ColumnDefinition Width="116" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
@@ -10419,8 +10419,8 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition Width="42" />
+                                                <ColumnDefinition Width="100" />
+                                                <ColumnDefinition Width="92" />
                                                 <ColumnDefinition Width="80" />
                                                 <ColumnDefinition Width="36" />
                                                 <ColumnDefinition Width="Auto" />
@@ -10433,8 +10433,8 @@
                                                            Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisible}}" />
                                                 <TextBlock Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <Slider Grid.Column="2" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center"
-                                                    ToolTip="This file's volume" AutomationProperties.Name="{Binding Name, StringFormat={}{0} volume}" />
+                                            <Slider Grid.Column="2" Minimum="0" Maximum="{Binding MaxVolume}" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center"
+                                                    ToolTip="This file's volume. Over 100% makes a quiet file louder, without clipping." AutomationProperties.Name="{Binding Name, StringFormat={}{0} volume}" />
                                             <TextBlock Grid.Column="3" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             <Slider Grid.Column="4" Minimum="1" Maximum="{Binding WeightMax}" Value="{Binding Weight}" SmallChange="1" LargeChange="1" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" Margin="12,0,0,0"
                                                     ToolTip="How often it is picked: x2 plays twice as often as x1" AutomationProperties.Name="{Binding Name, StringFormat={}{0} how often}" />
@@ -10466,10 +10466,11 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="90" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="48" />
+                        <ColumnDefinition Width="100" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Volume" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaxVolume}" Value="{Binding Volume}" SmallChange="1" LargeChange="10" Style="{StaticResource ValueSlider}" VerticalAlignment="Center"
+                            AutomationProperties.Name="Volume" ToolTip="Over 100% makes a quiet sound louder, without clipping." />
                     <TextBlock Grid.Column="2" Text="{Binding VolumeText}" Style="{StaticResource RowText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
                 <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding VaryPitch}" Content="Vary pitch" Margin="0,12,0,0" AutomationProperties.Name="Vary pitch" />

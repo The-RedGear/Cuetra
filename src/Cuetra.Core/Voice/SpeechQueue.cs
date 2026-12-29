@@ -1261,7 +1261,22 @@ public sealed class SpeechQueue : IAsyncDisposable
             pitch = Varispeed.Pick(sound.PitchLow, sound.PitchHigh, _random);
             speed = Varispeed.Pick(sound.SpeedLow, sound.SpeedHigh, _random, 0);
         }
-        return new(Scale(Scale(Varispeed.Apply(audio, pitch, speed), chosen.Volume), sound.Volume), path, null, false, pitch, speed);
+        return new(AtVolume(Varispeed.Apply(audio, pitch, speed), chosen.Volume, sound.Volume), path, null, false, pitch, speed);
+    }
+
+    /// <summary>
+    /// A clip at a file's volume and the sound's. Under 100% is scaled down as before. Over 100%
+    /// boosts the audio with the limiter, so a quiet clip gets louder without clipping. 100% and
+    /// under is left as it is.
+    /// </summary>
+    internal static SpeechAudio AtVolume(SpeechAudio audio, int fileVolume, int soundVolume)
+    {
+        if (fileVolume < 100) audio = Scale(audio, fileVolume);
+        if (soundVolume < 100) audio = Scale(audio, soundVolume);
+        var boost = 100;
+        if (fileVolume > 100) boost = boost * fileVolume / 100;
+        if (soundVolume > 100) boost = boost * soundVolume / 100;
+        return boost > 100 ? AudioLevel.Level(audio, Math.Min(boost, VoiceAlias.MaxVolume), normalize: false) : audio;
     }
 
     static SpeechAudio Scale(SpeechAudio a, int volume)

@@ -104,7 +104,7 @@ public sealed class VoiceSound
     /// <summary>WAV, MP3, FLAC, OGG, M4A or WMA files. One that is on is picked at random, by weight, each time.</summary>
     [System.Text.Json.Serialization.JsonConverter(typeof(SoundFileListConverter))]
     public List<SoundFile> Files { get; set; } = new();
-    /// <summary>0 to 100, for every file, on top of each file's own.</summary>
+    /// <summary>0 to 200, for every file, on top of each file's own. Over 100 boosts a quiet sound, with a limiter so it never clips.</summary>
     public int Volume { get; set; } = 100;
     /// <summary>Off: [tags] stay as text and spam rules play the bleep tone instead.</summary>
     public bool Enabled { get; set; } = true;
@@ -160,7 +160,7 @@ public enum SoundMode { Sound, Pause, PauseWithoutViewer, PauseWithViewer }
 public sealed class SoundFile
 {
     public string Path { get; set; } = "";
-    /// <summary>0 to 100.</summary>
+    /// <summary>0 to 200. Over 100 boosts a quiet file, with a limiter so it never clips.</summary>
     public int Volume { get; set; } = 100;
     /// <summary>1 to 100: a file with 2 is picked twice as often as one with 1.</summary>
     public int Weight { get; set; } = 1;

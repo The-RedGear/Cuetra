@@ -126,7 +126,10 @@ public class SliderBoxTests
 
         var volume = Field("sound.play", "volume");
         Assert.True(volume.IsSlider);
-        volume.Value = "140";
-        Assert.Equal("Use 0 to 100.", volume.RangeProblem);
+        Assert.Equal(200, volume.SliderMax);
+        volume.Value = "150";
+        Assert.Null(volume.RangeProblem);
+        volume.Value = "201";
+        Assert.Equal("Use 0 to 200.", volume.RangeProblem);
     }
 }
