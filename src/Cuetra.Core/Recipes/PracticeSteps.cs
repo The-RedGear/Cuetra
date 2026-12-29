@@ -90,8 +90,9 @@ public static class PracticeSteps
         ("command.", Unchanged), ("recipe.", Unchanged), ("trigger.", Unchanged), ("step.", Unchanged), ("state.", Unchanged),
         ("queue.", Unchanged), ("cooldown.", Unchanged), ("signal.", Unchanged),
         ("obs.stream", OffAir), ("meld.stream", OffAir), ("slobs.stream", OffAir), ("obs.raw", OffAir),
+        ("obs.record", OffRecord), ("meld.record", OffRecord), ("slobs.record", OffRecord),
     ];
-    const string Unchanged = "Nothing in Cuetra changed.", OffAir = "Simulated chat never starts or stops a stream.";
+    const string Unchanged = "Nothing in Cuetra changed.", OffAir = "Simulated chat never starts or stops a stream.", OffRecord = "Simulated chat never starts or stops recording.";
 
     static readonly string[] Apps = ["obs.", "meld.", "slobs."];
 
@@ -104,11 +105,14 @@ public static class PracticeSteps
         if (Here.Contains(kind)) return PracticeRule.ForReal;
         if (Silent.Contains(kind) || kind.StartsWith("math.", StringComparison.OrdinalIgnoreCase) || kind.StartsWith("text.", StringComparison.OrdinalIgnoreCase)) return PracticeRule.Quiet;
         if (Code.Contains(kind, StringComparer.OrdinalIgnoreCase)) return PracticeRule.LeftOut;
-        if (IsApp(kind)) return Streams(step) ? PracticeRule.Note : PracticeRule.ForReal;
+        if (IsApp(kind)) return HoldsBack(step) ? PracticeRule.Note : PracticeRule.ForReal;
         return Safe.Any(s => Starts(kind, s.Start)) ? PracticeRule.Note : PracticeRule.LeftOut;
     }
 
     static bool Starts(string kind, string start) => kind.StartsWith(start, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Would it put you live, take you off air, or start or stop recording?</summary>
+    static bool HoldsBack(Step step) => Streams(step) || step.Kind.EndsWith(".record", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Would it put you live or take you off air? A raw OBS request can do that in more ways than one (an

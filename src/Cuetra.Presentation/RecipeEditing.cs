@@ -1053,9 +1053,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     string Describe(string recipe, string what, RunResult result)
     {
-        var stats = _s.Host.Runtime.SimulationsAffectStats ? "Points and variables did change." : "Nothing real changed.";
+        var stats = _s.Host.Runtime.SimulationsAffectStats ? "Points and variables did change." : "Points and variables stayed as they are.";
         return result.Success
-            ? $"{recipe} ({what}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Simulated: {stats}"
+            ? $"{recipe} ({what}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Chat was not sent. {stats}"
             : $"{recipe} ({what}) failed: {result.Error}";
     }
 

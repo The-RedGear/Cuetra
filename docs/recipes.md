@@ -13,7 +13,7 @@ Example trigger: `{"kind":"event","source":"cuetra","type":"inputs.key-press","g
 
 Open Services > Browser alerts. Copy the URL into an OBS Browser Source on this computer and click Test alert in Cuetra. Check the URL again if port 18764 was busy at startup. Only local reads are supported.
 
-Use `overlay.alert` with a `message` argument. The newest message replaces the previous one for five seconds. Text is literal, not HTML. Simulated runs only log the alert, except a quick action on a simulated chat line, which shows it.
+Use `overlay.alert` with a `message` argument. The newest message replaces the previous one for five seconds. Text is literal, not HTML. Simulate on Recipes, and a quick action on a simulated chat line, show the alert. A simulated event such as a follow only logs it.
 
 For anything more, like a wheel, a vote bar or a scoreboard, make your own page in UserData/Overlays and send it events with `overlay.send`. See [overlays.md](overlays.md).
 
@@ -71,17 +71,18 @@ The mark goes away when the recipe next runs cleanly, when you edit that step, o
 
 ## Simulate
 
-The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Nothing real changes: chat messages are not sent, and points, variables and timers stay as they are (Activity shows what would have happened). In the scenarios popup, **Update leaderboards and stats live** lets every simulation change leaderboards, points and variables when you want to see the numbers move. A quick action you click on a simulated line, viewer or event in chat never changes them, whatever this is set to. Chat is never posted either way.
+The **Simulate** button above the triggers fires the selected recipe in a made-up situation. Right-click a recipe for **Simulate**, or right-click a trigger for **Simulate this trigger**. Steps that stay on this PC really run: overlays, sounds, speech, Windows notifications, and OBS, Meld and Streamlabs steps that do not start or stop a stream or recording, including Switch scene, sources, mute, filters, text, media and screenshots. Chat is not posted. Points, variables, timers and other saved show data stay as they are, unless **Update leaderboards and stats live** is on in the scenarios popup. Simulate never starts or ends a stream, and never starts or stops recording. A raw OBS request that could put you live stays a note. Twitch, YouTube, Kick, Discord, the web, files and keys stay simulated. If OBS is not connected, Switch scene fails and Activity names the recipe and says to connect OBS Studio. A quick action you click on a simulated line, viewer or event in chat never changes points or variables, whatever this is set to. Chat is never posted either way.
 
 **Simulate chat** (the Simulate switch at the top of the Chat window, or in the OBS dock) plays lines from your saved chat so you can try your quick actions. On those lines a quick action really does what stays on this PC, and tells you the rest in chat:
 
 | Steps | What happens |
 | --- | --- |
 | Overlays, credits, votes, sounds, voices, Windows notifications, scenes and sources in OBS, Meld and Streamlabs Desktop | They really happen |
+| Starting or stopping a stream or recording, and a raw OBS request that could put you live | Left out, with a note |
 | Send message | Shows in chat as a simulated line |
 | Twitch, YouTube, Kick, Discord, web, AI, files, keys, MIDI, Stream Deck | Nothing is sent. A note in chat says what it would have done |
 | Points, goals, variables, groups, scores, lists, timers and other saved data | Nothing changes. A note in chat says what it would have done |
-| Run C#, Run Python, Run JavaScript, and starting or stopping a stream | Left out, with a note |
+| Run C#, Run Python and Run JavaScript | Left out, with a note |
 
 Turning it off takes the simulated lines away and stops what those quick actions started. It turns itself off when you go live.
 
@@ -322,7 +323,7 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `list.clear` | `list` | `%listCleared%` |
 | `random.daily` | `items` (like `random.pick`; empty rolls a whole number from `min` to `max`, default 1 to 100), `per` (`each viewer`, the default, or `everyone`), `name` (default this recipe; the same name shares today's answer). The first roll today is kept in Services/daily.json and given back until local midnight, also after a restart. `then` runs on the first roll today, `else` after that. Simulated rolls are not kept | `%daily%`, `%dailyNew%`, `%dailyResetsIn%` (like `5h 12m`) |
 | `random.pick` | `items` (one per line or comma separated; `Pizza:3` is three times as likely, a colon between digits like `12:30` is text), `noRepeat` (default false: every entry comes up once before any repeats), `round` (default this recipe; the same name shares used-up entries) | `%picked%`, `%pickedPosition%` (1 is the first entry), `%pickedCount%`, `%pickedWeight%`, `%pickedLeft%`, `%pickedList%` |
-| `overlay.send` | `event`, `data` (`key: value` lines, JSON, or plain text that arrives as `text`). Numbers and true or false keep their type. Simulated runs only log it, except a quick action on a simulated chat line | `%overlaySent%`, `%overlayListening%` (a page asked for events in the last 5 seconds) |
+| `overlay.send` | `event`, `data` (`key: value` lines, JSON, or plain text that arrives as `text`). Numbers and true or false keep their type. Simulate on Recipes and a quick action on a simulated chat line send it for real. A simulated event only logs it | `%overlaySent%`, `%overlayListening%` (a page asked for events in the last 5 seconds) |
 | `vote.open` | `vote` (default `vote`), `options` (2 to 20), `seconds` (0: until Close vote), `allowChange` (default false). Viewers type `!1`, `!vote 1`, `!vote pizza` or the option's text | `%voteName%`, `%voteOptions%` like `1. Pizza, 2. Tacos`, `%voteSeconds%` |
 | `vote.close` | `vote`. Fires Vote ended; runs `then` when one option won, `else` on a tie or no votes | `%voteWinner%` (empty on a tie), `%voteWinnerVotes%`, `%voteTotal%`, `%voteTie%`, `%voteTied%`, `%voteResults%` like `Pizza 3 (60%), Tacos 2 (40%)` |
 | `vote.show` | `vote`. Reads without closing | as `vote.close`, plus `%voteOpen%` |
@@ -347,7 +348,7 @@ Points and viewer steps act on the viewer who triggered the recipe. Simulated ru
 
 ### Streaming apps (this PC or another one)
 
-These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Connections. Names must match the app exactly. Simulated runs send nothing, except a quick action on a simulated chat line, which does everything but start or stop a stream. Every one of them also takes an optional `connection` arg: the connection's name from its Connections page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
+These steps control OBS Studio, Streamlabs Desktop and Meld Studio once they are connected under Connections. Names must match the app exactly. Simulate on Recipes, and a quick action on a simulated chat line, really run every step except starting or stopping a stream or recording. A raw OBS request that could put you live stays a note. A simulated event such as a follow still sends nothing. Every one of them also takes an optional `connection` arg: the connection's name from its Connections page. Leave it empty for the default connection. If the connection is missing or not connected, the step fails with a message saying which one and what to do. OBS steps are listed in `docs/obs.md`.
 
 | Kind | Args | What it does |
 |---|---|---|
@@ -534,7 +535,7 @@ Paths for the file steps are a full local path, or a name alone, which goes in `
 | Kind | Args | Sets |
 |---|---|---|
 | `keys.press` | `keys` (one combination like `Ctrl+Shift+F9`, or several separated by commas; modifiers Ctrl, Alt, Shift, Win; keys A to Z, 0 to 9, F1 to F24, NumPad0 to NumPad9, and names like Enter, Space, Tab, Escape, Up, PageDown, Home, PrintScreen, PlayPause, NextTrack, VolumeUp, VolumeMute), `hold` in ms (default 50), `gap` in ms between presses (default 50). Presses into the window in front, in the desktop app only; simulated runs press nothing. Never put viewer text in `keys` | |
-| `notify.show` | `title` (default Cuetra, up to 63 characters), `message` (up to 255). Longer text is shortened with `...`. A Windows notification on this PC, in the desktop app only; Windows hides it while Do not disturb is on. Simulated runs show nothing | |
+| `notify.show` | `title` (default Cuetra, up to 63 characters), `message` (up to 255). Longer text is shortened with `...`. A Windows notification on this PC, in the desktop app only; Windows hides it while Do not disturb is on. Simulate on Recipes shows it. A simulated event shows nothing | |
 
 ### Code
 

@@ -18,13 +18,14 @@ public sealed record RunResult(string RunId, string RecipeId, bool Success, bool
 public sealed class RunContext
 {
     internal RunContext(string runId, Recipe recipe, ShowEvent? ev, Dictionary<string, object?> vars, bool simulated,
-        int depth, RecipeRuntime runtime, CancellationToken ct)
+        int depth, RecipeRuntime runtime, CancellationToken ct, bool simulateLocal = false)
     {
         RunId = runId;
         Recipe = recipe;
         Event = ev;
         Vars = vars;
         _simulated = simulated;
+        SimulateLocal = simulateLocal;
         Depth = depth;
         Runtime = runtime;
         CancellationToken = ct;
@@ -42,7 +43,16 @@ public sealed class RunContext
     /// <summary>True when steps must not do anything for real. See <see cref="ForReal"/> for the exception.</summary>
     public bool Simulated => _simulated && !ForReal;
 
-    /// <summary>Set by the runtime around one step of a run set off from simulated chat, when <see cref="PracticeSteps"/> says its effect stays on this PC.</summary>
+    /// <summary>True for the whole run, even while a local step has <see cref="ForReal"/> set.</summary>
+    internal bool SimulatedRun => _simulated;
+
+    /// <summary>
+    /// A Recipes Simulate run. Steps that <see cref="PracticeSteps"/> lets stay on this PC run for real.
+    /// This is not a simulated-chat practice run: later OBS events stay live, and chat gets no practice notes.
+    /// </summary>
+    internal bool SimulateLocal { get; }
+
+    /// <summary>Set by the runtime around one step of a simulated run, when <see cref="PracticeSteps"/> says its effect stays on this PC.</summary>
     internal bool ForReal { get; set; }
 
     public int Depth { get; }

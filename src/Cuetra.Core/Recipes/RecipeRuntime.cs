@@ -294,7 +294,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var hint = command ?? (first.StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null);
         var vars = Count(recipeId, command, ev, TriggerMatcher.BuildVars(ev, hint), true);
         foreach (var (k, v) in scenario.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
-        return RunAsync(recipeId, vars, ev, simulated: true);
+        return RunAsync(recipeId, vars, ev, simulated: true, simulateLocal: true);
     }
 
     /// <summary>Runs this one recipe, simulated, as if this trigger of it just fired.</summary>
@@ -303,7 +303,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var ev = Simulation.EventFor(trigger);
         var vars = Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true);
         if (Find(recipeId) is { } r && RecipeStates.HasStates(r)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(r.Type) : trigger.Does.Trim();
-        return RunAsync(recipeId, vars, ev, simulated: true);
+        return RunAsync(recipeId, vars, ev, simulated: true, simulateLocal: true);
     }
 
     /// <summary>
@@ -333,7 +333,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return tcs.Task;
     }
 
-    public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false)
+    public Task<RunResult> RunAsync(string recipeId, Dictionary<string, object?>? vars = null, ShowEvent? ev = null, bool simulated = false, bool simulateLocal = false)
     {
         var recipe = Find(recipeId);
         if (recipe is null)
@@ -343,7 +343,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             ? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["eventType"] = EventTypes.Manual, ["simulated"] = simulated }
             : TriggerMatcher.BuildVars(ev, null);
         if (vars is not null) foreach (var kv in vars) bag[kv.Key] = kv.Value;
-        return Enqueue(recipe, ev, bag, simulated);
+        return Enqueue(recipe, ev, bag, simulated, simulateLocal);
     }
 
     /// <summary>Waits until every queued and running recipe has finished. For tests and clean shutdown.</summary>
@@ -394,7 +394,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
     }
 
-    Task<RunResult> Enqueue(Recipe recipe, ShowEvent? ev, Dictionary<string, object?> vars, bool simulated)
+    Task<RunResult> Enqueue(Recipe recipe, ShowEvent? ev, Dictionary<string, object?> vars, bool simulated, bool simulateLocal = false)
     {
         // Every run of a recipe passes here, so one set off by a simulated event or viewer is a simulation, whoever started it.
         if (ev is { Simulated: false } && Simulation.IsSimulated(ev.Actor)) ev = ev with { Simulated = true, Practice = true };
@@ -410,6 +410,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         {
             // Set off by a run that has just been stopped: this one stops too.
             Practice = ev?.Practice == true ? PracticeScope.Current?.Token ?? Volatile.Read(ref _practice).Token : default,
+            SimulateLocal = simulateLocal && ev is not { Practice: true },
         };
         if (!recipe.ExcludeFromHistory)
         {
@@ -424,7 +425,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     Activity.Error("recipe", $"Cannot requeue {recipeId}: recipe is missing or disabled.", simulated: simulated);
                     return;
                 }
-                _ = Enqueue(current, ev, new(inputs, StringComparer.OrdinalIgnoreCase), simulated);
+                _ = Enqueue(current, ev, new(inputs, StringComparer.OrdinalIgnoreCase), simulated, simulateLocal);
             });
         }
 
@@ -664,7 +665,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
         // Each step gets its own copy of the variables, so steps running side by side cannot trip over each other.
         var branches = steps.Select(step => new RunContext(ctx.RunId, recipe, ctx.Event,
-            new Dictionary<string, object?>(ctx.Vars, StringComparer.OrdinalIgnoreCase), ctx.Simulated, ctx.Depth, this, ctx.CancellationToken)).ToList();
+            new Dictionary<string, object?>(ctx.Vars, StringComparer.OrdinalIgnoreCase), ctx.SimulatedRun, ctx.Depth, this, ctx.CancellationToken, ctx.SimulateLocal)).ToList();
         try
         {
             await Task.WhenAll(steps.Select((step, i) => Task.Run(() => ExecuteStepsAsync(new[] { step }, branches[i])))).ConfigureAwait(false);
@@ -688,7 +689,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues
             ? RunTimeout + TimeSpan.FromSeconds(Math.Clamp(cues.Max(c => c.At ?? 0), 0, RecipeStates.MaxCueSeconds))
             : RunTimeout);
-        var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token);
+        var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token, run.SimulateLocal);
         PracticeScope? practice = null;
         if (ctx.Practice) practice = PracticeScope.Enter(run.Practice); else PracticeScope.Leave();
         var sw = Stopwatch.StartNew();
@@ -794,6 +795,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 ctx.StepsRun++;
                 var ready = Cuetra.Core.Recipes.Steps.StepSettings.Resolve(step, ctx);
                 outcome = ctx.Practice ? await PracticeAsync(handler, ready, ctx).ConfigureAwait(false)
+                    : ctx.SimulateLocal ? await SimulateLocalAsync(handler, ready, ctx).ConfigureAwait(false)
                     : await handler.ExecuteAsync(ready, ctx).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -805,6 +807,19 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (outcome != StepOutcome.Continue) return outcome;
         }
         return StepOutcome.Continue;
+    }
+
+    /// <summary>
+    /// One step of a Recipes Simulate run. What stays on this PC really happens. Everything else stays
+    /// simulated, the same way it does today. No practice notes go to chat, and a scene change is not
+    /// marked as practice.
+    /// </summary>
+    async Task<StepOutcome> SimulateLocalAsync(Cuetra.Core.Recipes.Steps.IStepHandler handler, Step step, RunContext ctx)
+    {
+        var was = ctx.ForReal;
+        ctx.ForReal = PracticeSteps.For(step) == PracticeRule.ForReal;
+        try { return await handler.ExecuteAsync(step, ctx).ConfigureAwait(false); }
+        finally { ctx.ForReal = was; }
     }
 
     /// <summary>
@@ -873,7 +888,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (parent.Depth >= MaxInlineDepth)
             throw new StepException($"run: recipes are nested more than {MaxInlineDepth} deep. Check for a recipe that runs itself.");
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
-        var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.Simulated, parent.Depth + 1, this, parent.CancellationToken);
+        var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.SimulatedRun, parent.Depth + 1, this, parent.CancellationToken, parent.SimulateLocal);
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
         // Run another recipe on one with states does what its triggers usually do, not what started this run.
         var hadDo = parent.Vars.Remove(RecipeStates.DoVariable, out var outerDo);
@@ -1338,6 +1353,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
     {
         /// <summary>Cancelled when Simulate chat is turned off, for a run set off from it.</summary>
         public CancellationToken Practice { get; init; }
+        /// <summary>Recipes Simulate: local steps run for real, without becoming a simulated-chat practice run.</summary>
+        public bool SimulateLocal { get; init; }
     }
 
     /// <summary>

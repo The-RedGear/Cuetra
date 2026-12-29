@@ -98,7 +98,7 @@ public sealed class AiTools
         yield return new("list_variables", "List variables",
             "Global variables and their values.", AiPermission.Read, Schema(), ListVariables);
         yield return new("simulate_recipe", "Simulate a recipe",
-            "Runs a recipe as a simulation, as if its first trigger fired. Nothing reaches chat, OBS or Twitch. Returns whether it worked and what it did.",
+            "Runs a recipe as a simulation, as if its first trigger fired. Overlays, sounds, speech and OBS, Meld and Streamlabs steps that stay on this PC really run. Chat, Twitch and going live do not. Returns whether it worked and what it did.",
             AiPermission.Simulate, Schema(("id", "string", "The recipe id.", true)), SimulateRecipe);
         yield return new("check_code", "Check code",
             "Checks C# or Python code for mistakes without running it, the same check the code editor does. C# may be plain statements (args and cuetra are ready) or a Streamer.bot style public class CPHInline with bool Execute().",
@@ -203,7 +203,7 @@ public sealed class AiTools
         var recipe = Find(Need(a, "id"));
         var trigger = recipe.Triggers.FirstOrDefault(t => t.Enabled) ?? recipe.Triggers.FirstOrDefault();
         var result = await (trigger is null
-            ? _host.Runtime.RunAsync(recipe.Id, simulated: true)
+            ? _host.Runtime.SimulateAsync(recipe.Id, new SimScenario { Name = "Quick run" })
             : _host.Runtime.SimulateTriggerAsync(recipe.Id, trigger)).WaitAsync(TimeSpan.FromSeconds(60), ct).ConfigureAwait(false);
         _host.Activity.Info("ai", result.Success
             ? $"{caller} simulated \"{recipe.Name}\": {result.StepsRun} step(s), no problems."

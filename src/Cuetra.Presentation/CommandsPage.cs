@@ -377,7 +377,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         }.Concat(each).ToArray());
     }
 
-    /// <summary>Simulated runs: chat sends and points are only logged, nothing real changes.</summary>
+    /// <summary>Simulated runs: chat is not posted and points stay as they are. Steps that stay on this PC still run.</summary>
     internal async Task SimulateAsync(CommandRow row, IReadOnlyList<(Recipe Recipe, Trigger Trigger)> which)
     {
         if (which.Count == 0) { Message = $"Nothing turned on answers {row.Command}, so nothing ran. Pick a recipe from the list to simulate it anyway."; return; }
@@ -388,7 +388,7 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
             var r = await _s.Host.Runtime.SimulateTriggerAsync(recipe.Id, trigger);
             done.Add(recipe.Name + (r.Success ? "" : r.Stopped ? " (stopped)" : $" (failed: {r.Error})"));
         }
-        Message = $"Simulated {row.Command}: {string.Join(", ", done)}. See Activity for what each step would do.";
+        Message = $"Simulated {row.Command}: {string.Join(", ", done)}. See Activity for what each step did.";
     }
 
     internal void EditCounter(CommandRow row)
