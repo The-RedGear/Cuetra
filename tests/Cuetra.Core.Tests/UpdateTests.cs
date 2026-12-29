@@ -595,7 +595,8 @@ public class UpdateTests
             Assert.Equal("Update", seen.OkText);
             Assert.Equal("What changed.", seen.Notes);
             Assert.Equal("A new version is ready", seen.Heading);
-            Assert.Contains("Installed 1.0.0", seen.VersionLine);
+            Assert.Equal("v1.0.0", seen.InstalledVersion);
+            Assert.Equal("v1.2.0", seen.NewVersionText);
             seen.Ok.Execute(null);                       // starts the download, the window stays open
             Until(() => service.State == UpdateState.Ready).GetAwaiter().GetResult();
             Assert.Equal("Restart now", seen.OkText);
@@ -633,8 +634,10 @@ public class UpdateTests
             seen = (UpdateDialog)d;
             Assert.Equal("Cuetra updates", seen.Title);
             Assert.Equal("You are up to date", seen.Heading);
-            Assert.Contains("Installed 1.0.0", seen.VersionLine);
-            Assert.Contains("(release)", seen.VersionLine);
+            Assert.Equal("v1.0.0", seen.InstalledVersion);
+            Assert.True(seen.IsLatest);
+            Assert.False(seen.ShowNewVersion);
+            Assert.Equal("Nothing newer on the Release channel.", seen.Detail);
             Assert.DoesNotContain("**", seen.Notes);
             Assert.Contains("Saved shows. Recipes stay put.", seen.Notes);
             Assert.Equal("release", seen.ChannelId);
@@ -655,6 +658,154 @@ public class UpdateTests
         Assert.Equal("alpha", updates.Channel);
         await Until(() => updates.State is UpdateState.UpToDate or UpdateState.Available or UpdateState.Failed);
         Assert.Equal(ReleaseChannel.Alpha, service.Channel);
+    }
+
+    // ---------- the updates window, state by state ----------
+
+    static UpdateSnapshot Sample(UpdateState state, int progress = 0, bool canInstall = true, bool downloadFailed = false, string message = "Message from the service.") =>
+        new(state, progress, canInstall, downloadFailed, "1.0.0", "alpha", "alpha", message,
+            state is UpdateState.UpToDate or UpdateState.Checking or UpdateState.Idle ? null : "1.2.0",
+            new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero), "1.2.0", "- Faster chat.");
+
+    [Theory]
+    [InlineData(UpdateState.Idle, 0, true, false, "Check for updates", "Check for updates", UpdateTone.Neutral)]
+    [InlineData(UpdateState.Checking, 0, true, false, "Checking for updates", "Checking...", UpdateTone.Neutral)]
+    [InlineData(UpdateState.UpToDate, 0, true, false, "You are up to date", "Check for updates", UpdateTone.Ok)]
+    [InlineData(UpdateState.Available, 0, true, false, "A new version is ready", "Update", UpdateTone.Accent)]
+    [InlineData(UpdateState.Available, 0, false, false, "A new version is out", "Check for updates", UpdateTone.Accent)]
+    [InlineData(UpdateState.Downloading, 37, true, false, "Downloading v1.2.0", "Downloading", UpdateTone.Accent)]
+    [InlineData(UpdateState.Downloading, 100, true, false, "Checking the download", "Checking...", UpdateTone.Accent)]
+    [InlineData(UpdateState.Ready, 100, true, false, "Ready to restart", "Restart now", UpdateTone.Ok)]
+    [InlineData(UpdateState.Failed, 0, true, false, "Could not check for updates", "Try again", UpdateTone.Error)]
+    [InlineData(UpdateState.Failed, 40, true, true, "The download did not work", "Try again", UpdateTone.Error)]
+    public void Update_window_says_what_is_happening_in_every_state(UpdateState state, int progress, bool canInstall, bool downloadFailed, string heading, string button, UpdateTone tone)
+    {
+        var d = UpdateDialog.Preview(Sample(state, progress, canInstall, downloadFailed));
+        Assert.Equal(heading, d.Heading);
+        Assert.Equal(button, d.OkText);
+        Assert.Equal(tone, d.Tone);
+        Assert.False(string.IsNullOrWhiteSpace(d.Detail));
+        Assert.False(string.IsNullOrWhiteSpace(d.Glyph));
+        Assert.Equal(state == UpdateState.Downloading, d.ShowProgress);
+        Assert.Equal(state is not (UpdateState.Downloading or UpdateState.Checking), d.CanOk);
+        Assert.Equal(state is not (UpdateState.Downloading or UpdateState.Ready), d.CanChangeChannel);
+        Assert.Equal(state != UpdateState.Checking, d.ShowVersions);
+        Assert.Equal(state is not (UpdateState.Checking or UpdateState.Ready), d.ShowChannel);
+        Assert.Equal(state == UpdateState.UpToDate, d.IsLatest);
+        Assert.Equal(state == UpdateState.Downloading ? "Stop download" : "Close", d.CancelText);
+        Assert.Equal("v1.0.0", d.InstalledVersion);
+        Assert.Equal("Alpha", d.InstalledStage);
+        foreach (var text in new[] { d.Heading, d.Detail, d.OkText, d.CancelText, d.ChannelHelp })
+            Assert.False(text.Contains('\u2014') || text.Contains('\u2013'), $"dash in \"{text}\"");
+    }
+
+    [Fact]
+    public void Update_window_problems_and_blocked_installs_use_the_service_words()
+    {
+        Assert.Equal("GitHub said 500.", UpdateDialog.Preview(Sample(UpdateState.Failed, message: "GitHub said 500.")).Detail);
+        Assert.Equal("Cuetra v1.2.0 is out. Built from source.", UpdateDialog.Preview(Sample(UpdateState.Available, canInstall: false, message: "Cuetra v1.2.0 is out. Built from source.")).Detail);
+        var ready = UpdateDialog.Preview(Sample(UpdateState.Ready, 100));
+        Assert.Contains("v1.2.0", ready.Detail);
+        Assert.Equal("v1.2.0", ready.NewVersionText);
+        Assert.Equal("27 Dec", ready.NewDate);
+        Assert.Equal("Cuetra 1.2.0", ready.NotesTitle);
+        Assert.Equal("Asking GitHub for the newest Alpha version.", UpdateDialog.Preview(Sample(UpdateState.Checking)).Detail);
+    }
+
+    /// <summary>
+    /// The owner saw the button grow and shrink with every percent. The main button now has one width and a
+    /// fixed set of words with no number; the percent is beside the bar, in a slot of its own.
+    /// </summary>
+    [Fact]
+    public void Update_window_button_never_shows_a_number_and_keeps_one_width()
+    {
+        var seen = new HashSet<string>();
+        foreach (var state in Enum.GetValues<UpdateState>())
+            foreach (var canInstall in new[] { true, false })
+                for (var p = 0; p <= 100; p++)
+                {
+                    var d = UpdateDialog.Preview(Sample(state, p, canInstall, downloadFailed: state == UpdateState.Failed && p % 2 == 0));
+                    Assert.Contains(d.OkText, UpdateDialog.ButtonTexts);
+                    Assert.DoesNotContain(d.OkText, c => char.IsDigit(c));
+                    Assert.Equal(156, d.OkWidth);
+                    Assert.Equal($"{p}%", d.PercentText);
+                    Assert.Equal(p / 100.0, d.ProgressFraction, 6);
+                    Assert.Equal(p >= 100 && state == UpdateState.Downloading, d.IsVerifying);
+                    seen.Add(d.OkText);
+                }
+        Assert.Equal(UpdateDialog.ButtonTexts.OrderBy(t => t), seen.OrderBy(t => t));
+        // Downloading itself uses exactly two words: Downloading, then Checking... once the file is in.
+        var downloading = Enumerable.Range(0, 101).Select(p => UpdateDialog.Preview(Sample(UpdateState.Downloading, p)).OkText).Distinct().ToList();
+        Assert.Equal(new[] { "Downloading", "Checking..." }, downloading);
+    }
+
+    [Fact]
+    public async Task Update_window_and_top_bar_follow_a_real_download_from_a_fake_server()
+    {
+        using var gh = new FakeGitHub { Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = InstallFolder(dir.Path, "1.0.0");
+        gh.Releases.Add(gh.Release("v1.2.0", MakePackage("1.2.0", extra: ("lib/big.dll", new string('x', 20000))), notes: "- Faster chat."));
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), install, new ActivityLog(), data.Paths, "1.0.0");
+        var ui = new FakeShell();
+        var updates = new UpdatesViewModel(service, ui, () => false, _ => { }, () => "release", _ => { });
+        await updates.CheckAsync(quiet: false);
+        var dialog = new UpdateDialog(updates);
+        Assert.Equal("A new version is ready", dialog.Heading);
+        Assert.Equal("Update", dialog.OkText);
+
+        dialog.Ok.Execute(null);
+        await Until(() => service.State == UpdateState.Downloading && service.Progress > 0);
+        Assert.InRange(dialog.Progress, 1, 99);
+        Assert.Equal($"{service.Progress}%", dialog.PercentText);
+        Assert.Equal("Downloading v1.2.0", dialog.Heading);
+        Assert.Equal("Downloading", dialog.OkText);
+        Assert.False(dialog.Ok.CanExecute(null));
+        Assert.Equal("Stop download", dialog.CancelText);
+        Assert.False(dialog.CanChangeChannel);
+        Assert.Equal("Updating", updates.BadgeText);
+        Assert.True(updates.ShowBadgeProgress);
+        Assert.Equal($"{service.Progress}%", updates.BadgePercent);
+
+        gh.Hold.SetResult();
+        await Until(() => service.State == UpdateState.Ready);
+        Assert.Equal("Ready to restart", dialog.Heading);
+        Assert.Equal("Restart now", dialog.OkText);
+        Assert.Equal(UpdateTone.Ok, dialog.Tone);
+        Assert.True(dialog.Ok.CanExecute(null));
+        Assert.False(updates.ShowBadgeProgress);
+        Assert.Equal("Restart to update", updates.BadgeText);
+        dialog.Closed();
+    }
+
+    [Fact]
+    public async Task Update_window_tells_a_failed_download_from_a_failed_check()
+    {
+        using var gh = new FakeGitHub();
+        using var data = new TempUserData();
+        using var dir = new TempFolder();
+        var install = InstallFolder(dir.Path, "1.0.0");
+        var zip = MakePackage("1.2.0");
+        gh.Releases.Add(gh.Release("v1.2.0", zip));
+        var service = new UpdateService(gh.Client(), Path.Combine(dir.Path, "work"), install, new ActivityLog(), data.Paths, "1.0.0");
+        var updates = new UpdatesViewModel(service, new FakeShell(), () => false, _ => { }, () => "release", _ => { });
+        await updates.CheckAsync(quiet: false);
+        var dialog = new UpdateDialog(updates);
+
+        gh.Files[UpdateSource.Asset] = new byte[zip.Length];
+        dialog.Ok.Execute(null);
+        await Until(() => service.State == UpdateState.Failed);
+        Assert.Equal("The download did not work", dialog.Heading);
+        Assert.Contains("does not match", dialog.Detail);
+        Assert.Equal("Try again", dialog.OkText);
+
+        gh.Status = HttpStatusCode.InternalServerError;
+        dialog.Ok.Execute(null);   // Try again checks GitHub again
+        await Until(() => service.State == UpdateState.Failed && !updates.DownloadFailed);
+        Assert.Equal("Could not check for updates", dialog.Heading);
+        Assert.Equal(UpdateTone.Error, dialog.Tone);
+        dialog.Closed();
     }
 
     // ---------- the real helper ----------
@@ -943,6 +1094,8 @@ public class UpdateTests
         public List<string> Requests { get; } = new();
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public string? RawBody { get; set; }
+        /// <summary>Set: the update file stops halfway until this completes, so a test can look at a download in progress.</summary>
+        public TaskCompletionSource? Hold { get; set; }
 
         public FakeGitHub()
         {
@@ -1000,6 +1153,21 @@ public class UpdateTests
                 {
                     body = file;
                     ctx.Response.ContentType = "application/octet-stream";
+                    if (Hold is { } hold)
+                    {
+                        ctx.Response.ContentLength64 = file.Length;
+                        var half = file.Length / 2;
+                        try
+                        {
+                            await ctx.Response.OutputStream.WriteAsync(file.AsMemory(0, half));
+                            await ctx.Response.OutputStream.FlushAsync();
+                            await hold.Task;
+                            await ctx.Response.OutputStream.WriteAsync(file.AsMemory(half));
+                            ctx.Response.Close();
+                        }
+                        catch { }
+                        continue;
+                    }
                 }
                 else { ctx.Response.StatusCode = 404; body = []; }
                 try { await ctx.Response.OutputStream.WriteAsync(body); ctx.Response.Close(); } catch { }

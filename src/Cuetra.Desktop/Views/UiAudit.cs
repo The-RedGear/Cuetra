@@ -858,6 +858,84 @@ static class UiAudit
     }
 
     /// <summary>
+    /// Cuetra updates in every state (checking, up to date, a new version, downloading, checking the
+    /// download, ready, and both kinds of problem), plus the Update button as the download goes, in both
+    /// themes. Each is checked like a page and saved as a picture. Nothing is downloaded.
+    /// </summary>
+    public static async Task UpdatesAsync(ShellViewModel shell, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var report = new StringBuilder();
+        var total = 0;
+        var published = DateTimeOffset.Now.AddDays(-1);
+        const string notes = "- Sound effects can go up to 200% volume.\n- The updates window has a new look.\n- Chat keeps its history after a restart.";
+        UpdateSnapshot S(Cuetra.Core.Updates.UpdateState state, int progress = 0, bool canInstall = true, bool failedDownload = false, string message = "") =>
+            new(state, progress, canInstall, failedDownload, "0.1.0-alpha.10", "alpha", "alpha", message,
+                state is Cuetra.Core.Updates.UpdateState.UpToDate or Cuetra.Core.Updates.UpdateState.Checking ? null : "0.1.0-alpha.11",
+                published, state == Cuetra.Core.Updates.UpdateState.Checking ? null : state == Cuetra.Core.Updates.UpdateState.UpToDate ? "0.1.0-alpha.10" : "0.1.0-alpha.11", notes);
+        var cases = new (string Name, UpdateSnapshot Sample)[]
+        {
+            ("Checking", S(Cuetra.Core.Updates.UpdateState.Checking)),
+            ("Up to date", S(Cuetra.Core.Updates.UpdateState.UpToDate, message: "Cuetra is up to date (v0.1.0-alpha.10, alpha).")),
+            ("New version", S(Cuetra.Core.Updates.UpdateState.Available, message: "Cuetra v0.1.0-alpha.11 is ready to install.")),
+            ("New version built from source", S(Cuetra.Core.Updates.UpdateState.Available, canInstall: false, message: "Cuetra v0.1.0-alpha.11 is out. This copy was built from source, so it updates by building again.")),
+            ("Downloading 7", S(Cuetra.Core.Updates.UpdateState.Downloading, 7)),
+            ("Downloading 58", S(Cuetra.Core.Updates.UpdateState.Downloading, 58)),
+            ("Checking the download", S(Cuetra.Core.Updates.UpdateState.Downloading, 100)),
+            ("Ready to restart", S(Cuetra.Core.Updates.UpdateState.Ready, 100, message: "Cuetra v0.1.0-alpha.11 is ready. Restart Cuetra to finish.")),
+            ("Check failed", S(Cuetra.Core.Updates.UpdateState.Failed, message: "Cuetra could not reach GitHub. Check your internet connection and try again.")),
+            ("Download failed", S(Cuetra.Core.Updates.UpdateState.Failed, 40, failedDownload: true, message: "The update file does not match the check GitHub lists for it, so Cuetra did not use it. Try again later.")),
+        };
+        foreach (var dark in new[] { true, false })
+        {
+            shell.IsDark = dark;
+            var theme = dark ? "dark" : "light";
+            foreach (var (name, sample) in cases)
+            {
+                var w = new DialogWindow(UpdateDialog.Preview(sample)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                w.Show();
+                await Settle();
+                foreach (var f in Check(w, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(w, Path.Combine(folder, $"{theme} Updates {Safe(name)}.png"));
+                w.Close();
+            }
+            // The Update button as the download goes: its width must not change.
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var widths = new List<double>();
+            var faces = new object[]
+            {
+                new { BadgeText = "Update to v0.1.0-alpha.11", ShowBadgeProgress = false, BadgeFraction = 0.0, BadgePercent = "0%" },
+                new { BadgeText = "Updating", ShowBadgeProgress = true, BadgeFraction = 0.07, BadgePercent = "7%" },
+                new { BadgeText = "Updating", ShowBadgeProgress = true, BadgeFraction = 0.58, BadgePercent = "58%" },
+                new { BadgeText = "Updating", ShowBadgeProgress = true, BadgeFraction = 1.0, BadgePercent = "100%" },
+                new { BadgeText = "Restart to update", ShowBadgeProgress = false, BadgeFraction = 1.0, BadgePercent = "100%" },
+            };
+            var buttons = new List<Button>();
+            foreach (var face in faces)
+            {
+                var b = new Button { Content = face, Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0), FontSize = 13 };
+                b.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+                b.SetResourceReference(ContentControl.ContentTemplateProperty, "UpdateBadge");
+                buttons.Add(b);
+                row.Children.Add(b);
+            }
+            var bar = new Window { Content = new Border { Padding = new Thickness(16, 16, 4, 16), Child = row }, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterScreen, WindowStyle = WindowStyle.None };
+            bar.SetResourceReference(Window.BackgroundProperty, "ChromeBrush");
+            bar.Show();
+            await Settle();
+            foreach (var f in Check(bar, "Update button").Distinct()) { report.AppendLine($"[{f.Kind}] {theme} Update button: {f.Where}\n    {f.Detail}"); total++; }
+            var downloading = buttons.Skip(1).Take(3).Select(b => Math.Round(b.ActualWidth, 1)).Distinct().ToList();
+            if (downloading.Count != 1) { report.AppendLine($"[WIDTH] {theme} Update button: changes width while downloading ({string.Join(", ", downloading)})"); total++; }
+            else report.AppendLine($"{theme} Update button: {downloading[0]} wide at 7%, 58% and 100%.");
+            SaveWhole(bar, Path.Combine(folder, $"{theme} Update button.png"));
+            bar.Close();
+        }
+        report.Insert(0, $"Cuetra updates audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {cases.Length} states, dark and light. {total} findings.\n\n");
+        File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
     /// The top bar's Connections menu, open, with sample statuses (nothing connects), in both themes:
     /// checked like a page and saved as pictures of the top bar and of the menu.
     /// </summary>

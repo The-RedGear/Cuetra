@@ -109,6 +109,12 @@ public partial class App : Application
             await Views.UiAudit.DialogsAsync(shell, _session, _services, dialogAudit);
             return;
         }
+        // --ui-audit-updates folder: Cuetra updates in every state, and the Update button, both themes. Connects to nothing.
+        if (ArgValue(e.Args, "--ui-audit-updates") is { } updatesAudit)
+        {
+            await Views.UiAudit.UpdatesAsync(shell, updatesAudit);
+            return;
+        }
         // --ui-audit-connections folder: the top bar's Connections menu, open, with sample statuses. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-connections") is { } connAudit)
         {
@@ -315,6 +321,7 @@ sealed class DialogWindow : Window
         cancel.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.CancelText)));
         // Bound, so a dialog can change its main button as it goes (Update, then Restart now).
         var ok = new Button { Command = dialog.Ok, IsDefault = true, MinWidth = 90 };
+        if (dialog.OkWidth is { } okWidth) ok.Width = okWidth;
         ok.SetBinding(ContentProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.OkText)));
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         buttons.Children.Add(cancel);
