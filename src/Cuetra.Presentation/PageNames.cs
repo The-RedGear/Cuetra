@@ -13,6 +13,7 @@ public static class PageNames
         ["Home"] = ([], "dashboard landing start"),
         ["Live"] = ([], "scene mute record"),
         ["Goals"] = ([], "sub follower tips bar"),
+        ["Ads"] = ([], "twitch commercial ad break snooze preroll pre-roll midroll"),
         ["Recipes"] = ([], "actions triggers steps"),
         ["Run History"] = ([], "log"),
         ["Queues"] = ([], "order wait"),

@@ -288,6 +288,7 @@ public static class Glyphs
     public const string Filter = "\uE71C";
     public const string Edit = "\uE70F";
     public const string Goal = "\uE7C1";        // flag: the Goals page
+    public const string Ads = "\uE714";         // video: the Twitch Ads page
     public const string Calendar = "\uE787";
     public const string Copy = "\uE8C8";
     public const string Quote = "\uE90A";     // speech bubble with lines
@@ -421,6 +422,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers) { Group = AutomateGroup };
         Goals = new GoalsViewModel(session, ui);
         var goalsNode = new NavNode("Goals", Glyphs.Goal, Goals) { Group = ShowGroup };
+        var adsPage = new AdsPage(session.Host, ui);
+        adsPage.Starters.Attach(session.Starters);
+        var adsNode = new NavNode("Ads", Glyphs.Ads, adsPage) { Group = ShowGroup, PlatformId = "twitch" };
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
@@ -431,6 +435,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
         var pollsPage = new PollsPage(session.Host, ui) { GoToTwitch = () => Go(twitchNode) };
+        adsPage.GoToTwitch = () => Go(twitchNode);
         var pollsNode = new NavNode("Polls and predictions", Glyphs.Poll, pollsPage);
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
@@ -580,7 +585,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { home, live, goalsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
+        Nav = new[] { home, live, goalsNode, adsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
             overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace, moddedPlace };
         BottomNav = new[] { SettingsNode };
         // One place is unfolded at a time, so the menu stays short.

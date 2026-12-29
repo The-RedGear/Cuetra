@@ -2,7 +2,7 @@
 # area, group, title, source, type, since, variables (comma separated), shared variable sets, description, Streamer.bot trigger code (for import), and how Cuetra receives it live (empty: simulate only).
 # From docs/streamerbot-triggers.md (Streamer.bot's public trigger reference). Without the last column a trigger is simulate only:
 # they can be added and simulated, and they fire as soon as something publishes their source and type.
-Twitch	Ads	Ad Run	twitch	ads.ad-run	0.1.10	adLength,adLengthMs,adScheduled	TwitchBroadcaster	Trigger for a Twitch Ad Run	139	twitch-eventsub
+Twitch	Ads	Ad Run	twitch	ads.ad-run	0.1.10	adLength,adLengthMs,adScheduled,adStartedAt,adEndsAt,adRequester,adRequesterUserName,adRequesterUserId	TwitchBroadcaster	Trigger for a Twitch Ad Run	139	twitch-eventsub
 Twitch	Ads	Upcoming Ad	twitch	ads.upcoming-ad	0.2.3	minutes,nextAdAt,snoozesLeft,adLength	TwitchBroadcaster	Trigger for an upcoming Twitch Ad Run	186	twitch-eventsub
 Twitch	Channel	Follow	twitch	channel.follow			TwitchBroadcaster,TwitchUser	Trigger for a Twitch Follow	101	twitch-eventsub
 Twitch	Channel	Stream Offline	twitch	channel.stream-offline	0.1.17	endedAt	TwitchBroadcaster	Trigger for when your stream on Twitch is ended	155	twitch-eventsub

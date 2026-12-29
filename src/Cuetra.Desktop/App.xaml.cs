@@ -442,6 +442,7 @@ sealed class PopoutWindow : Window
         SetResourceReference(ForegroundProperty, "TextBrush");
         // Same page templates as the main window.
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/Pages.xaml", UriKind.Absolute) });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Views/AdsPage.xaml", UriKind.Absolute) });
         var host = new ContentControl { Content = page, Focusable = false };
         Views.RowMenu.SetPage(host, true);
         Content = host;

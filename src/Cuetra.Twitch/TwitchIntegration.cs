@@ -49,6 +49,10 @@ public sealed class TwitchIntegration : IAsyncDisposable
         EventSub = new TwitchEventSub(host.Activity, _http, eventSubEndpoint, helixBase);
         Api = new TwitchApi(_http, helixBase, () => ClientId, ApiAccountAsync);
         host.Twitch.Execute = Api.RunAsync;
+        // Ads: every schedule Twitch gives, and every ad Run ad break starts, go to the ad tracker.
+        Api.AdScheduleRead = host.Ads.Update;
+        Api.AdStarted = host.Ads.Requested;
+        EventSub.AdScheduleRead = host.Ads.Update;
         // Polls and predictions run on the signed-in channel, whichever channel's chat is being read.
         AccountsChanged += () => host.Polls.Twitch.Api = Streamer is null ? null : Api;
         host.Twitch.WhyNot = WhyNot;
