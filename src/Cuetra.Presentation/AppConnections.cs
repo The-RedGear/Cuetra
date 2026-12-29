@@ -13,8 +13,39 @@ namespace Cuetra.Presentation;
 /// A live connection to one app. Subclasses speak the app's protocol in SessionAsync; this class keeps it
 /// going (retry, reconnect off, stop), tracks where it stands, and shows what the app is doing right now.
 /// </summary>
-/// <summary>One audio source or track an app can mute.</summary>
-public sealed record AudioSource(string Name, bool Muted);
+/// <summary>Who hears an audio input: only the stream (Off), only you (MonitorOnly), or both.</summary>
+public enum AudioMonitor { Off, MonitorOnly, MonitorAndOutput }
+
+/// <summary>
+/// One audio source or track an app can mute. The rest is filled in only by apps that report it
+/// (OBS): null means the app does not say.
+/// </summary>
+/// <param name="Active">True while it is in a scene on air.</param>
+public sealed record AudioSource(string Name, bool Muted, double? VolumeDb = null, AudioMonitor? Monitor = null, bool? Active = null);
+
+/// <summary>
+/// The latest sound levels per audio input, written by the connection's thread many times a second and
+/// read by Live on a timer. Levels are 0 to 1 on the app's own scale. A level older than half a second
+/// reads as silence, so a meter falls when the app stops sending.
+/// </summary>
+public sealed class AudioMeters
+{
+    readonly object _lock = new();
+    readonly Dictionary<string, (float Left, float Right, long At)> _levels = new(StringComparer.Ordinal);
+
+    public void Set(string input, float left, float right)
+    {
+        lock (_lock) _levels[input] = (left, right, Environment.TickCount64);
+    }
+
+    public (float Left, float Right) Read(string input)
+    {
+        lock (_lock)
+            return _levels.TryGetValue(input, out var l) && Environment.TickCount64 - l.At < 500 ? (l.Left, l.Right) : (0, 0);
+    }
+
+    public void Clear() { lock (_lock) _levels.Clear(); }
+}
 
 public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposable
 {
@@ -51,8 +82,19 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     // What the app is doing right now, for the live panel. Updated from the connection's own thread.
     public string Version { get => _version; protected internal set => Set(ref _version, value); }
     public string Scene { get => _scene; protected internal set => Set(ref _scene, value); }
-    public string Streaming { get => _streaming; protected internal set => Set(ref _streaming, value); }
-    public string Recording { get => _recording; protected internal set => Set(ref _recording, value); }
+    public string Streaming
+    {
+        get => _streaming;
+        protected internal set { var was = _streaming; if (Set(ref _streaming, value)) StreamingSince = value != "Live" ? null : was == "Live" ? StreamingSince : DateTime.UtcNow; }
+    }
+    public string Recording
+    {
+        get => _recording;
+        protected internal set { var was = _recording; if (Set(ref _recording, value)) RecordingSince = value != "Recording" ? null : was == "Recording" ? RecordingSince : DateTime.UtcNow; }
+    }
+    /// <summary>When the stream or recording started, as far as Cuetra knows. OBS says how long it has run when Cuetra connects.</summary>
+    public DateTime? StreamingSince { get; protected internal set; }
+    public DateTime? RecordingSince { get; protected internal set; }
     /// <summary>Sources (or layers) in the current scene.</summary>
     public IReadOnlyList<string> Items { get => _items; protected internal set => Set(ref _items, value); }
     public abstract string ItemsLabel { get; }
@@ -79,7 +121,36 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     /// <summary>The start of this app's step kinds: obs, slobs or meld.</summary>
     protected abstract string StepPrefix { get; }
 
+    /// <summary>One audio source changed without the list changing, so Live updates that one row. Raised on the connection's thread.</summary>
+    public event Action<AudioSource>? AudioChanged;
+
+    /// <summary>Replaces one source in Audio without raising a change for the whole list.</summary>
+    protected internal void ChangeAudio(AudioSource source)
+    {
+        var list = _audio;
+        var at = -1;
+        for (var i = 0; i < list.Count; i++) if (list[i].Name == source.Name) { at = i; break; }
+        if (at < 0 || list[at] == source) return;
+        var copy = list.ToArray();
+        copy[at] = source;
+        _audio = copy;
+        AudioChanged?.Invoke(source);
+    }
+
+    /// <summary>Live sound levels, for apps that send them. See WatchMeters.</summary>
+    public AudioMeters Meters { get; } = new();
+    /// <summary>True for apps that can send live sound levels and change volume and monitoring (OBS).</summary>
+    public virtual bool HasMixer => false;
+    /// <summary>Asks the app to send live sound levels, or to stop. Levels cost the app and Cuetra work, so Live asks only while it shows them.</summary>
+    public virtual Task WatchMeters(bool on) => Task.CompletedTask;
+
     // Live room controls. They run the same code as recipe steps, so a button and a step behave the same.
+    public Task SetVolumeAsync(AudioSource source, double db) => HasMixer
+        ? RunAsync(StepPrefix + ".volume", new() { ["input"] = source.Name, ["volume"] = db.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) })
+        : throw new StepException($"{Name} cannot change volume from Cuetra.");
+    public Task SetMonitorAsync(AudioSource source, AudioMonitor monitor) => HasMixer
+        ? RunAsync(StepPrefix + ".monitor", new() { ["input"] = source.Name, ["action"] = monitor switch { AudioMonitor.MonitorOnly => "monitor only", AudioMonitor.MonitorAndOutput => "monitor and output", _ => "off" } })
+        : throw new StepException($"{Name} cannot change audio monitoring from Cuetra.");
     public Task SwitchSceneAsync(string scene) => RunAsync(StepPrefix + ".scene", new() { ["scene"] = scene });
     public Task ToggleStreamAsync() => RunAsync(StepPrefix + ".stream", OutputToggle());
     public Task ToggleRecordAsync() => RunAsync(StepPrefix + ".record", OutputToggle());
@@ -164,6 +235,7 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
         NestingReported = false;
         Audio = [];
         Inputs = [];
+        Meters.Clear();
     }
 
     async Task RunAsync(CancellationToken stop)

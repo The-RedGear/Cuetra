@@ -77,6 +77,8 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.color", "OBS Studio", "Set color source color", "Change the color of a Color source.", [Name("source"), Named("color", "Color", "Like #FF6A3D, or #80FF6A3D with see-through first.")]),
         new("obs.media-file", "OBS Studio", "Set media file", "Change the video or sound file a Media source plays.", [Name("source"), Named("file", "File", "Full path on the PC OBS runs on.")]),
         new("obs.media", "OBS Studio", "Control media", "Play, pause, stop or restart a Media source, or go to the next or previous item in a playlist.", [Name("source"), Action("play","pause","stop","restart","next","previous")]),
+        new("obs.volume", "OBS Studio", "Set input volume", "Set an audio input's volume, like OBS's mixer.", [Name("input"), new("volume", "Volume (dB)", ArgKind.Number, true, "-100 to 26. 0 is full volume, -100 is silent.")]),
+        new("obs.monitor", "OBS Studio", "Audio monitoring", "Choose who hears an audio input: only your stream (off), only you (monitor only), or both.", [Name("input"), Action("off", "monitor only", "monitor and output")]),
         new("obs.audio-track", "OBS Studio", "Audio track on or off", "Choose whether a source's sound goes to one of OBS's six audio tracks.", [Name("input"), new("track", "Track", ArgKind.Choice, true, null, "1", ["1","2","3","4","5","6"]), Action("on","off")]),
         // Filters
         new("obs.random-filter", "OBS Studio", "Control a random filter", "Turn on, off or toggle one filter picked at random on a source or scene. Sets %obsFilter%.", [Name("source"), Action("enable","disable","toggle")]),
