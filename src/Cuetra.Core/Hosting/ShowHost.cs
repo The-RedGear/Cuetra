@@ -98,6 +98,16 @@ public sealed class ShowHost : IAsyncDisposable
         Subathon = new Subathon(Paths.Services, Timers, Bus, Activity, Overlay);
         _subathonControl.Engine = Subathon;
         Variables = new VariableStore(Paths.Variables, Activity, time);
+        FilterPresets = new Voice.AudioFilterPresets(Paths.Voice, Activity);
+        Speech.FilterPresets = FilterPresets;
+        // Sounds and voices fill in global %variables% in their filter and folder settings when they play.
+        Speech.RenderGlobals = text =>
+        {
+            if (!text.Contains('%')) return text;
+            var result = Templating.Template.Render(text, name => Variables.GetGlobal(name) is { } g ? (true, g.Value) : (false, null), out var missing);
+            if (missing.Count > 0) Activity.Warn("voice", $"Unknown variable(s) {string.Join(", ", missing.Select(m => $"%{m}%"))} in a sound or voice setting \"{text}\". Set it with a Set variable step, or change the setting.");
+            return result;
+        };
         Icons = new IconLibrary(Paths.Icons, Activity);
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
         Spam = new Moderation.SpamFilter(Paths.Services, Bus, Chat, Groups, Twitch, Activity, time);
@@ -291,6 +301,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Voice.Services.VoiceServices VoiceServices { get; }
     /// <summary>Your voices and the Output tab.</summary>
     public Voice.VoiceStore Voices { get; }
+    /// <summary>Filter presets from Voice > Audio filters.</summary>
+    public Voice.AudioFilterPresets FilterPresets { get; }
 
     /// <summary>
     /// Refresh voices on Voice > Voices: looks for the voices installed in Windows again and reloads

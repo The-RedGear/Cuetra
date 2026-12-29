@@ -265,12 +265,10 @@ public class VarispeedTests
     [Fact]
     public async Task Pitch_and_speed_are_two_options_that_start_off()
     {
+        // Play sound keeps pitch and speed in its Filters now; Keyword sounds keeps its two switches.
         var args = Cuetra.Core.Recipes.Steps.SoundStep.Definitions[0].Args;
-        foreach (var (on, box) in new[] { ("varyPitch", "pitch"), ("varySpeed", "speed") })
-        {
-            Assert.Equal("false", Assert.Single(args, a => a.Name == on).Default);
-            Assert.Equal(on, Assert.Single(args, a => a.Name == box).ShownWhen);
-        }
+        Assert.Equal(ArgKind.Filters, Assert.Single(args, a => a.Name == "filters").Kind);
+        Assert.DoesNotContain(args, a => a.Name is "varyPitch" or "pitch" or "varySpeed" or "speed");
         Assert.Contains(Catalog.Steps.Single(st => st.Kind == "sound.keyword").Args, a => a.Name == "varySpeed");
 
         // A pitch or speed typed while its switch is off does nothing.
@@ -288,11 +286,13 @@ public class VarispeedTests
     [Fact]
     public void A_step_saved_with_one_switch_gets_one_for_each()
     {
+        // Play sound: the one switch becomes a Pitch filter (no speed was set), and the old settings go.
         var both = new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["vary"] = "true", ["pitch"] = "2", ["speed"] = "" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(both));
         Assert.False(both.Args.ContainsKey("vary"));
-        Assert.Equal("true", both.Arg("varyPitch"));
-        Assert.Null(both.Arg("varySpeed"));
+        Assert.Null(both.Arg("varyPitch"));
+        var filter = Assert.Single(AudioFilter.Parse(both.Arg("filters"), "test"));
+        Assert.Equal(("pitch", "2"), (filter.Type, filter.Settings["semitones"]));
         var keyword = new Step { Kind = "sound.keyword", Args = { ["vary"] = "%on%", ["speed"] = "90" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(keyword));
         Assert.Equal("%on%", keyword.Arg("varySpeed"));
@@ -300,6 +300,7 @@ public class VarispeedTests
         var off = new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["vary"] = "false", ["pitch"] = "2" } };
         Assert.True(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(off));
         Assert.Null(off.Arg("varyPitch"));
+        Assert.Null(off.Arg("filters"));
         Assert.False(Cuetra.Core.Recipes.Steps.SoundStep.Upgrade(off));
     }
 
@@ -426,10 +427,10 @@ public class VarispeedTests
         // From a variable: the run fails and says which recipe.
         var (ok, log) = await s.Run(new() { ["p"] = "loud" }, ("source", "your sound"), ("sound", "Boom"), ("varyPitch", "true"), ("pitch", "%p%"));
         Assert.False(ok);
-        Assert.Contains("Boom alert failed: Play sound: pitch should be semitones like 2 or -3 to 3, not \"loud\".", log);
+        Assert.Contains("Boom alert failed: Play sound: Pitch should be a number or a range like -3 to 3, not \"loud\".", log);
         (ok, log) = await s.Run(new() { ["sp"] = "snail" }, ("source", "a file"), ("path", file), ("varySpeed", "true"), ("speed", "%sp%"));
         Assert.False(ok);
-        Assert.Contains("Boom alert failed: Play sound: speed should be a percent like 120 or 90 to 110, not \"snail\".", log);
+        Assert.Contains("Boom alert failed: Play sound: Speed should be a number or a range like 90 to 110, not \"snail\".", log);
         Assert.Empty(s.Output.Audio);
 
         // Typed in the step: the editor says so before it runs.
@@ -438,12 +439,9 @@ public class VarispeedTests
         Assert.Contains(handler.Validate(step), e => e.Contains("-12 to +12"));
         step.Args["pitch"] = "%p%";
         Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
-        step.Args["pitch"] = "";
-        Assert.Contains(handler.Validate(step), e => e.Contains("type a pitch like 2 or -3 to 3, or turn off Change pitch"));
         step.Args["varyPitch"] = "false";
-        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("pitch"));
+        Assert.DoesNotContain(handler.Validate(step), e => e.Contains("Pitch"));
         step.Args["varySpeed"] = "true";
-        Assert.Contains(handler.Validate(step), e => e.Contains("type a speed like 120 or 90 to 110, or turn off Change speed"));
         step.Args["speed"] = "500";
         Assert.Contains(handler.Validate(step), e => e.Contains("50% to 200%"));
 

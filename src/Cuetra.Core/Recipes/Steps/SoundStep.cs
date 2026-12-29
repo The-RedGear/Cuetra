@@ -31,9 +31,10 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             new("folder", "Folder", ArgKind.Text, Help: "A folder on this PC. It is read again each time it plays.") { ShownWhen = "source=" + AFolder, Browse = "folder" },
             new("order", "Pick", ArgKind.Choice, Default: "shuffle", Choices: SoundFile.Orders) { Segmented = true, ShownWhen = "source=" + AFolder },
             new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false") { ShownWhen = "source=" + AFolder },
+            new("folderSounds", "Sounds in the folder", ArgKind.FolderSounds, Help: "Each sound's volume and weight. Weight 0 never plays; with Random, weight 2 plays twice as often as 1. Files added later play at 100% and weight 1.") { ShownWhen = "source=" + AFolder },
             new("when", "When", ArgKind.Choice, Default: RightNow, Choices: When) { Segmented = true },
             new("volume", "Volume", ArgKind.Number, Default: "100", Help: "0 to 200. Over 100 makes a quiet sound louder, without clipping.") { Min = 0, Max = VoiceAlias.MaxVolume },
-            .. VaryArgs("Off: the pitch set on Voice > Sounds, or as recorded.", "Off: the speed set on Voice > Sounds, or as recorded."),
+            new("filters", "Filters", ArgKind.Filters, Help: "Run after the sound's own filters. A Pitch or Speed here takes the place of the sound's."),
             new("playOn", "Plays on", ArgKind.AudioDevice, Default: SpeechFrom.StreamOutput, Help: "A sound with its own device on Voice > Sounds always plays there."),
             new("wait", "Wait until it ends", ArgKind.Bool, Default: "false")]),
         new("sound.stop", "Sound", "Stop sound", "Stop the sound a recipe is playing right now. Speech and the speech queue go on.", [])
@@ -43,7 +44,35 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
     /// Turns the old sound steps into Play sound, keeping every setting, and fills in Play for Play sound
     /// steps saved before it had one. Changes the steps in place; true when anything changed.
     /// </summary>
-    public static bool Upgrade(Step step) => UpgradeVary(step) | UpgradeKind(step);
+    public static bool Upgrade(Step step) => UpgradeVary(step) | UpgradeKind(step) | UpgradeFilters(step);
+
+    /// <summary>
+    /// Change pitch and Change speed from before filters become a Pitch and a Speed filter in Filters,
+    /// with the same values (a %variable% switch stays the filter's on switch).
+    /// </summary>
+    static bool UpgradeFilters(Step step)
+    {
+        if (!step.Kind.Equals("sound.play", StringComparison.OrdinalIgnoreCase)) return false;
+        string[] old = ["varyPitch", "pitch", "varySpeed", "speed"];
+        if (!old.Any(step.Args.ContainsKey)) return false;
+        List<AudioFilter> filters;
+        try { filters = AudioFilter.Parse(step.Arg("filters"), "Play sound"); }
+        catch (InvalidOperationException) { filters = new(); }
+        void Move(string flag, string value, string type, string key)
+        {
+            var on = step.Arg(flag)?.Trim() ?? "";
+            var v = step.Arg(value)?.Trim() ?? "";
+            var isOn = bool.TryParse(on, out var b) ? b : on.Contains('%');
+            if (isOn && v.Length > 0 && !filters.Any(f => f.Type == type))
+                filters.Add(new AudioFilter { Type = type, On = bool.TryParse(on, out _) ? "true" : on, Settings = new(StringComparer.OrdinalIgnoreCase) { [key] = v } });
+        }
+        Move("varyPitch", "pitch", AudioFilterKinds.PitchId, "semitones");
+        Move("varySpeed", "speed", AudioFilterKinds.SpeedId, "percent");
+        foreach (var name in old) step.Args.Remove(name);
+        var json = AudioFilter.ToJson(filters);
+        if (json.Length > 0) step.Args["filters"] = json; else step.Args.Remove("filters");
+        return true;
+    }
 
     /// <summary>
     /// Steps saved with one Change pitch and speed switch get a switch for each: Change pitch when it
@@ -115,10 +144,8 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
     /// <summary>The step as Play sound, for one saved under an old kind or before Play existed.</summary>
     static Step Current(Step step)
     {
-        if (step.Kind.Equals("sound.play", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(step.Arg("source"))) return step;
         var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
-        Upgrade(copy);
-        return copy;
+        return Upgrade(copy) ? copy : step;
     }
 
     static bool HasVar(string? v) => v?.Contains('%') == true;
@@ -146,12 +173,14 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
                 yield return $"{title}: use a folder on this PC, like C:\\Sounds\\Hype.";
             if (step.Arg("order") is { } order && !HasVar(order) && !SoundFile.Orders.Contains(order.Trim().ToLowerInvariant()))
                 yield return $"{title}: Pick is shuffle, random or in order.";
+            if (Problem(() => FolderSounds.Parse(step.Arg("folderSounds"), title)) is { } broken) yield return broken;
+            else foreach (var problem in FolderSounds.Check(FolderSounds.Parse(step.Arg("folderSounds"), title), title)) yield return problem;
         }
         if (step.Arg("when") is { } when && !HasVar(when) && !When.Contains(when.Trim().ToLowerInvariant()))
             yield return $"{title}: When is right now or after the speech queue.";
         if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= VoiceAlias.MaxVolume))
             yield return $"{title}: choose a whole volume from 0 to {VoiceAlias.MaxVolume}.";
-        foreach (var problem in ValidateVary(step, title)) yield return problem;
+        foreach (var problem in CheckFilters(step.Arg("filters"), speech?.FilterPresets, title)) yield return problem;
         foreach (var name in new[] { "wait", "subfolders" })
             if (step.Arg(name) is { } flag && !HasVar(flag) && !bool.TryParse(flag, out _))
                 yield return $"{title}: set the switches to true or false.";
@@ -226,6 +255,30 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         if (Varispeed.Label(sound.PitchLow, sound.PitchHigh) is not "off" and var pitch) ranges.Add(pitch + " pitch");
         if (!(sound.SpeedLow == 100 && sound.SpeedHigh == 100)) ranges.Add(Varispeed.SpeedLabel(sound.SpeedLow, sound.SpeedHigh) + " speed");
         return ranges.Count == 0 ? "" : " at " + string.Join(", ", ranges);
+    }
+
+    /// <summary>Problems with a step's Filters setting as saved. %variables% are checked when it runs.</summary>
+    internal static IEnumerable<string> CheckFilters(string? json, AudioFilterPresets? presets, string title)
+    {
+        List<AudioFilter> filters;
+        try { filters = AudioFilter.Parse(json, title); }
+        catch (InvalidOperationException ex) { return [ex.Message]; }
+        return AudioFilterChain.Check(filters, presets, title).ToList();
+    }
+
+    /// <summary>A step's filters with every %variable% filled in, checked. Throws a readable StepException.</summary>
+    internal static List<AudioFilter> RenderFilters(RunContext ctx, Step step, AudioFilterPresets? presets, string title)
+    {
+        List<AudioFilter> filters;
+        try { filters = AudioFilter.Parse(step.Arg("filters"), title); }
+        catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
+        foreach (var f in filters)
+        {
+            f.On = ctx.Render(f.On ?? "true");
+            foreach (var key in f.Settings.Keys.ToList()) f.Settings[key] = ctx.Render(f.Settings[key]);
+        }
+        if (AudioFilterChain.Check(filters, presets, title).FirstOrDefault() is { } bad) throw new StepException(bad);
+        return filters;
     }
 
     static string? Problem(Action check)
@@ -307,22 +360,29 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
                 if (!Directory.Exists(folder)) throw new StepException($"{title}: cannot find the folder {folder}.");
                 var order = ctx.OptionalArg(step, "order")?.Trim().ToLowerInvariant() is { Length: > 0 } o ? o : "shuffle";
                 if (!SoundFile.Orders.Contains(order)) throw new StepException($"{title}: Pick is shuffle, random or in order, not \"{order}\".");
+                var subfolders = Flag(ctx, step, "subfolders", "Include subfolders");
                 sound = new VoiceSound
                 {
                     Name = Path.GetFileName(folder.TrimEnd('\\')),
-                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = Flag(ctx, step, "subfolders", "Include subfolders") }],
+                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = subfolders, Sounds = FolderList(ctx, step, folder, subfolders, title) }],
                     Volume = volume,
                 };
                 break;
         }
-        // Pitch and speed for this play only: it replaces the sound's own range.
-        ApplyVary(ctx, step, sound, title);
+        // The step's filters run after the sound's own; a Pitch or Speed here takes the place of the sound's.
+        var mine = RenderFilters(ctx, step, speech?.FilterPresets, title);
+        if (mine.Count > 0)
+        {
+            sound.Filters = AudioFilterChain.Stack(AudioFilterChain.ForSound(sound), mine);
+            (sound.PitchLow, sound.PitchHigh, sound.SpeedLow, sound.SpeedHigh) = (0, 0, 100, 100);
+        }
         ctx.Vars["soundName"] = sound.Name;
         ctx.Vars["soundPitch"] = 0;
         ctx.Vars["soundSpeed"] = 100;
         if (ctx.Simulated)
         {
-            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}{Ranges(sound)}", ctx.RunId, simulated: true);
+            var chain = AudioFilterChain.ForSound(sound);
+            ctx.Activity.Info("sound", $"[simulated] would play {sound.Name} {when}{(chain.Count > 0 ? " with " + AudioFilterChain.Names(chain) : "")}", ctx.RunId, simulated: true);
             return StepOutcome.Continue;
         }
         var q = speech?.Output is not null ? speech : throw new StepException($"{title}: sounds play in Cuetra Desktop on Windows.");
@@ -396,6 +456,34 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         return StepOutcome.Continue;
     }
 
+    /// <summary>Folders whose saved sounds went missing, already noted this session, so Activity says it once.</summary>
+    static readonly HashSet<string> NotedGone = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The step's sounds in the folder, with %variables% filled in. Files that are gone are noted once in Activity and skipped.</summary>
+    List<FolderSound> FolderList(RunContext ctx, Step step, string folder, bool subfolders, string title)
+    {
+        List<FolderSound> saved;
+        try { saved = FolderSounds.Parse(step.Arg("folderSounds"), title); }
+        catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
+        if (saved.Count == 0) return saved;
+        try
+        {
+            var (_, _, gone) = FolderSounds.Sync(saved, folder, SoundFolders.Files(folder, subfolders));
+            if (gone.Count > 0 && NotedGone.Add(ctx.Recipe.Name + "|" + folder))
+                ctx.Activity.Info("sound", $"{title} in {ctx.Recipe.Name}: {string.Join(", ", gone)} {(gone.Count == 1 ? "is" : "are")} no longer in {Path.GetFileName(folder.TrimEnd('\\'))}, so {(gone.Count == 1 ? "it was" : "they were")} skipped. Open the step to tidy the list.", ctx.RunId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var list = new List<FolderSound>();
+        foreach (var s in saved)
+        {
+            var filled = new FolderSound { File = s.File, Volume = ctx.Render(s.Volume ?? ""), Weight = ctx.Render(s.Weight ?? "") };
+            try { FolderSounds.Read(filled, title); }
+            catch (InvalidOperationException ex) { throw new StepException(ex.Message); }
+            list.Add(filled);
+        }
+        return list;
+    }
+
     static void DropQueuedVoice(RunContext ctx, SpeechQueue q)
     {
         if (ctx.QueuedSpeech is not { } ahead) return;
@@ -461,6 +549,7 @@ public static class PlaySound
                 Folder = true,
                 Order = SoundFile.Orders.Contains(s.Arg("order")?.Trim().ToLowerInvariant()) ? s.Arg("order")!.Trim().ToLowerInvariant() : "shuffle",
                 Subfolders = bool.TryParse(s.Arg("subfolders"), out var sub) && sub,
+                Sounds = FixedList(s),
             }
             : new SoundFile { Path = Fixed(s.Arg("path"))! };
         return new VoiceSound { Name = name.Trim(), Files = [file] };
@@ -472,7 +561,7 @@ public static class PlaySound
         SoundStep.Upgrade(step);
         step.Args["source"] = SoundStep.YourSound;
         step.Args["sound"] = name;
-        foreach (var gone in new[] { "path", "folder", "order", "subfolders" }) step.Args.Remove(gone);
+        foreach (var gone in new[] { "path", "folder", "order", "subfolders", "folderSounds" }) step.Args.Remove(gone);
     }
 
     /// <summary>
@@ -524,16 +613,28 @@ public static class PlaySound
                 if (!Directory.Exists(folder)) throw new InvalidOperationException($"{title}: cannot find the folder {folder}.");
                 var order = step.Arg("order")?.Trim().ToLowerInvariant() is { Length: > 0 } o ? o : "shuffle";
                 var sub = bool.TryParse(step.Arg("subfolders"), out var s) && s;
+                var listed = FolderSounds.Parse(step.Arg("folderSounds"), title);
+                if (FolderSounds.Check(listed, title).FirstOrDefault() is { } badSound) throw new InvalidOperationException(badSound);
+                if (listed.Any(FolderSounds.UsesVariable))
+                    throw new InvalidOperationException($"{title}: a sound in the folder uses a %variable%. Type real numbers to test it.");
                 sound = new VoiceSound
                 {
                     Name = Path.GetFileName(folder),
-                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = sub }],
+                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = sub, Sounds = listed }],
                 };
                 break;
             default:
                 throw new InvalidOperationException($"{title}: Play is your sound, a file or a folder, not \"{source}\".");
         }
         sound.Volume = sound.Volume * volume / 100;
+        var filters = AudioFilter.Parse(step.Arg("filters"), title);
+        if (filters.Any(f => f.On.Contains('%') || f.Settings.Values.Any(v => v.Contains('%') && AudioFilterChain.ParseRange(v) is null)))
+            throw new InvalidOperationException($"{title}: a filter uses a %variable%. Type real values to test it.");
+        if (filters.Count > 0)
+        {
+            sound.Filters = AudioFilterChain.Stack(AudioFilterChain.ForSound(sound), filters);
+            (sound.PitchLow, sound.PitchHigh, sound.SpeedLow, sound.SpeedHigh) = (0, 0, 100, 100);
+        }
         return sound;
     }
 
@@ -542,6 +643,17 @@ public static class PlaySound
         var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };
         SoundStep.Upgrade(copy);
         return copy;
+    }
+
+    /// <summary>The step's sounds in the folder, when none uses a %variable%: those stay on the step.</summary>
+    static List<FolderSound> FixedList(Step s)
+    {
+        try
+        {
+            var list = FolderSounds.Parse(s.Arg("folderSounds"), "Play sound");
+            return list.Any(FolderSounds.UsesVariable) ? new() : list;
+        }
+        catch (InvalidOperationException) { return new(); }
     }
 
     static string? Fixed(string? value) => value?.Trim() is { Length: > 0 } v && !v.Contains('%') ? v : null;

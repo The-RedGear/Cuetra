@@ -1,0 +1,388 @@
+using Cuetra.Core.Activity;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Voice;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>
+/// Audio filters (each one measured on a known signal), filter presets, filters on sounds, voices,
+/// Play sound and Speak, and the sounds inside a folder with their own volume and weight.
+/// </summary>
+public class AudioFilterTests
+{
+    const int Rate = 22050;
+
+    static SpeechAudio Tone(double hz, double seconds = 1, double level = 0.4)
+    {
+        var frames = (int)(Rate * seconds);
+        var pcm = new byte[frames * 2];
+        for (var i = 0; i < frames; i++)
+        {
+            var v = (short)(Math.Sin(2 * Math.PI * hz * i / Rate) * level * 32767);
+            pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8);
+        }
+        return new SpeechAudio(pcm, Rate, 1, 16);
+    }
+
+    /// <summary>A short burst of tone, then silence: shows where an echo or a reverb tail lands.</summary>
+    static SpeechAudio Burst(double seconds = 1)
+    {
+        var a = Tone(1000, seconds);
+        var burst = (int)(Rate * 0.02) * 2;
+        Array.Clear(a.Pcm, burst, a.Pcm.Length - burst);
+        return a;
+    }
+
+    static float[] Samples(SpeechAudio a) => Signal.From(a).Channels[0];
+
+    static double Rms(float[] x, int from = 0, int to = -1)
+    {
+        to = to < 0 ? x.Length : Math.Min(to, x.Length);
+        double sum = 0;
+        for (var i = from; i < to; i++) sum += x[i] * x[i];
+        return Math.Sqrt(sum / Math.Max(1, to - from));
+    }
+
+    static SpeechAudio Run(SpeechAudio a, string type, params (string K, string V)[] settings)
+    {
+        var f = new AudioFilter { Type = type };
+        foreach (var (k, v) in settings) f.Settings[k] = v;
+        return AudioFilterChain.Run(a, AudioFilterChain.Prepare([f], null, null, new Random(1), "Test"));
+    }
+
+    [Fact]
+    public void Low_pass_cuts_a_high_tone_and_keeps_a_low_one()
+    {
+        var high = Samples(Run(Tone(6000), "lowpass", ("cutoff", "1000")));
+        var low = Samples(Run(Tone(200), "lowpass", ("cutoff", "1000")));
+        Assert.True(Rms(high, Rate / 10) < 0.01, $"6 kHz left at {Rms(high, Rate / 10):0.000}");
+        Assert.True(Rms(low, Rate / 10) > 0.25, $"200 Hz left at {Rms(low, Rate / 10):0.000}");
+    }
+
+    [Fact]
+    public void High_pass_and_telephone_cut_the_bass()
+    {
+        var bass = Samples(Run(Tone(80), "highpass", ("cutoff", "800")));
+        var treble = Samples(Run(Tone(4000), "highpass", ("cutoff", "800")));
+        Assert.True(Rms(bass, Rate / 10) < 0.01);
+        Assert.True(Rms(treble, Rate / 10) > 0.25);
+        var phoneBass = Samples(Run(Tone(80), "telephone"));
+        var phoneVoice = Samples(Run(Tone(1000), "telephone"));
+        Assert.True(Rms(phoneBass, Rate / 10) < 0.02);
+        Assert.True(Rms(phoneVoice, Rate / 10) > 0.2);
+    }
+
+    [Fact]
+    public void Echo_puts_the_sound_again_one_delay_later()
+    {
+        var input = Burst();
+        var output = Samples(Run(input, "echo", ("delay", "300"), ("repeats", "0"), ("mix", "100")));
+        var d = Rate * 300 / 1000;
+        var burst = (int)(Rate * 0.02);
+        Assert.True(Rms(Samples(input), d, d + burst) < 0.001);
+        Assert.True(Rms(output, d, d + burst) > 0.2, "nothing came back 300 ms later");
+        Assert.True(Rms(output, burst + 200, d - 200) < 0.001, "something came back before the delay");
+
+        // With repeats it comes back again, quieter each time, and the clip grows to fit them.
+        var repeats = Samples(Run(input, "echo", ("delay", "300"), ("repeats", "50"), ("mix", "100")));
+        var second = Rms(repeats, 2 * d, 2 * d + burst);
+        Assert.InRange(second, 0.08, Rms(repeats, d, d + burst) * 0.6);
+        var shortClip = Samples(Run(Burst(0.1), "echo", ("delay", "300"), ("repeats", "50")));
+        Assert.True(shortClip.Length > Rate * 0.6, "the echo tail was cut off at the end of the sound");
+    }
+
+    [Fact]
+    public void Reverb_leaves_a_tail_after_the_sound_stops()
+    {
+        var input = Burst(0.2);
+        var output = Samples(Run(input, "reverb", ("room", "80"), ("mix", "50")));
+        Assert.True(output.Length > input.Pcm.Length / 2, "no tail was added");
+        Assert.True(Rms(output, (int)(Rate * 0.1), (int)(Rate * 0.3)) > 0.003, "the room is silent after the burst");
+        Assert.True(Rms(Samples(Run(input, "reverb", ("room", "80"), ("mix", "0"))), (int)(Rate * 0.1), (int)(Rate * 0.2)) < 0.001);
+    }
+
+    [Fact]
+    public void Distortion_squares_the_wave_robot_and_lofi_change_it()
+    {
+        var clean = Samples(Tone(300));
+        var crunched = Samples(Run(Tone(300), "distortion", ("drive", "100")));
+        // A squarer wave carries more power for the same peak.
+        Assert.True(Rms(crunched) / crunched.Max() > Rms(clean) / clean.Max() * 1.25);
+
+        // Robot multiplies by a tone, so it no longer lines up with the original.
+        var robot = Samples(Run(Tone(1000), "robot", ("tone", "100")));
+        double dot = 0;
+        for (var i = 0; i < clean.Length; i++) dot += robot[i] * Samples(Tone(1000))[i];
+        Assert.True(Math.Abs(dot) / clean.Length < 0.01);
+
+        // Lo-fi with 2 bits leaves only a few levels.
+        var lofi = Samples(Run(Tone(300), "lofi", ("bits", "2"), ("rate", "22050")));
+        Assert.True(lofi.Select(v => Math.Round(v, 3)).Distinct().Count() <= 5);
+    }
+
+    [Fact]
+    public void Pitch_and_speed_filters_do_what_the_old_settings_did()
+    {
+        var up = Run(Tone(441), "pitch", ("semitones", "12"));
+        Assert.Equal(1, up.Duration.TotalSeconds, 1);
+        var fast = Run(Tone(441), "speed", ("percent", "200"));
+        Assert.Equal(0.5, fast.Duration.TotalSeconds, 1);
+        var ready = AudioFilterChain.Prepare([new AudioFilter { Type = "pitch", Settings = { ["semitones"] = "-3 to 3" } }, new AudioFilter { Type = "speed", Settings = { ["percent"] = "150" } }], null, null, new Random(4), "Test");
+        var (pitch, speed) = AudioFilterChain.PitchAndSpeed(ready);
+        Assert.InRange(pitch, -3, 3);
+        Assert.Equal(150, speed);
+    }
+
+    [Fact]
+    public void Values_take_variables_and_say_what_is_wrong()
+    {
+        var vars = new Dictionary<string, string> { ["%d%"] = "500", ["%on%"] = "false", ["%bad%"] = "loud" };
+        string Render(string t) => vars.Aggregate(t, (s, kv) => s.Replace(kv.Key, kv.Value));
+        var echo = new AudioFilter { Type = "echo", Settings = { ["delay"] = "%d%" } };
+        Assert.Equal(500, Assert.Single(AudioFilterChain.Prepare([echo], Render, null, new Random(1), "Test")).Values["delay"]);
+        // Off, even from a variable, leaves it out.
+        echo.On = "%on%";
+        Assert.Empty(AudioFilterChain.Prepare([echo], Render, null, new Random(1), "Test"));
+        echo.On = "true";
+        echo.Settings["delay"] = "%bad%";
+        Assert.Equal("Play sound: Echo delay should be a number, not \"loud\".",
+            Assert.Throws<InvalidOperationException>(() => AudioFilterChain.Prepare([echo], Render, null, new Random(1), "Play sound")).Message);
+        echo.Settings["delay"] = "5000";
+        Assert.Contains("Echo delay goes from 20 ms to 1500 ms", Assert.Throws<InvalidOperationException>(() => AudioFilterChain.Prepare([echo], Render, null, new Random(1), "Play sound")).Message);
+        Assert.Contains("there is no audio filter called \"wobble\"", Assert.Throws<InvalidOperationException>(() =>
+            AudioFilterChain.Prepare([new AudioFilter { Type = "wobble" }], Render, null, new Random(1), "Play sound")).Message);
+        Assert.Contains("takes one number, not a range", Assert.Single(AudioFilterChain.Check([new AudioFilter { Type = "echo", Settings = { ["delay"] = "100 to 200" } }], null, "Play sound")));
+    }
+
+    [Fact]
+    public void Presets_are_saved_loaded_and_opened_where_they_are_picked()
+    {
+        using var temp = new TempUserData();
+        var log = new ActivityLog(null);
+        var presets = new AudioFilterPresets(temp.Paths.Voice, log);
+        var cave = new AudioFilterPreset { Name = "Cave", Filters = [new AudioFilter { Type = "reverb", Settings = { ["room"] = "80" } }, new AudioFilter { Type = "lowpass", Settings = { ["cutoff"] = "1800" } }] };
+        presets.Save(cave);
+        Assert.Contains("already a preset called", Assert.Throws<InvalidOperationException>(() => presets.Save(new AudioFilterPreset { Name = "cave" })).Message);
+        Assert.Contains("built-in filter", Assert.Throws<InvalidOperationException>(() => presets.Save(new AudioFilterPreset { Name = "Echo" })).Message);
+        Assert.Contains("cannot hold another preset", Assert.Throws<InvalidOperationException>(() => presets.Save(new AudioFilterPreset { Name = "Deep", Filters = [AudioFilter.Preset("Cave")] })).Message);
+
+        // A new store reads it back from Voice/filter-presets.json.
+        var again = new AudioFilterPresets(temp.Paths.Voice, log);
+        var loaded = Assert.Single(again.All);
+        Assert.Equal(("Cave", 2, "1800"), (loaded.Name, loaded.Filters.Count, loaded.Filters[1].Settings["cutoff"]));
+
+        // Picked in a chain, it opens to its filters, after the ones before it.
+        var ready = AudioFilterChain.Prepare([new AudioFilter { Type = "echo" }, AudioFilter.Preset("cave")], null, again, new Random(1), "Test");
+        Assert.Equal(["echo", "reverb", "lowpass"], ready.Select(r => r.Kind.Id));
+        Assert.Equal("Cave", ready[2].Preset);
+        Assert.Contains("Your presets: Cave", Assert.Throws<InvalidOperationException>(() => AudioFilterChain.Prepare([AudioFilter.Preset("Hall")], null, again, new Random(1), "Play sound")).Message);
+        Assert.True(again.Delete(loaded.Id));
+        Assert.Empty(new AudioFilterPresets(temp.Paths.Voice, log).All);
+    }
+
+    [Fact]
+    public void Old_pitch_and_speed_on_sounds_open_as_filters()
+    {
+        using var temp = new TempUserData();
+        Directory.CreateDirectory(temp.Paths.Voice);
+        File.WriteAllText(Path.Combine(temp.Paths.Voice, VoiceStore.FileName),
+            """{"sounds":[{"id":"a1","name":"Boom","files":["C:\\Sounds\\boom.wav"],"pitchLow":-3,"pitchHigh":3,"speedLow":90,"speedHigh":110}]}""");
+        var store = new VoiceStore(temp.Paths.Voice, new ActivityLog(null));
+        var sound = store.FindSound("Boom")!;
+        Assert.Equal((0, 0, 100, 100), (sound.PitchLow, sound.PitchHigh, sound.SpeedLow, sound.SpeedHigh));
+        Assert.Equal(["pitch", "speed"], sound.Filters.Select(f => f.Type));
+        Assert.Equal("-3 to 3", sound.Filters[0].Settings["semitones"]);
+        Assert.Equal("90 to 110", sound.Filters[1].Settings["percent"]);
+    }
+
+    [Fact]
+    public void A_step_Pitch_takes_the_place_of_the_sounds_and_the_rest_stack()
+    {
+        var sound = new List<AudioFilter> { new() { Type = "pitch", Settings = { ["semitones"] = "5" } }, new() { Type = "reverb" } };
+        var step = new List<AudioFilter> { new() { Type = "pitch", Settings = { ["semitones"] = "-2" } }, new() { Type = "echo" } };
+        var stacked = AudioFilterChain.Stack(sound, step);
+        Assert.Equal(["reverb", "pitch", "echo"], stacked.Select(f => f.Type));
+        Assert.Equal("-2", stacked[1].Settings["semitones"]);
+    }
+
+    // ---- folders
+
+    [Fact]
+    public void The_folder_list_keeps_settings_adds_new_files_and_drops_gone_ones()
+    {
+        var folder = @"C:\Sounds\Hype";
+        var saved = new[] { new FolderSound { File = "airhorn.wav", Volume = "80", Weight = "3" }, new FolderSound { File = "old.wav", Weight = "2" } };
+        var (list, added, gone) = FolderSounds.Sync(saved, folder, [@"C:\Sounds\Hype\airhorn.wav", @"C:\Sounds\Hype\new.mp3", @"C:\Sounds\Hype\Big\drop.wav"]);
+        Assert.Equal(["airhorn.wav", "new.mp3", @"Big\drop.wav"], list.Select(s => s.File));
+        Assert.Equal(("80", "3"), (list[0].Volume, list[0].Weight));
+        Assert.Equal(("100", "1"), (list[1].Volume, list[1].Weight));
+        Assert.Equal(["new.mp3", @"Big\drop.wav"], added);
+        Assert.Equal(["old.wav"], gone);
+        Assert.Equal([60, 20, 20], FolderSounds.Chances(list).Select(c => c!.Value));
+    }
+
+    [Fact]
+    public void Random_picks_by_weight_and_weight_0_never_plays()
+    {
+        using var temp = new TempUserData();
+        var folder = Path.Combine(temp.Paths.Root, "Hype");
+        Directory.CreateDirectory(folder);
+        foreach (var n in new[] { "a.wav", "b.wav", "c.wav" }) File.WriteAllBytes(Path.Combine(folder, n), Tone(441, 0.05).ToWav());
+        var picker = new SoundFolders();
+        var weights = new Dictionary<string, int> { ["a.wav"] = 3, ["b.wav"] = 1, ["c.wav"] = 0 };
+        var rng = new Random(7);
+        var counts = new Dictionary<string, int>();
+        for (var i = 0; i < 4000; i++)
+        {
+            var name = Path.GetFileName(picker.Pick(folder, "random", false, weights, rng).File!);
+            counts[name] = counts.GetValueOrDefault(name) + 1;
+        }
+        Assert.False(counts.ContainsKey("c.wav"));
+        Assert.InRange(counts["a.wav"] / (double)counts["b.wav"], 2.6, 3.4);
+        // Shuffle and in order skip weight 0 too.
+        for (var i = 0; i < 10; i++) Assert.NotEqual("c.wav", Path.GetFileName(picker.Pick(folder, "in order", false, weights, rng).File!));
+        Assert.Contains("weight 0", picker.Pick(folder, "random", false, new Dictionary<string, int> { ["a.wav"] = 0, ["b.wav"] = 0, ["c.wav"] = 0 }, rng).Problem);
+    }
+
+    sealed class Setup : IAsyncDisposable
+    {
+        public readonly TempUserData Temp = new();
+        public readonly ShowHost Host;
+        public readonly FakeOutput Output = new() { AutoFinish = true };
+
+        public Setup()
+        {
+            Host = new ShowHost(Temp.Paths, writeLogFiles: false);
+            Host.Speech.AddEngine(new FakeVoices());
+            Host.Speech.AddEngine(new ToneVoice());
+            Host.Speech.Output = Output;
+        }
+
+        public string Folder(params string[] names)
+        {
+            var folder = Path.Combine(Temp.Paths.Root, "Hype");
+            Directory.CreateDirectory(folder);
+            foreach (var n in names) File.WriteAllBytes(Path.Combine(folder, n), Tone(441, 0.5).ToWav());
+            return folder;
+        }
+
+        public async Task<(bool Ok, string Log)> Run(Dictionary<string, object?> vars, string kind, params (string K, string V)[] args)
+        {
+            var step = new Step { Kind = kind };
+            foreach (var (k, v) in args) step.Args[k] = v;
+            Host.Runtime.Load([new Recipe { Id = "p", Name = "Hype train", Steps = { step } }]);
+            var r = await Host.Runtime.RunAsync("p", vars, simulated: false);
+            return (r.Success, string.Join("\n", Host.Activity.Snapshot().Select(e => e.Message)));
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Host.DisposeAsync();
+            Temp.Dispose();
+        }
+    }
+
+    /// <summary>A voice engine that reads everything as half a second of a 441 Hz tone.</summary>
+    sealed class ToneVoice : ISpeechEngine
+    {
+        public string Id => "tone";
+        public string Title => "Tone";
+        public IReadOnlyList<EngineVoice> Voices() => [new("t", "Tone", "English")];
+        public Task<SpeechAudio> SynthesizeAsync(string text, VoiceAlias voice, CancellationToken ct) => Task.FromResult(Tone(441, 0.5));
+    }
+
+    static double Peak(SpeechAudio a) => Samples(a).Max(Math.Abs);
+
+    [Fact]
+    public async Task Play_sound_from_a_folder_uses_each_sounds_volume_and_weight_with_variables()
+    {
+        await using var s = new Setup();
+        var folder = s.Folder("a.wav", "b.wav");
+        var list = FolderSounds.ToJson([new FolderSound { File = "a.wav", Volume = "%vol%", Weight = "1" }, new FolderSound { File = "b.wav", Weight = "%wb%" }]);
+        var (ok, log) = await s.Run(new() { ["vol"] = "50", ["wb"] = "0" }, "sound.play",
+            ("source", "a folder"), ("folder", folder), ("order", "random"), ("folderSounds", list), ("wait", "true"));
+        Assert.True(ok, log);
+        // b has weight 0, so a plays, at half its volume.
+        Assert.Equal(0.2, Peak(s.Output.Audio.Last()), 2);
+
+        // A bad value from a variable names the file and the setting.
+        (ok, log) = await s.Run(new() { ["vol"] = "900", ["wb"] = "1" }, "sound.play",
+            ("source", "a folder"), ("folder", folder), ("order", "random"), ("folderSounds", list), ("wait", "true"));
+        Assert.False(ok);
+        Assert.Contains("a.wav volume should be a whole number from 0 to 200, not \"900\"", log);
+
+        // A file in the list that left the folder is noted once and skipped.
+        File.Delete(Path.Combine(folder, "b.wav"));
+        (ok, log) = await s.Run(new() { ["vol"] = "100", ["wb"] = "1" }, "sound.play",
+            ("source", "a folder"), ("folder", folder), ("folderSounds", list), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Contains("b.wav is no longer in Hype, so it was skipped.", log);
+    }
+
+    [Fact]
+    public async Task A_sound_on_Voice_Sounds_keeps_its_folder_list_and_filters()
+    {
+        await using var s = new Setup();
+        var folder = s.Folder("a.wav");
+        s.Host.Voices.SaveSound(new VoiceSound
+        {
+            Name = "Hype",
+            Files = [new SoundFile { Path = folder, Folder = true, Sounds = [new FolderSound { File = "a.wav", Volume = "50" }] }],
+            Filters = [new AudioFilter { Type = "echo", Settings = { ["delay"] = "400", ["repeats"] = "0" } }],
+        });
+        var (ok, log) = await s.Run(new(), "sound.play", ("source", "your sound"), ("sound", "Hype"), ("wait", "true"));
+        Assert.True(ok, log);
+        var played = s.Output.Audio.Last();
+        Assert.True(played.Duration.TotalSeconds > 0.85, $"no echo tail: {played.Duration.TotalSeconds:0.00} s");
+        Assert.InRange(Peak(played), 0.15, 0.25);
+
+        // Saved values out of range are refused when saving.
+        Assert.Contains("Echo delay goes from", Assert.Throws<InvalidOperationException>(() => s.Host.Voices.SaveSound(new VoiceSound
+            { Name = "Bad", Files = [Path.Combine(folder, "a.wav")], Filters = [new AudioFilter { Type = "echo", Settings = { ["delay"] = "9000" } }] })).Message);
+    }
+
+    [Fact]
+    public async Task Play_sound_filters_take_variables_and_a_missing_preset_fails_with_its_name()
+    {
+        await using var s = new Setup();
+        var folder = s.Folder("a.wav");
+        var file = Path.Combine(folder, "a.wav");
+        var filters = AudioFilter.ToJson([new AudioFilter { Type = "speed", Settings = { ["percent"] = "%fast%" } }]);
+        var (ok, log) = await s.Run(new() { ["fast"] = "200" }, "sound.play", ("source", "a file"), ("path", file), ("filters", filters), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.Equal(0.25, s.Output.Audio.Last().Duration.TotalSeconds, 1);
+        Assert.Contains("Played a at 200% speed.", log);
+
+        (ok, log) = await s.Run(new(), "sound.play", ("source", "a file"), ("path", file), ("filters", AudioFilter.ToJson([AudioFilter.Preset("Cave")])), ("wait", "true"));
+        Assert.False(ok);
+        Assert.Contains("there is no filter preset called Cave", log);
+
+        s.Host.FilterPresets.Save(new AudioFilterPreset { Name = "Cave", Filters = [new AudioFilter { Type = "echo", Settings = { ["delay"] = "500" } }] });
+        (ok, log) = await s.Run(new(), "sound.play", ("source", "a file"), ("path", file), ("filters", AudioFilter.ToJson([AudioFilter.Preset("Cave")])), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.True(s.Output.Audio.Last().Duration.TotalSeconds > 0.95);
+    }
+
+    [Fact]
+    public async Task Voices_and_the_Speak_step_run_their_filters()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Robo", Engine = "tone", EngineVoice = "t", Filters = [new AudioFilter { Type = "speed", Settings = { ["percent"] = "200" } }] });
+        var (ok, log) = await s.Run(new(), "tts.speak", ("text", "hello"), ("voice", "Robo"), ("wait", "true"));
+        Assert.True(ok, log);
+        var plain = s.Output.Audio.Last().Duration.TotalSeconds;
+        Assert.InRange(plain, 0.15, 0.3);
+
+        // The Speak step's echo comes after the voice's own speed.
+        var echo = AudioFilter.ToJson([new AudioFilter { Type = "echo", Settings = { ["delay"] = "%d%", ["repeats"] = "0" } }]);
+        (ok, log) = await s.Run(new() { ["d"] = "500" }, "tts.speak", ("text", "hello again"), ("voice", "Robo"), ("filters", echo), ("wait", "true"));
+        Assert.True(ok, log);
+        Assert.True(s.Output.Audio.Last().Duration.TotalSeconds > plain + 0.4, log);
+
+        // The editor catches a bad typed value.
+        var handler = s.Host.Steps.Find("tts.speak")!;
+        Assert.Contains(handler.Validate(new Step { Kind = "tts.speak", Args = { ["text"] = "hi", ["filters"] = AudioFilter.ToJson([new AudioFilter { Type = "echo", Settings = { ["delay"] = "9" } }]) } }),
+            e => e.Contains("Echo delay goes from 20 ms"));
+    }
+}

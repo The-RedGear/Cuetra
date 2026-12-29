@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: sounds from a folder, Filters, Audio filters page</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; padding: 28px; }
+  h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
+  .lead { color: #B4B4BC; margin: 0 0 24px; }
+  .wrap { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 40px; }
+  .cap { font-size: 12px; color: #85858F; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; font-weight: 600; }
+  .win { background: #19191C; border: 1px solid #33333A; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 40px #0008; }
+  .title { height: 40px; background: #131315; display: flex; align-items: center; padding: 0 16px; font-size: 13px; color: #B4B4BC; border-bottom: 1px solid #33333A; }
+  .title b { color: #F4F4F6; font-weight: 600; margin-right: 8px; }
+  .body { padding: 16px 20px 20px; }
+  .foot { padding: 12px 20px; border-top: 1px solid #33333A; display: flex; justify-content: flex-end; gap: 8px; background: #161618; }
+  .label { font-size: 12px; color: #B4B4BC; font-weight: 600; margin: 16px 0 6px; }
+  .label:first-child { margin-top: 0; }
+  .input { background: #141416; border: 1px solid #46464D; border-radius: 6px; height: 32px; display: flex; align-items: center; padding: 0 10px; gap: 8px; }
+  .input .grow { flex: 1; }
+  .ph { color: #85858F; }
+  .var { color: #7FB4FF; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; background: #323238; border: 1px solid #46464D; font-size: 12.5px; color: #F4F4F6; white-space: nowrap; }
+  .btn.main { background: #FF6B4A; border-color: #FF6B4A; color: #1A0D09; font-weight: 600; }
+  .btn.ghost { background: transparent; border-color: transparent; color: #B4B4BC; }
+  .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+  .icon { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: #B4B4BC; flex: none; }
+  .icon.box { border: 1px solid #46464D; background: #222226; }
+  .icon.play { border: 1px solid #46464D; background: #222226; color: #F4F4F6; font-size: 10px; }
+  .icon.playing { border-color: #FF6B4A; color: #FF6B4A; background: #4A2B23; }
+  .seg { display: inline-flex; border: 1px solid #46464D; border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 5px 12px; color: #B4B4BC; font-size: 12.5px; }
+  .seg span.on { background: #43302B; color: #F4F4F6; box-shadow: inset 0 -2px #FF6B4A; }
+  .toggle { width: 34px; height: 18px; border-radius: 9px; background: #E8502F; position: relative; flex: none; }
+  .toggle::after { content: ""; position: absolute; right: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .toggle.off { background: #5A5A63; }
+  .toggle.off::after { left: 3px; right: auto; background: #D0D0D6; }
+  .slider { position: relative; flex: 1; height: 20px; min-width: 60px; }
+  .track { position: absolute; left: 0; right: 0; top: 9px; height: 3px; background: #3E3E45; border-radius: 2px; }
+  .fill { position: absolute; top: 9px; height: 3px; background: #FF6B4A; border-radius: 2px; left: 0; }
+  .thumb { position: absolute; top: 3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #F4F4F6; border: 2px solid #FF6B4A; }
+  .num { font-variant-numeric: tabular-nums; color: #B4B4BC; font-size: 12px; text-align: right; }
+  .xvar { font-size: 11px; color: #85858F; border: 1px solid #46464D; border-radius: 4px; padding: 0 4px; height: 20px; display: inline-flex; align-items: center; }
+  .xvar.on { color: #7FB4FF; border-color: #7FB4FF77; }
+  .hint { font-size: 12px; color: #85858F; margin-top: 6px; }
+
+  /* folder list */
+  .files { border: 1px solid #33333A; border-radius: 10px; overflow: hidden; }
+  .frow { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 40px; background: #222226; }
+  .frow .name { flex: 1; font-weight: 600; }
+  .frow .meta { color: #85858F; font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .folderglyph { color: #E8B64C; }
+  .fhead, .fitem { display: grid; grid-template-columns: 30px 1fr 150px 44px 96px 46px; align-items: center; gap: 10px; padding: 0 12px 0 34px; }
+  .fhead { height: 26px; font-size: 11px; letter-spacing: .06em; color: #85858F; background: #1D1D20; border-top: 1px solid #33333A; }
+  .fitem { height: 38px; border-top: 1px solid #2A2A2F; background: #19191C; }
+  .fitem.off { opacity: .55; }
+  .fitem .fn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fitem.new .fn::after { content: "new"; font-size: 10.5px; margin-left: 8px; padding: 1px 6px; border-radius: 8px; background: #1E3328; color: #5ED39A; }
+  .wbox { display: flex; align-items: center; gap: 4px; }
+  .wbox .step { width: 22px; height: 22px; border: 1px solid #46464D; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: #B4B4BC; font-size: 12px; }
+  .wbox .w { width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+  .chance { color: #85858F; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .note { display: flex; gap: 8px; align-items: center; padding: 8px 12px 8px 34px; background: #3A3420; color: #F2E3B4; font-size: 12px; border-top: 1px solid #33333A; }
+  .note .x { margin-left: auto; color: #B4B4BC; }
+
+  /* filters */
+  .sect { margin-top: 20px; border-top: 1px solid #33333A; padding-top: 16px; }
+  .sect-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .sect-h .t { font-size: 14px; font-weight: 600; }
+  .sect-h .c { font-size: 12px; color: #85858F; }
+  .sect-h .btn { margin-left: auto; }
+  .empty { border: 1px dashed #46464D; border-radius: 10px; padding: 14px; display: flex; align-items: center; gap: 12px; color: #85858F; }
+  .empty .btn { margin-left: auto; }
+  .filter { border: 1px solid #33333A; border-radius: 10px; background: #222226; margin-bottom: 8px; overflow: hidden; }
+  .fh { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 10px 0 8px; }
+  .chev { width: 18px; color: #85858F; text-align: center; }
+  .tile { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; border: 1px solid; flex: none; }
+  .t-time { background: #7FB4FF1F; border-color: #7FB4FF55; color: #9CC6FF; }
+  .t-space { background: #B6A3FF1F; border-color: #B6A3FF55; color: #C9BAFF; }
+  .t-tone { background: #4CC38A1F; border-color: #4CC38A55; color: #6CD9A2; }
+  .t-char { background: #F2695C1F; border-color: #F2695C55; color: #FF8C80; }
+  .t-preset { background: #E8B64C1F; border-color: #E8B64C55; color: #F0C870; }
+  .fh .fname { font-weight: 600; }
+  .fh .sum { color: #85858F; font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fh .rm { color: #85858F; width: 24px; text-align: center; }
+  .fb { padding: 4px 14px 14px 44px; border-top: 1px solid #2A2A2F; background: #1D1D20; }
+  .set { display: grid; grid-template-columns: 96px 1fr 70px 30px; align-items: center; gap: 12px; height: 34px; }
+  .set .sl { color: #B4B4BC; font-size: 12.5px; }
+  .filter.off .fh .fname, .filter.off .fh .sum { opacity: .55; }
+  .handle { color: #5A5A63; letter-spacing: -2px; }
+
+  /* picker */
+  .picker { width: 460px; background: #2A2A2F; border: 1px solid #46464D; border-radius: 14px; box-shadow: 0 18px 50px #000a; padding: 12px; }
+  .picker .search { margin-bottom: 10px; }
+  .pgrp { font-size: 11px; letter-spacing: .08em; color: #85858F; text-transform: uppercase; margin: 10px 4px 6px; font-weight: 600; }
+  .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .pitem { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 6px; }
+  .pitem:hover, .pitem.hl { background: #323238; }
+  .pitem .pn { font-weight: 600; font-size: 12.5px; }
+  .pitem .pd { color: #85858F; font-size: 11.5px; }
+  .pitem.used { opacity: .45; }
+
+  /* app shell for the page */
+  .app { width: 1180px; height: 700px; display: flex; background: #19191C; border: 1px solid #33333A; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 40px #0008; }
+  .nav { width: 210px; background: #131315; border-right: 1px solid #33333A; padding: 12px 8px; }
+  .nav .g { font-size: 11px; letter-spacing: .08em; color: #85858F; text-transform: uppercase; margin: 14px 10px 6px; font-weight: 600; }
+  .nav .i { display: flex; gap: 10px; align-items: center; height: 32px; padding: 0 10px; border-radius: 6px; color: #B4B4BC; }
+  .nav .i.sel { background: #2B2B30; color: #F4F4F6; box-shadow: inset 2px 0 #FF6B4A; }
+  .nav .i.newnav { outline: 1px dashed #FF6B4A88; outline-offset: -1px; }
+  .page { flex: 1; display: flex; min-width: 0; }
+  .list { width: 420px; border-right: 1px solid #33333A; padding: 18px 16px; overflow: hidden; }
+  .ptitle { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .ptitle h2 { font-size: 24px; margin: 0; font-weight: 600; }
+  .q { width: 20px; height: 20px; border: 1px solid #46464D; border-radius: 50%; font-size: 11px; color: #B4B4BC; display: inline-flex; align-items: center; justify-content: center; }
+  .sub { color: #B4B4BC; margin-bottom: 16px; }
+  .lrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #222226; margin-bottom: 6px; border: 1px solid #2A2A2F; }
+  .lrow.sel { background: #43302B; border-color: #6B2E25; }
+  .lrow .ln { font-weight: 600; }
+  .lrow .ld { color: #85858F; font-size: 12px; }
+  .lrow .grow { flex: 1; min-width: 0; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  .chip { font-size: 11px; padding: 1px 8px; border-radius: 9px; background: #3E3E45; color: #D0D0D6; }
+  .builtins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .bi { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 8px; background: #1D1D20; border: 1px solid #2A2A2F; }
+  .bi .pn { font-weight: 600; font-size: 12.5px; }
+  .bi .pd { color: #85858F; font-size: 11px; }
+  .detail { flex: 1; padding: 18px 22px; overflow: hidden; }
+  .try { display: flex; gap: 8px; align-items: center; margin-top: 14px; padding: 10px 12px; background: #141416; border: 1px solid #33333A; border-radius: 10px; }
+  .wave { flex: 1; height: 28px; background: repeating-linear-gradient(90deg, #5A5A63 0 2px, transparent 2px 5px); -webkit-mask: linear-gradient(180deg, transparent 20%, #000 20% 80%, transparent 80%); opacity: .8; border-radius: 4px; }
+
+  .notes { max-width: 1180px; color: #B4B4BC; line-height: 1.6; }
+  .notes h2 { color: #F4F4F6; font-size: 16px; margin: 0 0 8px; }
+  .notes b { color: #F4F4F6; font-weight: 600; }
+  .notes ul { padding-left: 18px; margin: 6px 0 14px; }
+  .notes code { color: #7FB4FF; font-family: inherit; }
+</style></head>
+<body>
+
+<h1>Sounds from a folder, Filters, Audio filters page</h1>
+<p class="lead">Mockup for the owner's OK. Nothing here is built yet.</p>
+
+<!-- 1. Edit sound -->
+<p class="cap">1. Voice &gt; Sounds &gt; Edit sound: a folder opens to its sounds</p>
+<div class="wrap">
+  <div class="win" style="width:680px">
+    <div class="title"><b>Edit sound</b> Hype</div>
+    <div class="body">
+      <div class="label">Files and folders</div>
+      <div class="files">
+        <div class="frow">
+          <span class="chev">&#9662;</span>
+          <span class="folderglyph">&#128193;</span>
+          <span class="name">Hype <span class="meta">C:\Sounds\Hype · 5 sounds</span></span>
+          <span class="seg"><span>Shuffle</span><span class="on">Random</span><span>In order</span></span>
+          <span class="toggle"></span>
+          <span class="icon">&#10005;</span>
+        </div>
+        <div class="fhead"><span></span><span>SOUND</span><span>VOLUME</span><span></span><span>WEIGHT</span><span style="text-align:right">CHANCE</span></div>
+        <div class="fitem"><span class="icon play playing">&#9632;</span><span class="fn">airhorn.wav</span><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num">100%</span><div class="wbox"><span class="step">-</span><span class="w">3</span><span class="step">+</span></div><span class="chance">43%</span></div>
+        <div class="fitem"><span class="icon play">&#9654;</span><span class="fn">lets-go.mp3</span><div class="slider"><div class="track"></div><div class="fill" style="width:40%"></div><div class="thumb" style="left:40%"></div></div><span class="num">80%</span><div class="wbox"><span class="step">-</span><span class="w">2</span><span class="step">+</span></div><span class="chance">29%</span></div>
+        <div class="fitem"><span class="icon play">&#9654;</span><span class="fn">crowd-cheer.ogg</span><div class="slider"><div class="track"></div><div class="fill" style="width:65%"></div><div class="thumb" style="left:65%"></div></div><span class="num">130%</span><div class="wbox"><span class="step">-</span><span class="w">1</span><span class="step">+</span></div><span class="chance">14%</span></div>
+        <div class="fitem new"><span class="icon play">&#9654;</span><span class="fn">bass-drop.wav</span><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num">100%</span><div class="wbox"><span class="step">-</span><span class="w">1</span><span class="step">+</span></div><span class="chance">14%</span></div>
+        <div class="fitem off"><span class="icon play">&#9654;</span><span class="fn">old-meme.wav</span><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num">100%</span><div class="wbox"><span class="step">-</span><span class="w">0</span><span class="step">+</span></div><span class="chance">never</span></div>
+        <div class="note">&#9888; 1 sound is no longer in the folder and was taken off the list: boom-old.wav<span class="x">&#10005;</span></div>
+        <div class="frow" style="border-top:1px solid #33333A"><span class="chev">&#9656;</span><span>&#9835;</span><span class="name">victory.wav <span class="meta">C:\Sounds</span></span><span class="num">100% · x1</span><span class="toggle"></span><span class="icon">&#10005;</span></div>
+      </div>
+      <div class="row" style="margin-top:8px"><span class="btn sm">+ Add files</span><span class="btn sm">+ Add folder</span><span class="hint" style="margin:0 0 0 auto">Weight 0 never plays. Weight counts when the folder picks at random.</span></div>
+
+      <div class="sect">
+        <div class="sect-h"><span class="t">Filters</span><span class="c">2, run top to bottom</span><span class="btn sm">+ Add filter</span></div>
+        <div class="filter">
+          <div class="fh"><span class="handle">&#8942;&#8942;</span><span class="chev">&#9662;</span><span class="tile t-time">&#9835;</span><span class="fname">Pitch</span><span class="sum">-3 to +3 semitones, new each play</span><span class="toggle"></span><span class="rm">&#10005;</span></div>
+          <div class="fb">
+            <div class="set"><span class="sl">Range</span><div class="slider"><div class="track"></div><div class="fill" style="left:37.5%;width:25%"></div><div class="thumb" style="left:37.5%"></div><div class="thumb" style="left:62.5%"></div></div><span class="num">-3 to +3</span><span class="xvar">{x}</span></div>
+            <div class="hint" style="margin-top:0">Keeps the length. Drag both ends together for one fixed pitch.</div>
+          </div>
+        </div>
+        <div class="filter">
+          <div class="fh"><span class="handle">&#8942;&#8942;</span><span class="chev">&#9656;</span><span class="tile t-preset">&#9733;</span><span class="fname">Cave</span><span class="sum">Your preset: Reverb, Low-pass</span><span class="toggle"></span><span class="rm">&#10005;</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><span class="btn">Test</span><span class="btn ghost">Cancel</span><span class="btn main">Save</span></div>
+  </div>
+
+  <div>
+    <p class="cap">The Add filter picker</p>
+    <div class="picker">
+      <div class="input search"><span class="ph">&#128269;</span><span class="ph grow">Search filters</span></div>
+      <div class="pgrp">Your presets</div>
+      <div class="pgrid">
+        <div class="pitem used"><span class="tile t-preset">&#9733;</span><div><div class="pn">Cave</div><div class="pd">Reverb, Low-pass</div></div></div>
+        <div class="pitem"><span class="tile t-preset">&#9733;</span><div><div class="pn">Walkie-talkie</div><div class="pd">Telephone, Distortion</div></div></div>
+      </div>
+      <div class="pgrp">Pitch and speed</div>
+      <div class="pgrid">
+        <div class="pitem used"><span class="tile t-time">&#9835;</span><div><div class="pn">Pitch</div><div class="pd">Higher or lower</div></div></div>
+        <div class="pitem hl"><span class="tile t-time">&#9193;</span><div><div class="pn">Speed</div><div class="pd">Faster or slower</div></div></div>
+      </div>
+      <div class="pgrp">Space</div>
+      <div class="pgrid">
+        <div class="pitem"><span class="tile t-space">&#9672;</span><div><div class="pn">Reverb</div><div class="pd">A room, a hall</div></div></div>
+        <div class="pitem"><span class="tile t-space">&#8634;</span><div><div class="pn">Echo</div><div class="pd">Repeats that fade</div></div></div>
+      </div>
+      <div class="pgrp">Tone</div>
+      <div class="pgrid">
+        <div class="pitem"><span class="tile t-tone">&#9660;</span><div><div class="pn">Low-pass</div><div class="pd">Muffled, behind a wall</div></div></div>
+        <div class="pitem"><span class="tile t-tone">&#9650;</span><div><div class="pn">High-pass</div><div class="pd">Thin, no bass</div></div></div>
+        <div class="pitem"><span class="tile t-tone">&#9742;</span><div><div class="pn">Telephone</div><div class="pd">Over the phone</div></div></div>
+      </div>
+      <div class="pgrp">Character</div>
+      <div class="pgrid">
+        <div class="pitem"><span class="tile t-char">&#9889;</span><div><div class="pn">Distortion</div><div class="pd">Crunchy, overdriven</div></div></div>
+        <div class="pitem"><span class="tile t-char">&#9881;</span><div><div class="pn">Robot</div><div class="pd">Metal, sci-fi voice</div></div></div>
+        <div class="pitem"><span class="tile t-char">&#9638;</span><div><div class="pn">Lo-fi</div><div class="pd">Old game, low quality</div></div></div>
+      </div>
+    </div>
+    <p class="hint" style="width:460px">Grayed: already added. One click adds it, opened, at the bottom of the list.</p>
+  </div>
+</div>
+
+<!-- 2. Play sound step -->
+<p class="cap">2. Play sound step (Speak and Edit voice get the same Filters section)</p>
+<div class="wrap">
+  <div class="win" style="width:600px">
+    <div class="title"><b>Play sound</b> in Hype train</div>
+    <div class="body">
+      <div class="label">Play</div>
+      <div class="seg"><span>Your sound</span><span>A file</span><span class="on">A folder</span></div>
+      <div class="label">Folder</div>
+      <div class="input"><span class="grow">C:\Sounds\Hype</span><span class="btn sm">Browse</span></div>
+      <div class="label">Pick</div>
+      <div class="row"><span class="seg"><span>Shuffle</span><span class="on">Random</span><span>In order</span></span><span class="hint" style="margin:0">Include subfolders</span><span class="toggle off"></span></div>
+      <div class="label">Sounds in the folder</div>
+      <div class="files">
+        <div class="fhead" style="padding-left:12px;grid-template-columns:30px 1fr 150px 44px 96px 46px"><span></span><span>SOUND</span><span>VOLUME</span><span></span><span>WEIGHT</span><span style="text-align:right">CHANCE</span></div>
+        <div class="fitem" style="padding-left:12px"><span class="icon play">&#9654;</span><span class="fn">airhorn.wav</span><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num">100%</span><div class="wbox"><span class="step">-</span><span class="w">3</span><span class="step">+</span></div><span class="chance">50%</span></div>
+        <div class="fitem" style="padding-left:12px"><span class="icon play">&#9654;</span><span class="fn">lets-go.mp3</span><div class="input" style="height:26px;font-size:12px"><span class="var">%hypeVolume%</span></div><span class="xvar on">{x}</span><div class="wbox"><span class="step">-</span><span class="w">2</span><span class="step">+</span></div><span class="chance">33%</span></div>
+        <div class="fitem" style="padding-left:12px"><span class="icon play">&#9654;</span><span class="fn">crowd-cheer.ogg</span><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num">100%</span><div class="input" style="height:26px;font-size:12px;width:96px"><span class="var">%level%</span></div><span class="chance">?</span></div>
+      </div>
+      <div class="hint">Plays one of these each time. Files added later play at 100% and weight 1.</div>
+      <div class="label">Volume</div>
+      <div class="row"><div class="slider"><div class="track"></div><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="num" style="width:44px">100%</span><span class="xvar">{x}</span></div>
+
+      <div class="sect">
+        <div class="sect-h"><span class="t">Filters</span></div>
+        <div class="empty">No filters. The sound plays as it is.<span class="btn sm">+ Add filter</span></div>
+      </div>
+      <div class="sect">
+        <div class="sect-h"><span class="t">Filters</span><span class="c">same step, after adding Echo</span><span class="btn sm">+ Add filter</span></div>
+        <div class="filter">
+          <div class="fh"><span class="handle">&#8942;&#8942;</span><span class="chev">&#9662;</span><span class="tile t-space">&#8634;</span><span class="fname">Echo</span><span class="sum">300 ms, 40% repeats</span><span class="toggle"></span><span class="rm">&#10005;</span></div>
+          <div class="fb">
+            <div class="set"><span class="sl">Delay</span><div class="slider"><div class="track"></div><div class="fill" style="width:30%"></div><div class="thumb" style="left:30%"></div></div><span class="num">300 ms</span><span class="xvar">{x}</span></div>
+            <div class="set"><span class="sl">Repeats</span><div class="input" style="height:26px"><span class="var">%echoRepeats%</span></div><span class="num"></span><span class="xvar on">{x}</span></div>
+            <div class="set"><span class="sl">Mix</span><div class="slider"><div class="track"></div><div class="fill" style="width:35%"></div><div class="thumb" style="left:35%"></div></div><span class="num">35%</span><span class="xvar">{x}</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="hint">Played sound: the step's filters run after the sound's own. A Pitch or Speed on the step takes the place of the sound's.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Audio filters page -->
+<p class="cap">3. Audio filters: a page of its own, under Voice right after Sounds</p>
+<div class="wrap">
+  <div class="app">
+    <div class="nav">
+      <div class="g">Voice</div>
+      <div class="i">&#128172; Speak</div>
+      <div class="i">&#9776; Queue</div>
+      <div class="i">&#127908; Voices</div>
+      <div class="i">&#128100; Viewer voices</div>
+      <div class="i">&#9835; Sounds</div>
+      <div class="i sel newnav">&#8767; Audio filters</div>
+      <div class="i">&#9998; Pronunciation</div>
+      <div class="i">&#128266; Output</div>
+    </div>
+    <div class="page">
+      <div class="list">
+        <div class="ptitle"><h2>Audio filters</h2><span class="q">?</span><span class="btn main sm" style="margin-left:auto">+ New preset</span></div>
+        <div class="sub">Save a chain of filters as a preset. Pick it anywhere.</div>
+        <div class="pgrp" style="margin-left:0">Your presets</div>
+        <div class="lrow sel"><span class="tile t-preset">&#9733;</span><div class="grow"><div class="ln">Cave</div><div class="chips"><span class="chip">Reverb</span><span class="chip">Low-pass</span></div></div><span class="ld">2 sounds, 1 recipe</span></div>
+        <div class="lrow"><span class="tile t-preset">&#9733;</span><div class="grow"><div class="ln">Walkie-talkie</div><div class="chips"><span class="chip">Telephone</span><span class="chip">Distortion</span></div></div><span class="ld">Narrator voice</span></div>
+        <div class="lrow"><span class="tile t-preset">&#9733;</span><div class="grow"><div class="ln">Chipmunk</div><div class="chips"><span class="chip">Pitch +7</span><span class="chip">Speed 120%</span></div></div><span class="ld">not used</span></div>
+        <div class="pgrp" style="margin-left:0;margin-top:18px">Built in</div>
+        <div class="builtins">
+          <div class="bi"><span class="tile t-time">&#9835;</span><div><div class="pn">Pitch</div><div class="pd">Higher or lower</div></div></div>
+          <div class="bi"><span class="tile t-time">&#9193;</span><div><div class="pn">Speed</div><div class="pd">Faster or slower</div></div></div>
+          <div class="bi"><span class="tile t-space">&#9672;</span><div><div class="pn">Reverb</div><div class="pd">A room, a hall</div></div></div>
+          <div class="bi"><span class="tile t-space">&#8634;</span><div><div class="pn">Echo</div><div class="pd">Repeats that fade</div></div></div>
+          <div class="bi"><span class="tile t-tone">&#9660;</span><div><div class="pn">Low-pass</div><div class="pd">Muffled</div></div></div>
+          <div class="bi"><span class="tile t-tone">&#9650;</span><div><div class="pn">High-pass</div><div class="pd">Thin</div></div></div>
+          <div class="bi"><span class="tile t-tone">&#9742;</span><div><div class="pn">Telephone</div><div class="pd">Over the phone</div></div></div>
+          <div class="bi"><span class="tile t-char">&#9889;</span><div><div class="pn">Distortion</div><div class="pd">Overdriven</div></div></div>
+          <div class="bi"><span class="tile t-char">&#9881;</span><div><div class="pn">Robot</div><div class="pd">Metal voice</div></div></div>
+          <div class="bi"><span class="tile t-char">&#9638;</span><div><div class="pn">Lo-fi</div><div class="pd">Old game</div></div></div>
+        </div>
+      </div>
+      <div class="detail">
+        <div class="label" style="margin-top:0">Preset name</div>
+        <div class="input">Cave</div>
+        <div class="sect" style="border-top:none;padding-top:6px">
+          <div class="sect-h"><span class="t">Filters</span><span class="c">2, run top to bottom</span><span class="btn sm">+ Add filter</span></div>
+          <div class="filter">
+            <div class="fh"><span class="handle">&#8942;&#8942;</span><span class="chev">&#9662;</span><span class="tile t-space">&#9672;</span><span class="fname">Reverb</span><span class="sum">Large room, 45% mix</span><span class="toggle"></span><span class="rm">&#10005;</span></div>
+            <div class="fb">
+              <div class="set"><span class="sl">Room size</span><div class="slider"><div class="track"></div><div class="fill" style="width:80%"></div><div class="thumb" style="left:80%"></div></div><span class="num">80%</span><span class="xvar">{x}</span></div>
+              <div class="set"><span class="sl">Mix</span><div class="slider"><div class="track"></div><div class="fill" style="width:45%"></div><div class="thumb" style="left:45%"></div></div><span class="num">45%</span><span class="xvar">{x}</span></div>
+            </div>
+          </div>
+          <div class="filter">
+            <div class="fh"><span class="handle">&#8942;&#8942;</span><span class="chev">&#9656;</span><span class="tile t-tone">&#9660;</span><span class="fname">Low-pass</span><span class="sum">Cuts above 1800 Hz</span><span class="toggle"></span><span class="rm">&#10005;</span></div>
+          </div>
+        </div>
+        <div class="try"><span class="icon play">&#9654;</span><div class="input" style="height:28px;width:180px"><span class="grow">Hype</span><span class="ph">&#9662;</span></div><div class="wave"></div><span class="hint" style="margin:0">Plays on Preview</span></div>
+        <div class="row" style="margin-top:16px"><span class="btn sm">Duplicate</span><span class="btn sm">Delete</span><span class="hint" style="margin:0 0 0 auto">Changes reach every sound, voice and step that uses Cave.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h2>How it works</h2>
+  <ul>
+    <li><b>Folders:</b> a folder in a sound or in a Play sound step opens to every sound inside. Each has play/stop, a volume (0 to 200%) and a weight (0 to 100). New files join at 100% and weight 1; files that are gone leave the list with a yellow note. The step's values can be %variables%.</li>
+    <li><b>Filters:</b> one section on Edit sound, Edit voice, Play sound and Speak. Empty until you add one. Each filter folds open to two or three sliders, with on/off, remove and drag to reorder. Every slider has {x} for a %variable%.</li>
+    <li><b>Pitch and speed move into Filters.</b> Sounds and steps saved with the old switches open with a Pitch or Speed filter, same values.</li>
+    <li><b>Presets</b> are how you add more: name a chain of filters, then pick it from Add filter anywhere. Edit it once and every user of it changes.</li>
+    <li><b>Built in, no add-ons:</b> Pitch, Speed, Reverb, Echo, Low-pass, High-pass, Telephone, Distortion, Robot, Lo-fi. All run inside Cuetra before the sound plays, also for voices.</li>
+  </ul>
+</div>
+</body></html>
