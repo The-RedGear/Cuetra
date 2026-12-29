@@ -3,6 +3,7 @@ using System.Globalization;
 using Cuetra.Core.Events;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Recipes.Steps;
+using Cuetra.Core.Voice;
 
 namespace Cuetra.Presentation;
 
@@ -122,6 +123,56 @@ public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<
     /// <summary>Goals by name; ones that share a name also show their id. A goal that is gone keeps its id, so nothing is lost on Save.</summary>
     internal string GoalName(string? id) => id is null ? "" : (Goals ?? []).FirstOrDefault(g => g.Key.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)).Value ?? id;
     internal string GoalId(string name) => (Goals ?? []).FirstOrDefault(g => g.Value.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).Key ?? name.Trim();
+}
+
+/// <summary>One row in the Recipes step search: the action name, plus its area when two actions share a name.</summary>
+public sealed class StepSearchHit
+{
+    public StepSearchHit(StepInfo info, string label) { Info = info; Label = label; }
+    public StepInfo Info { get; }
+    public string Kind => Info.Kind;
+    public string Title => Info.Title;
+    public string Description => Info.Description;
+    public string Path => Info.Path;
+    public string Label { get; }
+
+    public static IReadOnlyList<StepSearchHit> For(IReadOnlyList<StepInfo> steps)
+    {
+        return steps.Select(s => new StepSearchHit(s, DistinctLabel(s.Title, s.Group, s.Category, steps.Where(o => o.Title.Equals(s.Title, StringComparison.OrdinalIgnoreCase)).Select(o => (o.Group, o.Category))))).ToList();
+    }
+
+    /// <summary>The name alone, unless another row shares it. Then the group, or the area when the group is shared too.</summary>
+    internal static string DistinctLabel(string title, string? group, string category, IEnumerable<(string? Group, string Category)> same)
+    {
+        var rows = same.ToList();
+        if (rows.Count <= 1) return title;
+        var area = group ?? category;
+        if (rows.Count(o => string.Equals(o.Group ?? o.Category, area, StringComparison.OrdinalIgnoreCase)) == 1)
+            return $"{title} ({area})";
+        return $"{title} ({category})";
+    }
+}
+
+/// <summary>One row in the Recipes trigger search: the trigger name, plus its area when two share a name.</summary>
+public sealed class TriggerSearchHit
+{
+    public TriggerSearchHit(TriggerInfo info, string label) { Info = info; Label = label; }
+    public TriggerInfo Info { get; }
+    public string Title => Info.Title;
+    public string Description => Info.Description;
+    public string Path => Info.Path;
+    public string Label { get; }
+
+    public static IReadOnlyList<TriggerSearchHit> For(IReadOnlyList<TriggerInfo> triggers, Func<TriggerInfo, string>? title = null)
+    {
+        title ??= t => t.Title;
+        return triggers.Select(t =>
+        {
+            var name = title(t);
+            var same = triggers.Where(o => title(o).Equals(name, StringComparison.OrdinalIgnoreCase)).Select(o => (o.Group, o.Category));
+            return new TriggerSearchHit(t, StepSearchHit.DistinctLabel(name, t.Group, t.Category, same));
+        }).ToList();
+    }
 }
 
 public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
@@ -300,7 +351,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
-    public IReadOnlyList<StepInfo> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepInfo>() : Catalog.SearchSteps(_stepSearch).Take(12).ToList();
+    public IReadOnlyList<StepSearchHit> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepSearchHit>() : StepSearchHit.For(Catalog.SearchSteps(_stepSearch).Take(12).ToList());
     /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
     public bool HasStepMatches => _stepSearchOpen && StepMatches.Count > 0;
 
@@ -316,7 +367,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
-    public IReadOnlyList<TriggerInfo> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerInfo>() : Catalog.SearchTriggers(_triggerSearch).Take(12).ToList();
+    public IReadOnlyList<TriggerSearchHit> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerSearchHit>() : TriggerSearchHit.For(Catalog.SearchTriggers(_triggerSearch).Take(12).ToList());
     /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
     public bool HasTriggerMatches => _triggerSearchOpen && TriggerMatches.Count > 0;
 
@@ -350,7 +401,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         DismissTriggerSearch = new RelayCommand(() => SetTriggerSearchOpen(false));
         PickStep = new RelayCommand(p =>
         {
-            var info = p as StepInfo ?? StepMatches.FirstOrDefault();
+            var info = p as StepInfo ?? (p as StepSearchHit)?.Info ?? StepMatches.FirstOrDefault()?.Info;
             if (info is null || Selected is null) return;
             StepSearch = "";
             if (NodeAddPlace() is { } place) { AddStep(info, place.List, place.Index); return; }
@@ -359,7 +410,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         });
         PickTrigger = new RelayCommand(p =>
         {
-            var info = p as TriggerInfo ?? TriggerMatches.FirstOrDefault();
+            var info = p as TriggerInfo ?? (p as TriggerSearchHit)?.Info ?? TriggerMatches.FirstOrDefault()?.Info;
             if (info is null || Selected is null) return;
             TriggerSearch = "";
             AddTrigger(info);
@@ -462,7 +513,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             MenuEntry.Search("Search steps", text =>
             {
-                var hits = Catalog.SearchSteps(text).Take(12).Select(s => MenuEntry.Do($"{s.Title}   {s.Category}{(s.Group is null ? "" : " > " + s.Group)}", () => Pick(s))).ToArray();
+                var hits = StepSearchHit.For(Catalog.SearchSteps(text).Take(12).ToList()).Select(s => MenuEntry.Do(s.Label, () => Pick(s.Info))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No steps match. Try fewer words.") };
             }),
         };
@@ -522,13 +573,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         void Pick(TriggerInfo t) { RecentTriggers.Used(t.Id); pick(t); }
         string Title(TriggerInfo t) => t.Live ? t.Title : t.Title + "  (simulate only)";
         MenuEntry Item(TriggerInfo t) => MenuEntry.Do(Title(t), () => Pick(t));
-        string Where(TriggerInfo t) => t.Group is null ? t.Category : $"{t.Category} > {t.Group}";
 
         var menu = new List<MenuEntry>
         {
             MenuEntry.Search("Search triggers", text =>
             {
-                var hits = Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category)).Take(12).Select(t => MenuEntry.Do($"{Title(t)}   {Where(t)}", () => Pick(t))).ToArray();
+                var hits = TriggerSearchHit.For(Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category)).Take(12).ToList(), Title).Select(t => MenuEntry.Do(t.Label, () => Pick(t.Info))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
@@ -720,6 +770,19 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         catch (InvalidOperationException) { return Array.Empty<string>(); }
     }
 
+    StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
+    {
+        var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew, _ui, EditSound, MakeSoundFrom, PreviewSound, _s.Host.Voices)
+        {
+            ShowWeight = showWeight,
+            Variables = Panel(),
+        };
+        new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
+        return dialog;
+    }
+
+    Task PreviewSound(VoiceSound sound) => _s.Host.Speech.PreviewSoundAsync(sound);
+
     /// <summary>Rewards a trigger can pick: Cuetra's by id, then the ones made on Twitch by title.</summary>
     internal List<KeyValuePair<string, string>> RewardChoices() =>
         _s.Host.Rewards.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(r => KeyValuePair.Create(r.Id, r.Name))
@@ -746,7 +809,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         // A group goes straight in too: its only setting, Random, is a right-click away.
         if (info.Args.Count > 0 && info.Kind != "group")
         {
-            var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew: true, _ui, EditSound, MakeSoundFrom) { ShowWeight = Selected is { } r && InRandomList(r.Recipe, into), Variables = Panel() };
+            var dialog = NewStepEditor(info, step, isNew: true, Selected is { } r && InRandomList(r.Recipe, into));
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             step = dialog.Result!;
@@ -790,7 +853,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
             return;
         }
-        var dialog = new StepEditorDialog(Catalog.Step(step.Kind), step, Choices(), _s.Host.Steps, isNew: false, _ui, EditSound, MakeSoundFrom) { ShowWeight = InRandomList(Selected.Recipe, item.Parent), Variables = Panel() };
+        var dialog = NewStepEditor(Catalog.Step(step.Kind), step, isNew: false, InRandomList(Selected.Recipe, item.Parent));
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         if (item.IsFailed) _s.Host.Runtime.ClearFailure(Selected.Id);
@@ -1162,7 +1225,16 @@ public sealed class ArgField : ObservableObject
     }
     public bool IsBool => Spec.Kind == ArgKind.Bool && !_useVariable;
     public bool IsLong => Spec.Kind == ArgKind.LongText;
-    public bool IsChoice => Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal && !_useVariable && !Spec.Segmented;
+    public bool IsChoice => (_offerList || Spec.Kind is ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal) && !_useVariable && !Spec.Segmented;
+    bool _offerList;
+    /// <summary>A name list from OBS or another app: an editable dropdown. Off when the app is not connected, so the box stays a text field.</summary>
+    internal void SetOffer(bool offer, IReadOnlyList<string> choices, Func<string?>? liveHelp)
+    {
+        _offerList = offer;
+        Choices = choices;
+        LiveHelp = liveHelp;
+        foreach (var n in new[] { nameof(IsChoice), nameof(IsPlain), nameof(Choices), nameof(ManyChoices), nameof(HelpText), nameof(HelpInline), nameof(HasHelpTip) }) Raise(n);
+    }
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -1250,12 +1322,15 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     bool _enabled;
 
     public StepEditorDialog(StepInfo? info, Step step, EditorChoices choices, StepRegistry registry, bool isNew, IShellServices? ui = null, Action<string>? editSound = null,
-        Func<Step, string?>? makeSound = null)
+        Func<Step, string?>? makeSound = null, Func<VoiceSound, Task>? previewSound = null, VoiceStore? voices = null)
     {
         _info = info;
         _original = step;
         _registry = registry;
         _isNew = isNew;
+        _previewSound = previewSound;
+        _voices = voices;
+        _ui = ui;
         _enabled = step.Enabled;
         Weight = step.Weight.ToString(CultureInfo.InvariantCulture);
         var specs = info?.Args ?? Array.Empty<ArgSpec>();
@@ -1329,11 +1404,41 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
                 };
             }
         }
-        if (_original.Kind == "sound.play")
+        if (_original.Kind is "sound.play" && Fields.FirstOrDefault(f => f.Spec.Name == "source") is { } source && Fields.FirstOrDefault(f => f.Spec.Name == "when") is { } when)
         {
-            var (source, when) = (Fields.First(f => f.Spec.Name == "source"), Fields.First(f => f.Spec.Name == "when"));
             Sets = () => PlaySound.Sets(source.Value, when.Value);
             foreach (var f in new[] { source, when }) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Raise(nameof(SetsText)); };
+        }
+        if (CanTestSound)
+            TestSound = new AsyncCommand(TestSoundAsync, ex => { if (_ui is not null) _ui.Post(() => Error = ex.Message); else Error = ex.Message; }) { Restartable = true };
+    }
+
+    readonly Func<VoiceSound, Task>? _previewSound;
+    readonly VoiceStore? _voices;
+    readonly IShellServices? _ui;
+
+    /// <summary>Play sound steps get a Test sound button, like Voice > Sounds.</summary>
+    public bool CanTestSound => _previewSound is not null && Fields.Any(f => f.Spec.Name == "source") && _original.Kind is "sound.play" or "sound.folder" or "tts.sound";
+    public AsyncCommand? TestSound { get; }
+
+    Step CurrentFields() => new()
+    {
+        Kind = "sound.play",
+        Args = Fields.Where(f => !f.UseVariable || f.Value.Length > 0)
+            .ToDictionary(f => f.Spec.Name, f => f.Value.Trim().Length > 0 ? f.Value.Trim() : f.Spec.Default ?? "", StringComparer.OrdinalIgnoreCase),
+    };
+
+    async Task TestSoundAsync()
+    {
+        Error = null;
+        try
+        {
+            var sound = PlaySound.ForPreview(CurrentFields(), _voices);
+            await _previewSound!(sound);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            Error = ex.Message;
         }
     }
 

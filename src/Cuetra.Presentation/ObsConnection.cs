@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cuetra.Core.Hosting;
 using Cuetra.Obs;
 
@@ -18,6 +19,31 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
     protected override Task SessionAsync(CancellationToken stop) =>
         new ObsSession(new UriBuilder("ws", Profile.Host, Profile.Port).Uri, Secret, Profile.Id, Profile.Name, Profile.Host, new Listener(this)).RunAsync(stop);
 
+    public override async Task<IReadOnlyList<string>> ListFiltersAsync(string source)
+    {
+        if (Execute is null || string.IsNullOrWhiteSpace(source) || source.Contains('%')) return [];
+        try
+        {
+            var args = new Dictionary<string, string>
+            {
+                ["request"] = "GetSourceFilterList",
+                ["data"] = JsonSerializer.Serialize(new { sourceName = source.Trim() }),
+            };
+            await Execute("obs.raw", args, CancellationToken.None);
+            if (!args.TryGetValue("var:obsResponse", out var json) || string.IsNullOrWhiteSpace(json)) return [];
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("filters", out var filters) || filters.ValueKind != JsonValueKind.Array) return [];
+            return filters.EnumerateArray()
+                .Select(f => f.TryGetProperty("filterName", out var n) ? n.GetString() ?? "" : "")
+                .Where(n => n.Length > 0)
+                .ToList();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
     sealed class Listener(ObsLink link) : ObsListener
     {
         public override void Ready(Func<string, Dictionary<string, string>, CancellationToken, Task> execute, string studio, string websocket)
@@ -31,6 +57,7 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         public override void Items(IReadOnlyList<string> sources) => link.Items = sources;
         public override void Scenes(IReadOnlyList<string> scenes) => link.Scenes = scenes;
         public override void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) => link.Audio = inputs.Select(i => new AudioSource(i.Name, i.Muted)).ToList();
+        public override void Inputs(IReadOnlyList<string> inputs) => link.Inputs = inputs;
         public override void Streaming(bool on) => link.Streaming = on ? "Live" : "Off";
         public override void Recording(bool on) => link.Recording = on ? "Recording" : "Off";
         public override Task Emit(string type, Dictionary<string, object?> data) => link.Emit("obs", type, data);

@@ -1073,7 +1073,7 @@
                                                             </Border.ToolTip>
                                                             <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
                                                         </Border>
-                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                         <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                                                                    VerticalAlignment="Center" Margin="10,0,0,0" />
                                                     </DockPanel>
@@ -1171,7 +1171,7 @@
                                                             </Border.ToolTip>
                                                             <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
                                                         </Border>
-                                                        <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                         <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                                                                    VerticalAlignment="Center" Margin="10,0,0,0" />
                                                     </DockPanel>
@@ -6178,6 +6178,9 @@
             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" />
             <TextBlock Text="{Binding SetsText}" Visibility="{Binding SetsText, Converter={StaticResource NullToCollapsed}}"
                        Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,4" />
+            <Button Content="Test sound" Command="{Binding TestSound}" HorizontalAlignment="Left" Padding="12,4" MinHeight="30" Margin="0,0,0,8"
+                    ToolTip="Plays this sound on your preview output" AutomationProperties.Name="Test sound"
+                    Visibility="{Binding CanTestSound, Converter={StaticResource BoolToVisible}}" />
             <StackPanel Visibility="{Binding HasOthers, Converter={StaticResource BoolToVisible}}">
                 <DockPanel Margin="0,4,0,4">
                     <Button DockPanel.Dock="Right" Content="Add setting" Command="{Binding AddOther}" Padding="10,2" MinHeight="26" FontSize="12" />

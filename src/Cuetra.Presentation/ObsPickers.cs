@@ -1,0 +1,122 @@
+using Cuetra.Core.Recipes;
+
+namespace Cuetra.Presentation;
+
+/// <summary>
+/// Scene, source, filter and connection lists for OBS, Streamlabs Desktop and Meld Studio step editors.
+/// Connected: a dropdown. Not connected: type a name or a %variable%, with a note to connect.
+/// </summary>
+public sealed class ObsPickers(AppSession session, IShellServices ui)
+{
+    public static bool IsAppStep(string kind) =>
+        kind.StartsWith("obs.", StringComparison.OrdinalIgnoreCase)
+        || kind.StartsWith("slobs.", StringComparison.OrdinalIgnoreCase)
+        || kind.StartsWith("meld.", StringComparison.OrdinalIgnoreCase);
+
+    public void Bind(StepEditorDialog dialog, string kind)
+    {
+        if (!IsAppStep(kind)) return;
+        var connection = dialog.Fields.FirstOrDefault(f => f.Spec.Name == "connection");
+        void Refresh() => Apply(dialog, kind, connection?.Value);
+        Refresh();
+        if (connection is not null) connection.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
+        foreach (var source in dialog.Fields.Where(f => f.Spec.Name is "source" or "scene"))
+            source.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
+    }
+
+    void Apply(StepEditorDialog dialog, string kind, string? connectionName)
+    {
+        var page = Page(kind);
+        var app = AppName(kind);
+        var link = Pick(page, connectionName);
+        var names = page.Links.Select(l => l.Name).ToList();
+        foreach (var field in dialog.Fields)
+        {
+            var role = Role(kind, field.Spec.Name);
+            if (role is null) continue;
+            if (role == "connection")
+            {
+                if (names.Count == 0)
+                    field.SetOffer(false, [], () => $"Add {app} on Connections, then connect it. You can still type a name.");
+                else
+                    field.SetOffer(true, WithCurrent(names, field.Value), null);
+                continue;
+            }
+            if (link?.Execute is null)
+            {
+                field.SetOffer(false, [], () => $"Connect {app} on Connections to pick a {role}. You can still type a name or a %variable%.");
+                continue;
+            }
+            if (role == "filter")
+            {
+                var source = FilterSource(dialog);
+                field.SetOffer(true, WithCurrent(field.Choices, field.Value), () => "Loading filters...");
+                _ = LoadFilters(field, link, source);
+                continue;
+            }
+            field.SetOffer(true, WithCurrent(Names(link, role), field.Value), null);
+        }
+    }
+
+    async Task LoadFilters(ArgField field, AppLink link, string source)
+    {
+        IReadOnlyList<string> list;
+        try { list = source.Length == 0 || source.Contains('%') ? [] : await link.ListFiltersAsync(source); }
+        catch (Exception) { list = []; }
+        ui.Post(() => field.SetOffer(true, WithCurrent(list, field.Value),
+            list.Count == 0 ? () => source.Length == 0 ? "Pick a source first, then its filters show here. You can still type a name." : "No filters on that source yet. You can still type a name or a %variable%." : null));
+    }
+
+    ConnectionsPage Page(string kind) =>
+        kind.StartsWith("meld.", StringComparison.OrdinalIgnoreCase) ? session.Meld
+        : kind.StartsWith("slobs.", StringComparison.OrdinalIgnoreCase) ? session.Streamlabs
+        : session.Obs;
+
+    static string AppName(string kind) =>
+        kind.StartsWith("meld.", StringComparison.OrdinalIgnoreCase) ? "Meld Studio"
+        : kind.StartsWith("slobs.", StringComparison.OrdinalIgnoreCase) ? "Streamlabs Desktop"
+        : "OBS Studio";
+
+    static AppLink? Pick(ConnectionsPage page, string? name)
+    {
+        if (name?.Trim() is { Length: > 0 } n && !n.Contains('%'))
+            return page.Links.FirstOrDefault(l => l.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
+        return page.Links.FirstOrDefault(l => page.IsDefault(l)) ?? page.Links.FirstOrDefault();
+    }
+
+    static string? Role(string kind, string arg) => arg switch
+    {
+        "connection" => "connection",
+        "scene" => "scene",
+        "source" when kind is "obs.screenshot" => "scene or source",
+        "source" when kind is "meld.media" => null, // a file path, not a layer name
+        "source" or "input" or "layer" or "track" or "group" => "source",
+        "filter" or "effect" => "filter",
+        _ => null,
+    };
+
+    /// <summary>The source or scene whose filters to list. Source wins when a step has both, like Streamlabs filter on a source.</summary>
+    static string FilterSource(StepEditorDialog dialog)
+    {
+        foreach (var name in new[] { "source", "input", "layer", "scene" })
+            if (dialog.Fields.FirstOrDefault(f => f.Spec.Name == name)?.Value.Trim() is { Length: > 0 } value)
+                return value;
+        return "";
+    }
+
+    static IReadOnlyList<string> Names(AppLink link, string role)
+    {
+        if (role == "scene") return Distinct(link.Scenes);
+        if (role == "scene or source") return Distinct(link.Scenes.Concat(Sources(link)));
+        return Distinct(Sources(link));
+    }
+
+    static IEnumerable<string> Sources(AppLink link) =>
+        link.Inputs.Concat(link.Items).Concat(link.Audio.Select(a => a.Name)).Concat(link.Scenes);
+
+    static IReadOnlyList<string> Distinct(IEnumerable<string> names) =>
+        names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    static IReadOnlyList<string> WithCurrent(IReadOnlyList<string> list, string? current) =>
+        current?.Trim() is { Length: > 0 } c && !c.Contains('%') && !list.Contains(c, StringComparer.OrdinalIgnoreCase) ? list.Append(c).ToList() : list;
+}

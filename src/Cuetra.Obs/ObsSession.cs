@@ -21,6 +21,8 @@ public abstract class ObsListener
     public virtual void Items(IReadOnlyList<string> sources) { }
     public virtual void Scenes(IReadOnlyList<string> scenes) { }
     public virtual void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) { }
+    /// <summary>Every input OBS has, with or without audio. Recipe editors pick sources from this.</summary>
+    public virtual void Inputs(IReadOnlyList<string> inputs) { }
     public virtual void Streaming(bool on) { }
     public virtual void Recording(bool on) { }
     /// <summary>An OBS trigger: connected, scene-changed, streaming-started and so on.</summary>
@@ -186,6 +188,7 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                     else if (answered == "live:inputs" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputs", out var inputs))
                     {
                         inputOrder = inputs.EnumerateArray().Select(i => i.TryGetProperty("inputName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
+                        listener.Inputs(inputOrder);
                         foreach (var gone in muted.Keys.Except(inputOrder).ToList()) muted.Remove(gone);
                         ShowAudio();
                         foreach (var input in inputOrder) _ = Ask("GetInputMute", "live:mute:" + input, new { inputName = input });
