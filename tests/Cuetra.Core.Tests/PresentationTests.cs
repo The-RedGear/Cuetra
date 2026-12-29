@@ -155,7 +155,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Home", "Live", "Goals", "Ads", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools", "Modded" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Home", "Live", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools", "Modded" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
@@ -164,7 +164,7 @@ public class PresentationTests
             Assert.Empty(Pages("Timers"));
             Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
-            Assert.Equal(new[] { "Polls and predictions" }, Pages("Activities"));
+            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Ads" }, Pages("Activities"));
             Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);

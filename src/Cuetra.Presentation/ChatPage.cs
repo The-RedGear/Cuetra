@@ -279,6 +279,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         s.Host.Timers.Changed += () => ui.Post(RefreshToasts);
         s.Host.Subathon.Changed += () => ui.Post(RefreshToasts);
         _ = ui.Every(TimeSpan.FromMilliseconds(250), RefreshToasts);
+        _ = ui.Every(TimeSpan.FromSeconds(1), HeaderTick);
         _events = s.Host.Bus.Subscribe("chat-window", (ev, _) =>
         {
             if (ev.Type != EventTypes.ChatMessage) ui.Post(() => { _toasts.See(ev); RefreshToasts(); });
@@ -372,13 +373,49 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool HasTargets => Targets.Count > 0;
     public bool ShowPlatform => _settings.PlatformIcon && _tab == AllTab && Tabs.Count > 2;
 
-    /// <summary>The strip under the tabs: goal, viewers, custom text. Off hides it.</summary>
-    public ChatHeaderView Header => _s.Host.Header.View();
+    /// <summary>The strip under the tabs: one page at a time (a goal, viewers, your text, the next ad, a poll), or what a recipe put there. Off hides it.</summary>
+    public ChatHeaderView Header => _header ??= _s.Host.Header.View();
+    ChatHeaderView? _header;
     public bool HeaderShown => Header.Shown;
-    void RaiseHeader()
+    int _headerIndex, _headerSeconds;
+
+    /// <summary>The page showing now. A recipe's takeover covers it until it ends.</summary>
+    public HeaderPageView? HeaderPage => Header.Pages.Count == 0 ? null : Header.Pages[Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)];
+    public HeaderTakeover? HeaderTakeover => Header.Takeover;
+    public bool HeaderTakenOver => Header.Takeover is not null;
+    public bool HeaderPaging => Header.Pages.Count > 1 && !HeaderTakenOver;
+    /// <summary>One dot per page, true for the one showing.</summary>
+    public IReadOnlyList<bool> HeaderDots => Header.Pages.Select((_, i) => i == Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)).ToList();
+    public string HeaderPageName => HeaderPage is { } p ? $"Page {Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1) + 1} of {Header.Pages.Count}" : "";
+    public RelayCommand HeaderNext => _headerNext ??= new RelayCommand(() => MoveHeader(1));
+    public RelayCommand HeaderPrevious => _headerPrevious ??= new RelayCommand(() => MoveHeader(-1));
+    RelayCommand? _headerNext, _headerPrevious;
+
+    /// <summary>Arrows, the mouse wheel and the timer all move by one page, round and round.</summary>
+    public void MoveHeader(int by)
     {
-        Raise(nameof(Header));
-        Raise(nameof(HeaderShown));
+        var count = Header.Pages.Count;
+        if (count < 2) return;
+        _headerIndex = ((Math.Clamp(_headerIndex, 0, count - 1) + by) % count + count) % count;
+        _headerSeconds = 0;
+        RaiseHeader(keepView: true);
+    }
+
+    void HeaderTick()
+    {
+        if (!Header.Shown && Header.Takeover is null) { _header = null; return; }
+        var every = Header.SwitchSeconds;
+        if (every > 0 && !HeaderTakenOver && ++_headerSeconds >= every) { MoveHeader(1); return; }
+        RaiseHeader();   // countdowns (next ad, a takeover ending) move every second
+    }
+
+    void RaiseHeader() => RaiseHeader(keepView: false);
+
+    void RaiseHeader(bool keepView)
+    {
+        if (!keepView) _header = null;
+        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderDots), nameof(HeaderPageName) })
+            Raise(n);
     }
 
     public string Tab

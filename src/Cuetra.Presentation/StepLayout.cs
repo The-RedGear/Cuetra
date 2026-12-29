@@ -57,6 +57,7 @@ public static class StepLayout
     {
         { Kind: ArgKind.Bool } => Shape.Switch,
         { Kind: ArgKind.Filters or ArgKind.FolderSounds } => Shape.Editor,
+        { Kind: ArgKind.Color } => Shape.Wide,
         { Kind: ArgKind.Number, Min: not null } s when s.Max is not null || s.SliderTo is not null => Shape.Slider,
         { Kind: ArgKind.LongText } => Shape.Wide,
         { Browse: not null } => Shape.Wide,

@@ -75,7 +75,7 @@ public sealed class ShowHost : IAsyncDisposable
         HeaderGoals.Move(Look, Goals, SubCounter, Paths.Services, Activity);
         ChatOverlay = new ChatOverlay(Chat, Bus, Look, Overlay);   // after the move, which saves the look: nothing is sent to OBS at startup
         GoalOutputs = new GoalOutputs(Goals, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Header = new ChatHeader(Bus, Look, Chat, Goals);
+        Header = new ChatHeader(Bus, Look, Chat, Goals, Ads, Polls, () => Variables, time);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
         VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
@@ -93,7 +93,7 @@ public sealed class ShowHost : IAsyncDisposable
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
         Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time);

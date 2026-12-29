@@ -1,7 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
 /// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag, Goal, Filters, FolderSounds }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag, Goal, Filters, FolderSounds, Color }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -123,6 +123,8 @@ public static class Catalog
     [
         ("chat.send", "Chat", null),
         ("chat.wait", "Chat", null),
+        ("chat.header.show", "Chat", null),
+        ("chat.header.clear", "Chat", null),
         ("discord.send", "Chat", null),
 
         ("ai.reply", "AI", null),
@@ -1015,6 +1017,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.VoiceControlSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubathonSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.GoalSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.ChatHeaderSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatchTimeSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ViewerStatsSteps.Definitions)
      .Append(global::Cuetra.Core.Recipes.Steps.ProfileImageStep.Definition)

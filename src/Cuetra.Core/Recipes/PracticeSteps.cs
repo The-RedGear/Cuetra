@@ -27,7 +27,7 @@ public static class PracticeSteps
     /// <summary>Shown and heard here. Starting and ending the stream is not in this list on purpose.</summary>
     static readonly HashSet<string> Here = new(StringComparer.OrdinalIgnoreCase)
     {
-        "overlay.alert", "overlay.send", "credits.roll", "notify.show",
+        "overlay.alert", "overlay.send", "credits.roll", "notify.show", "chat.header.show", "chat.header.clear",
         "sound.play", "sound.stop", "sound.keyword", SoundStep.OldFolder, SoundStep.OldVoiceSound,
         "tts.speak", "tts.read-chat", "tts.stop", "tts.control", "tts.wait",
     };

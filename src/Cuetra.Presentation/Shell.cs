@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Cuetra.Core.Rewards;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
 using Cuetra.Twitch;
@@ -184,6 +185,9 @@ public sealed class NavNode : ObservableObject
     /// <summary>A platform page (twitch, youtube, kick): shown while that platform is on in Settings > Platforms.</summary>
     public string? PlatformId { get; init; }
 
+    /// <summary>A page only one platform can do, like Ads: it has its own switch, and also hides while that platform is off.</summary>
+    public string? NeedsPlatform { get; init; }
+
     /// <summary>False when the streamer hid it in Settings > Navigation. Hidden pages still open from Ctrl+K and links.</summary>
     public bool IsShown { get => _shown; internal set => Set(ref _shown, value); }
     bool _shown = true;
@@ -309,6 +313,7 @@ public static class Glyphs
     public const string RunHistory = "\uE81C";   // clock with an arrow back
     public const string List = "\uE8FD";
     public const string Poll = "\uE9D2";       // bars: polls and predictions
+    public const string Predict = "\uE9CE";    // question in a circle: predictions
     public const string Checklist = "\uE9D5";
     public const string Conversation = "\uE8F2";
     public const string Person = "\uE716";
@@ -423,10 +428,10 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var slobsNode = new NavNode("Streamlabs Desktop", Glyphs.Broadcast, session.Streamlabs) { Mark = "streamlabs desktop" };
         var timersNode = new NavNode("Timers", Glyphs.Timer, Timers) { Group = AutomateGroup };
         Goals = new GoalsViewModel(session, ui);
-        var goalsNode = new NavNode("Goals", Glyphs.Goal, Goals) { Group = ShowGroup };
+        var goalsNode = new NavNode("Goals", Glyphs.Goal, Goals);
         var adsPage = new AdsPage(session.Host, ui);
         adsPage.Starters.Attach(session.Starters);
-        var adsNode = new NavNode("Ads", Glyphs.Ads, adsPage) { Group = ShowGroup, PlatformId = "twitch" };
+        var adsNode = new NavNode("Ads", Glyphs.Ads, adsPage) { NeedsPlatform = "twitch" };
         var currenciesNode = new NavNode("Currencies", Glyphs.Coin, new CurrenciesViewModel(session, ui));
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
@@ -436,9 +441,15 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
-        var pollsPage = new PollsPage(session.Host, ui) { GoToTwitch = () => Go(twitchNode) };
+        var pollsPage = new PollsPage(session.Host, ui, PollKind.Poll) { GoToTwitch = () => Go(twitchNode) };
+        var predictionsPage = new PollsPage(session.Host, ui, PollKind.Prediction) { GoToTwitch = () => Go(twitchNode) };
         adsPage.GoToTwitch = () => Go(twitchNode);
-        var pollsNode = new NavNode("Polls and predictions", Glyphs.Poll, pollsPage);
+        adsPage.Platforms = new PlatformChips(session.Platforms, "run ads", "twitch");
+        pollsPage.Platforms = new PlatformChips(session.Platforms, "run polls", "twitch");
+        predictionsPage.Platforms = new PlatformChips(session.Platforms, "run predictions", "twitch");
+        // Only Twitch has them today, so like Ads they hide while Twitch is off in Settings > Platforms.
+        var pollsNode = new NavNode("Polls", Glyphs.Poll, pollsPage) { NeedsPlatform = "twitch" };
+        var predictionsNode = new NavNode("Predictions", Glyphs.Predict, predictionsPage) { NeedsPlatform = "twitch" };
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
@@ -512,8 +523,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceControlPage = new VoiceControlPage(session.Host, ui);
         var voiceControlNode = new NavNode("Voice control", Glyphs.Megaphone, voiceControlPage);
         var controlsPlace = new NavNode("Controls", Glyphs.Keypad, streamDeckPage, streamDeckNode, midiNode, voiceControlNode) { Group = AutomateGroup };
-        // What chat takes part in together.
-        var activitiesPlace = new NavNode("Activities", "", pollsPage, pollsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
+        // What chat takes part in together, and the stream's goals and ads.
+        var activitiesPlace = new NavNode("Activities", "", Goals, goalsNode, pollsNode, predictionsNode, adsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
@@ -589,7 +600,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { home, live, goalsNode, adsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
+        Nav = new[] { home, live, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
             overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace, moddedPlace };
         BottomNav = new[] { SettingsNode };
         // One place is unfolded at a time, so the menu stays short.
@@ -752,9 +763,11 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     void MoveHiddenPages()
     {
         if (_prefs.HiddenNavMenu >= NavigationMoves.Menu) return;
+        var from = _prefs.HiddenNavMenu;
         _prefs.HiddenNavMenu = NavigationMoves.Menu;
         if (_prefs.HiddenNav.Count == 0) return;
-        _prefs.HiddenNav = NavigationMoves.Apply(_prefs.HiddenNav);
+        if (from < 2) _prefs.HiddenNav = NavigationMoves.Apply(_prefs.HiddenNav);
+        _prefs.HiddenNav = NavigationMoves.ApplyMenu3(_prefs.HiddenNav);
         _prefs.Save(PrefsPath);
     }
 

@@ -50,13 +50,13 @@ The left menu is a list of places in groups (`ShellViewModel.Nav`). Each has one
 
 | Group | Place | A page goes here when |
 |---|---|---|
-| During the show | Home, Live, Goals, Ads | Home is the landing page. Live, Goals and Ads need to be within reach while live. Nothing else goes in this group |
+| During the show | Home, Live | Home is the landing page. Live needs to be within reach while live. Nothing else goes in this group |
 | Automate | Recipes | It makes recipes, or shows what they did |
 | Automate | Commands | Chat types something and gets an answer |
 | Automate | Timers | Time starts it |
 | Automate | Controls | You press, turn or say it, and a recipe runs |
 | Community | Viewers | It is about who is in your chat |
-| Community | Activities | Chat takes part in it together |
+| Community | Activities | Chat takes part in it together: Goals, Polls, Predictions and Ads as tabs. A tab only one platform can do (Ads, Polls, Predictions on Twitch) has NeedsPlatform: it hides while that platform is off and shows platform chips when several are on |
 | Community | Rewards | Viewers earn it or spend it |
 | Community | Moderation | It decides what is not allowed |
 | Look and sound | Overlays | Viewers see it. What only you see, like the OBS dock, stays in Chat settings |

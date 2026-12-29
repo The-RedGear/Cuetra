@@ -7,7 +7,7 @@ using FakeShell = Cuetra.Core.Tests.PresentationTests.FakeShell;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Activities > Polls and predictions, from the buttons down to a local Helix.</summary>
+/// <summary>Activities > Polls and Activities > Predictions, from the buttons down to a local Helix.</summary>
 public class PollsPageTests
 {
     sealed class Rig : IAsyncDisposable
@@ -19,13 +19,15 @@ public class PollsPageTests
         public readonly TwitchAccount Account = new() { Login = "me", UserId = "999", AccessToken = "good", Scopes = TwitchApi.Scopes.ToList() };
         public readonly ShowHost Host;
         public readonly PollsPage Page;
+        public readonly PollsPage PredictionPage;
 
         public Rig(bool connected = true, Action<TempUserData>? before = null)
         {
             before?.Invoke(Data);
             Helix = new FakePolls { Now = () => Time.GetUtcNow() };
             Host = new ShowHost(Data.Paths, Time, writeLogFiles: false);
-            Page = new PollsPage(Host, Ui);
+            Page = new PollsPage(Host, Ui, PollKind.Poll);
+            PredictionPage = new PollsPage(Host, Ui, PollKind.Prediction);
             if (connected) Connect();
         }
 
@@ -36,8 +38,8 @@ public class PollsPageTests
             Host.Polls.Twitch.Api = api;
         }
 
-        public PollCard Poll => Page.Poll;
-        public PollCard Prediction => Page.Prediction;
+        public PollCard Poll => Page.Card;
+        public PollCard Prediction => PredictionPage.Card;
         public string Log => string.Join("\n", Host.Activity.Snapshot().Select(e => e.Message));
 
         public static async Task Press(AsyncCommand command, object? with = null)

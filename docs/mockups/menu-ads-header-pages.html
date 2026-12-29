@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: menu groups, Ads on every platform, header strip pages</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; padding: 28px; display: flex; gap: 32px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .cap { color: #B4B4BC; font-size: 12px; max-width: 760px; }
+  .page { width: 860px; background: #19191C; border: 1px solid #2A2A30; border-radius: 12px; padding: 22px 26px 26px; }
+  .tabs { display: flex; gap: 22px; border-bottom: 1px solid #2A2A30; margin: -6px -26px 18px; padding: 0 26px; }
+  .tabs span { padding: 8px 0 10px; color: #B4B4BC; }
+  .tabs span.on { color: #F4F4F6; border-bottom: 2px solid #FF6B4A; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .q { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #85858F; border-radius: 50%; font-size: 10px; align-items: center; justify-content: center; color: #B4B4BC; font-weight: 600; flex: none; }
+  .top .right { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 32px; padding: 0 14px; border-radius: 6px; background: #2E2E33; border: 1px solid #46464D; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 12.5px; }
+  .btn.p { background: #FF6B4A; border-color: #FF6B4A; color: #fff; }
+  .sub { color: #B4B4BC; margin: 4px 0 16px; }
+  .list { border: 1px solid #2A2A30; border-radius: 10px; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 40px 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #2A2A30; background: #1C1C20; }
+  .row:last-child { border-bottom: 0; }
+  .row.open { background: #202025; }
+  .tile { width: 40px; height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
+  .name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .meta { color: #9A9AA3; font-size: 12px; margin-top: 2px; }
+  .needs { display: flex; gap: 5px; }
+  .need { width: 26px; height: 26px; border-radius: 6px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #C8C8CF; }
+  .need.warn { border-color: #E0A23A88; color: #F2C46B; }
+  .tg { width: 38px; height: 22px; border-radius: 11px; background: #46464D; position: relative; }
+  .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #B4B4BC; }
+  .tg.on { background: #FF6B4A; } .tg.on::after { left: 19px; background: #fff; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; font-weight: 500; }
+  .pill.ok { background: #1E3A2A; color: #7FD9A3; }
+  .pill.bad { background: #43262A; color: #FF9C9C; }
+  .pill.ask { background: #3D3222; color: #F2C46B; }
+  .detail { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; padding-top: 4px; }
+  .detail h4 { margin: 4px 0 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #85858F; font-weight: 600; }
+  .detail .li { display: flex; gap: 8px; align-items: center; color: #D2D2D8; font-size: 12.5px; padding: 2px 0; }
+  .detail .li i { font-style: normal; width: 18px; text-align: center; color: #9A9AA3; }
+  .detail .acts { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 8px; }
+  .stop { grid-column: 2 / -1; font-size: 12.5px; color: #FFB4B4; display: flex; align-items: center; gap: 10px; }
+  .stop code { font: 12px Consolas, monospace; color: #D2D2D8; }
+  .tip { position: absolute; background: #2A2A30; border: 1px solid #46464D; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #F4F4F6; width: 230px; box-shadow: 0 8px 24px #0009; }
+  .dlg { width: 440px; background: #19191C; border: 1px solid #33333A; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
+  .dlg .h { padding: 18px 20px 6px; font-size: 16px; font-weight: 600; }
+  .dlg .b { padding: 4px 20px 14px; color: #D2D2D8; }
+  .dlg .b .li { display: flex; gap: 10px; align-items: center; padding: 5px 0; }
+  .dlg .b .li i { font-style: normal; width: 26px; height: 26px; border-radius: 6px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .dlg .note { color: #9A9AA3; font-size: 12px; margin-top: 8px; }
+  .dlg .f { border-top: 1px solid #2A2A30; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px; }
+
+  body { flex-wrap: wrap; }
+  h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  .nav { width: 230px; background: #141416; border: 1px solid #2A2A30; border-radius: 12px; padding: 14px 10px; }
+  .nav .g { color: #85858F; font-size: 11.5px; font-weight: 600; margin: 12px 8px 4px; }
+  .nav .g:first-child { margin-top: 0; }
+  .nav .i { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 7px; color: #E4E4E8; }
+  .nav .i i { font-style: normal; width: 18px; text-align: center; color: #B4B4BC; }
+  .nav .i .chev { margin-left: auto; color: #85858F; font-size: 10px; }
+  .nav .i.new { background: #2A1F1B; outline: 1px solid #FF6B4A66; }
+  .nav .k { padding: 4px 8px 4px 36px; color: #B4B4BC; font-size: 12.5px; }
+  .nav .k.new { color: #FFB39F; }
+  .nav .gone { color: #6E6E78; text-decoration: line-through; }
+  .navs { display: flex; gap: 18px; }
+  .lbl { font-size: 12px; color: #B4B4BC; margin-bottom: 6px; font-weight: 600; }
+  .chips { display: flex; gap: 8px; margin: 2px 0 14px; }
+  .chip { height: 28px; padding: 0 12px; border-radius: 14px; background: #26262B; border: 1px solid #36363C; display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #D2D2D8; }
+  .chip.on { background: #FF6B4A22; border-color: #FF6B4A; color: #fff; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 4px; }
+  .card { background: #1C1C20; border: 1px solid #2A2A30; border-radius: 10px; padding: 14px 16px; }
+  .big { font-size: 26px; font-weight: 600; }
+  .muted { color: #9A9AA3; font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chatwin { width: 380px; background: #141416; border: 1px solid #2A2A30; border-radius: 12px; overflow: hidden; }
+  .chatwin .bar { height: 34px; display: flex; align-items: center; padding: 0 12px; color: #B4B4BC; font-size: 12px; border-bottom: 1px solid #2A2A30; }
+  .strip { display: flex; align-items: center; gap: 8px; padding: 8px 8px; background: #1C1C20; border-bottom: 1px solid #2A2A30; }
+  .arrow { width: 22px; height: 22px; border-radius: 5px; display: flex; align-items: center; justify-content: center; color: #B4B4BC; background: #26262B; font-size: 12px; flex: none; }
+  .strip .body { flex: 1; min-width: 0; }
+  .strip .t { display: flex; justify-content: space-between; font-size: 12px; }
+  .goalbar { height: 6px; border-radius: 3px; background: #2E2E33; margin-top: 5px; overflow: hidden; }
+  .goalbar b { display: block; height: 100%; width: 62%; background: #FF6B4A; border-radius: 3px; }
+  .dots { display: flex; gap: 4px; justify-content: center; padding: 5px 0 0; }
+  .dots span { width: 5px; height: 5px; border-radius: 3px; background: #46464D; }
+  .dots span.on { background: #FF6B4A; width: 12px; }
+  .msgs { padding: 10px 12px; color: #D2D2D8; font-size: 12.5px; line-height: 1.9; }
+  .msgs b { color: #8FB8FF; font-weight: 600; }
+  .set { width: 470px; }
+  .prow { display: grid; grid-template-columns: 14px 26px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid #2A2A30; background: #1C1C20; }
+  .prow:last-child { border-bottom: 0; }
+  .grip { color: #5E5E66; font-size: 11px; letter-spacing: -2px; }
+  .ico { width: 26px; height: 26px; border-radius: 6px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid #46464D; border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 5px 10px; font-size: 12px; color: #B4B4BC; }
+  .seg span.on { background: #FF6B4A; color: #fff; }
+  .badge { font-size: 10.5px; color: #B4B4BC; border: 1px solid #46464D; border-radius: 4px; padding: 0 5px; }
+</style></head><body>
+
+<div class="col" style="width:100%">
+  <h2>1. Goals, Ads, Polls and Predictions move out of During the show</h2>
+  <div class="cap">During the show keeps only Home and Live. Pick A or B. Either way, Polls and Predictions become two tabs instead of one page.</div>
+  <div class="navs">
+    <div><div class="lbl">Now</div><div class="nav">
+      <div class="g">During the show</div>
+      <div class="i"><i>&#8962;</i>Home</div><div class="i"><i>&#9673;</i>Live</div>
+      <div class="i"><i>&#9873;</i>Goals</div><div class="i"><i>&#9641;</i>Ads</div>
+      <div class="g">Community</div>
+      <div class="i"><i>&#9786;</i>Viewers<span class="chev">&#8964;</span></div>
+      <div class="i"><i>&#9995;</i>Activities<span class="chev">&#8964;</span></div>
+      <div class="k">Polls and predictions</div>
+      <div class="i"><i>&#9734;</i>Rewards<span class="chev">&#8964;</span></div>
+    </div></div>
+    <div><div class="lbl">A: one place, Activities</div><div class="nav">
+      <div class="g">During the show</div>
+      <div class="i"><i>&#8962;</i>Home</div><div class="i"><i>&#9673;</i>Live</div>
+      <div class="g">Community</div>
+      <div class="i"><i>&#9786;</i>Viewers<span class="chev">&#8964;</span></div>
+      <div class="i new"><i>&#9995;</i>Activities<span class="chev">&#8963;</span></div>
+      <div class="k new">Goals</div><div class="k new">Polls</div><div class="k new">Predictions</div><div class="k new">Ads</div>
+      <div class="i"><i>&#9734;</i>Rewards<span class="chev">&#8964;</span></div>
+    </div></div>
+    <div><div class="lbl">B: two places</div><div class="nav">
+      <div class="g">During the show</div>
+      <div class="i"><i>&#8962;</i>Home</div><div class="i"><i>&#9673;</i>Live</div>
+      <div class="g">Community</div>
+      <div class="i"><i>&#9786;</i>Viewers<span class="chev">&#8964;</span></div>
+      <div class="i new"><i>&#9995;</i>Activities<span class="chev">&#8963;</span></div>
+      <div class="k new">Polls</div><div class="k new">Predictions</div>
+      <div class="i new"><i>&#9873;</i>Goals and ads<span class="chev">&#8963;</span></div>
+      <div class="k new">Goals</div><div class="k new">Ads</div>
+      <div class="i"><i>&#9734;</i>Rewards<span class="chev">&#8964;</span></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>2. Ads (and Polls, Predictions) work per platform, not Twitch only</h2>
+  <div class="cap">Platform chips show only the platforms you turned on in Settings &gt; Platforms. A platform without ad control says so and points to its own site. With no platform that can run ads, the Ads tab hides. Polls and Predictions work the same way.</div>
+  <div class="page" style="width:760px">
+    <div class="tabs"><span>Goals</span><span>Polls</span><span>Predictions</span><span class="on">Ads</span></div>
+    <div class="top"><h1>Ads</h1><span class="q">?</span></div>
+    <div class="chips" style="margin-top:12px">
+      <span class="chip on"><span class="dot" style="background:#9146FF"></span>Twitch</span>
+      <span class="chip"><span class="dot" style="background:#FF3B3B"></span>YouTube</span>
+      <span class="chip"><span class="dot" style="background:#53FC18"></span>Kick</span>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="muted">Next ad on Twitch</div><div class="big">12:40</div><div style="display:flex;gap:8px;margin-top:10px"><span class="btn p">Run now</span><span class="btn">Snooze</span></div><div class="muted" style="margin-top:8px">2 snoozes left</div></div>
+      <div class="card"><div class="muted">Kick</div><div style="margin:8px 0 6px">Kick has no way for apps to run or time ads.</div><div class="muted">Cuetra shows this instead of Twitch's controls when the Kick chip is picked.</div></div>
+    </div>
+    <div class="muted" style="margin-top:12px">YouTube: Cuetra can't run YouTube ads yet. I'd check whether YouTube lets apps start a mid-roll before promising it.</div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>3. Chat window header strip: several pages with arrows</h2>
+  <div class="cap">The strip shows one page at a time. Arrows or a mouse wheel swap pages; dots show where you are. Pages can also switch by themselves.</div>
+  <div style="display:flex;gap:24px;align-items:flex-start">
+    <div class="chatwin">
+      <div class="bar">Chat</div>
+      <div class="strip">
+        <span class="arrow">&#8249;</span>
+        <div class="body"><div class="t"><span>Sub goal</span><span class="muted">31 / 50 subs</span></div><div class="goalbar"><b></b></div><div class="dots"><span class="on"></span><span></span><span></span><span></span></div></div>
+        <span class="arrow">&#8250;</span>
+      </div>
+      <div class="msgs"><b>mira_plays</b> that clutch was unreal<br><b>tobyk</b> W stream<br><b>nightowl</b> hi chat!</div>
+    </div>
+    <div class="set">
+      <div class="lbl">Chat settings &gt; Header strip</div>
+      <div class="list">
+        <div class="prow"><span class="grip">&#8942;&#8942;</span><span class="ico">&#9873;</span><span>Goal: Sub goal</span><span class="badge">All</span><span class="tg on"></span></div>
+        <div class="prow"><span class="grip">&#8942;&#8942;</span><span class="ico">&#9786;</span><span>Viewers</span><span class="badge">All</span><span class="tg on"></span></div>
+        <div class="prow"><span class="grip">&#8942;&#8942;</span><span class="ico">&#9641;</span><span>Next ad</span><span class="badge">Twitch</span><span class="tg on"></span></div>
+        <div class="prow"><span class="grip">&#8942;&#8942;</span><span class="ico">T</span><span>Your text: Hydrate!</span><span class="badge">All</span><span class="tg on"></span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px"><span class="btn">+ Add page</span></div>
+      <div class="muted" style="margin-top:8px">Pages to add: a goal, viewers, next ad, poll or prediction running, stream time, latest follower or sub, your text with %variables%.</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><span>Switch pages</span><div class="seg"><span>Only with arrows</span><span class="on">Every 15 s</span><span>Every 30 s</span></div></div>
+      <div class="muted" style="margin-top:6px">A page that has nothing to show (no poll running, Twitch off) is skipped.</div>
+    </div>
+  </div>
+</div>
+</body></html>

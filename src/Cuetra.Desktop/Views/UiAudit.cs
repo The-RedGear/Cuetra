@@ -417,6 +417,23 @@ static class UiAudit
                 }
                 SaveWhole(window, Path.Combine(folder, $"{theme} Chat {name}.png"));
             }
+            // The header strip: pages with arrows and dots, then a recipe's line over them.
+            var look = host.Look.Settings;
+            var oldPages = look.Header.Pages;
+            look.Header.Pages = [new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Viewers },
+                new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.TextKind, Text = "Giveaway at 9, type !enter" },
+                new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Goal, GoalId = Cuetra.Core.Goals.HeaderGoals.SubGoalId }];
+            host.Look.Save(look);
+            await Shot("header pages");
+            chat.MoveHeader(1);
+            await Shot("header text page");
+            host.Header.TakeOver("Ava is raiding with 48 viewers!", TimeSpan.FromSeconds(30), "#9B7BFF", animation: Cuetra.Core.Chat.HeaderAnimations.None);
+            await Shot("header takeover");
+            host.Header.ClearTakeovers();
+            look = host.Look.Settings;
+            look.Header.Pages = oldPages;
+            host.Look.Save(look);
+
             var draft = chat.Draft;
             chat.Draft = ":k";
             chat.Draft = ":ke";
@@ -526,6 +543,15 @@ static class UiAudit
             // The Message box card sits at the bottom of General.
             foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToEnd();
             await Shot("settings message box");
+            if (chat.SettingsPages.FirstOrDefault(p => p.Key == "header") is { } headerPage)
+            {
+                chat.SettingsPage = headerPage;
+                await Settle();
+                foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToHome();
+                await Shot("settings header strip");
+                foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToEnd();
+                await Shot("settings header strip end");
+            }
             foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToHome();
             if (chat.Settings is { } cs && chat.SettingsPages.FirstOrDefault(p => p.Key == "quick") is { } quick)
             {
@@ -927,6 +953,9 @@ static class UiAudit
             var none = Array.Empty<string>();
             await Shoot(theme, "Edit step Play sound folder", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), step, new EditorChoices(none, none, none), host.Steps, isNew: false, ui,
                 presets: host.FilterPresets), d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "filters").Filters!.Rows[0].Expanded = true);
+            var header = new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "%user% is raiding with %viewers%!", ["seconds"] = "15", ["color"] = "#2EA8B0" } };
+            await Shoot(theme, "Edit step Show in chat header", new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"), header, new EditorChoices(none, none, none), host.Steps, isNew: false, ui),
+                d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "color").Color!.CustomOpen = true);
             var empty = new Core.Recipes.Step { Kind = "sound.play" };
             await Shoot(theme, "Edit step Play sound no filters", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), empty, new EditorChoices(none, none, none), host.Steps, isNew: true, ui,
                 presets: host.FilterPresets));

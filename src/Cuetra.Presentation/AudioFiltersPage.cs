@@ -5,13 +5,20 @@ using Cuetra.Core.Voice;
 
 namespace Cuetra.Presentation;
 
-/// <summary>A preset in the list on Voice > Audio filters.</summary>
+/// <summary>A preset in the list on Voice > Audio filters. Kept while the page is open, so saving does not drop the one being edited.</summary>
 public sealed class FilterPresetRow(AudioFilterPreset preset, string used) : ObservableObject
 {
-    public AudioFilterPreset Preset { get; } = preset;
+    public AudioFilterPreset Preset { get; private set; } = preset;
     public string Name => Preset.Name;
     public IReadOnlyList<string> Chips => Preset.Filters.Select(f => AudioFilterKinds.Find(f.Type)?.Name ?? f.Type).ToList();
-    public string Used { get; } = used;
+    public string Used { get; private set; } = used;
+
+    internal void Update(AudioFilterPreset preset, string used)
+    {
+        Preset = preset;
+        Used = used;
+        Raise(nameof(Preset)); Raise(nameof(Name)); Raise(nameof(Chips)); Raise(nameof(Used));
+    }
     public string Glyph => FilterLooks.Glyph(AudioFilter.PresetType);
     public string Color => FilterLooks.PresetColor;
 }
@@ -31,7 +38,7 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
     FiltersEditor? _editor;
     string _name = "";
     string? _trySound;
-    bool _loading;
+    bool _loading, _refreshing;
     CancellationTokenSource? _try;
 
     public AudioFiltersPage(ShowHost host, IShellServices ui) : base(host, ui)
@@ -59,6 +66,7 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
         get => _selected;
         set
         {
+            if (_refreshing) return;   // the list on screen lets go of its pick while rows change
             if (!Set(ref _selected, value)) return;
             Load(value?.Preset);
             Duplicate.NotifyCanExecuteChanged(); Delete.NotifyCanExecuteChanged(); Hear.NotifyCanExecuteChanged();
@@ -89,15 +97,34 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
 
     void Refresh()
     {
+        // Rows are updated in place and only added, moved or taken away as needed, so saving the preset
+        // being edited (after adding a filter, say) keeps its row picked and its open filter open.
         var keep = _selected?.Preset.Id;
         var usage = Usage();
-        Presets.Clear();
-        foreach (var p in _presets.All.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
-            Presets.Add(new FilterPresetRow(p, usage.GetValueOrDefault(p.Id) is { } u ? "Used by " + u : "Not used yet"));
+        var all = _presets.All.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        string Used(AudioFilterPreset p) => usage.GetValueOrDefault(p.Id) is { } u ? "Used by " + u : "Not used yet";
+        _refreshing = true;
+        try
+        {
+            for (var i = Presets.Count - 1; i >= 0; i--)
+                if (!all.Any(p => p.Id == Presets[i].Preset.Id)) Presets.RemoveAt(i);
+            for (var i = 0; i < all.Count; i++)
+            {
+                var p = all[i];
+                var at = Presets.ToList().FindIndex(r => r.Preset.Id == p.Id);
+                if (at < 0) Presets.Insert(i, new FilterPresetRow(p, Used(p)));
+                else
+                {
+                    if (at != i) Presets.Move(at, i);
+                    Presets[i].Update(p, Used(p));
+                }
+            }
+        }
+        finally { _refreshing = false; }
         Raise(nameof(HasNone));
         var again = Presets.FirstOrDefault(r => r.Preset.Id == keep) ?? Presets.FirstOrDefault();
-        if (again?.Preset.Id != _selected?.Preset.Id || again is null) Selected = again;
-        else { _selected = again; Raise(nameof(Selected)); Raise(nameof(UsedText)); }
+        if (!ReferenceEquals(again, _selected)) Selected = again;
+        else { Raise(nameof(Selected)); Raise(nameof(UsedText)); }
     }
 
     void Load(AudioFilterPreset? p)

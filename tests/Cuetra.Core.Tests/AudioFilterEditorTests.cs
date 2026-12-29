@@ -186,6 +186,34 @@ public sealed class AudioFilterEditorTests
     }
 
     [Fact]
+    public async Task Adding_a_filter_to_a_preset_keeps_it_open_so_its_sliders_can_be_used()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var page = new AudioFiltersPage(host, new PresentationTests.FakeShell());
+        // Like the list on screen: when the row it shows as picked leaves the list, it picks nothing.
+        page.Presets.CollectionChanged += (_, e) =>
+        {
+            if (page.Selected is { } s && !page.Presets.Contains(s)) page.Selected = null;
+        };
+        page.New.Execute(null);
+        var row = page.Selected;
+        var editor = page.Editor!;
+
+        Pick(editor, "Reverb").Pick.Execute(null);
+        Assert.Same(editor, page.Editor);
+        Assert.Same(row, page.Selected);
+        var reverb = Assert.Single(editor.Rows);
+        Assert.True(reverb.Expanded);
+        Assert.Equal(new[] { "Reverb" }, page.Selected!.Chips);   // the row still shows what it has now
+
+        // Renaming keeps it open too.
+        page.Name = "Cave";
+        Assert.Same(editor, page.Editor);
+        Assert.Equal("Cave", page.Selected!.Name);
+    }
+
+    [Fact]
     public async Task Edit_voice_and_the_Speak_step_have_Filters_too()
     {
         using var d = new TempUserData();

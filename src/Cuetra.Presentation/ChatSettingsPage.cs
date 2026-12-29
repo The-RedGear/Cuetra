@@ -725,7 +725,48 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         }
         Raise(nameof(HeaderGoalIndex));
         Raise(nameof(HeaderGoalLine));
+        foreach (var row in HeaderPages) row.RefreshGoals();
     }
+    // Header strip pages
+    /// <summary>The strip's pages, in order. Rebuilt only when pages are added, taken away or moved, so typing is not lost.</summary>
+    public ObservableCollection<HeaderPageRow> HeaderPages { get; } = new();
+    public bool HasHeaderPages => HeaderPages.Count > 0;
+    public RelayCommand AddHeaderPage => _addHeaderPage ??= new RelayCommand(kind => EditPages(list =>
+    {
+        var page = new HeaderPage { Kind = kind as string ?? HeaderPage.Viewers };
+        if (page.Kind == HeaderPage.Goal) page.GoalId = Goals.FirstOrDefault()?.Id;
+        if (page.Kind == HeaderPage.TextKind) page.Text = "";
+        list.Add(page);
+    }));
+    RelayCommand? _addHeaderPage;
+    public bool HeaderSwitchArrows { get => H.SwitchSeconds <= 0; set { if (value) Change(x => x.Header.SwitchSeconds = 0); } }
+    public bool HeaderSwitch15 { get => H.SwitchSeconds == 15; set { if (value) Change(x => x.Header.SwitchSeconds = 15); } }
+    public bool HeaderSwitch30 { get => H.SwitchSeconds == 30; set { if (value) Change(x => x.Header.SwitchSeconds = 30); } }
+    public bool HeaderSwitch60 { get => H.SwitchSeconds == 60; set { if (value) Change(x => x.Header.SwitchSeconds = 60); } }
+
+    internal IReadOnlyList<Cuetra.Core.Goals.GoalSnapshot> GoalList => Goals;
+
+    internal void EditPages(Action<List<HeaderPage>> edit) => Change(x =>
+    {
+        x.Header ??= new();
+        var list = x.Header.PagesOrDefault();
+        edit(list);
+        x.Header.Pages = list;
+    });
+
+    void FillHeaderPages()
+    {
+        var pages = H.PagesOrDefault();
+        var same = pages.Count == HeaderPages.Count && pages.Select((p, i) => HeaderPages[i].Kind == p.Kind).All(b => b);
+        if (!same)
+        {
+            HeaderPages.Clear();
+            for (var i = 0; i < pages.Count; i++) HeaderPages.Add(new HeaderPageRow(this, i));
+        }
+        foreach (var row in HeaderPages) row.Load(pages[row.Index], pages.Count);
+        Raise(nameof(HasHeaderPages));
+    }
+
     /// <summary>Opens the Goals page. Set by the shell.</summary>
     public Action? OpenGoals { get; set; }
     public RelayCommand GoToGoals => _goToGoals ??= new RelayCommand(() => OpenGoals?.Invoke());
@@ -836,8 +877,10 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(GifAnimated), nameof(GifStill), nameof(GifName), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
             nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),
             nameof(HeaderOn), nameof(HeaderViewers), nameof(HeaderCustom), nameof(HeaderCustomText),
+            nameof(HeaderSwitchArrows), nameof(HeaderSwitch15), nameof(HeaderSwitch30), nameof(HeaderSwitch60),
         }) Raise(name);
         RefreshGoals();
+        FillHeaderPages();
         foreach (var r in _eventRows) r.Refresh();
         RefreshOverlayPreview();
     }
@@ -855,4 +898,98 @@ public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewMo
         new MenuEntry("Copy the address", settings.CopyOverlayUrl, Glyphs.Copy),
         new MenuEntry("Open it in your browser", settings.OpenOverlay, Glyphs.Globe),
     };
+}
+
+/// <summary>One page of the header strip in Chat settings: what it shows, on or off, and moving it.</summary>
+public sealed class HeaderPageRow : ObservableObject
+{
+    readonly ChatSettingsViewModel _page;
+    HeaderPage _p = new();
+    int _count;
+
+    public HeaderPageRow(ChatSettingsViewModel page, int index)
+    {
+        _page = page;
+        Index = index;
+        MoveUp = new RelayCommand(() => _page.EditPages(l => { var p = l[Index]; l.RemoveAt(Index); l.Insert(Index - 1, p); }), () => Index > 0);
+        MoveDown = new RelayCommand(() => _page.EditPages(l => { var p = l[Index]; l.RemoveAt(Index); l.Insert(Index + 1, p); }), () => Index < _count - 1);
+        Remove = new RelayCommand(() => _page.EditPages(l => l.RemoveAt(Index)));
+    }
+
+    public int Index { get; }
+    public string Kind => _p.Kind;
+    public bool IsGoal => Kind == HeaderPage.Goal;
+    public bool IsText => Kind == HeaderPage.TextKind;
+
+    public string Glyph => Kind switch
+    {
+        HeaderPage.Goal => Glyphs.Goal,
+        HeaderPage.Viewers => Glyphs.People,
+        HeaderPage.TextKind => Glyphs.Edit,
+        HeaderPage.Ad => Glyphs.Ads,
+        HeaderPage.Poll => Glyphs.Poll,
+        _ => Glyphs.Info,
+    };
+
+    public string Title => Kind switch
+    {
+        HeaderPage.Goal => "Goal",
+        HeaderPage.Viewers => "Viewers",
+        HeaderPage.TextKind => "Your text",
+        HeaderPage.Ad => "Next ad",
+        HeaderPage.Poll => "Poll or prediction",
+        _ => Kind,
+    };
+
+    public string Note => Kind switch
+    {
+        HeaderPage.Goal => "A goal from the Goals page",
+        HeaderPage.Viewers => "Total watching, plus each platform",
+        HeaderPage.TextKind => "Takes %variables%. Skipped while empty.",
+        HeaderPage.Ad => "Twitch. Shows only when an ad is known.",
+        HeaderPage.Poll => "Twitch. Shows only while one runs.",
+        _ => "",
+    };
+
+    public bool On
+    {
+        get => _p.On;
+        set { if (value != _p.On) _page.EditPages(l => l[Index].On = value); }
+    }
+
+    public IReadOnlyList<string> GoalNames => _page.GoalList.Select(g => g.Name).ToList();
+    public int GoalIndex
+    {
+        get => _page.GoalList.ToList().FindIndex(g => string.Equals(g.Id, _p.GoalId, StringComparison.OrdinalIgnoreCase));
+        set
+        {
+            if (value < 0 || value == GoalIndex || _page.GoalList.ElementAtOrDefault(value) is not { } g) return;
+            _page.EditPages(l => l[Index].GoalId = g.Id);
+        }
+    }
+
+    public string Text
+    {
+        get => _p.Text ?? "";
+        set { var t = (value ?? "").Trim(); if (t.Length > 200) t = t[..200]; if (t != (_p.Text ?? "")) _page.EditPages(l => l[Index].Text = t); }
+    }
+
+    public RelayCommand MoveUp { get; }
+    public RelayCommand MoveDown { get; }
+    public RelayCommand Remove { get; }
+
+    internal void Load(HeaderPage page, int count)
+    {
+        _p = page;
+        _count = count;
+        foreach (var n in new[] { nameof(On), nameof(Text), nameof(GoalIndex), nameof(Title), nameof(Glyph), nameof(Note) }) Raise(n);
+        MoveUp.NotifyCanExecuteChanged();
+        MoveDown.NotifyCanExecuteChanged();
+    }
+
+    internal void RefreshGoals()
+    {
+        Raise(nameof(GoalNames));
+        Raise(nameof(GoalIndex));
+    }
 }

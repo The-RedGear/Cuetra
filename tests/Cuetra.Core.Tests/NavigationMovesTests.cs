@@ -29,6 +29,14 @@ public class NavigationMovesTests
     [InlineData("Connections/Integrations")]   // a tab of cards that also showed on the Overview: it hid no page
     public void A_hidden_page_is_hidden_where_it_is_now(string old, params string[] now) => Assert.Equal(now, Moved(old));
 
+    [Theory]
+    [InlineData("Activities", "Activities/Polls", "Activities/Predictions")]
+    [InlineData("Goals", "Activities/Goals")]
+    [InlineData("Ads", "Activities/Ads")]
+    [InlineData("Viewers/Quotes", "Viewers/Quotes")]
+    public void Menu_3_moves_goals_and_ads_into_activities(string old, params string[] now) =>
+        Assert.Equal(now, NavigationMoves.ApplyMenu3([old]).Order(StringComparer.Ordinal).ToArray());
+
     [Fact]
     public void Voice_services_stays_unless_both_of_its_switches_were_off()
     {
@@ -75,7 +83,10 @@ public class NavigationMovesTests
             Assert.Equal(NavigationMoves.Menu, saved.HiddenNavMenu);
             var real = again.Nav.Concat(again.BottomNav).SelectMany(p => p.Children.Select(c => $"{p.Title}/{c.Title}").Append(p.Title)).ToHashSet();
             Assert.Empty(saved.HiddenNav.Where(k => !real.Contains(k)));
-            Assert.DoesNotContain(again.ShownNav, n => n.Title is "Viewers" or "Commands" or "Rewards" or "Moderation" or "Activities" or "Overlays" or "Dev tools");
+            Assert.DoesNotContain(again.ShownNav, n => n.Title is "Viewers" or "Commands" or "Rewards" or "Moderation" or "Overlays" or "Dev tools");
+            // Polls went with Rewards, so Activities only shows Goals now.
+            Assert.False(again.Find("Polls").IsShown || again.Find("Predictions").IsShown);
+            Assert.True(again.Find("Goals").IsShown);
             Assert.Equal(new[] { "Voice control" }, again.Nav.Single(n => n.Title == "Controls").Tabs.Select(t => t.Title));
             Assert.False(again.Find("Viewer voices").IsShown || again.Find("Voice services").IsShown || again.Find("StreamElements").IsShown);
 

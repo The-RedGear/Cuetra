@@ -273,8 +273,9 @@ public class OverlayWorkspaceTests
         var custom = await sb.Next();
         Assert.Equal("Pal", custom["data"]!["data"]!["user"]!.ToString());
 
-        // Real pages and OBS heard nothing.
-        Assert.Contains("\"events\":[]", host.Overlay.EventsAfter(0));
+        // Real pages and OBS heard nothing of the test. (The ads countdown may send its own status once a second.)
+        Assert.DoesNotContain("\"event\":\"alert\"", host.Overlay.EventsAfter(0));
+        Assert.DoesNotContain("Pal", host.Overlay.EventsAfter(0));
     }
 
     [Fact]

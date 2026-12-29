@@ -65,7 +65,7 @@ public class SidebarTests
             Assert.False(recipes.ShowsPages);   // so Recipes itself carries the mark
 
             // A place with no list folds the others too.
-            shell.Go(shell.Find("Goals"));
+            shell.Go(shell.Find("Home"));
             Assert.DoesNotContain(places, p => p.IsExpanded);
 
             // One page left in it: it opens on a click, with no arrow and no tabs.

@@ -18,7 +18,7 @@ public class GoalPageTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
-            var node = shell.Nav.Single(n => n.Title == "Goals");
+            var node = shell.Nav.Single(n => n.Title == "Activities").Pages.Single(n => n.Title == "Goals");
             Assert.Same(shell.Goals, node.Page);
             var page = shell.Goals;
             Assert.Equal("Sub goal", page.Selected!.Name);
@@ -50,10 +50,13 @@ public class GoalPageTests
             await Until(() => page.Items[0].Id == "bit-rain");
             Assert.False(page.OnChatBar);
             page.OnChatBar = true;
+            // Each goal shown in chat is its own page of the strip, the newest first.
             await Until(() => shell.Chat.Header.GoalLabel == "Bit rain");
-            Assert.Equal(("300 / 1,500 bits", 1), (shell.Chat.Header.GoalValue, page.Items.Count(i => i.OnChat)));
+            Assert.Equal(("300 / 1,500 bits", 2), (shell.Chat.Header.GoalValue, page.Items.Count(i => i.OnChat)));
+            Assert.Equal(new[] { "Bit rain", "Sub goal" }, shell.Chat.Header.Pages.Where(p => p.IsGoal).Select(p => p.Label));
             page.OnChatBar = false;
-            await Until(() => !shell.Chat.Header.ShowGoal);
+            await Until(() => shell.Chat.Header.GoalLabel == "Sub goal");
+            Assert.DoesNotContain(shell.Chat.Header.Pages, p => p.Label == "Bit rain");
         }
     }
 

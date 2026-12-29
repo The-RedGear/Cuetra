@@ -8,7 +8,25 @@ namespace Cuetra.Presentation;
 public static class NavigationMoves
 {
     /// <summary>The menu the keys below lead to. Preferences without a number are for menu 1.</summary>
-    public const int Menu = 2;
+    public const int Menu = 3;
+
+    /// <summary>
+    /// Menu 2 to 3: Goals and Ads moved from During the show into Activities, and Polls and predictions
+    /// became two pages. Activities used to hold only polls, so its switch now goes to those two pages.
+    /// </summary>
+    public static List<string> ApplyMenu3(IEnumerable<string> hidden)
+    {
+        var after = new List<string>();
+        foreach (var key in hidden.Select(k => k.Trim()).Where(k => k.Length > 0))
+        {
+            if (key.Equals("Activities", StringComparison.OrdinalIgnoreCase) || key.Equals("Activities/Polls and predictions", StringComparison.OrdinalIgnoreCase))
+                after.AddRange(["Activities/Polls", "Activities/Predictions"]);
+            else if (key.Equals("Goals", StringComparison.OrdinalIgnoreCase)) after.Add("Activities/Goals");
+            else if (key.Equals("Ads", StringComparison.OrdinalIgnoreCase)) after.Add("Activities/Ads");
+            else after.Add(key);
+        }
+        return after.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     // Where each page was, and where it is. Pages that stayed where they were are not listed.
     static readonly (string[] Was, string Now)[] Moves =

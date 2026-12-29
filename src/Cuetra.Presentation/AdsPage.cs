@@ -46,6 +46,9 @@ public sealed class AdsPage : PageViewModel, IPageMenu
 
     /// <summary>Set by the shell: opens Connections > Twitch.</summary>
     public Action? GoToTwitch { get; set; }
+
+    /// <summary>Set by the shell: the platform chips. Ads are Twitch only today.</summary>
+    public PlatformChips? Platforms { get; set; }
     public StarterPanel Starters { get; }
 
     AdState S => _ads.State();

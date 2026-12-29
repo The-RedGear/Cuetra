@@ -8,79 +8,82 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{DynamicResource PageHeader}" />
+                <ContentPresenter Content="{Binding Platforms}" />
+                <StackPanel Visibility="{Binding Platforms.CanHere, Converter={StaticResource BoolToVisible}, FallbackValue=Visible}">
 
-                <Border Style="{StaticResource SettingRow}" MinHeight="0" Margin="0,0,0,12" Visibility="{Binding NotConnected, Converter={StaticResource BoolToVisible}}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Open Twitch" Command="{Binding OpenTwitch}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                        <TextBlock Text="{Binding WhyNot}" Style="{StaticResource RowText}" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-
-                <!-- Next ad, and the buttons -->
-                <Border Style="{StaticResource Panel}">
-                    <StackPanel>
+                    <Border Style="{StaticResource SettingRow}" MinHeight="0" Margin="0,0,0,12" Visibility="{Binding NotConnected, Converter={StaticResource BoolToVisible}}">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="&#xE72C;" Command="{Binding Refresh}" Style="{StaticResource IconButton}" ToolTip="Ask Twitch again" AutomationProperties.Name="Refresh" VerticalAlignment="Top" />
-                            <Ellipse DockPanel.Dock="Left" Tag="{Binding Level}" Style="{StaticResource LevelDot}" Width="11" Height="11" Margin="0,0,10,0" />
-                            <StackPanel>
-                                <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular"
-                                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
-                                <TextBlock Text="{Binding HeadlineDetail}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                            </StackPanel>
+                            <Button DockPanel.Dock="Right" Content="Open Twitch" Command="{Binding OpenTwitch}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock Text="{Binding WhyNot}" Style="{StaticResource RowText}" VerticalAlignment="Center" />
                         </DockPanel>
-                        <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"
-                                   Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
-                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource OkTextBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"
-                                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
-                        <WrapPanel Margin="0,14,0,0">
-                            <ComboBox ItemsSource="{Binding Lengths}" SelectedItem="{Binding Length}" DisplayMemberPath="Text" Width="140" Margin="0,0,8,8"
-                                      AutomationProperties.Name="Ad length" ToolTip="How long the ad break is" />
-                            <Button Content="Run now" Command="{Binding RunNow}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" ToolTip="Start an ad break on Twitch now" />
-                            <Button Content="Snooze 5 min" Command="{Binding Snooze}" Margin="0,0,12,8" ToolTip="Push the next scheduled ad back 5 minutes. Uses one snooze." />
-                            <TextBlock Text="{Binding RunWaitText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,8"
-                                       Visibility="{Binding HasRunWait, Converter={StaticResource BoolToVisible}}" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <!-- Snoozes, pre-roll and the last ad -->
-                <UniformGrid Columns="3" Margin="0,12,-10,0">
-                    <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
+                    <!-- Next ad, and the buttons -->
+                    <Border Style="{StaticResource Panel}">
                         <StackPanel>
-                            <TextBlock Text="Snoozes left" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding Snoozes}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="{Binding SnoozesDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding SnoozesDetail}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="&#xE72C;" Command="{Binding Refresh}" Style="{StaticResource IconButton}" ToolTip="Ask Twitch again" AutomationProperties.Name="Refresh" VerticalAlignment="Top" />
+                                <Ellipse DockPanel.Dock="Left" Tag="{Binding Level}" Style="{StaticResource LevelDot}" Width="11" Height="11" Margin="0,0,10,0" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular"
+                                               TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                                    <TextBlock Text="{Binding HeadlineDetail}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"
+                                       Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="{Binding Note}" Foreground="{DynamicResource OkTextBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"
+                                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                            <WrapPanel Margin="0,14,0,0">
+                                <ComboBox ItemsSource="{Binding Lengths}" SelectedItem="{Binding Length}" DisplayMemberPath="Text" Width="140" Margin="0,0,8,8"
+                                          AutomationProperties.Name="Ad length" ToolTip="How long the ad break is" />
+                                <Button Content="Run now" Command="{Binding RunNow}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" ToolTip="Start an ad break on Twitch now" />
+                                <Button Content="Snooze 5 min" Command="{Binding Snooze}" Margin="0,0,12,8" ToolTip="Push the next scheduled ad back 5 minutes. Uses one snooze." />
+                                <TextBlock Text="{Binding RunWaitText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,8"
+                                           Visibility="{Binding HasRunWait, Converter={StaticResource BoolToVisible}}" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
+
+                    <!-- Snoozes, pre-roll and the last ad -->
+                    <UniformGrid Columns="3" Margin="0,12,-10,0">
+                        <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="Snoozes left" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding Snoozes}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock Text="{Binding SnoozesDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding SnoozesDetail}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="Pre-roll free" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding Preroll}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock Text="{Binding PrerollDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding PrerollDetail}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="Last ad" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding LastAd}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock Text="{Binding LastAdDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding LastAdDetail}" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- On stream -->
+                    <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
                         <StackPanel>
-                            <TextBlock Text="Pre-roll free" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding Preroll}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="{Binding PrerollDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding PrerollDetail}" />
+                            <TextBlock Text="Show it on stream" Style="{StaticResource PanelTitle}" />
+                            <TextBlock Text="&quot;Ad in 1:30&quot; before an ad, &quot;Back in 0:45&quot; during one." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                            <WrapPanel>
+                                <Button Content="Copy browser source" Command="{Binding CopyBrowserSource}" Margin="0,0,8,0" ToolTip="An address for an OBS Browser source" />
+                                <Button Content="Copy text file path" Command="{Binding CopyTextPath}" ToolTip="A file for an OBS Text source (read from file)" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Panel}" Margin="0,0,10,0">
-                        <StackPanel>
-                            <TextBlock Text="Last ad" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding LastAd}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="{Binding LastAdDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding LastAdDetail}" />
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
 
-                <!-- On stream -->
-                <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Show it on stream" Style="{StaticResource PanelTitle}" />
-                        <TextBlock Text="&quot;Ad in 1:30&quot; before an ad, &quot;Back in 0:45&quot; during one." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10" />
-                        <WrapPanel>
-                            <Button Content="Copy browser source" Command="{Binding CopyBrowserSource}" Margin="0,0,8,0" ToolTip="An address for an OBS Browser source" />
-                            <Button Content="Copy text file path" Command="{Binding CopyTextPath}" ToolTip="A file for an OBS Text source (read from file)" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
-
-                <ContentControl Content="{Binding Starters}" Focusable="False" Margin="0,12,0,0" />
+                    <ContentControl Content="{Binding Starters}" Focusable="False" Margin="0,12,0,0" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

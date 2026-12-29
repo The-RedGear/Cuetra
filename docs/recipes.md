@@ -331,6 +331,10 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 | `vote.close` | `vote`. Fires Vote ended; runs `then` when one option won, `else` on a tie or no votes | `%voteWinner%` (empty on a tie), `%voteWinnerVotes%`, `%voteTotal%`, `%voteTie%`, `%voteTied%`, `%voteResults%` like `Pizza 3 (60%), Tacos 2 (40%)` |
 | `vote.show` | `vote`. Reads without closing | as `vote.close`, plus `%voteOpen%` |
 | `chat.wait` | `seconds` (default 30, up to 3600), `match` (empty: any message), `how`: `contains`, `whole message` or `starts with`, `from` (a name, empty: anyone); runs `then` when a message came or `else` when time ran out | `%waitMessage%`, `%waitUser%`, `%waitUserName%`, `%waitUserId%`, `%waitTimedOut%` |
+| `chat.header.show` | `text` (with %variables%), `seconds` (1 to 3600, default 10), optional `color` (#RRGGBB, empty: your accent color), `animation` (`slide in`, `fade`, `pop`, `typewriter`, `scroll across` or `none`; default slide in), `when` (`wait its turn` or `show right away`). Shows only in your Chat window, in test runs too, even with the header strip off | `%headerUntil%`, `%headerWaiting%` |
+
+| `chat.header.clear` | none: ends what recipes put in the header strip and drops any waiting | `%headerCleared%` |
+
 | `score.add` | `board` (default `score`), `who` (a team or name; empty: the run's viewer), `amount` (default 1, minus to take away), `set` (default false) | `%score%`, `%scoreRank%`, `%scoreName%`, `%scoreCount%` |
 | `score.get` | `board`, `who` | `%score%`, `%scoreRank%` (0 when not on the board), `%scoreName%`, `%scoreCount%` |
 | `score.top` | `board`, `count` (default 5) | `%scoreTop%` like `1. Ava 12, 2. Sam 9`, `%scoreLeader%`, `%scoreLeaderScore%`, `%scoreCount%` |

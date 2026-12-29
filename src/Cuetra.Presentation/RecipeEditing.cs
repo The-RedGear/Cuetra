@@ -1131,12 +1131,17 @@ public sealed class ArgField : ObservableObject
         Choices = choices;
         _useVariable = CanUseVariable && _value.Contains('%');
         ToggleVariable = new RelayCommand(() => UseVariable = !UseVariable);
+        if (spec.Kind == ArgKind.Color) Color = new ColorPicker(() => _value, v => Value = v);
     }
+
+    /// <summary>A color setting: swatches, your accent color and a custom color.</summary>
+    public ColorPicker? Color { get; }
+    public bool IsColor => Spec.Kind == ArgKind.Color && !_useVariable;
 
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal or ArgKind.Color || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -1204,7 +1209,7 @@ public sealed class ArgField : ObservableObject
             if (!CanUseVariable || !Set(ref _useVariable, value)) return;
             // Back to the switch or list: a variable it cannot show goes back to the default.
             if (!value && _value.Contains('%')) Value = IsBool ? (Spec.Default ?? "false") : Spec.Default ?? "";
-            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex) }) Raise(n);
+            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex), nameof(IsColor) }) Raise(n);
         }
     }
 
@@ -1247,7 +1252,7 @@ public sealed class ArgField : ObservableObject
         get => _value.Trim().Length == 0 ? Choices.FirstOrDefault() : Choices.FirstOrDefault(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? _value;
         set { if (value is not null) Value = value == Choices.FirstOrDefault() ? "" : value; }
     }
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor && !IsColor;
 
     // ---- a Filters section or a folder's list of sounds, with editors of their own
 
@@ -1298,6 +1303,7 @@ public sealed class ArgField : ObservableObject
         {
             if (!Set(ref _value, value)) return;
             foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText) }) Raise(n);
+            Color?.Refresh();
         }
     }
 
@@ -1348,7 +1354,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         Weight = step.Weight.ToString(CultureInfo.InvariantCulture);
         var specs = info?.Args ?? Array.Empty<ArgSpec>();
         _choices = choices;
-        Fields = specs.Select(a => new ArgField(a, (a.Kind == ArgKind.Goal ? choices.GoalName(step.Arg(a.Name)) : step.Arg(a.Name)) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : null), a.Kind switch
+        Fields = specs.Select(a => new ArgField(a, (a.Kind == ArgKind.Goal ? choices.GoalName(step.Arg(a.Name)) : step.Arg(a.Name)) ?? (a.Kind == ArgKind.Bool ? a.Default ?? "false" : a.Kind == ArgKind.Choice ? a.Default : null), a.Kind switch
         {
             ArgKind.Choice => a.Choices ?? Array.Empty<string>(),
             ArgKind.Recipe => choices.Recipes,

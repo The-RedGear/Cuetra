@@ -284,8 +284,7 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
     void ShowInChat(GoalRow g, bool on)
     {
         var look = _s.Host.Look.Settings;
-        look.Header.GoalId = on ? g.Id : "";
-        if (on) look.Header.ShowGoal = look.Header.StripOn = true;
+        look.Header.SetGoalShown(g.Id, on);
         _s.Host.Look.Save(look);
         MarkChat();
     }
@@ -293,8 +292,7 @@ public sealed class GoalsViewModel : PageViewModel, IRowMenus, IPageMenu, IListM
     void MarkChat()
     {
         var h = _s.Host.Look.Settings.Header;
-        var id = h is { StripOn: true, ShowGoal: true } ? h.GoalId : null;
-        foreach (var row in Items) row.OnChat = string.Equals(row.Id, id, StringComparison.OrdinalIgnoreCase);
+        foreach (var row in Items) row.OnChat = h.ShowsGoal(row.Id);
         Raise(nameof(OnChatBar));
     }
 

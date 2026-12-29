@@ -208,10 +208,10 @@ public class NavigationTests
             shell.Settings.ResetNavigation.Execute(null);
             Assert.Contains(shell.ShownNav, n => n.Title == "Overlays");
 
-            // Activities has one page, so it has one switch, which says what is in it.
+            // Activities holds Goals, Polls, Predictions and Ads, each with its own switch.
             var activities = shell.Settings.Navigation.Single(r => r.Title == "Activities");
-            Assert.False(activities.HasPages);
-            Assert.Equal("Polls and predictions", activities.Line);
+            Assert.True(activities.HasPages);
+            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Ads" }, shell.Nav.Single(n => n.Title == "Activities").Pages.Select(p => p.Title));
             activities.On = false;
             Assert.DoesNotContain(shell.ShownNav, n => n.Title == "Activities");
             shell.Settings.ResetNavigation.Execute(null);

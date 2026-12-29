@@ -41,7 +41,8 @@ public sealed class NavigationLayout
     }
 
     /// <summary>What the streamer chose for this entry, before looking at its place.</summary>
-    public bool IsOn(NavNode node) => node.Pinned || (node.PlatformId is { } id ? _platforms.IsOn(id) : !_hidden.Contains(KeyOf(node)));
+    public bool IsOn(NavNode node) => node.Pinned || (node.PlatformId is { } id ? _platforms.IsOn(id)
+        : !_hidden.Contains(KeyOf(node)) && (node.NeedsPlatform is not { } needs || _platforms.IsOn(needs)));
 
     /// <summary>
     /// Shows or hides a place or page. Pinned entries cannot be hidden. A platform page turns its
@@ -99,7 +100,8 @@ public sealed class NavPageSwitch(NavNode node, NavigationLayout layout, Action<
     public string Title => node.Title;
     public string Glyph => node.Glyph;
     public bool CanHide => !node.Pinned;
-    public string? Note => node.Pinned ? "Always shows" : node.PlatformId is not null ? "Same as Settings > Platforms" : null;
+    public string? Note => node.Pinned ? "Always shows" : node.PlatformId is not null ? "Same as Settings > Platforms"
+        : node.NeedsPlatform is { } needs ? $"Needs {VisiblePlatforms.All.First(p => p.Id == needs).Label} on in Settings > Platforms" : null;
 
     public bool On
     {

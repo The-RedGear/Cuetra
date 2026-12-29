@@ -5,7 +5,7 @@ using Cuetra.Core.Rewards;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Activities > Polls and predictions: run Twitch polls and predictions by hand during a stream.</summary>
+/// <summary>Activities > Polls, or Activities > Predictions: run one by hand during a stream.</summary>
 public sealed class PollsPage : PageViewModel, IPageMenu
 {
     readonly PollService _polls;
@@ -13,28 +13,36 @@ public sealed class PollsPage : PageViewModel, IPageMenu
     readonly TimeProvider _time;
     IDisposable? _ticker;
 
-    public PollsPage(ShowHost host, IShellServices ui)
+    public PollsPage(ShowHost host, IShellServices ui, PollKind kind)
     {
         _polls = host.Polls;
         _ui = ui;
         _time = host.Time;
-        Poll = new PollCard(PollKind.Poll, _polls, ui);
-        Prediction = new PollCard(PollKind.Prediction, _polls, ui);
+        Kind = kind;
+        Card = new PollCard(kind, _polls, ui);
         OpenTwitch = new RelayCommand(() => GoToTwitch?.Invoke());
         Refresh = new AsyncCommand(() => _polls.RefreshAsync(), _ => { });
         _polls.Changed += () => _ui.Post(Reload);
         Reload();
     }
 
-    public override string Title => "Polls and predictions";
-    public override string? Subtitle => "Run Twitch polls and predictions by hand. Ones started on Twitch or by a recipe show here too.";
+    public PollKind Kind { get; }
+    public override string Title => Kind == PollKind.Poll ? "Polls" : "Predictions";
+    public override string? Subtitle => Kind == PollKind.Poll
+        ? "Run a Twitch poll by hand. Ones started on Twitch or by a recipe show here too."
+        : "Run a Twitch prediction by hand. Ones started on Twitch or by a recipe show here too.";
 
-    public PollCard Poll { get; }
-    public PollCard Prediction { get; }
+    public PollCard Card { get; }
+    public string NotConnectedText => Kind == PollKind.Poll
+        ? "Sign in as the streamer to start polls. You can already write some and save them for later."
+        : "Sign in as the streamer to start predictions. You can already write some and save them for later.";
     public bool NotConnected => !_polls.Connected;
 
     /// <summary>Set by the shell: opens Connections > Twitch.</summary>
     public Action? GoToTwitch { get; set; }
+
+    /// <summary>Set by the shell: the platform chips. Polls and predictions are Twitch only today.</summary>
+    public PlatformChips? Platforms { get; set; }
     public RelayCommand OpenTwitch { get; }
     public AsyncCommand Refresh { get; }
 
@@ -61,17 +69,13 @@ public sealed class PollsPage : PageViewModel, IPageMenu
 
     void Tick()
     {
-        var now = _time.GetUtcNow();
-        Poll.Tick(now);
-        Prediction.Tick(now);
+        Card.Tick(_time.GetUtcNow());
         if (_polls.IsDue) Refresh.Execute(null);
     }
 
     void Reload()
     {
-        var now = _time.GetUtcNow();
-        Poll.Reload(now);
-        Prediction.Reload(now);
+        Card.Reload(_time.GetUtcNow());
         Raise(nameof(NotConnected));
     }
 }
