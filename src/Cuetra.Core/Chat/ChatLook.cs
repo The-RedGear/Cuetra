@@ -14,10 +14,14 @@ public sealed record ChatBadge(string Set, string Version = "1", string? Title =
 /// </summary>
 public sealed record ChatEmote(int Start, int Length, string Code, string ImageUrl);
 
-/// <summary>One piece of a message to draw: plain text, or an emote picture with its code as the tooltip.</summary>
+/// <summary>One piece of a message to draw: plain text, an emote picture with its code as the tooltip, or a GIF.</summary>
 public sealed record ChatPart(string Text, string? ImageUrl = null, string? Provider = null)
 {
     public bool IsEmote => ImageUrl is not null;
+    /// <summary>A GIF a viewer sent: drawn bigger, on a line of its own. Text is its name.</summary>
+    public bool IsGif => Provider == ChatLook.Gif && ImageUrl is not null;
+    /// <summary>A GIF to show as its first frame only (Chat settings, Show GIFs: Still).</summary>
+    public bool Still { get; init; }
 }
 
 /// <summary>One kind of message that can stand out in the Chat window, with its own switch and color.</summary>
@@ -107,6 +111,8 @@ public sealed class ChatLookSettings
     public string InputMotionSpeed { get; set; } = ChatInputMotion.Normal;
     /// <summary>Animated emotes play in chat, the emote list and the preview. Off shows their first frame.</summary>
     public bool AnimateEmotes { get; set; } = true;
+    /// <summary>GIFs viewers send: animated, still (first frame) or name (just "GIF: its name").</summary>
+    public string Gifs { get; set; } = ChatGifs.Animated;
     /// <summary>The OBS dock may time out, delete and ban.</summary>
     public bool DockModeration { get; set; } = true;
     /// <summary>The OBS dock may run your quick actions.</summary>
@@ -146,6 +152,7 @@ public sealed class ChatLookSettings
         if (c.Spacing is not ("compact" or "comfortable" or "roomy")) c.Spacing = "comfortable";
         if (c.TimeStamps is not ("off" or "24h" or "12h")) c.TimeStamps = "off";
         if (c.EmoteSize is not ("small" or "medium" or "large")) c.EmoteSize = "medium";
+        c.Gifs = ChatGifs.Normal(c.Gifs);
         c.InputMotion = ChatInputMotion.NormalStyle(c.InputMotion);
         c.InputMotionSpeed = ChatInputMotion.NormalSpeed(c.InputMotionSpeed);
         c.SimulatedSpeed = ChatSimulator.NormalSpeed(c.SimulatedSpeed);
@@ -162,7 +169,7 @@ public sealed class ChatLookSettings
 /// </summary>
 public sealed partial class ChatLook
 {
-    public const string Bttv = "BTTV", Ffz = "FFZ", SevenTv = "7TV", Native = "Native";
+    public const string Bttv = "BTTV", Ffz = "FFZ", SevenTv = "7TV", Native = "Native", Gif = "GIF";
 
     readonly string _path;
     readonly ActivityLog _activity;
@@ -331,13 +338,23 @@ public sealed partial class ChatLook
         // Your own messages (the platform does not send them back with emote positions), simulated
         // ones and messages without an emotes list: words that are one of the platform's emotes become it.
         var byWord = s.NativeEmotes && (m.IsSelf || m.Simulated || m.Emotes is null) ? SourceName(m.Platform) : null;
+        // GIFs take the words they stand for, ahead of any emote inside them.
+        var gifs = m.Gifs is { Count: > 0 }
+            ? m.Gifs.Where(g => g.Start >= 0 && g.Length > 0 && g.Start + g.Length <= text.Length).OrderBy(g => g.Start).ToList()
+            : new List<ChatGif>();
+        var pieces = gifs.Select(g => (g.Start, g.Length, Gif: (ChatGif?)g, Emote: (ChatEmote?)null))
+            .Concat(native.Where(e => !gifs.Any(g => e.Start < g.Start + g.Length && g.Start < e.Start + e.Length)).Select(e => (e.Start, e.Length, Gif: (ChatGif?)null, Emote: (ChatEmote?)e)))
+            .OrderBy(p => p.Start).ToList();
+        var mode = ChatGifs.Normal(s.Gifs);
         var at = 0;
-        foreach (var e in native)
+        foreach (var p in pieces)
         {
-            if (e.Start < at) continue;
-            if (e.Start > at) AddWords(parts, text[at..e.Start], s, byWord);
-            parts.Add(new ChatPart(e.Code, e.ImageUrl, Native));
-            at = e.Start + e.Length;
+            if (p.Start < at) continue;
+            if (p.Start > at) AddWords(parts, text[at..p.Start], s, byWord);
+            if (p.Gif is { } g)
+                parts.Add(mode == ChatGifs.NameOnly ? new ChatPart(ChatGifs.Label(g)) : new ChatPart(g.Title, g.Url, Gif) { Still = mode == ChatGifs.Still });
+            else parts.Add(new ChatPart(p.Emote!.Code, p.Emote.ImageUrl, Native));
+            at = p.Start + p.Length;
         }
         if (at < text.Length) AddWords(parts, text[at..], s, byWord);
         return Merge(parts);
@@ -376,6 +393,9 @@ public sealed partial class ChatLook
         }
         return null;
     }
+
+    /// <summary>How a browser page shows a part: "play" or "still" for a GIF, null for anything else.</summary>
+    public static string? GifShow(ChatPart p) => p.IsGif ? (p.Still ? "still" : "play") : null;
 
     static List<ChatPart> Merge(List<ChatPart> parts)
     {

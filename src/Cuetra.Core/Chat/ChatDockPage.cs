@@ -55,6 +55,9 @@ svg.i { width:16px; height:16px; display:block; }
 .nm { font-weight:700; }
 .colon { color:var(--muted); margin-right:4px; }
 .emote { height:1.65em; vertical-align:middle; margin:-.2em 1px; }
+.gif { display:block; height:112px; margin:4px 0 2px; }
+.gif img, .gif canvas { height:112px; width:auto; max-width:100%; object-fit:contain; border-radius:6px; }
+.m.del .gif { opacity:.4; }
 .tag { margin-left:6px; font-size:9.5px; font-weight:700; letter-spacing:.06em; }
 .m.del .words { color:var(--faint); text-decoration:line-through; }
 .m.del .emote { opacity:.4; }
@@ -308,6 +311,18 @@ function svgUse(id, cls) {
 }
 function safeUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null; }
 function img(url, cls, alt) { const i = el('img', cls); const u = safeUrl(url); if (u) i.src = u; i.alt = alt || ''; i.draggable = false; return i; }
+// A GIF a viewer sent: a box of fixed height, so the list does not jump when it loads. Still shows its first frame.
+function gif(p) {
+  const box = el('span', 'gif'); box.title = p.text;
+  const i = img(p.img, '', p.text);
+  if (p.gif === 'still') {
+    i.style.visibility = 'hidden';
+    i.addEventListener('load', () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); c.title = p.text; i.replaceWith(c); }, { once: true });
+  }
+  i.addEventListener('error', () => box.replaceWith(document.createTextNode('GIF: ' + p.text)), { once: true });
+  box.appendChild(i);
+  return box;
+}
 function logo(platform) {
   const p = (platform || '').toLowerCase();
   const s = el('span', 'logo');
@@ -424,7 +439,7 @@ function lineEl(l, fresh) {
     const nm = el('span', 'nm', l.name); if (l.color) nm.style.color = l.color; d.appendChild(nm);
     d.appendChild(el('span', 'colon', ':'));
     const w = el('span', 'words');
-    for (const p of l.parts) { if (p.img && safeUrl(p.img)) { const i = img(p.img, 'emote', p.text); i.title = p.text; w.appendChild(i); } else w.appendChild(document.createTextNode(p.text)); }
+    for (const p of l.parts) { if (p.gif && safeUrl(p.img)) w.appendChild(gif(p)); else if (p.img && safeUrl(p.img)) { const i = img(p.img, 'emote', p.text); i.title = p.text; w.appendChild(i); } else w.appendChild(document.createTextNode(p.text)); }
     d.appendChild(w);
     if (l.tag) { const tg = el('span', 'tag', l.tag.toUpperCase()); tg.style.color = l.tagColor || 'var(--ok)'; d.appendChild(tg); if (l.tagColor) d.style.background = l.tagColor + '1F'; d.style.borderLeftColor = l.tagColor || ''; }
   }

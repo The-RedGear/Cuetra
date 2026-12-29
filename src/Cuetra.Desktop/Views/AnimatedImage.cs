@@ -25,6 +25,15 @@ public static class AnimatedImage
     /// <summary>Chat settings' Animate emotes. Off shows every emote's first frame.</summary>
     public static bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// For a GIF a viewer sent: plays even with Animate emotes off (Show GIFs has its own choice), and its
+    /// frames are made no taller than this many pixels, so a big GIF does not take a lot of memory. Set before Url.
+    /// </summary>
+    public static readonly DependencyProperty GifHeightProperty = DependencyProperty.RegisterAttached(
+        "GifHeight", typeof(int), typeof(AnimatedImage), new PropertyMetadata(0));
+    public static int GetGifHeight(DependencyObject d) => (int)d.GetValue(GifHeightProperty);
+    public static void SetGifHeight(DependencyObject d, int value) => d.SetValue(GifHeightProperty, value);
+
     sealed class Frames
     {
         public ObjectAnimationUsingKeyFrames? Animation;
@@ -34,6 +43,8 @@ public static class AnimatedImage
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     static readonly Dictionary<string, Frames> Cache = new();
+    /// <summary>Chat GIFs have many big frames, so only the latest few are kept for reuse.</summary>
+    static readonly Dictionary<string, Frames> GifCache = new();
 
     /// <summary>
     /// The thread that unpacks GIF frames, away from the windows. WPF drawing needs a single-threaded
@@ -60,29 +71,31 @@ public static class AnimatedImage
         if (d is not Image image) return;
         image.BeginAnimation(Image.SourceProperty, null);
         if (e.NewValue is not string url || url.Length == 0) { image.Source = null; return; }
-        image.Source = ChatInlines.Picture(url);
-        if (!Enabled) return;
-        Play(image, url);
+        var gif = GetGifHeight(image);
+        image.Source = ChatInlines.Picture(url, gif > 0 ? gif : ChatInlines.EmotePixels);
+        if (!Enabled && gif == 0) return;
+        Play(image, url, gif);
     }
 
-    static void Play(Image image, string url)
+    static void Play(Image image, string url, int gif)
     {
-        if (!Cache.TryGetValue(url, out var frames))
+        var cache = gif > 0 ? GifCache : Cache;
+        if (!cache.TryGetValue(url, out var frames))
         {
-            if (Cache.Count > 2000) Cache.Clear();
-            Cache[url] = frames = new Frames();
-            _ = LoadAsync(url, frames, image.Dispatcher);
+            if (cache.Count > (gif > 0 ? 40 : 2000)) cache.Clear();
+            cache[url] = frames = new Frames();
+            _ = LoadAsync(url, frames, image.Dispatcher, gif);
         }
         void Start()
         {
-            if (GetUrl(image) != url || frames.Animation is null || !Enabled) return;
+            if (GetUrl(image) != url || frames.Animation is null || (!Enabled && gif == 0)) return;
             image.BeginAnimation(Image.SourceProperty, frames.Animation);
         }
         if (frames.Done) Start();
         else frames.Waiting.Add(Start);
     }
 
-    static async Task LoadAsync(string url, Frames frames, System.Windows.Threading.Dispatcher ui)
+    static async Task LoadAsync(string url, Frames frames, System.Windows.Threading.Dispatcher ui, int maxHeight)
     {
         byte[]? bytes = null;
         try { bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false); }
@@ -90,7 +103,7 @@ public static class AnimatedImage
         // Not a GIF, or it could not be read: the still picture already showing stays.
         // The frames are put together on a thread of their own: a big emote takes tens of
         // milliseconds, and on the window's thread that held up typing and scrolling every time one arrived.
-        var animation = bytes is { Length: > 6 } && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' ? await UnpackAsync(bytes) : null;
+        var animation = bytes is { Length: > 6 } && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' ? await UnpackAsync(bytes, maxHeight) : null;
         await ui.InvokeAsync(() =>
         {
             frames.Animation = animation;
@@ -101,10 +114,10 @@ public static class AnimatedImage
     }
 
     /// <summary>A GIF's frames (see <see cref="Build"/>), put together on the unpacking thread. Null when it is still or unreadable.</summary>
-    internal static async Task<ObjectAnimationUsingKeyFrames?> UnpackAsync(byte[] bytes) =>
+    internal static async Task<ObjectAnimationUsingKeyFrames?> UnpackAsync(byte[] bytes, int maxHeight = 0) =>
         await Unpacker.Value.InvokeAsync(() =>
         {
-            try { return Build(bytes); }
+            try { return Build(bytes, maxHeight); }
             catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException) { return null; }
         }, System.Windows.Threading.DispatcherPriority.Background);
 
@@ -113,7 +126,7 @@ public static class AnimatedImage
     /// whether the area is cleared after), with each frame's own delay. Null for a still picture.
     /// The frames are put together pixel by pixel, without WPF drawing, so it runs on any thread.
     /// </summary>
-    internal static ObjectAnimationUsingKeyFrames? Build(byte[] bytes)
+    internal static ObjectAnimationUsingKeyFrames? Build(byte[] bytes, int maxHeight = 0)
     {
         var decoder = new GifBitmapDecoder(new MemoryStream(bytes), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         if (decoder.Frames.Count < 2) return null;
@@ -150,7 +163,12 @@ public static class AnimatedImage
                     Buffer.BlockCopy(pixels, from, canvas, cy * stride + cx * 4, 4);
                 }
             }
-            var shown = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, canvas, stride);
+            BitmapSource shown = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, canvas, stride);
+            if (maxHeight > 0 && height > maxHeight)
+            {
+                var scale = (double)maxHeight / height;
+                shown = new CachedBitmap(new TransformedBitmap(shown, new ScaleTransform(scale, scale)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            }
             shown.Freeze();
             anim.KeyFrames.Add(new DiscreteObjectKeyFrame(shown, KeyTime.FromTimeSpan(at)));
             at += TimeSpan.FromMilliseconds(delay * 10);

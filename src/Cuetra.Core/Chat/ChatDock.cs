@@ -97,7 +97,8 @@ public sealed class ChatDock : IDisposable
 
     // ---- What the dock shows ----
 
-    public sealed record DockPart(string Text, string? Img = null, bool Said = false);
+    /// <summary>Gif: "play" or "still" for a GIF a viewer sent, null for words and emotes.</summary>
+    public sealed record DockPart(string Text, string? Img = null, bool Said = false, string? Gif = null);
     public sealed record DockBadge(string? Url, string Title);
 
     public sealed record DockLine(string Id, string Kind, string Platform, string Name, string Login, string? Color, IReadOnlyList<DockPart> Parts,
@@ -139,7 +140,7 @@ public sealed class ChatDock : IDisposable
 
     DockLine LineFor(ChatMessage m, ChatLookSettings s)
     {
-        var parts = _host.Look.Parts(m).Select(p => new DockPart(p.Text, p.ImageUrl)).ToList();
+        var parts = _host.Look.Parts(m).Select(p => new DockPart(p.Text, p.ImageUrl, Gif: ChatLook.GifShow(p))).ToList();
         var badges = s.Badges ? _host.Look.BadgesFor(m).Select(b => new DockBadge(b.ImageUrl, b.Title ?? b.Set)).ToList() : new List<DockBadge>();
         var names = _host.Chat.Connections.SelectMany(c => new[] { c.Channel, c.Account }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!);
         var hl = m.IsSelf ? null : ChatHighlights.Match(s, m, names, name => _host.Variables.GetGlobal(name)?.Value);

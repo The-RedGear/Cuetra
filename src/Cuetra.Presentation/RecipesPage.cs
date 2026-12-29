@@ -821,6 +821,8 @@ public sealed partial class RecipesViewModel : PageViewModel
         var criteria = new List<string>();
         if (t.Roles is { Count: > 0 } r) criteria.Add("roles: " + string.Join(", ", r));
         if (!string.IsNullOrEmpty(t.TextContains)) criteria.Add($"contains \"{t.TextContains}\"");
+        if (t.Gif == "with") criteria.Add("with a GIF");
+        else if (t.Gif == "without") criteria.Add("without a GIF");
         if (!string.IsNullOrEmpty(t.EventName)) criteria.Add($"named \"{t.EventName}\"");
         if (!t.IgnoreBots) criteria.Add("bots allowed");
         var source = string.IsNullOrEmpty(t.Source) || t.Source == "*" ? "Any" : t.Source;

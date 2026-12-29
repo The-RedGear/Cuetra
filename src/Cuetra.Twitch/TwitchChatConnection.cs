@@ -336,7 +336,8 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
             Returning: msg.Tag("returning-chatter") == "1",
             Bits: ParseInt(msg.Tag("bits")),
             RewardId: NullIfEmpty(msg.Tag("custom-reward-id")),
-            ReplyTo: NullIfEmpty(msg.Tag("reply-parent-user-login")));
+            ReplyTo: NullIfEmpty(msg.Tag("reply-parent-user-login")),
+            Gifs: Core.Chat.ChatGifs.ParseTwitch(msg.Tag("gifs"), text) is { Count: > 0 } gifs ? gifs : null);
     }
 
     internal ShowEvent? ToShowEvent(IrcMessage msg)

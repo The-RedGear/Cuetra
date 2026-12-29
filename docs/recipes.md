@@ -204,6 +204,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `reward` | `rewards.redeemed` triggers: the reward's id from Rewards, or the title of a reward made on Twitch's own page. Empty or `*` means any reward |
 | `roles` | Only fire for viewers with one of these: `broadcaster`, `moderator`, `vip`, `subscriber`. The broadcaster always passes |
 | `textContains` | Only fire when the message contains this text |
+| `gif` | `chat.message` and `chat.first`: `with` fires only for messages with a GIF, `without` only for ones without. Empty is any |
 | `ignoreBots` | Default true. Skips Nightbot, StreamElements and the logins in `Connections/twitch.json` `botLogins` |
 
 A recipe with no triggers is allowed. It runs from the Simulate button or from another recipe's `run` step.
@@ -558,6 +559,7 @@ See [scripting.md](scripting.md) for what code can do and how errors show.
 | `%userId%`, `%platform%`, `%channel%` | Identity and where it happened |
 | `%isMod%`, `%isVip%`, `%isSub%`, `%isBroadcaster%` | true or false |
 | `%message%`, `%msgId%` | The chat message and its id |
+| `%hasGif%`, `%gifUrl%`, `%gifTitle%`, `%gifId%`, `%gifCount%`, `%gifUrls%` | On chat messages and First Words: whether the message has a Twitch chat GIF, the first GIF's address, name and id, how many there are, and every address separated by spaces. Always set: `%hasGif%` is `False` and the others empty on a message without one |
 | `%command%`, `%rawInput%` | For commands: the command word and everything after it |
 | `%input0%`, `%input1%`, ..., `%inputCount%` | Words after the command |
 | `%targetUser%` | First word after the command without the `@` |

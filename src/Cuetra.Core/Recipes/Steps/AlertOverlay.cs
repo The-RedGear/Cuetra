@@ -589,6 +589,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           .p { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .4em; vertical-align: .08em; }
           .b, .e { height: 1.15em; vertical-align: -.22em; }
           .b { margin-right: .2em; }
+          .g { display: block; height: 5em; margin: .2em 0 .1em; }
+          .g img, .g canvas { height: 5em; width: auto; max-width: 100%; object-fit: contain; border-radius: .3em; }
           @keyframes in { from { opacity: 0; transform: translateY(.4em); } }
         </style>
         <div id="list"></div>
@@ -630,9 +632,18 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
               if (s.badges) for (const b of l.Badges || []) if (safeUrl(b)) html += `<img class="b" src="${safeUrl(b)}">`;
               const color = /^#[0-9a-f]{3,8}$/i.test(l.Color || '') ? l.Color : '#c8b6ff';
               html += `<span class="n" data-color="${color}" style="color:${theme.readable(color)}">${esc(l.Name)}</span>`;
-              for (const p of l.Parts) html += p.Emote && safeUrl(p.Emote) ? `<img class="e" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}">` : esc(p.Text);
+              for (const p of l.Parts) html += p.Gif && safeUrl(p.Emote) ? `<span class="g"><img class="${p.Gif === 'still' ? 'still' : ''}" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}" data-name="${esc(p.Text)}"></span>`
+                : p.Emote && safeUrl(p.Emote) ? `<img class="e" src="${safeUrl(p.Emote)}" alt="${esc(p.Text)}">` : esc(p.Text);
             }
             d.innerHTML = html;
+            // GIFs keep a fixed height, so lines do not jump. Still shows the first frame; one that will not load shows its name.
+            for (const i of d.querySelectorAll('.g img')) {
+              if (i.classList.contains('still')) {
+                i.style.visibility = 'hidden';
+                i.addEventListener('load', () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); i.replaceWith(c); }, { once: true });
+              }
+              i.addEventListener('error', () => i.parentElement.replaceWith(document.createTextNode('GIF: ' + i.dataset.name)), { once: true });
+            }
             list.appendChild(d);
             trim();
             if (s.fade > 0) setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 700); }, Math.max(0, s.fade - age) * 1000);

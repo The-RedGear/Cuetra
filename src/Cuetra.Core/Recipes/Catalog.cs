@@ -1039,9 +1039,9 @@ public static class Catalog
             { Variables = new[] { "timerId", "timerName" }, StreamerBotCode = 701 };
         yield return new("any", "Core", "Any event", "Everything that happens. Use with care.", TriggerKind.Event, "*");
         yield return new("chat.message", "Chat", "Chat message", "Every chat message, on every platform.", TriggerKind.Event, "chat.message")
-            { Shared = chat, StreamerBotCode = 133 };
+            { Variables = global::Cuetra.Core.Chat.ChatGifs.VariableNames, Shared = chat, StreamerBotCode = 133 };
         yield return new("chat.first", "Chat", "First Words", "A viewer's first message this session.", TriggerKind.Event, "chat.first")
-            { Variables = new[] { "firstWordsGroup" }, Shared = chat, StreamerBotCode = 120 };
+            { Variables = new[] { "firstWordsGroup" }.Concat(global::Cuetra.Core.Chat.ChatGifs.VariableNames).ToArray(), Shared = chat, StreamerBotCode = 120 };
         yield return new("spam.caught", "Chat", "Spam caught", "The spam filter caught a message. It never reaches your other recipes.", TriggerKind.Event, Moderation.SpamFilter.CaughtEvent)
             { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")

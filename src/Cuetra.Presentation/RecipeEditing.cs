@@ -1622,6 +1622,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _eventName = trigger.EventName ?? "";
         _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
         _textContains = trigger.TextContains ?? "";
+        _gif = trigger.Gif switch { "with" => GifChoices[1], "without" => GifChoices[2], _ => GifChoices[0] };
         _enabled = trigger.Enabled;
         _ignoreBots = trigger.IgnoreBots;
         var roles = trigger.Roles ?? new();
@@ -1742,6 +1743,11 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first" || IsSpeechMessage || IsTip;
     /// <summary>A tip comes with a message, from a name typed on a tip page instead of a viewer in chat.</summary>
     bool IsTip => IsEvent && Cuetra.Core.Events.TipEvents.Is(_original.Source, Type.Trim());
+    /// <summary>Chat message and First Words triggers can take only messages with a GIF, or only ones without.</summary>
+    public bool HasGif => IsEvent && _type is "chat.message" or "chat.first";
+    public static IReadOnlyList<string> GifChoices { get; } = new[] { "Any message", "Only with a GIF", "Only without a GIF" };
+    public string Gif { get => _gif; set => Set(ref _gif, value); }
+    string _gif = "Any message";
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
     public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
@@ -1791,7 +1797,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
@@ -1875,6 +1881,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         }
         t.Source = Source is "Any" or "" ? null : Source.Trim();
         if (HasText && TextContains.Trim().Length > 0) t.TextContains = TextContains.Trim();
+        t.Gif = !HasGif ? null : Gif == GifChoices[1] ? "with" : Gif == GifChoices[2] ? "without" : null;
         var roles = new List<string>();
         if (ModOnly) roles.Add(Roles.Moderator);
         if (VipOnly) roles.Add(Roles.Vip);

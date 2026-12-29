@@ -140,7 +140,8 @@ public sealed class FirstWordsService : IDisposable
             Channel = ev.Channel,
             Text = ev.Text,
             Simulated = ev.Simulated,
-            Data = new Dictionary<string, object?> { ["firstWordsGroup"] = group },
+            // The message's own details come along, like %hasGif% and %gifUrl%.
+            Data = new Dictionary<string, object?>(ev.Data, StringComparer.OrdinalIgnoreCase) { ["firstWordsGroup"] = group },
         }, ct).ConfigureAwait(false);
 
         if (rule?.Greeting is { Length: > 0 } greeting && ev.Channel is { } channel)

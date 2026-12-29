@@ -102,8 +102,18 @@ internal static class TriggerMatcher
         if (!string.IsNullOrEmpty(trigger.TextContains) && !(said?.Contains(trigger.TextContains, StringComparison.OrdinalIgnoreCase) ?? false))
             return Result.Filtered($"message does not contain \"{trigger.TextContains}\"");
 
+        if (trigger.Gif is { Length: > 0 } gif && gif.Trim() is var want && want is GifWith or GifWithout)
+        {
+            var has = ev.Data.GetValueOrDefault("hasGif") is true || string.Equals(ev.Data.GetValueOrDefault("hasGif")?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+            if (want == GifWith && !has) return Result.Filtered("the message has no GIF");
+            if (want == GifWithout && has) return Result.Filtered("the message has a GIF");
+        }
+
         return Result.Yes with { Hit = hit };
     }
+
+    /// <summary>Trigger.Gif: only messages with a GIF, or only ones without.</summary>
+    public const string GifWith = "with", GifWithout = "without";
 
     static string? SpeechFiltered(Trigger trigger, ShowEvent ev)
     {
