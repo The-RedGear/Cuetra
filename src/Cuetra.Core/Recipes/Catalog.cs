@@ -1,7 +1,7 @@
 namespace Cuetra.Core.Recipes;
 
 /// <summary>Voice: a voice from the Voice page or a service, in a searchable list. AudioDevice: where sound plays.</summary>
-public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag, Goal, Filters, FolderSounds, Color }
+public enum ArgKind { Text, LongText, Number, Bool, Choice, Recipe, Currency, Timer, Group, Subathon, Personality, Webhook, Voice, AudioDevice, Sound, RewardMode, RewardScene, RewardTag, Goal, Filters, FolderSounds, Color, Icon }
 
 /// <summary>One setting of a step, with what the editor needs to show it.</summary>
 public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Required = false, string? Help = null, string? Default = null, IReadOnlyList<string>? Choices = null)
@@ -124,6 +124,7 @@ public static class Catalog
         ("chat.send", "Chat", null),
         ("chat.wait", "Chat", null),
         ("chat.header.show", "Chat", null),
+        ("chat.header.done", "Chat", null),
         ("chat.header.clear", "Chat", null),
         ("discord.send", "Chat", null),
 
@@ -1057,6 +1058,8 @@ public static class Catalog
             { Variables = new[] { "spamRule", "spamMatch", "spamStrike", "spamAction", "msgId" }, Shared = chat };
         yield return new(Tools.ShowKit.VoteEnded, "Core", "Vote ended", "A chat vote from Open vote closed, by Close vote or when its time ran out.", TriggerKind.Event, Tools.ShowKit.VoteEnded, "cuetra")
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
+        yield return new(global::Cuetra.Core.Chat.ChatHeader.DoneType, "Chat", "Chat header done", "Text in your Chat window header strip was marked done: you clicked its check mark, or Mark chat header done ended it. %headerDoneBy% is you or recipe.", TriggerKind.Event, global::Cuetra.Core.Chat.ChatHeader.DoneType, "cuetra")
+            { Variables = new[] { "headerText", "headerName", "headerDoneBy", "headerReminder" } };
         yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
             { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform", "rewardCounter", "rewardViewerCounter" }, Shared = user };
         // Buttons in the Chat window. The trigger's name is the button's label. Cuetra's own, so no Streamer.bot code.

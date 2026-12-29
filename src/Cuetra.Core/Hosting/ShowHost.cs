@@ -103,6 +103,7 @@ public sealed class ShowHost : IAsyncDisposable
         TimerOutputs = new TimerOutputs(Timers, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity, runLoop: time is null);
         Subathon = new Subathon(Paths.Services, Timers, Bus, Activity, Overlay);
         _subathonControl.Engine = Subathon;
+        Header.Watch(Timers, () => Subathon.Hype, Twitch, Activity, checkPins: time is null);
         Variables = new VariableStore(Paths.Variables, Activity, time);
         FilterPresets = new Voice.AudioFilterPresets(Paths.Voice, Activity);
         Speech.FilterPresets = FilterPresets;

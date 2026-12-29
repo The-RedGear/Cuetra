@@ -746,6 +746,11 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
 
     internal IReadOnlyList<Cuetra.Core.Goals.GoalSnapshot> GoalList => Goals;
 
+    /// <summary>Timers a Timer page can follow: countdowns, stopwatches and subathons.</summary>
+    internal IReadOnlyList<Cuetra.Core.Timers.TimerSnapshot> TimerList => _s.Host.Timers.All()
+        .Where(t => t.Mode is not (Cuetra.Core.Timers.TimerMode.HypeTrain or Cuetra.Core.Timers.TimerMode.Schedule))
+        .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
     internal void EditPages(Action<List<HeaderPage>> edit) => Change(x =>
     {
         x.Header ??= new();
@@ -920,6 +925,9 @@ public sealed class HeaderPageRow : ObservableObject
     public string Kind => _p.Kind;
     public bool IsGoal => Kind == HeaderPage.Goal;
     public bool IsText => Kind == HeaderPage.TextKind;
+    public bool IsTimer => Kind == HeaderPage.Timer;
+    /// <summary>Pages that come and go: they can make the strip jump to them when they start.</summary>
+    public bool IsLive => HeaderPage.IsLive(Kind);
 
     public string Glyph => Kind switch
     {
@@ -928,6 +936,9 @@ public sealed class HeaderPageRow : ObservableObject
         HeaderPage.TextKind => Glyphs.Edit,
         HeaderPage.Ad => Glyphs.Ads,
         HeaderPage.Poll => Glyphs.Poll,
+        HeaderPage.Pinned => HeaderIconGlyphs.Of("pin"),
+        HeaderPage.Hype => HeaderIconGlyphs.Of("bolt"),
+        HeaderPage.Timer => Glyphs.Timer,
         _ => Glyphs.Info,
     };
 
@@ -938,6 +949,9 @@ public sealed class HeaderPageRow : ObservableObject
         HeaderPage.TextKind => "Your text",
         HeaderPage.Ad => "Next ad",
         HeaderPage.Poll => "Poll or prediction",
+        HeaderPage.Pinned => "Pinned message",
+        HeaderPage.Hype => "Hype train",
+        HeaderPage.Timer => "Timer",
         _ => Kind,
     };
 
@@ -948,8 +962,37 @@ public sealed class HeaderPageRow : ObservableObject
         HeaderPage.TextKind => "Takes %variables%. Skipped while empty.",
         HeaderPage.Ad => "Twitch. Shows only when an ad is known.",
         HeaderPage.Poll => "Twitch. Shows only while one runs.",
+        HeaderPage.Pinned => "Twitch. Shows while a message is pinned, gone once it is unpinned.",
+        HeaderPage.Hype => "Twitch. Level, progress and time left, while one runs.",
+        HeaderPage.Timer => "A timer from the Timers page, while it runs.",
         _ => "",
     };
+
+    public bool Jump
+    {
+        get => _p.Jump;
+        set { if (value != _p.Jump) _page.EditPages(l => l[Index].Jump = value); }
+    }
+
+    public IReadOnlyList<string> TimerNames => _page.TimerList.Select(t => t.Name).Prepend("The one ending soonest").ToList();
+    public int TimerIndex
+    {
+        get => _p.TimerId is { Length: > 0 } id ? _page.TimerList.ToList().FindIndex(t => t.Id == id) + 1 : 0;
+        set
+        {
+            if (value < 0 || value == TimerIndex) return;
+            var id = value == 0 ? null : _page.TimerList.ElementAtOrDefault(value - 1)?.Id;
+            if (value > 0 && id is null) return;
+            _page.EditPages(l => l[Index].TimerId = id);
+        }
+    }
+
+    public IReadOnlyList<HeaderIconChoice> Icons => HeaderIconGlyphs.Choices;
+    public HeaderIconChoice Icon
+    {
+        get => Icons.FirstOrDefault(i => i.Name.Equals(_p.Icon ?? "", StringComparison.OrdinalIgnoreCase)) ?? Icons[0];
+        set { if (value is not null && value != Icon) _page.EditPages(l => l[Index].Icon = value.IsNone ? null : value.Name); }
+    }
 
     public bool On
     {
@@ -982,7 +1025,7 @@ public sealed class HeaderPageRow : ObservableObject
     {
         _p = page;
         _count = count;
-        foreach (var n in new[] { nameof(On), nameof(Text), nameof(GoalIndex), nameof(Title), nameof(Glyph), nameof(Note) }) Raise(n);
+        foreach (var n in new[] { nameof(On), nameof(Text), nameof(GoalIndex), nameof(Title), nameof(Glyph), nameof(Note), nameof(Jump), nameof(TimerNames), nameof(TimerIndex), nameof(Icon) }) Raise(n);
         MoveUp.NotifyCanExecuteChanged();
         MoveDown.NotifyCanExecuteChanged();
     }

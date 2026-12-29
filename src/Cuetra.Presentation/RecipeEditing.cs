@@ -779,6 +779,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             ShowWeight = showWeight,
             Variables = Panel(),
+            Header = _s.Host.Header,
         };
         new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
         return dialog;
@@ -1138,10 +1139,19 @@ public sealed class ArgField : ObservableObject
     public ColorPicker? Color { get; }
     public bool IsColor => Spec.Kind == ArgKind.Color && !_useVariable;
 
+    /// <summary>An icon setting: a row of icons to click. The value is the icon's name.</summary>
+    public bool IsIcon => Spec.Kind == ArgKind.Icon && !_useVariable;
+    public IReadOnlyList<HeaderIconChoice> Icons => HeaderIconGlyphs.Choices;
+    public HeaderIconChoice? Icon
+    {
+        get => Icons.FirstOrDefault(i => i.Name.Equals(_value.Trim().Length == 0 ? Spec.Default ?? "" : _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? Icons[0];
+        set { if (value is not null) Value = value.Name; }
+    }
+
     bool _useVariable;
 
     /// <summary>Switches and lists have a {x} button: pressed, the setting is a text box that takes %variables%.</summary>
-    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal or ArgKind.Color || HasSlider;
+    public bool CanUseVariable => Spec.Kind is ArgKind.Bool or ArgKind.Choice or ArgKind.Recipe or ArgKind.Currency or ArgKind.Timer or ArgKind.Group or ArgKind.Subathon or ArgKind.Personality or ArgKind.Webhook or ArgKind.Voice or ArgKind.AudioDevice or ArgKind.Sound or ArgKind.RewardMode or ArgKind.RewardScene or ArgKind.RewardTag or ArgKind.Goal or ArgKind.Color or ArgKind.Icon || HasSlider;
 
     // ---- sliders: numbers with a range, like Pin for (30 seconds to 30 minutes)
 
@@ -1209,7 +1219,7 @@ public sealed class ArgField : ObservableObject
             if (!CanUseVariable || !Set(ref _useVariable, value)) return;
             // Back to the switch or list: a variable it cannot show goes back to the default.
             if (!value && _value.Contains('%')) Value = IsBool ? (Spec.Default ?? "false") : Spec.Default ?? "";
-            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex), nameof(IsColor) }) Raise(n);
+            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex), nameof(IsColor), nameof(IsIcon) }) Raise(n);
         }
     }
 
@@ -1252,7 +1262,7 @@ public sealed class ArgField : ObservableObject
         get => _value.Trim().Length == 0 ? Choices.FirstOrDefault() : Choices.FirstOrDefault(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? _value;
         set { if (value is not null) Value = value == Choices.FirstOrDefault() ? "" : value; }
     }
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor && !IsColor;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor && !IsColor && !IsIcon;
 
     // ---- a Filters section or a folder's list of sounds, with editors of their own
 
@@ -1302,7 +1312,7 @@ public sealed class ArgField : ObservableObject
         set
         {
             if (!Set(ref _value, value)) return;
-            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText) }) Raise(n);
+            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText), nameof(Icon) }) Raise(n);
             Color?.Refresh();
         }
     }
@@ -1460,6 +1470,44 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     readonly Func<VoiceSound, Task>? _previewSound;
     readonly VoiceStore? _voices;
     readonly IShellServices? _ui;
+
+    /// <summary>The Chat window header strip, for Show in chat header's Preview button.</summary>
+    public Cuetra.Core.Chat.ChatHeader? Header { get; init; }
+
+    /// <summary>Show in chat header has a Preview button: it shows the text in your Chat window now.</summary>
+    public bool CanPreviewHeader => Header is not null && _original.Kind == "chat.header.show";
+    public RelayCommand PreviewHeader => _previewHeader ??= new RelayCommand(DoPreviewHeader);
+    RelayCommand? _previewHeader;
+    public const int HeaderPreviewSeconds = 8;
+
+    /// <summary>
+    /// Shows the step's text in the header strip right away, with its icon, color and animation. A
+    /// reminder previews for a few seconds instead of staying, so trying it leaves nothing behind.
+    /// %variables% show as typed.
+    /// </summary>
+    void DoPreviewHeader()
+    {
+        if (Header is null) return;
+        string? Field(string name)
+        {
+            var f = Fields.FirstOrDefault(x => x.Spec.Name == name);
+            var v = f?.Value.Trim() is { Length: > 0 } typed ? typed : f?.Spec.Default;
+            return name switch
+            {
+                "when" => "show right away",
+                "untilDone" => "false",
+                "seconds" when Fields.FirstOrDefault(x => x.Spec.Name == "untilDone")?.BoolValue == true => HeaderPreviewSeconds.ToString(CultureInfo.InvariantCulture),
+                "name" => null,
+                _ => v,
+            };
+        }
+        try
+        {
+            Cuetra.Core.Recipes.Steps.ChatHeaderSteps.Show(Header, "Preview", Field);
+            Error = null;
+        }
+        catch (Cuetra.Core.Recipes.StepException ex) { Error = ex.Message; }
+    }
 
     /// <summary>Play sound steps get a Test sound button, like Voice > Sounds.</summary>
     public bool CanTestSound => _previewSound is not null && Fields.Any(f => f.Spec.Name == "source") && _original.Kind is "sound.play" or "sound.folder" or "tts.sound";

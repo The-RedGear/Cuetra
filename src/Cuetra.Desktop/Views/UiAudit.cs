@@ -430,6 +430,21 @@ static class UiAudit
             host.Header.TakeOver("Ava is raiding with 48 viewers!", TimeSpan.FromSeconds(30), "#9B7BFF", animation: Cuetra.Core.Chat.HeaderAnimations.None);
             await Shot("header takeover");
             host.Header.ClearTakeovers();
+            // A reminder with an icon, a check mark and one more behind it.
+            host.Header.TakeOver("Check the oven", null, "#F2C14E", animation: Cuetra.Core.Chat.HeaderAnimations.None, icon: "clock");
+            host.Header.TakeOver("Stretch and drink water", null, animation: Cuetra.Core.Chat.HeaderAnimations.None, icon: "bell");
+            await Shot("header reminder");
+            host.Header.ClearTakeovers();
+            // Live pages: a text page with an icon and a running timer.
+            look = host.Look.Settings;
+            look.Header.Pages = [new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.TextKind, Text = "Socials: @cuetra", Icon = "megaphone" },
+                new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Timer, Jump = false }];
+            host.Look.Save(look);
+            host.Timers.Ensure("audit-cake", "Cake in oven", Cuetra.Core.Timers.TimerMode.Countdown, 600);
+            host.Timers.Start("audit-cake");
+            await Shot("header icon page");
+            chat.MoveHeader(1);
+            await Shot("header timer page");
             look = host.Look.Settings;
             look.Header.Pages = oldPages;
             host.Look.Save(look);
@@ -545,12 +560,24 @@ static class UiAudit
             await Shot("settings message box");
             if (chat.SettingsPages.FirstOrDefault(p => p.Key == "header") is { } headerPage)
             {
+                // Every kind of row: a text page with an icon, a timer and the live pages with Jump.
+                var withRows = host.Look.Settings;
+                var keepPages = withRows.Header.Pages;
+                withRows.Header.Pages = [new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.TextKind, Text = "Socials: @cuetra", Icon = "megaphone" },
+                    new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Pinned },
+                    new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Hype },
+                    new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Timer },
+                    new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Viewers }];
+                host.Look.Save(withRows);
                 chat.SettingsPage = headerPage;
                 await Settle();
                 foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToHome();
                 await Shot("settings header strip");
                 foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToEnd();
                 await Shot("settings header strip end");
+                withRows = host.Look.Settings;
+                withRows.Header.Pages = keepPages;
+                host.Look.Save(withRows);
             }
             foreach (var sv in Walk(window).OfType<ScrollViewer>().Where(v => v.IsVisible)) sv.ScrollToHome();
             if (chat.Settings is { } cs && chat.SettingsPages.FirstOrDefault(p => p.Key == "quick") is { } quick)
@@ -953,8 +980,8 @@ static class UiAudit
             var none = Array.Empty<string>();
             await Shoot(theme, "Edit step Play sound folder", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), step, new EditorChoices(none, none, none), host.Steps, isNew: false, ui,
                 presets: host.FilterPresets), d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "filters").Filters!.Rows[0].Expanded = true);
-            var header = new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "%user% is raiding with %viewers%!", ["seconds"] = "15", ["color"] = "#2EA8B0" } };
-            await Shoot(theme, "Edit step Show in chat header", new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"), header, new EditorChoices(none, none, none), host.Steps, isNew: false, ui),
+            var header = new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "%user% is raiding with %viewers%!", ["seconds"] = "15", ["color"] = "#2EA8B0", ["icon"] = "bell" } };
+            await Shoot(theme, "Edit step Show in chat header", new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"), header, new EditorChoices(none, none, none), host.Steps, isNew: false, ui) { Header = host.Header },
                 d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "color").Color!.CustomOpen = true);
             var empty = new Core.Recipes.Step { Kind = "sound.play" };
             await Shoot(theme, "Edit step Play sound no filters", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), empty, new EditorChoices(none, none, none), host.Steps, isNew: true, ui,

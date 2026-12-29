@@ -383,6 +383,14 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public HeaderPageView? HeaderPage => Header.Pages.Count == 0 ? null : Header.Pages[Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)];
     public HeaderTakeover? HeaderTakeover => Header.Takeover;
     public bool HeaderTakenOver => Header.Takeover is not null;
+    public string HeaderTakeoverGlyph => HeaderIconGlyphs.Of(Header.Takeover?.Icon);
+    public string HeaderPageGlyph => HeaderIconGlyphs.Of(HeaderPage?.Icon);
+    /// <summary>The check mark on a recipe's line: marks it done, so the next one or the pages come back.</summary>
+    public RelayCommand HeaderDone => _headerDone ??= new RelayCommand(() => { if (Header.Takeover is { } t) _s.Host.Header.Done(t.Id); });
+    RelayCommand? _headerDone;
+    public string HeaderDoneTip => Header.Takeover is { Reminder: true } ? "Mark done" : "Dismiss";
+    string? _headerKey;
+    HashSet<string> _headerSeen = new();
     public bool HeaderPaging => Header.Pages.Count > 1 && !HeaderTakenOver;
     /// <summary>One dot per page, true for the one showing.</summary>
     public IReadOnlyList<bool> HeaderDots => Header.Pages.Select((_, i) => i == Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)).ToList();
@@ -398,6 +406,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         if (count < 2) return;
         _headerIndex = ((Math.Clamp(_headerIndex, 0, count - 1) + by) % count + count) % count;
         _headerSeconds = 0;
+        _headerKey = Header.Pages[_headerIndex].Key;
         RaiseHeader(keepView: true);
     }
 
@@ -411,10 +420,34 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
 
     void RaiseHeader() => RaiseHeader(keepView: false);
 
+    /// <summary>
+    /// Pages come and go (a poll ends, a timer starts), so the page showing is followed by its key.
+    /// A live page that just started, like a new pin or a hype train, takes the strip when it is set to jump.
+    /// </summary>
+    void FollowHeaderPages()
+    {
+        var pages = Header.Pages;
+        var at = _headerKey is null ? -1 : pages.ToList().FindIndex(p => p.Key == _headerKey);
+        if (at >= 0) _headerIndex = at;
+        var fresh = pages.Select((p, i) => (p, i)).FirstOrDefault(x => x.p.Jump && !_headerSeen.Contains(x.p.Key));
+        if (fresh.p is not null)
+        {
+            _headerIndex = fresh.i;
+            _headerSeconds = 0;
+        }
+        _headerSeen = pages.Select(p => p.Key).ToHashSet();
+        _headerKey = pages.Count == 0 ? null : pages[Math.Clamp(_headerIndex, 0, pages.Count - 1)].Key;
+    }
+
     void RaiseHeader(bool keepView)
     {
-        if (!keepView) _header = null;
-        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderDots), nameof(HeaderPageName) })
+        if (!keepView)
+        {
+            _header = null;
+            FollowHeaderPages();
+        }
+        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderDots), nameof(HeaderPageName),
+            nameof(HeaderTakeoverGlyph), nameof(HeaderPageGlyph), nameof(HeaderDoneTip) })
             Raise(n);
     }
 

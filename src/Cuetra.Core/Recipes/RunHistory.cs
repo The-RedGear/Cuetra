@@ -45,6 +45,10 @@ public sealed class RunHistory
 
     static readonly string[] Sensitive = { "password", "passwd", "passphrase", "token", "secret", "key", "auth", "cookie", "credential", "session", "webhook", "bearer", "signature", "pwd", "header", "private", "connectionstring", "oauth", "clientid", "email" };
 
+    /// <summary>What Show in chat header, Mark chat header done, Clear chat header and the Chat header done trigger set.</summary>
+    static readonly HashSet<string> ChatHeaderNames = new(StringComparer.Ordinal)
+        { "headerUntil", "headerWaiting", "headerId", "headerDone", "headerCleared", "headerText", "headerName", "headerDoneBy", "headerReminder" };
+
     const int MaxVariables = 1000, MaxValue = 4000;
 
     /// <summary>Copies a run's variables for the inspector: names in order, a readable type, and values with
@@ -87,7 +91,8 @@ public sealed class RunHistory
     static bool IsSensitive(string name, string value)
     {
         var key = new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        if (Sensitive.Any(key.Contains)) return true;
+        // The Chat window header strip's own variables say nothing secret; "header" still hides HTTP headers.
+        if (!ChatHeaderNames.Contains(name) && Sensitive.Any(key.Contains)) return true;
         // Addresses carrying a key in their query, and email addresses. Plain links and @mentions stay visible.
         if (value.Contains("://") && value.IndexOf('?') is var q and >= 0)
         {

@@ -3,7 +3,10 @@ using Cuetra.Core.Ads;
 using Cuetra.Core.Events;
 using Cuetra.Core.Goals;
 using Cuetra.Core.Rewards;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Recipes.Steps;
 using Cuetra.Core.Templating;
+using Cuetra.Core.Timers;
 using Cuetra.Core.Variables;
 
 namespace Cuetra.Core.Chat;
@@ -108,14 +111,24 @@ public sealed class ChatHeaderSettings
 /// <summary>One page of the Chat window header strip.</summary>
 public sealed class HeaderPage
 {
-    public const string Goal = "goal", Viewers = "viewers", TextKind = "text", Ad = "ad", Poll = "poll";
-    public static readonly IReadOnlyList<string> Kinds = [Goal, Viewers, TextKind, Ad, Poll];
+    public const string Goal = "goal", Viewers = "viewers", TextKind = "text", Ad = "ad", Poll = "poll",
+        Pinned = "pinned", Hype = "hype", Timer = "timer";
+    public static readonly IReadOnlyList<string> Kinds = [Goal, Viewers, TextKind, Ad, Poll, Pinned, Hype, Timer];
+
+    /// <summary>Pages that are only there while something is live: a pinned message, a hype train, a running timer, a poll, an ad.</summary>
+    public static bool IsLive(string kind) => kind is Pinned or Hype or Timer or Poll or Ad;
 
     public string Kind { get; set; } = Viewers;
     /// <summary>Goal pages: which goal from the Goals page.</summary>
     public string? GoalId { get; set; }
     /// <summary>Text pages: the text, with %variables%.</summary>
     public string? Text { get; set; }
+    /// <summary>Timer pages: which timer. Empty: the running one that ends soonest.</summary>
+    public string? TimerId { get; set; }
+    /// <summary>Text pages: an icon from <see cref="HeaderIcons"/>. Empty: none.</summary>
+    public string? Icon { get; set; }
+    /// <summary>Live pages: the strip jumps to this page when it starts, like a new pin or a hype train.</summary>
+    public bool Jump { get; set; } = true;
     public bool On { get; set; } = true;
 
     public HeaderPage Copy() => (HeaderPage)MemberwiseClone();
@@ -124,16 +137,57 @@ public sealed class HeaderPage
 /// <summary>A page the strip can show right now. Viewers pages use the viewer counts on the view itself.</summary>
 public sealed record HeaderPageView(string Kind, string Label, string Value, double Fill, string Text)
 {
-    public bool IsGoal => Kind == HeaderPage.Goal;
+    /// <summary>Tells pages apart while the list changes, like goal:abc or timer:xyz.</summary>
+    public string Key { get; init; } = Kind;
+    /// <summary>An icon name from <see cref="HeaderIcons"/>, or empty.</summary>
+    public string Icon { get; init; } = "";
+    /// <summary>The strip jumps here when this page starts.</summary>
+    public bool Jump { get; init; }
+    public bool IsGoal => Kind is HeaderPage.Goal;
+    /// <summary>A label, a value and a bar: goals and the hype train.</summary>
+    public bool IsBar => Kind is HeaderPage.Goal or HeaderPage.Hype;
     public bool IsViewers => Kind == HeaderPage.Viewers;
-    public bool IsLine => Kind is HeaderPage.TextKind or HeaderPage.Ad or HeaderPage.Poll;
+    public bool IsLine => Kind is HeaderPage.TextKind or HeaderPage.Ad or HeaderPage.Poll or HeaderPage.Pinned or HeaderPage.Timer;
+    public bool HasIcon => Icon.Length > 0;
 }
 
-/// <summary>What a recipe put in the strip, until when. Color is #RRGGBB or null for the accent color. Id tells one apart from the next, so the same text shown twice plays its animation again.</summary>
-public sealed record HeaderTakeover(string Text, string? Color, DateTimeOffset Until, int Waiting, string Animation = HeaderAnimations.Slide, long Id = 0)
+/// <summary>Icons a header line can have. The Chat window draws each one; Core only knows the names.</summary>
+public static class HeaderIcons
+{
+    public const string None = "none";
+    public static readonly IReadOnlyList<string> All =
+        [None, "bell", "star", "heart", "alert", "info", "clock", "megaphone", "flag", "check", "pin", "bolt",
+         "chat", "person", "music", "game", "camera", "mic", "calendar", "smile", "live", "lightbulb"];
+
+    /// <summary>The icon by its name, any case. Empty for none or an empty name, null when there is no icon by that name.</summary>
+    public static string? Find(string? name)
+    {
+        var n = (name ?? "").Trim();
+        if (n.Length == 0 || n.Equals(None, StringComparison.OrdinalIgnoreCase)) return "";
+        return All.FirstOrDefault(a => a.Equals(n, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>
+/// What a recipe put in the strip, until when. Until is null for a reminder, which stays until it is
+/// marked done. Color is #RRGGBB or null for the accent color. Id tells one apart from the next, so
+/// the same text shown twice plays its animation again.
+/// </summary>
+public sealed record HeaderTakeover(string Text, string? Color, DateTimeOffset? Until, int Waiting, string Animation = HeaderAnimations.Slide, long Id = 0)
 {
     public TimeSpan Length { get; init; }
+    /// <summary>An icon name from <see cref="HeaderIcons"/>, or empty.</summary>
+    public string Icon { get; init; } = "";
+    /// <summary>The name a recipe gave it, so Mark chat header done can find it. Empty: none.</summary>
+    public string Name { get; init; } = "";
+    public bool Reminder => Until is null;
+    public bool HasIcon => Icon.Length > 0;
+    /// <summary>"2 more" when others wait behind it, or empty.</summary>
+    public string More => Waiting > 0 ? $"{Waiting} more" : "";
 }
+
+/// <summary>A message pinned in your chat, as the header saw it last.</summary>
+public sealed record HeaderPin(string Id, string User, string Message, string Until);
 
 /// <summary>How a recipe's text comes into the header strip.</summary>
 public static class HeaderAnimations
@@ -187,11 +241,29 @@ public sealed class ChatHeader : IDisposable
     readonly TimeProvider _time;
     readonly object _gate = new();
     readonly IDisposable _subscription;
+    readonly EventBus _bus;
     int? _twitch, _youtube, _kick;
-    readonly Queue<(string Text, string? Color, TimeSpan For, string Animation)> _waiting = new();
+    sealed record Pending(string Text, string? Color, TimeSpan For, string Animation, string Icon, string Name, long Id);
+    readonly Queue<Pending> _waiting = new();
+    readonly List<HeaderTakeover> _reminders = new();
     HeaderTakeover? _takeover;
     long _nextId;
     ITimer? _takeoverTimer;
+
+    // Live pages, from Watch.
+    TimerService? _timers;
+    Func<HypeTrainState>? _hype;
+    PlatformControl? _twitchApi;
+    ActivityLog? _activity;
+    ITimer? _pinTimer;
+    HeaderPin? _pin;
+    string? _pinProblem;
+    int _pinChecking;
+
+    /// <summary>How often the header asks Twitch what is pinned. Twitch sends no event for pins.</summary>
+    public static readonly TimeSpan PinCheckEvery = TimeSpan.FromSeconds(15);
+    public const int MaxReminders = 20;
+    public const string DoneType = "chat.header-done";
 
     public ChatHeader(EventBus bus, ChatLook look, ChatHub chat, GoalService goals, AdService? ads = null, PollService? polls = null,
         Func<VariableStore?>? variables = null, TimeProvider? time = null)
@@ -203,6 +275,7 @@ public sealed class ChatHeader : IDisposable
         _polls = polls;
         _variables = variables ?? (() => null);
         _time = time ?? TimeProvider.System;
+        _bus = bus;
         _look.Changed += Raise;
         _goals.Changed += Raise;
         if (_ads is not null) _ads.Changed += Raise;
@@ -215,31 +288,54 @@ public sealed class ChatHeader : IDisposable
     /// <summary>
     /// A recipe takes over the strip for a while, then the pages come back. One that comes while
     /// another shows waits its turn, unless <paramref name="now"/> puts it on right away.
+    /// With no <paramref name="duration"/> it is a reminder: it stays until it is marked done, under
+    /// any timed text. A reminder with the same <paramref name="name"/> as one showing replaces it.
+    /// Returns its Id.
     /// </summary>
-    public void TakeOver(string text, TimeSpan duration, string? color = null, bool now = false, string animation = HeaderAnimations.Slide)
+    public long TakeOver(string text, TimeSpan? duration, string? color = null, bool now = false, string animation = HeaderAnimations.Slide,
+        string? icon = null, string? name = null)
     {
         animation = HeaderAnimations.Find(animation) ?? throw new ArgumentException($"There is no animation called {animation}. Use {string.Join(", ", HeaderAnimations.All)}.");
+        var iconName = HeaderIcons.Find(icon) ?? throw new ArgumentException($"There is no icon called {icon}. Use {string.Join(", ", HeaderIcons.All)}.");
         text = (text ?? "").Trim();
         if (text.Length == 0) throw new ArgumentException("There is no text to show.");
         if (text.Length > 300) text = text[..300];
-        if (duration <= TimeSpan.Zero || duration > TimeSpan.FromHours(1)) throw new ArgumentException("Show it for 1 second to 1 hour.");
+        if (duration is { } d && (d <= TimeSpan.Zero || d > TimeSpan.FromHours(1))) throw new ArgumentException("Show it for 1 second to 1 hour, or leave the time empty to keep it until it is marked done.");
+        var label = (name ?? "").Trim();
+        long id;
         lock (_gate)
         {
-            if (now) _waiting.Clear();
-            _waiting.Enqueue((text, color, duration, animation));
-            if (now || _takeover is null) NextLocked();
+            if (duration is null)
+            {
+                var reminder = new HeaderTakeover(text, color, null, 0, animation, id = ++_nextId) { Length = TimeSpan.FromSeconds(10), Icon = iconName, Name = label };
+                var same = label.Length == 0 ? -1 : _reminders.FindIndex(r => r.Name.Equals(label, StringComparison.OrdinalIgnoreCase));
+                if (same >= 0) _reminders[same] = reminder;
+                else
+                {
+                    _reminders.Add(reminder);
+                    if (_reminders.Count > MaxReminders) _reminders.RemoveAt(0);
+                }
+            }
+            else
+            {
+                if (now) _waiting.Clear();
+                _waiting.Enqueue(new Pending(text, color, duration.Value, animation, iconName, label, id = ++_nextId));
+                if (now || _takeover is null) NextLocked();
+            }
         }
         Raise();
+        return id;
     }
 
-    /// <summary>Ends what a recipe put in the strip, and drops any waiting. Returns how many were taken away.</summary>
+    /// <summary>Ends what a recipe put in the strip, reminders too, and drops any waiting. Returns how many were taken away.</summary>
     public int ClearTakeovers()
     {
         int gone;
         lock (_gate)
         {
-            gone = _waiting.Count + (_takeover is null ? 0 : 1);
+            gone = _waiting.Count + (_takeover is null ? 0 : 1) + _reminders.Count;
             _waiting.Clear();
+            _reminders.Clear();
             _takeover = null;
             _takeoverTimer?.Dispose();
             _takeoverTimer = null;
@@ -248,29 +344,164 @@ public sealed class ChatHeader : IDisposable
         return gone;
     }
 
+    /// <summary>The Done button: marks the line with this Id done. False when it is gone already.</summary>
+    public bool Done(long id) => Finish(t => t.Id == id, all: false, by: "you", simulated: false) > 0;
+
+    /// <summary>
+    /// Marks lines done for a recipe. <paramref name="which"/>: "the one showing", "by name" (with
+    /// <paramref name="name"/>) or "every reminder". Returns how many were marked done.
+    /// </summary>
+    public int MarkDone(string which, string? name = null, bool simulated = false)
+    {
+        switch (which)
+        {
+            case DoneShowing:
+                var shown = CurrentTakeover();
+                return shown is null ? 0 : Finish(t => t.Id == shown.Id, all: false, by: "recipe", simulated);
+            case DoneNamed:
+                var n = (name ?? "").Trim();
+                if (n.Length == 0) throw new ArgumentException("Name which one to mark done.");
+                return Finish(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase), all: true, by: "recipe", simulated);
+            case DoneReminders:
+                return Finish(t => t.Reminder, all: true, by: "recipe", simulated);
+            default:
+                throw new ArgumentException($"Which is {DoneShowing}, {DoneNamed} or {DoneReminders}, not \"{which}\".");
+        }
+    }
+
+    public const string DoneShowing = "the one showing", DoneNamed = "by name", DoneReminders = "every reminder";
+    public static readonly IReadOnlyList<string> DoneChoices = [DoneShowing, DoneNamed, DoneReminders];
+
+    int Finish(Func<HeaderTakeover, bool> match, bool all, string by, bool simulated)
+    {
+        var done = new List<HeaderTakeover>();
+        lock (_gate)
+        {
+            if (_takeover is { } t && t.Until > _time.GetUtcNow() && match(t))
+            {
+                done.Add(t);
+                NextLocked();
+            }
+            if (all || done.Count == 0)
+            {
+                foreach (var r in _reminders.Where(match).Reverse().ToList())
+                {
+                    done.Add(r);
+                    _reminders.Remove(r);
+                    if (!all) break;
+                }
+            }
+            if (all)
+            {
+                HeaderTakeover As(Pending p) => new(p.Text, p.Color, DateTimeOffset.MaxValue, 0, p.Animation, p.Id) { Name = p.Name, Icon = p.Icon };
+                var keep = _waiting.Where(p => !match(As(p))).ToList();
+                foreach (var p in _waiting.Except(keep).ToList()) done.Add(As(p));
+                _waiting.Clear();
+                foreach (var p in keep) _waiting.Enqueue(p);
+            }
+        }
+        if (done.Count == 0) return 0;
+        Raise();
+        foreach (var t in done)
+        {
+            _ = _bus.PublishAsync(new ShowEvent
+            {
+                Source = "cuetra", Type = DoneType, Simulated = simulated, At = _time.GetUtcNow(),
+                Data = new Dictionary<string, object?>
+                {
+                    ["headerText"] = t.Text, ["headerName"] = t.Name, ["headerDoneBy"] = by,
+                    ["headerReminder"] = t.Reminder ? "true" : "false",
+                },
+            });
+        }
+        return done.Count;
+    }
+
     void NextLocked()
     {
         _takeoverTimer?.Dispose();
         _takeoverTimer = null;
         if (_waiting.Count == 0) { _takeover = null; return; }
-        var (text, color, length, animation) = _waiting.Dequeue();
-        _takeover = new HeaderTakeover(text, color, _time.GetUtcNow() + length, _waiting.Count, animation, ++_nextId) { Length = length };
-        _takeoverTimer = _time.CreateTimer(_ => { lock (_gate) NextLocked(); Raise(); }, null, length, Timeout.InfiniteTimeSpan);
+        var p = _waiting.Dequeue();
+        _takeover = new HeaderTakeover(p.Text, p.Color, _time.GetUtcNow() + p.For, _waiting.Count, p.Animation, p.Id) { Length = p.For, Icon = p.Icon, Name = p.Name };
+        _takeoverTimer = _time.CreateTimer(_ => { lock (_gate) NextLocked(); Raise(); }, null, p.For, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>Timed text first; when none shows, the newest reminder. Waiting counts what is behind it.</summary>
     HeaderTakeover? CurrentTakeover()
     {
         lock (_gate)
         {
             if (_takeover is { } t && t.Until <= _time.GetUtcNow()) NextLocked();
-            return _takeover is { } now ? now with { Waiting = _waiting.Count } : null;
+            if (_takeover is { } now) return now with { Waiting = _waiting.Count + _reminders.Count };
+            return _reminders.Count > 0 ? _reminders[^1] with { Waiting = _reminders.Count - 1 } : null;
         }
+    }
+
+    /// <summary>Every reminder waiting to be marked done, newest first.</summary>
+    public IReadOnlyList<HeaderTakeover> Reminders() { lock (_gate) return _reminders.AsEnumerable().Reverse().ToList(); }
+
+    /// <summary>
+    /// Gives the strip what its live pages read: running timers, the hype train and Twitch for the
+    /// pinned message. Called once by the host. <paramref name="checkPins"/> off: only RefreshPinAsync asks.
+    /// </summary>
+    public void Watch(TimerService timers, Func<HypeTrainState> hype, PlatformControl twitch, ActivityLog activity, bool checkPins = true)
+    {
+        _timers = timers;
+        _hype = hype;
+        _twitchApi = twitch;
+        _activity = activity;
+        _timers.Changed += Raise;
+        if (checkPins) _pinTimer = _time.CreateTimer(_ => _ = RefreshPinAsync(), null, TimeSpan.FromSeconds(2), PinCheckEvery);
+    }
+
+    /// <summary>The message pinned in your chat as last seen, or null.</summary>
+    public HeaderPin? Pin { get { lock (_gate) return _pin; } }
+
+    /// <summary>
+    /// Asks Twitch what is pinned, when a Pinned page is on and Twitch is signed in. A message that was
+    /// unpinned leaves the strip. A problem is written to Activity once, then again only if it changes.
+    /// </summary>
+    public async Task RefreshPinAsync(CancellationToken ct = default)
+    {
+        if (Interlocked.Exchange(ref _pinChecking, 1) == 1) return;
+        try
+        {
+            var wanted = _look.Settings.Header.PagesOrDefault().Any(p => p.On && p.Kind == HeaderPage.Pinned) && _look.Settings.Header.StripOn;
+            var run = _twitchApi?.Execute;
+            HeaderPin? pin = null;
+            string? problem = null;
+            if (wanted && run is not null)
+            {
+                try
+                {
+                    var vars = await run("twitch.pin-get", new Dictionary<string, string>(), ct).ConfigureAwait(false);
+                    if (vars.GetValueOrDefault("pinnedFound") == "true")
+                        pin = new HeaderPin(vars.GetValueOrDefault("pinnedMessageId") ?? "", vars.GetValueOrDefault("pinnedUser") ?? "",
+                            vars.GetValueOrDefault("pinnedMessage") ?? "", vars.GetValueOrDefault("pinnedUntil") ?? "");
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex) { problem = ex.Message; }
+            }
+            bool changed;
+            string? tell = null;
+            lock (_gate)
+            {
+                changed = _pin != pin;
+                _pin = pin;
+                if (problem is not null && problem != _pinProblem) tell = problem;
+                _pinProblem = problem;
+            }
+            if (tell is not null) _activity?.Warn("chat", $"The chat header could not read your pinned message from Twitch: {tell} It tries again every {PinCheckEvery.TotalSeconds:0} seconds.");
+            if (changed) Raise();
+        }
+        finally { Interlocked.Exchange(ref _pinChecking, 0); }
     }
 
     public ChatHeaderView View()
     {
         var s = _look.Settings.Header.Normalized();
-        var pages = s.PagesOrDefault().Where(p => p.On).Select(PageView).OfType<HeaderPageView>().ToList();
+        var pages = s.PagesOrDefault().Where(p => p.On).Select(Keyed).OfType<HeaderPageView>().ToList();
         var goal = pages.FirstOrDefault(p => p.IsGoal);
         var takeover = CurrentTakeover();
         // A recipe's text shows even with the strip turned off: the recipe asked for it.
@@ -294,11 +525,43 @@ public sealed class ChatHeader : IDisposable
             text is not null, text?.Text ?? "", pages, takeover, s.SwitchSeconds);
     }
 
+    HeaderPageView? Keyed(HeaderPage page, int index) => PageView(page) is { } v
+        ? v with
+        {
+            Key = $"{index}:{page.Kind}:{page.GoalId ?? page.TimerId ?? ""}" + (page.Kind == HeaderPage.Pinned && Pin is { } pin ? ":" + pin.Id : ""),
+            Jump = page.Jump && HeaderPage.IsLive(page.Kind),
+        }
+        : null;
+
     /// <summary>What one page shows now, or null when it has nothing to show (no poll running, no ad known).</summary>
     HeaderPageView? PageView(HeaderPage page)
     {
         switch (page.Kind)
         {
+            case HeaderPage.Pinned:
+            {
+                if (Pin is not { } pin) return null;
+                var who = pin.User.Length > 0 ? pin.User + ": " : "";
+                return new HeaderPageView(page.Kind, "Pinned", pin.Until, 0, who + pin.Message) { Icon = "pin" };
+            }
+            case HeaderPage.Hype:
+            {
+                if (_hype?.Invoke() is not { Active: true } h) return null;
+                var left = h.ExpiresAt is { } end && end > _time.GetUtcNow() ? Clock(end - _time.GetUtcNow()) + " left" : $"{h.Percent}%";
+                return new HeaderPageView(page.Kind, $"Hype train level {h.Level}", left, Math.Clamp(h.Percent / 100.0, 0, 1),
+                    $"Hype train level {h.Level}, {h.Percent}%, {left}") { Icon = "bolt" };
+            }
+            case HeaderPage.Timer:
+            {
+                if (_timers is null) return null;
+                var running = _timers.All().Where(t => t.State is TimerState.Running or TimerState.Paused && t.Mode is not (TimerMode.HypeTrain or TimerMode.Schedule)).ToList();
+                var t = page.TimerId is { Length: > 0 } tid
+                    ? running.FirstOrDefault(r => r.Id == tid)
+                    : running.OrderBy(r => r.Remaining ?? TimeSpan.MaxValue).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+                if (t is null) return null;
+                var paused = t.State == TimerState.Paused ? ", paused" : "";
+                return new HeaderPageView(page.Kind, t.Name, t.Display, 0, $"{t.Name}  {t.Display}{paused}") { Icon = "clock" };
+            }
             case HeaderPage.Goal:
                 return page.GoalId is { Length: > 0 } id && _goals.Get(id) is { } g ? new HeaderPageView(page.Kind, g.Name, g.Display, g.Fill, "") : null;
             case HeaderPage.Viewers:
@@ -315,7 +578,7 @@ public sealed class ChatHeader : IDisposable
                 }
                 var line = Template.Render(page.Text ?? "", Lookup, out var missing).Trim();
                 var bare = missing.Aggregate(line, (s, m) => s.Replace("%" + m + "%", "", StringComparison.Ordinal)).Trim();
-                return bare.Length == 0 ? null : new HeaderPageView(page.Kind, "", "", 0, line);
+                return bare.Length == 0 ? null : new HeaderPageView(page.Kind, "", "", 0, line) { Icon = HeaderIcons.Find(page.Icon) ?? "" };
             }
             case HeaderPage.Ad:
             {
@@ -421,7 +684,8 @@ public sealed class ChatHeader : IDisposable
         _goals.Changed -= Raise;
         if (_ads is not null) _ads.Changed -= Raise;
         if (_polls is not null) _polls.Changed -= Raise;
-        lock (_gate) _takeoverTimer?.Dispose();
+        lock (_gate) { _takeoverTimer?.Dispose(); _pinTimer?.Dispose(); }
+        if (_timers is not null) _timers.Changed -= Raise;
         _chat.ConnectionChanged -= OnConnection;
         _subscription.Dispose();
     }
