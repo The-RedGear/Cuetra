@@ -1473,25 +1473,26 @@
     </Style>
     <!-- Every goal's bar: the Goals page and the Chat window. Both ends are round, at any height. The smallest
          amount shows as a dot, so its ends stay round, and 0 shows none. The /goal page for OBS does the same. -->
+    <!-- Goal bars ease to their new value and glow briefly when they go up (GoalBarAnimation). -->
     <Style x:Key="GoalBar" TargetType="ProgressBar">
         <Setter Property="Maximum" Value="1" />
         <Setter Property="Height" Value="10" />
         <Setter Property="Background" Value="{DynamicResource GoalTrackBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="views:GoalBarAnimation.Enabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="{Binding Height, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PillCorners}}" />
-                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" MinWidth="{TemplateBinding Height}" Background="{TemplateBinding Foreground}"
-                                CornerRadius="{Binding Height, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PillCorners}}" />
+                        <Border x:Name="Track" Background="{TemplateBinding Background}" CornerRadius="{Binding Height, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PillCorners}}" />
+                        <Grid x:Name="Fill" HorizontalAlignment="Left" MinWidth="{TemplateBinding Height}" Visibility="Collapsed">
+                            <Border Background="{TemplateBinding Foreground}"
+                                    CornerRadius="{Binding Height, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PillCorners}}" />
+                            <Border x:Name="Glow" Background="White" Opacity="0" IsHitTestVisible="False"
+                                    CornerRadius="{Binding Height, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PillCorners}}" />
+                        </Grid>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="Value" Value="0">
-                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
