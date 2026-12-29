@@ -223,10 +223,28 @@ public static class RecipeIcons
         "bolt", "chat", "wave", "coin", "shop", "star", "trophy", "heart", "users", "user",
         "timer", "clock", "calendar", "bell", "mail", "music", "volume", "camera", "video", "game",
         "shield", "flag", "pin", "link", "globe", "search", "lock", "home", "play", "pause",
-        "stop", "refresh", "code", "settings",
+        "stop", "refresh", "code", "settings", "alert", "info", "megaphone", "check", "mic", "live", "lightbulb",
     };
 
     public static bool IsKnown(string? name) => name is not null && All.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// An icon id as everything with an icon stores it: "" for none (or "none"), a built-in name from
+    /// <see cref="All"/>, or an icon you added (custom:name). Null when there is no such icon. With a
+    /// library, an added icon must still be in it. "person" and "smile" are names Cuetra 0.1.0-alpha.13
+    /// gave the chat header; they mean user and wave.
+    /// </summary>
+    public static string? Usable(string? id, Icons.IconLibrary? library)
+    {
+        var n = (id ?? "").Trim();
+        if (n.Length == 0 || n.Equals("none", StringComparison.OrdinalIgnoreCase)) return "";
+        if (n.Equals("person", StringComparison.OrdinalIgnoreCase)) return "user";
+        if (n.Equals("smile", StringComparison.OrdinalIgnoreCase)) return "wave";
+        if (All.FirstOrDefault(a => a.Equals(n, StringComparison.OrdinalIgnoreCase)) is { } known) return known;
+        if (n.StartsWith(Icons.IconLibrary.Prefix, StringComparison.OrdinalIgnoreCase) && n.Length > Icons.IconLibrary.Prefix.Length)
+            return library is null ? n : library.Get(n)?.Id;
+        return null;
+    }
 
     /// <summary>
     /// The Segoe Fluent Icons character for a name, for the app and for Cuetra's web pages (the OBS
@@ -268,6 +286,13 @@ public static class RecipeIcons
         "code" => "\uE943",
         "settings" => "\uE713",
         "folder" => "\uE8B7",
+        "alert" => "\uE7BA",
+        "info" => "\uE946",
+        "megaphone" => "\uE789",
+        "check" => "\uE73E",
+        "mic" => "\uE720",
+        "live" => "\uE93E",
+        "lightbulb" => "\uEA80",
         _ => "\uE945",
     };
 }

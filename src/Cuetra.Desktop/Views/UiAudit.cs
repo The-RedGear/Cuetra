@@ -981,8 +981,7 @@ static class UiAudit
             await Shoot(theme, "Edit step Play sound folder", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), step, new EditorChoices(none, none, none), host.Steps, isNew: false, ui,
                 presets: host.FilterPresets), d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "filters").Filters!.Rows[0].Expanded = true);
             var header = new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "%user% is raiding with %viewers%!", ["seconds"] = "15", ["color"] = "#2EA8B0", ["icon"] = "bell" } };
-            await Shoot(theme, "Edit step Show in chat header", new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"), header, new EditorChoices(none, none, none), host.Steps, isNew: false, ui) { Header = host.Header },
-                d => ((StepEditorDialog)d).Fields.Single(f => f.Spec.Name == "color").Color!.CustomOpen = true);
+            await Shoot(theme, "Edit step Show in chat header", new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"), header, new EditorChoices(none, none, none), host.Steps, isNew: false, ui) { Header = host.Header, Icons = host.Icons, Iconify = host.Iconify });
             var empty = new Core.Recipes.Step { Kind = "sound.play" };
             await Shoot(theme, "Edit step Play sound no filters", new StepEditorDialog(Core.Recipes.Catalog.Step("sound.play"), empty, new EditorChoices(none, none, none), host.Steps, isNew: true, ui,
                 presets: host.FilterPresets));

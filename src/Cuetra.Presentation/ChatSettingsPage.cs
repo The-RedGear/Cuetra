@@ -747,6 +747,16 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     internal IReadOnlyList<Cuetra.Core.Goals.GoalSnapshot> GoalList => Goals;
 
     /// <summary>Timers a Timer page can follow: countdowns, stopwatches and subathons.</summary>
+    internal IconImage IconFor(string? id) => IconImage.ResolveOrNone(id, _s.Host.Icons);
+
+    /// <summary>The shared Icon and color window. Null when it was closed without OK.</summary>
+    internal (string? Icon, string? Color)? PickLook(string title, string name, string? icon, string? color)
+    {
+        var d = new LookDialog(title, name, icon, color, "", _s.Host.Icons, _s.Host.Iconify, _ui);
+        _ui.ShowDialog(d);
+        return d.Accepted ? d.Result : null;
+    }
+
     internal IReadOnlyList<Cuetra.Core.Timers.TimerSnapshot> TimerList => _s.Host.Timers.All()
         .Where(t => t.Mode is not (Cuetra.Core.Timers.TimerMode.HypeTrain or Cuetra.Core.Timers.TimerMode.Schedule))
         .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -936,8 +946,8 @@ public sealed class HeaderPageRow : ObservableObject
         HeaderPage.TextKind => Glyphs.Edit,
         HeaderPage.Ad => Glyphs.Ads,
         HeaderPage.Poll => Glyphs.Poll,
-        HeaderPage.Pinned => HeaderIconGlyphs.Of("pin"),
-        HeaderPage.Hype => HeaderIconGlyphs.Of("bolt"),
+        HeaderPage.Pinned => Glyphs.ForIcon("pin"),
+        HeaderPage.Hype => Glyphs.ForIcon("bolt"),
         HeaderPage.Timer => Glyphs.Timer,
         _ => Glyphs.Info,
     };
@@ -987,12 +997,15 @@ public sealed class HeaderPageRow : ObservableObject
         }
     }
 
-    public IReadOnlyList<HeaderIconChoice> Icons => HeaderIconGlyphs.Choices;
-    public HeaderIconChoice Icon
+    /// <summary>Your text pages: an icon and its color, picked in the same Icon and color window as recipes.</summary>
+    public IconImage IconImage => _page.IconFor(_p.Icon);
+    public string? Color => _p.Color;
+    public bool IsBare => IconImage.IsNone && string.IsNullOrEmpty(_p.Color);
+    public RelayCommand ChangeLook => new(() =>
     {
-        get => Icons.FirstOrDefault(i => i.Name.Equals(_p.Icon ?? "", StringComparison.OrdinalIgnoreCase)) ?? Icons[0];
-        set { if (value is not null && value != Icon) _page.EditPages(l => l[Index].Icon = value.IsNone ? null : value.Name); }
-    }
+        if (_page.PickLook("Icon and color: your text", string.IsNullOrWhiteSpace(_p.Text) ? "Your text" : _p.Text!, _p.Icon, _p.Color) is not { } look) return;
+        _page.EditPages(l => { l[Index].Icon = look.Icon; l[Index].Color = look.Color; });
+    });
 
     public bool On
     {
@@ -1025,7 +1038,7 @@ public sealed class HeaderPageRow : ObservableObject
     {
         _p = page;
         _count = count;
-        foreach (var n in new[] { nameof(On), nameof(Text), nameof(GoalIndex), nameof(Title), nameof(Glyph), nameof(Note), nameof(Jump), nameof(TimerNames), nameof(TimerIndex), nameof(Icon) }) Raise(n);
+        foreach (var n in new[] { nameof(On), nameof(Text), nameof(GoalIndex), nameof(Title), nameof(Glyph), nameof(Note), nameof(Jump), nameof(TimerNames), nameof(TimerIndex), nameof(IconImage), nameof(Color), nameof(IsBare) }) Raise(n);
         MoveUp.NotifyCanExecuteChanged();
         MoveDown.NotifyCanExecuteChanged();
     }

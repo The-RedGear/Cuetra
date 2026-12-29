@@ -116,6 +116,7 @@ public sealed class ShowHost : IAsyncDisposable
             return result;
         };
         Icons = new IconLibrary(Paths.Icons, Activity);
+        Header.Icons = Icons;
         FirstWords = new FirstWordsService(Paths.Services, Bus, Chat, Groups, Activity);
         Spam = new Moderation.SpamFilter(Paths.Services, Bus, Chat, Groups, Twitch, Activity, time);
         Speech.Screen = Spam.ScreenSpeech;   // rules set to Voice or Both check everything read aloud

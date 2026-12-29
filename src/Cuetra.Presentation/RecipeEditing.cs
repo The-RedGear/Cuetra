@@ -780,6 +780,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             ShowWeight = showWeight,
             Variables = Panel(),
             Header = _s.Host.Header,
+            Icons = _s.Host.Icons,
+            Iconify = _s.Host.Iconify,
         };
         new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
         return dialog;
@@ -1132,21 +1134,24 @@ public sealed class ArgField : ObservableObject
         Choices = choices;
         _useVariable = CanUseVariable && _value.Contains('%');
         ToggleVariable = new RelayCommand(() => UseVariable = !UseVariable);
-        if (spec.Kind == ArgKind.Color) Color = new ColorPicker(() => _value, v => Value = v);
     }
 
-    /// <summary>A color setting: swatches, your accent color and a custom color.</summary>
-    public ColorPicker? Color { get; }
+    // ---- icon and color settings: shown as what is picked, changed in the same Icon and color window as recipes
+
     public bool IsColor => Spec.Kind == ArgKind.Color && !_useVariable;
-
-    /// <summary>An icon setting: a row of icons to click. The value is the icon's name.</summary>
     public bool IsIcon => Spec.Kind == ArgKind.Icon && !_useVariable;
-    public IReadOnlyList<HeaderIconChoice> Icons => HeaderIconGlyphs.Choices;
-    public HeaderIconChoice? Icon
-    {
-        get => Icons.FirstOrDefault(i => i.Name.Equals(_value.Trim().Length == 0 ? Spec.Default ?? "" : _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? Icons[0];
-        set { if (value is not null) Value = value.Name; }
-    }
+    public bool IsLook => IsColor || IsIcon;
+    /// <summary>Draws an icon id. Set by the step editor, which knows your added icons.</summary>
+    internal Func<string?, IconImage>? ResolveIcon { get; set; }
+    /// <summary>Opens Icon and color. Set by the step editor.</summary>
+    public RelayCommand? ChangeLook { get; internal set; }
+    public IconImage LookIcon => IsIcon ? ResolveIcon?.Invoke(_value) ?? IconImage.ResolveOrNone(_value, null) : IconImage.None;
+    /// <summary>The picked color as #RRGGBB, or null for your accent color.</summary>
+    public string? LookColor => IsColor && _value.Trim() is { Length: > 0 } hex ? hex : null;
+    public string LookSummary => Spec.Kind == ArgKind.Icon
+        ? (LookIcon.IsNone ? "No icon" : LookIcon.Custom?.Name ?? LookIcon.Id)
+        : LookColor is null ? "Accent color" : NamedColor.Presets.FirstOrDefault(c => c.Hex.Equals(LookColor, StringComparison.OrdinalIgnoreCase))?.Name ?? LookColor.ToUpperInvariant();
+    internal void RefreshLook() { Raise(nameof(LookIcon)); Raise(nameof(LookColor)); Raise(nameof(LookSummary)); }
 
     bool _useVariable;
 
@@ -1219,7 +1224,7 @@ public sealed class ArgField : ObservableObject
             if (!CanUseVariable || !Set(ref _useVariable, value)) return;
             // Back to the switch or list: a variable it cannot show goes back to the default.
             if (!value && _value.Contains('%')) Value = IsBool ? (Spec.Default ?? "false") : Spec.Default ?? "";
-            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex), nameof(IsColor), nameof(IsIcon) }) Raise(n);
+            foreach (var n in new[] { nameof(IsBool), nameof(IsChoice), nameof(IsPlain), nameof(IsSlider), nameof(ShowsSwitch), nameof(IsPickList), nameof(PickedChoice), nameof(IsSegmented), nameof(SegmentIndex), nameof(IsColor), nameof(IsIcon), nameof(IsLook), nameof(LookIcon), nameof(LookColor), nameof(LookSummary) }) Raise(n);
         }
     }
 
@@ -1262,7 +1267,7 @@ public sealed class ArgField : ObservableObject
         get => _value.Trim().Length == 0 ? Choices.FirstOrDefault() : Choices.FirstOrDefault(c => string.Equals(c, _value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? _value;
         set { if (value is not null) Value = value == Choices.FirstOrDefault() ? "" : value; }
     }
-    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor && !IsColor && !IsIcon;
+    public bool IsPlain => !IsBool && !IsLong && !IsChoice && !IsSlider && !IsPickList && !IsSegmented && !IsEditor && !IsLook;
 
     // ---- a Filters section or a folder's list of sounds, with editors of their own
 
@@ -1312,8 +1317,8 @@ public sealed class ArgField : ObservableObject
         set
         {
             if (!Set(ref _value, value)) return;
-            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText), nameof(Icon) }) Raise(n);
-            Color?.Refresh();
+            foreach (var n in new[] { nameof(BoolValue), nameof(SliderValue), nameof(SliderText), nameof(SliderUnitText), nameof(RangeProblem), nameof(CounterText), nameof(OverLimit), nameof(PickedChoice), nameof(SegmentIndex), nameof(HelpText), nameof(EditText) }) Raise(n);
+            RefreshLook();
         }
     }
 
@@ -1383,6 +1388,11 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.AudioDevice => WithCurrent(choices.Devices ?? new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }, step.Arg(a.Name)),
             _ => Array.Empty<string>(),
         })).ToList();
+        foreach (var f in Fields.Where(f => f.Spec.Kind is ArgKind.Icon or ArgKind.Color))
+        {
+            f.ResolveIcon = id => IconImage.ResolveOrNone(id, Icons);
+            f.ChangeLook = new RelayCommand(OpenLook);
+        }
         foreach (var (k, v) in step.Args.Where(kv => !specs.Any(a => a.Name.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))))
             Others.Add(new ArgRow(k, v));
         // Pin for shows under Pin it, and hides again while Until the stream ends is on.
@@ -1470,6 +1480,27 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     readonly Func<VoiceSound, Task>? _previewSound;
     readonly VoiceStore? _voices;
     readonly IShellServices? _ui;
+
+    /// <summary>Your added icons and icon search, for icon and color settings. Without them the Icon and color window does not open.</summary>
+    public Cuetra.Core.Icons.IconLibrary? Icons { get; init; }
+    public Cuetra.Core.Icons.IconifyClient? Iconify { get; init; }
+
+    /// <summary>
+    /// Icon and color settings open the same Icon and color window as recipes, rewards and folders.
+    /// It sets the step's icon and its color together; one that is a %variable% stays as typed.
+    /// </summary>
+    void OpenLook()
+    {
+        if (_ui is null || Icons is null || Iconify is null) return;
+        var icon = Fields.FirstOrDefault(f => f.Spec.Kind == ArgKind.Icon && !f.UseVariable);
+        var color = Fields.FirstOrDefault(f => f.Spec.Kind == ArgKind.Color && !f.UseVariable);
+        var text = Fields.FirstOrDefault(f => f.Spec.Name == "text")?.Value.Trim();
+        var d = new LookDialog("Icon and color", text is { Length: > 0 } ? text : _info?.Title ?? "Step", icon?.Value, color?.Value, "", Icons, Iconify, _ui);
+        _ui.ShowDialog(d);
+        if (!d.Accepted) return;
+        if (icon is not null) icon.Value = d.Result.Icon ?? "";
+        if (color is not null) color.Value = d.Result.Color ?? "";
+    }
 
     /// <summary>The Chat window header strip, for Show in chat header's Preview button.</summary>
     public Cuetra.Core.Chat.ChatHeader? Header { get; init; }

@@ -3463,18 +3463,16 @@
                                     <ComboBox ItemsSource="{Binding GoalNames}" SelectedIndex="{Binding GoalIndex}" Margin="38,8,0,0" AutomationProperties.Name="Goal"
                                               Visibility="{Binding IsGoal, Converter={StaticResource BoolToVisible}}" />
                                     <DockPanel Margin="38,8,0,0" Visibility="{Binding IsText, Converter={StaticResource BoolToVisible}}">
-                                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Icons}" SelectedItem="{Binding Icon}" Width="64" Margin="0,0,6,0"
-                                                  AutomationProperties.Name="Icon for this page" ToolTip="Icon">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Grid ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
-                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" VerticalAlignment="Center" />
-                                                        <TextBlock Text="None" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                                                   Visibility="{Binding IsNone, Converter={StaticResource BoolToVisible}}" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
+                                        <Button DockPanel.Dock="Left" Command="{Binding ChangeLook}" Width="34" Height="34" MinHeight="0" Padding="0" Margin="0,0,6,0"
+                                                ToolTip="Icon and color" AutomationProperties.Name="Icon and color for this page">
+                                            <Grid Width="24" Height="24">
+                                                <Border CornerRadius="6" views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding IconImage.IsNone}">
+                                                    <views:IconView Icon="{Binding IconImage}" Size="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <Rectangle RadiusX="6" RadiusY="6" Stroke="{DynamicResource LineBrush}" StrokeThickness="1.5" StrokeDashArray="3 2"
+                                                           Visibility="{Binding IsBare, Converter={StaticResource BoolToVisible}}" />
+                                            </Grid>
+                                        </Button>
                                         <TextBox Text="{Binding Text, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Text for this page" VerticalContentAlignment="Center" />
                                     </DockPanel>
                                     <ComboBox ItemsSource="{Binding TimerNames}" SelectedIndex="{Binding TimerIndex}" Margin="38,8,0,0" AutomationProperties.Name="Timer"
@@ -4574,7 +4572,7 @@
                                     </Button>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding HeaderTakeover.More}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="6,0,8,0"
                                                ToolTip="Shows when this one is done" />
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderTakeoverGlyph}" Style="{StaticResource Glyph}" FontSize="15" VerticalAlignment="Center" Margin="10,0,0,0"
+                                    <views:IconView DockPanel.Dock="Left" Icon="{Binding HeaderTakeoverIcon}" Size="15" VerticalAlignment="Center" Margin="10,0,0,0"
                                                Visibility="{Binding HeaderTakeover.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
                                     <Border ClipToBounds="True" Margin="10,6,4,6">
                                         <TextBlock views:HeaderMotion.Takeover="{Binding HeaderTakeover}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"
@@ -4601,8 +4599,8 @@
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding HeaderPage.IsBar, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding HeaderPage.Value}" FontWeight="SemiBold" FontSize="13" />
-                                            <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderPageGlyph}" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource MutedBrush}" Visibility="{Binding HeaderPage.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
+                                            <views:IconView DockPanel.Dock="Left" Icon="{Binding HeaderPageIcon}" Size="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                       TextElement.Foreground="{DynamicResource MutedBrush}" Visibility="{Binding HeaderPage.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
                                             <TextBlock Text="{Binding HeaderPage.Label}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
                                         <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding HeaderPage.Fill, Mode=OneWay}" Height="8" Margin="0,6,0,0" AutomationProperties.Name="Goal progress" />
@@ -4634,8 +4632,19 @@
                                         </TextBlock>
                                     </DockPanel>
                                     <DockPanel VerticalAlignment="Center" Visibility="{Binding HeaderPage.IsLine, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderPageGlyph}" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource AccentBrush}" Visibility="{Binding HeaderPage.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
+                                        <views:IconView DockPanel.Dock="Left" Icon="{Binding HeaderPageIcon}" Size="14" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                   Visibility="{Binding HeaderPage.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
+                                            <views:IconView.Style>
+                                                <Style TargetType="views:IconView">
+                                                    <Setter Property="TextElement.Foreground" Value="{Binding HeaderPage.Color, Converter={StaticResource HexToBrush}}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HeaderPage.Color}" Value="{x:Null}">
+                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </views:IconView.Style>
+                                        </views:IconView>
                                         <TextBlock Text="{Binding HeaderPage.Text}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
                                 </Grid>
@@ -6425,184 +6434,29 @@
                         Visibility="{Binding HasBrowse, Converter={StaticResource BoolToVisible}}" />
                 <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="{Binding Label}" />
             </DockPanel>
-            <!-- A color: your accent color, the named colors, and a custom one from sliders or #RRGGBB. -->
-            <Border Visibility="{Binding IsColor, Converter={StaticResource BoolToVisible}}">
-            <StackPanel DataContext="{Binding Color}">
-                <WrapPanel>
-                    <ItemsControl ItemsSource="{Binding Swatches}" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding Pick}" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Width="30" Height="30" Margin="0,0,6,6" Cursor="Hand">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Ring" CornerRadius="15" BorderThickness="2" BorderBrush="Transparent" Padding="3" Background="Transparent">
-                                                <Border CornerRadius="10">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="Background" Value="{Binding Hex}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsAccent}" Value="True">
-                                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Border.Style>
-                                                    <TextBlock Text="A" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               Visibility="{Binding IsAccent, Converter={StaticResource BoolToVisible}}" />
-                                                </Border>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
-                                                </DataTrigger>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Ring" Property="Background" Value="{DynamicResource RowHoverBrush}" />
-                                                </Trigger>
-                                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <!-- Custom: a rainbow until a color of your own is picked, then that color. -->
-                    <ToggleButton IsChecked="{Binding CustomOpen}" ToolTip="Custom color" AutomationProperties.Name="Custom color" Width="30" Height="30" Margin="0,0,6,6" Cursor="Hand">
-                        <ToggleButton.Template>
-                            <ControlTemplate TargetType="ToggleButton">
-                                <Border x:Name="Ring" CornerRadius="15" BorderThickness="2" BorderBrush="Transparent" Padding="3">
-                                    <Grid>
-                                        <Border CornerRadius="10">
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                    <GradientStop Color="#FF4A4A" Offset="0" />
-                                                    <GradientStop Color="#F2C14E" Offset="0.3" />
-                                                    <GradientStop Color="#4CC38A" Offset="0.55" />
-                                                    <GradientStop Color="#3BA7FF" Offset="0.8" />
-                                                    <GradientStop Color="#9B7BFF" Offset="1" />
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                        </Border>
-                                        <Border CornerRadius="10" Background="{Binding PreviewHex}" Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisible}}" />
-                                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="10" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Grid>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsCustom}" Value="True">
-                                        <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+            <!-- An icon or a color: what is picked, and Change, which opens the same Icon and color window as recipes. -->
+            <DockPanel Visibility="{Binding IsLook, Converter={StaticResource BoolToVisible}}">
+                <Button DockPanel.Dock="Right" Content="Change" Command="{Binding ChangeLook}" MinHeight="34" Padding="14,0" Margin="8,0,0,0"
+                        ToolTip="Pick the icon and color" AutomationProperties.Name="{Binding Label, StringFormat=Change {0}}" />
+                <Grid Width="34" Height="34" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <Border CornerRadius="8" Background="{DynamicResource RowHoverBrush}" Visibility="{Binding IsIcon, Converter={StaticResource BoolToVisible}}">
+                        <views:IconView Icon="{Binding LookIcon}" Size="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Border CornerRadius="17" Margin="5" Visibility="{Binding IsColor, Converter={StaticResource BoolToVisible}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{Binding LookColor, Converter={StaticResource HexToBrush}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LookColor}" Value="{x:Null}">
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
                                     </DataTrigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                        <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </ToggleButton.Template>
-                    </ToggleButton>
-                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="4,0,0,6" />
-                </WrapPanel>
-                <Border Visibility="{Binding CustomOpen, Converter={StaticResource BoolToVisible}}" CornerRadius="8" Padding="12" Margin="0,4,0,0"
-                        Background="{DynamicResource RowHoverBrush}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,14,0">
-                            <Border Width="56" Height="56" CornerRadius="8" Background="{Binding PreviewHex}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" />
-                            <TextBox Text="{Binding Typed, UpdateSourceTrigger=LostFocus}" Width="96" Margin="0,8,0,0" TextAlignment="Center" AutomationProperties.Name="Color as #RRGGBB" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Hue" Style="{StaticResource Muted}" FontSize="12" />
-                            <Grid Margin="0,2,0,6">
-                                <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="8,0">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#FF0000" Offset="0" />
-                                            <GradientStop Color="#FFFF00" Offset="0.1667" />
-                                            <GradientStop Color="#00FF00" Offset="0.3333" />
-                                            <GradientStop Color="#00FFFF" Offset="0.5" />
-                                            <GradientStop Color="#0000FF" Offset="0.6667" />
-                                            <GradientStop Color="#FF00FF" Offset="0.8333" />
-                                            <GradientStop Color="#FF0000" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
-                                <Slider Minimum="0" Maximum="360" Value="{Binding Hue}" AutomationProperties.Name="Hue" Style="{StaticResource ColorSlider}" />
-                            </Grid>
-                            <TextBlock Text="Strength" Style="{StaticResource Muted}" FontSize="12" />
-                            <Grid Margin="0,2,0,6">
-                                <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="8,0">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#FFFFFF" Offset="0" />
-                                            <GradientStop Color="{Binding HueHex}" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding Saturation}" AutomationProperties.Name="Color strength" Style="{StaticResource ColorSlider}" />
-                            </Grid>
-                            <TextBlock Text="Brightness" Style="{StaticResource Muted}" FontSize="12" />
-                            <Grid Margin="0,2,0,0">
-                                <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="8,0">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#000000" Offset="0" />
-                                            <GradientStop Color="{Binding HueHex}" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding Brightness}" AutomationProperties.Name="Color brightness" Style="{StaticResource ColorSlider}" />
-                            </Grid>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-            </StackPanel>
-            </Border>
-            <!-- An icon: a row of icons to click, No icon first. -->
-            <ListBox ItemsSource="{Binding Icons}" SelectedItem="{Binding Icon}" Background="Transparent" BorderThickness="0" Padding="0"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label}"
-                     Visibility="{Binding IsIcon, Converter={StaticResource BoolToVisible}}">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Margin" Value="0,0,6,6" />
-                        <Setter Property="Cursor" Value="Hand" />
-                        <Setter Property="ToolTip" Value="{Binding Label}" />
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Tile" Width="32" Height="32" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" Background="{DynamicResource RowHoverBrush}">
-                                        <Grid>
-                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Visibility="{Binding IsNone, Converter={StaticResource BoolToVisible}}" />
-                                        </Grid>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </Trigger>
-                                        <Trigger Property="IsKeyboardFocused" Value="True">
-                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-            </ListBox>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                </Grid>
+                <TextBlock Text="{Binding LookSummary}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
             <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding SegmentLabels}" SelectedIndex="{Binding SegmentIndex}"
                      HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
                      Visibility="{Binding IsSegmented, Converter={StaticResource BoolToVisible}}" />

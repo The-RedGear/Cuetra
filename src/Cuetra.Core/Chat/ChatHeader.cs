@@ -4,6 +4,7 @@ using Cuetra.Core.Events;
 using Cuetra.Core.Goals;
 using Cuetra.Core.Rewards;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Recipes.Steps;
 using Cuetra.Core.Templating;
 using Cuetra.Core.Timers;
@@ -125,8 +126,10 @@ public sealed class HeaderPage
     public string? Text { get; set; }
     /// <summary>Timer pages: which timer. Empty: the running one that ends soonest.</summary>
     public string? TimerId { get; set; }
-    /// <summary>Text pages: an icon from <see cref="HeaderIcons"/>. Empty: none.</summary>
+    /// <summary>Text pages: an icon id, the same as recipes use (a built-in name or custom:name). Empty: none.</summary>
     public string? Icon { get; set; }
+    /// <summary>Text pages: the icon's color, #RRGGBB. Empty: your accent color.</summary>
+    public string? Color { get; set; }
     /// <summary>Live pages: the strip jumps to this page when it starts, like a new pin or a hype train.</summary>
     public bool Jump { get; set; } = true;
     public bool On { get; set; } = true;
@@ -139,8 +142,10 @@ public sealed record HeaderPageView(string Kind, string Label, string Value, dou
 {
     /// <summary>Tells pages apart while the list changes, like goal:abc or timer:xyz.</summary>
     public string Key { get; init; } = Kind;
-    /// <summary>An icon name from <see cref="HeaderIcons"/>, or empty.</summary>
+    /// <summary>An icon id, the same as recipes use, or empty.</summary>
     public string Icon { get; init; } = "";
+    /// <summary>Text pages: the icon's color, #RRGGBB, or null for your accent color.</summary>
+    public string? Color { get; init; }
     /// <summary>The strip jumps here when this page starts.</summary>
     public bool Jump { get; init; }
     public bool IsGoal => Kind is HeaderPage.Goal;
@@ -151,23 +156,6 @@ public sealed record HeaderPageView(string Kind, string Label, string Value, dou
     public bool HasIcon => Icon.Length > 0;
 }
 
-/// <summary>Icons a header line can have. The Chat window draws each one; Core only knows the names.</summary>
-public static class HeaderIcons
-{
-    public const string None = "none";
-    public static readonly IReadOnlyList<string> All =
-        [None, "bell", "star", "heart", "alert", "info", "clock", "megaphone", "flag", "check", "pin", "bolt",
-         "chat", "person", "music", "game", "camera", "mic", "calendar", "smile", "live", "lightbulb"];
-
-    /// <summary>The icon by its name, any case. Empty for none or an empty name, null when there is no icon by that name.</summary>
-    public static string? Find(string? name)
-    {
-        var n = (name ?? "").Trim();
-        if (n.Length == 0 || n.Equals(None, StringComparison.OrdinalIgnoreCase)) return "";
-        return All.FirstOrDefault(a => a.Equals(n, StringComparison.OrdinalIgnoreCase));
-    }
-}
-
 /// <summary>
 /// What a recipe put in the strip, until when. Until is null for a reminder, which stays until it is
 /// marked done. Color is #RRGGBB or null for the accent color. Id tells one apart from the next, so
@@ -176,7 +164,7 @@ public static class HeaderIcons
 public sealed record HeaderTakeover(string Text, string? Color, DateTimeOffset? Until, int Waiting, string Animation = HeaderAnimations.Slide, long Id = 0)
 {
     public TimeSpan Length { get; init; }
-    /// <summary>An icon name from <see cref="HeaderIcons"/>, or empty.</summary>
+    /// <summary>An icon id, the same as recipes use, or empty.</summary>
     public string Icon { get; init; } = "";
     /// <summary>The name a recipe gave it, so Mark chat header done can find it. Empty: none.</summary>
     public string Name { get; init; } = "";
@@ -265,6 +253,9 @@ public sealed class ChatHeader : IDisposable
     public const int MaxReminders = 20;
     public const string DoneType = "chat.header-done";
 
+    /// <summary>The icons you added, so the strip can use them. Set by ShowHost.</summary>
+    public Cuetra.Core.Icons.IconLibrary? Icons { get; set; }
+
     public ChatHeader(EventBus bus, ChatLook look, ChatHub chat, GoalService goals, AdService? ads = null, PollService? polls = null,
         Func<VariableStore?>? variables = null, TimeProvider? time = null)
     {
@@ -296,7 +287,7 @@ public sealed class ChatHeader : IDisposable
         string? icon = null, string? name = null)
     {
         animation = HeaderAnimations.Find(animation) ?? throw new ArgumentException($"There is no animation called {animation}. Use {string.Join(", ", HeaderAnimations.All)}.");
-        var iconName = HeaderIcons.Find(icon) ?? throw new ArgumentException($"There is no icon called {icon}. Use {string.Join(", ", HeaderIcons.All)}.");
+        var iconName = RecipeIcons.Usable(icon, Icons) ?? throw new ArgumentException($"There is no icon called {icon}. Pick one in Icon and color, or add your own there.");
         text = (text ?? "").Trim();
         if (text.Length == 0) throw new ArgumentException("There is no text to show.");
         if (text.Length > 300) text = text[..300];
@@ -578,7 +569,7 @@ public sealed class ChatHeader : IDisposable
                 }
                 var line = Template.Render(page.Text ?? "", Lookup, out var missing).Trim();
                 var bare = missing.Aggregate(line, (s, m) => s.Replace("%" + m + "%", "", StringComparison.Ordinal)).Trim();
-                return bare.Length == 0 ? null : new HeaderPageView(page.Kind, "", "", 0, line) { Icon = HeaderIcons.Find(page.Icon) ?? "" };
+                return bare.Length == 0 ? null : new HeaderPageView(page.Kind, "", "", 0, line) { Icon = RecipeIcons.Usable(page.Icon, Icons) ?? "", Color = page.Color };
             }
             case HeaderPage.Ad:
             {

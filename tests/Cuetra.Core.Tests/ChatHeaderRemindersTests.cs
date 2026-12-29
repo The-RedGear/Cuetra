@@ -223,12 +223,12 @@ public class ChatHeaderRemindersTests
                 ? new Dictionary<string, string> { ["pinnedFound"] = "true", ["pinnedMessageId"] = "m1", ["pinnedUser"] = "Mira", ["pinnedMessage"] = "Hi" }
                 : new Dictionary<string, string> { ["pinnedFound"] = "false" });
             await Until(() => chat.HeaderPage?.Text == "Socials");
-            Assert.Equal(HeaderIconGlyphs.Of("megaphone"), chat.HeaderPageGlyph);
+            Assert.Equal(Glyphs.ForIcon("megaphone"), chat.HeaderPageIcon.Glyph);
 
             pinned = true;
             await host.Header.RefreshPinAsync();
             await Until(() => chat.HeaderPage?.Kind == HeaderPage.Pinned);   // jumped to it
-            Assert.Equal(HeaderIconGlyphs.Of("pin"), chat.HeaderPageGlyph);
+            Assert.Equal(Glyphs.ForIcon("pin"), chat.HeaderPageIcon.Glyph);
 
             pinned = false;
             await host.Header.RefreshPinAsync();
@@ -237,7 +237,7 @@ public class ChatHeaderRemindersTests
             host.Header.TakeOver("Stretch", null, icon: "heart");
             await Until(() => chat.HeaderTakenOver);
             Assert.Equal("Mark done", chat.HeaderDoneTip);
-            Assert.Equal(HeaderIconGlyphs.Of("heart"), chat.HeaderTakeoverGlyph);
+            Assert.Equal(Glyphs.ForIcon("heart"), chat.HeaderTakeoverIcon.Glyph);
             chat.HeaderDone.Execute(null);
             await Until(() => !chat.HeaderTakenOver);
             Assert.Empty(host.Header.Reminders());
@@ -247,7 +247,7 @@ public class ChatHeaderRemindersTests
     [Fact]
     public async Task Chat_settings_add_live_pages_with_jump_a_timer_and_icons_for_text()
     {
-        var (session, shell, _, d) = await PresentationTests.Open();
+        var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var host = session.Host;
@@ -271,10 +271,21 @@ public class ChatHeaderRemindersTests
             await Until(() => host.Look.Settings.Header.Pages![2].TimerId == "cake");
             Assert.Equal("Cake in oven", timer.TimerNames[timer.TimerIndex]);
 
+            // Your text pages get their icon and color from the same Icon and color window as recipes.
             var text = settings.HeaderPages[3];
-            Assert.True(text.Icon.IsNone);
-            text.Icon = text.Icons.Single(i => i.Name == "star");
+            Assert.True(text.IconImage.IsNone);
+            Assert.True(text.IsBare);
+            ui.Answers.Enqueue(dlg =>
+            {
+                var look = Assert.IsType<LookDialog>(dlg);
+                look.Icon = "star";
+                look.Color = "#4CC38A";
+                look.Ok.Execute(null);
+            });
+            text.ChangeLook.Execute(null);
             await Until(() => host.Look.Settings.Header.Pages![3].Icon == "star");
+            Assert.Equal("#4CC38A", host.Look.Settings.Header.Pages![3].Color);
+            await Until(() => settings.HeaderPages[3].IconImage.Glyph == Glyphs.ForIcon("star"));
         }
     }
 
@@ -285,17 +296,31 @@ public class ChatHeaderRemindersTests
         await using (session) using (d)
         {
             var host = session.Host;
+            host.Icons.Import("kitty", Svg);
             var page = shell.Recipes;
             page.Selected = page.Items.Single(r => r.Id == "hello");
             page.StepSearch = "chat.header.show";
             ui.Answers.Enqueue(dlg =>
             {
                 var e = (StepEditorDialog)dlg;
+                // Icon and color open the same Icon and color window as recipes, and set both.
                 var icon = e.Fields.Single(f => f.Spec.Name == "icon");
-                Assert.True(icon.IsIcon);
-                Assert.True(icon.Icon!.IsNone);
-                icon.Icon = icon.Icons.Single(i => i.Name == "bell");
-                Assert.Equal("bell", icon.Value);
+                var color = e.Fields.Single(f => f.Spec.Name == "color");
+                Assert.True(icon.IsLook);
+                Assert.True(color.IsLook);
+                Assert.Equal(("No icon", "Accent color"), (icon.LookSummary, color.LookSummary));
+                ui.Answers.Enqueue(dlg =>
+                {
+                    var look = Assert.IsType<LookDialog>(dlg);
+                    Assert.Contains(look.Icons, i => i.Id == host.Icons.All.Single().Id);   // your own icons are there too
+                    look.Icon = "bell";
+                    look.Color = "#4CC38A";
+                    look.Ok.Execute(null);
+                });
+                icon.ChangeLook!.Execute(null);
+                Assert.Equal(("bell", "#4CC38A"), (icon.Value, color.Value));
+                Assert.Equal(("bell", "Green"), (icon.LookSummary, color.LookSummary));
+                Assert.Equal(Glyphs.ForIcon("bell"), icon.LookIcon.Glyph);
                 e.Fields.Single(f => f.Spec.Name == "text").Value = "Hydrate!";
                 e.Fields.Single(f => f.Spec.Name == "untilDone").Value = "true";
 
@@ -315,6 +340,35 @@ public class ChatHeaderRemindersTests
             page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "chat.header.show"));
             var step = host.Runtime.Find("hello")!.Steps.Last();
             Assert.Equal(("chat.header.show", "bell", "true"), (step.Kind, step.Arg("icon"), step.Arg("untilDone")));
+        }
+    }
+    const string Svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2L2 22h20z"/></svg>""";
+
+    [Fact]
+    public async Task The_header_uses_the_same_icons_as_recipes_your_own_ones_too()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Icons.Import("kitty", Svg);
+
+            // Your own icon, by the id recipes store.
+            var ok = await Run(host, Make.Step("chat.header.show", ("text", "Meow"), ("untilDone", "true"), ("icon", "custom:kitty"), ("color", "#4CC38A")));
+            Assert.True(ok.Success, ok.Error);
+            await Until(() => shell.Chat.HeaderTakenOver);
+            Assert.Equal("kitty", shell.Chat.HeaderTakeoverIcon.Custom?.Name);
+            Assert.Equal("#4CC38A", host.Header.View().Takeover!.Color);
+
+            // One you deleted, or a name nothing has, says so.
+            var gone = await Run(host, Make.Step("chat.header.show", ("text", "Hi"), ("icon", "custom:dog")));
+            Assert.False(gone.Success);
+            Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("there is no icon called \"custom:dog\""));
+
+            // Names alpha 13 gave the header still work: the new built-in ones, and two that mean user and wave.
+            foreach (var (old, now) in new[] { ("megaphone", "megaphone"), ("lightbulb", "lightbulb"), ("person", "user"), ("smile", "wave"), ("none", "") })
+                Assert.Equal(now, RecipeIcons.Usable(old, host.Icons));
+            Assert.Contains("megaphone", RecipeIcons.All);   // and every icon picker has them now
         }
     }
 }

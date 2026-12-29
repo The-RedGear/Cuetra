@@ -20,7 +20,7 @@ public static class ChatHeaderSteps
                 new("text", "Text", ArgKind.LongText, true, "What to show, like Hydrate! or %user% just raided with %viewers%."),
                 new("untilDone", "Until marked done", ArgKind.Bool, Default: "false", Help: "On: a reminder. It stays, under any timed text, until you click its check mark or a recipe marks it done."),
                 new("seconds", "For (seconds)", ArgKind.Number, false, "How long it stays, 1 to 3600.", "10") { Min = 1, Max = 3600, SliderTo = 120, Unit = "seconds", HiddenWhen = "untilDone" },
-                new("icon", "Icon", ArgKind.Icon, Default: HeaderIcons.None, Help: "Shown before the text."),
+                new("icon", "Icon", ArgKind.Icon, Help: "Shown before the text. Any icon from Icon and color, your own ones too."),
                 new("color", "Color", ArgKind.Color, Help: "The strip's edge. Empty uses your accent color."),
                 new("animation", "How it shows", ArgKind.Choice, Default: HeaderAnimations.Slide, Choices: HeaderAnimations.All),
                 new("when", "If one is showing", ArgKind.Choice, Default: "wait its turn", Choices: new[] { "wait its turn", "show right away" }) { HiddenWhen = "untilDone" },
@@ -74,8 +74,8 @@ public static class ChatHeaderSteps
         if (HeaderAnimations.Find(animation) is null)
             throw new StepException($"{title}: How it shows is {string.Join(", ", HeaderAnimations.All)}, not \"{animation}\".");
         var icon = arg("icon") ?? "";
-        if (HeaderIcons.Find(icon) is null)
-            throw new StepException($"{title}: there is no icon called \"{icon.Trim()}\". Use {string.Join(", ", HeaderIcons.All)}.");
+        if (RecipeIcons.Usable(icon, header.Icons) is null)
+            throw new StepException($"{title}: there is no icon called \"{icon.Trim()}\". Pick one in Icon and color, or add your own there.");
 
         long id;
         try { id = header.TakeOver(text, length, color.Length == 0 ? null : color.ToUpperInvariant(), now: when == "show right away", animation: animation, icon: icon, name: arg("name")); }

@@ -383,8 +383,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public HeaderPageView? HeaderPage => Header.Pages.Count == 0 ? null : Header.Pages[Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)];
     public HeaderTakeover? HeaderTakeover => Header.Takeover;
     public bool HeaderTakenOver => Header.Takeover is not null;
-    public string HeaderTakeoverGlyph => HeaderIconGlyphs.Of(Header.Takeover?.Icon);
-    public string HeaderPageGlyph => HeaderIconGlyphs.Of(HeaderPage?.Icon);
+    /// <summary>The icons in the strip: any icon from Icon and color, your own ones too.</summary>
+    public IconImage HeaderTakeoverIcon => IconImage.ResolveOrNone(Header.Takeover?.Icon, _s.Host.Icons);
+    public IconImage HeaderPageIcon => IconImage.ResolveOrNone(HeaderPage?.Icon, _s.Host.Icons);
     /// <summary>The check mark on a recipe's line: marks it done, so the next one or the pages come back.</summary>
     public RelayCommand HeaderDone => _headerDone ??= new RelayCommand(() => { if (Header.Takeover is { } t) _s.Host.Header.Done(t.Id); });
     RelayCommand? _headerDone;
@@ -447,7 +448,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             FollowHeaderPages();
         }
         foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderDots), nameof(HeaderPageName),
-            nameof(HeaderTakeoverGlyph), nameof(HeaderPageGlyph), nameof(HeaderDoneTip) })
+            nameof(HeaderTakeoverIcon), nameof(HeaderPageIcon), nameof(HeaderDoneTip) })
             Raise(n);
     }
 
