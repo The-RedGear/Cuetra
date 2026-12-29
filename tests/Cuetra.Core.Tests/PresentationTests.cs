@@ -102,6 +102,18 @@ public class PresentationTests
         Assert.True(Check(), "condition not met in time");
     }
 
+    /// <summary>
+    /// Until, for code that cannot await, like a FakeShell dialog answer. It only sleeps, so it never
+    /// needs the test's own scheduler to come back to it (blocking on Until can wait on itself).
+    /// </summary>
+    internal static void WaitHere(Func<bool> condition)
+    {
+        bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!Check() && clock.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(20);
+        Assert.True(Check(), "condition not met in time");
+    }
+
     internal static async Task<(AppSession Session, ShellViewModel Shell, FakeShell Ui, TempUserData Data)> Open()
     {
         var d = new TempUserData();

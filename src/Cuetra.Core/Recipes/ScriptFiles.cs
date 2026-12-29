@@ -65,8 +65,12 @@ public sealed class ScriptFiles
             var code = step.Arg("code") ?? "";
             if (File.Exists(path) && File.ReadAllText(path) == code) { lock (_gate) _written[path] = code; continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            lock (_gate) _written[path] = code;
-            AtomicFile.WriteAllText(path, code);
+            // Noted and written in one go: a change seen in between would read the old text and look like an outside edit.
+            lock (_gate)
+            {
+                _written[path] = code;
+                AtomicFile.WriteAllText(path, code);
+            }
         }
     }
 
@@ -100,13 +104,20 @@ public sealed class ScriptFiles
     {
         // The file can be mid-replace (Cuetra's own save or an editor's) for a moment, so a failed read
         // is tried again before it counts as an outside edit.
-        string? text = null;
-        for (var i = 0; text is null; i++)
+        // Read while no save of Cuetra's own is halfway, so the text is either before or after it.
+        for (var i = 0; ; i++)
         {
-            try { text = File.ReadAllText(path); }
-            catch (IOException) when (i < 10) { Thread.Sleep(25); }
-            catch (IOException) { return true; }
+            lock (_gate)
+            {
+                try
+                {
+                    var text = File.ReadAllText(path);
+                    return !_written.TryGetValue(Path.GetFullPath(path), out var mine) || mine != text;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && i < 10) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+            }
+            Thread.Sleep(25);
         }
-        lock (_gate) return !_written.TryGetValue(Path.GetFullPath(path), out var mine) || mine != text;
     }
 }

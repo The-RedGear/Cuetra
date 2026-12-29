@@ -10,6 +10,7 @@ namespace Cuetra.Core.Tests;
 /// vouchers per viewer, each gone after 24 hours, voided over the limit, given to everyone here
 /// with undo, and coupons whose timer starts on first use against the channel sale.
 /// </summary>
+[Collection(ModdedCatalog.Name)]
 public class VoucherModTests
 {
     static readonly Dictionary<string, object?> Bo = new() { ["platform"] = "twitch", ["userId"] = "11", ["userName"] = "bo", ["user"] = "bo" };

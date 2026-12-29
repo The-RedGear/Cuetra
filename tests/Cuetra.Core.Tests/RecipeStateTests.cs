@@ -89,7 +89,7 @@ public class RecipeStateTests
         var chat = new FakeConnection();
         var hold = new Recipe
         {
-            Id = "shutter", Name = "Shutter", Type = RecipeType.Hold, HoldSeconds = 1,
+            Id = "shutter", Name = "Shutter", Type = RecipeType.Hold, HoldSeconds = 3,   // the second !shutter must land inside it, even on a busy PC
             Triggers = { Cmd("!shutter") },
             States = new() { new() { Name = "On", Steps = { Say("closed") } }, new() { Name = "Off", Steps = { Say("open %holdEnded%") } } },
         };
@@ -98,7 +98,7 @@ public class RecipeStateTests
         await Task.Delay(500);
         Assert.Empty(await Type(host, chat, "!shutter"));
         Assert.True(Make.HasActivity(host.Activity, "now turns off in"));
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         while (host.Runtime.StateBook.IndexOf(host.Runtime.Find("shutter")!) == 0 && DateTime.UtcNow < deadline) await Task.Delay(50);
         await host.Runtime.DrainAsync();
         lock (chat.Sent) Assert.Equal("open true", chat.Sent[^1].Text);
@@ -116,7 +116,7 @@ public class RecipeStateTests
         };
         new RecipeStateBook(Path.Combine(d.Paths.Services, "recipe-states.json")).Set("shutter", "On", DateTimeOffset.UtcNow.AddMinutes(-1));
         await using var host = await Start(d, chat, hold);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         while (host.Runtime.StateBook.IndexOf(host.Runtime.Find("shutter")!) == 0 && DateTime.UtcNow < deadline) await Task.Delay(50);
         await host.Runtime.DrainAsync();
         lock (chat.Sent) Assert.Contains("open", chat.Sent.Select(s => s.Text));

@@ -42,6 +42,29 @@ public class CreditsTests
     }
 
     [Fact]
+    public async Task A_closed_show_writes_no_more_credits_files()
+    {
+        // The text files are written a moment after start. A show closed right then (or copied to its new
+        // place beside Cuetra.exe) used to get them written into its folder after it had closed.
+        using var d = new TempUserData();
+        var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var dir = host.CreditsOutputs.TextFolder;
+        using var stop = new CancellationTokenSource();
+        var writing = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested) host.CreditsOutputs.WriteTexts();
+        });
+        await PresentationTests.Until(() => File.Exists(Path.Combine(dir, "credits.txt")));
+        await host.DisposeAsync();
+        string Stamp() => string.Join("|", Directory.GetFiles(dir).Order().Select(f => f + File.GetLastWriteTimeUtc(f).Ticks));
+        var closed = Stamp();
+        await Task.Delay(300);
+        Assert.Equal(closed, Stamp());
+        stop.Cancel();
+        await writing;
+    }
+
+    [Fact]
     public async Task Every_platform_fills_its_section_and_a_restart_keeps_them()
     {
         using var d = new TempUserData();

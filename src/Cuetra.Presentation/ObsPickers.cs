@@ -61,7 +61,8 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
     async Task LoadFilters(ArgField field, AppLink link, string source)
     {
         IReadOnlyList<string> list;
-        try { list = source.Length == 0 || source.Contains('%') ? [] : await link.ListFiltersAsync(source); }
+        // Asked off the calling thread: the answer comes back through ui.Post, so nothing waits on that thread.
+        try { list = source.Length == 0 || source.Contains('%') ? [] : await Task.Run(() => link.ListFiltersAsync(source)).ConfigureAwait(false); }
         catch (Exception) { list = []; }
         ui.Post(() => field.SetOffer(true, WithCurrent(list, field.Value),
             list.Count == 0 ? () => source.Length == 0 ? "Pick a source first, then its filters show here. You can still type a name." : "No filters on that source yet. You can still type a name or a %variable%." : null));

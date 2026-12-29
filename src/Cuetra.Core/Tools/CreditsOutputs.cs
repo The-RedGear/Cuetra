@@ -24,7 +24,7 @@ public sealed class CreditsOutputs : IDisposable
     readonly Timer _timer;
     readonly object _gate = new();
     readonly HashSet<string> _written = new(StringComparer.OrdinalIgnoreCase);
-    bool _warned;
+    bool _warned, _disposed;
 
     public string TextFolder { get; }
 
@@ -105,6 +105,7 @@ public sealed class CreditsOutputs : IDisposable
 
         lock (_gate)
         {
+            if (_disposed) return;   // the show closed: its folder may be on its way somewhere else
             try
             {
                 Directory.CreateDirectory(TextFolder);
@@ -134,5 +135,7 @@ public sealed class CreditsOutputs : IDisposable
         _credits.Changed -= OnChanged;
         _credits.Added -= OnAdded;
         _timer.Dispose();
+        // A write already running finishes first, and none starts after: a closed show's folder stays as it was left.
+        lock (_gate) _disposed = true;
     }
 }

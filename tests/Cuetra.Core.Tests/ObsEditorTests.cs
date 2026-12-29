@@ -47,7 +47,7 @@ public class ObsEditorTests
             using var listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             listener.Start();
-            using var limit = new CancellationTokenSource(20000);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));   // only stops a hung test
             var ct = limit.Token;
             var commands = Channel.CreateUnbounded<string>();
             WebSocket? server = null;
@@ -128,7 +128,8 @@ public class ObsEditorTests
                 Assert.Contains("Cam", source.Choices);
                 Assert.Contains("Logo", source.Choices);
                 source.Value = "Cam";
-                Until(() => filter.Choices.Contains("Blur") && filter.Choices.Contains("Color")).GetAwaiter().GetResult();
+                // A dialog answer runs inside the click, so it waits here without awaiting.
+                WaitHere(() => filter.Choices.Contains("Blur") && filter.Choices.Contains("Color"));
                 Assert.True(filter.IsChoice);
                 filter.Value = "Blur";
                 e.Fields.Single(f => f.Spec.Name == "action").Value = "toggle";

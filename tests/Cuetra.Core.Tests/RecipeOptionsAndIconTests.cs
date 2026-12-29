@@ -56,28 +56,33 @@ public class RecipeOptionTests
         Assert.True(Make.HasActivity(host.Activity, "picked step"));
     }
 
-    [Fact]
-    public async Task Concurrent_starts_steps_together()
+    /// <summary>Timed on the clock, so it runs alone, after the tests that run side by side.</summary>
+    [Collection(SpeedChecks.Name)]
+    public class Speed
     {
-        using var d = new TempUserData();
-        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        Recipe Waits(string id, bool concurrent) => new()
+        [Fact]
+        public async Task Concurrent_starts_steps_together()
         {
-            Id = id, Name = id, Concurrent = concurrent,
-            Steps = { Make.Step("wait", ("ms", "300")), Make.Step("wait", ("ms", "300")), Make.Step("wait", ("ms", "300")) },
-        };
-        host.Runtime.Load(new[] { Waits("together", true), Waits("inline", false) });
+            using var d = new TempUserData();
+            await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+            Recipe Waits(string id, bool concurrent) => new()
+            {
+                Id = id, Name = id, Concurrent = concurrent,
+                Steps = { Make.Step("wait", ("ms", "1000")), Make.Step("wait", ("ms", "1000")), Make.Step("wait", ("ms", "1000")) },
+            };
+            host.Runtime.Load(new[] { Waits("together", true), Waits("inline", false) });
 
-        var sw = Stopwatch.StartNew();
-        var together = await host.Runtime.RunAsync("together");
-        var fast = sw.ElapsedMilliseconds;
-        Assert.True(together.Success, together.Error);
-        Assert.Equal(3, together.StepsRun);
-        Assert.True(fast < 750, $"concurrent took {fast} ms");
+            var sw = Stopwatch.StartNew();
+            var together = await host.Runtime.RunAsync("together");
+            var fast = sw.ElapsedMilliseconds;
+            Assert.True(together.Success, together.Error);
+            Assert.Equal(3, together.StepsRun);
+            Assert.True(fast < 2000, $"concurrent took {fast} ms");   // one after another is 3000 or more: a full second of slack for a busy PC
 
-        sw.Restart();
-        await host.Runtime.RunAsync("inline");
-        Assert.True(sw.ElapsedMilliseconds >= 850, $"one after another took {sw.ElapsedMilliseconds} ms");
+            sw.Restart();
+            await host.Runtime.RunAsync("inline");
+            Assert.True(sw.ElapsedMilliseconds >= 2900, $"one after another took {sw.ElapsedMilliseconds} ms");
+        }
     }
 
     [Fact]

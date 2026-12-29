@@ -33,6 +33,26 @@ public sealed class ManualTime : TimeProvider
 }
 
 /// <summary>
+/// Tests that load mods. The step catalog keeps mod steps for the whole process (one show per app),
+/// so while a mod is loaded every other test would see its Modded steps. These run on their own.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ModdedCatalog
+{
+    public const string Name = "Modded catalog";
+}
+
+/// <summary>
+/// Checks that time work on the clock ("this takes under 2 seconds"). Next to hundreds of other tests
+/// a busy PC can stall any of them for seconds, so these run alone, after the rest.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class SpeedChecks
+{
+    public const string Name = "Speed checks";
+}
+
+/// <summary>
 /// Free ports for servers that tests start. Each port is handed out once, from below the range
 /// Windows gives to outgoing connections (49152 and up): a port from that range can be taken by
 /// another test or app between finding it and opening it.

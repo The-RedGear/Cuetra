@@ -530,9 +530,11 @@ public class TipTests
         await se.Send(SeTip("a1", "5.00"));
         await Until(() => page.LastTipText.StartsWith("Ava, 5.00 USD, at "));
 
-        await Until(() => shell.Live.Feed.Count > 0);
-        Assert.Equal(("Tip", Glyphs.Tips), (shell.Live.Feed[0].Title, shell.Live.Feed[0].Glyph));
-        Assert.Equal("Ava, 5.00 USD: gg", shell.Live.Feed[0].Detail);
+        // The feed also gets a Connected line, which can land before or after the tip.
+        await Until(() => shell.Live.Feed.Any(f => f.Title == "Tip"));
+        var tipped = shell.Live.Feed.First(f => f.Title == "Tip");
+        Assert.Equal(Glyphs.Tips, tipped.Glyph);
+        Assert.Equal("Ava, 5.00 USD: gg", tipped.Detail);
         Assert.Null(TipEvents.Line(new ShowEvent { Source = "twitch", Type = "raid" }));
         await Until(() => shell.Activity.Visible.Any(i => i.Headline == "Tip from Ava, 5.00 USD."));
         var row = shell.Activity.Visible.Single(i => i.Headline == "Tip from Ava, 5.00 USD.");

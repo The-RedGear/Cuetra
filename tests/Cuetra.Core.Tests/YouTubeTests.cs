@@ -376,7 +376,7 @@ public class YouTubeTests : IAsyncLifetime
         _fake.QuotaGone = true;
         await Until(() => _yt.Chat.Status.State == ConnectionState.Failed);
         Assert.Contains("daily limit", _yt.Chat.Status.Detail);
-        Assert.Contains(_host.Activity.Snapshot(), e => e.Message.Contains("daily limit"));
+        await Until(() => _host.Activity.Snapshot().Any(e => e.Message.Contains("daily limit")));   // written just after the status changes
 
         // A sign-in removed in the Google account: stops and asks to sign in again.
         await _yt.DisconnectAsync();

@@ -72,7 +72,8 @@ public static class PythonFinder
             using var process = Process.Start(info);
             if (process is null) return null;
             var output = process.StandardOutput.ReadToEndAsync();
-            if (!process.WaitForExit(5000)) { try { process.Kill(true); } catch { } return null; }
+            // As long as for Node: a Python that is only slow to start on a busy PC is still installed.
+            if (!process.WaitForExit(NodeFinder.ProbeWait)) { try { process.Kill(true); } catch { } return null; }
             var version = output.Result.Trim();
             return process.ExitCode == 0 && version.StartsWith("3.", StringComparison.Ordinal) ? version : null;
         }

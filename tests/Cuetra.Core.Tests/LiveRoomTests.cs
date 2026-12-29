@@ -250,7 +250,9 @@ public class LiveRoomTests
             var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Main", Port = port, RetrySeconds = 1 }, null);
             link.Start();
             var live = shell.Live;
-            await PresentationTests.Until(() => live.HasApp && live.App?.NestingKnown == true && live.SceneList is not null);
+            // The list is built again just after OBS says which scenes are inside others, so wait for that build.
+            await PresentationTests.Until(() => live.HasApp && live.App?.NestingKnown == true
+                && live.SceneList?.Rows.OfType<LiveSceneRow>().Any(s => s.Name == "Show" && !s.Nested && s.Kids == 1) == true);
 
             Assert.DoesNotContain(live.SceneItems, s => s.Name == "Cam Pack");
             var show = live.SceneList!.Rows.OfType<LiveSceneRow>().Single(s => s.Name == "Show" && !s.Nested);

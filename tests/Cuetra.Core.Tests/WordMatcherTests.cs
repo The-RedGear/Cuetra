@@ -127,14 +127,19 @@ public class WordMatcherTests
         Assert.Equal("shit", new WordMatcher([" ", "*", ""]).Replace("shit", "beep"));
     }
 
-    [Fact]
-    public void A_full_list_on_the_longest_message_is_quick()
+    /// <summary>Timed on the clock, so it runs alone, after the tests that run side by side.</summary>
+    [Collection(SpeedChecks.Name)]
+    public class Speed
     {
-        var filter = new WordMatcher(Enumerable.Range(0, 1000).Select(n => "*zq" + (char)('a' + n % 26) + (char)('a' + n / 26 % 26) + n + "*"));
-        var text = string.Join(" ", Enumerable.Repeat("Some_Name99 l33t w0rds", 45));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.False(filter.Has(text));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"It took {watch.Elapsed.TotalMilliseconds:0} ms.");
+        [Fact]
+        public void A_full_list_on_the_longest_message_is_quick()
+        {
+            var filter = new WordMatcher(Enumerable.Range(0, 1000).Select(n => "*zq" + (char)('a' + n % 26) + (char)('a' + n / 26 % 26) + n + "*"));
+            var text = string.Join(" ", Enumerable.Repeat("Some_Name99 l33t w0rds", 45));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.False(filter.Has(text));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"It took {watch.Elapsed.TotalMilliseconds:0} ms.");
+        }
     }
 
     [Fact]

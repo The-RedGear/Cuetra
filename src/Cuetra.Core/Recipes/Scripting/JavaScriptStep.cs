@@ -13,6 +13,11 @@ public sealed record NodeCommand(string File, string Version);
 public static class NodeFinder
 {
     public const int MinMajor = 18;
+    /// <summary>
+    /// How long node --version may take. Starting Node on a busy PC (a game loading, OBS, a virus scan) can
+    /// take several seconds, and a Node that is only slow must not be reported as not installed.
+    /// </summary>
+    internal static readonly TimeSpan ProbeWait = TimeSpan.FromSeconds(15);
     static NodeCommand? _found;
 
     public static NodeCommand? Find()
@@ -47,7 +52,7 @@ public static class NodeFinder
             using var process = Process.Start(info);
             if (process is null) return null;
             var output = process.StandardOutput.ReadToEndAsync();
-            if (!process.WaitForExit(5000)) { try { process.Kill(true); } catch { } return null; }
+            if (!process.WaitForExit(ProbeWait)) { try { process.Kill(true); } catch { } return null; }
             var version = output.Result.Trim().TrimStart('v');
             return process.ExitCode == 0 && int.TryParse(version.Split('.')[0], out var major) && major >= MinMajor ? version : null;
         }

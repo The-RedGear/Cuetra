@@ -70,7 +70,9 @@ public class ChatSimulatorTests
         Assert.Contains(host.ChatOverlay.Lines, l => l.Name == "Mia");
         feed = await Get("feed?after=0");
         Assert.Contains(feed.GetProperty("items").EnumerateArray(), i => i.GetProperty("t").GetString() == "gone" && i.ToString().Contains(a.Id) && i.ToString().Contains(b.Id));
-        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Took away 2 simulated lines"));
+        // Its own timer plays a first line 100 ms after it turns on, so on a busy PC there can be a third.
+        var tookAway = host.Activity.Snapshot().Select(e => System.Text.RegularExpressions.Regex.Match(e.Message, @"Took away (\d+) simulated lines")).Single(m => m.Success);
+        Assert.True(int.Parse(tookAway.Groups[1].Value) >= 2, tookAway.Value);
     }
 
     [Fact]

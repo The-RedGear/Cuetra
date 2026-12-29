@@ -6,6 +6,7 @@ using static Cuetra.Core.Tests.PresentationTests;
 namespace Cuetra.Core.Tests;
 
 /// <summary>Modded in the left bar: the Mods page asks before a mod is turned on, and a mod's own page is drawn and its buttons work.</summary>
+[Collection(ModdedCatalog.Name)]
 public class ModPagesTests
 {
     [Fact]

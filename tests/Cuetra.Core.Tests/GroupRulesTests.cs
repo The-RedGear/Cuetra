@@ -353,41 +353,46 @@ public class GroupRulesTests
         await Until(() => again.Groups.MembersOf("Regulars").Count == 1);
     }
 
-    /// <summary>
-    /// Ten thousand viewers. The limits are far above what it takes (about 20 ms a check and a few millionths of a second a lookup) so a slow
-    /// test machine passes, and far below what reading every member for every viewer would take.
-    /// </summary>
-    [Fact]
-    public async Task Ten_thousand_viewers_stay_cheap()
+    /// <summary>Timed on the clock, so it runs alone, after the tests that run side by side.</summary>
+    [Collection(SpeedChecks.Name)]
+    public class Speed
     {
-        using var d = new TempUserData();
-        const int viewers = 10_000;
-        AtomicFile.WriteJson(Path.Combine(d.Paths.Services, "watchtime.json"), new
+        /// <summary>
+        /// Ten thousand viewers. The limits are far above what it takes (about 20 ms a check and a few millionths of a second a lookup) so a slow
+        /// test machine passes, and far below what reading every member for every viewer would take.
+        /// </summary>
+        [Fact]
+        public async Task Ten_thousand_viewers_stay_cheap()
         {
-            Viewers = Enumerable.Range(0, viewers).Select(i => new WatchViewer { UserId = "id-v" + i, Login = "v" + i, Name = "V" + i, TotalSeconds = i % 2 == 0 ? 40_000 : 60 }).ToList(),
-        });
-        Directory.CreateDirectory(Path.Combine(d.Paths.Root, ViewerHistory.FolderName));
-        AtomicFile.WriteJson(Path.Combine(d.Paths.Root, ViewerHistory.FolderName, "viewers.json"), new
-        {
-            ThroughSeq = 0, Filled = true,
-            Viewers = Enumerable.Range(0, viewers).Select(i => new ViewerStats { UserId = "id-v" + i, Login = "v" + i, Name = "V" + i, Messages = 50 }).ToList(),
-        });
-        await using var host = Host(d);
-        host.GroupRules.Save("Regulars", new[] { AtLeast("watch", 10), AtLeast("messages", 20) });
-        Assert.Equal(viewers / 2, In(host).Length);
+            using var d = new TempUserData();
+            const int viewers = 10_000;
+            AtomicFile.WriteJson(Path.Combine(d.Paths.Services, "watchtime.json"), new
+            {
+                Viewers = Enumerable.Range(0, viewers).Select(i => new WatchViewer { UserId = "id-v" + i, Login = "v" + i, Name = "V" + i, TotalSeconds = i % 2 == 0 ? 40_000 : 60 }).ToList(),
+            });
+            Directory.CreateDirectory(Path.Combine(d.Paths.Root, ViewerHistory.FolderName));
+            AtomicFile.WriteJson(Path.Combine(d.Paths.Root, ViewerHistory.FolderName, "viewers.json"), new
+            {
+                ThroughSeq = 0, Filled = true,
+                Viewers = Enumerable.Range(0, viewers).Select(i => new ViewerStats { UserId = "id-v" + i, Login = "v" + i, Name = "V" + i, Messages = 50 }).ToList(),
+            });
+            await using var host = Host(d);
+            host.GroupRules.Save("Regulars", new[] { AtLeast("watch", 10), AtLeast("messages", 20) });
+            Assert.Equal(viewers / 2, In(host).Length);
 
-        var clock = Stopwatch.StartNew();
-        for (var i = 0; i < 10; i++) host.GroupRules.Check();
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"10 checks of everyone took {clock.ElapsedMilliseconds} ms");
+            var clock = Stopwatch.StartNew();
+            for (var i = 0; i < 10; i++) host.GroupRules.Check();
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"10 checks of everyone took {clock.ElapsedMilliseconds} ms");
 
-        // One chat line looks at one viewer, and asking who is in the group does not read the group.
-        clock.Restart();
-        for (var i = 0; i < viewers; i++) Assert.Equal(i % 2 == 0, host.Groups.IsIn(Make.Viewer("v" + i), "Regulars"));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{viewers} lookups took {clock.ElapsedMilliseconds} ms");
-        var saved = File.GetLastWriteTimeUtc(GroupsFile(d));
-        await Say(host, "v0");
-        await Say(host, "v1");
-        Assert.Equal(saved, File.GetLastWriteTimeUtc(GroupsFile(d)));  // nobody moved, so nothing is written
+            // One chat line looks at one viewer, and asking who is in the group does not read the group.
+            clock.Restart();
+            for (var i = 0; i < viewers; i++) Assert.Equal(i % 2 == 0, host.Groups.IsIn(Make.Viewer("v" + i), "Regulars"));
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{viewers} lookups took {clock.ElapsedMilliseconds} ms");
+            var saved = File.GetLastWriteTimeUtc(GroupsFile(d));
+            await Say(host, "v0");
+            await Say(host, "v1");
+            Assert.Equal(saved, File.GetLastWriteTimeUtc(GroupsFile(d)));  // nobody moved, so nothing is written
+        }
     }
 
     [Fact]

@@ -118,3 +118,19 @@ public class JavaScriptStepTests : IAsyncLifetime
         Assert.True(CodeSteps.Contain(new[] { Js("1") }));
     }
 }
+
+/// <summary>Finding Node.js on a PC that is busy.</summary>
+public class NodeFinderTests
+{
+    [Fact]
+    public void A_Node_that_is_slow_to_answer_still_counts_as_installed()
+    {
+        // node --version used to get 5 seconds. On a busy PC that can run out, and Cuetra then said
+        // Node.js was not installed. This stand-in answers after about 6 seconds.
+        if (!OperatingSystem.IsWindows()) return;
+        using var temp = new TempUserData();
+        var node = Path.Combine(temp.Paths.Root, "node.cmd");
+        File.WriteAllText(node, "@ping -n 7 127.0.0.1 >nul\r\n@echo v20.1.0\r\n");
+        Assert.Equal("20.1.0", NodeFinder.Probe(node));
+    }
+}

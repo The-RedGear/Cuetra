@@ -140,6 +140,28 @@ public class StorageTests
     }
 
     [Fact]
+    public async Task Checking_for_a_secret_never_trips_over_saving_or_forgetting_it()
+    {
+        // A page asks "is there a token?" over and over while the token is saved and forgotten.
+        // The check used to throw when the file went away mid-read, and its open file could make
+        // Forget fail. Now a check sees the token or no token, and saving and forgetting always work.
+        using var d = new TempUserData();
+        var s = new SecretStore(d.Paths.Secrets);
+        var until = DateTime.UtcNow.AddSeconds(1.5);
+        var reads = Task.Run(() =>
+        {
+            while (DateTime.UtcNow < until) Assert.True(s.Load("tips") is null or "token");
+        });
+        var writes = Task.Run(() =>
+        {
+            while (DateTime.UtcNow < until) { s.Save("tips", "token"); s.Delete("tips"); }
+        });
+        await Task.WhenAll(reads, writes);
+        s.Save("tips", "token");
+        Assert.Equal("token", s.Load("tips"));
+    }
+
+    [Fact]
     public void Every_userdata_folder_has_a_readme()
     {
         using var d = new TempUserData();

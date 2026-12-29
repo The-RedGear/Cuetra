@@ -310,7 +310,9 @@ public class CodeEditorTests
 
     static async Task Until(Func<bool> condition)
     {
-        var until = DateTime.UtcNow.AddSeconds(15);
+        // A C# check starts the compiler in its own process, and Cuetra gives that up to 30 seconds
+        // (CSharpWorker), so a test on a busy PC waits a little longer than that before it gives up.
+        var until = DateTime.UtcNow.AddSeconds(35);
         while (!condition())
         {
             if (DateTime.UtcNow > until) throw new TimeoutException("The editor never got there.");

@@ -11,6 +11,7 @@ namespace Cuetra.Core.Tests;
 /// steps run in its own process, and a broken, crashing or stuck mod is stopped with an Activity
 /// entry naming it while the show goes on.
 /// </summary>
+[Collection(ModdedCatalog.Name)]
 public class ModTests
 {
     const string Hello = """

@@ -78,6 +78,30 @@ public class ScriptFilesTests
     }
 
     [Fact]
+    public async Task A_change_noticed_while_Cuetra_saves_the_file_is_never_taken_for_an_outside_edit()
+    {
+        // The Scripts watcher can look at a file in the middle of Cuetra's own save. It used to read the
+        // old text after Cuetra had noted the new one, call that an edit from outside and reload.
+        using var temp = new TempUserData();
+        var files = new ScriptFiles(temp.Paths.Scripts);
+        var recipe = CodeRecipe();
+        files.Write(recipe);
+        var path = files.PathOf(recipe.Steps[0].Arg("file"))!;
+        var until = DateTime.UtcNow.AddSeconds(1.5);
+        var outside = 0;
+        var watching = Task.Run(() =>
+        {
+            while (DateTime.UtcNow < until) if (files.ChangedOutside(path)) Interlocked.Increment(ref outside);
+        });
+        var saving = Task.Run(() =>
+        {
+            for (var i = 0; DateTime.UtcNow < until; i++) { recipe.Steps[0].Args["code"] = $"cuetra.Say(\"{i}\");"; files.Write(recipe); }
+        });
+        await Task.WhenAll(watching, saving);
+        Assert.Equal(0, outside);
+    }
+
+    [Fact]
     public async Task Saving_in_an_editor_reloads_by_itself_and_Cuetras_own_saves_do_not()
     {
         using var temp = new TempUserData();

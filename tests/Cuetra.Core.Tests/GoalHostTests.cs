@@ -94,7 +94,9 @@ public class GoalHostTests
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
-        Assert.Contains("\"events\":[]", host.Overlay.EventsAfter(0));   // starting up, with the old header goal moving over, tells OBS nothing
+        // Starting up, with the old header goal moving over, tells OBS nothing about goals. (Other parts, like
+        // the ads countdown, may already have sent their first state.)
+        Assert.DoesNotContain("\"event\":\"goal\"", host.Overlay.EventsAfter(0));
         var id = host.Goals.Save(new GoalDefinition { Name = "Bit goal", Type = GoalType.Bits, Target = 200 });
         await Cheer(host, 50);
         var file = host.GoalOutputs.TextPath(id);

@@ -42,9 +42,8 @@ public sealed class SecretStore
 
     public string? Load(string name)
     {
-        var path = PathFor(name);
-        if (!File.Exists(path)) return null;
-        var text = File.ReadAllText(path);
+        var text = ReadShared(PathFor(name));
+        if (text is null) return null;
         try
         {
             if (text.StartsWith(DpapiHeader, StringComparison.Ordinal))
@@ -61,6 +60,26 @@ public sealed class SecretStore
             return null; // unreadable (other Windows user, corrupt): treat as signed out
         }
         return null;
+    }
+
+    /// <summary>
+    /// The file's text, or null when there is none. Pages ask for secrets all the time (is there a token?),
+    /// so a read lets a save replace the file or Forget delete it at the same moment, and a file that
+    /// goes away mid-read counts as no secret instead of an error.
+    /// </summary>
+    static string? ReadShared(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+            // A file being deleted refuses to open until the delete finishes, usually within milliseconds.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(10); }
+        }
     }
 
     public void Delete(string name)

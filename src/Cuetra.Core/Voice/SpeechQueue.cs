@@ -649,8 +649,9 @@ public sealed class SpeechQueue : IAsyncDisposable
             m = _current;
             if (m is null) return false;
             m.Status = SpeechStatus.Skipped;
-            _playing?.Stop();
         }
+        // Cancelled before the sound stops (cancelling stops it), so the player sees a skip: it used to see
+        // the sound end on its own, call the message done and go on to its next part.
         m.Cancel.Cancel();
         Raise();
         return true;

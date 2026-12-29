@@ -48,6 +48,8 @@ sealed class FakeVoices : ISpeechEngine
 sealed class FakeOutput : IAudioOutput
 {
     public bool AutoFinish { get; set; }
+    /// <summary>Stop wakes the player on the same thread, the way some audio devices report the end.</summary>
+    public bool StopWakesAtOnce { get; set; }
     public ConcurrentQueue<FakePlay> Played { get; } = new();
     /// <summary>The audio itself, in the order it played.</summary>
     public ConcurrentQueue<SpeechAudio> Audio { get; } = new();
@@ -57,7 +59,7 @@ sealed class FakeOutput : IAudioOutput
 
     public IPlayback Play(SpeechAudio audio, string? device, int volume)
     {
-        var p = new FakePlay(Encoding.UTF8.GetString(audio.Pcm), device, volume);
+        var p = new FakePlay(Encoding.UTF8.GetString(audio.Pcm), device, volume, StopWakesAtOnce);
         Audio.Enqueue(audio);
         Played.Enqueue(p);
         if (AutoFinish) p.Finish();
@@ -68,9 +70,9 @@ sealed class FakeOutput : IAudioOutput
     public IReadOnlyList<string> Texts => Played.Select(p => p.Text).ToList();
 }
 
-sealed class FakePlay(string text, string? device, int volume) : IPlayback
+sealed class FakePlay(string text, string? device, int volume, bool wakesAtOnce = false) : IPlayback
 {
-    readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly TaskCompletionSource _done = new(wakesAtOnce ? TaskCreationOptions.None : TaskCreationOptions.RunContinuationsAsynchronously);
     public string Text { get; } = text;
     public string? Device { get; } = device;
     public int Volume { get; } = volume;
@@ -179,6 +181,25 @@ public class SpeechQueueTests
         Assert.EndsWith("w79", parts[^1].Text);   // the rest stays in the last part, nothing dropped
         Assert.Null(VoiceTags.Match("an", [a, b]));   // two letters is too short to guess
         Assert.Equal(a, VoiceTags.Match("ANN", [a, b]));
+    }
+
+    [Fact]
+    public async Task Skip_is_a_skip_even_when_the_sound_reports_its_end_at_once()
+    {
+        // Skip stopped the sound before it cancelled the message, so a player woken by the stop saw a
+        // sound that ended by itself: the message counted as done and its next part played.
+        using var temp = new TempUserData();
+        var (host, _, output) = Make(temp);
+        await using var _h = host;
+        output.StopWakesAtOnce = true;
+        var q = host.Speech;
+        var one = q.Speak(new SpeechAsk("one"));
+        await Until(() => output.Played.Count == 1, "one to play");
+        await Task.Delay(200);   // the player is now waiting for the sound to end
+        Assert.True(q.Skip());
+        await one.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(SpeechStatus.Skipped, one.Status);
+        Assert.Single(output.Played);
     }
 
     [Fact]
