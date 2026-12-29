@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: Variables window with live values and a list of every variable</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; padding: 28px; }
+  .cap { color: #B4B4BC; font-size: 12px; max-width: 900px; margin: 0 0 14px; line-height: 1.55; }
+  .cap b { color: #F4F4F6; font-weight: 600; }
+  .page { width: 940px; background: #19191C; border: 1px solid #2A2A30; border-radius: 12px; padding: 22px 26px 26px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { margin: 0; font-size: 24px; font-weight: 600; }
+  .q { display: inline-flex; width: 18px; height: 18px; border: 1.5px solid #85858F; border-radius: 50%; font-size: 11px; align-items: center; justify-content: center; color: #B4B4BC; font-weight: 600; cursor: pointer; }
+  .q.on { border-color: #FF6B4A; color: #FF6B4A; }
+  .top .right { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 32px; padding: 0 14px; border-radius: 6px; background: #2E2E33; border: 1px solid #46464D; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 12.5px; color: #F4F4F6; cursor: pointer; }
+  .btn.p { background: #FF6B4A; border-color: #FF6B4A; color: #fff; }
+  .btn.s { height: 26px; padding: 0 10px; font-size: 12px; }
+  .sub { color: #B4B4BC; margin: 4px 0 14px; }
+  .basics { border: 1px solid #2A2A30; background: #1C1C20; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; position: relative; }
+  .basics h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+  .basics .x { position: absolute; right: 12px; top: 10px; }
+  .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kind { background: #222226; border-radius: 8px; padding: 10px 12px; }
+  .kind b { font-weight: 600; font-size: 13px; }
+  .kind .life { color: #9A9AA3; font-size: 12px; margin: 2px 0 6px; }
+  .kind code { font-size: 12px; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, monospace; color: #FFB4A3; }
+  .tabs { display: flex; gap: 22px; border-bottom: 1px solid #2A2A30; margin: 0 -26px 14px; padding: 0 26px; }
+  .tabs span { padding: 8px 0 10px; color: #B4B4BC; cursor: pointer; }
+  .tabs span.on { color: #F4F4F6; border-bottom: 2px solid #FF6B4A; }
+  .tabs .n { color: #85858F; font-size: 12px; margin-left: 4px; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .search { flex: 1; height: 34px; border-radius: 6px; background: #121214; border: 1px solid #36363C; display: flex; align-items: center; padding: 0 12px; color: #85858F; gap: 8px; }
+  .chip { height: 28px; padding: 0 11px; border-radius: 14px; background: #222226; border: 1px solid #36363C; display: inline-flex; align-items: center; font-size: 12px; color: #C8C8CF; cursor: pointer; }
+  .chip.on { background: #3A2A26; border-color: #FF6B4A; color: #FFD2C7; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #FF6B4A; box-shadow: 0 0 0 3px #FF6B4A33; display: inline-block; }
+  .list { border: 1px solid #2A2A30; border-radius: 10px; overflow: hidden; }
+  .grp { padding: 9px 16px; background: #141417; color: #B4B4BC; font-size: 12px; font-weight: 600; letter-spacing: .02em; border-bottom: 1px solid #2A2A30; display: flex; gap: 8px; align-items: center; }
+  .grp .cnt { color: #6F6F78; font-weight: 500; }
+  .row { display: grid; align-items: center; padding: 10px 16px; border-bottom: 1px solid #26262B; background: #1C1C20; gap: 14px; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: #202025; }
+  .live .row { grid-template-columns: 210px 1fr 150px 60px; }
+  .wiki .row { grid-template-columns: 210px 1fr 150px 60px; }
+  .val { font-family: "Cascadia Mono", Consolas, monospace; color: #F4F4F6; background: #121214; border: 1px solid #2E2E33; border-radius: 6px; padding: 4px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .val.empty { color: #6F6F78; font-style: italic; font-family: inherit; }
+  .val.flash { border-color: #FF6B4A; background: #2A1A16; transition: all 240ms ease-out; }
+  .when { color: #9A9AA3; font-size: 12px; }
+  .when b { color: #C8C8CF; font-weight: 500; }
+  .acts { display: flex; gap: 4px; justify-content: flex-end; }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: #B4B4BC; border: 1px solid transparent; cursor: pointer; font-size: 13px; }
+  .ib:hover { border-color: #46464D; background: #26262B; }
+  .mean { color: #D8D8DE; }
+  .mean small { display: block; color: #85858F; font-size: 12px; margin-top: 2px; }
+  .plats { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pl { height: 20px; padding: 0 7px; border-radius: 4px; font-size: 11px; display: inline-flex; align-items: center; color: #fff; }
+  .tw { background: #9146FF; } .yt { background: #E62117; } .kk { background: #53FC18; color: #0B0E0F; } .any { background: #33333A; color: #C8C8CF; }
+  .detail { grid-column: 1 / -1; background: #17171A; border: 1px solid #2A2A30; border-radius: 8px; padding: 12px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
+  .detail h4 { margin: 0 0 4px; font-size: 12px; color: #9A9AA3; font-weight: 600; }
+  .detail ul { margin: 0; padding-left: 16px; color: #D8D8DE; line-height: 1.6; }
+  .note { color: #85858F; font-size: 12px; margin-top: 10px; }
+  .yours .row { grid-template-columns: 210px 1fr 130px 60px; }
+  .add { display: grid; grid-template-columns: 210px 1fr 130px auto; gap: 10px; margin-top: 12px; }
+  .in { height: 32px; border-radius: 6px; background: #121214; border: 1px solid #36363C; display: flex; align-items: center; padding: 0 10px; color: #85858F; }
+  .try { margin-top: 16px; border: 1px solid #2A2A30; border-radius: 10px; padding: 12px 14px; background: #1C1C20; }
+  .try .out { margin-top: 8px; color: #D8D8DE; }
+  .hidden { display: none; }
+  .legend { display: flex; gap: 18px; margin: 18px 0 0; color: #9A9AA3; font-size: 12px; }
+</style></head>
+<body>
+<p class="cap"><b>Variables window, redone.</b> The explainer becomes a <b>Basics</b> card you can hide. It stays hidden, and the <b>?</b> by the title brings it back. Three tabs:
+<b>Live</b> shows every variable that has a value right now and updates as it changes. <b>Every variable</b> lists everything Cuetra offers, by area, with what it means, where it comes from and an example.
+<b>Yours</b> is today's globals and viewer values with Add and the Try it box. Click the tabs and the ? to try it.</p>
+
+<div class="page">
+  <div class="top">
+    <h1>Variables</h1><span class="q" id="q" title="Show the basics">?</span>
+    <div class="right"><span class="btn">Open folder</span></div>
+  </div>
+  <div class="sub">Names in %percent signs% that Cuetra fills in when a recipe runs.</div>
+
+  <div class="basics" id="basics">
+    <span class="btn s x" id="hide">Hide</span>
+    <h3>The basics</h3>
+    <div class="kinds">
+      <div class="kind"><b>Run variables</b><div class="life">One run of one recipe</div><code>Hi %user%!</code></div>
+      <div class="kind"><b>Global variables</b><div class="life">Until you change them</div><code>Deaths: %global.deaths%</code></div>
+      <div class="kind"><b>Viewer variables</b><div class="life">One value per viewer</div><code>%viewer.hugs% hugs</code></div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <span data-t="live" class="on"><span class="live-dot"></span>&nbsp; Live <span class="n">38</span></span>
+    <span data-t="wiki">Every variable <span class="n">all of them</span></span>
+    <span data-t="yours">Yours <span class="n">12</span></span>
+  </div>
+
+  <!-- LIVE -->
+  <div id="t-live" class="live">
+    <div class="bar">
+      <div class="search">&#x1F50D;&#xFE0E; Find a variable or a value</div>
+      <span class="chip on">All</span><span class="chip">Globals</span><span class="chip">Viewers</span><span class="chip">From runs</span>
+      <span class="btn s" id="pause">Pause</span>
+    </div>
+    <div class="list">
+      <div class="grp">Your globals <span class="cnt">5</span></div>
+      <div class="row"><span class="mono">%global.deaths%</span><span class="val" id="deaths">14</span><span class="when">changed <b>just now</b> by !death</span><span class="acts"><span class="ib" title="Edit">&#x270E;</span><span class="ib" title="Copy">&#x29C9;</span></span></div>
+      <div class="row"><span class="mono">%global.game%</span><span class="val">Hollow Knight</span><span class="when">changed <b>2 h ago</b></span><span class="acts"><span class="ib">&#x270E;</span><span class="ib">&#x29C9;</span></span></div>
+      <div class="row"><span class="mono">%global.lastRaider%</span><span class="val">Mira</span><span class="when">changed <b>14 min ago</b> by Raid thanks</span><span class="acts"><span class="ib">&#x270E;</span><span class="ib">&#x29C9;</span></span></div>
+      <div class="grp">From recent runs <span class="cnt">31</span></div>
+      <div class="row"><span class="mono">%user%</span><span class="val" id="user">Alice</span><span class="when"><b>just now</b>, Hello command</span><span class="acts"><span class="ib">&#x29C9;</span></span></div>
+      <div class="row"><span class="mono">%message%</span><span class="val" id="msg">!hello everyone</span><span class="when"><b>just now</b>, Hello command</span><span class="acts"><span class="ib">&#x29C9;</span></span></div>
+      <div class="row"><span class="mono">%viewers%</span><span class="val">23</span><span class="when"><b>14 min ago</b>, Raid thanks</span><span class="acts"><span class="ib">&#x29C9;</span></span></div>
+      <div class="row"><span class="mono">%openaiKey%</span><span class="val empty">hidden</span><span class="when"><b>1 h ago</b>, Ask AI</span><span class="acts"><span class="ib">&#x29C9;</span></span></div>
+      <div class="grp">Viewer values <span class="cnt">2</span></div>
+      <div class="row"><span class="mono">%viewer.hugs%</span><span class="val">alice: 12 &nbsp;(+8 more)</span><span class="when">changed <b>5 min ago</b></span><span class="acts"><span class="ib" title="See every viewer">&#x2197;</span><span class="ib">&#x29C9;</span></span></div>
+    </div>
+    <div class="note">Values from runs are the last value each variable had, in any recipe. Hidden values, like keys, stay hidden.</div>
+  </div>
+
+  <!-- WIKI -->
+  <div id="t-wiki" class="wiki hidden">
+    <div class="bar">
+      <div class="search">&#x1F50D;&#xFE0E; Find by name, meaning, trigger or step: try "raid" or "bits"</div>
+      <span class="chip on">All</span><span class="chip">Every run</span><span class="chip">Triggers</span><span class="chip">Steps</span><span class="chip">Twitch</span><span class="chip">YouTube</span><span class="chip">Kick</span>
+    </div>
+    <div class="list">
+      <div class="grp">Every run <span class="cnt">12</span></div>
+      <div class="row"><span class="mono">%user%</span><span class="mean">Display name of the viewer who started it<small>Example: Alice</small></span><span class="plats"><span class="pl any">Any platform</span></span><span class="acts"><span class="ib" title="Copy">&#x29C9;</span><span class="ib" title="More">&#x25BE;</span></span></div>
+      <div class="row"><span class="mono">%rawInput%</span><span class="mean">Everything after the command<small>Example: bob nice stream</small></span><span class="plats"><span class="pl any">Any platform</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25BE;</span></span></div>
+      <div class="grp">Twitch: subs, bits and raids <span class="cnt">24</span></div>
+      <div class="row" style="background:#202025"><span class="mono">%viewers%</span><span class="mean">How many viewers came with the raid<small>Example: 42</small></span><span class="plats"><span class="pl tw">Twitch</span><span class="pl yt">YouTube</span><span class="pl kk">Kick</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25B4;</span></span>
+        <div class="detail">
+          <div><h4>Set by these triggers</h4><ul><li>Twitch &gt; Raid</li><li>Kick &gt; Host</li><li>YouTube &gt; Raid</li></ul></div>
+          <div><h4>Works with</h4><ul><li><code>%user%</code> the raider</li><li><code>%isTestRaid%</code> true in a test run</li></ul><div class="note">Live now: <span class="mono" style="color:#F4F4F6">23</span>, from Raid thanks 14 min ago</div></div>
+        </div>
+      </div>
+      <div class="row"><span class="mono">%bits%</span><span class="mean">How many bits were cheered<small>Example: 500</small></span><span class="plats"><span class="pl tw">Twitch</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25BE;</span></span></div>
+      <div class="row"><span class="mono">%tier%</span><span class="mean">The sub's tier: 1000, 2000, 3000 or prime<small>Example: 1000</small></span><span class="plats"><span class="pl tw">Twitch</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25BE;</span></span></div>
+      <div class="grp">Set by steps <span class="cnt">143</span></div>
+      <div class="row"><span class="mono">%headerUntil%</span><span class="mean">When the header text ends, or until done<small>From: Chat &gt; Show in chat header</small></span><span class="plats"><span class="pl any">Any platform</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25BE;</span></span></div>
+      <div class="row"><span class="mono">%balance%</span><span class="mean">The viewer's balance after a points step<small>From: Points &gt; Add points, Take points</small></span><span class="plats"><span class="pl any">Any platform</span></span><span class="acts"><span class="ib">&#x29C9;</span><span class="ib">&#x25BE;</span></span></div>
+    </div>
+    <div class="note">Built from the triggers and steps themselves, so a new trigger, step or mod shows up here by itself.</div>
+  </div>
+
+  <!-- YOURS -->
+  <div id="t-yours" class="yours hidden">
+    <div class="bar">
+      <span class="chip on">Remembered 4</span><span class="chip">Until restart 1</span><span class="chip">Per viewer 7</span>
+      <div class="search" style="flex:0 0 260px">&#x1F50D;&#xFE0E; Find</div>
+    </div>
+    <div class="list">
+      <div class="row"><span class="mono">%global.deaths%</span><span class="val">14</span><span class="when">whole number</span><span class="acts"><span class="ib">&#x270E;</span><span class="ib">&#x1F5D1;&#xFE0E;</span></span></div>
+      <div class="row"><span class="mono">%global.game%</span><span class="val">Hollow Knight</span><span class="when">text</span><span class="acts"><span class="ib">&#x270E;</span><span class="ib">&#x1F5D1;&#xFE0E;</span></span></div>
+    </div>
+    <div class="add"><span class="in">Name</span><span class="in">Value</span><span class="in">Remembered &#x25BE;</span><span class="btn p">Add</span></div>
+    <div class="try"><b style="font-weight:600">Try it</b><div class="in" style="margin-top:8px;color:#D8D8DE">Hi %user%! Deaths so far: %global.deaths%</div><div class="out">Hi Alice! Deaths so far: 14</div></div>
+  </div>
+</div>
+
+<div class="legend"><span>Coral only marks what is live or selected.</span><span>Hide is remembered. ? shows the basics again.</span></div>
+
+<script>
+  const tabs = document.querySelectorAll('.tabs span[data-t]');
+  tabs.forEach(t => t.onclick = () => {
+    tabs.forEach(x => x.classList.toggle('on', x === t));
+    ['live','wiki','yours'].forEach(k => document.getElementById('t-' + k).classList.toggle('hidden', k !== t.dataset.t));
+  });
+  const basics = document.getElementById('basics'), q = document.getElementById('q');
+  document.getElementById('hide').onclick = () => { basics.classList.add('hidden'); q.classList.remove('on'); };
+  q.onclick = () => { basics.classList.toggle('hidden'); q.classList.toggle('on', !basics.classList.contains('hidden')); };
+  let paused = false; document.getElementById('pause').onclick = e => { paused = !paused; e.target.textContent = paused ? 'Resume' : 'Pause'; };
+  const people = ['Alice', 'Mira', 'bob', 'Kestrel', 'Juno'], said = ['!hello everyone', '!so bob', '!death', '!hug juno', '!lurk'];
+  let deaths = 14, i = 0;
+  function flash(el, v) { el.textContent = v; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600); }
+  setInterval(() => {
+    if (paused) return;
+    i++;
+    flash(document.getElementById('user'), people[i % people.length]);
+    flash(document.getElementById('msg'), said[i % said.length]);
+    if (i % 3 === 0) flash(document.getElementById('deaths'), ++deaths);
+  }, 2200);
+</script>
+</body></html>

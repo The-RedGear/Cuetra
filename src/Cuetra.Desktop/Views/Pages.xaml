@@ -7134,176 +7134,313 @@
             <StackPanel Margin="22,18,22,22">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
-                <!-- What a variable is, in one picture: text with a name in it, and what chat sees. -->
-                <Border Style="{StaticResource Panel}" Padding="18,14" Margin="0,0,0,12">
+                <!-- The basics: what a variable is and the three kinds. Hide is remembered. -->
+                <Border Style="{StaticResource Panel}" Padding="16,12,16,14" Margin="0,0,0,12" Visibility="{Binding BasicsShown, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
-                        <TextBlock Text="How variables work" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="44" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="You write this in a recipe" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
-                                    <TextBlock FontSize="14" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
-                                        <Run Text="Welcome" /> <Run Text="%user%" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" /><Run Text=", that is death number" /> <Run Text="%global.deaths%" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
-                                    </TextBlock>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="&#xE72A;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource MutedBrush}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10" />
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Chat sees this" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
-                                    <TextBlock FontSize="14" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
-                                        <Run Text="Welcome" /> <Run Text="Alice" Foreground="{DynamicResource OkBrush}" FontWeight="SemiBold" /><Run Text=", that is death number" /> <Run Text="7" Foreground="{DynamicResource OkBrush}" FontWeight="SemiBold" />
-                                    </TextBlock>
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,10,0,0"
-                                   Text="A variable is a name between percent signs. When the recipe runs, Cuetra swaps it for its value. A name it does not know stays as written, so a typo shows up instead of vanishing." />
-                    </StackPanel>
-                </Border>
-
-                <!-- The three kinds -->
-                <ItemsControl ItemsSource="{Binding Kinds}" Margin="-5,0,-5,12">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource Panel}" Margin="5,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,10,0" />
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="3" Padding="7,2" HorizontalAlignment="Left" Margin="0,8,0,8">
-                                        <TextBlock Text="{Binding Lives, StringFormat='Lives: {0}'}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" />
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="Hide" Command="{Binding HideBasics}" Padding="12,2" MinHeight="26" ToolTip="Hide the basics. Show them again from the tab row." />
+                            <TextBlock Text="The basics" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="A name between percent signs. When a recipe runs, Cuetra swaps it for its value. A name it does not know stays as written, so a typo shows." />
+                        <ItemsControl ItemsSource="{Binding Kinds}" Margin="-5,0" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="8" Padding="12,10" Margin="5,0" ToolTip="{Binding Explanation}">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Lives}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,6" />
+                                            <TextBlock Text="{Binding Example}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
                                     </Border>
-                                    <TextBlock Text="{Binding Example}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                    <TextBlock Text="{Binding Explanation}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <!-- Try it -->
-                <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Try it" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <TextBox Text="{Binding TryText, UpdateSourceTrigger=PropertyChanged}" FontSize="13.5" />
-                        <DockPanel Margin="0,8,0,0">
-                            <TextBlock Text="Result" Style="{StaticResource Muted}" Width="56" VerticalAlignment="Top" />
-                            <TextBlock Text="{Binding TryResult}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding TryMissing}" Visibility="{Binding TryMissing, Converter={StaticResource NullToCollapsed}}"
-                                   Foreground="{DynamicResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="56,4,0,0" />
-                        <TextBlock Text="Run variables use a sample viewer here. Global values are the real ones." Style="{StaticResource Muted}" FontSize="12" Margin="56,4,0,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Border>
 
-                <!-- Tables -->
-                <Border Style="{StaticResource Panel}" Padding="0">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="12,10,12,10">
-                            <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter" Width="200"
-                                     Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
-                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding OpenFolder}" ToolTip="Open UserData/Variables" Margin="0,0,8,0">
-                                <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="14" />
-                            </Button>
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton Style="{StaticResource Segment}" Content="{Binding RememberedTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=0}"
-                                             ToolTip="Global variables saved to disk: they keep their value after Cuetra restarts" />
-                                <RadioButton Style="{StaticResource Segment}" Content="{Binding TemporaryTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=1}"
-                                             ToolTip="Global variables that start over when Cuetra restarts" />
-                                <RadioButton Style="{StaticResource Segment}" Content="{Binding ViewerTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
-                                <RadioButton Style="{StaticResource Segment}" Content="Built in" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=3}" />
-                            </StackPanel>
-                        </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" Content="Show the basics" Command="{Binding ShowBasics}" Style="{StaticResource LinkButton}" VerticalAlignment="Center"
+                            Visibility="{Binding BasicsShown, Converter={StaticResource InverseBoolToVisible}}" />
+                    <ListBox Style="{StaticResource TabStripList}" ItemsSource="{Binding SectionTabs}" SelectedIndex="{Binding Section}" AutomationProperties.Name="Variables tabs" />
+                </DockPanel>
 
-                        <Grid>
-                            <!-- Global: remembered (tab 0) and until restart (tab 1) share one table -->
-                            <StackPanel Visibility="{Binding OnGlobalsTab, Converter={StaticResource BoolToVisible}}">
-                                <DockPanel Margin="12,0,12,10">
-                                    <Button DockPanel.Dock="Right" Command="{Binding AddGlobal}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="32" />
-                                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding NewRemembered}" Content="Remember" Margin="10,0,12,0" VerticalAlignment="Center"
-                                              ToolTip="Keep the value after Cuetra restarts" />
-                                    <TextBox Width="180" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" Tag="Name, like deaths" Style="{StaticResource SearchBox}" Margin="0,0,8,0" />
-                                    <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}" Tag="Starting value, like 0" Style="{StaticResource SearchBox}" />
-                                </DockPanel>
-                                <TextBlock Text="No global variables yet. Add one above, or let a recipe make one with a global.set or global.add step."
-                                           Style="{StaticResource Muted}" Margin="14,4,14,14" TextWrapping="Wrap"
-                                           Visibility="{Binding HasGlobals, Converter={StaticResource InverseBoolToVisible}}" />
-                                <DataGrid ItemsSource="{Binding Globals}" BorderThickness="0" MaxHeight="360"
-                                          Visibility="{Binding HasGlobals, Converter={StaticResource BoolToVisible}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTemplateColumn Header="Use it as" Width="200">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
-                                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" />
-                                        <DataGridTextColumn Header="Changed" Binding="{Binding Updated}" Width="150" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </StackPanel>
-
-                            <!-- Per viewer -->
-                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource IndexToVisible}, ConverterParameter=2}">
-                                <TextBlock Text="No viewer variables yet. A recipe makes them with a viewer.set or viewer.add step, for example a !hug command that adds 1 to %viewer.hugs%."
-                                           Style="{StaticResource Muted}" Margin="14,4,14,14" TextWrapping="Wrap"
-                                           Visibility="{Binding HasViewerValues, Converter={StaticResource InverseBoolToVisible}}" />
-                                <DataGrid ItemsSource="{Binding ViewerValues}" BorderThickness="0" MaxHeight="360"
-                                          Visibility="{Binding HasViewerValues, Converter={StaticResource BoolToVisible}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Viewer" Binding="{Binding Viewer}" Width="160" />
-                                        <DataGridTemplateColumn Header="Use it as" Width="180">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
-                                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" />
-                                        <DataGridTextColumn Header="Changed" Binding="{Binding Updated}" Width="150" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </StackPanel>
-
-                            <!-- Built in -->
-                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource IndexToVisible}, ConverterParameter=3}">
-                                <TextBlock Text="These are filled in for you on every run. Double-click one to copy it." Style="{StaticResource Muted}" Margin="14,0,14,8" />
-                                <DataGrid x:Name="RunVars" ItemsSource="{Binding RunVariables}" BorderThickness="0" MaxHeight="420">
-                                    <DataGrid.RowStyle>
-                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                            <Setter Property="views:DoubleClick.Command" Value="{Binding DataContext.CopyRunVariable, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
-                                        </Style>
-                                    </DataGrid.RowStyle>
-                                    <DataGrid.Columns>
-                                        <DataGridTemplateColumn Header="Variable" Width="170">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Example" Binding="{Binding Example}" Width="170" />
-                                        <DataGridTextColumn Header="What it is" Binding="{Binding Meaning}" Width="*" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </StackPanel>
-                        </Grid>
+                <!-- Live: every variable with a value now. -->
+                <StackPanel Visibility="{Binding OnLive, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="{Binding PauseText}" Command="{Binding TogglePause}" Padding="12,2" MinHeight="30" Margin="8,0,0,0"
+                                ToolTip="Stop the list changing while you read or copy a value" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                            <RadioButton Style="{StaticResource Segment}" Content="All" IsChecked="{Binding LiveFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=0}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="Globals" IsChecked="{Binding LiveFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=1}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="Viewers" IsChecked="{Binding LiveFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="From runs" IsChecked="{Binding LiveFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=3}" />
+                        </StackPanel>
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Find a variable or a value" Text="{Binding LiveSearch, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
                     </DockPanel>
-                </Border>
+                    <TextBlock Text="{Binding LiveEmptyText}" Style="{StaticResource Muted}" Margin="2,6,0,6" TextWrapping="Wrap"
+                               Visibility="{Binding LiveEmpty, Converter={StaticResource BoolToVisible}}" />
+                    <Border Style="{StaticResource Panel}" Padding="0" Visibility="{Binding LiveEmpty, Converter={StaticResource InverseBoolToVisible}}">
+                        <ItemsControl ItemsSource="{Binding LiveGroups}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,7">
+                                            <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}">
+                                                <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Count, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
+                                        <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,7">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="210" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="190" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Usage}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Usage}" />
+                                                            <Grid Grid.Column="1" Margin="8,0">
+                                                                <Border x:Name="ValueBox" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                                                    <TextBlock x:Name="ValueText" Text="{Binding Shown}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                                                               ToolTip="{Binding Shown}" AutomationProperties.Name="{Binding Usage, StringFormat=Value of {0}}" />
+                                                                </Border>
+                                                                <Border x:Name="Flash" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6"
+                                                                        Opacity="0" IsHitTestVisible="False" />
+                                                            </Grid>
+                                                            <TextBlock Grid.Column="2" Text="{Binding When}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding When}" />
+                                                            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                                                                <Button Style="{StaticResource IconButton}" Command="{Binding Edit}" ToolTip="Change it" AutomationProperties.Name="Change it"
+                                                                        Visibility="{Binding IsGlobal, Converter={StaticResource BoolToVisible}}">
+                                                                    <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                                </Button>
+                                                                <Button Style="{StaticResource IconButton}" Command="{Binding Copy}" ToolTip="Copy" AutomationProperties.Name="Copy">
+                                                                    <TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Dim}" Value="True">
+                                                            <Setter TargetName="ValueText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            <Setter TargetName="ValueText" Property="FontStyle" Value="Italic" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Changed}" Value="True">
+                                                            <DataTrigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="Flash" Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.9" />
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.EnterActions>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Text="Values from runs are the last value each variable had, in any recipe. Hidden values, like keys, stay hidden." Style="{StaticResource Muted}"
+                               FontSize="12" Margin="2,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <!-- Every variable: built from the triggers and steps themselves. -->
+                <StackPanel Visibility="{Binding OnWiki, Converter={StaticResource BoolToVisible}}">
+                    <TextBox Style="{StaticResource SearchBox}" Tag="Find by name, meaning, trigger or step, like raid or bits" Margin="0,0,0,8"
+                             Text="{Binding WikiSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
+                    <WrapPanel Margin="0,0,0,10">
+                        <RadioButton Style="{StaticResource Segment}" Content="All" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=0}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Every run" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=1}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Triggers" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Steps" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=3}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Twitch" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=4}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="YouTube" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=5}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Kick" IsChecked="{Binding WikiFilterIndex, Converter={StaticResource IndexToBool}, ConverterParameter=6}" />
+                    </WrapPanel>
+                    <TextBlock Text="Nothing matches. Try fewer words." Style="{StaticResource Muted}" Margin="2,6,0,6"
+                               Visibility="{Binding WikiEmpty, Converter={StaticResource BoolToVisible}}" />
+                    <Border Style="{StaticResource Panel}" Padding="0" Visibility="{Binding WikiEmpty, Converter={StaticResource InverseBoolToVisible}}">
+                        <ItemsControl ItemsSource="{Binding WikiGroups}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,7">
+                                            <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}">
+                                                <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Count, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
+                                        <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,8">
+                                                        <StackPanel>
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="210" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Usage}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}"
+                                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Usage}" />
+                                                                <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Meaning}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                                                    <TextBlock Text="{Binding Subline}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                                <ItemsControl Grid.Column="2" ItemsSource="{Binding Platforms}" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Border Width="18" Height="18" CornerRadius="4" Margin="2,0" ToolTip="{Binding}"
+                                                                                    Background="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=tile}">
+                                                                                <Image Source="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="3" Stretch="Uniform" />
+                                                                            </Border>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Button Style="{StaticResource IconButton}" Command="{Binding Copy}" ToolTip="Copy" AutomationProperties.Name="Copy">
+                                                                        <TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                                    </Button>
+                                                                    <Button Style="{StaticResource IconButton}" Command="{Binding ToggleOpen}" ToolTip="Where it comes from" AutomationProperties.Name="Where it comes from">
+                                                                        <TextBlock Text="{Binding OpenGlyph}" Style="{StaticResource Glyph}" FontSize="11" />
+                                                                    </Button>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                            <Border Background="{DynamicResource InputBrush}" CornerRadius="8" Padding="12,10" Margin="0,8,0,2"
+                                                                    Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding SetByTitle}" Style="{StaticResource Muted}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                                    <TextBlock Text="Filled in on every run." Style="{StaticResource RowText}" Visibility="{Binding IsEveryRun, Converter={StaticResource BoolToVisible}}" />
+                                                                    <ItemsControl ItemsSource="{Binding SetBy}" Focusable="False">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource RowText}" Margin="0,1" /></DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                    <TextBlock Margin="0,8,0,0" Visibility="{Binding HasLiveValue, Converter={StaticResource BoolToVisible}}" TextWrapping="Wrap">
+                                                                        <Run Text="Live now: " Foreground="{DynamicResource MutedBrush}" /><Run Text="{Binding LiveValue, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                                                                    </TextBlock>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Text="New triggers, steps and mods show up here by themselves." Style="{StaticResource Muted}" FontSize="12" Margin="2,8,0,0" />
+                </StackPanel>
+
+                <!-- Yours: your globals and viewer values, and Try it. -->
+                <StackPanel Visibility="{Binding OnYours, Converter={StaticResource BoolToVisible}}">
+                    <!-- Tables -->
+                    <Border Style="{StaticResource Panel}" Padding="0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="12,10,12,10">
+                                <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Filter" Width="200"
+                                         Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding OpenFolder}" ToolTip="Open UserData/Variables" Margin="0,0,8,0">
+                                    <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="14" />
+                                </Button>
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" Content="{Binding RememberedTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=0}"
+                                                 ToolTip="Global variables saved to disk: they keep their value after Cuetra restarts" />
+                                    <RadioButton Style="{StaticResource Segment}" Content="{Binding TemporaryTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=1}"
+                                                 ToolTip="Global variables that start over when Cuetra restarts" />
+                                    <RadioButton Style="{StaticResource Segment}" Content="{Binding ViewerTab}" IsChecked="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Grid>
+                                <!-- Global: remembered (tab 0) and until restart (tab 1) share one table -->
+                                <StackPanel Visibility="{Binding OnGlobalsTab, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel Margin="12,0,12,10">
+                                        <Button DockPanel.Dock="Right" Command="{Binding AddGlobal}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="32" />
+                                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding NewRemembered}" Content="Remember" Margin="10,0,12,0" VerticalAlignment="Center"
+                                                  ToolTip="Keep the value after Cuetra restarts" />
+                                        <TextBox Width="180" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" Tag="Name, like deaths" Style="{StaticResource SearchBox}" Margin="0,0,8,0" />
+                                        <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}" Tag="Starting value, like 0" Style="{StaticResource SearchBox}" />
+                                    </DockPanel>
+                                    <TextBlock Text="No global variables yet. Add one above, or let a recipe make one with a global.set or global.add step."
+                                               Style="{StaticResource Muted}" Margin="14,4,14,14" TextWrapping="Wrap"
+                                               Visibility="{Binding HasGlobals, Converter={StaticResource InverseBoolToVisible}}" />
+                                    <DataGrid ItemsSource="{Binding Globals}" BorderThickness="0" MaxHeight="360"
+                                              Visibility="{Binding HasGlobals, Converter={StaticResource BoolToVisible}}">
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="Use it as" Width="200">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
+                                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" />
+                                            <DataGridTextColumn Header="Changed" Binding="{Binding Updated}" Width="150" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+
+                                <!-- Per viewer -->
+                                <StackPanel Visibility="{Binding Tab, Converter={StaticResource IndexToVisible}, ConverterParameter=2}">
+                                    <TextBlock Text="No viewer variables yet. A recipe makes them with a viewer.set or viewer.add step, for example a !hug command that adds 1 to %viewer.hugs%."
+                                               Style="{StaticResource Muted}" Margin="14,4,14,14" TextWrapping="Wrap"
+                                               Visibility="{Binding HasViewerValues, Converter={StaticResource InverseBoolToVisible}}" />
+                                    <DataGrid ItemsSource="{Binding ViewerValues}" BorderThickness="0" MaxHeight="360"
+                                              Visibility="{Binding HasViewerValues, Converter={StaticResource BoolToVisible}}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Viewer" Binding="{Binding Viewer}" Width="160" />
+                                            <DataGridTemplateColumn Header="Use it as" Width="180">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="110" />
+                                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" />
+                                            <DataGridTextColumn Header="Changed" Binding="{Binding Updated}" Width="150" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <!-- Try it -->
+                    <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Try it" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                            <TextBox Text="{Binding TryText, UpdateSourceTrigger=PropertyChanged}" FontSize="13.5" />
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="Result" Style="{StaticResource Muted}" Width="56" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding TryResult}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding TryMissing}" Visibility="{Binding TryMissing, Converter={StaticResource NullToCollapsed}}"
+                                       Foreground="{DynamicResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="56,4,0,0" />
+                            <TextBlock Text="Run variables use a sample viewer here. Global values are the real ones." Style="{StaticResource Muted}" FontSize="12" Margin="56,4,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap" />
             </StackPanel>

@@ -10,6 +10,7 @@ public sealed class UiLayout
 {
     readonly string _path;
     readonly Dictionary<string, double> _values;
+    readonly HashSet<string> _changed = new();
 
     public UiLayout(string path)
     {
@@ -21,12 +22,27 @@ public sealed class UiLayout
     public double Get(string key, double fallback, double min, double max) =>
         _values.TryGetValue(key, out var v) && double.IsFinite(v) ? Math.Clamp(v, min, max) : fallback;
 
-    public void Set(string key, double value) => _values[key] = Math.Round(value);
+    public void Set(string key, double value)
+    {
+        _values[key] = Math.Round(value);
+        _changed.Add(key);
+    }
 
-    /// <summary>Writes the file. Failing to save sizes is never worth interrupting anyone for.</summary>
+    /// <summary>
+    /// Writes the file. Several pages keep their own copy, so it reads the file again first and only
+    /// writes over the sizes this copy changed. Failing to save sizes is never worth interrupting anyone for.
+    /// </summary>
     public bool Save()
     {
-        try { AtomicFile.WriteJson(_path, _values); return true; }
+        try
+        {
+            Dictionary<string, double> onDisk;
+            try { onDisk = AtomicFile.ReadJson<Dictionary<string, double>>(_path) ?? new(); }
+            catch (System.Text.Json.JsonException) { onDisk = new(); }
+            foreach (var key in _changed) onDisk[key] = _values[key];
+            AtomicFile.WriteJson(_path, onDisk);
+            return true;
+        }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }

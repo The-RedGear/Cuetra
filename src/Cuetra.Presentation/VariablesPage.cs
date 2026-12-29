@@ -65,10 +65,16 @@ public sealed record RunVariableInfo(string Name, string Example, string Meaning
 /// <summary>One of the three kinds of variables, explained in plain words at the top of the window.</summary>
 public sealed record VariableKind(string Glyph, string Name, string Lives, string Example, string Explanation);
 
+/// <summary>A heading on the Live tab and the variables under it.</summary>
+public sealed record LiveGroup(string Title, IReadOnlyList<LiveVariableRow> Items)
+{
+    public string Count => Items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
 /// <summary>
-/// The Variables window. Most people meet variables for the first time here, so it starts with what
-/// they are: a name in percent signs that Cuetra swaps for a value when the recipe runs. Then the
-/// three kinds, how long each one lives, live tables you can edit, and a box to try templates in.
+/// The Variables window. A Basics card says what variables are (you can hide it), then three tabs:
+/// Live (every variable with a value now, updating as it changes), Every variable (everything Cuetra
+/// offers, built from the triggers and steps) and Yours (your globals and viewer values, and Try it).
 /// </summary>
 public sealed class VariablesViewModel : PageViewModel, IPageMenu
 {
@@ -82,18 +88,164 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
     string _tryText = "Hi %user%! Deaths so far: %global.deaths%";
     string? _message;
     int _tab;
+    int _section;
+    readonly UiLayout _layout;
+    bool _basicsShown;
+    string _liveSearch = "", _liveFilter = "All", _wikiSearch = "", _wikiFilter = "All";
+    bool _paused, _liveDirty = true;
+    IReadOnlyList<WikiEntry>? _wiki;
+    Dictionary<string, string> _lastValues = new(StringComparer.OrdinalIgnoreCase);
+    IReadOnlyList<LiveVariableRow> _liveRows = [];
+
+    public static readonly string[] LiveFilters = { "All", "Globals", "Viewers", "From runs" };
+    public static readonly string[] WikiFilters = { "All", "Every run", "Triggers", "Steps", "Twitch", "YouTube", "Kick" };
 
     public VariablesViewModel(AppSession s, IShellServices ui)
     {
         _s = s;
         _ui = ui;
         _store = s.Host.Variables;
+        _layout = new UiLayout(Path.Combine(s.Host.Paths.Root, "ui-layout.json"));
+        _basicsShown = _layout.Get(BasicsKey, 1, 0, 1) >= 0.5;
         AddGlobal = new RelayCommand(DoAddGlobal);
-        Refresh = new RelayCommand(Fill);
+        Refresh = new RelayCommand(() => { _wiki = null; _liveDirty = true; Fill(); });
         OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Variables));
         CopyRunVariable = new RelayCommand(p => { if (p is RunVariableInfo r) CopyUsage(r.Usage); });
-        _store.Changed += () => ui.Post(Fill);
+        HideBasics = new RelayCommand(() => BasicsShown = false);
+        ShowBasics = new RelayCommand(() => BasicsShown = true);
+        TogglePause = new RelayCommand(() => { Paused = !Paused; });
+        _store.Changed += () => ui.Post(() => { _liveDirty = true; Fill(); });
+        s.Host.Runtime.History.Changed += _ => _liveDirty = true;
+        s.Host.Runtime.History.Cleared += () => _liveDirty = true;
+        _ = ui.Every(TimeSpan.FromSeconds(1), LiveTick);
         Fill();
+    }
+
+    const string BasicsKey = "variables.basics";
+
+    /// <summary>The Basics card at the top. Hide is remembered; Show the basics brings it back.</summary>
+    public bool BasicsShown
+    {
+        get => _basicsShown;
+        set
+        {
+            if (!Set(ref _basicsShown, value)) return;
+            _layout.Set(BasicsKey, value ? 1 : 0);
+            _layout.Save();
+        }
+    }
+    public RelayCommand HideBasics { get; }
+    public RelayCommand ShowBasics { get; }
+
+    /// <summary>0 Live, 1 Every variable, 2 Yours.</summary>
+    public int Section
+    {
+        get => _section;
+        set
+        {
+            if (!Set(ref _section, Math.Clamp(value, 0, 2))) return;
+            Raise(nameof(OnLive)); Raise(nameof(OnWiki)); Raise(nameof(OnYours));
+            Fill();
+        }
+    }
+    public IReadOnlyList<string> SectionTabs { get; } = new[] { "Live", "Every variable", "Yours" };
+    public int LiveFilterIndex { get => Array.IndexOf(LiveFilters, _liveFilter); set { if (value >= 0 && value < LiveFilters.Length) LiveFilter = LiveFilters[value]; Raise(); } }
+    public int WikiFilterIndex { get => Array.IndexOf(WikiFilters, _wikiFilter); set { if (value >= 0 && value < WikiFilters.Length) WikiFilter = WikiFilters[value]; Raise(); } }
+    public bool OnLive => _section == 0;
+    public bool OnWiki => _section == 1;
+    public bool OnYours => _section == 2;
+
+    // ---- Live
+
+    public ObservableCollection<LiveGroup> LiveGroups { get; } = new();
+    public string LiveSearch { get => _liveSearch; set { if (Set(ref _liveSearch, value ?? "")) ShowLive(); } }
+    public string LiveFilter { get => _liveFilter; set { if (Set(ref _liveFilter, LiveFilters.Contains(value) ? value : "All")) ShowLive(); } }
+    public IReadOnlyList<string> LiveFilterNames => LiveFilters;
+    public string LiveTab => $"Live ({_liveRows.Count})";
+    public bool LiveEmpty => LiveGroups.Count == 0;
+    public string LiveEmptyText => _liveRows.Count == 0 ? "Nothing has a value yet. Run a recipe, or add a global under Yours." : "Nothing matches.";
+    /// <summary>Paused, the Live list stops changing so a value can be read or copied.</summary>
+    public bool Paused { get => _paused; set { if (Set(ref _paused, value)) { Raise(nameof(PauseText)); if (!value) LiveTick(); } } }
+    public string PauseText => _paused ? "Resume" : "Pause";
+    public RelayCommand TogglePause { get; }
+
+    void LiveTick()
+    {
+        if (_liveDirty && !_paused && _section == 0) { FillLive(); return; }
+        var now = DateTimeOffset.UtcNow;
+        foreach (var r in _liveRows) r.Tick(now);
+    }
+
+    void FillLive()
+    {
+        _liveDirty = false;
+        var rows = VariableWiki.Live(_store, _s.Host.Runtime.History.Recent());
+        var now = DateTimeOffset.UtcNow;
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in rows)
+        {
+            r.Changed = _lastValues.Count > 0 && (!_lastValues.TryGetValue(r.Usage, out var was) || was != r.Shown);
+            r.Copy = new RelayCommand(() => CopyUsage(r.Usage));
+            if (r.IsGlobal) r.Edit = new RelayCommand(() => { if (_store.GetGlobal(r.Usage[8..^1]) is { } g) EditGlobal(new GlobalVariableRow(g, this)); });
+            r.Tick(now);
+            values[r.Usage] = r.Shown;
+        }
+        _lastValues = values;
+        _liveRows = rows;
+        ShowLive();
+    }
+
+    void ShowLive()
+    {
+        var words = _liveSearch.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool Keep(LiveVariableRow r) => words.All(w => r.Usage.Contains(w, StringComparison.OrdinalIgnoreCase) || (!r.Hidden && r.Value.Contains(w, StringComparison.OrdinalIgnoreCase)) || r.Source.Contains(w, StringComparison.OrdinalIgnoreCase));
+        LiveGroups.Clear();
+        foreach (var (kind, title, filter) in new[] { ("global", "Your globals", "Globals"), ("run", "From recent runs", "From runs"), ("viewer", "Viewer values", "Viewers") })
+        {
+            if (_liveFilter != "All" && _liveFilter != filter) continue;
+            var items = _liveRows.Where(r => r.Kind == kind && Keep(r)).ToList();
+            if (items.Count > 0) LiveGroups.Add(new LiveGroup(title, items));
+        }
+        Raise(nameof(LiveTab)); Raise(nameof(LiveEmpty)); Raise(nameof(LiveEmptyText));
+    }
+
+    // ---- Every variable
+
+    public ObservableCollection<WikiGroup> WikiGroups { get; } = new();
+    public string WikiSearch { get => _wikiSearch; set { if (Set(ref _wikiSearch, value ?? "")) ShowWiki(); } }
+    public string WikiFilter { get => _wikiFilter; set { if (Set(ref _wikiFilter, WikiFilters.Contains(value) ? value : "All")) ShowWiki(); } }
+    public IReadOnlyList<string> WikiFilterNames => WikiFilters;
+    public string WikiTab => $"Every variable ({(_wiki ??= BuildWiki()).Count})";
+    public bool WikiEmpty => WikiGroups.Count == 0;
+
+    IReadOnlyList<WikiEntry> BuildWiki()
+    {
+        var all = VariableWiki.Build();
+        foreach (var e in all) e.Copy = new RelayCommand(() => CopyUsage(e.Usage));
+        return all;
+    }
+
+    void ShowWiki()
+    {
+        _wiki ??= BuildWiki();
+        var live = _liveRows.Where(r => r.Kind == "run" && !r.Hidden).ToDictionary(r => r.Usage, r => $"{r.Shown}, {r.When}", StringComparer.OrdinalIgnoreCase);
+        var words = _wikiSearch.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool Keep(WikiEntry e)
+        {
+            if (!words.All(w => e.Haystack.Contains(w))) return false;
+            return _wikiFilter switch
+            {
+                "Every run" => e.IsEveryRun,
+                "Triggers" => !e.IsEveryRun && !e.FromStep,
+                "Steps" => e.FromStep,
+                "All" => true,
+                var p => e.Platforms.Contains(p, StringComparer.OrdinalIgnoreCase),
+            };
+        }
+        foreach (var e in _wiki) e.LiveValue = live.GetValueOrDefault(e.Usage);
+        WikiGroups.Clear();
+        foreach (var g in VariableWiki.Group(_wiki.Where(Keep))) WikiGroups.Add(g);
+        Raise(nameof(WikiTab)); Raise(nameof(WikiEmpty));
     }
 
     public override string Title => "Variables";
@@ -155,13 +307,13 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
     public bool HasGlobals => Globals.Count > 0;
     public bool HasViewerValues => ViewerValues.Count > 0;
 
-    /// <summary>0 remembered globals, 1 globals kept until restart, 2 viewer values, 3 built-in run variables.</summary>
+    /// <summary>On Yours: 0 remembered globals, 1 globals kept until restart, 2 viewer values. Built-in run variables live under Every variable.</summary>
     public int Tab
     {
         get => _tab;
         set
         {
-            if (!Set(ref _tab, value)) return;
+            if (!Set(ref _tab, Math.Clamp(value, 0, 2))) return;
             Raise(nameof(OnGlobalsTab));
             if (value is 0 or 1) NewRemembered = value == 0; // Add makes the kind of the tab you are on
             Fill();
@@ -211,10 +363,13 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
     public RelayCommand OpenFolder { get; }
     public RelayCommand CopyRunVariable { get; }
 
-    public override void OnShown() => Fill();
+    public override void OnShown() { _liveDirty = true; Fill(); }
 
     void Fill()
     {
+        if (_section == 0 && _liveDirty && !_paused) FillLive();
+        if (_section == 1) ShowWiki();
+
         var f = _filter.Trim();
         bool Match(string a, string b) => f.Length == 0 || a.Contains(f, StringComparison.OrdinalIgnoreCase) || b.Contains(f, StringComparison.OrdinalIgnoreCase);
         Globals.Clear();
