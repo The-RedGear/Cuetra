@@ -48,6 +48,9 @@ public sealed class Preferences
     /// <summary>Which menu the hidden pages above are named for. A file from before this was saved has the first one (NavigationMoves).</summary>
     public int HiddenNavMenu { get; set; } = 1;
 
+    /// <summary>Live > Level meters: OBS sends live sound levels while Live is open.</summary>
+    public bool LiveMeters { get; set; } = true;
+
     /// <summary>Settings > Updates: look for a new version on GitHub each time Cuetra starts.</summary>
     public bool CheckForUpdates { get; set; } = true;
 

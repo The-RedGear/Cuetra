@@ -402,6 +402,8 @@ public static class Catalog
         ("obs.color", "Streaming apps", "OBS Studio"),
         ("obs.media-file", "Streaming apps", "OBS Studio"),
         ("obs.media", "Streaming apps", "OBS Studio"),
+        ("obs.volume", "Streaming apps", "OBS Studio"),
+        ("obs.monitor", "Streaming apps", "OBS Studio"),
         ("obs.audio-track", "Streaming apps", "OBS Studio"),
         ("obs.random-filter", "Streaming apps", "OBS Studio"),
         ("obs.filters-off", "Streaming apps", "OBS Studio"),

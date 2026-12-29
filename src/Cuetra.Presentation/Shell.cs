@@ -323,6 +323,8 @@ public static class Glyphs
     public const string Music = "\uE8D6";
     public const string Globe = "\uE774";
     public const string Speaker = "\uE7F5";
+    public const string Headphones = "\uE7F6";
+    public const string Mute = "\uE74F";
     public const string HomeOutline = "\uE80F";
     public const string Camera = "\uE714";
     public const string Broadcast = "\uE95A";
@@ -491,6 +493,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // The menu, top to bottom. A place with more than one page unfolds to them and lists them as tabs.
         // Every group and place has one rule for what belongs in it: docs/ARCHITECTURE.md, "Where a page goes".
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
+        Live.LoadMeters(_prefs.LiveMeters, on => { _prefs.LiveMeters = on; _prefs.Save(PrefsPath); });
         var home = new NavNode("Home", Glyphs.Home, Home) { Pinned = true, Group = ShowGroup };
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true, Group = ShowGroup };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two

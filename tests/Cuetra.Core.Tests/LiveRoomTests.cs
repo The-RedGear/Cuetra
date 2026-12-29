@@ -142,7 +142,8 @@ public class LiveRoomTests
                         _ => new { },
                     };
                     var ok = !(type == "GetInputMute" && input == "Logo"); // an image has no audio, so OBS refuses
-                    if (type is not ("GetCurrentProgramScene" or "GetStreamStatus" or "GetRecordStatus" or "GetSceneList" or "GetInputList" or "GetInputMute" or "GetSceneItemList"))
+                    if (type is not ("GetCurrentProgramScene" or "GetStreamStatus" or "GetRecordStatus" or "GetSceneList" or "GetInputList" or "GetInputMute" or "GetSceneItemList"
+                        or "GetInputVolume" or "GetInputAudioMonitorType" or "GetSourceActive"))
                         await requests.Writer.WriteAsync(d.Clone(), ct);
                     await Send(new { op = 7, d = new { requestId = d.GetProperty("requestId").GetString(), requestStatus = new { result = ok, code = ok ? 100 : 604 }, responseData = data } });
                 }

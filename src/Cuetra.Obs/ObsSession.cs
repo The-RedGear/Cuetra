@@ -25,7 +25,15 @@ public abstract class ObsListener
     /// Known is true once OBS has listed the items of every scene. A scene used as a source is nested.
     /// </summary>
     public virtual void NestedScenes(IReadOnlyDictionary<string, IReadOnlyList<string>> children, bool known) { }
-    public virtual void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) { }
+    /// <summary>Every input with audio, sent once OBS has answered for all of them, and again when inputs come or go.</summary>
+    public virtual void Audio(IReadOnlyList<ObsAudioInput> inputs) { }
+    /// <summary>One input with audio changed: mute, volume, monitoring or whether it is on air.</summary>
+    public virtual void AudioInput(ObsAudioInput input) { }
+    /// <summary>
+    /// Live sound levels of one input, 0 to 1 (OBS's own scale, not dB), left and right. Only while level
+    /// meters are on (ObsSession.WatchMeters). OBS sends these about 20 times a second, so keep it cheap.
+    /// </summary>
+    public virtual void Meters(string input, float left, float right) { }
     /// <summary>Every input OBS has, with or without audio. Recipe editors pick sources from this.</summary>
     public virtual void Inputs(IReadOnlyList<string> inputs) { }
     public virtual void Streaming(bool on) { }
@@ -35,6 +43,11 @@ public abstract class ObsListener
     public abstract void Log(string text);
     public abstract void LogError(string text);
 }
+
+/// <summary>One OBS input that has audio, as Live shows it.</summary>
+/// <param name="Monitor">OBS's monitor type: OBS_MONITORING_TYPE_NONE, _MONITOR_ONLY or _MONITOR_AND_OUTPUT.</param>
+/// <param name="Active">True while the input is in a scene that is on air.</param>
+public sealed record ObsAudioInput(string Name, bool Muted, double VolumeDb, string Monitor, bool Active);
 
 /// <summary>OBS closed the socket on purpose, with a close code from its protocol (4009 is a wrong password).</summary>
 public sealed class ObsClosedException(int code, string reason) : IOException(reason)
@@ -49,6 +62,23 @@ public sealed class ObsClosedException(int code, string reason) : IOException(re
 /// </summary>
 public sealed class ObsSession(Uri endpoint, string password, string id, string name, string host, ObsListener listener)
 {
+    /// <summary>Every event OBS sends without being asked twice, plus InputActiveStateChanged for Live's "In use" dot.</summary>
+    internal const int Subscriptions = 2047 | ActiveStates;
+    internal const int VolumeMeters = 1 << 16;
+    const int ActiveStates = 1 << 17;
+    volatile bool _meters;
+    volatile Func<int, Task>? _reidentify;
+
+    /// <summary>
+    /// Asks OBS for live sound levels (InputVolumeMeters) or stops them. OBS sends levels about 20 times a
+    /// second for every input, so Live asks only while it is on screen. Works before and during a session.
+    /// </summary>
+    public Task WatchMeters(bool on)
+    {
+        _meters = on;
+        return _reidentify is { } send ? send(Subscriptions | (on ? VolumeMeters : 0)) : Task.CompletedTask;
+    }
+
     /// <summary>What went wrong, in words a streamer can act on.</summary>
     public static string Describe(Exception ex, string host, int port, bool thisPc) => ex switch
     {
@@ -95,7 +125,7 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
         var first = await Read();
         if (first.GetProperty("op").GetInt32() != 0) throw new InvalidDataException();
         var hello = first.GetProperty("d");
-        var identify = new Dictionary<string, object> { ["rpcVersion"] = 1, ["eventSubscriptions"] = 2047 };
+        var identify = new Dictionary<string, object> { ["rpcVersion"] = 1, ["eventSubscriptions"] = Subscriptions | (_meters ? VolumeMeters : 0) };
         if (hello.TryGetProperty("authentication", out var auth))
             identify["authentication"] = Hash(Hash(password + auth.GetProperty("salt").GetString()) + auth.GetProperty("challenge").GetString());
         await Send(new { op = 1, d = identify });
@@ -133,20 +163,53 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
             nestKids.Clear();
             nestRound++;
             nestLeft = names.Count;
-            if (names.Count == 0) { listener.NestedScenes(nestKids, true); return; }
+            if (names.Count == 0) { ShowNests(); return; }
             for (var i = 0; i < names.Count; i++)
                 _ = Ask("GetSceneItemList", $"live:nest:{nestRound}:{i}", new { sceneName = names[i] });
         }
+        // The listener gets its own copy: this one keeps changing on the socket's thread.
         void ShowNests()
         {
             if (nestLeft > 0) return;
-            listener.NestedScenes(nestKids, true);
+            listener.NestedScenes(new Dictionary<string, IReadOnlyList<string>>(nestKids, StringComparer.Ordinal), true);
+        }
+        // One scene's sources changed: ask about that scene only, not all of them again.
+        void AskNest(string? scene)
+        {
+            var at = scene is null ? -1 : IndexOf(sceneOrder, scene);
+            if (at < 0 || nestLeft > 0) { AskNests(sceneOrder); return; }
+            _ = Ask("GetSceneItemList", $"live:renest:{nestRound}:{at}", new { sceneName = scene });
         }
         // Audio: OBS has no list of only audio inputs, so every input is asked for its mute state and
-        // the ones that answer are the ones that have audio.
+        // the ones that answer are the ones that have audio. Those are then asked for volume,
+        // monitoring and whether they are on air. Live hears about the list once, when every answer is in.
         var inputOrder = new List<string>();
-        var muted = new Dictionary<string, bool>();
-        void ShowAudio() => listener.Audio(inputOrder.Where(muted.ContainsKey).Select(n => (n, muted[n])).ToList());
+        var audio = new Dictionary<string, ObsAudioInput>(StringComparer.Ordinal);
+        var audioRound = 0;
+        var audioLeft = 0;
+        void AskAudio(IReadOnlyList<string> inputs)
+        {
+            inputOrder = inputs.ToList();
+            audioRound++;
+            foreach (var gone in audio.Keys.Except(inputOrder).ToList()) audio.Remove(gone);
+            audioLeft = inputOrder.Count;
+            if (audioLeft == 0) ShowAudio();
+            foreach (var input in inputOrder) _ = Ask("GetInputMute", $"live:mute:{audioRound}:{input}", new { inputName = input });
+        }
+        void AudioAnswered()
+        {
+            audioLeft--;
+            if (audioLeft == 0) ShowAudio();
+        }
+        void ShowAudio() => listener.Audio(inputOrder.Where(audio.ContainsKey).Select(n => audio[n]).ToList());
+        void ChangeAudio(string input, Func<ObsAudioInput, ObsAudioInput> change)
+        {
+            if (!audio.TryGetValue(input, out var was)) return;
+            var now = change(was);
+            if (now == was) return;
+            audio[input] = now;
+            if (audioLeft <= 0) listener.AudioInput(now);
+        }
         timeout.CancelAfter(Timeout.Infinite);
         var gate = new SemaphoreSlim(1);
         var pending = new ConcurrentDictionary<string, TaskCompletionSource<JsonElement>>();
@@ -185,6 +248,7 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
             }
         }
         listener.Ready(Execute, studio, websocketVersion);
+        _reidentify = bits => Send(new { op = 3, d = new { eventSubscriptions = bits } });
         string? scene = null;
         try
         {
@@ -228,24 +292,65 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                             ShowNests();
                         }
                     }
+                    else if (answered.StartsWith("live:renest:", StringComparison.Ordinal))
+                    {
+                        var parts = answered.Split(':');
+                        if (parts.Length == 4 && int.TryParse(parts[2], out var round) && round == nestRound && nestLeft == 0
+                            && int.TryParse(parts[3], out var at) && at >= 0 && at < sceneOrder.Count)
+                        {
+                            var kids = result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sceneItems", out var nestItems)
+                                ? NestedIn(nestItems, sceneOrder) : [];
+                            if (!nestKids.TryGetValue(sceneOrder[at], out var had) || !had.SequenceEqual(kids))
+                            {
+                                nestKids[sceneOrder[at]] = kids;
+                                ShowNests();
+                            }
+                        }
+                    }
                     else if (answered == "live:inputs" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputs", out var inputs))
                     {
-                        inputOrder = inputs.EnumerateArray().Select(i => i.TryGetProperty("inputName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
-                        listener.Inputs(inputOrder);
-                        foreach (var gone in muted.Keys.Except(inputOrder).ToList()) muted.Remove(gone);
-                        ShowAudio();
-                        foreach (var input in inputOrder) _ = Ask("GetInputMute", "live:mute:" + input, new { inputName = input });
+                        var names = inputs.EnumerateArray().Select(i => i.TryGetProperty("inputName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
+                        listener.Inputs(names);
+                        AskAudio(names);
                     }
-                    else if (answered.StartsWith("live:mute:", StringComparison.Ordinal) && Succeeded(d) && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputMuted", out var isMuted))
+                    else if (AudioReply(answered, out var what, out var round, out var input))
                     {
-                        muted[answered["live:mute:".Length..]] = isMuted.GetBoolean();
-                        ShowAudio();
+                        if (round != audioRound) continue;
+                        var ok = Succeeded(d) && result.ValueKind == JsonValueKind.Object;
+                        switch (what)
+                        {
+                            case "mute" when ok && result.TryGetProperty("inputMuted", out var isMuted):
+                                // It has audio: ask the rest, and count those answers instead of this one.
+                                var known = audio.GetValueOrDefault(input);
+                                audio[input] = known is null ? new ObsAudioInput(input, isMuted.GetBoolean(), 0, "", true) : known with { Muted = isMuted.GetBoolean() };
+                                audioLeft += 3;
+                                _ = Ask("GetInputVolume", $"live:vol:{round}:{input}", new { inputName = input });
+                                _ = Ask("GetInputAudioMonitorType", $"live:mon:{round}:{input}", new { inputName = input });
+                                _ = Ask("GetSourceActive", $"live:act:{round}:{input}", new { sourceName = input });
+                                break;
+                            case "vol" when ok && result.TryGetProperty("inputVolumeDb", out var db) && db.TryGetDouble(out var volume):
+                                if (audio.TryGetValue(input, out var v)) audio[input] = v with { VolumeDb = volume };
+                                break;
+                            case "mon" when ok && result.TryGetProperty("monitorType", out var type):
+                                if (audio.TryGetValue(input, out var m)) audio[input] = m with { Monitor = type.GetString() ?? "" };
+                                break;
+                            case "act" when ok && result.TryGetProperty("videoActive", out var on):
+                                if (audio.TryGetValue(input, out var a)) audio[input] = a with { Active = on.ValueKind == JsonValueKind.True };
+                                break;
+                        }
+                        AudioAnswered();
                     }
                     else if (answered == "live:items" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sceneItems", out var list))
                         listener.Items(list.EnumerateArray().Select(i => i.TryGetProperty("sourceName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList());
                 }
                 if (op != 5) continue;
                 var kind = d.GetProperty("eventType").GetString();
+                // Levels arrive about 20 times a second. They feed the meters only, never triggers or Activity.
+                if (kind == "InputVolumeMeters")
+                {
+                    if (d.TryGetProperty("eventData", out var levels)) ReadMeters(levels, audio, listener);
+                    continue;
+                }
                 var generic = new Dictionary<string, object?>(metadata);
                 if (d.TryGetProperty("eventData", out var payload) && payload.ValueKind == JsonValueKind.Object)
                     foreach (var field in payload.EnumerateObject()) generic["obsEvent." + field.Name] = field.Value.ToString();
@@ -266,12 +371,18 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                     AskNests(names);
                 }
                 if (kind is "SceneItemCreated" or "SceneItemRemoved" or "SceneItemListReindexed")
-                    AskNests(sceneOrder);
-                if (kind == "InputMuteStateChanged" && payload.TryGetProperty("inputName", out var mutedName) && mutedName.GetString() is { } mutedInput
-                    && payload.TryGetProperty("inputMuted", out var nowMuted))
+                    AskNest(payload.TryGetProperty("sceneName", out var changedIn) ? changedIn.GetString() : null);
+                var about = payload.TryGetProperty("inputName", out var inputName) ? inputName.GetString() : null;
+                if (about is not null)
                 {
-                    muted[mutedInput] = nowMuted.GetBoolean();
-                    ShowAudio();
+                    if (kind == "InputMuteStateChanged" && payload.TryGetProperty("inputMuted", out var nowMuted))
+                        ChangeAudio(about, a => a with { Muted = nowMuted.ValueKind == JsonValueKind.True });
+                    else if (kind == "InputVolumeChanged" && payload.TryGetProperty("inputVolumeDb", out var nowDb) && nowDb.TryGetDouble(out var db))
+                        ChangeAudio(about, a => a with { VolumeDb = db });
+                    else if (kind == "InputAudioMonitorTypeChanged" && payload.TryGetProperty("monitorType", out var nowMonitor))
+                        ChangeAudio(about, a => a with { Monitor = nowMonitor.GetString() ?? "" });
+                    else if (kind == "InputActiveStateChanged" && payload.TryGetProperty("videoActive", out var nowActive))
+                        ChangeAudio(about, a => a with { Active = nowActive.ValueKind == JsonValueKind.True });
                 }
                 if (kind is "InputCreated" or "InputRemoved" or "InputNameChanged")
                     _ = Ask("GetInputList", "live:inputs");
@@ -301,10 +412,52 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
         }
         finally
         {
+            _reidentify = null;
             listener.Ended();
             timeout.Cancel();
             listener.Log($"Disconnected from {name}.");
             await Emit("disconnected");
+        }
+    }
+
+    static int IndexOf(IReadOnlyList<string> list, string item)
+    {
+        for (var i = 0; i < list.Count; i++) if (list[i] == item) return i;
+        return -1;
+    }
+
+    /// <summary>"live:vol:3:Mic" is the volume answer for Mic in round 3. Names may hold colons.</summary>
+    static bool AudioReply(string id, out string what, out int round, out string input)
+    {
+        what = input = "";
+        round = 0;
+        if (!id.StartsWith("live:", StringComparison.Ordinal)) return false;
+        var parts = id.Split(':', 4);
+        if (parts.Length != 4 || parts[1] is not ("mute" or "vol" or "mon" or "act") || !int.TryParse(parts[2], out round)) return false;
+        what = parts[1];
+        input = parts[3];
+        return true;
+    }
+
+    /// <summary>Each input's levels per channel are [magnitude, peak, input peak]. Live shows the peak of the first two channels.</summary>
+    static void ReadMeters(JsonElement data, Dictionary<string, ObsAudioInput> audio, ObsListener listener)
+    {
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("inputs", out var inputs) || inputs.ValueKind != JsonValueKind.Array) return;
+        foreach (var input in inputs.EnumerateArray())
+        {
+            if (!input.TryGetProperty("inputName", out var n) || n.GetString() is not { } name || !audio.ContainsKey(name)) continue;
+            float left = 0, right = 0;
+            if (input.TryGetProperty("inputLevelsMul", out var channels) && channels.ValueKind == JsonValueKind.Array)
+            {
+                var i = 0;
+                foreach (var channel in channels.EnumerateArray())
+                {
+                    var peak = channel.ValueKind == JsonValueKind.Array && channel.GetArrayLength() > 1 && channel[1].TryGetDouble(out var p) ? (float)p : 0;
+                    if (i == 0) left = right = peak; else if (i == 1) right = peak;
+                    if (++i > 1) break;
+                }
+            }
+            listener.Meters(name, left, right);
         }
     }
 
@@ -477,6 +630,16 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
             case "obs.media":
                 await request("TriggerMediaInputAction", new { inputName = sourceName, mediaAction = "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_" + action!.ToUpperInvariant() });
                 break;
+            case "obs.volume":
+            {
+                if (!double.TryParse(args["volume"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var db) || db is < -100 or > 26)
+                    throw new StepException($"Set input volume: \"{args["volume"]}\" is not a volume. Choose -100 to 26 dB, where 0 is full volume.");
+                await request("SetInputVolume", new { inputName = args["input"], inputVolumeDb = db });
+                break;
+            }
+            case "obs.monitor":
+                await request("SetInputAudioMonitorType", new { inputName = args["input"], monitorType = MonitorType(action) });
+                break;
             case "obs.audio-track":
             {
                 var tracks = new Dictionary<string, bool> { [args["track"]] = action == "on" };
@@ -516,6 +679,15 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
         return list.TryGetProperty("sceneItems", out var items) && items.ValueKind == JsonValueKind.Array
             ? items.EnumerateArray().Select(i => (Id: i.GetProperty("sceneItemId").GetInt32(), Name: Str(i, "sourceName"))).ToList() : [];
     }
+
+    /// <summary>The Audio monitoring step's choice as OBS names it.</summary>
+    internal static string MonitorType(string? choice) => choice switch
+    {
+        "off" => "OBS_MONITORING_TYPE_NONE",
+        "monitor only" => "OBS_MONITORING_TYPE_MONITOR_ONLY",
+        "monitor and output" => "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT",
+        _ => throw new StepException($"Audio monitoring: \"{choice}\" is not a choice. Use off, monitor only or monitor and output."),
+    };
 
     /// <summary>#RRGGBB or #AARRGGBB as OBS stores colors: alpha, blue, green, red.</summary>
     internal static long ObsColor(string text)

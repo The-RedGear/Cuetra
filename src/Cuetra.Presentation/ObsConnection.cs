@@ -16,8 +16,34 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
 
     protected override string Describe(Exception ex) => ObsSession.Describe(ex, Profile.Host, Profile.Port, Profile.IsThisPc);
 
-    protected override Task SessionAsync(CancellationToken stop) =>
-        new ObsSession(new UriBuilder("ws", Profile.Host, Profile.Port).Uri, Secret, Profile.Id, Profile.Name, Profile.Host, new Listener(this)).RunAsync(stop);
+    ObsSession? _session;
+    volatile bool _meters;
+
+    public override bool HasMixer => true;
+
+    public override Task WatchMeters(bool on)
+    {
+        _meters = on;
+        if (!on) Meters.Clear();
+        return _session?.WatchMeters(on) ?? Task.CompletedTask;
+    }
+
+    protected override async Task SessionAsync(CancellationToken stop)
+    {
+        var session = new ObsSession(new UriBuilder("ws", Profile.Host, Profile.Port).Uri, Secret, Profile.Id, Profile.Name, Profile.Host, new Listener(this));
+        await session.WatchMeters(_meters);
+        _session = session;
+        try { await session.RunAsync(stop); }
+        finally { if (ReferenceEquals(_session, session)) _session = null; }
+    }
+
+    static AudioSource ToSource(ObsAudioInput i) => new(i.Name, i.Muted, i.VolumeDb, i.Monitor switch
+    {
+        "OBS_MONITORING_TYPE_MONITOR_ONLY" => AudioMonitor.MonitorOnly,
+        "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT" => AudioMonitor.MonitorAndOutput,
+        "OBS_MONITORING_TYPE_NONE" => AudioMonitor.Off,
+        _ => null,
+    }, i.Active);
 
     public override async Task<IReadOnlyList<string>> ListFiltersAsync(string source)
     {
@@ -62,7 +88,9 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
             link.NestingKnown = known;
             link.NestingReported = true;
         }
-        public override void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) => link.Audio = inputs.Select(i => new AudioSource(i.Name, i.Muted)).ToList();
+        public override void Audio(IReadOnlyList<ObsAudioInput> inputs) => link.Audio = inputs.Select(ToSource).ToList();
+        public override void AudioInput(ObsAudioInput input) => link.ChangeAudio(ToSource(input));
+        public override void Meters(string input, float left, float right) => link.Meters.Set(input, left, right);
         public override void Inputs(IReadOnlyList<string> inputs) => link.Inputs = inputs;
         public override void Streaming(bool on) => link.Streaming = on ? "Live" : "Off";
         public override void Recording(bool on) => link.Recording = on ? "Recording" : "Off";

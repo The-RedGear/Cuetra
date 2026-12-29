@@ -1,0 +1,308 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cuetra Live tab mockup</title>
+<style>
+  :root { --chrome:#141416; --canvas:#19191C; --card:#212125; --raised:#2A2A2F; --input:#111113; --line:#313137; --line2:#44444B;
+          --text:#F4F4F6; --muted:#B4B4BC; --faint:#85858F; --accent:#FF6B4A; --sel:#2B2B30; --ok:#4CC38A; --warn:#E8B54A; --bad:#F2555A; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px; background:#0C0C0E; color:var(--text); font:13px/1.4 Poppins, "Segoe UI", sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; max-width:1300px; }
+  svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+  .win { width:1440px; height:900px; background:var(--canvas); border:1px solid var(--line); border-radius:10px; display:grid; grid-template-columns:56px 1fr; overflow:hidden; }
+  .rail { background:var(--chrome); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:14px; }
+  .rail i { width:36px; height:36px; border-radius:8px; display:grid; place-items:center; color:var(--faint); }
+  .rail i.on { background:var(--sel); color:var(--accent); }
+  .page { display:grid; grid-template-rows:auto 1fr; min-height:0; }
+
+  /* top: title, which app, record and go live */
+  .top { display:flex; align-items:center; gap:12px; padding:18px 24px 14px; border-bottom:1px solid var(--line); }
+  .top h2 { font-size:24px; margin:0; font-weight:600; }
+  .help { width:22px; height:22px; border-radius:50%; border:1px solid var(--line2); color:var(--muted); display:grid; place-items:center; font-size:12px; }
+  .ctl { color:var(--muted); font-size:13px; } .ctl b { color:var(--text); font-weight:500; }
+  .grow { flex:1; }
+  .stat { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; padding:0 10px; border-left:1px solid var(--line); }
+  .stat b { color:var(--text); font-weight:500; font-variant-numeric:tabular-nums; }
+  .btn { height:34px; border-radius:6px; border:1px solid var(--line2); background:var(--raised); color:var(--text); display:flex; align-items:center; gap:8px; padding:0 14px; font-size:13px; }
+  .btn .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; padding:0 18px; }
+
+  .body { display:grid; grid-template-columns:300px 1fr 260px; min-height:0; }
+  .col { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
+  .col:last-child { border-right:0; }
+  .chead { display:flex; align-items:center; gap:8px; padding:14px 16px 10px; }
+  .chead h3 { font-size:16px; margin:0; font-weight:600; }
+  .count { color:var(--faint); font-size:12px; }
+  .search { margin:0 16px 10px; height:32px; border-radius:6px; background:var(--input); border:1px solid var(--line2); display:flex; align-items:center; gap:8px; padding:0 10px; color:var(--faint); font-size:13px; }
+  .scroll { flex:1; overflow:hidden; position:relative; }
+  .scroll::after { content:""; position:absolute; right:3px; top:6px; width:5px; height:110px; border-radius:3px; background:#3A3A41; }
+
+  /* scenes */
+  .cat { display:flex; align-items:center; gap:8px; margin:8px 10px 2px; padding:6px 8px; border-radius:6px; background:var(--card); font-size:12px; font-weight:600; color:var(--muted); }
+  .cat .n { margin-left:auto; color:var(--faint); font-weight:400; }
+  .scene { display:flex; align-items:center; gap:10px; margin:0 10px; padding:6px 8px 6px 20px; border-radius:6px; font-size:13px; }
+  .scene.on { background:color-mix(in srgb, var(--accent) 14%, transparent); }
+  .scene.on .air { margin-left:auto; font-size:11px; font-weight:600; color:var(--accent); display:flex; align-items:center; gap:5px; }
+  .scene.on .air::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+  .scene.kid { padding-left:40px; color:var(--muted); }
+  .tile { width:24px; height:24px; border-radius:6px; display:grid; place-items:center; border:1px solid var(--c, var(--line)); background:color-mix(in srgb, var(--c, #888) 16%, transparent); color:var(--c, var(--text)); flex:none; }
+  .tile svg { width:13px; height:13px; }
+
+  /* audio mixer */
+  .filters { display:flex; gap:4px; margin-left:12px; }
+  .chip { height:26px; padding:0 10px; border-radius:6px; border:1px solid var(--line2); color:var(--muted); font-size:12px; display:flex; align-items:center; gap:5px; }
+  .chip.on { background:var(--sel); color:var(--text); border-color:var(--line2); }
+  .chip i { font-style:normal; color:var(--faint); }
+  .switch { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+  .sw { width:32px; height:18px; border-radius:9px; background:var(--accent); position:relative; } .sw::after { content:""; position:absolute; right:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; }
+  .acat { margin:10px 16px 6px; font-size:12px; font-weight:600; color:var(--muted); display:flex; gap:8px; align-items:center; }
+  .acat .n { color:var(--faint); font-weight:400; }
+  .acat::after { content:""; flex:1; height:1px; background:var(--line); }
+  .strip { position:relative; margin:0 16px 6px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:grid; grid-template-columns:24px 170px 1fr 168px 32px 112px 24px; align-items:center; gap:12px; }
+  .strip.idle { opacity:.62; }
+  .strip.hover { border-color:var(--line2); background:#25252A; }
+  .nm b { display:block; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nm small { display:flex; align-items:center; gap:5px; color:var(--faint); font-size:11.5px; }
+  .nm small::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--line2); }
+  .nm small.act { color:var(--ok); } .nm small.act::before { background:var(--ok); }
+  .nm small.mut { color:var(--bad); } .nm small.mut::before { background:var(--bad); }
+  .meter { display:flex; flex-direction:column; gap:3px; }
+  .bar { height:6px; border-radius:3px; background:#2E2E34; position:relative; overflow:hidden; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px;
+           background:linear-gradient(90deg, #3FB57E 0%, #3FB57E 68%, #E8B54A 80%, #F2555A 100%); background-size:var(--full) 100%; }
+  .bar b { position:absolute; top:0; bottom:0; width:2px; background:#fff; opacity:.85; }
+  .bar.muted i { background:#55555D; }
+  .ticks { display:flex; justify-content:space-between; color:var(--faint); font-size:9.5px; }
+  .vol { display:flex; align-items:center; gap:8px; }
+  .slider { flex:1; height:4px; border-radius:2px; background:#3A3A41; position:relative; }
+  .slider i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:var(--muted); }
+  .slider b { position:absolute; top:-5px; width:14px; height:14px; border-radius:50%; background:#fff; margin-left:-7px; box-shadow:0 1px 3px rgba(0,0,0,.5); }
+  .db { width:52px; text-align:right; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  .icb { width:32px; height:32px; border-radius:6px; display:grid; place-items:center; border:1px solid var(--line2); color:var(--text); background:var(--raised); }
+  .icb.mute { background:color-mix(in srgb, var(--bad) 18%, transparent); border-color:color-mix(in srgb, var(--bad) 55%, transparent); color:var(--bad); }
+  .seg { display:flex; border:1px solid var(--line2); border-radius:6px; overflow:hidden; height:32px; }
+  .seg span { flex:1; display:grid; place-items:center; color:var(--faint); border-right:1px solid var(--line); }
+  .seg span:last-child { border-right:0; }
+  .seg span.on { background:var(--sel); color:var(--text); }
+  .seg span.on.hear { color:var(--accent); }
+  .more { color:var(--faint); display:grid; place-items:center; }
+  .tip { position:absolute; background:#2E2E34; border:1px solid var(--line2); border-radius:6px; padding:6px 10px; font-size:12px; box-shadow:0 6px 18px rgba(0,0,0,.5); white-space:nowrap; z-index:3; }
+  .tip small { display:block; color:var(--faint); font-size:11px; }
+
+  /* feed */
+  .feed { padding:0 12px; display:flex; flex-direction:column; gap:6px; }
+  .fe { background:var(--card); border-radius:8px; padding:10px 12px; display:grid; grid-template-columns:22px 1fr; gap:10px; }
+  .fe b { font-weight:600; } .fe small { color:var(--faint); float:right; font-size:11.5px; }
+  .fe p { margin:2px 0 0; color:var(--muted); font-size:12px; }
+  .fe a { color:var(--accent); font-size:12px; text-decoration:none; margin-top:4px; display:inline-block; }
+
+  .notes { display:grid; grid-template-columns:repeat(4, 1fr); gap:18px; margin-top:20px; max-width:1440px; }
+  .note { background:#151517; border:1px solid var(--line); border-radius:10px; padding:14px 16px; color:var(--muted); font-size:12.5px; }
+  .note h4 { margin:0 0 6px; color:var(--text); font-size:13px; }
+  .note ul { margin:0; padding-left:16px; } .note li { margin:2px 0; }
+  .pin { display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; font-weight:700; margin-right:6px; }
+  .mark { position:absolute; z-index:4; }
+</style>
+</head>
+<body>
+<h1>Live tab redesign</h1>
+<p class="sub">Three columns that each scroll on their own: Scenes, an Audio mixer, and Just happened. Only the rows you can see are drawn, so 60 scenes and 40 audio sources stay smooth. Shown here with a busy OBS.</p>
+
+<svg style="display:none">
+  <symbol id="live" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="spk" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="spkoff" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M17 9l5 6M22 9l-5 6"/></symbol>
+  <symbol id="hp" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></symbol>
+  <symbol id="hpoff" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 13.5-5.8M20 12v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><path d="M3 3l18 18"/></symbol>
+  <symbol id="hpout" viewBox="0 0 24 24"><path d="M3 15v-3a7 7 0 0 1 12-4.9"/><rect x="2" y="14" width="4" height="6" rx="1.5"/><path d="M14 13v4h2l3 2.5v-9L16 13z"/><path d="M21 13.5a2 2 0 0 1 0 3"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="game" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4M15 11h.01M18 13h.01"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="srch" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3z"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+</svg>
+
+<div class="win">
+  <div class="rail">
+    <i><svg><use href="#home"/></svg></i>
+    <i class="on"><svg><use href="#live"/></svg></i>
+    <i><svg><use href="#list"/></svg></i>
+    <i><svg><use href="#users"/></svg></i>
+    <i><svg><use href="#plug"/></svg></i>
+  </div>
+  <div class="page">
+    <div class="top">
+      <h2>Live</h2><span class="help">?</span>
+      <span class="ctl">Controlling <b>Main (OBS Studio)</b></span>
+      <span class="grow"></span>
+      <span class="stat">Live <b>1:42:07</b></span>
+      <span class="stat">Recording <b>0:00:00</b></span>
+      <span class="btn"><span class="dot"></span>Record</span>
+      <span class="btn primary">Go live</span>
+    </div>
+
+    <div class="body">
+      <!-- Scenes -->
+      <div class="col">
+        <div class="chead"><h3>Scenes</h3><span class="count">60</span><span class="grow"></span><span class="more"><svg><use href="#dots"/></svg></span></div>
+        <div class="search"><svg><use href="#srch"/></svg>Find a scene</div>
+        <div class="scroll">
+          <div class="cat"><span class="tile" style="--c:#FF6B4A"><svg><use href="#star"/></svg></span>Main show<span class="n">8</span></div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Starting soon</div>
+          <div class="scene on"><span class="tile" style="--c:#FF6B4A"><svg><use href="#game"/></svg></span>Gameplay<span class="air">On air</span></div>
+          <div class="scene kid"><span class="tile"><svg><use href="#live"/></svg></span>Cam pack</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Just chatting</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Be right back</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Ending</div>
+          <div class="cat"><span class="tile" style="--c:#6FA8FF"><svg><use href="#game"/></svg></span>Games<span class="n">22</span></div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Elden Ring</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Minecraft</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Valorant</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Fortnite</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Balatro</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Retro corner</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Speedrun timer</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Co-op split</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Tournament</div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Lobby wait</div>
+          <div class="cat"><span class="tile" style="--c:#B98CFF"><svg><use href="#star"/></svg></span>Alerts and memes<span class="n">30</span></div>
+          <div class="scene"><span class="tile"><svg><use href="#live"/></svg></span>Raid train</div>
+        </div>
+      </div>
+
+      <!-- Audio mixer -->
+      <div class="col" style="position:relative">
+        <div class="chead"><h3>Audio</h3><span class="count">40</span>
+          <div class="filters">
+            <span class="chip on">All <i>40</i></span>
+            <span class="chip">In use <i>14</i></span>
+            <span class="chip">Muted <i>6</i></span>
+            <span class="chip">Hearing <i>3</i></span>
+          </div>
+          <span class="grow"></span>
+          <span class="switch">Level meters<span class="sw"></span></span>
+          <span class="more" style="margin-left:8px"><svg><use href="#dots"/></svg></span>
+        </div>
+        <div class="search" style="max-width:340px"><svg><use href="#srch"/></svg>Find an audio source</div>
+        <div class="scroll">
+          <div class="acat">Mics <span class="n">3</span></div>
+          <div class="strip">
+            <span class="tile" style="--c:#FF6B4A"><svg><use href="#mic"/></svg></span>
+            <span class="nm"><b>Shure SM7B</b><small class="act">In use</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:72%"></i><b style="left:81%"></b></span><span class="bar" style="--full:640px"><i style="width:69%"></i><b style="left:79%"></b></span></span>
+            <span class="vol"><span class="slider"><i style="width:78%"></i><b style="left:78%"></b></span><span class="db">-2.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span class="on hear"><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+            <div class="tip" style="right:20px; top:50px">Monitor and output<small>You hear it, and so does your stream</small></div>
+          </div>
+          <div class="strip">
+            <span class="tile" style="--c:#FF6B4A"><svg><use href="#mic"/></svg></span>
+            <span class="nm"><b>Guest mic (Discord)</b><small class="act">In use</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:38%"></i><b style="left:52%"></b></span><span class="bar" style="--full:640px"><i style="width:35%"></i><b style="left:50%"></b></span></span>
+            <span class="vol"><span class="slider"><i style="width:70%"></i><b style="left:70%"></b></span><span class="db">-5.5 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span><svg><use href="#hpoff"/></svg></span><span class="on hear"><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+          <div class="strip">
+            <span class="tile" style="--c:#FF6B4A"><svg><use href="#mic"/></svg></span>
+            <span class="nm"><b>Backup mic</b><small class="mut">Muted</small></span>
+            <span class="meter"><span class="bar muted" style="--full:640px"><i style="width:30%"></i></span><span class="bar muted" style="--full:640px"><i style="width:28%"></i></span></span>
+            <span class="vol"><span class="slider"><i style="width:60%"></i><b style="left:60%"></b></span><span class="db">-9.0 dB</span></span>
+            <span class="icb mute"><svg><use href="#spkoff"/></svg></span>
+            <span class="seg"><span class="on"><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+
+          <div class="acat">Game and desktop <span class="n">9</span></div>
+          <div class="strip hover">
+            <span class="tile" style="--c:#6FA8FF"><svg><use href="#game"/></svg></span>
+            <span class="nm"><b>Game capture</b><small class="act">In use</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:88%"></i><b style="left:95%"></b></span><span class="bar" style="--full:640px"><i style="width:84%"></i><b style="left:93%"></b></span></span>
+            <span class="vol"><span class="slider"><i style="width:64%"></i><b style="left:64%"></b></span><span class="db">-8.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span class="on"><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+          <div class="strip">
+            <span class="tile" style="--c:#6FA8FF"><svg><use href="#spk"/></svg></span>
+            <span class="nm"><b>Desktop audio</b><small class="act">In use</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:55%"></i><b style="left:63%"></b></span><span class="bar" style="--full:640px"><i style="width:58%"></i><b style="left:66%"></b></span></span>
+            <span class="vol"><span class="slider"><i style="width:55%"></i><b style="left:55%"></b></span><span class="db">-12.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span class="on"><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+          <div class="strip">
+            <span class="tile" style="--c:#6FA8FF"><svg><use href="#music"/></svg></span>
+            <span class="nm"><b>Spotify</b><small class="act">In use</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:41%"></i><b style="left:47%"></b></span><span class="bar" style="--full:640px"><i style="width:44%"></i><b style="left:49%"></b></span></span>
+            <span class="vol"><span class="slider"><i style="width:40%"></i><b style="left:40%"></b></span><span class="db">-22.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span><svg><use href="#hpoff"/></svg></span><span class="on hear"><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+
+          <div class="acat">Alerts and media <span class="n">28</span></div>
+          <div class="strip idle">
+            <span class="tile"><svg><use href="#globe"/></svg></span>
+            <span class="nm"><b>Alert box (browser)</b><small>Not in a scene on air</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:0%"></i></span><span class="bar" style="--full:640px"><i style="width:0%"></i></span></span>
+            <span class="vol"><span class="slider"><i style="width:82%"></i><b style="left:82%"></b></span><span class="db">0.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span class="on hear"><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+          <div class="strip idle">
+            <span class="tile"><svg><use href="#play"/></svg></span>
+            <span class="nm"><b>Intro video</b><small>Not in a scene on air</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:0%"></i></span><span class="bar" style="--full:640px"><i style="width:0%"></i></span></span>
+            <span class="vol"><span class="slider"><i style="width:82%"></i><b style="left:82%"></b></span><span class="db">0.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span class="on"><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+          <div class="strip idle">
+            <span class="tile"><svg><use href="#globe"/></svg></span>
+            <span class="nm"><b>TTS voice (browser)</b><small>Not in a scene on air</small></span>
+            <span class="meter"><span class="bar" style="--full:640px"><i style="width:0%"></i></span><span class="bar" style="--full:640px"><i style="width:0%"></i></span></span>
+            <span class="vol"><span class="slider"><i style="width:75%"></i><b style="left:75%"></b></span><span class="db">-3.0 dB</span></span>
+            <span class="icb"><svg><use href="#spk"/></svg></span>
+            <span class="seg"><span><svg><use href="#hpoff"/></svg></span><span><svg><use href="#hp"/></svg></span><span class="on hear"><svg><use href="#hpout"/></svg></span></span>
+            <span class="more"><svg><use href="#dots"/></svg></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Just happened -->
+      <div class="col">
+        <div class="chead"><h3>Just happened</h3></div>
+        <div class="feed">
+          <div class="fe"><span class="tile"><svg><use href="#live"/></svg></span><div><b>Scene changed</b><small>9:41 PM</small><p>Gameplay</p><p>Scene sounds ran</p></div></div>
+          <div class="fe"><span class="tile" style="--c:#9146FF"><svg><use href="#star"/></svg></span><div><b>Raid</b><small>9:39 PM</small><p>Ava: 42 viewers</p><p>Thank raiders ran</p></div></div>
+          <div class="fe"><span class="tile" style="--c:#9146FF"><svg><use href="#star"/></svg></span><div><b>Cheer</b><small>9:37 PM</small><p>Bo: 500 bits</p><p>No recipe for this yet</p><a>Automate</a></div></div>
+          <div class="fe"><span class="tile" style="--c:#9146FF"><svg><use href="#star"/></svg></span><div><b>Sub</b><small>9:35 PM</small><p>Cy</p><p style="color:var(--bad)">Sub scene failed: no scene "Hype"</p><a>Fix</a></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="note"><h4><span class="pin">1</span>Scenes</h4><ul><li>Own scroll and a Find box</li><li>Categories, folders, icons and nested scenes stay as they are</li><li>On air row in coral</li></ul></div>
+  <div class="note"><h4><span class="pin">2</span>Audio strip</h4><ul><li>Green dot: in a scene on air. Gray: not on air. Red: muted</li><li>Live level bars with a peak line</li><li>Volume slider with dB, mute button</li></ul></div>
+  <div class="note"><h4><span class="pin">3</span>Monitor (headphones)</h4><ul><li>Off: only stream hears it</li><li>Monitor only: only you hear it</li><li>Monitor and output: both</li><li>Hover says which is which</li></ul></div>
+  <div class="note"><h4><span class="pin">4</span>Kept light</h4><ul><li>Filter: All, In use, Muted, Hearing</li><li>Level meters switch, on by default, only while Live is open</li><li>Right-click a strip: mute, monitor, category, icon and color</li></ul></div>
+</div>
+</body>
+</html>
